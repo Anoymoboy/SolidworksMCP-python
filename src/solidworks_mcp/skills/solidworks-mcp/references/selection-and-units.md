@@ -59,6 +59,38 @@ it, including `calculate_mass_properties`, `rebuild_model`,
 `select_feature` selects a feature, sketch, plane or component by name, for
 the tools that act on a selection.
 
+## Finding a described face with `list_faces`
+
+When the user names a face by what it is rather than by clicking it, read
+the part's faces first. `list_faces` changes nothing; every face has:
+
+| Field | Use |
+| --- | --- |
+| `surface` | `plane`, `cylinder`, `cone`, `sphere`, `torus` or `other` |
+| `radius_mm`, `axis`, `axis_point_mm` | cylinders and cones; `half_angle_deg` for cones (a 90° countersink is 45) |
+| `convexity` | cylinders: `internal` = a hole or bore, `external` = a shaft or boss |
+| `normal` | planes: the outward direction (`[0, 1, 0]` is the top face) |
+| `loop_count` | 2 or more = the face has holes in it (an annular face) |
+| `area_mm2`, `box_mm` | size and position, mm |
+| `adjacent_faces` | indices of faces sharing an edge (a hole's wall lists the faces it goes through) |
+| `point_on_face_mm` | a point on the face itself, never in a hole (mm) |
+| `point_source` | `tessellation`; `box_center` means a fallback that may sit on an edge |
+| `face_id` | names the same face in later calls and after rebuilds |
+
+`groups` lists sets of equal faces, e.g. "2 internal cylinders, radius 4 mm,
+axis [0, 1, 0]" - usually the answer to "the bolt holes". Filter with
+`surface_type` (e.g. `["cylinder"]`) and `min_area_mm2` on big parts;
+`truncated` says when `limit` cut the list.
+
+When a group has more members than the request needs ("the left hole"),
+tell them apart by `point_on_face_mm` / `box_mm` along the axis the user
+means, and say which one you picked.
+
+To act on the face, pass `point_on_face_mm` as the `point` of
+`select_face_edges` (then `add_fillet`/`add_chamfer` with empty
+`edge_names`) or as an `add_mate` face point - both take mm. Do not pass it
+as a `"face:x,y,z"` spec: that one is in metres.
+
 ## Sketch entities
 
 Each sketch tool returns an `id` (e.g. "Line_1"). `add_sketch_constraint`,

@@ -30,6 +30,19 @@ _LIMITS_FILE = "references/errors-and-limits.md"
 _NAME = re.compile(r"`([a-z][a-z0-9]*(?:_[a-z0-9]+)+)`")
 #: Response keys the skill quotes; they are not input fields or tools.
 _RESPONSE_KEYS = {
+    # list_faces (face fields and a point_source value)
+    "adjacent_faces",
+    "area_mm2",
+    "axis_point_mm",
+    "box_center",
+    "box_mm",
+    "face_id",
+    "half_angle_deg",
+    "loop_count",
+    "point_on_face_mm",
+    "point_source",
+    "radius_mm",
+    # other tools
     "area_m2",
     "center_mm",
     "direction_flipped",

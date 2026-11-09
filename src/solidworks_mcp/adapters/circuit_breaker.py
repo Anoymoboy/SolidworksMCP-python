@@ -748,6 +748,33 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
             error_results_are_failures=False,
         )
 
+    async def list_faces(
+        self,
+        surface_type: list[str] | None = None,
+        min_area_mm2: float | None = None,
+        limit: int = 200,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Describe the active part's faces through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "list_faces",
+            lambda: self.adapter.list_faces(surface_type, min_area_mm2, limit),
+            input_dict={
+                "surface_type": surface_type,
+                "min_area_mm2": min_area_mm2,
+                "limit": limit,
+            },
+            error_results_are_failures=False,
+        )
+
+    async def resolve_face_id(self, face_id: str) -> AdapterResult[dict[str, Any]]:
+        """Resolve a list_faces face_id through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "resolve_face_id",
+            lambda: self.adapter.resolve_face_id(face_id),
+            input_dict={"face_id": face_id},
+            error_results_are_failures=False,
+        )
+
     async def rebuild_model(
         self, top_level_only: bool = False
     ) -> AdapterResult[dict[str, Any]]:

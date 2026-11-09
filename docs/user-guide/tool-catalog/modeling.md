@@ -355,6 +355,34 @@ The edges become the live selection, so a following `add_chamfer` / `add_fillet`
 
 ---
 
+### `list_faces`
+
+List the faces of the active part with their geometry, to find a described face ("the two bolt holes", "the ring-shaped end face") before acting on it.
+
+Read-only: neither the model nor the selection changes. Each face reports its `surface` (`plane`, `cylinder`, `cone`, `sphere`, `torus`, `other`), `area_mm2`, `box_mm`, `loop_count` (a face with holes in it has 2 or more), `edge_count`, `adjacent_faces`, and the parameters of its surface type: an outward `normal` for a plane; `axis_point_mm`, `axis`, `radius_mm` and `convexity` (`internal` for a hole or bore, `external` for a shaft or boss) for a cylinder; `axis_point_mm`, `axis`, `radius_mm` and `half_angle_deg` for a cone. Unreadable values are `null`.
+
+`point_on_face_mm` is a point on the face itself, never in a hole (`point_source: "tessellation"`; `"box_center"` marks a fallback that may sit on an edge). Pass it as the `point` of `select_face_edges` or as an `add_mate` face point — not as an `add_fillet` `'face:x,y,z'` spec, which takes metres. `face_id` names the same face in later calls and after rebuilds. `groups` collects faces of the same type and size, for example `"2 internal cylinders, radius 4 mm, axis [0, 1, 0]"`.
+
+**Prerequisite:** Active part document
+
+**Parameters:**
+
+| Parameter | Type | Required | Default | Description |
+|-----------|------|----------|---------|-------------|
+| `surface_type` | `list[str]` or `str` | ❌ | `null` | Keep only these types, e.g. `["cylinder"]` |
+| `min_area_mm2` | `float` | ❌ | `null` | Keep only faces at least this large |
+| `limit` | `int` | ❌ | `200` | Return at most this many faces; `truncated` says when more matched |
+
+**Sample call** (the holes and shafts of the part):
+
+```json
+{
+  "surface_type": ["cylinder"]
+}
+```
+
+---
+
 ### `rebuild_model`
 
 Rebuild the active model and report each feature that fails, with the reason and a fix.

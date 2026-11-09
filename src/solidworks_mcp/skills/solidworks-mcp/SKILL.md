@@ -65,6 +65,13 @@ Details and the model axes: [references/selection-and-units.md](references/selec
   selection.
 - If the user says "this face" or "these edges", call
   `get_selected_entities` to read what they clicked rather than guessing.
+- If the user *describes* a face ("the two bolt holes", "the ring-shaped end
+  face", "the bore"), call `list_faces` first and pick by geometry, not by
+  guessed coordinates: `surface`, `radius_mm`, `convexity` (`internal` = a
+  hole), `loop_count` (a face with holes has 2+), `normal`, and `groups` for
+  sets of equal faces. Then act with its `point_on_face_mm` (mm): the `point`
+  of `select_face_edges`, or an `add_mate` face point. Never pass it as an
+  `add_fillet` `"face:x,y,z"` spec - that one is in metres.
 - A point on an edge where two faces meet can pick the wrong edge; give a
   point inside a face (`"face:x,y,z"`) instead.
 

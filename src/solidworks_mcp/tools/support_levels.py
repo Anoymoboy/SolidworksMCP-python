@@ -227,6 +227,7 @@ SUPPORT_LEVELS: dict[str, Support] = {
     "rebuild_model": _STABLE,
     "rename_feature": _STABLE,
     "select_face_edges": _STABLE,
+    "list_faces": _STABLE,
     "select_feature": _STABLE,
     "set_component_state": _STABLE,
     "set_dimension": _STABLE,

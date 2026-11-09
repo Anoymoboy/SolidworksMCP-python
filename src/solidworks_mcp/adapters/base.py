@@ -1070,6 +1070,66 @@ class SolidWorksAdapter(ABC):
             error="select_face_edges is not implemented by this adapter",
         )
 
+    async def list_faces(
+        self,
+        surface_type: list[str] | None = None,
+        min_area_mm2: float | None = None,
+        limit: int = 200,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Describe the faces of the active part's solid bodies (read-only).
+
+        Changes neither the model nor the selection.
+
+        Args:
+            surface_type (list[str] | None): Keep only these surface types
+                (``plane``, ``cylinder``, ``cone``, ``sphere``, ``torus``,
+                ``other``). Defaults to all.
+            min_area_mm2 (float | None): Keep only faces at least this large.
+            limit (int): Return at most this many faces (filters apply
+                first). Defaults to 200.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``faces`` (one dict per face:
+            ``index``, ``face_id``, ``body_index``, ``surface``, ``area_mm2``,
+            ``box_mm`` (``min``/``max``), ``point_on_face_mm`` and
+            ``point_source`` (``tessellation`` or ``box_center``),
+            ``loop_count``, ``edge_count``, ``adjacent_faces``, plus the
+            surface's own parameters: ``normal`` for a plane;
+            ``axis_point_mm``/``axis``/``radius_mm``/``convexity`` for a
+            cylinder; ``axis_point_mm``/``axis``/``radius_mm``/
+            ``half_angle_deg`` for a cone; ``center_mm``/``radius_mm`` for a
+            sphere; ``center_mm``/``axis``/``major_radius_mm``/
+            ``minor_radius_mm`` for a torus - ``None`` when unreadable),
+            ``groups`` (``surface``, ``count``, ``faces``, ``description``),
+            ``face_count`` (matches before ``limit``), ``returned`` and
+            ``truncated``. ERROR when no part is active, it has no solid
+            body, or an input is invalid.
+        """
+        return AdapterResult(
+            status=AdapterResultStatus.ERROR,
+            error="list_faces is not implemented by this adapter",
+        )
+
+    async def resolve_face_id(self, face_id: str) -> AdapterResult[dict[str, Any]]:
+        """Resolve a ``face_id`` from ``list_faces`` back to its face.
+
+        For tools that act on faces. The same face is found across calls and
+        rebuilds; a face that no longer exists, or an id from another part,
+        is an ERROR - never a different face.
+
+        Args:
+            face_id (str): An id from ``list_faces``.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: That face, described as one
+            ``list_faces`` entry (without ``index``, ``body_index`` and
+            ``adjacent_faces``).
+        """
+        return AdapterResult(
+            status=AdapterResultStatus.ERROR,
+            error="resolve_face_id is not implemented by this adapter",
+        )
+
     async def rebuild_model(
         self, top_level_only: bool = False
     ) -> AdapterResult[dict[str, Any]]:

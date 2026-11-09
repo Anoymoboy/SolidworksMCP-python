@@ -850,6 +850,177 @@ class MockSolidWorksAdapter(SolidWorksAdapter):
             execution_time=self._delays["feature_operation"] / 4,
         )
 
+    def _mock_block_faces(self) -> list[dict[str, Any]]:
+        """The canned part's faces, keyed by a fixed ``mock:<n>`` id.
+
+        The same 10 mm block as :meth:`select_face_edges` (0..10 mm on every
+        axis); once a circle has been sketched it has a 2 mm radius through
+        hole along Z at (5, 5), which makes the ±Z faces two-loop rings.
+        """
+        has_hole = any(e.startswith("Circle") for e in self._sketch_entity_ids)
+        hole_area = math.pi * 2.0**2
+        faces: list[dict[str, Any]] = []
+        for axis in range(3):
+            for sign in (1.0, -1.0):
+                normal = [0.0, 0.0, 0.0]
+                normal[axis] = sign
+                lo = [0.0, 0.0, 0.0]
+                hi = [10.0, 10.0, 10.0]
+                at = 10.0 if sign > 0 else 0.0
+                lo[axis] = hi[axis] = at
+                ring = has_hole and axis == 2
+                point = [5.0, 5.0, 5.0]
+                point[axis] = at
+                if ring:
+                    point[0] = point[1] = 8.0  # on material, off the hole
+                faces.append(
+                    {
+                        "id": len(faces),
+                        "surface": "plane",
+                        "area_mm2": round(100.0 - (hole_area if ring else 0.0), 4),
+                        "box_mm": {"min": lo, "max": hi},
+                        "point_on_face_mm": point,
+                        "point_source": "tessellation",
+                        "loop_count": 2 if ring else 1,
+                        "edge_count": 5 if ring else 4,
+                        "normal": normal,
+                    }
+                )
+        if has_hole:
+            faces.append(
+                {
+                    "id": len(faces),
+                    "surface": "cylinder",
+                    "area_mm2": round(2 * math.pi * 2.0 * 10.0, 4),
+                    "box_mm": {"min": [3.0, 3.0, 0.0], "max": [7.0, 7.0, 10.0]},
+                    "point_on_face_mm": [7.0, 5.0, 5.0],
+                    "point_source": "tessellation",
+                    "loop_count": 2,
+                    "edge_count": 2,
+                    "axis_point_mm": [5.0, 5.0, 0.0],
+                    "axis": [0.0, 0.0, 1.0],
+                    "radius_mm": 2.0,
+                    "convexity": "internal",
+                }
+            )
+        return faces
+
+    @staticmethod
+    def _mock_faces_touch(a: dict[str, Any], b: dict[str, Any]) -> bool:
+        """Whether two canned faces share an edge."""
+        if a["surface"] == "cylinder" or b["surface"] == "cylinder":
+            other = b if a["surface"] == "cylinder" else a
+            return bool(other["surface"] == "plane" and other["normal"][2] != 0)
+        # block planes touch unless they are opposite (parallel)
+        return bool(a["normal"] != [-c for c in b["normal"]] and a is not b)
+
+    def _mock_part_check(self, operation: str) -> AdapterResult[dict[str, Any]] | None:
+        """The no-document / not-a-part errors list_faces shares with the COM adapter."""
+        if not self._current_model:
+            return AdapterResult(
+                status=AdapterResultStatus.ERROR, error="No active model"
+            )
+        if getattr(self._current_model, "type", "Part") != "Part":
+            return AdapterResult(
+                status=AdapterResultStatus.ERROR,
+                error=f"{operation} requires an active part document.",
+            )
+        return None
+
+    async def list_faces(
+        self,
+        surface_type: list[str] | None = None,
+        min_area_mm2: float | None = None,
+        limit: int = 200,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mock face listing for the canned block (see :meth:`_mock_block_faces`).
+
+        Mirrors the real adapter: the same validation, filters before the
+        limit, groups and adjacency over the returned faces only, and the
+        same error cases.
+        """
+        from .solidworks.face_selection import (
+            group_faces,
+            normalize_surface_types,
+            validate_face_list_query,
+        )
+
+        types = normalize_surface_types(surface_type)
+        problem = validate_face_list_query(types, min_area_mm2, limit)
+        if problem:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=problem)
+        failure = self._mock_part_check("list_faces")
+        if failure:
+            return failure
+        await asyncio.sleep(self._delays["feature_operation"] / 4)
+
+        matched = [
+            f
+            for f in self._mock_block_faces()
+            if (types is None or f["surface"] in types)
+            and (min_area_mm2 is None or f["area_mm2"] >= min_area_mm2)
+        ]
+        returned = matched[:limit]
+        faces = []
+        for index, face in enumerate(returned):
+            entry = {k: v for k, v in face.items() if k != "id"}
+            entry = {
+                "index": index,
+                "face_id": f"mock:{face['id']}",
+                "body_index": 0,
+                **entry,
+                "adjacent_faces": [
+                    i
+                    for i, other in enumerate(returned)
+                    if i != index and self._mock_faces_touch(face, other)
+                ],
+            }
+            faces.append(entry)
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data={
+                "faces": faces,
+                "groups": group_faces(faces),
+                "face_count": len(matched),
+                "returned": len(faces),
+                "truncated": len(matched) > len(faces),
+            },
+            execution_time=self._delays["feature_operation"] / 4,
+        )
+
+    async def resolve_face_id(self, face_id: str) -> AdapterResult[dict[str, Any]]:
+        """Resolve a ``mock:<n>`` id from :meth:`list_faces` on the canned block.
+
+        The hole's id stops resolving once the part has no circle, like a
+        real face whose feature was deleted.
+        """
+        failure = self._mock_part_check("resolve_face_id")
+        if failure:
+            return failure
+        prefix = "mock:"
+        number = face_id[len(prefix) :] if isinstance(face_id, str) else ""
+        if not (isinstance(face_id, str) and face_id.startswith(prefix)) or not (
+            number.isdigit()
+        ):
+            return AdapterResult(
+                status=AdapterResultStatus.ERROR,
+                error=f"{face_id!r} is not a face_id from list_faces.",
+            )
+        faces = {f["id"]: f for f in self._mock_block_faces()}
+        face = faces.get(int(number))
+        if face is None:
+            return AdapterResult(
+                status=AdapterResultStatus.ERROR,
+                error=(
+                    "That face no longer exists in the active part, or the face_id "
+                    "is from another part. Call list_faces again for current ids."
+                ),
+            )
+        entry = {k: v for k, v in face.items() if k != "id"}
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS, data={"face_id": face_id, **entry}
+        )
+
     async def add_fillet(
         self, radius: float, edge_names: list[str]
     ) -> AdapterResult[SolidWorksFeature]:

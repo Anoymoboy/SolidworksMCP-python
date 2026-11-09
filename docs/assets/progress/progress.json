@@ -1,8 +1,8 @@
 {
  "tools": {
-  "total": 156,
+  "total": 157,
   "by_level": {
-   "stable": 83,
+   "stable": 84,
    "beta": 23,
    "experimental": 10,
    "planned": 40
@@ -758,6 +758,13 @@
     "summary": "List the views on the active drawing, by name."
    },
    {
+    "name": "list_faces",
+    "family": "modeling",
+    "level": "stable",
+    "reason": "",
+    "summary": "List the faces of the active part with their geometry, to find a described face (\"the two bolt holes\", \"the ring-shaped end face\") before acting on it."
+   },
+   {
     "name": "list_features",
     "family": "file_management",
     "level": "stable",
@@ -1105,11 +1112,11 @@
  "com": {
   "type_library": "83A33D31-27C5-11CE-BFD4-00400513BB57x0x34x0",
   "core": {
-   "covered": 214,
+   "covered": 218,
    "total": 2838
   },
   "api": {
-   "covered": 238,
+   "covered": 252,
    "total": 5985
   },
   "interfaces": [
@@ -1223,7 +1230,9 @@
      "DeleteSelection2",
      "GetAnnotations",
      "GetMassProperties",
+     "GetObjectByPersistReference3",
      "GetPackAndGo",
+     "GetPersistReference3",
      "GetUserPreferenceInteger",
      "GetUserPreferenceToggle",
      "GetWhatsWrong",
@@ -1252,6 +1261,7 @@
      "GetBodies2",
      "GetMaterialPropertyName2",
      "GetPartBox",
+     "GetTessTriangles",
      "InsertMirrorFeature",
      "SetMaterialPropertyName2"
     ],
@@ -1356,6 +1366,7 @@
      "GetModelDoc2",
      "GetPathName",
      "GetSuppression2",
+     "GetTessTriangles",
      "GetType",
      "IsEnvelope",
      "IsFixed",

@@ -1029,6 +1029,46 @@ The SW version picks only `OptimizeGeometry`, never `Sd`.
 
 ---
 
+## 36. Face geometry reads: surface normals point the "wrong" way, ids outlive dispatches
+
+Measured live on SOLIDWORKS 2025 (33.5.0) for `list_faces`
+(`spikes/list_faces/probe_face_reads.py`, `probe_persist_ids.py`), on a plate
+with two holes, a boss and a countersink (7 planes, 3 cylinders, 1 cone).
+
+- **`ISurface.EvaluateAtPoint(x, y, z)`** (metres, a point on the surface)
+  returns 11 doubles; `[0:3]` is the **surface** normal, `[3:9]` the two
+  principal directions, `[9:11]` the principal curvatures (a 4 mm cylinder
+  gives 250 = 1/0.004 m).
+- **Outward normal = `-n` when `IFace2.FaceInSurfaceSense()` is `True`, `+n`
+  when it is `False`** — the opposite of what the API help suggests. It agreed
+  with the live-proven `IFace2.Normal` on all 7 planes and classified both
+  holes (material outside the cylinder) and the boss correctly.
+- **`IFace2.GetTessTriangles(True)`** (not `GetTessellationTriangles`, which
+  does not exist) returns 9 doubles per triangle (three xyz vertices, metres);
+  `GetTessTriangleCount()` sizes it. A triangle's centroid can sit up to
+  ~0.03 mm off a curved face; `GetClosestPointOn` projects it back.
+- **`ISurface.CylinderParams`** = `[axis point xyz, axis xyz, radius]`;
+  **`ConeParams`** = `[axis point xyz, axis xyz, radius at that point,
+  half-angle (radians)]` - no apex. **`PlaneParams`** carries the *surface*
+  normal (same sense caveat as above).
+- **`IEdge.GetTwoAdjacentFaces2()`** returns faces that compare equal to the
+  ones from `IBody2.GetFaces()` with `a._oleobj_ == b._oleobj_` (pywin32 compares
+  `IUnknown` pointers), so adjacency needs no geometric matching.
+- **Face dispatches go stale after `ForceRebuild3`**: calls on them return
+  `None` and they no longer compare equal to freshly fetched faces. Re-fetch
+  after any rebuild.
+- **`IModelDocExtension.GetPersistReference3(face)`** returns a 389-byte
+  `memoryview` (`bytes(...)` it). The bytes are identical on repeated calls and
+  after a rebuild, and every face's are distinct.
+  **`GetObjectByPersistReference3(VARIANT(VT_ARRAY | VT_UI1, pid),
+  VARIANT(VT_BYREF | VT_I4, 0))`** resolves it: status 0 and the same face
+  (after a rebuild too). For a face whose feature was deleted it returns
+  `None` with status **1 (`Invalid`)**, not 4 (`Deleted`); arbitrary bytes give
+  the same. Treat any non-zero status or `None` as "gone or not from this
+  part" - never fall back to another face.
+
+---
+
 ## Adapter wiring traps — not COM, same silent-failure shape
 
 These are not SolidWorks issues, but they fail the same way: the code imports, the tests

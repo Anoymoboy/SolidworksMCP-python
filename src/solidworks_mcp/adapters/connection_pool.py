@@ -700,6 +700,24 @@ class ConnectionPoolAdapter(SolidWorksAdapter):
             ),
         )
 
+    async def list_faces(
+        self,
+        surface_type: list[str] | None = None,
+        min_area_mm2: float | None = None,
+        limit: int = 200,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Describe the active part's faces using pool."""
+        return await self._execute_with_pool(
+            "list_faces",
+            lambda adapter: adapter.list_faces(surface_type, min_area_mm2, limit),
+        )
+
+    async def resolve_face_id(self, face_id: str) -> AdapterResult[dict[str, Any]]:
+        """Resolve a list_faces face_id using pool."""
+        return await self._execute_with_pool(
+            "resolve_face_id", lambda adapter: adapter.resolve_face_id(face_id)
+        )
+
     async def rebuild_model(
         self, top_level_only: bool = False
     ) -> AdapterResult[dict[str, Any]]:

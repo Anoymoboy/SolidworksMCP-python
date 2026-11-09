@@ -10,7 +10,15 @@ if TYPE_CHECKING:
 from .. import sw_type_info as _sw_type_info
 from ..base import AdapterResult, AdapterResultStatus
 from .com_utils import selection_count, strip_op_prefix
-from .face_selection import FaceEdgeSelector, describe_edge, validate_face_query
+from .face_selection import (
+    DEFAULT_FACE_LIMIT,
+    FaceEdgeSelector,
+    FaceInspector,
+    describe_edge,
+    normalize_surface_types,
+    validate_face_list_query,
+    validate_face_query,
+)
 
 # swSelectType_e values actually observed on this SW install for the entity
 # kinds this method cares about (EDGE=1, FACE=2 confirmed live 2026-09-18 by
@@ -194,6 +202,61 @@ class SolidWorksSelectionMixin:
             }
 
         return self._run_clean("select_face_edges", _select_edges)
+
+    def _part_problem(self, operation: str) -> AdapterResult[dict[str, Any]] | None:
+        """ERROR result when no part is active, else None."""
+        if not self.currentModel:
+            return AdapterResult(
+                status=AdapterResultStatus.ERROR, error="No active model"
+            )
+        from .io import _doc_type
+
+        doc_type = _doc_type(self)
+        if doc_type is not None and doc_type != 1:
+            return AdapterResult(
+                status=AdapterResultStatus.ERROR,
+                error=(
+                    f"{operation} requires an active part document "
+                    f"(active document type is {doc_type})."
+                ),
+            )
+        return None
+
+    async def list_faces(
+        self,
+        surface_type: list[str] | None = None,
+        min_area_mm2: float | None = None,
+        limit: int = DEFAULT_FACE_LIMIT,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Describe the faces of the active part's solid bodies (read-only).
+
+        See ``SolidWorksAdapter.list_faces`` for the contract; the reads live
+        in ``face_selection.FaceInspector``.
+        """
+        types = normalize_surface_types(surface_type)
+        problem = validate_face_list_query(types, min_area_mm2, limit)
+        if problem:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=problem)
+        failure = self._part_problem("list_faces")
+        if failure:
+            return failure
+        return self._run_clean(
+            "list_faces",
+            lambda: FaceInspector(self).list_faces(types, min_area_mm2, limit),
+        )
+
+    async def resolve_face_id(self, face_id: str) -> AdapterResult[dict[str, Any]]:
+        """Resolve a ``list_faces`` ``face_id`` to that face's description.
+
+        See ``SolidWorksAdapter.resolve_face_id``. Tools that act on a face
+        inside their own COM operation use ``FaceInspector(self).resolve``.
+        """
+        failure = self._part_problem("resolve_face_id")
+        if failure:
+            return failure
+        return self._run_clean(
+            "resolve_face_id", lambda: FaceInspector(self).describe_one(face_id)
+        )
 
     def _run_clean(
         self, operation_name: str, operation: Callable[[], Any]

@@ -457,9 +457,9 @@ Extends `IModelDoc2` for drawings: sheets, views, annotations, BOM tables, revis
 
 | Operation | Status | Tool / Notes |
 |---|---|---|
-| `GetFaces` | **Missing** (High) | Enumerate faces on a body |
-| `IFace2::GetArea` | **Missing** (High) | Face area (for selection, analysis) |
-| `IFace2::Normal` | **Missing** (Medium) | Face normal vector |
+| `GetFaces` | Implemented | `list_faces` (also `select_face_edges`): every face of every solid body |
+| `IFace2::GetArea` | Implemented | `list_faces`: `area_mm2` |
+| `IFace2::Normal` | Implemented | `list_faces`: outward `normal` of planes (with `ISurface` parameters for cylinders, cones, spheres and tori) |
 | `IEdge::GetCurve` | **Missing** (Medium) | Underlying curve of an edge |
 | `IEdge::GetLength` | **Missing** (Medium) | Edge length |
 | `IVertex::GetPoint` | **Missing** (Medium) | Vertex 3D coordinates |
@@ -740,7 +740,7 @@ These are the most impactful gaps — operations that a typical modeling workflo
 | Cut-sweep | `InsertCutSwept3` | Swept cut |
 | Cut-loft | `InsertCutBlend` | Lofted cut |
 | `InsertThicken` | `IFeatureManager::InsertThicken` | Thicken surface to solid |
-| List faces / face area | `IBody2::GetFaces` / `IFace2::GetArea` | Geometry inspection |
+| ~~List faces / face area~~ | `IBody2::GetFaces` / `IFace2::GetArea` | Done: `list_faces` |
 | 3MF export | `IModelDoc2::SaveAs4` with 3MF type | 3D printing |
 | Import STEP/IGES | `ISldWorks::OpenDoc6` with neutral format | Receive supplier files |
 | Select active document | `ISldWorks::ActivateDoc3` | Multi-document workflows |
@@ -803,7 +803,7 @@ These are the most impactful gaps — operations that a typical modeling workflo
 | Selection (`ISelectionMgr`) | 15 | 5 | 0 | 10 | 33% |
 | Equations (`IEquationMgr`) | 10 | 0 | 0 | 10 | 0% |
 | Mass Properties (`IMassProperty`) | 10 | 7 | 0 | 3 | 70% |
-| Geometry / Topology (`IFace2`, `IEdge`) | 20 | 0 | 0 | 20 | 0% |
+| Geometry / Topology (`IFace2`, `IEdge`) | 20 | 3 | 0 | 17 | 15% |
 | Materials (`IMaterial`) | 10 | 0 | 1 | 9 | 0% |
 | Reference Geometry | 10 | 1 | 0 | 9 | 10% |
 | Appearances / Display | 15 | 0 | 0 | 15 | 0% |
