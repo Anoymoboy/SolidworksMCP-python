@@ -1,6 +1,6 @@
 site_name: SolidWorks MCP Server
 site_url: https://andrewbartels1.github.io/SolidworksMCP-python
-site_description: Python MCP server for SolidWorks automation with 152 tools
+site_description: Python MCP server for SolidWorks automation with 161 tools
 strict: true
 
 # Repository
@@ -49,6 +49,7 @@ nav:
       - Drawing Analysis: user-guide/tool-catalog/drawing-analysis.md
       - Drawing Automation: user-guide/tool-catalog/drawing-automation.md
       - Engineering Data: user-guide/tool-catalog/engineering-data.md
+      - Sheet Metal: user-guide/tool-catalog/sheet-metal.md
       - Analysis: user-guide/tool-catalog/analysis.md
       - Export: user-guide/tool-catalog/export.md
       - File Management: user-guide/tool-catalog/file-management.md

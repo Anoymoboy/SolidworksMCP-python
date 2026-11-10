@@ -68,6 +68,16 @@ Details and the model axes: [references/selection-and-units.md](references/selec
 - A point on an edge where two faces meet can pick the wrong edge; give a
   point inside a face (`"face:x,y,z"`) instead.
 
+## Sheet metal
+
+Start a sheet metal part with `create_base_flange` from a sketch, never by
+extruding a solid: a closed profile gives a plate, an open L or U profile
+needs `depth_mm`. Then `add_edge_flange` and `add_hem` on straight edges,
+each named by a point in **mm**. Read the gauge back with
+`get_sheet_metal_parameters` (thickness, bend radius, K-factor, bend count)
+and check the blank with `set_sheet_metal_flat` or `export_flat_pattern`.
+An outside hem can build nothing on a plain edge; keep the default `inside`.
+
 ## Check the result
 
 A tool returning `status: success` means SolidWorks accepted the call, not

@@ -1809,6 +1809,133 @@ class SolidWorksAdapter(ABC):
             error="export_flat_pattern is not implemented by this adapter",
         )
 
+    async def create_base_flange(
+        self,
+        sketch_name: str,
+        thickness_mm: float,
+        bend_radius_mm: float,
+        k_factor: float = 0.5,
+        depth_mm: float | None = None,
+        reverse_thickness: bool = False,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Build a base flange on the active part from a named sketch.
+
+        A closed profile gives a flat plate; an open profile is bent at its
+        corners and extruded to ``depth_mm``, which it then needs. Only a
+        part with no sheet metal yet is accepted.
+
+        Args:
+            sketch_name (str): The profile sketch, e.g. ``"Sketch1"``.
+            thickness_mm (float): Sheet thickness.
+            bend_radius_mm (float): Default inside bend radius.
+            k_factor (float): K-factor of the bend allowance (0-1).
+            depth_mm (float | None): Extrusion depth for an open profile.
+            reverse_thickness (bool): Thicken to the other side.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``feature``, ``profile``
+            (``closed``/``open``), ``volume_mm3`` and ``parameters`` (as
+            :meth:`get_sheet_metal_parameters`).
+        """
+        return AdapterResult(
+            status=AdapterResultStatus.ERROR,
+            error="create_base_flange is not implemented by this adapter",
+        )
+
+    async def get_sheet_metal_parameters(self) -> AdapterResult[dict[str, Any]]:
+        """Read the active part's sheet metal parameters (read-only).
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``thickness_mm``,
+            ``bend_radius_mm``, ``bend_allowance_type`` (``k_factor``,
+            ``bend_allowance``, ``bend_deduction``, ``bend_table`` or
+            ``other``), ``k_factor``, ``bend_allowance_mm``, ``flattened``
+            (``None`` when unreadable) and ``bend_count``. ERROR when the
+            part is not sheet metal.
+        """
+        return AdapterResult(
+            status=AdapterResultStatus.ERROR,
+            error="get_sheet_metal_parameters is not implemented by this adapter",
+        )
+
+    async def set_sheet_metal_flat(self, flat: bool) -> AdapterResult[dict[str, Any]]:
+        """Flatten (``flat=True``) or fold the active sheet metal part.
+
+        Asking for the state the part is in changes nothing.
+
+        Args:
+            flat (bool): True to flatten, False to fold.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``flattened``, ``changed`` and
+            ``volume_mm3``.
+        """
+        return AdapterResult(
+            status=AdapterResultStatus.ERROR,
+            error="set_sheet_metal_flat is not implemented by this adapter",
+        )
+
+    async def add_edge_flange(
+        self,
+        edge_points_mm: list[list[float]],
+        length_mm: float,
+        angle_deg: float = 90.0,
+        length_reference: str = "outer_virtual_sharp",
+        position: str = "material_inside",
+        bend_radius_mm: float | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Add an edge flange on each straight edge named by a point (mm).
+
+        Args:
+            edge_points_mm (list[list[float]]): ``[x, y, z]`` on each edge.
+            length_mm (float): Flange length.
+            angle_deg (float): Flange angle; 90 by default.
+            length_reference (str): ``outer_virtual_sharp`` (default),
+                ``inner_virtual_sharp`` or ``tangent_bend``.
+            position (str): ``material_inside`` (default),
+                ``material_outside`` or ``bend_outside``.
+            bend_radius_mm (float | None): Override the part's bend radius.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``features``,
+            ``volume_before_mm3``, ``volume_after_mm3``, ``bend_count`` and
+            ``folded_first`` (the part was flat and was folded first).
+        """
+        return AdapterResult(
+            status=AdapterResultStatus.ERROR,
+            error="add_edge_flange is not implemented by this adapter",
+        )
+
+    async def add_hem(
+        self,
+        edge_points_mm: list[list[float]],
+        hem_type: str = "closed",
+        position: str = "inside",
+        length_mm: float = 0.0,
+        gap_mm: float = 0.0,
+        angle_deg: float = 0.0,
+        radius_mm: float = 0.0,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Add a hem on the straight edges named by points (mm).
+
+        Args:
+            edge_points_mm (list[list[float]]): ``[x, y, z]`` on each edge.
+            hem_type (str): ``open``, ``closed`` (default), ``tear_drop`` or
+                ``rolled``.
+            position (str): ``inside`` (default) or ``outside``.
+            length_mm (float): Length (open and closed hems).
+            gap_mm (float): Gap (open hem).
+            angle_deg (float): Angle (tear drop and rolled hems).
+            radius_mm (float): Radius (tear drop and rolled hems).
+
+        Returns:
+            AdapterResult[dict[str, Any]]: As :meth:`add_edge_flange`.
+        """
+        return AdapterResult(
+            status=AdapterResultStatus.ERROR,
+            error="add_hem is not implemented by this adapter",
+        )
+
     async def insert_model_dimensions(
         self,
         view_name: str | None = None,

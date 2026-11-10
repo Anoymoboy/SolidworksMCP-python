@@ -1,0 +1,293 @@
+"""Sheet metal tools: base flange, edge flange, hem, parameters, flatten/fold.
+
+Inputs are in millimetres and degrees. Every tool calls a real adapter method
+(``adapters/solidworks/sheet_metal.py``) and returns the adapter's own result.
+Export the flat pattern with ``export_flat_pattern`` (engineering data).
+"""
+
+from __future__ import annotations
+
+from typing import Any, Literal
+
+from fastmcp import FastMCP
+from pydantic import Field
+
+from ..adapters.base import AdapterResult, SolidWorksAdapter
+from .input_compat import CompatInput
+from .tool_boundary import (
+    normalize_input,
+    require_capability,
+    require_success,
+    with_tool_boundary,
+)
+
+_EDGE_POINTS = (
+    "One [x, y, z] point in millimetres on each straight edge, e.g. "
+    "[[0, 20, 0]]; a point more than 0.5 mm from every edge is an error. "
+    "`list_faces` and `select_face_edges` report points in mm."
+)
+
+
+class CreateBaseFlangeInput(CompatInput):
+    """Input schema for creating a base flange."""
+
+    sketch_name: str = Field(
+        description="The profile sketch, e.g. 'Sketch1'. A closed profile gives "
+        "a flat plate; an open profile is bent at its corners."
+    )
+    thickness_mm: float = Field(gt=0, description="Sheet thickness in mm.")
+    bend_radius_mm: float = Field(
+        ge=0, description="Default inside bend radius in mm for every bend."
+    )
+    k_factor: float = Field(
+        default=0.5,
+        gt=0,
+        lt=1,
+        description="K-factor of the bend allowance, between 0 and 1.",
+    )
+    depth_mm: float | None = Field(
+        default=None,
+        gt=0,
+        description="Extrusion depth in mm; required for an open profile, "
+        "ignored for a closed one.",
+    )
+    reverse_thickness: bool = Field(
+        default=False, description="Add the thickness on the other side."
+    )
+
+
+class SetSheetMetalFlatInput(CompatInput):
+    """Input schema for flattening or folding."""
+
+    flat: bool = Field(description="True to flatten the part, False to fold it.")
+
+
+class AddEdgeFlangeInput(CompatInput):
+    """Input schema for adding edge flanges."""
+
+    edge_points_mm: list[list[float]] = Field(min_length=1, description=_EDGE_POINTS)
+    length_mm: float = Field(gt=0, description="Flange length in mm.")
+    angle_deg: float = Field(
+        default=90.0, gt=0, lt=180, description="Flange angle in degrees."
+    )
+    length_reference: Literal[
+        "outer_virtual_sharp", "inner_virtual_sharp", "tangent_bend"
+    ] = Field(
+        default="outer_virtual_sharp",
+        description="Where the length is measured to.",
+    )
+    position: Literal["material_inside", "material_outside", "bend_outside"] = Field(
+        default="material_inside",
+        description="Where the flange sits relative to the edge.",
+    )
+    bend_radius_mm: float | None = Field(
+        default=None,
+        ge=0,
+        description="Bend radius in mm; the part's default when omitted.",
+    )
+
+
+class AddHemInput(CompatInput):
+    """Input schema for adding a hem."""
+
+    edge_points_mm: list[list[float]] = Field(min_length=1, description=_EDGE_POINTS)
+    hem_type: Literal["open", "closed", "tear_drop", "rolled"] = Field(
+        default="closed", description="Hem shape."
+    )
+    position: Literal["inside", "outside"] = Field(
+        default="inside",
+        description="Hem inside (default) or outside the edge; an outside hem can "
+        "build nothing on a plain edge, then try inside.",
+    )
+    length_mm: float = Field(
+        default=0.0, ge=0, description="Hem length in mm (open and closed hems)."
+    )
+    gap_mm: float = Field(default=0.0, ge=0, description="Gap in mm (open hem).")
+    angle_deg: float = Field(
+        default=0.0, ge=0, description="Angle in degrees (tear drop and rolled)."
+    )
+    radius_mm: float = Field(
+        default=0.0, ge=0, description="Radius in mm (tear drop and rolled)."
+    )
+
+
+def _success(result: AdapterResult[Any], message: str) -> dict[str, Any]:
+    """Shape a successful adapter result as the standard tool response.
+
+    Args:
+        result: The adapter's successful result.
+        message: What was done.
+
+    Returns:
+        dict[str, Any]: ``status``, ``message``, ``data`` and ``execution_time``.
+    """
+    return {
+        "status": "success",
+        "message": message,
+        "data": result.data,
+        "execution_time": result.execution_time,
+    }
+
+
+async def register_sheet_metal_tools(
+    mcp: FastMCP, adapter: SolidWorksAdapter, config: dict[str, Any]
+) -> int:
+    """Register sheet metal tools with FastMCP.
+
+    Args:
+        mcp (FastMCP): The MCP server.
+        adapter (SolidWorksAdapter): Adapter used by every tool.
+        config (dict[str, Any]): Server configuration (unused).
+
+    Returns:
+        int: Number of tools registered.
+    """
+    mcp = with_tool_boundary(mcp)
+
+    def _supports(method: str) -> None:
+        require_capability(
+            adapter,
+            method,
+            f"The active adapter does not support {method}; nothing was done.",
+        )
+
+    @mcp.tool()
+    async def create_base_flange(input_data: CreateBaseFlangeInput) -> dict[str, Any]:
+        """Turn a sketch into a sheet metal part: the first feature of every sheet metal part.
+
+        A closed profile gives a flat plate of the thickness; an open profile (an L
+        or U) is bent at its corners and extruded to `depth_mm`. Do not extrude a
+        solid first. Needs: an active part with no sheet metal yet, and the sketch
+        closed with `exit_sketch`. Changes: adds Base-Flange, Sheet-Metal and
+        Flat-Pattern features. Returns: `data` with `feature`, `profile`,
+        `volume_mm3` and `parameters` (as `get_sheet_metal_parameters`).
+
+        Args:
+            input_data: `sketch_name`, `thickness_mm` and `bend_radius_mm` are
+                required; `depth_mm` is required for an open profile.
+
+        Returns:
+            dict[str, Any]: The base flange.
+        """
+        input_data = normalize_input(input_data, CreateBaseFlangeInput)
+        _supports("create_base_flange")
+        result = await adapter.create_base_flange(
+            input_data.sketch_name,
+            input_data.thickness_mm,
+            input_data.bend_radius_mm,
+            input_data.k_factor,
+            input_data.depth_mm,
+            input_data.reverse_thickness,
+        )
+        require_success(result, context="Failed to create the base flange")
+        feature = (result.data or {}).get("feature")
+        return _success(result, f"Created base flange {feature}")
+
+    @mcp.tool()
+    async def get_sheet_metal_parameters() -> dict[str, Any]:
+        """Report the active sheet metal part's gauge: thickness, bend radius and K-factor.
+
+        Use it to check a base flange or before quoting a flat blank. A part with no
+        sheet metal is an error. Needs: an open, active part. Read-only. Returns:
+        `data` with `thickness_mm`, `bend_radius_mm`, `bend_allowance_type`
+        (`k_factor`, `bend_allowance`, `bend_deduction`, `bend_table`, `other`),
+        `k_factor`, `bend_allowance_mm`, `flattened` and `bend_count`.
+        """
+        _supports("get_sheet_metal_parameters")
+        result = await adapter.get_sheet_metal_parameters()
+        require_success(result, context="Failed to read the sheet metal parameters")
+        data = result.data or {}
+        return _success(
+            result,
+            f"Sheet metal {data.get('thickness_mm')} mm thick, bend radius "
+            f"{data.get('bend_radius_mm')} mm",
+        )
+
+    @mcp.tool()
+    async def set_sheet_metal_flat(
+        input_data: SetSheetMetalFlatInput,
+    ) -> dict[str, Any]:
+        """Flatten the active sheet metal part to see its blank, or fold it back.
+
+        It toggles the Flat-Pattern feature; asking for the state the part is
+        already in changes nothing. Fold the part again before adding features
+        (the flange and hem tools fold it themselves). Needs: an active sheet metal
+        part. Changes: the flat/folded state. Returns: `data` with `flattened`,
+        `changed` and `volume_mm3`.
+
+        Args:
+            input_data: `flat` (true to flatten, false to fold) is required.
+
+        Returns:
+            dict[str, Any]: The new state.
+        """
+        input_data = normalize_input(input_data, SetSheetMetalFlatInput)
+        _supports("set_sheet_metal_flat")
+        result = await adapter.set_sheet_metal_flat(input_data.flat)
+        require_success(result, context="Failed to change the flat state")
+        return _success(result, "Flattened" if input_data.flat else "Folded")
+
+    @mcp.tool()
+    async def add_edge_flange(input_data: AddEdgeFlangeInput) -> dict[str, Any]:
+        """Bend a flange up from straight edges of a sheet metal part, e.g. the leg of an L-bracket.
+
+        One flange is added per edge point, using the part's thickness. The length
+        is measured to `length_reference`. Needs: an active sheet metal part (start
+        with `create_base_flange`). Changes: adds one Edge-Flange feature per edge.
+        Returns: `data` with `features`, `volume_before_mm3`, `volume_after_mm3`,
+        `bend_count` and `folded_first`.
+
+        Args:
+            input_data: `edge_points_mm` and `length_mm` are required;
+                `angle_deg` defaults to 90.
+
+        Returns:
+            dict[str, Any]: The flanges.
+        """
+        input_data = normalize_input(input_data, AddEdgeFlangeInput)
+        _supports("add_edge_flange")
+        result = await adapter.add_edge_flange(
+            input_data.edge_points_mm,
+            input_data.length_mm,
+            input_data.angle_deg,
+            input_data.length_reference,
+            input_data.position,
+            input_data.bend_radius_mm,
+        )
+        require_success(result, context="Failed to add the edge flange")
+        features = (result.data or {}).get("features") or []
+        return _success(result, f"Added {', '.join(features)}")
+
+    @mcp.tool()
+    async def add_hem(input_data: AddHemInput) -> dict[str, Any]:
+        """Fold a hem over straight edges of a sheet metal part to stiffen them or remove a sharp edge.
+
+        `closed` and `open` hems need `length_mm` (an open hem also `gap_mm`);
+        `tear_drop` and `rolled` need `radius_mm` and `angle_deg`. Needs: an active
+        sheet metal part. Changes: adds one Hem feature. Returns: `data` with
+        `features`, `volume_before_mm3`, `volume_after_mm3`, `bend_count` and
+        `folded_first`.
+
+        Args:
+            input_data: `edge_points_mm` is required, plus the sizes the hem
+                type needs.
+
+        Returns:
+            dict[str, Any]: The hem.
+        """
+        input_data = normalize_input(input_data, AddHemInput)
+        _supports("add_hem")
+        result = await adapter.add_hem(
+            input_data.edge_points_mm,
+            input_data.hem_type,
+            input_data.position,
+            input_data.length_mm,
+            input_data.gap_mm,
+            input_data.angle_deg,
+            input_data.radius_mm,
+        )
+        require_success(result, context="Failed to add the hem")
+        features = (result.data or {}).get("features") or []
+        return _success(result, f"Added {', '.join(features)}")
+
+    return 5

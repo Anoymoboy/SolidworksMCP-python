@@ -1029,6 +1029,38 @@ The SW version picks only `OptimizeGeometry`, never `Sd`.
 
 ---
 
+## 36. Sheet metal: the obsolete calls build nothing, and every bend allowance must be real
+
+**Symptom:** a sheet metal call returns `None` (or `False`) with no COM error.
+
+**What works** (probed live on SW 2025, 2026-11-09; `spikes/sheet_metal/`,
+`adapters/solidworks/sheet_metal.py`):
+
+- **Base flange:** `IFeatureManager.CreateDefinition(swFmBaseFlange = 34)`, then
+  `IBaseFlangeFeatureData.Initialize(...)`, set `Thickness`/`BendRadius` (and
+  `D1EndConditionDistance` for an open profile), then `CreateFeature` with the sketch
+  selected. The obsolete `InsertSheetMetalBaseFlange2` builds nothing.
+- **Custom bend allowance:** every `ICustomBendAllowance` argument must be a real object
+  from `CreateCustomBendAllowance()`. Python `None` is `Type mismatch` (same family as
+  #11); a `VT_DISPATCH` null is accepted but builds nothing.
+- **Edge flange:** `CreateDefinition(swFmEdgeFlange)` never takes edges (`AddEdges`
+  returns an error code; `GetEdgeCount()` stays 0). What builds: `IModelDoc2.
+  InsertSketchForEdgeFlange(edge, angle, False)`, edit that sketch, `SketchUseEdge` on
+  the edge plus three lines for the profile, then
+  `IFeatureManager.InsertSheetMetalEdgeFlange2([edge], [sketch], ...)`. An *empty*
+  profile builds a feature that adds no material. Set the exact length afterwards
+  with `IEdgeFlangeFeatureData.OffsetDistance` + `ModifyDefinition` (measured to the
+  outer virtual sharp by default).
+- **Hem:** `InsertSheetMetalHem2` with the edge selected; a zero radius builds nothing
+  even for a closed hem, and an *outside* hem built nothing on a plain plate edge where
+  *inside* worked.
+- **Flatten/fold:** `SetBendState` only works on old-style parts; unsuppress/suppress
+  the `FlatPattern` feature. `GetBendState` then reads 2 (flattened) and 1 ("sharps")
+  after folding, not 3.
+- `InsertConvertToSheetMetal2` on a plain block returned `False`; not solved yet.
+
+---
+
 ## Adapter wiring traps — not COM, same silent-failure shape
 
 These are not SolidWorks issues, but they fail the same way: the code imports, the tests
