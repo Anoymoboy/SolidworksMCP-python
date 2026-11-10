@@ -106,6 +106,7 @@ async def test_edge_flange_hem_and_flat_state(scratch):
     assert same["data"]["changed"] is False
 
     fold = await tools["set_sheet_metal_flat"]({"flat": False})
+    evidence("set_sheet_metal_flat(false)", fold)
     assert fold["status"] == "success", fold
     assert fold["data"]["flattened"] is False
 
@@ -120,13 +121,16 @@ async def test_errors_change_nothing(scratch):
     missed = await tools["add_edge_flange"](
         {"edge_points_mm": [[0, 0, 50]], "length_mm": 10}
     )
+    evidence("add_edge_flange at a point on no edge", missed)
     assert missed["status"] == "error"
     assert "No edge passes through" in missed["message"]
     params = await tools["get_sheet_metal_parameters"]()
+    evidence("bend count after the failed flange", params["data"]["bend_count"])
     assert params["data"]["bend_count"] == 0
 
     assert (await adapter.create_part()).is_success
     not_sheet = await tools["get_sheet_metal_parameters"]()
+    evidence("get_sheet_metal_parameters on a plain part", not_sheet)
     assert not_sheet["status"] == "error"
     assert "not sheet metal" in not_sheet["message"]
 
