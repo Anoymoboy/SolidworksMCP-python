@@ -13,7 +13,11 @@ on:
 
 permissions:
   contents: read
-  security-events: write  # required to upload SARIF results to GitHub Security tab
+  # upload-sarif needs both: security-events to write the analysis, and
+  # actions to read this workflow run (without it the upload fails with
+  # "Resource not accessible by integration - get-a-workflow-run").
+  security-events: write
+  actions: read
 
 jobs:
   # ── 1. Trivy full-repo scan ──────────────────────────────────────────────────
@@ -46,9 +50,27 @@ jobs:
           exit-code: '0'       # don't fail the step — upload SARIF first
           limit-severities-for-sarif: 'true'
 
+      # Keep the raw SARIF as a run artifact; it survives even when the
+      # Security-tab upload below cannot run.
+      - name: Keep Trivy SARIF as a run artifact
+        uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: trivy-sarif
+          path: trivy-results.sarif
+          if-no-files-found: ignore
+
+      # Skipped on fork PRs (their token is read-only). continue-on-error
+      # because the upload also fails where code scanning is unavailable,
+      # e.g. a private repo without GitHub Advanced Security. The scan's own
+      # gate is the "Fail on ..." step below, which stays blocking.
       - name: Upload Trivy SARIF to GitHub Security tab
         uses: github/codeql-action/upload-sarif@v4
-        if: always()
+        if: >-
+          always() &&
+          (github.event_name != 'pull_request' ||
+           github.event.pull_request.head.repo.full_name == github.repository)
+        continue-on-error: true
         with:
           sarif_file: 'trivy-results.sarif'
           category: 'trivy'
@@ -111,9 +133,27 @@ jobs:
             --output bandit-results.sarif \
             --exit-zero
 
+      # Keep the raw SARIF as a run artifact; it survives even when the
+      # Security-tab upload below cannot run.
+      - name: Keep Bandit SARIF as a run artifact
+        uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: bandit-sarif
+          path: bandit-results.sarif
+          if-no-files-found: ignore
+
+      # Skipped on fork PRs (their token is read-only). continue-on-error
+      # because the upload also fails where code scanning is unavailable,
+      # e.g. a private repo without GitHub Advanced Security. The scan's own
+      # gate is the "Fail on ..." step below, which stays blocking.
       - name: Upload Bandit SARIF to GitHub Security tab
         uses: github/codeql-action/upload-sarif@v4
-        if: always()
+        if: >-
+          always() &&
+          (github.event_name != 'pull_request' ||
+           github.event.pull_request.head.repo.full_name == github.repository)
+        continue-on-error: true
         with:
           sarif_file: 'bandit-results.sarif'
           category: 'bandit'
