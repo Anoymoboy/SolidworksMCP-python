@@ -1885,6 +1885,116 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
             input_dict={"file_path": file_path},
         )
 
+    async def create_base_flange(
+        self,
+        sketch_name: str,
+        thickness_mm: float,
+        bend_radius_mm: float,
+        k_factor: float = 0.5,
+        depth_mm: float | None = None,
+        reverse_thickness: bool = False,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Run create_base_flange through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "create_base_flange",
+            lambda: self.adapter.create_base_flange(
+                sketch_name,
+                thickness_mm,
+                bend_radius_mm,
+                k_factor,
+                depth_mm,
+                reverse_thickness,
+            ),
+            input_dict={
+                "sketch_name": sketch_name,
+                "thickness_mm": thickness_mm,
+                "bend_radius_mm": bend_radius_mm,
+                "k_factor": k_factor,
+                "depth_mm": depth_mm,
+                "reverse_thickness": reverse_thickness,
+            },
+        )
+
+    async def get_sheet_metal_parameters(self) -> AdapterResult[dict[str, Any]]:
+        """Run get_sheet_metal_parameters through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "get_sheet_metal_parameters",
+            lambda: self.adapter.get_sheet_metal_parameters(),
+            input_dict={},
+            error_results_are_failures=False,
+        )
+
+    async def set_sheet_metal_flat(self, flat: bool) -> AdapterResult[dict[str, Any]]:
+        """Run set_sheet_metal_flat through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "set_sheet_metal_flat",
+            lambda: self.adapter.set_sheet_metal_flat(flat),
+            input_dict={"flat": flat},
+        )
+
+    async def add_edge_flange(
+        self,
+        edge_points_mm: list[list[float]],
+        length_mm: float,
+        angle_deg: float = 90.0,
+        length_reference: str = "outer_virtual_sharp",
+        position: str = "material_inside",
+        bend_radius_mm: float | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Run add_edge_flange through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "add_edge_flange",
+            lambda: self.adapter.add_edge_flange(
+                edge_points_mm,
+                length_mm,
+                angle_deg,
+                length_reference,
+                position,
+                bend_radius_mm,
+            ),
+            input_dict={
+                "edge_points_mm": edge_points_mm,
+                "length_mm": length_mm,
+                "angle_deg": angle_deg,
+                "length_reference": length_reference,
+                "position": position,
+                "bend_radius_mm": bend_radius_mm,
+            },
+        )
+
+    async def add_hem(
+        self,
+        edge_points_mm: list[list[float]],
+        hem_type: str = "closed",
+        position: str = "inside",
+        length_mm: float = 0.0,
+        gap_mm: float = 0.0,
+        angle_deg: float = 0.0,
+        radius_mm: float = 0.0,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Run add_hem through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "add_hem",
+            lambda: self.adapter.add_hem(
+                edge_points_mm,
+                hem_type,
+                position,
+                length_mm,
+                gap_mm,
+                angle_deg,
+                radius_mm,
+            ),
+            input_dict={
+                "edge_points_mm": edge_points_mm,
+                "hem_type": hem_type,
+                "position": position,
+                "length_mm": length_mm,
+                "gap_mm": gap_mm,
+                "angle_deg": angle_deg,
+                "radius_mm": radius_mm,
+            },
+        )
+
     async def insert_model_dimensions(
         self,
         view_name: str | None = None,

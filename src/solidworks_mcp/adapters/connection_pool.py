@@ -1672,6 +1672,88 @@ class ConnectionPoolAdapter(SolidWorksAdapter):
             lambda adapter: adapter.export_flat_pattern(file_path),
         )
 
+    async def create_base_flange(
+        self,
+        sketch_name: str,
+        thickness_mm: float,
+        bend_radius_mm: float,
+        k_factor: float = 0.5,
+        depth_mm: float | None = None,
+        reverse_thickness: bool = False,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Run create_base_flange using pool."""
+        return await self._execute_with_pool(
+            "create_base_flange",
+            lambda adapter: adapter.create_base_flange(
+                sketch_name,
+                thickness_mm,
+                bend_radius_mm,
+                k_factor,
+                depth_mm,
+                reverse_thickness,
+            ),
+        )
+
+    async def get_sheet_metal_parameters(self) -> AdapterResult[dict[str, Any]]:
+        """Run get_sheet_metal_parameters using pool."""
+        return await self._execute_with_pool(
+            "get_sheet_metal_parameters",
+            lambda adapter: adapter.get_sheet_metal_parameters(),
+        )
+
+    async def set_sheet_metal_flat(self, flat: bool) -> AdapterResult[dict[str, Any]]:
+        """Run set_sheet_metal_flat using pool."""
+        return await self._execute_with_pool(
+            "set_sheet_metal_flat",
+            lambda adapter: adapter.set_sheet_metal_flat(flat),
+        )
+
+    async def add_edge_flange(
+        self,
+        edge_points_mm: list[list[float]],
+        length_mm: float,
+        angle_deg: float = 90.0,
+        length_reference: str = "outer_virtual_sharp",
+        position: str = "material_inside",
+        bend_radius_mm: float | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Run add_edge_flange using pool."""
+        return await self._execute_with_pool(
+            "add_edge_flange",
+            lambda adapter: adapter.add_edge_flange(
+                edge_points_mm,
+                length_mm,
+                angle_deg,
+                length_reference,
+                position,
+                bend_radius_mm,
+            ),
+        )
+
+    async def add_hem(
+        self,
+        edge_points_mm: list[list[float]],
+        hem_type: str = "closed",
+        position: str = "inside",
+        length_mm: float = 0.0,
+        gap_mm: float = 0.0,
+        angle_deg: float = 0.0,
+        radius_mm: float = 0.0,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Run add_hem using pool."""
+        return await self._execute_with_pool(
+            "add_hem",
+            lambda adapter: adapter.add_hem(
+                edge_points_mm,
+                hem_type,
+                position,
+                length_mm,
+                gap_mm,
+                angle_deg,
+                radius_mm,
+            ),
+        )
+
     async def insert_model_dimensions(
         self,
         view_name: str | None = None,

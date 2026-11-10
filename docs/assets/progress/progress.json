@@ -1,8 +1,8 @@
 {
  "tools": {
-  "total": 156,
+  "total": 161,
   "by_level": {
-   "stable": 83,
+   "stable": 88,
    "beta": 23,
    "experimental": 10,
    "planned": 40
@@ -72,6 +72,13 @@
     "summary": "Place one named view of a part or assembly on the active drawing sheet; the same as `create_drawing_view`."
    },
    {
+    "name": "add_edge_flange",
+    "family": "sheet_metal",
+    "level": "stable",
+    "reason": "",
+    "summary": "Bend a flange up from straight edges of a sheet metal part, e.g. the leg of an L-bracket."
+   },
+   {
     "name": "add_ellipse",
     "family": "sketching",
     "level": "stable",
@@ -91,6 +98,13 @@
     "level": "stable",
     "reason": "",
     "summary": "Add a GD&T feature control frame to the active drawing, e.g. position Ø0.2 (M) to A|B|C."
+   },
+   {
+    "name": "add_hem",
+    "family": "sheet_metal",
+    "level": "stable",
+    "reason": "",
+    "summary": "Fold a hem over straight edges of a sheet metal part to stiffen them or remove a sharp edge."
    },
    {
     "name": "add_line",
@@ -350,6 +364,13 @@
     "level": "stable",
     "reason": "",
     "summary": "Add a reference axis along the model's x, y or z direction, through the origin."
+   },
+   {
+    "name": "create_base_flange",
+    "family": "sheet_metal",
+    "level": "stable",
+    "reason": "",
+    "summary": "Turn a sketch into a sheet metal part: the first feature of every sheet metal part."
    },
    {
     "name": "create_cut_extrude",
@@ -709,6 +730,13 @@
     "summary": "Describe the faces, edges and vertices selected in the SolidWorks window right now."
    },
    {
+    "name": "get_sheet_metal_parameters",
+    "family": "sheet_metal",
+    "level": "stable",
+    "reason": "",
+    "summary": "Report the active sheet metal part's gauge: thickness, bend radius and K-factor."
+   },
+   {
     "name": "insert_bom_table",
     "family": "drawing_automation",
     "level": "stable",
@@ -989,6 +1017,13 @@
     "summary": "Assign a library material to the active part, e.g. \"AISI 1020\" or \"6061-T6 (SS)\"."
    },
    {
+    "name": "set_sheet_metal_flat",
+    "family": "sheet_metal",
+    "level": "stable",
+    "reason": "",
+    "summary": "Flatten the active sheet metal part to see its blank, or fold it back."
+   },
+   {
     "name": "set_sheet_scale",
     "family": "drawing_automation",
     "level": "stable",
@@ -1105,11 +1140,11 @@
  "com": {
   "type_library": "83A33D31-27C5-11CE-BFD4-00400513BB57x0x34x0",
   "core": {
-   "covered": 214,
+   "covered": 230,
    "total": 2838
   },
   "api": {
-   "covered": 238,
+   "covered": 256,
    "total": 5985
   },
   "interfaces": [
@@ -1159,6 +1194,7 @@
      "CreateLinearSketchStepAndRepeat",
      "EditDelete",
      "EditRebuild3",
+     "EditSketch",
      "EditSuppress2",
      "EditUndo",
      "EditUndo2",
@@ -1192,6 +1228,8 @@
      "InsertProtrusionBlend2",
      "InsertProtrusionSwept4",
      "InsertSketch",
+     "InsertSketch2",
+     "InsertSketchForEdgeFlange",
      "Lock",
      "Parameter",
      "Save",
@@ -1201,6 +1239,8 @@
      "SaveAs3",
      "SaveBMP",
      "Select",
+     "SetAddToDB",
+     "SetDisplayWhenAdded",
      "SetSaveFlag",
      "SetUserPreferenceIntegerValue",
      "SetUserPreferenceToggle",
@@ -1208,6 +1248,7 @@
      "SketchAddConstraints",
      "SketchMirror",
      "SketchOffset2",
+     "SketchUseEdge",
      "ViewZoomtofit",
      "ViewZoomtofit2"
     ],
@@ -1283,6 +1324,7 @@
      "Create3rdAngleViews2",
      "CreateDrawViewFromModelView3",
      "EditSheet",
+     "EditSketch",
      "EditTemplate",
      "FeatureByName",
      "GetCurrentSheet",
@@ -1296,6 +1338,9 @@
    {
     "name": "IFeatureManager",
     "covered": [
+     "CreateCustomBendAllowance",
+     "CreateDefinition",
+     "CreateFeature",
      "CreateSaveBodyFeature",
      "FeatureCircularPattern5",
      "FeatureCut3",
@@ -1311,7 +1356,9 @@
      "InsertProtrusionBlend2",
      "InsertProtrusionSwept4",
      "InsertRefPlane",
-     "InsertReferencePoint"
+     "InsertReferencePoint",
+     "InsertSheetMetalEdgeFlange2",
+     "InsertSheetMetalHem2"
     ],
     "total": 268
    },
@@ -1329,7 +1376,8 @@
      "CreatePolygon",
      "CreateSpline2",
      "InsertSketch",
-     "SketchOffset2"
+     "SketchOffset2",
+     "SketchUseEdge"
     ],
     "total": 83
    },
@@ -1370,6 +1418,7 @@
     "name": "IFeature",
     "covered": [
      "GetBox",
+     "GetDefinition",
      "GetErrorCode2",
      "GetFaces",
      "GetFirstDisplayDimension",
@@ -1384,6 +1433,7 @@
      "GetTypeName2",
      "IsSuppressed",
      "IsSuppressed2",
+     "ModifyDefinition",
      "Parameter",
      "Select",
      "Select2"
@@ -1395,6 +1445,7 @@
     "covered": [
      "AutoDimension",
      "GetLineCount",
+     "GetSketchContours",
      "GetSketchSegments"
     ],
     "total": 102

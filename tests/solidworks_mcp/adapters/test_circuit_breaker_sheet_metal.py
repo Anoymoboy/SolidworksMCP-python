@@ -1,0 +1,58 @@
+"""The sheet metal methods pass through CircuitBreakerAdapter."""
+
+from __future__ import annotations
+
+from typing import Any
+
+import pytest
+
+from solidworks_mcp.adapters.base import AdapterResult, AdapterResultStatus
+from solidworks_mcp.adapters.circuit_breaker import CircuitBreakerAdapter
+
+_CALLS = {
+    "create_base_flange": ("Sketch1", 2.0, 2.0, 0.4, 30.0, True),
+    "get_sheet_metal_parameters": (),
+    "set_sheet_metal_flat": (True,),
+    "add_edge_flange": ([[0, 20, 0]], 15.0, 90.0, "tangent_bend", "bend_outside", 1.0),
+    "add_hem": ([[0, -20, 0]], "open", "outside", 6.0, 1.0, 0.0, 0.0),
+}
+
+
+class _Stub:
+    def __init__(self, status: AdapterResultStatus) -> None:
+        self.calls: list[tuple[str, tuple[Any, ...]]] = []
+        self.status = status
+
+    def __getattr__(self, name: str) -> Any:
+        async def call(*args: Any) -> AdapterResult[dict]:
+            self.calls.append((name, args))
+            return AdapterResult(status=self.status, data={"ok": True}, error="no")
+
+        return call
+
+
+@pytest.mark.parametrize("name", _CALLS)
+def test_breaker_defines_its_own_passthrough(name) -> None:
+    assert name in vars(CircuitBreakerAdapter)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("name", "args"), _CALLS.items())
+async def test_each_call_is_forwarded_with_its_arguments(name, args) -> None:
+    stub = _Stub(AdapterResultStatus.SUCCESS)
+
+    result = await getattr(CircuitBreakerAdapter(adapter=stub), name)(*args)
+
+    assert result.is_success
+    assert stub.calls == [(name, args)]
+
+
+@pytest.mark.asyncio
+async def test_reading_parameters_of_a_plain_part_does_not_trip_the_breaker() -> None:
+    stub = _Stub(AdapterResultStatus.ERROR)
+    breaker = CircuitBreakerAdapter(adapter=stub)
+
+    for _ in range(8):
+        assert (await breaker.get_sheet_metal_parameters()).error == "no"
+
+    assert len(stub.calls) == 8  # every call reached the adapter
