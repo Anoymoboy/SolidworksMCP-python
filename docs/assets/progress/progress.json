@@ -90,7 +90,7 @@
     "family": "simulation",
     "level": "stable",
     "reason": "",
-    "summary": "Fix faces of the active part in a simulation study (a fixed fixture: no movement)."
+    "summary": "Restrain faces of the active part in a simulation study (a fixed or immovable fixture)."
    },
    {
     "name": "add_gtol",

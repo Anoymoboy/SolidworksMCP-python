@@ -40,6 +40,7 @@ async def test_full_workflow() -> None:
 
     fixture = await adapter.add_fixture(["mock:1"])
     assert fixture.data["fixture_type"] == "fixed"
+    assert fixture.data["name"] == "Fixed-1"
     assert fixture.data["faces"] == [
         {"face_id": "mock:1", "surface": "plane", "area_mm2": 100.0}
     ]

@@ -27,8 +27,10 @@ from typing import Any
 
 #: Study types this change supports (more join later).
 STUDY_TYPES = ("static",)
-#: Fixture types this change supports.
-FIXTURE_TYPES = ("fixed",)
+#: Fixture types, with their ``swsRestraintType_e`` values. ``fixed`` locks
+#: every degree of freedom (on shells, rotations too); ``immovable`` locks
+#: translations only, so shell edges stay free to rotate (a pinned edge).
+FIXTURE_TYPES = {"fixed": 0, "immovable": 1}
 #: Load types this change supports.
 LOAD_TYPES = ("force", "pressure")
 #: Mesh qualities, with their ``ICWMesh.Quality`` values.
@@ -354,7 +356,6 @@ def study_summary(
 _ADDIN_PROGID = "SldWorks.Simulation"
 _ADDIN_DLL = ("Simulation", "cosworks.dll")
 _PART = 1  # swDocumentTypes_e.swDocPART
-_RESTRAINT_FIXED = 0  # swsRestraintType_e
 _FORCE_NORMAL, _FORCE_DIRECTIONAL = 1, 0  # swsForceType_e
 _PRESSURE_NORMAL = 0  # swsPressureType_e
 _REF_PLANE = 2  # AddForce3 RefDirType: face or plane
@@ -771,7 +772,7 @@ class SolidWorksSimulationMixin:
             lbc = sess.flag(target.LoadsAndRestraintsManager, "AddRestraint")
             err = _out_int()
             restraint = lbc.AddRestraint(
-                _RESTRAINT_FIXED,
+                FIXTURE_TYPES[kind],
                 _variant("entities", handles),
                 _variant("dispatch", None),
                 err,
@@ -783,7 +784,7 @@ class SolidWorksSimulationMixin:
             fixtures, _loads = sess.counts(target)
             return {
                 "study": target.Name,
-                "name": f"Fixed-{fixtures}",
+                "name": f"{kind.capitalize()}-{fixtures}",
                 "fixture_type": kind,
                 "faces": summaries,
             }

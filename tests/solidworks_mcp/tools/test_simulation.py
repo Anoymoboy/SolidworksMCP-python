@@ -73,6 +73,11 @@ async def test_the_workflow_through_the_tools(
     assert material["message"] == "Study 'Static 1' uses AISI 1020 (E = 200000.0 MPa)"
     fixed = await tools["add_fixture"]({"faces": ["mock:1"]})
     assert fixed["message"] == "Fixed 1 face(s) (plane)"
+    pinned = await tools["add_fixture"](
+        {"faces": ["mock:1"], "fixture_type": "immovable"}
+    )
+    assert pinned["message"] == "Made immovable 1 face(s) (plane)"
+    assert pinned["data"]["name"] == "Immovable-2"
     load = await tools["add_load"](
         {"faces": ["mock:0"], "load_type": "force", "value": 1000}
     )

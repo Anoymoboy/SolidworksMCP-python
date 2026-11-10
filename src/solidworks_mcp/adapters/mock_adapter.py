@@ -1187,7 +1187,7 @@ class MockSolidWorksAdapter(SolidWorksAdapter):
         fixture_type: str = "fixed",
         study: str | None = None,
     ) -> AdapterResult[dict[str, Any]]:
-        """Mock adding a fixed fixture."""
+        """Mock adding a fixture (fixed or immovable)."""
         from .solidworks.simulation import normalize_fixture_type
 
         try:
@@ -1210,7 +1210,7 @@ class MockSolidWorksAdapter(SolidWorksAdapter):
             status=AdapterResultStatus.SUCCESS,
             data={
                 "study": entry["name"],
-                "name": f"Fixed-{len(entry['fixtures'])}",
+                "name": f"{kind.capitalize()}-{len(entry['fixtures'])}",
                 "fixture_type": kind,
                 "faces": resolved,
             },

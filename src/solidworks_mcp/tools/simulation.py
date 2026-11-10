@@ -79,14 +79,16 @@ class AddFixtureInput(CompatInput):
 
     Attributes:
         faces (list[str | list[float]]): Face ids or mm points.
-        fixture_type (str): Fixture type (fixed).
+        fixture_type (str): Fixture type (fixed or immovable).
         study (str | None): Study name.
     """
 
     faces: list[str | list[float]] = Field(description=_FACES_DESCRIPTION)
     fixture_type: str = Field(
         default="fixed",
-        description="'fixed': no translation of the faces in any direction",
+        description="'fixed' (default): no translation or rotation; 'immovable': "
+        "no translation, rotation free. They differ only on shells (sheet metal, "
+        "surfaces); use the one the problem names",
     )
     study: str | None = _STUDY_FIELD
 
@@ -259,17 +261,20 @@ async def register_simulation_tools(
 
     @mcp.tool()
     async def add_fixture(input_data: AddFixtureInput) -> dict[str, Any]:
-        """Fix faces of the active part in a simulation study (a fixed fixture: no movement).
+        """Restrain faces of the active part in a simulation study (a fixed or immovable fixture).
 
         Pick the faces with `list_faces` first (e.g. the bolt-hole cylinders) and pass
-        their `face_id`s, or points on them in mm. Every face is checked before
+        their `face_id`s, or points on them in mm. `fixture_type` 'fixed' also stops
+        rotation; 'immovable' stops translation only, which changes the answer on a
+        shell model (sheet metal), so match the problem. Every face is checked before
         anything is added. Needs: an open part with a study. Changes: adds a fixture.
         Returns: `data` with `name`, `fixture_type` and `faces` (`face_id`, `surface`,
         `area_mm2` each) - check they are the faces you meant.
 
         Args:
-            input_data: The fixture. `faces` is required; `fixture_type` is
-                'fixed' and `study` the active one.
+            input_data: The fixture. `faces` is required; `fixture_type`
+                ('fixed' or 'immovable') defaults to 'fixed' and `study` to the
+                active one.
 
         Returns:
             dict[str, Any]: The fixture added.
@@ -280,7 +285,9 @@ async def register_simulation_tools(
             input_data.faces, input_data.fixture_type, input_data.study
         )
         require_success(result, context="Failed to add the fixture")
-        return _success(result, f"Fixed {_faces_text(result.data or {})}")
+        data = result.data or {}
+        verb = "Made immovable" if data.get("fixture_type") == "immovable" else "Fixed"
+        return _success(result, f"{verb} {_faces_text(data)}")
 
     @mcp.tool()
     async def add_load(input_data: AddLoadInput) -> dict[str, Any]:

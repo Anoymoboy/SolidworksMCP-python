@@ -558,6 +558,20 @@ async def test_add_fixture_sends_the_faces_as_one_restraint() -> None:
 
 
 @pytest.mark.asyncio
+async def test_add_fixture_immovable_sends_restraint_type_1() -> None:
+    adapter = _Adapter()
+    await adapter.create_study("S")
+    await adapter.add_fixture(["pr1:a"])
+
+    result = await adapter.add_fixture(["pr1:b"], "Immovable")
+
+    assert result.data["fixture_type"] == "immovable"
+    assert result.data["name"] == "Immovable-2"
+    lbc = adapter.swApp.manager.studies[0].LoadsAndRestraintsManager
+    assert [args[0] for _name, args in lbc.calls] == [0, 1]
+
+
+@pytest.mark.asyncio
 async def test_add_fixture_errors() -> None:
     adapter = _Adapter()
     assert "call create_study first" in (

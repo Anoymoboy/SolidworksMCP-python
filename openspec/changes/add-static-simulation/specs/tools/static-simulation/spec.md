@@ -83,16 +83,25 @@ naming that item and add nothing. The response SHALL list the resolved faces
 - **THEN** the response has `status: "error"`, names the point, and the
   study has no new load
 
-### Requirement: add_fixture adds a fixed fixture
+### Requirement: add_fixture adds a fixed or immovable fixture
 The server SHALL register `add_fixture` taking `faces` and `fixture_type`,
-which accepts `fixed` (the default). A fixed fixture SHALL restrain all
-translations of the faces. The response `data` SHALL contain the fixture's
-`name`, `fixture_type` and `faces`.
+which accepts `fixed` (the default) and `immovable`. A fixed fixture SHALL
+restrain every degree of freedom of the faces (`swsRestraintTypeFixed`); an
+immovable fixture SHALL restrain translations only
+(`swsRestraintTypeImmovable`), leaving shell rotations free. The response
+`data` SHALL contain the fixture's `name` (`Fixed-n` or `Immovable-n`),
+`fixture_type` and `faces`.
 
 #### Scenario: Fix an end face
 - **WHEN** `add_fixture` is called with the end face of a bar
 - **THEN** the response has `status: "success"` and `data.fixture_type:
   "fixed"`, and `list_studies` counts one fixture
+
+#### Scenario: Immovable edges of a sheet-metal part
+- **WHEN** `add_fixture` is called with `fixture_type: "immovable"` on the
+  edge faces of a sheet-metal part
+- **THEN** the restraint is added with restraint type 1, `data.name` is
+  `Immovable-1`, and a solved study deflects more than with `fixed`
 
 ### Requirement: add_load adds a force
 The server SHALL register `add_load` (`faces`, `load_type`, `value`,

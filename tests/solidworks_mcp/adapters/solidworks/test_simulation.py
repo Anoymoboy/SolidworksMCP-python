@@ -13,6 +13,8 @@ def test_choices_normalise_and_default() -> None:
     assert sim.normalize_study_type(None) == "static"
     assert sim.normalize_study_type(" Static ") == "static"
     assert sim.normalize_fixture_type(None) == "fixed"
+    assert sim.normalize_fixture_type(" Immovable ") == "immovable"
+    assert sim.FIXTURE_TYPES == {"fixed": 0, "immovable": 1}  # swsRestraintType_e
     assert sim.normalize_quality("DRAFT") == "draft"
     assert sim.normalize_quality(None) == "high"
     with pytest.raises(ValueError, match="study_type must be one of static"):

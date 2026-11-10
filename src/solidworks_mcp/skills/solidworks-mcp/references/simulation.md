@@ -32,7 +32,11 @@ Simulation under Tools > Add-ins.
    part's material (see `create_study`'s `material`) is already right - a
    study takes the material the part had when it was created, so a later
    `set_material` does not reach it.
-4. `add_fixture` (fixed) on the restrained faces.
+4. `add_fixture` on the restrained faces, with the type the problem names:
+   `fixture_type: "fixed"` (default; no translation or rotation) or
+   `"immovable"` (no translation, rotation free). They differ only on shells
+   - a sheet-metal part meshes as shells - where "immovable" pins an edge and
+   "fixed" clamps it; using the wrong one there gives a wrong answer.
 5. `add_load`:
    - a force normal to the faces: `direction: "normal"` (default) pushes into
      each face; `reverse: true` pulls;
@@ -63,7 +67,8 @@ compare.
 
 ## Limits
 
-- Parts only; static studies only; fixed fixtures; force and pressure loads,
+- Parts only; static studies only; fixed and immovable fixtures (no roller,
+  hinge or symmetry); force and pressure loads,
   uniform. No mesh controls, plots or reports.
 - A study's fixtures and loads cannot be edited or removed by these tools; to
   change a setup, create a new study.

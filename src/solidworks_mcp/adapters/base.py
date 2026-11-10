@@ -1180,6 +1180,9 @@ class SolidWorksAdapter(ABC):
     ) -> AdapterResult[dict[str, Any]]:
         """Add a fixture on the faces (all resolved before anything is added).
 
+        ``fixture_type`` is ``fixed`` (all degrees of freedom) or ``immovable``
+        (translations only; differs from ``fixed`` on shells).
+
         Returns:
             AdapterResult[dict[str, Any]]: ``study``, ``name``,
             ``fixture_type`` and ``faces`` (``face_id``, ``surface``,
