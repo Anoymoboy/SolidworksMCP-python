@@ -78,7 +78,12 @@ jobs:
           # ("Highlight.__init__() missing 1 required positional argument: 'md'").
           # Keep it in sync with uv.lock.
 
+      # Publishing is opt-in: this copy is private, and a Pages site is public
+      # (and needs Pages enabled in Settings -> Pages). Set the repository
+      # variable PUBLISH_DOCS=true to publish; otherwise the docs are only
+      # built, which still catches a broken docs build on every PR.
       - name: Setup Pages
+        if: vars.PUBLISH_DOCS == 'true'
         id: pages
         uses: actions/configure-pages@v6
 
@@ -91,13 +96,14 @@ jobs:
         run: mkdocs build --clean
 
       - name: Upload artifact
+        if: vars.PUBLISH_DOCS == 'true'
         uses: actions/upload-pages-artifact@v5
         with:
           path: ./site
 
   # Deployment job
   deploy:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && vars.PUBLISH_DOCS == 'true'
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
