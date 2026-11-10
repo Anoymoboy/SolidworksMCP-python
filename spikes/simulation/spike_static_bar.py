@@ -40,7 +40,13 @@ def step(name, fn):
     try:
         value = fn()
         err = globals().get("ERR")
-        rec = {"step": name, "ok": True, "secs": round(time.time() - t0, 2), "value": repr(value)[:300], "err_out": (err.value if err is not None else None)}
+        rec = {
+            "step": name,
+            "ok": True,
+            "secs": round(time.time() - t0, 2),
+            "value": repr(value)[:300],
+            "err_out": (err.value if err is not None else None),
+        }
         if err is not None:
             value_err = err.value
             err.value = 0
@@ -50,7 +56,12 @@ def step(name, fn):
         time.sleep(0.5)  # settle pause, as the adapter does
         return value
     except Exception as exc:  # spike: record and stop
-        rec = {"step": name, "ok": False, "error": f"{type(exc).__name__}: {exc}", "trace": traceback.format_exc()}
+        rec = {
+            "step": name,
+            "ok": False,
+            "error": f"{type(exc).__name__}: {exc}",
+            "trace": traceback.format_exc(),
+        }
         print(f"[FAIL] {name}: {rec['error']}")
         log.append(rec)
         dump()
@@ -58,7 +69,9 @@ def step(name, fn):
 
 
 def dump(extra: dict | None = None):
-    OUT.write_text(json.dumps({"log": log, **(extra or {})}, indent=2), encoding="utf-8")
+    OUT.write_text(
+        json.dumps({"log": log, **(extra or {})}, indent=2), encoding="utf-8"
+    )
 
 
 def flag(obj, *names):
@@ -94,8 +107,11 @@ def unpack(result):
 
 def material_modulus_pa() -> float:
     raw = Path(MATLIB).read_bytes()
-    xml = raw.decode("utf-16" if raw[:2] in (b"ÿþ", b"þÿ") else "utf-8", errors="replace")
-    block = re.search(r'<material name="%s".*?</material>' % re.escape(MATERIAL), xml, re.S)
+    bom = raw[:2] in (bytes([0xFF, 0xFE]), bytes([0xFE, 0xFF]))
+    xml = raw.decode("utf-16" if bom else "utf-8", errors="replace")
+    block = re.search(
+        r'<material name="%s".*?</material>' % re.escape(MATERIAL), xml, re.S
+    )
     ex = re.search(r'<EX\b[^>]*value="([^"]+)"', block.group(0))
     return float(ex.group(1))
 
@@ -104,7 +120,11 @@ def material_modulus_pa() -> float:
 pythoncom.CoInitialize()
 sw = step(
     "attach to running SolidWorks",
-    lambda: dynamic.Dispatch(pythoncom.GetActiveObject("SldWorks.Application").QueryInterface(pythoncom.IID_IDispatch)),
+    lambda: dynamic.Dispatch(
+        pythoncom.GetActiveObject("SldWorks.Application").QueryInterface(
+            pythoncom.IID_IDispatch
+        )
+    ),
 )
 flag(sw, "GetAddInObject", "LoadAddIn", "NewDocument", "ActiveDoc", "RevisionNumber")
 step("SolidWorks revision", lambda: sw.RevisionNumber())
@@ -118,7 +138,9 @@ def get_sim():
         time.sleep(3)
         addin = sw.GetAddInObject("SldWorks.Simulation")
     if addin is None:
-        raise RuntimeError("Simulation add-in object unavailable (not loaded or not licensed)")
+        raise RuntimeError(
+            "Simulation add-in object unavailable (not loaded or not licensed)"
+        )
     return addin
 
 
@@ -135,15 +157,43 @@ flag(skm, "InsertSketch", "CreateCenterRectangle")
 fm = model.FeatureManager
 flag(fm, "FeatureExtrusion3")
 
-step("select Right Plane", lambda: ext.SelectByID2("Right Plane", "PLANE", 0, 0, 0, False, 0, NULL_DISPATCH, 0))
+step(
+    "select Right Plane",
+    lambda: ext.SelectByID2(
+        "Right Plane", "PLANE", 0, 0, 0, False, 0, NULL_DISPATCH, 0
+    ),
+)
 step("open sketch", lambda: skm.InsertSketch(True))
 h = SIDE_MM / 2000.0
 step("center rectangle 10x10", lambda: skm.CreateCenterRectangle(0, 0, 0, h, h, 0))
 step("close sketch", lambda: skm.InsertSketch(True))
 step(
     "extrude 100 mm",
-    lambda: fm.FeatureExtrusion3(True, False, False, 0, 0, LENGTH_MM / 1000.0, 0.0, False, False, False, False,
-                                 0.0, 0.0, False, False, False, False, True, False, True, 0, 0.0, False),
+    lambda: fm.FeatureExtrusion3(
+        True,
+        False,
+        False,
+        0,
+        0,
+        LENGTH_MM / 1000.0,
+        0.0,
+        False,
+        False,
+        False,
+        False,
+        0.0,
+        0.0,
+        False,
+        False,
+        False,
+        False,
+        True,
+        False,
+        True,
+        0,
+        0.0,
+        False,
+    ),
 )
 model.ClearSelection2(True)
 step("rebuild", lambda: model.ForceRebuild3(True))
@@ -165,12 +215,25 @@ def find_end_faces():
         info.append((f, fb, f.GetArea()))
     # end faces: planar faces whose x-extent is ~0 at the body's min / max x
     xmin, xmax = box[0], box[3]
-    fixed = [f for f, fb, _ in info if abs(fb[0] - fb[3]) < 1e-9 and abs(fb[0] - xmin) < 1e-6]
-    loaded = [f for f, fb, _ in info if abs(fb[0] - fb[3]) < 1e-9 and abs(fb[0] - xmax) < 1e-6]
-    areas = {"fixed_mm2": [a * 1e6 for f, _, a in info if f in fixed], "loaded_mm2": [a * 1e6 for f, _, a in info if f in loaded]}
+    fixed = [
+        f for f, fb, _ in info if abs(fb[0] - fb[3]) < 1e-9 and abs(fb[0] - xmin) < 1e-6
+    ]
+    loaded = [
+        f for f, fb, _ in info if abs(fb[0] - fb[3]) < 1e-9 and abs(fb[0] - xmax) < 1e-6
+    ]
+    areas = {
+        "fixed_mm2": [a * 1e6 for f, _, a in info if f in fixed],
+        "loaded_mm2": [a * 1e6 for f, _, a in info if f in loaded],
+    }
     if len(fixed) != 1 or len(loaded) != 1:
-        raise RuntimeError(f"expected one face at each end, got {len(fixed)} / {len(loaded)}; body box {box}")
-    return fixed[0], loaded[0], {"body_box_m": list(box), "face_count": len(info), **areas}
+        raise RuntimeError(
+            f"expected one face at each end, got {len(fixed)} / {len(loaded)}; body box {box}"
+        )
+    return (
+        fixed[0],
+        loaded[0],
+        {"body_box_m": list(box), "face_count": len(info), **areas},
+    )
 
 
 fixed_face, load_face, face_info = step("find end faces by geometry", find_end_faces)
@@ -180,9 +243,19 @@ ERR, EL, TL = out_int(), out_double(), out_double()
 doc = step("Simulation ActiveDoc", lambda: cw.ActiveDoc)
 mgr = doc.StudyManager
 flag(mgr, "CreateNewStudy3", "GetStudy")
-study, outs = unpack(step("CreateNewStudy3 (static, solid)", lambda: mgr.CreateNewStudy3("Spike_Static", 0, 0, ERR)))
+study, outs = unpack(
+    step(
+        "CreateNewStudy3 (static, solid)",
+        lambda: mgr.CreateNewStudy3("Spike_Static", 0, 0, ERR),
+    )
+)
 if study is None:
-    step("study object present", lambda: (_ for _ in ()).throw(RuntimeError(f"CreateNewStudy3 returned None, outs={outs}")))
+    step(
+        "study object present",
+        lambda: (_ for _ in ()).throw(
+            RuntimeError(f"CreateNewStudy3 returned None, outs={outs}")
+        ),
+    )
 flag(study, "RunAnalysis", "CreateMesh")
 
 solid_mgr = flag(study.SolidManager, "GetComponentAt")
@@ -190,45 +263,83 @@ comp, _ = unpack(step("GetComponentAt(0)", lambda: solid_mgr.GetComponentAt(0, E
 flag(comp, "GetSolidBodyAt")
 sbody, _ = unpack(step("GetSolidBodyAt(0)", lambda: comp.GetSolidBodyAt(0, ERR)))
 flag(sbody, "SetLibraryMaterial", "GetDefaultMaterial")
-step(f"SetLibraryMaterial({MATERIAL})", lambda: sbody.SetLibraryMaterial(MATLIB, MATERIAL))
+step(
+    f"SetLibraryMaterial({MATERIAL})",
+    lambda: sbody.SetLibraryMaterial(MATLIB, MATERIAL),
+)
 
 lbc = flag(study.LoadsAndRestraintsManager, "AddRestraint", "AddForce3")
-res, outs = unpack(step("AddRestraint fixed on end face", lambda: lbc.AddRestraint(0, dispatch_array([fixed_face]), NULL_DISPATCH, ERR)))
-step("restraint object present", lambda: (res is not None) or (_ for _ in ()).throw(RuntimeError(f"no restraint, outs={outs}")))
-
-force, outs = unpack(step(
-    "AddForce3 normal 1000 N on end face",
-    lambda: lbc.AddForce3(
-        1,                      # ForceType: swsForceTypeNormal
-        0,                      # SelectionType: face/edge/vertex
-        -1,                     # RefDirType: none
-        0, 0, 0,                # interpolation / dist option / rows (unused)
-        double_array([]),       # DistValue
-        double_array([]),       # ForceValue
-        False, False, 0, 0,     # nonuniform flags (uniform)
-        0,                      # Ucode: 0 for normal force
-        FORCE_N,                # TorqueNFVal: the normal force
-        double_array([1.0] * 6),  # Comps per Remarks for normal force
-        False, False,
-        dispatch_array([load_face]),
-        NULL_DISPATCH,
-        False,
-        ERR,
+res, outs = unpack(
+    step(
+        "AddRestraint fixed on end face",
+        lambda: lbc.AddRestraint(0, dispatch_array([fixed_face]), NULL_DISPATCH, ERR),
+    )
+)
+step(
+    "restraint object present",
+    lambda: (
+        (res is not None)
+        or (_ for _ in ()).throw(RuntimeError(f"no restraint, outs={outs}"))
     ),
-))
-step("force object present", lambda: (force is not None) or (_ for _ in ()).throw(RuntimeError(f"no force, outs={outs}")))
+)
+
+force, outs = unpack(
+    step(
+        "AddForce3 normal 1000 N on end face",
+        lambda: lbc.AddForce3(
+            1,  # ForceType: swsForceTypeNormal
+            0,  # SelectionType: face/edge/vertex
+            -1,  # RefDirType: none
+            0,
+            0,
+            0,  # interpolation / dist option / rows (unused)
+            double_array([]),  # DistValue
+            double_array([]),  # ForceValue
+            False,
+            False,
+            0,
+            0,  # nonuniform flags (uniform)
+            0,  # Ucode: 0 for normal force
+            FORCE_N,  # TorqueNFVal: the normal force
+            double_array([1.0] * 6),  # Comps per Remarks for normal force
+            False,
+            False,
+            dispatch_array([load_face]),
+            NULL_DISPATCH,
+            False,
+            ERR,
+        ),
+    )
+)
+step(
+    "force object present",
+    lambda: (
+        (force is not None)
+        or (_ for _ in ()).throw(RuntimeError(f"no force, outs={outs}"))
+    ),
+)
 
 mesh = study.Mesh
 flag(mesh, "GetDefaultElementSizeAndTolerance")
 mesh.Quality = 1  # high
-el_tol = step("default element size/tolerance (mm)", lambda: (mesh.GetDefaultElementSizeAndTolerance(0, EL, TL), EL.value, TL.value))
+el_tol = step(
+    "default element size/tolerance (mm)",
+    lambda: (mesh.GetDefaultElementSizeAndTolerance(0, EL, TL), EL.value, TL.value),
+)
 el, tl = EL.value, TL.value
 step("CreateMesh", lambda: study.CreateMesh(0, el, tl))
 step("RunAnalysis", lambda: study.RunAnalysis())
 
 results = flag(study.Results, "GetMinMaxDisplacement", "GetMinMaxStress")
-ures, _ = unpack(step("max resultant displacement (mm)", lambda: results.GetMinMaxDisplacement(3, 1, NULL_DISPATCH, 0, ERR)))
-vm, _ = unpack(step("von Mises min/max (N/mm2)", lambda: results.GetMinMaxStress(9, 0, 1, NULL_DISPATCH, 3, ERR)))
+# The (min node, min, max node, max) tuple is the value itself - not unpacked.
+ures = step(
+    "max resultant displacement (mm)",
+    lambda: results.GetMinMaxDisplacement(3, 1, NULL_DISPATCH, 0, ERR),
+)
+vm = step(
+    "von Mises min/max (N/mm2)",
+    lambda: results.GetMinMaxStress(9, 0, 1, NULL_DISPATCH, 3, ERR),
+)
 
 # ---------------------------------------------------------------- hand check
 E = material_modulus_pa()

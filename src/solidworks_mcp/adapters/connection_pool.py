@@ -718,6 +718,89 @@ class ConnectionPoolAdapter(SolidWorksAdapter):
             "resolve_face_id", lambda adapter: adapter.resolve_face_id(face_id)
         )
 
+    async def create_study(
+        self, name: str, study_type: str = "static"
+    ) -> AdapterResult[dict[str, Any]]:
+        """Create a simulation study using pool."""
+        return await self._execute_with_pool(
+            "create_study", lambda adapter: adapter.create_study(name, study_type)
+        )
+
+    async def set_study_material(
+        self,
+        material_name: str,
+        database: str | None = None,
+        study: str | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Set a study's material using pool."""
+        return await self._execute_with_pool(
+            "set_study_material",
+            lambda adapter: adapter.set_study_material(material_name, database, study),
+        )
+
+    async def add_fixture(
+        self,
+        faces: list[Any],
+        fixture_type: str = "fixed",
+        study: str | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Add a simulation fixture using pool."""
+        return await self._execute_with_pool(
+            "add_fixture",
+            lambda adapter: adapter.add_fixture(faces, fixture_type, study),
+        )
+
+    async def add_load(
+        self,
+        faces: list[Any],
+        load_type: str,
+        value: float,
+        direction: str = "normal",
+        reverse: bool = False,
+        study: str | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Add a simulation load using pool."""
+        return await self._execute_with_pool(
+            "add_load",
+            lambda adapter: adapter.add_load(
+                faces, load_type, value, direction, reverse, study
+            ),
+        )
+
+    async def mesh_study(
+        self,
+        quality: str = "high",
+        element_size_mm: float | None = None,
+        study: str | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mesh a simulation study using pool."""
+        return await self._execute_with_pool(
+            "mesh_study",
+            lambda adapter: adapter.mesh_study(quality, element_size_mm, study),
+        )
+
+    async def run_study(
+        self, study: str | None = None
+    ) -> AdapterResult[dict[str, Any]]:
+        """Run a simulation study using pool."""
+        return await self._execute_with_pool(
+            "run_study", lambda adapter: adapter.run_study(study)
+        )
+
+    async def get_study_results(
+        self, study: str | None = None
+    ) -> AdapterResult[dict[str, Any]]:
+        """Read a simulation study's results using pool."""
+        return await self._execute_with_pool(
+            "get_study_results", lambda adapter: adapter.get_study_results(study)
+        )
+
+    async def list_studies(self) -> AdapterResult[dict[str, Any]]:
+        """List simulation studies using pool."""
+        return await self._execute_with_pool(
+            "list_studies", lambda adapter: adapter.list_studies()
+        )
+
     async def rebuild_model(
         self, top_level_only: bool = False
     ) -> AdapterResult[dict[str, Any]]:

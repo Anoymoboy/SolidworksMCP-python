@@ -42,6 +42,9 @@ _RESPONSE_KEYS = {
     "point_on_face_mm",
     "point_source",
     "radius_mm",
+    # list_studies
+    "fixture_count",
+    "load_count",
     # other tools
     "area_m2",
     "center_mm",

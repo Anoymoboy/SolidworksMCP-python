@@ -95,6 +95,16 @@ def classifier() -> ErrorClassifier:
         ("No entity found for 'Edge<9>'; check the name", "not_found"),
         ("No .sldmat libraries found in: C:/x", "not_found"),
         ("The active part has no sheet-metal body", "not_found"),
+        (
+            "SOLIDWORKS Simulation is not available: the add-in could not be "
+            "loaded from C:/SW/Simulation/cosworks.dll.",
+            "simulation_unavailable",
+        ),
+        (
+            "SOLIDWORKS Simulation is not available: the solve was refused: "
+            "AuthorizationFailed (22).",
+            "simulation_unavailable",
+        ),
     ],
 )
 def test_known_messages_are_categorised(

@@ -1,8 +1,8 @@
 {
  "tools": {
-  "total": 157,
+  "total": 165,
   "by_level": {
-   "stable": 84,
+   "stable": 92,
    "beta": 23,
    "experimental": 10,
    "planned": 40
@@ -86,6 +86,13 @@
     "summary": "Round edges of the active part with a constant-radius fillet."
    },
    {
+    "name": "add_fixture",
+    "family": "simulation",
+    "level": "stable",
+    "reason": "",
+    "summary": "Fix faces of the active part in a simulation study (a fixed fixture: no movement)."
+   },
+   {
     "name": "add_gtol",
     "family": "drawing_automation",
     "level": "stable",
@@ -98,6 +105,13 @@
     "level": "stable",
     "reason": "",
     "summary": "Draw a straight line between two points in the open sketch, in mm."
+   },
+   {
+    "name": "add_load",
+    "family": "simulation",
+    "level": "stable",
+    "reason": "",
+    "summary": "Add a force (N) or a pressure (MPa) on faces of the active part in a simulation study."
    },
    {
     "name": "add_mate",
@@ -443,6 +457,13 @@
     "summary": "Open a new sketch on a plane of the active part, ready for lines, circles and other sketch entities."
    },
    {
+    "name": "create_study",
+    "family": "simulation",
+    "level": "stable",
+    "reason": "",
+    "summary": "Create a SOLIDWORKS Simulation linear static study on the active part and make it the active study."
+   },
+   {
     "name": "create_sweep",
     "family": "modeling",
     "level": "stable",
@@ -709,6 +730,13 @@
     "summary": "Describe the faces, edges and vertices selected in the SolidWorks window right now."
    },
    {
+    "name": "get_study_results",
+    "family": "simulation",
+    "level": "stable",
+    "reason": "",
+    "summary": "Read a solved simulation study's key results: displacement (mm), von Mises stress (MPa), factor of safety."
+   },
+   {
     "name": "insert_bom_table",
     "family": "drawing_automation",
     "level": "stable",
@@ -786,6 +814,13 @@
     "summary": "List every document open in SolidWorks and say which one is active."
    },
    {
+    "name": "list_studies",
+    "family": "simulation",
+    "level": "stable",
+    "reason": "",
+    "summary": "List the active part's simulation studies and how far each is set up."
+   },
+   {
     "name": "list_template_library",
     "family": "template_management",
     "level": "planned",
@@ -840,6 +875,13 @@
     "level": "stable",
     "reason": "",
     "summary": "Measure faces, edges or vertices of the active model with SolidWorks' Measure tool."
+   },
+   {
+    "name": "mesh_study",
+    "family": "simulation",
+    "level": "stable",
+    "reason": "",
+    "summary": "Mesh a simulation study's part with solid elements, at the default or a given element size."
    },
    {
     "name": "mirror_feature",
@@ -903,6 +945,13 @@
     "level": "stable",
     "reason": "",
     "summary": "Let calls through again to operations the server paused after repeated failures."
+   },
+   {
+    "name": "run_study",
+    "family": "simulation",
+    "level": "stable",
+    "reason": "",
+    "summary": "Solve a simulation study, meshing it first with the defaults if it has no mesh."
    },
    {
     "name": "save_as",
@@ -1001,6 +1050,13 @@
     "level": "stable",
     "reason": "",
     "summary": "Set the active drawing sheet's scale, e.g. 1:2; views that use the sheet scale follow it."
+   },
+   {
+    "name": "set_study_material",
+    "family": "simulation",
+    "level": "stable",
+    "reason": "",
+    "summary": "Apply a library material to a simulation study's bodies and to the part, and report its strength data."
    },
    {
     "name": "set_units",
@@ -1112,11 +1168,11 @@
  "com": {
   "type_library": "83A33D31-27C5-11CE-BFD4-00400513BB57x0x34x0",
   "core": {
-   "covered": 218,
+   "covered": 220,
    "total": 2838
   },
   "api": {
-   "covered": 252,
+   "covered": 254,
    "total": 5985
   },
   "interfaces": [
@@ -1127,6 +1183,7 @@
      "CloseAllDocuments",
      "CloseDoc",
      "Frame",
+     "GetAddInObject",
      "GetConfigurationNames",
      "GetCurrentLanguage",
      "GetDocuments",
@@ -1136,6 +1193,7 @@
      "GetOpenDocumentByName",
      "GetUserPreferenceStringValue",
      "GetUserPreferenceToggle",
+     "LoadAddIn",
      "NewAssembly",
      "NewDocument",
      "NewDrawing2",

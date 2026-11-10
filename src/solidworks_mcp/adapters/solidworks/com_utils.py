@@ -54,3 +54,19 @@ def strip_op_prefix(error: str | None, operation_name: str) -> str | None:
     if not error:
         return error
     return error.removeprefix(f"Error in {operation_name}: ")
+
+
+def run_clean(adapter: Any, operation_name: str, operation: Any) -> Any:
+    """Run ``operation`` via ``adapter._handle_com_operation`` with a clean error.
+
+    Strips the generic ``"Error in <op>: "`` prefix so expected failures
+    (not found, nothing to select, a study that is not ready) read as plain
+    sentences for the LLM. Shared by the selection and simulation mixins.
+
+    Returns:
+        AdapterResult: The operation's result.
+    """
+    result = adapter._handle_com_operation(operation_name, operation)
+    if not result.is_success:
+        result.error = strip_op_prefix(result.error, operation_name)
+    return result

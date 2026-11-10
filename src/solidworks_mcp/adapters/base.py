@@ -1130,6 +1130,137 @@ class SolidWorksAdapter(ABC):
             error="resolve_face_id is not implemented by this adapter",
         )
 
+    # ---- SOLIDWORKS Simulation (linear static studies on the active part) ----
+    #
+    # Units throughout: N, MPa (N/mm2), mm. ``faces`` items are ``face_id``s
+    # from ``list_faces`` or ``[x, y, z]`` points (mm) on the face. ``study``
+    # omitted means the active study. Each method is ERROR when no part is
+    # active, the study does not exist, or (``error`` starting "SOLIDWORKS
+    # Simulation is not available") the Simulation add-in cannot be used.
+
+    def _not_implemented(self, name: str) -> AdapterResult[dict[str, Any]]:
+        return AdapterResult(
+            status=AdapterResultStatus.ERROR,
+            error=f"{name} is not implemented by this adapter",
+        )
+
+    async def create_study(
+        self, name: str, study_type: str = "static"
+    ) -> AdapterResult[dict[str, Any]]:
+        """Create a study on the active part and make it the active study.
+
+        Loads the Simulation add-in when it is not loaded.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``name``, ``study_type`` and
+            ``material`` (the part's material, or None).
+        """
+        return self._not_implemented("create_study")
+
+    async def set_study_material(
+        self,
+        material_name: str,
+        database: str | None = None,
+        study: str | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Apply a library material to the study's bodies and to the part.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``study``, ``material``,
+            ``database``, ``elastic_modulus_mpa``, ``poisson_ratio`` and
+            ``yield_strength_mpa`` (None when the library has no value).
+        """
+        return self._not_implemented("set_study_material")
+
+    async def add_fixture(
+        self,
+        faces: list[Any],
+        fixture_type: str = "fixed",
+        study: str | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Add a fixture on the faces (all resolved before anything is added).
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``study``, ``name``,
+            ``fixture_type`` and ``faces`` (``face_id``, ``surface``,
+            ``area_mm2`` each).
+        """
+        return self._not_implemented("add_fixture")
+
+    async def add_load(
+        self,
+        faces: list[Any],
+        load_type: str,
+        value: float,
+        direction: str = "normal",
+        reverse: bool = False,
+        study: str | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Add a force (N, total) or a pressure (MPa) on the faces.
+
+        ``direction`` is ``normal`` (into each face) or, for a force, a
+        reference plane's name (along its normal); ``reverse`` flips it.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``study``, ``name``,
+            ``load_type``, ``value``, ``units``, ``direction``, ``reverse``
+            and ``faces``.
+        """
+        return self._not_implemented("add_load")
+
+    async def mesh_study(
+        self,
+        quality: str = "high",
+        element_size_mm: float | None = None,
+        study: str | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mesh the study (default element size when none is given).
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``study``, ``quality``,
+            ``element_size_mm``, ``node_count`` and ``element_count``.
+        """
+        return self._not_implemented("mesh_study")
+
+    async def run_study(
+        self, study: str | None = None
+    ) -> AdapterResult[dict[str, Any]]:
+        """Solve the study, meshing it first with the defaults if needed.
+
+        ERROR (naming what is missing) without a material, a fixture or a
+        load.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``study``, ``solve_seconds`` and
+            ``meshed_with_defaults``.
+        """
+        return self._not_implemented("run_study")
+
+    async def get_study_results(
+        self, study: str | None = None
+    ) -> AdapterResult[dict[str, Any]]:
+        """Key results of a solved study.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``study``, ``displacement_mm``
+            (``max_resultant``, and min/max of ``ux``, ``uy``, ``uz``, each
+            ``{value, node}``), ``von_mises_mpa`` (min/max) and
+            ``factor_of_safety`` (``min``, ``criterion``). ERROR when the
+            study has no results.
+        """
+        return self._not_implemented("get_study_results")
+
+    async def list_studies(self) -> AdapterResult[dict[str, Any]]:
+        """Every study of the active part (never loads the add-in).
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``studies`` (``name``,
+            ``study_type``, ``active``, ``material``, ``fixture_count``,
+            ``load_count``, ``meshed``, ``node_count``, ``element_count``,
+            ``has_results``), ``active_study`` and ``simulation_loaded``.
+        """
+        return self._not_implemented("list_studies")
+
     async def rebuild_model(
         self, top_level_only: bool = False
     ) -> AdapterResult[dict[str, Any]]:

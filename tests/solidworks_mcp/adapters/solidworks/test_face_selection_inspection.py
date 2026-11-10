@@ -649,6 +649,15 @@ def test_resolve_returns_the_same_face() -> None:
     assert described["convexity"] == "internal" and "index" not in described
 
 
+def test_summary_of_one_face() -> None:
+    inspector, faces, _ext = _inspector()
+    assert inspector.summary(faces[6]) == {
+        "face_id": fs.encode_face_id(b"face-6"),
+        "surface": "cylinder",
+        "area_mm2": pytest.approx(2 * 3.14159265 * 4 * 10, rel=1e-6),
+    }
+
+
 def test_resolve_errors_never_return_another_face() -> None:
     inspector, faces, ext = _inspector()
     assert ext is not None

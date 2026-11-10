@@ -29,6 +29,7 @@ _MODULES = [
     "macro_recording",
     "modeling",
     "server_admin",
+    "simulation",
     "sketching",
     "template_management",
     "vba_generation",

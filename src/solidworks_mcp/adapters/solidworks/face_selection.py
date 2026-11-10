@@ -1022,6 +1022,16 @@ class FaceInspector:
             raise LookupError("The face_id does not name a face of the active part.")
         return obj
 
+    def summary(self, face: Any) -> dict[str, Any]:
+        """``face_id``, ``surface`` and ``area_mm2`` of one face (for replies)."""
+        _flag(self._adapter, face, *_INSPECT_FACE_MEMBERS)
+        _surface, kind = self._surface(face)
+        return {
+            "face_id": self._face_id(face),
+            "surface": kind,
+            "area_mm2": self._area_mm2(face),
+        }
+
     def describe_one(self, face_id: str) -> dict[str, Any]:
         """Resolve a ``face_id`` and describe that face (no index/adjacency)."""
         face = self.resolve(face_id)

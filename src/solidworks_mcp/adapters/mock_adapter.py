@@ -1021,6 +1021,398 @@ class MockSolidWorksAdapter(SolidWorksAdapter):
             status=AdapterResultStatus.SUCCESS, data={"face_id": face_id, **entry}
         )
 
+    # --- SOLIDWORKS Simulation (linear static) ---
+    # Mirrors SolidWorksSimulationMixin (solidworks/simulation.py): the same
+    # validation, errors and payloads, with studies kept per mock part. The
+    # results are a simple axial estimate on the canned 10 mm block (load /
+    # area, stretch = F L / E A) - consistent, not engineering truth.
+
+    #: E (MPa), Poisson's ratio, yield (MPa) for the mock material library.
+    _MOCK_MATERIAL_PROPERTIES: dict[str, tuple[float, float, float | None]] = {
+        "AISI 1020": (200000.0, 0.29, 351.571),
+        "AISI 304": (190000.0, 0.29, 206.807),
+        "6061-T6 (SS)": (69000.0, 0.33, 275.0),
+        "ABS": (2000.0, 0.394, None),
+    }
+
+    def _mock_sim(self) -> dict[str, Any]:
+        """This part's studies: ``{"studies": [...], "active": index}``."""
+        if not hasattr(self, "_sim_parts"):
+            self._sim_parts: dict[str, dict[str, Any]] = {}
+        return self._sim_parts.setdefault(
+            self._mock_doc_key(), {"studies": [], "active": -1}
+        )
+
+    def _mock_study(
+        self, study: str | None
+    ) -> tuple[dict[str, Any] | None, AdapterResult[dict[str, Any]] | None]:
+        sim = self._mock_sim()
+        studies = sim["studies"]
+        if study is None:
+            if sim["active"] < 0:
+                return None, AdapterResult(
+                    status=AdapterResultStatus.ERROR,
+                    error="The active part has no simulation study; call create_study first.",
+                )
+            return studies[sim["active"]], None
+        for entry in studies:
+            if entry["name"] == study:
+                return entry, None
+        names = ", ".join(s["name"] for s in studies) or "none"
+        return None, AdapterResult(
+            status=AdapterResultStatus.ERROR,
+            error=f"No study named {study!r} (studies: {names}).",
+        )
+
+    def _mock_part_material(self) -> str | None:
+        assigned = getattr(self, "_materials", {}).get(self._mock_doc_key())
+        return assigned["name"] if assigned else None
+
+    def _mock_resolve_faces(
+        self, faces: list[Any]
+    ) -> tuple[list[dict[str, Any]], str | None]:
+        """Resolve face ids / mm points on the canned block, all or nothing."""
+        from .solidworks.simulation import validate_faces
+
+        try:
+            items = validate_faces(faces)
+        except ValueError as exc:
+            return [], str(exc)
+        block = self._mock_block_faces()
+        resolved = []
+        for item in items:
+            match = None
+            if isinstance(item, str):
+                if item.startswith("mock:") and item[5:].isdigit():
+                    match = next((f for f in block if f["id"] == int(item[5:])), None)
+            else:
+                match = next(
+                    (
+                        f
+                        for f in block
+                        if all(
+                            abs(a - b) <= 1e-6
+                            for a, b in zip(f["point_on_face_mm"], item, strict=True)
+                        )
+                    ),
+                    None,
+                )
+                normal = self._mock_face_at(item) if match is None else None
+                if normal is not None:
+                    match = next(
+                        (f for f in block if f.get("normal") == list(normal)), None
+                    )
+            if match is None:
+                return [], (
+                    f"Face {item!r} is not a face of the active part (use a "
+                    "face_id from list_faces or a point on the face, mm)."
+                )
+            resolved.append(
+                {
+                    "face_id": f"mock:{match['id']}",
+                    "surface": match["surface"],
+                    "area_mm2": match["area_mm2"],
+                }
+            )
+        return resolved, None
+
+    async def create_study(
+        self, name: str, study_type: str = "static"
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mock creating a static study on the active part."""
+        from .solidworks.simulation import normalize_study_type, validate_study_name
+
+        try:
+            name = validate_study_name(name)
+            kind = normalize_study_type(study_type)
+        except ValueError as exc:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
+        failure = self._mock_part_check("create_study")
+        if failure:
+            return failure
+        sim = self._mock_sim()
+        if any(s["name"] == name for s in sim["studies"]):
+            return AdapterResult(
+                status=AdapterResultStatus.ERROR,
+                error=f"A study named {name!r} already exists.",
+            )
+        sim["studies"].append(
+            {"name": name, "fixtures": [], "loads": [], "mesh": None, "results": None}
+        )
+        sim["active"] = len(sim["studies"]) - 1
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data={
+                "name": name,
+                "study_type": kind,
+                "material": self._mock_part_material(),
+            },
+        )
+
+    async def set_study_material(
+        self,
+        material_name: str,
+        database: str | None = None,
+        study: str | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mock applying a library material to the study and the part."""
+        failure = self._mock_part_check("set_study_material")
+        if failure:
+            return failure
+        entry, problem = self._mock_study(study)
+        if problem:
+            return problem
+        assert entry is not None
+        applied = await self.set_material(material_name, database)
+        if not applied.is_success:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=applied.error)
+        name = applied.data["material"]
+        e, nu, yld = self._MOCK_MATERIAL_PROPERTIES.get(name, (None, None, None))
+        entry["results"] = None
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data={
+                "study": entry["name"],
+                "material": name,
+                "database": applied.data["database"],
+                "elastic_modulus_mpa": e,
+                "poisson_ratio": nu,
+                "yield_strength_mpa": yld,
+            },
+        )
+
+    async def add_fixture(
+        self,
+        faces: list[Any],
+        fixture_type: str = "fixed",
+        study: str | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mock adding a fixed fixture."""
+        from .solidworks.simulation import normalize_fixture_type
+
+        try:
+            kind = normalize_fixture_type(fixture_type)
+        except ValueError as exc:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
+        failure = self._mock_part_check("add_fixture")
+        if failure:
+            return failure
+        entry, problem = self._mock_study(study)
+        if problem:
+            return problem
+        assert entry is not None
+        resolved, error = self._mock_resolve_faces(faces)
+        if error:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=error)
+        entry["fixtures"].append({"faces": resolved})
+        entry["results"] = None
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data={
+                "study": entry["name"],
+                "name": f"Fixed-{len(entry['fixtures'])}",
+                "fixture_type": kind,
+                "faces": resolved,
+            },
+        )
+
+    async def add_load(
+        self,
+        faces: list[Any],
+        load_type: str,
+        value: float,
+        direction: str = "normal",
+        reverse: bool = False,
+        study: str | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mock adding a force (N) or a pressure (MPa)."""
+        from .solidworks.simulation import normalize_load
+
+        try:
+            kind, amount, where = normalize_load(load_type, value, direction)
+        except ValueError as exc:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
+        failure = self._mock_part_check("add_load")
+        if failure:
+            return failure
+        entry, problem = self._mock_study(study)
+        if problem:
+            return problem
+        assert entry is not None
+        if where != "normal" and where not in (
+            "Front Plane",
+            "Top Plane",
+            "Right Plane",
+        ):
+            return AdapterResult(
+                status=AdapterResultStatus.ERROR,
+                error=f"No reference plane named {where!r}.",
+            )
+        resolved, error = self._mock_resolve_faces(faces)
+        if error:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=error)
+        total = (
+            amount if kind == "force" else amount * sum(f["area_mm2"] for f in resolved)
+        )
+        entry["loads"].append({"kind": kind, "force_n": total})
+        entry["results"] = None
+        label = "Force" if kind == "force" else "Pressure"
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data={
+                "study": entry["name"],
+                "name": f"{label}-{len(entry['loads'])}",
+                "load_type": kind,
+                "value": amount,
+                "units": "N" if kind == "force" else "MPa",
+                "direction": where,
+                "reverse": bool(reverse),
+                "faces": resolved,
+            },
+        )
+
+    async def mesh_study(
+        self,
+        quality: str = "high",
+        element_size_mm: float | None = None,
+        study: str | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mock meshing: counts scale with the element size."""
+        from .solidworks.simulation import normalize_quality, validate_element_size
+
+        try:
+            level = normalize_quality(quality)
+            size = validate_element_size(element_size_mm)
+        except ValueError as exc:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
+        failure = self._mock_part_check("mesh_study")
+        if failure:
+            return failure
+        entry, problem = self._mock_study(study)
+        if problem:
+            return problem
+        assert entry is not None
+        used = size if size is not None else 1.0
+        cells = max(1, round((10.0 / used) ** 3))
+        entry["mesh"] = {
+            "quality": level,
+            "element_size_mm": used,
+            "node_count": cells * (10 if level == "high" else 4),
+            "element_count": cells * 6,
+        }
+        entry["results"] = None
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data={"study": entry["name"], **entry["mesh"]},
+        )
+
+    async def run_study(
+        self, study: str | None = None
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mock solving: refuses an incomplete study, meshes if needed."""
+        from .solidworks.simulation import missing_for_run
+
+        failure = self._mock_part_check("run_study")
+        if failure:
+            return failure
+        entry, problem = self._mock_study(study)
+        if problem:
+            return problem
+        assert entry is not None
+        material = self._mock_part_material()
+        missing = missing_for_run(material, len(entry["fixtures"]), len(entry["loads"]))
+        if missing:
+            return AdapterResult(
+                status=AdapterResultStatus.ERROR,
+                error=f"Study {entry['name']!r} needs {', '.join(missing)} before it can run.",
+            )
+        defaulted = entry["mesh"] is None
+        if defaulted:
+            await self.mesh_study(study=entry["name"])
+        e, _nu, yld = self._MOCK_MATERIAL_PROPERTIES.get(
+            material or "", (200000.0, 0.3, 250.0)
+        )
+        force = sum(load["force_n"] for load in entry["loads"])
+        stress = force / 100.0
+        stretch = force * 10.0 / (e * 100.0)
+        entry["results"] = {
+            "ux": (1, -stretch, 2, 0.0),
+            "uy": (3, -stretch * 0.01, 4, stretch * 0.01),
+            "uz": (5, -stretch * 0.01, 6, stretch * 0.01),
+            "ures": (7, 0.0, 1, stretch),
+            "von_mises": (8, stress * 0.5, 9, stress),
+            "fos": [yld / stress, yld / (stress * 0.5)] if yld and stress else None,
+        }
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data={
+                "study": entry["name"],
+                "solve_seconds": 0.01,
+                "meshed_with_defaults": defaulted,
+            },
+        )
+
+    async def get_study_results(
+        self, study: str | None = None
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mock results of a solved study."""
+        from .solidworks.simulation import results_payload
+
+        failure = self._mock_part_check("get_study_results")
+        if failure:
+            return failure
+        entry, problem = self._mock_study(study)
+        if problem:
+            return problem
+        assert entry is not None
+        raw = entry["results"]
+        if raw is None:
+            return AdapterResult(
+                status=AdapterResultStatus.ERROR,
+                error=f"Study {entry['name']!r} has no results; call run_study first.",
+            )
+        payload = results_payload(
+            {k: raw[k] for k in ("ux", "uy", "uz", "ures")},
+            raw["von_mises"],
+            raw["fos"],
+        )
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS, data={"study": entry["name"], **payload}
+        )
+
+    async def list_studies(self) -> AdapterResult[dict[str, Any]]:
+        """Mock listing this part's studies."""
+        from .solidworks.simulation import study_summary
+
+        failure = self._mock_part_check("list_studies")
+        if failure:
+            return failure
+        sim = self._mock_sim()
+        material = self._mock_part_material()
+        studies = [
+            study_summary(
+                s["name"],
+                active=i == sim["active"],
+                material=material,
+                fixture_count=len(s["fixtures"]),
+                load_count=len(s["loads"]),
+                mesh_state=1 if s["mesh"] else 0,
+                node_count=(s["mesh"] or {}).get("node_count"),
+                element_count=(s["mesh"] or {}).get("element_count"),
+                has_results=s["results"] is not None,
+            )
+            for i, s in enumerate(sim["studies"])
+        ]
+        active = sim["studies"][sim["active"]]["name"] if sim["active"] >= 0 else None
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data={
+                "studies": studies,
+                "active_study": active,
+                "simulation_loaded": True,
+            },
+        )
+
     async def add_fillet(
         self, radius: float, edge_names: list[str]
     ) -> AdapterResult[SolidWorksFeature]:

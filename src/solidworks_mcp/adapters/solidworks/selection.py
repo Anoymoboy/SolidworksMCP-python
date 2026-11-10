@@ -9,7 +9,7 @@ if TYPE_CHECKING:
 
 from .. import sw_type_info as _sw_type_info
 from ..base import AdapterResult, AdapterResultStatus
-from .com_utils import selection_count, strip_op_prefix
+from .com_utils import run_clean, selection_count
 from .face_selection import (
     DEFAULT_FACE_LIMIT,
     FaceEdgeSelector,
@@ -146,7 +146,7 @@ class SolidWorksSelectionMixin:
             payload["selection_count"] = selection_count(self, self.currentModel)
             return payload
 
-        return self._run_clean("select_feature", _select)
+        return run_clean(self, "select_feature", _select)
 
     async def select_face_edges(
         self,
@@ -201,7 +201,7 @@ class SolidWorksSelectionMixin:
                 "selection_count": count,
             }
 
-        return self._run_clean("select_face_edges", _select_edges)
+        return run_clean(self, "select_face_edges", _select_edges)
 
     def _part_problem(self, operation: str) -> AdapterResult[dict[str, Any]] | None:
         """ERROR result when no part is active, else None."""
@@ -240,7 +240,8 @@ class SolidWorksSelectionMixin:
         failure = self._part_problem("list_faces")
         if failure:
             return failure
-        return self._run_clean(
+        return run_clean(
+            self,
             "list_faces",
             lambda: FaceInspector(self).list_faces(types, min_area_mm2, limit),
         )
@@ -254,22 +255,9 @@ class SolidWorksSelectionMixin:
         failure = self._part_problem("resolve_face_id")
         if failure:
             return failure
-        return self._run_clean(
-            "resolve_face_id", lambda: FaceInspector(self).describe_one(face_id)
+        return run_clean(
+            self, "resolve_face_id", lambda: FaceInspector(self).describe_one(face_id)
         )
-
-    def _run_clean(
-        self, operation_name: str, operation: Callable[[], Any]
-    ) -> AdapterResult[dict[str, Any]]:
-        """Run ``operation`` via ``_handle_com_operation`` with a clean error.
-
-        Strips the generic ``"Error in <op>: "`` prefix so expected failures
-        (not found, nothing to select) read as plain sentences for the LLM.
-        """
-        result = self._handle_com_operation(operation_name, operation)
-        if not result.is_success:
-            result.error = strip_op_prefix(result.error, operation_name)
-        return cast("AdapterResult[dict[str, Any]]", result)
 
     async def get_selected_entities(self) -> AdapterResult[list[dict[str, Any]]]:
         """Report the faces/edges/vertices currently highlighted in the live

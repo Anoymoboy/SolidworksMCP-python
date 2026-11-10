@@ -97,6 +97,27 @@ Every error carries `error_type` and a `hint`; follow the hint. The common
 ones, and `rebuild_model`, `undo` and what to tell the user:
 [references/errors-and-limits.md](references/errors-and-limits.md).
 
+## Simulation (linear static)
+
+To answer "how far does it move / will it hold" on a part:
+
+1. `list_faces` to find the faces from the description (bolt holes =
+   `internal` cylinders in a group; a ring-shaped end face = a plane with
+   `loop_count` 2).
+2. `create_study`, then `set_study_material` if the part has no material or
+   the problem names one.
+3. `add_fixture` and `add_load` with those `face_id`s. Loads are N (force,
+   total over the faces) or MPa (pressure); `normal` pushes into the face.
+   Check each reply's `faces` (surface, area) is what you meant.
+4. `list_studies` to confirm material, one fixture, one load; `run_study`
+   (it meshes with the defaults - high quality, default size - if you did not
+   call `mesh_study`).
+5. `get_study_results`. Before reporting, compare with a hand estimate (axial:
+   F L / E A; cantilever: F L^3 / 3 E I): a wrong face gives a plausible,
+   wrong number.
+
+Details, units and limits: [references/simulation.md](references/simulation.md).
+
 ## What doesn't work yet
 
 - Every tool has a support level, in its tags (`level:stable`, `level:beta`,

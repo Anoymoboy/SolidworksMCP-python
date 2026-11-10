@@ -778,7 +778,7 @@ These are the most impactful gaps — operations that a typical modeling workflo
 | Sketch picture | `ISketchManager::InsertSketchPicture` | Image reference |
 | Print drawing | `IModelDoc2::Print3` | Paper/plotter output |
 | Add-in management | `ISldWorks::GetAddInObject` | Add-in integration |
-| FEA stub | SW Simulation COM API | Requires Simulation license |
+| ~~FEA stub~~ | SW Simulation COM API | Done for linear static studies: the `simulation` tools (`create_study` ... `get_study_results`); other study types remain |
 | Motion study | SW Motion COM API | Requires Motion license |
 | Flow simulation | SW Flow COM API | Requires Flow license |
 | Material library management | Filesystem scan + DB | List available materials |
@@ -811,8 +811,8 @@ These are the most impactful gaps — operations that a typical modeling workflo
 | Import formats | 10 | 0 | 0 | 10 | 0% |
 | Pack and Go / References | 10 | 5 | 0 | 5 | 50% |
 | Macros / VBA | 8 | 0 | 3 | 5 | 0% |
-| Simulation / FEA / Flow | 20 | 0 | 0 | 20 | 0% |
-| **TOTAL** | **~433** | **~76** | **~31** | **~326** | **~18%** |
+| Simulation / FEA / Flow | 20 | 8 | 0 | 12 | 40% |
+| **TOTAL** | **~433** | **~84** | **~31** | **~318** | **~19%** |
 
 > **Note on "simulated":** Tools marked simulated accept parameters and return plausible-looking responses but do not make any COM calls to SolidWorks. They will not modify a real document. These are stubs awaiting a real implementation.
 

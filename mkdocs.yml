@@ -1,6 +1,6 @@
 site_name: SolidWorks MCP Server
 site_url: https://andrewbartels1.github.io/SolidworksMCP-python
-site_description: Python MCP server for SolidWorks automation with 157 tools
+site_description: Python MCP server for SolidWorks automation with 165 tools
 strict: true
 
 # Repository
@@ -57,6 +57,7 @@ nav:
       - Template Management: user-guide/tool-catalog/template-management.md
       - Macro Recording: user-guide/tool-catalog/macro-recording.md
       - Docs Discovery: user-guide/tool-catalog/docs-discovery.md
+      - Simulation: user-guide/tool-catalog/simulation.md
   - Agents and Skills:
       - Agents and Prompt Testing: agents/agents-and-testing.md
       - Family-Gated Tool Routing: agents/family-gated-tool-routing.md
