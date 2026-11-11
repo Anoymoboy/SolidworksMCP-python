@@ -128,7 +128,9 @@ async def test_rod_remote_load_h_adaptive_and_solid_copy(scratch, tmp_path):
 async def test_simulation_sim1(scratch, tmp_path):
     source = os.environ.get("SOLIDWORKS_MCP_C049_PART")
     if not source or not os.path.isfile(source):
-        pytest.skip("set SOLIDWORKS_MCP_C049_PART to a copy of the SIM1 SheetMetal1 part")
+        pytest.skip(
+            "set SOLIDWORKS_MCP_C049_PART to a copy of the SIM1 SheetMetal1 part"
+        )
     adapter = scratch.adapter
     tools = await _tools(adapter)
     part = str(tmp_path / "SheetMetal1_c049.sldprt")
@@ -174,7 +176,10 @@ async def test_simulation_sim1(scratch, tmp_path):
     assert created["body_treatment"] == "solid"
     await _ok(
         tools["set_study_material"],
-        {"material_name": "3.0205 (EN-AW 1200)", "database": "SOLIDWORKS DIN Materials"},
+        {
+            "material_name": "3.0205 (EN-AW 1200)",
+            "database": "SOLIDWORKS DIN Materials",
+        },
     )
     await _ok(tools["add_fixture"], {"faces": hole_b})
     await _ok(tools["add_fixture"], {"faces": holes_a, "fixture_type": "hinge"})

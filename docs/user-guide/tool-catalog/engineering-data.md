@@ -110,6 +110,25 @@ Read the active document's custom properties, such as PartNo, Description or Rev
 
 ---
 
+### `get_cut_list_properties`
+
+Read the active part's cut-list properties, evaluated. A sheet metal part's cut
+list carries the flat pattern's Bounding Box Length, Width and Area, Cutting
+Length and Sheet Metal Thickness; a weldment's carries member lengths. The cut
+list is updated first. Each property comes back as its `value` (the link, e.g.
+`"SW-Bounding Box Area@@@Sheet<1>@Part1.SLDPRT"`) and `resolved` (the number as
+text, e.g. `"42963.25"`).
+
+**Prerequisite:** SolidWorks running, a sheet metal or weldment part active
+
+**Sample call:**
+
+```json
+{}
+```
+
+---
+
 ### `set_custom_property`
 
 Create or overwrite one text custom property on the active document, e.g. PartNo or DrawnBy.

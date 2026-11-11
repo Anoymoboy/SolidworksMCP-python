@@ -164,7 +164,9 @@ def test_adaptive_and_mesher_choices() -> None:
 
 
 def test_remote_load_rules() -> None:
-    assert sim.normalize_remote_load([10, 10, 10], (50, -50, 50.5), " Distributed ") == (
+    assert sim.normalize_remote_load(
+        [10, 10, 10], (50, -50, 50.5), " Distributed "
+    ) == (
         [10.0, 10.0, 10.0],
         [50.0, -50.0, 50.5],
         "distributed",

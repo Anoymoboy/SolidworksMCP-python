@@ -775,3 +775,157 @@ class TestHelpers:
         )
         assert _unpack_custom_property(("P-001", "P-001", False)) == ("P-001", "P-001")
         assert _unpack_custom_property(None) == ("", "")
+
+
+# ---- cut list --------------------------------------------------------------------
+
+
+class _Get4Manager:
+    """ICustomPropertyManager whose Get4 writes into its by-reference strings."""
+
+    def __init__(self, store: dict[str, tuple[str, str]], fails: bool = False) -> None:
+        self._store = store
+        self._fails = fails
+        self.GetNames = lambda: tuple(store)
+
+    def Get6(self, *_args):  # noqa: N802 - COM name
+        raise RuntimeError("Parameter not optional")
+
+    def Get4(self, name, _cached, value, resolved):  # noqa: N802 - COM name
+        if self._fails:
+            raise RuntimeError("Type mismatch")
+        value.value, resolved.value = self._store[name]
+        return True
+
+    def Get(self, name):  # noqa: N802 - COM name
+        return self._store[name][0]
+
+
+def test_get4_by_reference_reads_the_resolved_value() -> None:
+    pytest.importorskip("pythoncom")
+    manager = _Get4Manager(
+        {"Bounding Box Area": ('"SW-Bounding Box Area"', "42963.25")}
+    )
+
+    read = doc._read_custom_property(_Harness(), manager, "Bounding Box Area")
+
+    assert read == ('"SW-Bounding Box Area"', "42963.25")
+
+
+def test_get4_by_reference_falls_back_when_it_fails_or_reads_nothing() -> None:
+    pytest.importorskip("pythoncom")
+    failing = _Get4Manager({"Rev": ("A", "A")}, fails=True)
+    assert doc._get4_by_reference(_Harness(), failing, "Rev") is None
+    assert doc._read_custom_property(_Harness(), failing, "Rev") == ("A", "A")
+    empty = _Get4Manager({"Rev": ("", "")})
+    assert doc._get4_by_reference(_Harness(), empty, "Rev") is None
+
+
+def test_get4_by_reference_without_pywin32(monkeypatch) -> None:
+    import builtins
+
+    real_import = builtins.__import__
+
+    def no_pywin32(name, *args, **kwargs):
+        if name in ("pythoncom", "win32com.client"):
+            raise ImportError(name)
+        return real_import(name, *args, **kwargs)
+
+    monkeypatch.setattr(builtins, "__import__", no_pywin32)
+    assert doc._get4_by_reference(_Harness(), _Get4Manager({}), "Rev") is None
+
+
+class _TreeFeature:
+    """An IFeature in a fake tree: siblings, sub-features and a specific feature."""
+
+    def __init__(self, name, type_name, subs=(), specific=None, manager=None):
+        self.Name = name
+        self._type = type_name
+        self._subs = list(subs)
+        self._specific = specific
+        self.CustomPropertyManager = manager
+        self.next: Any = None
+        self.next_sub: Any = None
+
+    def GetTypeName2(self):  # noqa: N802 - COM name
+        return self._type
+
+    def GetNextFeature(self):  # noqa: N802 - COM name
+        return self.next
+
+    def GetFirstSubFeature(self):  # noqa: N802 - COM name
+        return self._subs[0] if self._subs else None
+
+    def GetNextSubFeature(self):  # noqa: N802 - COM name
+        return self.next_sub
+
+    def GetSpecificFeature2(self):  # noqa: N802 - COM name
+        return self._specific
+
+
+def _cut_list_model(*, cut_lists=1, update_ok=True, bodies=1) -> SimpleNamespace:
+    store = {
+        "Bounding Box Area": (
+            '"SW-Bounding Box Area@@@Sheet<1>@Part1.SLDPRT"',
+            "42963.25",
+        ),
+        "Sheet Metal Thickness": ('"SW-Sheet Metal Thickness"', "1.2"),
+    }
+    lists = [
+        _TreeFeature(
+            f"Sheet<{i + 1}>",
+            "CutListFolder",
+            specific=SimpleNamespace(GetBodyCount=lambda: bodies),
+            manager=_Get4Manager(store),
+        )
+        for i in range(cut_lists)
+    ]
+    for first, second in zip(lists, lists[1:], strict=False):
+        first.next_sub = second
+    other = _TreeFeature("Flat-Pattern1", "FlatPattern")
+
+    def update():
+        if not update_ok:
+            raise RuntimeError("UpdateCutList failed")
+        return True
+
+    solid = _TreeFeature(
+        "Solid Bodies",
+        "SolidBodyFolder",
+        subs=lists,
+        specific=SimpleNamespace(UpdateCutList=update),
+    )
+    origin = _TreeFeature("Origin", "OriginProfileFeature")
+    origin.next, solid.next = solid, other
+    return SimpleNamespace(GetType=lambda: 1, FirstFeature=lambda: origin)
+
+
+@pytest.mark.asyncio
+async def test_get_cut_list_properties_reads_every_folder() -> None:
+    pytest.importorskip("pythoncom")
+    result = await _Harness(_cut_list_model(cut_lists=2)).get_cut_list_properties()
+
+    assert result.is_success, result.error
+    assert result.data["updated"] is True
+    assert [c["name"] for c in result.data["cut_lists"]] == ["Sheet<1>", "Sheet<2>"]
+    first = result.data["cut_lists"][0]
+    assert first["body_count"] == 1
+    assert first["properties"]["Bounding Box Area"]["resolved"] == "42963.25"
+
+
+@pytest.mark.asyncio
+async def test_get_cut_list_properties_reports_a_failed_update_and_odd_counts() -> None:
+    pytest.importorskip("pythoncom")
+    model = _cut_list_model(update_ok=False, bodies="many")
+
+    result = await _Harness(model).get_cut_list_properties()
+
+    assert result.data["updated"] is False
+    assert result.data["cut_lists"][0]["body_count"] is None
+
+
+@pytest.mark.asyncio
+async def test_get_cut_list_properties_without_a_cut_list() -> None:
+    result = await _Harness(_cut_list_model(cut_lists=0)).get_cut_list_properties()
+    assert "has no cut list" in result.error
+    assert (await _Harness().get_cut_list_properties()).error == "No active model"

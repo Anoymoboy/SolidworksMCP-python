@@ -1,0 +1,1096 @@
+"""Unit tests for the sheet metal mixin and helpers, over a fake SOLIDWORKS part.
+
+The fake holds a feature tree and builds the features the real calls build
+(Base-Flange, Sheet-Metal, Flat-Pattern, Edge-Flange, Hem with their bends),
+so each operation's call sequence and payload are checked without COM.
+"""
+
+from __future__ import annotations
+
+import builtins
+import math
+from types import SimpleNamespace
+from typing import Any
+
+import pytest
+
+from solidworks_mcp.adapters.base import AdapterResult, AdapterResultStatus
+from solidworks_mcp.adapters.solidworks import sheet_metal as sm
+from solidworks_mcp.adapters.solidworks.sheet_metal import SolidWorksSheetMetalMixin
+
+# ---- fake SOLIDWORKS ----------------------------------------------------------
+
+
+class _Feature:
+    def __init__(
+        self, model, name, type_name, definition=None, subs=(), suppressed=False
+    ):
+        self.model = model
+        self.Name = name
+        self.type_name = type_name
+        self.definition = definition
+        self.subs = list(subs)
+        self.suppressed = suppressed
+        self.modify_ok = True
+
+    def GetTypeName2(self):
+        return self.type_name
+
+    def GetNextFeature(self):
+        features = self.model.features
+        index = features.index(self)
+        return features[index + 1] if index + 1 < len(features) else None
+
+    def GetFirstSubFeature(self):
+        return self.subs[0] if self.subs else None
+
+    def GetDefinition(self):
+        return self.definition
+
+    def Select2(self, append, mark):
+        if not self.model.selectable:
+            return False
+        self.model.selected = self
+        self.model.selection_log.append((self.Name, mark))
+        return True
+
+    def IsSuppressed(self):
+        return self.suppressed
+
+    def GetSpecificFeature2(self):
+        return self.definition
+
+    def ModifyDefinition(self, data, model, callout):
+        return self.modify_ok
+
+
+class _Sub:
+    def __init__(self, type_name, parent_subs):
+        self.type_name = type_name
+        self.parent_subs = parent_subs
+
+    def GetTypeName2(self):
+        return self.type_name
+
+    def GetNextSubFeature(self):
+        index = self.parent_subs.index(self)
+        return (
+            self.parent_subs[index + 1] if index + 1 < len(self.parent_subs) else None
+        )
+
+
+def _with_subs(feature, *types):
+    for type_name in types:
+        feature.subs.append(_Sub(type_name, feature.subs))
+    return feature
+
+
+class _Vertex:
+    def __init__(self, point):
+        self.point = point
+
+    def GetPoint(self):
+        return self.point
+
+
+class _Edge:
+    def __init__(self, line=True, ends=((0.0, 0.0, 0.0), (0.0, 0.0, 0.0))):
+        self.line = line
+        self.selected = False
+        self.ends = [_Vertex(end) for end in ends]
+
+    def GetStartVertex(self):
+        return self.ends[0]
+
+    def GetEndVertex(self):
+        return self.ends[1]
+
+    def GetCurve(self):
+        return SimpleNamespace(IsLine=lambda: self.line)
+
+    def Select4(self, append, data):
+        self.selected = True
+        return self.model_selectable
+
+
+class _SheetMetalData:
+    def __init__(self):
+        self.Thickness = 0.002
+        self.BendRadius = 0.002
+        self.BendAllowanceType = 2
+        self.KFactor = 0.5
+        self.BendAllowance = 0.0031
+        self.allowance = SimpleNamespace(KFactor=0.44)
+
+    def GetCustomBendAllowance(self):
+        return self.allowance
+
+
+class _BaseFlangeData:
+    def __init__(self):
+        self.initialized = None
+
+    def Initialize(self, *args):
+        self.initialized = args
+
+
+class _Manager:
+    def __init__(self, model):
+        self.model = model
+        self.calls: list[tuple] = []
+
+    def GetFeatureCount(self, _top):
+        return len(self.model.features)
+
+    def CreateCustomBendAllowance(self):
+        return SimpleNamespace(Type=None, KFactor=None)
+
+    def CreateDefinition(self, type_id):
+        self.calls.append(("CreateDefinition", type_id))
+        return _BaseFlangeData()
+
+    def CreateFeature(self, data):
+        self.calls.append(("CreateFeature", data))
+        if not self.model.builds:
+            return None
+        model = self.model
+        base = _Feature(model, "Base-Flange1", "SMBaseFlange", data)
+        if getattr(data, "D1EndConditionDistance", None):
+            _with_subs(base, "OneBend")
+        model.features += [
+            _Feature(model, "Sheet-Metal1", "SheetMetal", model.sm_data),
+            base,
+            _Feature(model, "Flat-Pattern1", "FlatPattern", suppressed=True),
+        ]
+        model.volume = 4.8e-6
+        return base
+
+    def InsertSheetMetalEdgeFlange2(self, *args):
+        self.calls.append(("InsertSheetMetalEdgeFlange2", args))
+        if not self.model.builds:
+            return None
+        count = sum(f.type_name == "EdgeFlange" for f in self.model.features) + 1
+        feature = _Feature(
+            self.model,
+            f"Edge-Flange{count}",
+            "EdgeFlange",
+            SimpleNamespace(OffsetDistance=0.017),
+        )
+        feature.modify_ok = self.model.modify_ok
+        self.model.features.insert(-1, _with_subs(feature, "OneBend"))
+        self.model.volume += 1.4e-6
+        return feature
+
+    def InsertRefPlane(self, *args):
+        self.calls.append(("InsertRefPlane", args))
+        if not self.model.plane_ok:
+            return None
+        if self.model.plane_feature:
+            self.model.features.insert(-1, _Feature(self.model, "Plane1", "RefPlane"))
+        return SimpleNamespace()
+
+    def InsertSheetMetalMiterFlange(self, *args):
+        self.calls.append(("InsertSheetMetalMiterFlange", args))
+        if not self.model.builds:
+            return None
+        feature = _with_subs(
+            _Feature(self.model, "Miter Flange1", "MiterFlange"), "OneBend", "OneBend"
+        )
+        self.model.features.insert(-1, feature)
+        self.model.volume += 2.577e-6
+        return feature
+
+    def InsertSheetMetalHem2(self, *args):
+        self.calls.append(("InsertSheetMetalHem2", args))
+        if not self.model.builds:
+            return None
+        feature = _with_subs(_Feature(self.model, "Hem1", "Hem"), "OneBend")
+        self.model.features.insert(-1, feature)
+        self.model.volume += 0.87e-6
+        return feature
+
+
+class _SketchManager:
+    def __init__(self, model):
+        self.model = model
+        self.lines: list[tuple] = []
+
+    def SketchUseEdge(self, _chain):
+        return self.model.use_edge_ok
+
+    def CreateLine(self, *args):
+        self.lines.append(args)
+        return SimpleNamespace() if self.model.line_ok else None
+
+
+class _Model:
+    """A part document: features, selection, volume and the calls made."""
+
+    def __init__(self, sheet_metal=False, flat=False, doc_type=1):
+        self.type = doc_type
+        self.features: list[Any] = [
+            _Feature(self, "Origin", "OriginProfileFeature"),
+        ]
+        self.sm_data = _SheetMetalData()
+        self.sketch = _Feature(
+            self,
+            "Sketch1",
+            "ProfileFeature",
+            SimpleNamespace(GetSketchContours=lambda: self.contours),
+        )
+        self.features.append(self.sketch)
+        self.contours: Any = (SimpleNamespace(IsClosed=lambda: True),)
+        self.FeatureManager = _Manager(self)
+        self.SketchManager = _SketchManager(self)
+        self.volume: Any = None
+        self.Extension = SimpleNamespace(
+            CreateMassProperty=lambda: SimpleNamespace(Volume=self.volume)
+        )
+        self.builds = True
+        self.selectable = True
+        self.toggles = True
+        self.use_edge_ok = True
+        self.modify_ok = True
+        self.edge_sketch: Any = SimpleNamespace(Name="Sketch2")
+        self.selected: Any = None
+        self.edges: dict[tuple, _Edge] = {}
+        self.selection_log: list[tuple] = []
+        self.plane_ok = True
+        self.plane_feature = True
+        self.line_ok = True
+        self.on_plane = False
+        self.deleted: list[str] = []
+        if sheet_metal:
+            self.FeatureManager.CreateFeature(_BaseFlangeData())
+            self.FeatureManager.calls.clear()
+            self.features[-1].suppressed = not flat
+
+    # IModelDoc2
+    def FirstFeature(self):
+        return self.features[0]
+
+    def FeatureByName(self, name):
+        return next((f for f in self.features if f.Name == name), None)
+
+    def ClearSelection2(self, _all):
+        self.selected = None
+
+    def ForceRebuild3(self, _top):
+        return True
+
+    def EditRebuild3(self):
+        return True
+
+    def EditSuppress2(self):
+        if self.toggles:
+            self.selected.suppressed = True
+
+    def EditUnsuppress2(self):
+        if self.toggles:
+            self.selected.suppressed = False
+
+    def InsertSketchForEdgeFlange(self, edge, angle, flip):
+        return self.edge_sketch and _Feature(self, "Sketch2", "ProfileFeature")
+
+    def EditSketch(self):
+        pass
+
+    def GetActiveSketch2(self):
+        start = SimpleNamespace(X=-0.03, Y=0.0)
+        end = SimpleNamespace(X=0.03, Y=0.0)
+        line = SimpleNamespace(GetStartPoint2=lambda: start, GetEndPoint2=lambda: end)
+        return SimpleNamespace(
+            GetSketchSegments=lambda: [line], ModelToSketchTransform="xform"
+        )
+
+    def InsertSketch2(self, _rebuild):
+        selected = self.selected
+        if self.on_plane:
+            self.on_plane = False
+            sketch = _Feature(self, "Sketch3", "ProfileFeature")
+            self.features.insert(-1, sketch)
+        elif selected is not None and selected.type_name == "RefPlane":
+            self.on_plane = True
+
+    def FeatureByPositionReverse(self, index):
+        ordered = list(reversed(self.features))
+        return ordered[index] if index < len(ordered) else None
+
+    def EditDelete(self):
+        self.deleted.append(self.selected.Name if self.selected else None)
+        return True
+
+    def SetAddToDB(self, _on):
+        pass
+
+    def SetDisplayWhenAdded(self, _on):
+        pass
+
+
+class _Picker:
+    """Stands in for _BodyEntityPicker: edges by rounded mm point."""
+
+    def __init__(self, adapter):
+        self.model = adapter.currentModel
+
+    def nearest(self, getter, point):
+        key = tuple(round(v * 1000) for v in point)
+        edge = self.model.edges.get(key)
+        return None if edge is None else (edge, 0.0)
+
+    def select(self, entity, append, mark=0):
+        self.model.selection_log.append((entity, mark))
+        return True
+
+
+class _Maths:
+    """IMathUtility: a point's sketch coordinates are its model x and y."""
+
+    def CreatePoint(self, array):
+        values = list(getattr(array, "value", array))
+        return SimpleNamespace(
+            MultiplyTransform=lambda _t: SimpleNamespace(ArrayData=tuple(values))
+        )
+
+
+class _Harness(SolidWorksSheetMetalMixin):
+    """The mixin plus the PyWin32Adapter members it relies on."""
+
+    def __init__(self, model: Any = None) -> None:
+        self.currentModel = model
+        self.swApp = SimpleNamespace(GetMathUtility=lambda: _Maths())
+
+    def _handle_com_operation(self, name, operation, *args):
+        try:
+            data = operation(*args)
+        except Exception as e:  # mirrors PyWin32Adapter._handle_com_operation
+            return AdapterResult(
+                status=AdapterResultStatus.ERROR, error=f"Error in {name}: {e}"
+            )
+        return AdapterResult(status=AdapterResultStatus.SUCCESS, data=data)
+
+    def _attempt(self, operation, default=None):
+        try:
+            return operation()
+        except Exception:
+            return default
+
+    def _get_attr_or_call(self, obj, name):
+        value = getattr(obj, name)
+        return value() if callable(value) else value
+
+    def _require_doc_type(self, allowed, operation):
+        if self.currentModel is None:
+            return AdapterResult(
+                status=AdapterResultStatus.ERROR, error="No active model"
+            )
+        if self.currentModel.type not in allowed:
+            return AdapterResult(
+                status=AdapterResultStatus.ERROR,
+                error=f"{operation} needs an active part document",
+            )
+        return None
+
+
+@pytest.fixture(autouse=True)
+def _fakes(monkeypatch) -> None:
+    monkeypatch.setattr(sm, "_BodyEntityPicker", _Picker)
+    monkeypatch.setattr(sm, "_null_callout", lambda: None)
+    monkeypatch.setattr(
+        "solidworks_mcp.adapters.solidworks.features.sw_type_info.flagged",
+        lambda obj, *_: obj,
+    )
+
+
+def _edge(model, point, line=True, selectable=True) -> _Edge:
+    edge = _Edge(line)
+    edge.model_selectable = selectable
+    model.edges[tuple(point)] = edge
+    return edge
+
+
+# ---- pure helpers ---------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("value", "name"),
+    [
+        (1, "bend_table"),
+        (2, "k_factor"),
+        (3, "bend_allowance"),
+        (4, "bend_deduction"),
+        (9, "other"),
+        (None, "other"),
+        ("x", "other"),
+    ],
+)
+def test_allowance_type_name(value, name) -> None:
+    assert sm.allowance_type_name(value) == name
+
+
+@pytest.mark.parametrize(
+    ("args", "problem"),
+    [
+        ((2, 2, 0.5, None), None),
+        ((0, 2, 0.5, None), "thickness_mm must be greater than 0"),
+        ((2, -1, 0.5, None), "bend_radius_mm must not be negative"),
+        ((2, 2, 1.0, None), "k_factor must be between 0 and 1"),
+        ((2, 2, 0.5, 0), "depth_mm must be greater than 0"),
+    ],
+)
+def test_check_base_flange_inputs(args, problem) -> None:
+    assert sm.check_base_flange_inputs(*args) == problem
+
+
+def test_check_edge_points() -> None:
+    assert sm.check_edge_points([[0, 0, 0]]) is None
+    assert sm.check_edge_points([]) == "Give at least one edge point"
+    assert "needs x, y and z" in sm.check_edge_points([[0, 0]])
+
+
+@pytest.mark.parametrize(
+    ("args", "fragment"),
+    [
+        ((10, 90, "outer_virtual_sharp", "material_inside", None), None),
+        ((0, 90, "outer_virtual_sharp", "material_inside", None), "length_mm"),
+        ((10, 180, "outer_virtual_sharp", "material_inside", None), "angle_deg"),
+        ((10, 90, "nowhere", "material_inside", None), "length_reference"),
+        ((10, 90, "outer_virtual_sharp", "nowhere", None), "position"),
+        ((10, 90, "outer_virtual_sharp", "material_inside", -1), "bend_radius_mm"),
+        ((10, 90, "outer_virtual_sharp", "material_inside", None, 0.5), None),
+        ((10, 90, "outer_virtual_sharp", "material_inside", None, -0.1), "gap_mm"),
+    ],
+)
+def test_check_edge_flange_inputs(args, fragment) -> None:
+    problem = sm.check_edge_flange_inputs(*args)
+    assert problem is None if fragment is None else fragment in problem
+
+
+@pytest.mark.parametrize(
+    ("args", "fragment"),
+    [
+        (("closed", "inside", 6, 0, 0, 0), None),
+        (("open", "outside", 6, 1, 0, 0), None),
+        (("rolled", "inside", 0, 0, 270, 1), None),
+        (("bad", "inside", 6, 0, 0, 0), "hem_type"),
+        (("closed", "bad", 6, 0, 0, 0), "position"),
+        (("closed", "inside", 0, 0, 0, 0), "length_mm"),
+        (("open", "inside", 6, 0, 0, 0), "gap_mm"),
+        (("tear_drop", "inside", 0, 0, 200, 0), "radius_mm"),
+        (("rolled", "inside", 0, 0, 0, 1), "angle_deg"),
+    ],
+)
+def test_check_hem_inputs(args, fragment) -> None:
+    problem = sm.check_hem_inputs(*args)
+    assert problem is None if fragment is None else fragment in problem
+
+
+def test_dispatch_array_without_pywin32(monkeypatch) -> None:
+    real_import = builtins.__import__
+
+    def no_pywin32(name, *args, **kwargs):
+        if name in ("pythoncom", "win32com.client"):
+            raise ImportError(name)
+        return real_import(name, *args, **kwargs)
+
+    monkeypatch.setattr(builtins, "__import__", no_pywin32)
+    assert sm._dispatch_array(("a", "b")) == ["a", "b"]
+
+
+def test_dispatch_array_with_pywin32() -> None:
+    pytest.importorskip("pythoncom")
+    assert sm._dispatch_array([]) is not None
+
+
+# ---- create_base_flange ------------------------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_base_flange_from_a_closed_sketch() -> None:
+    model = _Model()
+
+    result = await _Harness(model).create_base_flange("Sketch1", 2, 2, 0.4)
+
+    assert result.is_success, result.error
+    assert result.data["feature"] == "Base-Flange1"
+    assert result.data["profile"] == "closed"
+    assert result.data["volume_mm3"] == pytest.approx(4800.0)
+    assert result.data["parameters"]["thickness_mm"] == 2.0
+    created = model.FeatureManager.calls[0]
+    assert created == ("CreateDefinition", 34)
+    data = model.FeatureManager.calls[1][1]
+    assert data.Thickness == pytest.approx(0.002)
+    assert data.initialized[2].KFactor == 0.4  # a real allowance, never None
+    assert not hasattr(data, "D1EndConditionDistance")
+
+
+@pytest.mark.asyncio
+async def test_base_flange_open_profile_and_reverse() -> None:
+    model = _Model()
+    model.contours = (SimpleNamespace(IsClosed=lambda: False),)
+
+    result = await _Harness(model).create_base_flange(
+        "Sketch1", 2, 2, depth_mm=30, reverse_thickness=True
+    )
+
+    assert result.data["profile"] == "open"
+    assert result.data["parameters"]["bend_count"] == 1
+    data = model.FeatureManager.calls[1][1]
+    assert data.D1EndConditionDistance == pytest.approx(0.03)
+    assert data.ReverseThickness is True
+
+
+@pytest.mark.asyncio
+async def test_base_flange_open_profile_needs_depth() -> None:
+    model = _Model()
+    model.contours = (SimpleNamespace(IsClosed=lambda: False),)
+
+    result = await _Harness(model).create_base_flange("Sketch1", 2, 2)
+
+    assert "open profile, so depth_mm is required" in result.error
+    assert model.FeatureManager.calls == []
+
+
+@pytest.mark.asyncio
+async def test_base_flange_with_no_contours_is_closed() -> None:
+    model = _Model()
+    model.contours = None
+
+    result = await _Harness(model).create_base_flange("Sketch1", 2, 2)
+
+    assert result.data["profile"] == "closed"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("setup", "sketch", "fragment"),
+    [
+        ("sheet_metal", "Sketch1", "already has a base flange"),
+        ("plain", "Sketch9", "No sketch named 'Sketch9'"),
+        ("no_build", "Sketch1", "built no feature"),
+    ],
+)
+async def test_base_flange_refusals(setup, sketch, fragment) -> None:
+    model = _Model(sheet_metal=setup == "sheet_metal")
+    model.builds = setup != "no_build"
+
+    result = await _Harness(model).create_base_flange(sketch, 2, 2)
+
+    assert fragment in result.error
+
+
+@pytest.mark.asyncio
+async def test_base_flange_input_and_document_guards() -> None:
+    assert (await _Harness(_Model()).create_base_flange("Sketch1", 0, 2)).error == (
+        "thickness_mm must be greater than 0"
+    )
+    assert (await _Harness().create_base_flange("Sketch1", 2, 2)).error == (
+        "No active model"
+    )
+    drawing = await _Harness(_Model(doc_type=3)).create_base_flange("Sketch1", 2, 2)
+    assert "needs an active part" in drawing.error
+
+
+# ---- get_sheet_metal_parameters ----------------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_parameters_read_back() -> None:
+    result = await _Harness(_Model(sheet_metal=True)).get_sheet_metal_parameters()
+
+    assert result.data == {
+        "thickness_mm": 2.0,
+        "bend_radius_mm": 2.0,
+        "bend_allowance_type": "k_factor",
+        "k_factor": 0.5,
+        "bend_allowance_mm": None,
+        "flattened": False,
+        "bend_count": 0,
+    }
+
+
+@pytest.mark.asyncio
+async def test_parameters_k_factor_from_the_custom_allowance() -> None:
+    model = _Model(sheet_metal=True)
+    model.sm_data.KFactor = None
+
+    result = await _Harness(model).get_sheet_metal_parameters()
+
+    assert result.data["k_factor"] == 0.44
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("raw", "expected"), [(0.0031, 3.1), (None, None)])
+async def test_parameters_bend_allowance(raw, expected) -> None:
+    model = _Model(sheet_metal=True)
+    model.sm_data.BendAllowanceType = 3
+    model.sm_data.BendAllowance = raw
+
+    result = await _Harness(model).get_sheet_metal_parameters()
+
+    assert result.data["bend_allowance_type"] == "bend_allowance"
+    assert result.data["bend_allowance_mm"] == expected
+    assert result.data["k_factor"] is None
+
+
+@pytest.mark.asyncio
+async def test_parameters_bend_table_and_no_flat_pattern() -> None:
+    model = _Model(sheet_metal=True)
+    model.sm_data.BendAllowanceType = 1
+    model.features.pop()  # the Flat-Pattern feature
+
+    result = await _Harness(model).get_sheet_metal_parameters()
+
+    assert result.data["bend_allowance_type"] == "bend_table"
+    assert result.data["flattened"] is None
+
+
+@pytest.mark.asyncio
+async def test_parameters_without_sheet_metal() -> None:
+    result = await _Harness(_Model()).get_sheet_metal_parameters()
+
+    assert "not sheet metal" in result.error
+    assert (await _Harness().get_sheet_metal_parameters()).error == "No active model"
+
+
+# ---- set_sheet_metal_flat ----------------------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_flatten_then_fold() -> None:
+    model = _Model(sheet_metal=True)
+    harness = _Harness(model)
+
+    flat = await harness.set_sheet_metal_flat(True)
+    again = await harness.set_sheet_metal_flat(True)
+    folded = await harness.set_sheet_metal_flat(False)
+
+    assert flat.data == {"flattened": True, "changed": True, "volume_mm3": 4800.0}
+    assert again.data["changed"] is False
+    assert folded.data["flattened"] is False
+
+
+@pytest.mark.asyncio
+async def test_flatten_failures() -> None:
+    model = _Model(sheet_metal=True)
+    model.toggles = False
+    assert "did not flatten" in (await _Harness(model).set_sheet_metal_flat(True)).error
+
+    model.selectable = False
+    assert (
+        "Could not select" in (await _Harness(model).set_sheet_metal_flat(True)).error
+    )
+
+    model.features.pop()
+    assert "no Flat-Pattern" in (await _Harness(model).set_sheet_metal_flat(True)).error
+
+    assert (
+        "not sheet metal" in (await _Harness(_Model()).set_sheet_metal_flat(True)).error
+    )
+    assert (await _Harness().set_sheet_metal_flat(True)).error == "No active model"
+
+
+# ---- add_edge_flange ---------------------------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_edge_flange_on_one_edge() -> None:
+    model = _Model(sheet_metal=True)
+    _edge(model, (0, 20, 0))
+
+    result = await _Harness(model).add_edge_flange([[0, 20, 0]], 15)
+
+    assert result.is_success, result.error
+    assert result.data == {
+        "features": ["Edge-Flange1"],
+        "volume_before_mm3": 4800.0,
+        "volume_after_mm3": 6200.0,
+        "bend_count": 1,
+        "folded_first": False,
+    }
+    args = model.FeatureManager.calls[-1][1]
+    assert args[2] == 129  # default radius + default relief
+    assert args[3] == pytest.approx(math.pi / 2)
+    assert (args[5], args[11]) == (1, 1)  # material inside, outer virtual sharp
+    assert len(model.SketchManager.lines) == 3
+    flange = model.FeatureByName("Edge-Flange1")
+    assert flange.definition.OffsetDistance == pytest.approx(0.015)
+
+
+@pytest.mark.asyncio
+async def test_edge_flange_folds_a_flat_part_and_overrides_radius() -> None:
+    model = _Model(sheet_metal=True, flat=True)
+    _edge(model, (0, 20, 0))
+    _edge(model, (0, -20, 0))
+
+    result = await _Harness(model).add_edge_flange(
+        [[0, 20, 0], [0, -20, 0]], 10, 60, "tangent_bend", "bend_outside", 1.0
+    )
+
+    assert result.data["features"] == ["Edge-Flange1", "Edge-Flange2"]
+    assert result.data["folded_first"] is True
+    args = model.FeatureManager.calls[-1][1]
+    assert args[2] == 128
+    assert args[4] == pytest.approx(0.001)
+    # tangent_bend is built as outer virtual sharp, 10 + (1 + 2) * tan(30 deg)
+    assert (args[5], args[11]) == (3, 1)
+    assert args[6] == pytest.approx((10 + 3 * math.tan(math.radians(30))) / 1000)
+
+
+def _items(array) -> list:
+    """The items of a ``_dispatch_array`` result, a VARIANT or a plain list."""
+    return list(getattr(array, "value", array))
+
+
+@pytest.mark.asyncio
+async def test_edge_flange_one_feature_over_all_edges_with_gap_and_trim() -> None:
+    model = _Model(sheet_metal=True)
+    _edge(model, (0, 20, 0))
+    _edge(model, (0, -20, 0))
+
+    result = await _Harness(model).add_edge_flange(
+        [[0, 20, 0], [0, -20, 0]],
+        15,
+        one_feature=True,
+        gap_mm=0.5,
+        trim_side_bends=True,
+    )
+
+    assert result.is_success, result.error
+    assert result.data["features"] == ["Edge-Flange1"]
+    flange_calls = [c for c in model.FeatureManager.calls if c[0].endswith("Flange2")]
+    assert len(flange_calls) == 1
+    edges, sketches = flange_calls[0][1][0], flange_calls[0][1][1]
+    assert len(_items(edges)) == len(_items(sketches)) == 2
+    assert len(model.SketchManager.lines) == 6  # three per profile
+    definition = model.FeatureByName("Edge-Flange1").definition
+    assert definition.OffsetDistance == pytest.approx(0.015)
+    assert definition.GapDistance == pytest.approx(0.0005)
+    assert definition.UsePositionTrimSideBends is True
+
+
+@pytest.mark.asyncio
+async def test_edge_flange_defaults_leave_gap_and_trim_alone() -> None:
+    model = _Model(sheet_metal=True)
+    _edge(model, (0, 20, 0))
+
+    result = await _Harness(model).add_edge_flange([[0, 20, 0]], 15)
+
+    assert result.is_success, result.error
+    definition = model.FeatureByName("Edge-Flange1").definition
+    assert not hasattr(definition, "GapDistance")
+    assert not hasattr(definition, "UsePositionTrimSideBends")
+
+
+@pytest.mark.asyncio
+async def test_edge_flange_trim_side_bends_can_be_turned_off() -> None:
+    model = _Model(sheet_metal=True)
+    _edge(model, (0, 20, 0))
+
+    result = await _Harness(model).add_edge_flange(
+        [[0, 20, 0]], 15, trim_side_bends=False
+    )
+
+    assert result.is_success, result.error
+    definition = model.FeatureByName("Edge-Flange1").definition
+    assert definition.UsePositionTrimSideBends is False
+
+
+@pytest.mark.asyncio
+async def test_edge_flange_rejects_a_negative_gap() -> None:
+    result = await _Harness(_Model(sheet_metal=True)).add_edge_flange(
+        [[0, 20, 0]], 15, one_feature=True, gap_mm=-1
+    )
+
+    assert "gap_mm" in result.error
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("change", "fragment"),
+    [
+        ("missing", "No edge passes through (0, 0, 50) mm"),
+        ("curved", "is curved"),
+        ("no_profile", "could not start the edge flange profile"),
+        ("use_edge", "could not use the edge"),
+        ("no_build", "built no feature"),
+        ("modify", "did not accept the flange length"),
+    ],
+)
+async def test_edge_flange_failures(change, fragment) -> None:
+    model = _Model(sheet_metal=True)
+    point = [0, 0, 50] if change == "missing" else [0, 20, 0]
+    _edge(model, (0, 20, 0), line=change != "curved")
+    model.edge_sketch = None if change == "no_profile" else model.edge_sketch
+    model.use_edge_ok = change != "use_edge"
+    model.builds = change != "no_build"
+    model.modify_ok = change != "modify"
+
+    result = await _Harness(model).add_edge_flange([point], 10)
+
+    assert fragment in result.error
+
+
+@pytest.mark.asyncio
+async def test_edge_flange_guards() -> None:
+    assert (
+        "length_mm" in (await _Harness(_Model()).add_edge_flange([[0, 0, 0]], 0)).error
+    )
+    assert (
+        await _Harness().add_edge_flange([[0, 0, 0]], 10)
+    ).error == "No active model"
+    plain = await _Harness(_Model()).add_edge_flange([[0, 0, 0]], 10)
+    assert "not sheet metal" in plain.error
+
+
+# ---- add_hem -----------------------------------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_closed_hem_uses_the_part_radius() -> None:
+    model = _Model(sheet_metal=True)
+    edge = _edge(model, (0, -20, 0))
+
+    result = await _Harness(model).add_hem([[0, -20, 0]], length_mm=6)
+
+    assert result.data["features"] == ["Hem1"]
+    assert result.data["bend_count"] == 1
+    assert edge.selected
+    args = model.FeatureManager.calls[-1][1]
+    assert args[:4] == (1, 0, False, pytest.approx(0.006))  # closed, inside
+    assert args[6] == pytest.approx(0.002)  # the part's bend radius
+    assert args[8].KFactor == 0.5
+
+
+@pytest.mark.asyncio
+async def test_rolled_hem_keeps_its_radius() -> None:
+    model = _Model(sheet_metal=True)
+    _edge(model, (0, -20, 0))
+
+    await _Harness(model).add_hem(
+        [[0, -20, 0]], "rolled", "outside", angle_deg=270, radius_mm=1.5
+    )
+
+    args = model.FeatureManager.calls[-1][1]
+    assert args[:2] == (3, 1)  # rolled, outside
+    assert args[5] == pytest.approx(math.radians(270))
+    assert args[6] == pytest.approx(0.0015)
+
+
+@pytest.mark.asyncio
+async def test_hem_failures_and_guards() -> None:
+    model = _Model(sheet_metal=True)
+    model.builds = False
+    _edge(model, (0, -20, 0))
+    built_nothing = await _Harness(model).add_hem([[0, -20, 0]], length_mm=6)
+    assert "or try position 'outside'" in built_nothing.error
+    outside = await _Harness(model).add_hem(
+        [[0, -20, 0]], position="outside", length_mm=6
+    )
+    assert "or try position 'inside'" in outside.error
+
+    unselectable = _Model(sheet_metal=True)
+    _edge(unselectable, (0, -20, 0), selectable=False)
+    no_select = await _Harness(unselectable).add_hem([[0, -20, 0]], length_mm=6)
+    assert "Could not select the hem edge" in no_select.error
+
+    assert "hem_type" in (await _Harness(_Model()).add_hem([[0, 0, 0]], "x")).error
+    assert (await _Harness().add_hem([[0, 0, 0]], length_mm=6)).error == (
+        "No active model"
+    )
+
+
+@pytest.mark.asyncio
+async def test_unreadable_volume_is_none() -> None:
+    model = _Model(sheet_metal=True)
+    model.volume = "n/a"
+
+    result = await _Harness(model).set_sheet_metal_flat(True)
+
+    assert result.data["volume_mm3"] is None
+
+
+# ---- add_miter_flange -------------------------------------------------------------
+
+
+def _chain(model) -> None:
+    """A two-edge chain; the profile starts at (50, 0, 0) mm, the first edge's end."""
+    first = _edge(model, (25, 0, 0))
+    first.ends = [_Vertex((0.0022, 0.0, 0.0)), _Vertex((0.05, 0.0, 0.0))]
+    _edge(model, (0, 50, 0))
+
+
+_PROFILE = [[50, 0, 0], [50, 15, 0]]
+
+
+@pytest.mark.parametrize(
+    ("args", "fragment"),
+    [
+        ((_PROFILE, 0.5, "material_inside", None), None),
+        (([[0, 0, 0]], 0.5, "material_inside", None), "two [x, y, z] points"),
+        (([[0, 0], [0, 1]], 0.5, "material_inside", None), "two [x, y, z] points"),
+        (([[1, 1, 1], [1, 1, 1]], 0.5, "material_inside", None), "must differ"),
+        ((_PROFILE, -0.1, "material_inside", None), "gap_mm"),
+        ((_PROFILE, 0.5, "nowhere", None), "position"),
+        ((_PROFILE, 0.5, "material_inside", -1), "bend_radius_mm"),
+    ],
+)
+def test_check_miter_flange_inputs(args, fragment) -> None:
+    problem = sm.check_miter_flange_inputs(*args)
+    assert problem is None if fragment is None else fragment in problem
+
+
+def test_double_array_without_pywin32(monkeypatch) -> None:
+    real_import = builtins.__import__
+
+    def no_pywin32(name, *args, **kwargs):
+        if name in ("pythoncom", "win32com.client"):
+            raise ImportError(name)
+        return real_import(name, *args, **kwargs)
+
+    monkeypatch.setattr(builtins, "__import__", no_pywin32)
+    assert sm._double_array((1, 2.5)) == [1.0, 2.5]
+
+
+def test_double_array_with_pywin32() -> None:
+    pytest.importorskip("pythoncom")
+    assert list(sm._double_array([0.05, 0, 0]).value) == [0.05, 0.0, 0.0]
+
+
+@pytest.mark.asyncio
+async def test_miter_flange_along_a_chain() -> None:
+    model = _Model(sheet_metal=True)
+    model.volume = 4.2385e-5
+    _chain(model)
+
+    result = await _Harness(model).add_miter_flange(
+        [[25, 0, 0], [0, 50, 0]], _PROFILE, gap_mm=0.5, trim_side_bends=True
+    )
+
+    assert result.is_success, result.error
+    assert result.data["features"] == ["Miter Flange1"]
+    assert result.data["bend_count"] == 2
+    plane_call = next(c for c in model.FeatureManager.calls if c[0] == "InsertRefPlane")
+    assert plane_call[1] == (2, 0, 4, 0, 0, 0)  # perpendicular edge, coincident vertex
+    start, end = model.SketchManager.lines[-1][:2], model.SketchManager.lines[-1][3:5]
+    assert start == pytest.approx((0.05, 0.0)) and end == pytest.approx((0.05, 0.015))
+    args = next(
+        c for c in model.FeatureManager.calls if c[0] == "InsertSheetMetalMiterFlange"
+    )[1]
+    assert args[0] is True and args[2] == pytest.approx(0.0005)
+    assert (args[9], args[10]) == (True, 1)  # trim side bends, material inside
+    marks = [mark for _, mark in model.selection_log]
+    assert ("Sketch3", 4) in model.selection_log
+    assert marks.count(1) >= 2  # both chain edges, plus the vertex for the plane
+
+
+@pytest.mark.asyncio
+async def test_miter_flange_overrides_the_radius() -> None:
+    model = _Model(sheet_metal=True)
+    _chain(model)
+
+    result = await _Harness(model).add_miter_flange(
+        [[25, 0, 0]], _PROFILE, bend_radius_mm=2.0, position="bend_outside"
+    )
+
+    assert result.is_success, result.error
+    args = model.FeatureManager.calls[-1][1]
+    assert args[0] is False and args[1] == pytest.approx(0.002)
+    assert args[2] == pytest.approx(0.0001)  # default 0.1 mm gap
+    assert (args[9], args[10]) == (False, 3)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("change", "fragment"),
+    [
+        ("no_edge", "No edge passes through (9, 9, 9) mm"),
+        ("not_at_end", "must start at an end of the first edge"),
+        ("closed_edge", "must start at an end of the first edge"),
+        ("no_plane", "could not make the profile plane"),
+        ("no_plane_feature", "made no RefPlane feature"),
+        ("no_line", "could not draw the miter flange profile"),
+        ("no_build", "built no feature"),
+    ],
+)
+async def test_miter_flange_failures(change, fragment) -> None:
+    model = _Model(sheet_metal=True)
+    _chain(model)
+    points = [[9, 9, 9]] if change == "no_edge" else [[25, 0, 0]]
+    profile = [[40, 0, 0], [40, 15, 0]] if change == "not_at_end" else _PROFILE
+    model.plane_ok = change != "no_plane"
+    model.plane_feature = change != "no_plane_feature"
+    model.line_ok = change != "no_line"
+    model.builds = change != "no_build"
+    if change == "closed_edge":  # a full circle has no end vertices
+        model.edges[(25, 0, 0)].ends = [None, None]
+
+    result = await _Harness(model).add_miter_flange(points, profile)
+
+    assert fragment in result.error
+
+
+@pytest.mark.asyncio
+async def test_a_failed_miter_flange_deletes_its_sketch_and_plane() -> None:
+    model = _Model(sheet_metal=True)
+    _chain(model)
+    model.builds = False
+
+    await _Harness(model).add_miter_flange([[25, 0, 0]], _PROFILE)
+
+    assert model.deleted  # EditDelete ran on the selected sketch and plane
+    assert ("Sketch3", 0) in model.selection_log
+    assert ("Plane1", 0) in model.selection_log
+
+
+@pytest.mark.asyncio
+async def test_miter_flange_guards() -> None:
+    assert (
+        await _Harness().add_miter_flange([[0, 0, 0]], _PROFILE)
+    ).error == "No active model"
+    plain = await _Harness(_Model()).add_miter_flange([[0, 0, 0]], _PROFILE)
+    assert "not sheet metal" in plain.error
+    bad = await _Harness(_Model(sheet_metal=True)).add_miter_flange(
+        [[0, 0, 0]], [[0, 0, 0]]
+    )
+    assert "profile_mm" in bad.error
+
+
+# ---- tangent-bend length --------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("angle", "expected"),
+    [(90, 15 + 2 + 1.2), (60, 15 + 3.2 * math.tan(math.radians(30)))],
+)
+def test_tangent_to_outer_sharp(angle, expected) -> None:
+    assert sm.tangent_to_outer_sharp(15, angle, 2, 1.2) == pytest.approx(expected)
+
+
+@pytest.mark.asyncio
+async def test_edge_flange_tangent_bend_is_built_as_outer_virtual_sharp() -> None:
+    model = _Model(sheet_metal=True)  # 2 mm thick, R2
+    _edge(model, (0, 20, 0))
+
+    result = await _Harness(model).add_edge_flange(
+        [[0, 20, 0]], 15, length_reference="tangent_bend"
+    )
+
+    assert result.is_success, result.error
+    args = model.FeatureManager.calls[-1][1]
+    assert args[11] == 1  # outer virtual sharp
+    assert args[6] == pytest.approx(0.019)  # 15 + r + t
+    flange = model.FeatureByName("Edge-Flange1")
+    assert flange.definition.OffsetDistance == pytest.approx(0.019)
+
+
+@pytest.mark.asyncio
+async def test_edge_flange_tangent_bend_uses_an_overridden_radius() -> None:
+    model = _Model(sheet_metal=True)
+    _edge(model, (0, 20, 0))
+
+    await _Harness(model).add_edge_flange(
+        [[0, 20, 0]], 15, length_reference="tangent_bend", bend_radius_mm=1.0
+    )
+
+    assert model.FeatureManager.calls[-1][1][6] == pytest.approx(0.018)

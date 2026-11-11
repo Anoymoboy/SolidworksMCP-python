@@ -29,6 +29,7 @@ from .solidworks import (
     SolidWorksFeaturesMixin,
     SolidWorksIOMixin,
     SolidWorksSelectionMixin,
+    SolidWorksSheetMetalMixin,
     SolidWorksSimulationMixin,
     SolidWorksSketchMixin,
     bitmap,
@@ -1879,6 +1880,7 @@ class PyWin32Adapter(
     SolidWorksIOMixin,
     SolidWorksSelectionMixin,
     SolidWorksSimulationMixin,
+    SolidWorksSheetMetalMixin,
     SolidWorksAdapter,
 ):
     """SolidWorks adapter using pywin32 COM integration.

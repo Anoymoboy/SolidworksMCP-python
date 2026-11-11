@@ -30,6 +30,7 @@ _MODULES = [
     "modeling",
     "server_admin",
     "simulation",
+    "sheet_metal",
     "sketching",
     "template_management",
     "vba_generation",

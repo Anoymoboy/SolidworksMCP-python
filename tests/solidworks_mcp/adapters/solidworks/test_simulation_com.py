@@ -1,7 +1,7 @@
 """The COM side of the static simulation module, over fake Simulation objects.
 
 The fakes follow what the task 1.1 probe measured on SOLIDWORKS 2025
-(com-api-pitfalls #37): ``ActiveStudy`` is an index (-1 for none), a fixture
+(com-api-pitfalls #38): ``ActiveStudy`` is an index (-1 for none), a fixture
 exposes ``RestraintType`` and a load does not, ``MeshState`` goes 0 -> 1 on
 meshing, ``Results`` is None until a run, and Simulation's ByRef outs are
 VARIANTs read through ``.value``.
@@ -839,7 +839,9 @@ async def test_hinge_and_roller_fixtures(monkeypatch: pytest.MonkeyPatch) -> Non
     wrong = await adapter.add_fixture(["pr1:cyl", "pr1:a"], "hinge")
     flat = await adapter.add_fixture(["pr1:cyl"], "roller")
 
-    assert hinge.data["name"] == "Fixed-Hinge-1" and hinge.data["fixture_type"] == "hinge"
+    assert (
+        hinge.data["name"] == "Fixed-Hinge-1" and hinge.data["fixture_type"] == "hinge"
+    )
     assert roller.data["name"] == "Roller-Slider-2"
     assert [args[0] for _name, args in lbc.calls] == [4, 3]  # swsRestraintType_e
     assert "hinge fixture needs cylinder faces" in (wrong.error or "")
@@ -886,7 +888,9 @@ async def test_add_remote_load_follows_the_c049_sequence() -> None:
     )  # fmt: skip
     rigid = await adapter.add_remote_load(["pr1:b"], [0, 0, -5], [0, 0, 0], "rigid")
     assert rigid.data["name"] == "Remote Load-2" and lbc.items[1].ConnectionType == 0
-    fixtures, loads = sim.SimulationSession(adapter).counts(adapter.swApp.manager.studies[0])
+    fixtures, loads = sim.SimulationSession(adapter).counts(
+        adapter.swApp.manager.studies[0]
+    )
     assert (fixtures, loads) == (0, 2)  # a remote load counts as a load
 
 
@@ -991,7 +995,9 @@ async def test_sheet_metal_studies_report_a_shell() -> None:
 
     created = await adapter.create_study("S")
 
-    assert created.data["body_treatment"] == "shell" and created.data["shell_count"] == 1
+    assert (
+        created.data["body_treatment"] == "shell" and created.data["shell_count"] == 1
+    )
     listed = (await adapter.list_studies()).data["studies"][0]
     assert listed["body_treatment"] == "shell"
     study = adapter.swApp.manager.studies[0]
@@ -1086,11 +1092,15 @@ async def test_create_solid_copy_failures(tmp_path) -> None:  # noqa: ANN001
     assert "did not export" in (failed.error or "")
 
     no_import = await _Adapter(_ImportApp(None), model=source()).create_solid_copy()
-    assert "did not import" in (no_import.error or "") and "(error 3)" in no_import.error
+    assert (
+        "did not import" in (no_import.error or "") and "(error 3)" in no_import.error
+    )
 
     bad_save = _Doc("", 1e-6)
     bad_save.save_ok = False
-    unsaved_copy = await _Adapter(_ImportApp(bad_save), model=source()).create_solid_copy()
+    unsaved_copy = await _Adapter(
+        _ImportApp(bad_save), model=source()
+    ).create_solid_copy()
     assert "did not save the solid copy" in (unsaved_copy.error or "")
 
     shrunk = await _Adapter(
@@ -1098,7 +1108,9 @@ async def test_create_solid_copy_failures(tmp_path) -> None:  # noqa: ANN001
     ).create_solid_copy(str(tmp_path / "c.sldprt"))
     assert "volume (500.0 mm3) differs" in (shrunk.error or "")
 
-    plain = await _Adapter(_ImportApp(_Doc("", 1e-6)), model=source()).create_solid_copy()
+    plain = await _Adapter(
+        _ImportApp(_Doc("", 1e-6)), model=source()
+    ).create_solid_copy()
     assert plain.data["material"] is None  # nothing to re-apply
 
     assembly = await _Adapter(model=_Model(doc_type=2)).create_solid_copy()

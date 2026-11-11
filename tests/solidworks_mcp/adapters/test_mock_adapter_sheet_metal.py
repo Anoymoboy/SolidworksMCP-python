@@ -1,0 +1,136 @@
+"""Mock-adapter parity for the sheet metal methods (add-sheet-metal-basics)."""
+
+from __future__ import annotations
+
+import pytest
+
+from solidworks_mcp.adapters.mock_adapter import MockSolidWorksAdapter
+
+
+async def _part_with_sketch() -> tuple[MockSolidWorksAdapter, str]:
+    adapter = MockSolidWorksAdapter({})
+    await adapter.connect()
+    await adapter.create_part()
+    sketch = await adapter.create_sketch("Front")
+    await adapter.add_rectangle(-30, -20, 30, 20)
+    await adapter.exit_sketch()
+    return adapter, sketch.data["name"]
+
+
+@pytest.mark.asyncio
+async def test_base_flange_then_parameters() -> None:
+    adapter, sketch = await _part_with_sketch()
+
+    base = await adapter.create_base_flange(sketch, 2, 2, 0.4)
+    params = await adapter.get_sheet_metal_parameters()
+
+    assert base.data["feature"] == "Base-Flange1"
+    assert base.data["profile"] == "closed"
+    assert params.data == {
+        "thickness_mm": 2.0,
+        "bend_radius_mm": 2.0,
+        "bend_allowance_type": "k_factor",
+        "k_factor": 0.4,
+        "bend_allowance_mm": None,
+        "flattened": False,
+        "bend_count": 0,
+    }
+
+
+@pytest.mark.asyncio
+async def test_open_profile_has_a_bend() -> None:
+    adapter, sketch = await _part_with_sketch()
+
+    base = await adapter.create_base_flange(sketch, 2, 2, depth_mm=30)
+
+    assert base.data["profile"] == "open"
+    assert base.data["parameters"]["bend_count"] == 1
+
+
+@pytest.mark.asyncio
+async def test_base_flange_refusals() -> None:
+    adapter, sketch = await _part_with_sketch()
+
+    assert (await adapter.create_base_flange(sketch, 0, 2)).error == (
+        "thickness_mm must be greater than 0"
+    )
+    assert "No sketch named" in (await adapter.create_base_flange("Nope", 2, 2)).error
+    await adapter.create_base_flange(sketch, 2, 2)
+    second = await adapter.create_base_flange(sketch, 2, 2)
+    assert "already has a base flange" in second.error
+
+    empty = MockSolidWorksAdapter({})
+    await empty.connect()
+    assert "needs an active part" in (await empty.create_base_flange("S", 2, 2)).error
+
+
+@pytest.mark.asyncio
+async def test_flanges_hems_and_flat_state() -> None:
+    adapter, sketch = await _part_with_sketch()
+    await adapter.create_base_flange(sketch, 2, 2)
+
+    flat = await adapter.set_sheet_metal_flat(True)
+    same = await adapter.set_sheet_metal_flat(True)
+    flanges = await adapter.add_edge_flange([[0, 20, 0], [0, -20, 0]], 15)
+    hem = await adapter.add_hem([[30, 0, 0]], length_mm=6)
+
+    assert flat.data["changed"] is True and same.data["changed"] is False
+    assert flanges.data["features"] == ["Edge-Flange1", "Edge-Flange2"]
+    assert flanges.data["folded_first"] is True
+    assert hem.data["features"] == ["Hem1"]
+    assert hem.data["bend_count"] == 3
+    assert (await adapter.get_sheet_metal_parameters()).data["flattened"] is False
+
+
+@pytest.mark.asyncio
+async def test_one_feature_puts_every_edge_in_one_flange() -> None:
+    adapter, sketch = await _part_with_sketch()
+    await adapter.create_base_flange(sketch, 2, 2)
+
+    flanges = await adapter.add_edge_flange(
+        [[0, 20, 0], [0, -20, 0], [30, 0, 0]], 15, one_feature=True, gap_mm=0.5
+    )
+
+    assert flanges.data["features"] == ["Edge-Flange1"]
+    assert flanges.data["bend_count"] == 3
+    negative = await adapter.add_edge_flange(
+        [[0, 20, 0]], 15, one_feature=True, gap_mm=-1
+    )
+    assert "gap_mm" in negative.error
+
+
+@pytest.mark.asyncio
+async def test_miter_flange_is_one_feature_with_a_bend_per_edge() -> None:
+    adapter, sketch = await _part_with_sketch()
+    await adapter.create_base_flange(sketch, 2, 2)
+
+    miter = await adapter.add_miter_flange(
+        [[25, 0, 0], [1, 1, 0], [0, 50, 0]],
+        [[50, 0, 0], [50, 15, 0]],
+        gap_mm=0.5,
+        trim_side_bends=True,
+    )
+
+    assert miter.data["features"] == ["Miter Flange1"]
+    assert miter.data["bend_count"] == 3
+    flat = await adapter.add_miter_flange([[25, 0, 0]], [[1, 1, 1], [1, 1, 1]])
+    assert "must differ" in flat.error
+
+
+@pytest.mark.asyncio
+async def test_sheet_metal_errors() -> None:
+    adapter, sketch = await _part_with_sketch()
+
+    plain = await adapter.get_sheet_metal_parameters()
+    assert "not sheet metal" in plain.error
+    assert "not sheet metal" in (await adapter.set_sheet_metal_flat(True)).error
+
+    await adapter.create_base_flange(sketch, 2, 2)
+    assert (
+        await adapter.add_edge_flange([], 10)
+    ).error == "Give at least one edge point"
+    assert "length_mm" in (await adapter.add_edge_flange([[0, 0, 0]], 0)).error
+    assert "hem_type" in (await adapter.add_hem([[0, 0, 0]], "x")).error
+
+    await adapter.disconnect()
+    assert "needs an active part" in (await adapter.add_hem([[0, 0, 0]])).error

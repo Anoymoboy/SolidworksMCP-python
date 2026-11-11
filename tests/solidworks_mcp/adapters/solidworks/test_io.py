@@ -3866,7 +3866,9 @@ async def test_a_dead_handle_is_an_error_not_an_empty_list() -> None:
     """After SolidWorks restarts, GetDocuments raises; that must not read as 0 docs."""
 
     def dead():
-        raise RuntimeError("(-2147023174, 'The RPC server is unavailable.', None, None)")
+        raise RuntimeError(
+            "(-2147023174, 'The RPC server is unavailable.', None, None)"
+        )
 
     app = SimpleNamespace(GetDocuments=dead, ActiveDoc=None)
 

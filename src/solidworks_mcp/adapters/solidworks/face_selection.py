@@ -19,7 +19,7 @@ holds the plane normal at ``[6:9]`` and origin at ``[9:12]``, and
 ``IEntity.Select4`` needs a real ``SelectData`` (``None`` is a type mismatch).
 
 ``list_faces`` (:class:`FaceInspector`) reads more per face; what those reads
-return live (SW 2025, see ``com-api-pitfalls.md`` #36): ``EvaluateAtPoint``'s
+return live (SW 2025, see ``com-api-pitfalls.md`` #37): ``EvaluateAtPoint``'s
 first three values are the *surface* normal, and the outward normal is its
 negation when ``FaceInSurfaceSense()`` is true; ``GetTessTriangles(True)`` is
 nine doubles per triangle; face dispatches go stale after a rebuild; and a
@@ -498,7 +498,7 @@ def outward_normal(
     """Outward (away from material) unit normal of a face at a point.
 
     Measured live: the outward normal is the surface normal *negated* when
-    ``IFace2.FaceInSurfaceSense()`` is true (com-api-pitfalls #36).
+    ``IFace2.FaceInSurfaceSense()`` is true (com-api-pitfalls #37).
     """
     n = _unit(list(surface_normal)[:3])
     if n is None:

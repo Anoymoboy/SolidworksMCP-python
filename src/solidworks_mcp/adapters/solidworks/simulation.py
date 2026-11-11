@@ -3,7 +3,7 @@
 Simulation is a separate COM library (``Simulation\\cosworks.tlb``) reached
 through ``ISldWorks.GetAddInObject("SldWorks.Simulation").CosmosWorks``.
 What the calls below take and return was measured live on SOLIDWORKS 2025
-(``spikes/simulation/``; ``com-api-pitfalls.md`` #37):
+(``spikes/simulation/``; ``com-api-pitfalls.md`` #38):
 
 * ByRef out-parameters are ``VARIANT(VT_BYREF | ...)``; entity arrays are
   ``VARIANT(VT_ARRAY | VT_VARIANT, [...])``; a null reference is

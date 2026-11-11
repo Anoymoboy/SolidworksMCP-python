@@ -1,7 +1,7 @@
 """Tests for list_faces' face inspection in face_selection (add-list-faces).
 
 Fake COM objects follow what the live probe measured on SOLIDWORKS 2025
-(com-api-pitfalls #36): ``EvaluateAtPoint`` returns the *surface* normal
+(com-api-pitfalls #37): ``EvaluateAtPoint`` returns the *surface* normal
 first, and the outward normal is its negation when ``FaceInSurfaceSense()``
 is true. The fake part is a 60 x 10 x 40 mm plate (top face at y = 10) with
 two 8 mm holes along Y, a 12 mm boss underneath and a countersink cone.

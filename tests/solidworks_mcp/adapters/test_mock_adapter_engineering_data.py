@@ -105,3 +105,25 @@ async def test_list_available_materials_reports_what_it_searched(part) -> None:
     result = await part.list_available_materials("abs")
     assert [m["name"] for m in result.data] == ["ABS"]
     assert result.metadata == {"folders": ["mock://sldmaterials"], "total": 4}
+
+
+@pytest.mark.asyncio
+async def test_cut_list_of_a_sheet_metal_part(part) -> None:
+    assert "has no cut list" in (await part.get_cut_list_properties()).error
+
+    sketch = await part.create_sketch("Front")
+    await part.add_rectangle(-30, -20, 30, 20)
+    await part.exit_sketch()
+    await part.create_base_flange(sketch.data["name"], 1.2, 1.0)
+    result = await part.get_cut_list_properties()
+
+    sheet = result.data["cut_lists"][0]
+    assert sheet["name"] == "Sheet<1>"
+    assert sheet["properties"]["Sheet Metal Thickness"]["resolved"] == "1.2"
+
+
+@pytest.mark.asyncio
+async def test_cut_list_needs_a_model() -> None:
+    adapter = MockSolidWorksAdapter({})
+    await adapter.connect()
+    assert (await adapter.get_cut_list_properties()).error == "No active model"

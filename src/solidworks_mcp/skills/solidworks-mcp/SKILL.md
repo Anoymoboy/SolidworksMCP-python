@@ -75,6 +75,26 @@ Details and the model axes: [references/selection-and-units.md](references/selec
 - A point on an edge where two faces meet can pick the wrong edge; give a
   point inside a face (`"face:x,y,z"`) instead.
 
+## Sheet metal
+
+Start a sheet metal part with `create_base_flange` from a sketch, never by
+extruding a solid: a closed profile gives a plate, an open L or U profile
+needs `depth_mm`. Then `add_edge_flange` and `add_hem` on straight edges,
+each named by a point in **mm**. Read the gauge back with
+`get_sheet_metal_parameters` (thickness, bend radius, K-factor, bend count)
+and check the blank with `set_sheet_metal_flat` or `export_flat_pattern`;
+`get_cut_list_properties` reads the flat pattern's Bounding Box Length, Width
+and Area as SOLIDWORKS reports them.
+A hem's `length_mm` is its overall depth from the fold; the default `inside`
+keeps the fold within the edge, `outside` puts it beyond.
+To close the end of a channel or a box, where the flange wraps round the
+bends, use one `add_miter_flange` per end: a point on every edge of the chain
+(bend arcs included) and a profile line starting at an end of the first edge,
+plus `gap_mm` and `trim_side_bends` if the drawing gives them. Edge flanges that
+only meet on straight edges go in one `add_edge_flange` call with
+`one_feature: true`; separate calls overlap at the corner. Pick the inside edge
+of a face to fold an edge flange into the part.
+
 ## Check the result
 
 A tool returning `status: success` means SolidWorks accepted the call, not
@@ -108,7 +128,11 @@ To answer "how far does it move / will it hold" on a part:
    the problem names one.
 3. `add_fixture` and `add_load` with those `face_id`s. Loads are N (force,
    total over the faces) or MPa (pressure); `normal` pushes into the face.
-   Check each reply's `faces` (surface, area) is what you meant.
+   Check each reply's `faces` (surface, area) is what you meant. A hinge goes
+   on hole cylinders (`fixture_type: "hinge"`), a roller on flat faces; a
+   force at a point is `add_remote_load`. "H-adaptive" is `create_study`
+   `adaptive: "h"`; a sheet-metal part meshes as a shell unless you first
+   call `create_solid_copy`.
 4. `list_studies` to confirm material, one fixture, one load; `run_study`
    (it meshes with the defaults - high quality, default size - if you did not
    call `mesh_study`).

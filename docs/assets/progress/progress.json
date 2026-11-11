@@ -1,8 +1,8 @@
 {
  "tools": {
-  "total": 165,
+  "total": 174,
   "by_level": {
-   "stable": 92,
+   "stable": 101,
    "beta": 23,
    "experimental": 10,
    "planned": 40
@@ -72,6 +72,13 @@
     "summary": "Place one named view of a part or assembly on the active drawing sheet; the same as `create_drawing_view`."
    },
    {
+    "name": "add_edge_flange",
+    "family": "sheet_metal",
+    "level": "stable",
+    "reason": "",
+    "summary": "Bend a flange up from straight edges of a sheet metal part, e.g. the leg of an L-bracket."
+   },
+   {
     "name": "add_ellipse",
     "family": "sketching",
     "level": "stable",
@@ -90,7 +97,7 @@
     "family": "simulation",
     "level": "stable",
     "reason": "",
-    "summary": "Restrain faces of the active part in a simulation study (a fixed or immovable fixture)."
+    "summary": "Restrain faces of the active part in a simulation study (fixed, immovable, roller/slider or fixed hinge)."
    },
    {
     "name": "add_gtol",
@@ -98,6 +105,13 @@
     "level": "stable",
     "reason": "",
     "summary": "Add a GD&T feature control frame to the active drawing, e.g. position Ø0.2 (M) to A|B|C."
+   },
+   {
+    "name": "add_hem",
+    "family": "sheet_metal",
+    "level": "stable",
+    "reason": "",
+    "summary": "Fold a hem over straight edges of a sheet metal part to stiffen them or remove a sharp edge."
    },
    {
     "name": "add_line",
@@ -121,6 +135,13 @@
     "summary": "Mate two components of the active assembly: coincident, concentric, parallel, perpendicular, tangent, distance or angle."
    },
    {
+    "name": "add_miter_flange",
+    "family": "sheet_metal",
+    "level": "stable",
+    "reason": "",
+    "summary": "Run one flange along a chain of edges, bends included, e.g. to close the end of a channel or box."
+   },
+   {
     "name": "add_note",
     "family": "drawing",
     "level": "stable",
@@ -140,6 +161,13 @@
     "level": "stable",
     "reason": "",
     "summary": "Draw a closed, axis-aligned rectangle in the open sketch from two opposite corners, in mm."
+   },
+   {
+    "name": "add_remote_load",
+    "family": "simulation",
+    "level": "stable",
+    "reason": "",
+    "summary": "Add a remote load: a force (N, global X/Y/Z) acting at a point, carried to the part through faces."
    },
    {
     "name": "add_sketch_constraint",
@@ -366,6 +394,13 @@
     "summary": "Add a reference axis along the model's x, y or z direction, through the origin."
    },
    {
+    "name": "create_base_flange",
+    "family": "sheet_metal",
+    "level": "stable",
+    "reason": "",
+    "summary": "Turn a sketch into a sheet metal part: the first feature of every sheet metal part."
+   },
+   {
     "name": "create_cut_extrude",
     "family": "modeling",
     "level": "stable",
@@ -455,6 +490,13 @@
     "level": "beta",
     "reason": "echoes a `sketch_name` you pass instead of SolidWorks' own name.",
     "summary": "Open a new sketch on a plane of the active part, ready for lines, circles and other sketch entities."
+   },
+   {
+    "name": "create_solid_copy",
+    "family": "simulation",
+    "level": "stable",
+    "reason": "",
+    "summary": "Save the active part as a plain solid copy (Parasolid round trip) so Simulation meshes sheet metal as solid."
    },
    {
     "name": "create_study",
@@ -681,6 +723,13 @@
     "summary": "Read the active document's custom properties, such as PartNo, Description or Revision."
    },
    {
+    "name": "get_cut_list_properties",
+    "family": "engineering_data",
+    "level": "stable",
+    "reason": "",
+    "summary": "Read the active part's cut-list properties, evaluated: a sheet metal part's flat-pattern Bounding Box Length, Width and Area, Cutting Length and Sheet Metal Thickness, or a weldment's member lengths."
+   },
+   {
     "name": "get_dimension",
     "family": "modeling",
     "level": "experimental",
@@ -728,6 +777,13 @@
     "level": "stable",
     "reason": "",
     "summary": "Describe the faces, edges and vertices selected in the SolidWorks window right now."
+   },
+   {
+    "name": "get_sheet_metal_parameters",
+    "family": "sheet_metal",
+    "level": "stable",
+    "reason": "",
+    "summary": "Report the active sheet metal part's gauge: thickness, bend radius and K-factor."
    },
    {
     "name": "get_study_results",
@@ -1045,6 +1101,13 @@
     "summary": "Assign a library material to the active part, e.g. \"AISI 1020\" or \"6061-T6 (SS)\"."
    },
    {
+    "name": "set_sheet_metal_flat",
+    "family": "sheet_metal",
+    "level": "stable",
+    "reason": "",
+    "summary": "Flatten the active sheet metal part to see its blank, or fold it back."
+   },
+   {
     "name": "set_sheet_scale",
     "family": "drawing_automation",
     "level": "stable",
@@ -1168,11 +1231,11 @@
  "com": {
   "type_library": "83A33D31-27C5-11CE-BFD4-00400513BB57x0x34x0",
   "core": {
-   "covered": 220,
+   "covered": 243,
    "total": 2838
   },
   "api": {
-   "covered": 254,
+   "covered": 282,
    "total": 5985
   },
   "interfaces": [
@@ -1189,11 +1252,14 @@
      "GetDocuments",
      "GetExecutablePath",
      "GetExportFileData",
+     "GetImportFileData",
      "GetMassProperties",
+     "GetMathUtility",
      "GetOpenDocumentByName",
      "GetUserPreferenceStringValue",
      "GetUserPreferenceToggle",
      "LoadAddIn",
+     "LoadFile4",
      "NewAssembly",
      "NewDocument",
      "NewDrawing2",
@@ -1222,8 +1288,10 @@
      "CreateEllipse",
      "CreateLine",
      "CreateLinearSketchStepAndRepeat",
+     "CreatePoint",
      "EditDelete",
      "EditRebuild3",
+     "EditSketch",
      "EditSuppress2",
      "EditUndo",
      "EditUndo2",
@@ -1256,7 +1324,10 @@
      "InsertNote",
      "InsertProtrusionBlend2",
      "InsertProtrusionSwept4",
+     "InsertSheetMetalMiterFlange",
      "InsertSketch",
+     "InsertSketch2",
+     "InsertSketchForEdgeFlange",
      "Lock",
      "Parameter",
      "Save",
@@ -1266,6 +1337,8 @@
      "SaveAs3",
      "SaveBMP",
      "Select",
+     "SetAddToDB",
+     "SetDisplayWhenAdded",
      "SetSaveFlag",
      "SetUserPreferenceIntegerValue",
      "SetUserPreferenceToggle",
@@ -1273,6 +1346,7 @@
      "SketchAddConstraints",
      "SketchMirror",
      "SketchOffset2",
+     "SketchUseEdge",
      "ViewZoomtofit",
      "ViewZoomtofit2"
     ],
@@ -1351,6 +1425,7 @@
      "Create3rdAngleViews2",
      "CreateDrawViewFromModelView3",
      "EditSheet",
+     "EditSketch",
      "EditTemplate",
      "FeatureByName",
      "GetCurrentSheet",
@@ -1364,6 +1439,9 @@
    {
     "name": "IFeatureManager",
     "covered": [
+     "CreateCustomBendAllowance",
+     "CreateDefinition",
+     "CreateFeature",
      "CreateSaveBodyFeature",
      "FeatureCircularPattern5",
      "FeatureCut3",
@@ -1379,7 +1457,10 @@
      "InsertProtrusionBlend2",
      "InsertProtrusionSwept4",
      "InsertRefPlane",
-     "InsertReferencePoint"
+     "InsertReferencePoint",
+     "InsertSheetMetalEdgeFlange2",
+     "InsertSheetMetalHem2",
+     "InsertSheetMetalMiterFlange"
     ],
     "total": 268
    },
@@ -1394,10 +1475,12 @@
      "CreateEllipse",
      "CreateLine",
      "CreateLinearSketchStepAndRepeat",
+     "CreatePoint",
      "CreatePolygon",
      "CreateSpline2",
      "InsertSketch",
-     "SketchOffset2"
+     "SketchOffset2",
+     "SketchUseEdge"
     ],
     "total": 83
    },
@@ -1439,6 +1522,7 @@
     "name": "IFeature",
     "covered": [
      "GetBox",
+     "GetDefinition",
      "GetErrorCode2",
      "GetFaces",
      "GetFirstDisplayDimension",
@@ -1453,6 +1537,7 @@
      "GetTypeName2",
      "IsSuppressed",
      "IsSuppressed2",
+     "ModifyDefinition",
      "Parameter",
      "Select",
      "Select2"
@@ -1464,6 +1549,7 @@
     "covered": [
      "AutoDimension",
      "GetLineCount",
+     "GetSketchContours",
      "GetSketchSegments"
     ],
     "total": 102

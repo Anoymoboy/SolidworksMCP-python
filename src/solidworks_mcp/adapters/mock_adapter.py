@@ -32,6 +32,13 @@ from .base import (
 from .solidworks.drawing_standard import gtol_problem
 from .solidworks.features import _AXIS_PLANE_PAIRS
 from .solidworks.io import _normalise_unit_system as _normalise_mock_unit_system
+from .solidworks.sheet_metal import (
+    check_base_flange_inputs,
+    check_edge_flange_inputs,
+    check_edge_points,
+    check_hem_inputs,
+    check_miter_flange_inputs,
+)
 from .solidworks.sketch import RELATION_NAME_MAP
 
 #: Orientations the mock accepts for a drawing view. Kept in step with
@@ -184,6 +191,8 @@ class MockSolidWorksAdapter(SolidWorksAdapter):
         self._assembly_components: dict[str, dict[str, Any]] = {}
         self._sketches: dict[str, str] = {}
         self._current_sketch: str | None = None
+        # Sheet metal state per document key (see create_base_flange).
+        self._sheet_metal: dict[str, dict[str, Any]] = {}
         # Names currently "selected" via select_feature / select_face_edges,
         # so append and selection_count behave like the real selection set.
         self._selection: list[str] = []
@@ -291,6 +300,7 @@ class MockSolidWorksAdapter(SolidWorksAdapter):
         self._sketches.clear()
         self._current_sketch = None
         self._selection.clear()
+        self._sheet_metal.clear()
 
     def is_connected(self) -> bool:
         """Check if mock connection is active.
@@ -4441,6 +4451,40 @@ class MockSolidWorksAdapter(SolidWorksAdapter):
             },
         )
 
+    async def get_cut_list_properties(self) -> AdapterResult[dict[str, Any]]:
+        """Mock cut list: one folder for a sheet metal part, with its gauge."""
+        if self._current_model is None:
+            return AdapterResult(
+                status=AdapterResultStatus.ERROR, error="No active model"
+            )
+        state = self._mock_sheet_metal()
+        if state is None:
+            return AdapterResult(
+                status=AdapterResultStatus.ERROR,
+                error="The active document has no cut list; cut lists belong to "
+                "sheet metal and weldment parts",
+            )
+        thickness = f"{state['thickness_mm']:g}"
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data={
+                "updated": True,
+                "cut_lists": [
+                    {
+                        "name": "Sheet<1>",
+                        "body_count": 1,
+                        "properties": {
+                            "Sheet Metal Thickness": {
+                                "value": '"SW-Sheet Metal Thickness"',
+                                "resolved": thickness,
+                            }
+                        },
+                    }
+                ],
+                "mock": True,
+            },
+        )
+
     async def set_custom_property(
         self, name: str, value: str, configuration: str | None = None
     ) -> AdapterResult[dict[str, Any]]:
@@ -4483,6 +4527,220 @@ class MockSolidWorksAdapter(SolidWorksAdapter):
         return AdapterResult(
             status=AdapterResultStatus.SUCCESS,
             data={"file_path": file_path, "size_bytes": 0, "mock": True},
+        )
+
+    def _mock_sheet_metal(self) -> dict[str, Any] | None:
+        """The active mock part's sheet metal state, or ``None``."""
+        return self._sheet_metal.get(self._mock_doc_key())
+
+    def _mock_sheet_metal_error(self, operation: str) -> AdapterResult[Any] | None:
+        """Error unless a part is active and it is sheet metal."""
+        guard = self._mock_doc_error({"Part"}, operation)
+        if guard is not None:
+            return guard
+        if self._mock_sheet_metal() is None:
+            return AdapterResult(
+                status=AdapterResultStatus.ERROR,
+                error=(
+                    "The active part is not sheet metal (it has no Sheet-Metal "
+                    "feature); start one with create_base_flange"
+                ),
+            )
+        return None
+
+    def _mock_sheet_metal_parameters(self) -> dict[str, Any]:
+        state = self._mock_sheet_metal() or {}
+        return {
+            "thickness_mm": state["thickness_mm"],
+            "bend_radius_mm": state["bend_radius_mm"],
+            "bend_allowance_type": "k_factor",
+            "k_factor": state["k_factor"],
+            "bend_allowance_mm": None,
+            "flattened": state["flattened"],
+            "bend_count": state["bend_count"],
+        }
+
+    def _mock_sheet_metal_feature(self, kind: str) -> str:
+        state = self._mock_sheet_metal() or {}
+        state["counts"][kind] = state["counts"].get(kind, 0) + 1
+        name = f"{kind}{state['counts'][kind]}"
+        self._features[name] = SolidWorksFeature(
+            name=name,
+            type=kind,
+            id=name,
+            parameters={},
+            properties={"created": datetime.now().isoformat(), "mock": True},
+        )
+        return name
+
+    async def create_base_flange(
+        self,
+        sketch_name: str,
+        thickness_mm: float,
+        bend_radius_mm: float,
+        k_factor: float = 0.5,
+        depth_mm: float | None = None,
+        reverse_thickness: bool = False,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mock base flange: a sketch the mock made becomes sheet metal.
+
+        The mock cannot see sketch geometry, so a call with ``depth_mm`` is
+        taken as an open profile and one without as a closed profile.
+        """
+        guard = self._mock_doc_error({"Part"}, "create_base_flange")
+        if guard is not None:
+            return guard
+        problem = check_base_flange_inputs(
+            thickness_mm, bend_radius_mm, k_factor, depth_mm
+        )
+        if problem is None and self._mock_sheet_metal() is not None:
+            problem = (
+                "The part already has a base flange; a second base flange "
+                "(a tab) is not supported in this version"
+            )
+        if problem is None and sketch_name not in self._sketches:
+            problem = f"No sketch named {sketch_name!r}"
+        if problem is not None:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=problem)
+        self._sheet_metal[self._mock_doc_key()] = {
+            "thickness_mm": float(thickness_mm),
+            "bend_radius_mm": float(bend_radius_mm),
+            "k_factor": float(k_factor),
+            "flattened": False,
+            "bend_count": 0 if depth_mm is None else 1,
+            "counts": {},
+        }
+        name = self._mock_sheet_metal_feature("Base-Flange")
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data={
+                "feature": name,
+                "profile": "closed" if depth_mm is None else "open",
+                "volume_mm3": None,
+                "parameters": self._mock_sheet_metal_parameters(),
+                "mock": True,
+            },
+        )
+
+    async def get_sheet_metal_parameters(self) -> AdapterResult[dict[str, Any]]:
+        """Mock read of the sheet metal parameters create_base_flange set."""
+        guard = self._mock_sheet_metal_error("get_sheet_metal_parameters")
+        if guard is not None:
+            return guard
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data=self._mock_sheet_metal_parameters(),
+        )
+
+    async def set_sheet_metal_flat(self, flat: bool) -> AdapterResult[dict[str, Any]]:
+        """Mock flatten/fold: flips the tracked state."""
+        guard = self._mock_sheet_metal_error("set_sheet_metal_flat")
+        if guard is not None:
+            return guard
+        state = self._mock_sheet_metal() or {}
+        changed = state["flattened"] != flat
+        state["flattened"] = bool(flat)
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data={
+                "flattened": state["flattened"],
+                "changed": changed,
+                "volume_mm3": None,
+            },
+        )
+
+    def _mock_add_bends(
+        self,
+        operation: str,
+        kind: str,
+        edge_points_mm: list[list[float]],
+        problem: str | None,
+        one_feature: bool = False,
+    ) -> AdapterResult[dict[str, Any]]:
+        guard = self._mock_sheet_metal_error(operation)
+        if guard is not None:
+            return guard
+        problem = check_edge_points(edge_points_mm) or problem
+        if problem is not None:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=problem)
+        state = self._mock_sheet_metal() or {}
+        folded = bool(state["flattened"])
+        state["flattened"] = False
+        per_edge = kind == "Edge-Flange" and not one_feature
+        count = len(edge_points_mm) if per_edge else 1
+        names = [self._mock_sheet_metal_feature(kind) for _ in range(count)]
+        state["bend_count"] += len(edge_points_mm)
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data={
+                "features": names,
+                "volume_before_mm3": None,
+                "volume_after_mm3": None,
+                "bend_count": state["bend_count"],
+                "folded_first": folded,
+                "mock": True,
+            },
+        )
+
+    async def add_edge_flange(
+        self,
+        edge_points_mm: list[list[float]],
+        length_mm: float,
+        angle_deg: float = 90.0,
+        length_reference: str = "outer_virtual_sharp",
+        position: str = "material_inside",
+        bend_radius_mm: float | None = None,
+        one_feature: bool = False,
+        gap_mm: float | None = None,
+        trim_side_bends: bool | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mock edge flange: one bend per edge point; one feature per point,
+        or one in all with ``one_feature``."""
+        return self._mock_add_bends(
+            "add_edge_flange",
+            "Edge-Flange",
+            edge_points_mm,
+            check_edge_flange_inputs(
+                length_mm, angle_deg, length_reference, position, bend_radius_mm, gap_mm
+            ),
+            one_feature=one_feature,
+        )
+
+    async def add_hem(
+        self,
+        edge_points_mm: list[list[float]],
+        hem_type: str = "closed",
+        position: str = "inside",
+        length_mm: float = 0.0,
+        gap_mm: float = 0.0,
+        angle_deg: float = 0.0,
+        radius_mm: float = 0.0,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mock hem: one feature, one bend per edge point."""
+        return self._mock_add_bends(
+            "add_hem",
+            "Hem",
+            edge_points_mm,
+            check_hem_inputs(
+                hem_type, position, length_mm, gap_mm, angle_deg, radius_mm
+            ),
+        )
+
+    async def add_miter_flange(
+        self,
+        edge_points_mm: list[list[float]],
+        profile_mm: list[list[float]],
+        gap_mm: float = 0.1,
+        trim_side_bends: bool = False,
+        position: str = "material_inside",
+        bend_radius_mm: float | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mock miter flange: one feature, one bend per edge point."""
+        return self._mock_add_bends(
+            "add_miter_flange",
+            "Miter Flange",
+            edge_points_mm,
+            check_miter_flange_inputs(profile_mm, gap_mm, position, bend_radius_mm),
         )
 
     async def insert_model_dimensions(

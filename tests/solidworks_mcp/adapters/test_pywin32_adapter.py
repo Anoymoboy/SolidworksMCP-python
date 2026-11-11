@@ -1062,7 +1062,9 @@ class TestStaleHandleRecovery:
         assert adapter.swApp is fresh and adapter.currentModel is None
         assert (150, False) in prefs  # automation preferences re-applied
 
-    def test_keeps_retrying_while_solidworks_is_closed(self, adapter, monkeypatch) -> None:
+    def test_keeps_retrying_while_solidworks_is_closed(
+        self, adapter, monkeypatch
+    ) -> None:
         self._running(monkeypatch, None)
 
         result = adapter._handle_com_operation("open_model", self._dead)
@@ -1076,7 +1078,8 @@ class TestStaleHandleRecovery:
         assert adapter._session_coordinator.reattach() is False
         self._running(monkeypatch, SimpleNamespace(RevisionNumber=None))
         monkeypatch.setattr(
-            "solidworks_mcp.adapters.pywin32_adapter._dynamic_dispatch", lambda raw: None
+            "solidworks_mcp.adapters.pywin32_adapter._dynamic_dispatch",
+            lambda raw: None,
         )
         assert adapter._session_coordinator.reattach() is False
         assert adapter.swApp == "dead app"

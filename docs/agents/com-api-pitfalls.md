@@ -1029,7 +1029,91 @@ The SW version picks only `OptimizeGeometry`, never `Sd`.
 
 ---
 
-## 36. Face geometry reads: surface normals point the "wrong" way, ids outlive dispatches
+## 36. Sheet metal: the obsolete calls build nothing, and every bend allowance must be real
+
+**Symptom:** a sheet metal call returns `None` (or `False`) with no COM error.
+
+**What works** (probed live on SW 2025, 2026-11-09; `spikes/sheet_metal/`,
+`adapters/solidworks/sheet_metal.py`):
+
+- **Base flange:** `IFeatureManager.CreateDefinition(swFmBaseFlange = 34)`, then
+  `IBaseFlangeFeatureData.Initialize(...)`, set `Thickness`/`BendRadius` (and
+  `D1EndConditionDistance` for an open profile), then `CreateFeature` with the sketch
+  selected. The obsolete `InsertSheetMetalBaseFlange2` builds nothing.
+- **Custom bend allowance:** every `ICustomBendAllowance` argument must be a real object
+  from `CreateCustomBendAllowance()`. Python `None` is `Type mismatch` (same family as
+  #11); a `VT_DISPATCH` null is accepted but builds nothing.
+- **Edge flange:** `CreateDefinition(swFmEdgeFlange)` never takes edges (`AddEdges`
+  returns an error code; `GetEdgeCount()` stays 0). What builds: `IModelDoc2.
+  InsertSketchForEdgeFlange(edge, angle, False)`, edit that sketch, `SketchUseEdge` on
+  the edge plus three lines for the profile, then
+  `IFeatureManager.InsertSheetMetalEdgeFlange2([edge], [sketch], ...)`. An *empty*
+  profile builds a feature that adds no material. Set the exact length afterwards
+  with `IEdgeFlangeFeatureData.OffsetDistance` + `ModifyDefinition` (measured to the
+  outer virtual sharp by default).
+- **Edge flanges that meet at a corner** (the three closing a channel end) must be
+  *one* feature: pass every edge and its own profile sketch in the two arrays of a
+  single `InsertSheetMetalEdgeFlange2` call, and SOLIDWORKS mitres the corners. One
+  feature per edge builds without error but the flanges overlap (a 12.8 × 12.8 mm
+  square per corner on a 1.2 mm, R1 channel). Set the corner gap
+  with `IEdgeFlangeFeatureData.GapDistance` and "Trim side bends" with
+  `UsePositionTrimSideBends` in the same `ModifyDefinition` as `OffsetDistance`; both
+  read back as set (probed 2026-11-11, `probe_multi_edge_flange.py`). Which way a
+  flange folds follows the edge you pick: the inner edge of a face folds it into
+  the part, the outer edge out of it.
+- **The mitre extends the flanges over the bends between their edges.** Closing a
+  channel end that way weighed 1.06 g more than the sheet metal benchmark answer key (about
+  92 mm³ per corner). The intended feature is a **Miter Flange**: a profile line on
+  a plane perpendicular to the first edge, through its end vertex
+  (`InsertRefPlane(2 perpendicular, 0, 4 coincident, 0, 0, 0)` with the edge under
+  mark 0 and the vertex under mark 1), then the profile sketch selected under
+  **mark 4** and every edge of the chain, bend arcs included, under **mark 1**, then
+  `IFeatureManager.InsertSheetMetalMiterFlange(useDefaultRadius, radius, ripGap,
+  ..., trimSideBends, flangePos, 0, 0, pcba)`. It matched the key exactly (2577.18 mm³ per end;
+  `probe_miter_flange.py`).
+- **Sketch coordinates from model points:** `ISketch.ModelToSketchTransform` is a
+  property (flagging it as a method breaks it), and `IMathUtility.CreatePoint`
+  needs a `VT_ARRAY | VT_R8` VARIANT: a plain Python list gave the same wrong
+  point for every input.
+- In a sheet metal part the Flat-Pattern feature always stays last, so
+  `FeatureByPositionReverse(0)` is never the sketch or plane you just made; walk
+  back to the newest feature of the type you want.
+- `swInsertEdgeFlangeTrimSideBend = 32` (an `InsertSheetMetalEdgeFlange2` option)
+  and `UsePositionTrimSideBends` set afterwards give the same result (13 mm³ less
+  per channel end). `swInsertEdgeFlangeFlipDir = 2` built nothing on either edge
+  of a channel end.
+- **Flange length reference:** outer and inner virtual sharp work at creation (a
+  15 mm flange on a 2 mm, R2 plate rises 15 and 17 mm), with one edge or several
+  in one feature. The bend-tangent reference (`swFlangeDimTypeBendTangentArc = 3`)
+  builds nothing at creation, and setting `OffsetDimType = 3` through
+  `ModifyDefinition` returns True but changes nothing; the adapter converts a
+  tangent length L to the outer virtual sharp, L + (r + t)·tan(angle / 2)
+  (`probe_flange_length_reference.py`, 2026-11-11). An earlier note here said the
+  inner reference changed nothing: that was read off a mitred channel end, not
+  measured.
+- **Hem:** `InsertSheetMetalHem2` with the edge selected; a zero radius builds nothing
+  even for a closed hem. **`swHemPositionTypes_e` is Inside = 0, Outside = 1**: the
+  adapter first sent 1 for inside (so every hem was built outside, its fold
+  1.7 mm beyond the edge on a 1.2 mm, gap 1 hem) and 2 for outside, which is not a
+  value and built nothing (fixed 2026-11-11 by the sheet metal benchmark Q6 mass). The old note
+  here read: an *outside* hem built nothing on a plain plate edge where
+  *inside* worked.
+- **Open: a hem narrower than its edge** ("Edit hem width"). `IHemFeatureData` has no
+  offsets. Each hem owns a width sketch (its first sub-feature, one line held by a
+  `swConstraintType_USEEDGE` relation). `SetCoords` on its ends returns False while
+  that relation stands; deleting it, then moving the ends, redrawing the line,
+  splitting it (`SplitOpenSegment`) and deleting the end pieces, or re-tying it
+  collinear to the hem's own edge (via `AccessSelections`) all leave the hem
+  building nothing (`GetErrorCode2` 1) on SW 2025. sheet metal benchmark Q6 needs a 2 mm inset:
+  full-width hems give 138.41 g against the key's 138.13 ± 0.50.
+- **Flatten/fold:** `SetBendState` only works on old-style parts; unsuppress/suppress
+  the `FlatPattern` feature. `GetBendState` then reads 2 (flattened) and 1 ("sharps")
+  after folding, not 3.
+- `InsertConvertToSheetMetal2` on a plain block returned `False`; not solved yet.
+
+---
+
+## 37. Face geometry reads: surface normals point the "wrong" way, ids outlive dispatches
 
 Measured live on SOLIDWORKS 2025 (33.5.0) for `list_faces`
 (`spikes/list_faces/probe_face_reads.py`, `probe_persist_ids.py`), on a plate
@@ -1069,7 +1153,7 @@ with two holes, a boss and a countersink (7 planes, 3 cylinders, 1 cone).
 
 ---
 
-## 37. SOLIDWORKS Simulation: pressure only in Pa, reverse by negating, material name unreadable
+## 38. SOLIDWORKS Simulation: pressure only in Pa, reverse by negating, material name unreadable
 
 Measured live on SOLIDWORKS 2025 (33.5.0, Student Edition) for the static
 simulation tools (`spikes/simulation/probe_static_loads.py`,

@@ -43,14 +43,20 @@ def test_inputs_validate() -> None:
     assert MeshStudyInput(quality="Draft").quality == "draft"
     assert MeshStudyInput(mesher="Standard").mesher == "standard"
     assert CreateStudyInput(name="S", adaptive="H").adaptive == "h"
-    assert AddFixtureInput(faces=["mock:6"], fixture_type="Hinge").fixture_type == "hinge"
+    assert (
+        AddFixtureInput(faces=["mock:6"], fixture_type="Hinge").fixture_type == "hinge"
+    )
     remote = AddRemoteLoadInput(
         faces=["mock:0"],
         force_n=[10, 10, 10],
         location_mm=[50, -50, 50],
         connection="Distributed",
     )
-    assert remote.connection == "distributed" and remote.location_mm == [50.0, -50.0, 50.0]
+    assert remote.connection == "distributed" and remote.location_mm == [
+        50.0,
+        -50.0,
+        50.0,
+    ]
     assert CreateSolidCopyInput().output_path is None
     for model, kwargs, fragment in (
         (CreateStudyInput, {"name": " "}, "study name"),
