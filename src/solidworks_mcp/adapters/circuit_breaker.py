@@ -1861,6 +1861,15 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
             error_results_are_failures=False,
         )
 
+    async def get_cut_list_properties(self) -> AdapterResult[dict[str, Any]]:
+        """Read the cut-list properties through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "get_cut_list_properties",
+            lambda: self.adapter.get_cut_list_properties(),
+            input_dict={},
+            error_results_are_failures=False,
+        )
+
     async def set_custom_property(
         self,
         name: str,

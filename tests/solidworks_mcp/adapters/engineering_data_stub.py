@@ -18,6 +18,7 @@ class EngineeringDataStub:
         ("set_material", ("AISI 1020", "SOLIDWORKS Materials", "Default")),
         ("list_available_materials", ("steel",)),
         ("get_custom_properties", ("Default",)),
+        ("get_cut_list_properties", ()),
         ("set_custom_property", ("PartNo", "P-1", "Default")),
         ("export_flat_pattern", ("flat.dxf",)),
     ]
@@ -56,6 +57,9 @@ class EngineeringDataStub:
     async def get_custom_properties(self, configuration=None):
         return self._record("get_custom_properties", configuration)
 
+    async def get_cut_list_properties(self):
+        return self._record("get_cut_list_properties")
+
     async def set_custom_property(self, name, value, configuration=None):
         return self._record("set_custom_property", name, value, configuration)
 
@@ -72,6 +76,7 @@ async def exercise_engineering_data(wrapped: Any) -> None:
         await wrapped.set_material("AISI 1020", "SOLIDWORKS Materials", "Default"),
         await wrapped.list_available_materials("steel"),
         await wrapped.get_custom_properties("Default"),
+        await wrapped.get_cut_list_properties(),
         await wrapped.set_custom_property("PartNo", "P-1", "Default"),
         await wrapped.export_flat_pattern("flat.dxf"),
     ]

@@ -437,3 +437,122 @@ async def test_sheet_metal_benchmark_q6_hems_bent_inside(scratch):
     grams = mass["mass_properties"]["mass"]["value"] * 1000
     evidence("sheet metal benchmark Q6 mass (g)", round(grams, 2))
     assert grams == pytest.approx(138.13, abs=0.5)
+
+
+async def _benchmark_part(
+    adapter: Any,
+    a: float,
+    b: float,
+    c: float,
+    d: float,
+    k_factor: float = 0.5,
+    holes: bool = True,
+) -> dict[str, Any]:
+    """The sheet metal benchmark channel part built only through the tools; returns them.
+
+    Web outer face x = 0, flanges y = 0 / b, length along z. Miter-flanged
+    ends (d deep, 0.5 gap, trim side bends), the 20 x 40 octagon in the web,
+    six 4 mm holes unless ``holes`` is False, and 1060 Alloy.
+    """
+    from fastmcp import FastMCP
+
+    from solidworks_mcp.tools import register_tools
+
+    mcp = FastMCP("benchmark")
+    await register_tools(mcp, adapter, {})
+    t = {tool.name: tool.fn for tool in await mcp.list_tools()}
+    assert (await adapter.create_part()).is_success
+    sketch = await adapter.create_sketch("Front")
+    for p, q in (((c, b), (0, b)), ((0, b), (0, 0)), ((0, 0), (c, 0))):
+        assert (await adapter.add_line(p[0], p[1], q[0], q[1])).is_success
+    assert (await adapter.exit_sketch()).is_success
+    base = await t["create_base_flange"](
+        {
+            "sketch_name": sketch.data,
+            "thickness_mm": 1.2,
+            "bend_radius_mm": 1.0,
+            "depth_mm": a,
+            "k_factor": k_factor,
+        }
+    )
+    assert base["status"] == "success", base
+    arc = 2.2 * (1 - 0.7071067811865476)  # a point on each outer bend arc
+    for z in (0, a):
+        chain = [[c / 2, 0, z], [arc, arc, z], [0, b / 2, z], [arc, b - arc, z]]
+        chain.append([c / 2, b, z])
+        end = await t["add_miter_flange"](
+            {
+                "edge_points_mm": chain,
+                "profile_mm": [[c, 0, z], [c, d, z]],
+                "gap_mm": 0.5,
+                "trim_side_bends": True,
+            }
+        )
+        assert end["status"] == "success", end
+    assert (await t["create_sketch"]({"plane": "Right"}))["status"] == "success"
+    lo, hi = -50.0, -30.0
+    pts = [
+        (lo + 2.5, 30), (hi - 2.5, 30), (hi, 35), (hi, 65),
+        (hi - 2.5, 70), (lo + 2.5, 70), (lo, 65), (lo, 35),
+    ]  # fmt: skip
+    for i, p in enumerate(pts):
+        q = pts[(i + 1) % len(pts)]
+        line = {"x1": p[0], "y1": p[1], "x2": q[0], "y2": q[1]}
+        assert (await t["add_line"](line))["status"] == "success"
+    await t["exit_sketch"]()
+    cut = await t["create_cut_extrude"]({"depth": 10, "end_condition": "ThroughAll"})
+    assert cut["status"] == "success", cut
+    if holes:
+        assert (await t["create_sketch"]({"plane": "Front"}))["status"] == "success"
+        for cx, cy in ((9, 50), (c - 10, b - 9), (c - 10, 9)):
+            circle = {"center_x": cx, "center_y": cy, "radius": 2}
+            assert (await t["add_circle"](circle))["status"] == "success"
+        await t["exit_sketch"]()
+        drilled = await t["create_cut_extrude"](
+            {"depth": 10, "end_condition": "ThroughAllBoth"}
+        )
+        assert drilled["status"] == "success", drilled
+    material = await t["set_material"]({"material_name": "1060 Alloy"})
+    assert material["status"] == "success", material
+    return t
+
+
+@pytest.mark.asyncio
+async def test_sheet_metal_benchmark_q2_mass(scratch):
+    """sheet metal benchmark Q2: A 200, B 110, C 40, D 18 -> 133.37 g (the key's answer)."""
+    t = await _benchmark_part(scratch.adapter, 200, 110, 40, 18)
+    mass = await t["get_mass_properties"]()
+    grams = mass["mass_properties"]["mass"]["value"] * 1000
+    evidence("sheet metal benchmark Q2 mass (g)", round(grams, 2))
+    assert grams == pytest.approx(133.37, abs=0.01)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("label", "dims", "k_factor", "x_mm"),
+    [
+        ("Q3", (180, 100, 50, 15), 0.40, 195.85),
+        ("Q4", (200, 110, 40, 18), 0.32, 185.55),
+    ],
+)
+async def test_sheet_metal_benchmark_flat_width(scratch, label, dims, k_factor, x_mm):
+    """sheet metal benchmark Q3/Q4: the flat pattern across the unfolded channel, X."""
+    t = await _benchmark_part(scratch.adapter, *dims, k_factor=k_factor)
+    flat = await t["set_sheet_metal_flat"]({"flat": True})
+    assert flat["status"] == "success", flat
+    size = (await t["verify_model"]({}))["measured"]["bounding_box_mm"]["size"]
+    evidence(f"sheet metal benchmark {label} flat bounding box (mm)", size)
+    assert size[1] == pytest.approx(x_mm, abs=0.01)
+
+
+@pytest.mark.asyncio
+async def test_sheet_metal_benchmark_q5_bounding_box_area(scratch):
+    """sheet metal benchmark Q5: Q4's flat pattern Bounding Box Area, from the cut list."""
+    t = await _benchmark_part(scratch.adapter, 200, 110, 40, 18, k_factor=0.32)
+    assert (await t["set_sheet_metal_flat"]({"flat": True}))["status"] == "success"
+    cut_list = await t["get_cut_list_properties"]()
+    evidence("get_cut_list_properties", cut_list)
+    assert cut_list["status"] == "success", cut_list
+    sheet = cut_list["data"]["cut_lists"][0]["properties"]
+    assert sheet["Bounding Box Area"]["resolved"] == "42963.25"
+    assert sheet["Sheet Metal Thickness"]["resolved"] == "1.2"

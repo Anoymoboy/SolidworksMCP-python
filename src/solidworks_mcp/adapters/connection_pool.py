@@ -1650,6 +1650,13 @@ class ConnectionPoolAdapter(SolidWorksAdapter):
             lambda adapter: adapter.get_custom_properties(configuration),
         )
 
+    async def get_cut_list_properties(self) -> AdapterResult[dict[str, Any]]:
+        """Read the cut-list properties using pool."""
+        return await self._execute_with_pool(
+            "get_cut_list_properties",
+            lambda adapter: adapter.get_cut_list_properties(),
+        )
+
     async def set_custom_property(
         self,
         name: str,

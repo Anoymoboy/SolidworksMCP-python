@@ -31,6 +31,7 @@ _TOOLS = (
     "set_material",
     "list_available_materials",
     "get_custom_properties",
+    "get_cut_list_properties",
     "set_custom_property",
     "export_flat_pattern",
 )
@@ -297,3 +298,22 @@ def test_export_flat_pattern_input_refuses_other_formats() -> None:
     with pytest.raises(ValueError, match=r"must end in \.dxf or \.dwg"):
         ExportFlatPatternInput(file_path="flat.step")
     assert ExportFlatPatternInput(file_path="FLAT.DWG").file_path == "FLAT.DWG"
+
+
+@pytest.mark.asyncio
+async def test_get_cut_list_properties_tool(
+    mcp_server, mock_adapter, mock_config
+) -> None:
+    await register_engineering_data_tools(mcp_server, mock_adapter, mock_config)
+    tool = await _tool(mcp_server, "get_cut_list_properties")
+    await mock_adapter.create_part()
+    assert (await tool())["status"] == "error"
+
+    sketch = await mock_adapter.create_sketch("Front")
+    await mock_adapter.add_rectangle(-30, -20, 30, 20)
+    await mock_adapter.exit_sketch()
+    await mock_adapter.create_base_flange(sketch.data["name"], 1.2, 1.0)
+    result = await tool()
+
+    assert result["status"] == "success", result
+    assert result["message"] == "Read 1 cut list(s): Sheet<1>"

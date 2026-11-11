@@ -3757,6 +3757,40 @@ class MockSolidWorksAdapter(SolidWorksAdapter):
             },
         )
 
+    async def get_cut_list_properties(self) -> AdapterResult[dict[str, Any]]:
+        """Mock cut list: one folder for a sheet metal part, with its gauge."""
+        if self._current_model is None:
+            return AdapterResult(
+                status=AdapterResultStatus.ERROR, error="No active model"
+            )
+        state = self._mock_sheet_metal()
+        if state is None:
+            return AdapterResult(
+                status=AdapterResultStatus.ERROR,
+                error="The active document has no cut list; cut lists belong to "
+                "sheet metal and weldment parts",
+            )
+        thickness = f"{state['thickness_mm']:g}"
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data={
+                "updated": True,
+                "cut_lists": [
+                    {
+                        "name": "Sheet<1>",
+                        "body_count": 1,
+                        "properties": {
+                            "Sheet Metal Thickness": {
+                                "value": '"SW-Sheet Metal Thickness"',
+                                "resolved": thickness,
+                            }
+                        },
+                    }
+                ],
+                "mock": True,
+            },
+        )
+
     async def set_custom_property(
         self, name: str, value: str, configuration: str | None = None
     ) -> AdapterResult[dict[str, Any]]:

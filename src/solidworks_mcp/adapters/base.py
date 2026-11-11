@@ -1779,6 +1779,17 @@ class SolidWorksAdapter(ABC):
             error="get_custom_properties is not implemented by this adapter",
         )
 
+    async def get_cut_list_properties(self) -> AdapterResult[dict[str, Any]]:
+        """Read the cut-list properties of the active part, evaluated.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: Error unless the adapter implements it.
+        """
+        return AdapterResult(
+            status=AdapterResultStatus.ERROR,
+            error="get_cut_list_properties is not implemented by this adapter",
+        )
+
     async def set_custom_property(
         self,
         name: str,

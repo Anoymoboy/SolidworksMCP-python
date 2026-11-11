@@ -75,7 +75,9 @@ extruding a solid: a closed profile gives a plate, an open L or U profile
 needs `depth_mm`. Then `add_edge_flange` and `add_hem` on straight edges,
 each named by a point in **mm**. Read the gauge back with
 `get_sheet_metal_parameters` (thickness, bend radius, K-factor, bend count)
-and check the blank with `set_sheet_metal_flat` or `export_flat_pattern`.
+and check the blank with `set_sheet_metal_flat` or `export_flat_pattern`;
+`get_cut_list_properties` reads the flat pattern's Bounding Box Length, Width
+and Area as SOLIDWORKS reports them.
 A hem's `length_mm` is its overall depth from the fold; the default `inside`
 keeps the fold within the edge, `outside` puts it beyond.
 To close the end of a channel or a box, where the flange wraps round the

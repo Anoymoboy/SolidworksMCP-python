@@ -159,6 +159,7 @@ TOOL_HINTS: dict[str, ToolHints] = {
     "set_material": _sets("Set Material"),
     "list_available_materials": _reads("List Available Materials"),
     "get_custom_properties": _reads("Get Custom Properties"),
+    "get_cut_list_properties": _reads("Get Cut List Properties"),
     "set_custom_property": _overwrites("Set Custom Property"),
     "export_flat_pattern": _overwrites("Export Flat Pattern"),
     # sheet_metal

@@ -1,8 +1,8 @@
 {
  "tools": {
-  "total": 162,
+  "total": 163,
   "by_level": {
-   "stable": 89,
+   "stable": 90,
    "beta": 23,
    "experimental": 10,
    "planned": 40
@@ -688,6 +688,13 @@
     "summary": "Read the active document's custom properties, such as PartNo, Description or Revision."
    },
    {
+    "name": "get_cut_list_properties",
+    "family": "engineering_data",
+    "level": "stable",
+    "reason": "",
+    "summary": "Read the active part's cut-list properties, evaluated: a sheet metal part's flat-pattern Bounding Box Length, Width and Area, Cutting Length and Sheet Metal Thickness, or a weldment's member lengths."
+   },
+   {
     "name": "get_dimension",
     "family": "modeling",
     "level": "experimental",
@@ -1151,7 +1158,7 @@
    "total": 2838
   },
   "api": {
-   "covered": 260,
+   "covered": 263,
    "total": 5985
   },
   "interfaces": [
