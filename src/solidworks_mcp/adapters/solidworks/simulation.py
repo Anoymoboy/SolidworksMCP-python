@@ -601,7 +601,7 @@ class SimulationSession:
         Raises:
             SimulationUnavailableError: When ``load`` and it cannot be had.
         """
-        import os
+        import ntpath  # SolidWorks paths are Windows paths, on any host
 
         app = self.flag(
             self._adapter.swApp, "GetAddInObject", "LoadAddIn", "GetExecutablePath"
@@ -610,8 +610,8 @@ class SimulationSession:
         if addin is not None or not load:
             return addin
         exe = str(self._try(lambda: app.GetExecutablePath(), "") or "")
-        folder = os.path.dirname(exe) if exe.lower().endswith(".exe") else exe
-        dll = os.path.join(folder, *_ADDIN_DLL)
+        folder = ntpath.dirname(exe) if exe.lower().endswith(".exe") else exe
+        dll = ntpath.join(folder, *_ADDIN_DLL)
         self._try(lambda: app.LoadAddIn(dll))
         addin = self._try(lambda: app.GetAddInObject(_ADDIN_PROGID))
         if addin is None:
