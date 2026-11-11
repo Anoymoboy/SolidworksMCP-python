@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -85,13 +86,19 @@ def test_find_library_material(library: Path, tmp_path: Path) -> None:
 
 
 def test_material_library_folders_adds_the_built_in_folder() -> None:
+    # The folder is read from disk, so it is built with the host's os.path:
+    # use a host-style install path (C:\SW on Windows, /SW on the Linux CI).
+    install = os.path.join(os.path.abspath(os.sep), "SW")
     app = SimpleNamespace(
         GetUserPreferenceStringValue=lambda _p: r"C:\Custom; ",
-        GetExecutablePath=lambda: r"C:\SW\SLDWORKS.exe",
+        GetExecutablePath=lambda: os.path.join(install, "SLDWORKS.exe"),
         GetCurrentLanguage=lambda: "english",
     )
     adapter = SimpleNamespace(_attempt=lambda fn, default=None: fn())
 
     folders = doc.material_library_folders(adapter, app)
 
-    assert folders == [r"C:\Custom", r"C:\SW\lang\english\sldmaterials"]
+    assert folders == [
+        r"C:\Custom",
+        os.path.join(install, "lang", "english", "sldmaterials"),
+    ]

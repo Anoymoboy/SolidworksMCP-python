@@ -11,7 +11,6 @@ via ``pythoncom.LoadTypeLib``), not from memory. Live behaviour is covered by
 
 from __future__ import annotations
 
-import ntpath
 import os
 from typing import TYPE_CHECKING, Any, cast
 
@@ -182,10 +181,10 @@ def material_library_folders(adapter: Any, app: Any) -> list[str]:
         adapter._attempt(lambda: app.GetCurrentLanguage(), default="") or "english"
     )
     if exe_dir.lower().endswith(".exe"):
-        exe_dir = ntpath.dirname(exe_dir)
-    built_in = ntpath.join(exe_dir, "lang", language, "sldmaterials")
+        exe_dir = os.path.dirname(exe_dir)
+    built_in = os.path.join(exe_dir, "lang", language, "sldmaterials")
     folders = [f.strip() for f in configured.split(";") if f.strip()]
-    if ntpath.normcase(built_in) not in map(ntpath.normcase, folders):
+    if os.path.normcase(built_in) not in map(os.path.normcase, folders):
         folders.append(built_in)
     return folders
 
