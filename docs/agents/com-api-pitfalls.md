@@ -1211,6 +1211,37 @@ entity arrays as `VARIANT(VT_ARRAY | VT_VARIANT, ...)`, null refs as
   reported "disconnected from its clients" - calls that had worked earlier in
   the same session. Restart SOLIDWORKS before trusting a live failure there.
 
+Added 2026-11-11 for the simulation benchmark options (hinge, remote load, H-adaptive, solid
+mesh; benchmark question SIM1 and `tests/live/test_live_sw_simulation_benchmark.py`):
+
+- **Fixture types** (`swsRestraintType_e`): roller/slider = 3 on planar faces,
+  fixed hinge = 4 on cylindrical faces, through the same `AddRestraint`.
+- **Remote load:** `ICWLoadsAndRestraintsManager.AddRemoteLoad(0 (direct load),
+  faces, 0 (mm), x, y, z, err)`, then `RemoteLoadBeginEdit`, `ConnectionType`
+  (0 rigid, 1 distributed), `SetReferenceCoordinateSystem2(True,
+  VARIANT(VT_DISPATCH, None))` (global), `LocationUnit = 0`,
+  `SetLocationValues(x, y, z)`, `ForceUnit = 0` (N),
+  `SetForceOrTranslationValues2(True, True, fx, True, fy, True, fz)`,
+  `RemoteLoadEndEdit` (0 = OK). The `Get*` readbacks return None; check the
+  solve instead: `ICWResults.GetReactionForcesAndMoments(0, null, 0, err)`
+  returns **nine values per node** (node, Fx, Fy, Fz, then five more), and the
+  summed forces balance the load ((0, -100, 0) N gave exactly (0, 100, 0)).
+- **H-adaptive:** `StaticStudyOptions.AdaptiveMethodType = 1` on a new study
+  (defaults read back: target accuracy 2, bias 0.5, 3 loops). It needs the
+  standard mesher (`ICWMesh.MesherType = 0`). **Reading `StaticStudyOptions`
+  once the study has a mesh throws `RPC_E_SERVERFAULT` inside SOLIDWORKS**, and
+  the next `RunAnalysis` then took minutes; the adapter reads the options only
+  while there is no current mesh. An H-adaptive solve of a slender rod
+  (Ø10 x 100 mm, 10 k final nodes) took 20 minutes; SIM1's sheet part solved
+  in seconds.
+- **Sheet metal is always a shell** (`ICWShellManager.ShellCount` 1); the API
+  has no "treat as solid". A Parasolid round trip gives a plain solid part
+  with the same volume: `Extension.SaveAs(path.x_t, 0, 1, null, err, warn)`,
+  `GetImportFileData`, `LoadFile4(path, "r", data or VARIANT(VT_DISPATCH,
+  None), err)`, then re-apply the material (`create_solid_copy`).
+- The number of adaptive loops is not exposed; `ICWMesh.NodeCount` after the
+  run is the final loop's mesh.
+
 ---
 
 ## Adapter wiring traps — not COM, same silent-failure shape

@@ -5,11 +5,11 @@ Two checks, through the MCP tools as an agent would call them:
 - ``test_rod_remote_load_h_adaptive_and_solid_copy`` builds a 10 mm rod along
   +X, copies it with ``create_solid_copy`` (Parasolid round trip), fixes the
   x = 0 end and hangs a distributed remote load of (0, -100, 0) N at
-  (150, 0, 0) mm on the free end in an H-adaptive study. The summed
-  reactions must balance the load (SOLIDWORKS does not read remote-load
-  settings back, so this is the check), and the mesh is reported after the
-  adaptive loops. A second study takes a hinge on the cylinder and refuses a
-  roller on it.
+  (150, 0, 0) mm on the free end. The summed reactions must balance the load
+  (SOLIDWORKS does not read remote-load settings back, so this is the
+  check). A second study is H-adaptive (set up and listed, not solved: an
+  H-adaptive solve of this slender rod took 20 minutes on SOLIDWORKS 2025),
+  takes a hinge on the cylinder and refuses a roller on it.
 - ``test_simulation_sim1`` reproduces benchmark question SIM1 (SheetMetal1, aluminium
   3.0205 from the DIN library, solid mesh, fixed hole B, hinge on holes A,
   distributed remote load (10, 10, 10) N at (50, -50, 50) mm, H-adaptive):
@@ -57,7 +57,7 @@ def _faces(listed: dict[str, Any]) -> list[dict[str, Any]]:
 
 
 @pytest.mark.asyncio
-async def test_rod_remote_load_h_adaptive_and_solid_copy(scratch, tmp_path):
+async def test_rod_remote_load_hinge_and_solid_copy(scratch, tmp_path):
     from solidworks_mcp.adapters.base import ExtrusionParameters
 
     adapter = scratch.adapter
@@ -85,8 +85,8 @@ async def test_rod_remote_load_h_adaptive_and_solid_copy(scratch, tmp_path):
     side = next(f for f in faces if f["surface"] == "cylinder")
     fixed_end, free_end = ends[0]["face_id"], ends[-1]["face_id"]
 
-    created = await _ok(tools["create_study"], {"name": "Remote", "adaptive": "h"})
-    assert created["adaptive"]["method"] == "h"
+    created = await _ok(tools["create_study"], {"name": "Remote"})
+    assert created["adaptive"] == {"method": "none"}
     assert created["body_treatment"] == "solid"
     await _ok(tools["set_study_material"], {"material_name": "Plain Carbon Steel"})
     await _ok(tools["add_fixture"], {"faces": [fixed_end]})
@@ -101,18 +101,20 @@ async def test_rod_remote_load_h_adaptive_and_solid_copy(scratch, tmp_path):
     )
     assert remote["name"].startswith("Remote Load")
     studies = (await _ok(tools["list_studies"]))["studies"]
-    assert studies[0]["adaptive"] == "h" and studies[0]["load_count"] == 1
+    assert studies[0]["load_count"] == 1
 
     run = await _ok(tools["run_study"])
-    assert run["adaptive"] == "h"
+    assert run["adaptive"] == "none"
     results = await _ok(tools["get_study_results"])
     reactions = results["reaction_force_n"]
     evidence("rod reactions", {"reaction_force_n": reactions, "mesh": results["mesh"]})
     assert reactions["y"] == pytest.approx(100.0, rel=0.01)
     assert abs(reactions["x"]) < 0.5 and abs(reactions["z"]) < 0.5
-    assert results["mesh"]["adaptive"] == "h" and results["mesh"]["node_count"] > 0
+    assert results["mesh"]["node_count"] > 0
 
-    await _ok(tools["create_study"], {"name": "Hinged"})
+    adaptive = await _ok(tools["create_study"], {"name": "Hinged", "adaptive": "h"})
+    assert adaptive["adaptive"]["method"] == "h"
+    assert adaptive["adaptive"]["max_loops"] is not None
     hinge = await _ok(
         tools["add_fixture"], {"faces": [side["face_id"]], "fixture_type": "hinge"}
     )
@@ -122,6 +124,12 @@ async def test_rod_remote_load_h_adaptive_and_solid_copy(scratch, tmp_path):
     )
     evidence("roller on a cylinder", roller)
     assert roller["status"] == "error" and "needs plane faces" in roller["message"]
+    hinged = next(
+        s
+        for s in (await _ok(tools["list_studies"]))["studies"]
+        if s["name"] == "Hinged"
+    )
+    assert hinged["adaptive"] == "h" and hinged["fixture_count"] == 1
 
 
 @pytest.mark.asyncio

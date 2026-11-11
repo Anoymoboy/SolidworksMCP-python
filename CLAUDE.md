@@ -159,8 +159,13 @@ updated 2026-04-24.
   since quit and reopened SolidWorks. Pointer is dangling.
 - **Check:** compare MCP server start time (Claude `main.log` →
   `Launching MCP Server: solidworks`) to current `SLDWORKS.exe` start time.
-- **Fix:** restart Claude Desktop (respawns MCP server, which grabs a fresh
-  SW handle). Restarting SolidWorks alone will NOT fix this.
+- **Fix:** since 2026-11-11 the server recovers by itself: a call that fails
+  with a disconnect HRESULT (RPC_S_SERVER_UNAVAILABLE and friends) drops the
+  dead handle and rebinds to the running SolidWorks; the error says so, and
+  the next call (re-open the document first) works. If SolidWorks is not
+  running, every call says so until it is started. On an older server:
+  restart Claude Desktop (respawns the MCP server, which grabs a fresh SW
+  handle); restarting SolidWorks alone will NOT fix it.
 
 ### 4. `Circuit breaker is open for <tool>`
 

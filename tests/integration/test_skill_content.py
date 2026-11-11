@@ -45,6 +45,9 @@ _RESPONSE_KEYS = {
     # list_studies
     "fixture_count",
     "load_count",
+    # create_study / list_studies / get_study_results
+    "body_treatment",
+    "reaction_force_n",
     # other tools
     "area_m2",
     "center_mm",
