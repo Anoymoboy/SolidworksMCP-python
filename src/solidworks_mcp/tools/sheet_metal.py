@@ -1,4 +1,4 @@
-"""Sheet metal tools: base flange, edge flange, hem, parameters, flatten/fold.
+"""Sheet metal tools: base, edge and miter flanges, hem, parameters, flatten/fold.
 
 Inputs are in millimetres and degrees. Every tool calls a real adapter method
 (``adapters/solidworks/sheet_metal.py``) and returns the adapter's own result.
@@ -85,6 +85,25 @@ class AddEdgeFlangeInput(CompatInput):
         ge=0,
         description="Bend radius in mm; the part's default when omitted.",
     )
+    one_feature: bool = Field(
+        default=False,
+        description="Put every edge in one Edge-Flange feature, so flanges that "
+        "meet at a corner are mitred instead of overlapping. The mitre extends "
+        "the flanges over any bends between the edges; to close the end of a "
+        "channel or box use add_miter_flange instead. The default adds one "
+        "feature per edge.",
+    )
+    gap_mm: float | None = Field(
+        default=None,
+        ge=0,
+        description="Gap in mm left between mitred flanges of one feature; "
+        "SOLIDWORKS' default when omitted.",
+    )
+    trim_side_bends: bool | None = Field(
+        default=None,
+        description="Turn SOLIDWORKS' 'Trim side bends' on or off; its default "
+        "when omitted.",
+    )
 
 
 class AddHemInput(CompatInput):
@@ -96,8 +115,9 @@ class AddHemInput(CompatInput):
     )
     position: Literal["inside", "outside"] = Field(
         default="inside",
-        description="Hem inside (default) or outside the edge; an outside hem can "
-        "build nothing on a plain edge, then try inside.",
+        description="Fold position: inside (default) keeps the fold within the "
+        "edge, so the hem's overall depth from the fold is length_mm; outside puts "
+        "the fold beyond the edge.",
     )
     length_mm: float = Field(
         default=0.0, ge=0, description="Hem length in mm (open and closed hems)."
@@ -108,6 +128,41 @@ class AddHemInput(CompatInput):
     )
     radius_mm: float = Field(
         default=0.0, ge=0, description="Radius in mm (tear drop and rolled)."
+    )
+
+
+class AddMiterFlangeInput(CompatInput):
+    """Input schema for adding a miter flange."""
+
+    edge_points_mm: list[list[float]] = Field(
+        min_length=1,
+        description="One [x, y, z] point in mm on each edge of the chain the "
+        "flange runs along, in order, bend arcs included, e.g. the five outer "
+        "edges at the end of a channel: flange, bend, web, bend, flange. The "
+        "profile starts on the first edge.",
+    )
+    profile_mm: list[list[float]] = Field(
+        min_length=2,
+        max_length=2,
+        description="Start and end of the flange profile line, [x, y, z] in mm. "
+        "The start is the end vertex of the first edge; the line points the way "
+        "the flange goes and its length is the flange length, e.g. "
+        "[[50, 0, 0], [50, 15, 0]] for a 15 mm flange folding into a channel.",
+    )
+    gap_mm: float = Field(
+        default=0.1, ge=0, description="Rip gap in mm left at the corners."
+    )
+    trim_side_bends: bool = Field(
+        default=False, description="Turn SOLIDWORKS' 'Trim side bends' on."
+    )
+    position: Literal["material_inside", "material_outside", "bend_outside"] = Field(
+        default="material_inside",
+        description="Where the flange sits relative to the edges.",
+    )
+    bend_radius_mm: float | None = Field(
+        default=None,
+        ge=0,
+        description="Bend radius in mm; the part's default when omitted.",
     )
 
 
@@ -232,8 +287,11 @@ async def register_sheet_metal_tools(
         """Bend a flange up from straight edges of a sheet metal part, e.g. the leg of an L-bracket.
 
         One flange is added per edge point, using the part's thickness. The length
-        is measured to `length_reference`. Needs: an active sheet metal part (start
-        with `create_base_flange`). Changes: adds one Edge-Flange feature per edge.
+        is measured to `length_reference`. Flanges that meet at a corner need
+        `one_feature: true` so SOLIDWORKS mitres them, with `gap_mm` between; to
+        close the end of a channel or box, round its bends, use `add_miter_flange`.
+        Needs: an active sheet metal part (start with `create_base_flange`).
+        Changes: adds one Edge-Flange feature per edge, or one in all.
         Returns: `data` with `features`, `volume_before_mm3`, `volume_after_mm3`,
         `bend_count` and `folded_first`.
 
@@ -253,6 +311,9 @@ async def register_sheet_metal_tools(
             input_data.length_reference,
             input_data.position,
             input_data.bend_radius_mm,
+            one_feature=input_data.one_feature,
+            gap_mm=input_data.gap_mm,
+            trim_side_bends=input_data.trim_side_bends,
         )
         require_success(result, context="Failed to add the edge flange")
         features = (result.data or {}).get("features") or []
@@ -290,4 +351,36 @@ async def register_sheet_metal_tools(
         features = (result.data or {}).get("features") or []
         return _success(result, f"Added {', '.join(features)}")
 
-    return 5
+    @mcp.tool()
+    async def add_miter_flange(input_data: AddMiterFlangeInput) -> dict[str, Any]:
+        """Run one flange along a chain of edges, bends included, e.g. to close the end of a channel or box.
+
+        The profile line is sketched on a plane perpendicular to the first edge
+        and swept along every edge given, mitred at the corners with `gap_mm`
+        between. Use it where the flanges must wrap round bends; mitred
+        `add_edge_flange` calls extend over the bends and add more material.
+        Needs: an active sheet metal part. Changes: adds one Miter Flange feature
+        plus its profile plane and sketch. Returns: `data` with `features`,
+        `volume_before_mm3`, `volume_after_mm3`, `bend_count` and `folded_first`.
+
+        Args:
+            input_data: `edge_points_mm` and `profile_mm` are required.
+
+        Returns:
+            dict[str, Any]: The flange.
+        """
+        input_data = normalize_input(input_data, AddMiterFlangeInput)
+        _supports("add_miter_flange")
+        result = await adapter.add_miter_flange(
+            input_data.edge_points_mm,
+            input_data.profile_mm,
+            input_data.gap_mm,
+            input_data.trim_side_bends,
+            input_data.position,
+            input_data.bend_radius_mm,
+        )
+        require_success(result, context="Failed to add the miter flange")
+        features = (result.data or {}).get("features") or []
+        return _success(result, f"Added {', '.join(features)}")
+
+    return 6

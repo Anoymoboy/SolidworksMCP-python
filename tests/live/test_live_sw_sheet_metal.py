@@ -93,8 +93,10 @@ async def test_edge_flange_hem_and_flat_state(scratch):
     assert hem["status"] == "success", hem
     assert hem["data"]["bend_count"] == 2
     added = hem["data"]["volume_after_mm3"] - hem["data"]["volume_before_mm3"]
-    # The 6 mm straight leg (720 mm³) plus the fold; 870 mm³ on SW 2025.
-    assert 6.0 * 60.0 * 2.0 < added < 6.0 * 60.0 * 2.0 * 1.4
+    # An inside hem folds the plate's own edge over: 6 mm deep from the fold, it
+    # adds less than a full 6 mm leg (720 mm³); 623.84 mm³ on SW 2025. (Built
+    # outside, as the adapter wrongly did before 2026-11-11, it added 869.84.)
+    assert 6.0 * 60.0 * 2.0 * 0.8 < added < 6.0 * 60.0 * 2.0
 
     folded_volume = hem["data"]["volume_after_mm3"]
     flat = await tools["set_sheet_metal_flat"]({"flat": True})
@@ -157,3 +159,427 @@ async def test_open_profile_needs_a_depth(scratch):
     assert bent["status"] == "success", bent
     assert bent["data"]["profile"] == "open"
     assert bent["data"]["parameters"]["bend_count"] == 1
+
+
+# The sheet metal benchmark channel: 50 x 100 x 50 mm outer, 1.2 mm thick, R1, 180 long.
+# Its thickness goes inside the sketch lines, so the web's inner face is at
+# x = 1.2 and the flanges' inner faces at y = 1.2 and y = 98.8.
+_CHANNEL_MM3 = 42384.93
+# The three end flanges as separate features add 1504.35 + 2 x 752.18 mm3,
+# overlapping at the two corners.
+_THREE_SEPARATE_MM3 = 3008.71
+
+
+async def _channel(adapter: Any, tools: dict[str, Any]) -> None:
+    assert (await adapter.create_part()).is_success
+    sketch = await adapter.create_sketch("Front")
+    assert sketch.is_success, sketch.error
+    for a, b in (((50, 100), (0, 100)), ((0, 100), (0, 0)), ((0, 0), (50, 0))):
+        assert (await adapter.add_line(a[0], a[1], b[0], b[1])).is_success
+    assert (await adapter.exit_sketch()).is_success
+    base = await tools["create_base_flange"](
+        {
+            "sketch_name": sketch.data,
+            "thickness_mm": 1.2,
+            "bend_radius_mm": 1.0,
+            "depth_mm": 180,
+        }
+    )
+    assert base["status"] == "success", base
+    assert base["data"]["volume_mm3"] == pytest.approx(_CHANNEL_MM3, abs=0.05)
+
+
+@pytest.mark.asyncio
+async def test_channel_end_flanges_as_one_mitred_feature(scratch):
+    """Three flanges closing a channel end: one feature, mitred, one body."""
+    from solidworks_mcp.adapters.solidworks import sheet_metal as sm
+
+    adapter = scratch.adapter
+    tools = await _tools(adapter)
+    await _channel(adapter, tools)
+
+    end = await tools["add_edge_flange"](
+        {
+            "edge_points_mm": [[1.2, 50, 0], [25, 98.8, 0], [25, 1.2, 0]],
+            "length_mm": 15,
+            "one_feature": True,
+            "gap_mm": 0.5,
+            "trim_side_bends": True,
+        }
+    )
+    evidence("add_edge_flange channel end, one feature, gap 0.5", end)
+    assert end["status"] == "success", end
+    assert len(end["data"]["features"]) == 1
+    assert end["data"]["bend_count"] == 5
+    added = end["data"]["volume_after_mm3"] - end["data"]["volume_before_mm3"]
+    assert 0 < added < _THREE_SEPARATE_MM3
+
+    def readback() -> dict[str, Any]:
+        model = adapter.currentModel
+        feature = sm._flag(model, "FeatureByName").FeatureByName(
+            end["data"]["features"][0]
+        )
+        data = sm._flag(
+            sm._flag(feature, "GetDefinition").GetDefinition(), "GetEdgeCount"
+        )
+        bodies = sm._flag(model, "GetBodies2").GetBodies2(0, False)
+        return {
+            "edges": data.GetEdgeCount(),
+            "gap_mm": round(data.GapDistance * 1000, 4),
+            "trim_side_bends": bool(data.UsePositionTrimSideBends),
+            "solid_bodies": len(bodies) if bodies else 0,
+        }
+
+    read = adapter._handle_com_operation("read_edge_flange", readback)
+    evidence("edge flange definition read back", read.data)
+    assert read.is_success, read.error
+    assert read.data == {
+        "edges": 3,
+        "gap_mm": 0.5,
+        "trim_side_bends": True,
+        "solid_bodies": 1,
+    }
+
+
+def _end_chain(z: float) -> list[list[float]]:
+    """The outer edge chain at one channel end: flange, bend, web, bend, flange."""
+    return [[25, 0, z], [0.644, 0.644, z], [0, 50, z], [0.644, 99.356, z], [25, 100, z]]
+
+
+# One miter flange closing a channel end: 15 mm, 0.5 gap, trim side bends.
+_MITER_END_MM3 = 2577.18
+
+
+@pytest.mark.asyncio
+async def test_channel_ends_closed_by_miter_flanges(scratch):
+    """A miter flange runs round each channel end, bends included, one body."""
+    from solidworks_mcp.adapters.solidworks import sheet_metal as sm
+
+    adapter = scratch.adapter
+    tools = await _tools(adapter)
+    await _channel(adapter, tools)
+
+    for z in (0, 180):
+        end = await tools["add_miter_flange"](
+            {
+                "edge_points_mm": _end_chain(z),
+                "profile_mm": [[50, 0, z], [50, 15, z]],
+                "gap_mm": 0.5,
+                "trim_side_bends": True,
+            }
+        )
+        evidence(f"add_miter_flange channel end z={z}", end)
+        assert end["status"] == "success", end
+        added = end["data"]["volume_after_mm3"] - end["data"]["volume_before_mm3"]
+        assert added == pytest.approx(_MITER_END_MM3, abs=0.5)
+
+    def readback() -> dict[str, Any]:
+        model = adapter.currentModel
+        feature = sm._flag(model, "FeatureByName").FeatureByName("Miter Flange1")
+        data = sm._flag(feature, "GetDefinition").GetDefinition()
+        bodies = sm._flag(model, "GetBodies2").GetBodies2(0, False)
+        return {
+            "gap_mm": round(data.GapDistance * 1000, 4),
+            "trim_side_bends": bool(data.UsePositionTrimSideBends),
+            "solid_bodies": len(bodies) if bodies else 0,
+        }
+
+    read = adapter._handle_com_operation("read_miter_flange", readback)
+    evidence("miter flange definition read back", read.data)
+    assert read.data == {"gap_mm": 0.5, "trim_side_bends": True, "solid_bodies": 1}
+
+
+@pytest.mark.asyncio
+async def test_sheet_metal_benchmark_q1_mass_through_the_tools(scratch):
+    """sheet metal benchmark Q1: A 180, B 100, C 50, D 15, 1.2 mm 1060 Alloy -> 125.60 g."""
+    adapter = scratch.adapter
+    tools = await _tools(adapter)
+    from fastmcp import FastMCP
+
+    from solidworks_mcp.tools import register_tools
+
+    mcp = FastMCP("q1")
+    await register_tools(mcp, adapter, {})
+    t = {tool.name: tool.fn for tool in await mcp.list_tools()}
+    await _channel(adapter, tools)
+
+    for z in (0, 180):
+        end = await t["add_miter_flange"](
+            {
+                "edge_points_mm": _end_chain(z),
+                "profile_mm": [[50, 0, z], [50, 15, z]],
+                "gap_mm": 0.5,
+                "trim_side_bends": True,
+            }
+        )
+        assert end["status"] == "success", end
+
+    # The 20 x 40 octagon (2.5 x 5 corners) in the web, 30 from an end and the
+    # bottom; Right-plane sketch x runs along -z.
+    assert (await t["create_sketch"]({"plane": "Right"}))["status"] == "success"
+    lo, hi = -50.0, -30.0
+    pts = [
+        (lo + 2.5, 30), (hi - 2.5, 30), (hi, 35), (hi, 65),
+        (hi - 2.5, 70), (lo + 2.5, 70), (lo, 65), (lo, 35),
+    ]  # fmt: skip
+    for i, a in enumerate(pts):
+        b = pts[(i + 1) % len(pts)]
+        line = {"x1": a[0], "y1": a[1], "x2": b[0], "y2": b[1]}
+        assert (await t["add_line"](line))["status"] == "success"
+    await t["exit_sketch"]()
+    cut = await t["create_cut_extrude"]({"depth": 10, "end_condition": "ThroughAll"})
+    assert cut["measured_change"]["volume_delta_mm3"] == pytest.approx(-930, abs=0.1)
+
+    # Six 4 mm holes, three in each end frame.
+    assert (await t["create_sketch"]({"plane": "Front"}))["status"] == "success"
+    for cx, cy in ((9, 50), (40, 91), (40, 9)):
+        circle = {"center_x": cx, "center_y": cy, "radius": 2}
+        assert (await t["add_circle"](circle))["status"] == "success"
+    await t["exit_sketch"]()
+    holes = await t["create_cut_extrude"](
+        {"depth": 10, "end_condition": "ThroughAllBoth"}
+    )
+    assert holes["status"] == "success", holes
+
+    assert (await t["set_material"]({"material_name": "1060 Alloy"}))["status"] == (
+        "success"
+    )
+    mass = await t["get_mass_properties"]()
+    grams = mass["mass_properties"]["mass"]["value"] * 1000
+    evidence("sheet metal benchmark Q1 mass (g)", round(grams, 2))
+    assert grams == pytest.approx(125.60, abs=0.05)
+
+
+@pytest.mark.asyncio
+async def test_sheet_metal_benchmark_q6_hems_bent_inside(scratch):
+    """sheet metal benchmark Q6: Q4's part, no holes, two 10 mm open hems (gap 1) inside.
+
+    The answer key is 138.13 ± 0.50 g. Its hems stop 2 mm short of the side
+    tabs ("Edit hem width"), which the tools cannot do yet, so these run the
+    full edge and weigh 138.41 g, inside the key's tolerance.
+    """
+    adapter = scratch.adapter
+    from fastmcp import FastMCP
+
+    from solidworks_mcp.tools import register_tools
+
+    mcp = FastMCP("q6")
+    await register_tools(mcp, adapter, {})
+    t = {tool.name: tool.fn for tool in await mcp.list_tools()}
+    a, b, c, d = 200, 110, 40, 18
+
+    assert (await adapter.create_part()).is_success
+    sketch = await adapter.create_sketch("Front")
+    for p, q in (((c, b), (0, b)), ((0, b), (0, 0)), ((0, 0), (c, 0))):
+        assert (await adapter.add_line(p[0], p[1], q[0], q[1])).is_success
+    assert (await adapter.exit_sketch()).is_success
+    base = await t["create_base_flange"](
+        {
+            "sketch_name": sketch.data,
+            "thickness_mm": 1.2,
+            "bend_radius_mm": 1.0,
+            "depth_mm": a,
+            "k_factor": 0.32,
+        }
+    )
+    assert base["status"] == "success", base
+
+    k = 2.2 * (1 - 0.7071067811865476)  # a point on each outer bend arc
+    for z in (0, a):
+        chain = [[c / 2, 0, z], [k, k, z], [0, b / 2, z], [k, b - k, z], [c / 2, b, z]]
+        end = await t["add_miter_flange"](
+            {
+                "edge_points_mm": chain,
+                "profile_mm": [[c, 0, z], [c, d, z]],
+                "gap_mm": 0.5,
+                "trim_side_bends": True,
+            }
+        )
+        assert end["status"] == "success", end
+
+    assert (await t["create_sketch"]({"plane": "Right"}))["status"] == "success"
+    lo, hi = -50.0, -30.0
+    pts = [
+        (lo + 2.5, 30), (hi - 2.5, 30), (hi, 35), (hi, 65),
+        (hi - 2.5, 70), (lo + 2.5, 70), (lo, 65), (lo, 35),
+    ]  # fmt: skip
+    for i, p in enumerate(pts):
+        q = pts[(i + 1) % len(pts)]
+        line = {"x1": p[0], "y1": p[1], "x2": q[0], "y2": q[1]}
+        assert (await t["add_line"](line))["status"] == "success"
+    await t["exit_sketch"]()
+    cut = await t["create_cut_extrude"]({"depth": 10, "end_condition": "ThroughAll"})
+    assert cut["status"] == "success", cut
+
+    # The hems: on each end frame's middle strip, its free edge (x = D) on the
+    # inner face, folding into the part.
+    for z in (1.2, a - 1.2):
+        hem = await t["add_hem"](
+            {
+                "edge_points_mm": [[d, b / 2, z]],
+                "hem_type": "open",
+                "length_mm": 10,
+                "gap_mm": 1.0,
+                "position": "inside",
+            }
+        )
+        evidence(f"add_hem open 10 mm, gap 1, z={z}", hem)
+        assert hem["status"] == "success", hem
+
+    verify = await t["verify_model"]({})
+    assert verify["measured"]["bounding_box_mm"]["size"] == pytest.approx(
+        [c, b, a], abs=0.01
+    )
+    assert (await t["set_material"]({"material_name": "1060 Alloy"}))["status"] == (
+        "success"
+    )
+    mass = await t["get_mass_properties"]()
+    grams = mass["mass_properties"]["mass"]["value"] * 1000
+    evidence("sheet metal benchmark Q6 mass (g)", round(grams, 2))
+    assert grams == pytest.approx(138.13, abs=0.5)
+
+
+async def _benchmark_part(
+    adapter: Any,
+    a: float,
+    b: float,
+    c: float,
+    d: float,
+    k_factor: float = 0.5,
+    holes: bool = True,
+) -> dict[str, Any]:
+    """The sheet metal benchmark channel part built only through the tools; returns them.
+
+    Web outer face x = 0, flanges y = 0 / b, length along z. Miter-flanged
+    ends (d deep, 0.5 gap, trim side bends), the 20 x 40 octagon in the web,
+    six 4 mm holes unless ``holes`` is False, and 1060 Alloy.
+    """
+    from fastmcp import FastMCP
+
+    from solidworks_mcp.tools import register_tools
+
+    mcp = FastMCP("benchmark")
+    await register_tools(mcp, adapter, {})
+    t = {tool.name: tool.fn for tool in await mcp.list_tools()}
+    assert (await adapter.create_part()).is_success
+    sketch = await adapter.create_sketch("Front")
+    for p, q in (((c, b), (0, b)), ((0, b), (0, 0)), ((0, 0), (c, 0))):
+        assert (await adapter.add_line(p[0], p[1], q[0], q[1])).is_success
+    assert (await adapter.exit_sketch()).is_success
+    base = await t["create_base_flange"](
+        {
+            "sketch_name": sketch.data,
+            "thickness_mm": 1.2,
+            "bend_radius_mm": 1.0,
+            "depth_mm": a,
+            "k_factor": k_factor,
+        }
+    )
+    assert base["status"] == "success", base
+    arc = 2.2 * (1 - 0.7071067811865476)  # a point on each outer bend arc
+    for z in (0, a):
+        chain = [[c / 2, 0, z], [arc, arc, z], [0, b / 2, z], [arc, b - arc, z]]
+        chain.append([c / 2, b, z])
+        end = await t["add_miter_flange"](
+            {
+                "edge_points_mm": chain,
+                "profile_mm": [[c, 0, z], [c, d, z]],
+                "gap_mm": 0.5,
+                "trim_side_bends": True,
+            }
+        )
+        assert end["status"] == "success", end
+    assert (await t["create_sketch"]({"plane": "Right"}))["status"] == "success"
+    lo, hi = -50.0, -30.0
+    pts = [
+        (lo + 2.5, 30), (hi - 2.5, 30), (hi, 35), (hi, 65),
+        (hi - 2.5, 70), (lo + 2.5, 70), (lo, 65), (lo, 35),
+    ]  # fmt: skip
+    for i, p in enumerate(pts):
+        q = pts[(i + 1) % len(pts)]
+        line = {"x1": p[0], "y1": p[1], "x2": q[0], "y2": q[1]}
+        assert (await t["add_line"](line))["status"] == "success"
+    await t["exit_sketch"]()
+    cut = await t["create_cut_extrude"]({"depth": 10, "end_condition": "ThroughAll"})
+    assert cut["status"] == "success", cut
+    if holes:
+        assert (await t["create_sketch"]({"plane": "Front"}))["status"] == "success"
+        for cx, cy in ((9, 50), (c - 10, b - 9), (c - 10, 9)):
+            circle = {"center_x": cx, "center_y": cy, "radius": 2}
+            assert (await t["add_circle"](circle))["status"] == "success"
+        await t["exit_sketch"]()
+        drilled = await t["create_cut_extrude"](
+            {"depth": 10, "end_condition": "ThroughAllBoth"}
+        )
+        assert drilled["status"] == "success", drilled
+    material = await t["set_material"]({"material_name": "1060 Alloy"})
+    assert material["status"] == "success", material
+    return t
+
+
+@pytest.mark.asyncio
+async def test_sheet_metal_benchmark_q2_mass(scratch):
+    """sheet metal benchmark Q2: A 200, B 110, C 40, D 18 -> 133.37 g (the key's answer)."""
+    t = await _benchmark_part(scratch.adapter, 200, 110, 40, 18)
+    mass = await t["get_mass_properties"]()
+    grams = mass["mass_properties"]["mass"]["value"] * 1000
+    evidence("sheet metal benchmark Q2 mass (g)", round(grams, 2))
+    assert grams == pytest.approx(133.37, abs=0.01)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("label", "dims", "k_factor", "x_mm"),
+    [
+        ("Q3", (180, 100, 50, 15), 0.40, 195.85),
+        ("Q4", (200, 110, 40, 18), 0.32, 185.55),
+    ],
+)
+async def test_sheet_metal_benchmark_flat_width(scratch, label, dims, k_factor, x_mm):
+    """sheet metal benchmark Q3/Q4: the flat pattern across the unfolded channel, X."""
+    t = await _benchmark_part(scratch.adapter, *dims, k_factor=k_factor)
+    flat = await t["set_sheet_metal_flat"]({"flat": True})
+    assert flat["status"] == "success", flat
+    size = (await t["verify_model"]({}))["measured"]["bounding_box_mm"]["size"]
+    evidence(f"sheet metal benchmark {label} flat bounding box (mm)", size)
+    assert size[1] == pytest.approx(x_mm, abs=0.01)
+
+
+@pytest.mark.asyncio
+async def test_sheet_metal_benchmark_q5_bounding_box_area(scratch):
+    """sheet metal benchmark Q5: Q4's flat pattern Bounding Box Area, from the cut list."""
+    t = await _benchmark_part(scratch.adapter, 200, 110, 40, 18, k_factor=0.32)
+    assert (await t["set_sheet_metal_flat"]({"flat": True}))["status"] == "success"
+    cut_list = await t["get_cut_list_properties"]()
+    evidence("get_cut_list_properties", cut_list)
+    assert cut_list["status"] == "success", cut_list
+    sheet = cut_list["data"]["cut_lists"][0]["properties"]
+    assert sheet["Bounding Box Area"]["resolved"] == "42963.25"
+    assert sheet["Sheet Metal Thickness"]["resolved"] == "1.2"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("reference", "height_mm"),
+    [("outer_virtual_sharp", 15), ("inner_virtual_sharp", 17), ("tangent_bend", 19)],
+)
+async def test_flange_length_reference(scratch, reference, height_mm):
+    """A 15 mm flange on the 2 mm, R2 plate reaches 15 / 17 / 19 mm overall."""
+    tools = await _tools(scratch.adapter)
+    await _plate(scratch.adapter, tools)
+    flange = await tools["add_edge_flange"](
+        {"edge_points_mm": [[0, 20, 0]], "length_mm": 15, "length_reference": reference}
+    )
+    assert flange["status"] == "success", flange
+
+    from fastmcp import FastMCP
+
+    from solidworks_mcp.tools import register_tools
+
+    mcp = FastMCP("verify")
+    await register_tools(mcp, scratch.adapter, {})
+    verify = {t.name: t.fn for t in await mcp.list_tools()}["verify_model"]
+    size = (await verify({}))["measured"]["bounding_box_mm"]["size"]
+    evidence(f"flange {reference}: bounding box (mm)", size)
+    # The plate's 2 mm runs to -z; the flange rises from its outer face.
+    assert size[2] == pytest.approx(height_mm, abs=0.01)

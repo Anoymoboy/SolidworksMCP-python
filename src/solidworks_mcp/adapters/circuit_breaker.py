@@ -1861,6 +1861,15 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
             error_results_are_failures=False,
         )
 
+    async def get_cut_list_properties(self) -> AdapterResult[dict[str, Any]]:
+        """Read the cut-list properties through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "get_cut_list_properties",
+            lambda: self.adapter.get_cut_list_properties(),
+            input_dict={},
+            error_results_are_failures=False,
+        )
+
     async def set_custom_property(
         self,
         name: str,
@@ -1940,6 +1949,9 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
         length_reference: str = "outer_virtual_sharp",
         position: str = "material_inside",
         bend_radius_mm: float | None = None,
+        one_feature: bool = False,
+        gap_mm: float | None = None,
+        trim_side_bends: bool | None = None,
     ) -> AdapterResult[dict[str, Any]]:
         """Run add_edge_flange through circuit breaker."""
         return await self._execute_with_circuit_breaker(
@@ -1951,6 +1963,9 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
                 length_reference,
                 position,
                 bend_radius_mm,
+                one_feature,
+                gap_mm,
+                trim_side_bends,
             ),
             input_dict={
                 "edge_points_mm": edge_points_mm,
@@ -1958,6 +1973,9 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
                 "angle_deg": angle_deg,
                 "length_reference": length_reference,
                 "position": position,
+                "one_feature": one_feature,
+                "gap_mm": gap_mm,
+                "trim_side_bends": trim_side_bends,
                 "bend_radius_mm": bend_radius_mm,
             },
         )
@@ -1992,6 +2010,36 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
                 "gap_mm": gap_mm,
                 "angle_deg": angle_deg,
                 "radius_mm": radius_mm,
+            },
+        )
+
+    async def add_miter_flange(
+        self,
+        edge_points_mm: list[list[float]],
+        profile_mm: list[list[float]],
+        gap_mm: float = 0.1,
+        trim_side_bends: bool = False,
+        position: str = "material_inside",
+        bend_radius_mm: float | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Run add_miter_flange through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "add_miter_flange",
+            lambda: self.adapter.add_miter_flange(
+                edge_points_mm,
+                profile_mm,
+                gap_mm,
+                trim_side_bends,
+                position,
+                bend_radius_mm,
+            ),
+            input_dict={
+                "edge_points_mm": edge_points_mm,
+                "profile_mm": profile_mm,
+                "gap_mm": gap_mm,
+                "trim_side_bends": trim_side_bends,
+                "position": position,
+                "bend_radius_mm": bend_radius_mm,
             },
         )
 

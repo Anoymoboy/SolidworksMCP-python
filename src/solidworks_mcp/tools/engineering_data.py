@@ -121,6 +121,10 @@ class CustomPropertiesInput(CompatInput):
     )
 
 
+class CutListPropertiesInput(CompatInput):
+    """Input schema for reading cut-list properties (nothing to give)."""
+
+
 class SetCustomPropertyInput(CompatInput):
     """Input schema for writing one custom property.
 
@@ -369,6 +373,32 @@ async def register_engineering_data_tools(
         return _success(result, f"Read {count} custom propert(ies)")
 
     @mcp.tool()
+    async def get_cut_list_properties(
+        input_data: CutListPropertiesInput | None = None,
+    ) -> dict[str, Any]:
+        """Read the active part's cut-list properties, evaluated: a sheet metal part's flat-pattern Bounding Box Length, Width and Area, Cutting Length and Sheet Metal Thickness, or a weldment's member lengths.
+
+        The cut list is updated first, so the values match the current part.
+        Needs: an active sheet metal or weldment part. Read-only. Returns: `data`
+        with `cut_lists`, each with `name`, `body_count` and `properties` mapping
+        each name to its `value` (the link) and `resolved` (the number as text,
+        e.g. Bounding Box Area "42963.25").
+
+        Args:
+            input_data: Nothing is required.
+
+        Returns:
+            dict[str, Any]: The cut lists.
+        """
+        normalize_input(input_data, CutListPropertiesInput)
+        _supports("get_cut_list_properties")
+        result = await adapter.get_cut_list_properties()
+        require_success(result, context="Failed to read the cut list")
+        lists = (result.data or {}).get("cut_lists", [])
+        names = ", ".join(str(item.get("name")) for item in lists)
+        return _success(result, f"Read {len(lists)} cut list(s): {names}")
+
+    @mcp.tool()
     async def set_custom_property(input_data: SetCustomPropertyInput) -> dict[str, Any]:
         """Create or overwrite one text custom property on the active document, e.g. PartNo or DrawnBy.
 
@@ -415,4 +445,4 @@ async def register_engineering_data_tools(
         written = (result.data or {}).get("file_path")
         return _success(result, f"Exported the flat pattern to {written}")
 
-    return 8
+    return 9

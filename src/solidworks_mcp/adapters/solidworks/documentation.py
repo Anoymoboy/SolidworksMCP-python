@@ -177,12 +177,47 @@ def _unpack_custom_property(raw: Any) -> tuple[str, str]:
     return (value, resolved)
 
 
+def _get4_by_reference(adapter: Any, manager: Any, name: str) -> tuple[str, str] | None:
+    """Read ``(value, resolved)`` with ``Get4`` and by-reference BSTRs.
+
+    Under late binding ``Get4``'s two ``String`` out-parameters must be real
+    ``VT_BYREF | VT_BSTR`` VARIANTs (``pythoncom.Missing`` cannot be
+    converted); SOLIDWORKS writes into them. This is the only read seen live
+    on SW 2025 that returns the *evaluated* value of a linked property, such
+    as a cut list's ``"SW-Bounding Box Area@@@Sheet<1>@Part1.SLDPRT"``.
+
+    Args:
+        adapter: The adapter, for its ``_attempt`` helper.
+        manager: An ``ICustomPropertyManager``.
+        name: Property name.
+
+    Returns:
+        tuple[str, str] | None: Stored and resolved text, or ``None`` when
+        pywin32 is missing or the call failed.
+    """
+    try:
+        import pythoncom
+        from win32com.client import VARIANT
+    except ImportError:
+        return None
+    value = VARIANT(pythoncom.VT_BYREF | pythoncom.VT_BSTR, "")
+    resolved = VARIANT(pythoncom.VT_BYREF | pythoncom.VT_BSTR, "")
+    marker = object()
+    called = adapter._attempt(
+        lambda: manager.Get4(name, False, value, resolved), default=marker
+    )
+    if called is marker or not (value.value or resolved.value):
+        return None
+    return str(value.value or ""), str(resolved.value or "")
+
+
 def _read_custom_property(adapter: Any, manager: Any, name: str) -> tuple[str, str]:
     """Read one custom property's (value, resolved value).
 
     Tries ``Get6`` (value and resolved value) first; under late binding on
-    SW 2025 its out-parameters raise ``Parameter not optional``, so it falls
-    back to ``Get(name)``, which returns the stored text only.
+    SW 2025 its out-parameters raise ``Parameter not optional``, so it then
+    tries ``Get4`` with by-reference strings (which resolves linked values),
+    and last ``Get(name)``, which returns the stored text only.
 
     Args:
         adapter: The adapter, for its ``_attempt`` helper.
@@ -198,6 +233,9 @@ def _read_custom_property(adapter: Any, manager: Any, name: str) -> tuple[str, s
     )
     if value:
         return value, resolved
+    by_reference = _get4_by_reference(adapter, manager, name)
+    if by_reference is not None:
+        return by_reference
     plain = adapter._attempt(lambda: manager.Get(name), default=None)
     text = str(plain) if isinstance(plain, str) else ""
     return text, text
@@ -250,6 +288,40 @@ def _strip_document_suffix(full_name: Any) -> str | None:
     if len(parts) >= 3 and "." in parts[-1]:
         return "@".join(parts[:-1])
     return full_name
+
+
+def _read_cut_list(adapter: Any, folder: Any) -> dict[str, Any]:
+    """One cut-list folder: its name, body count and evaluated properties.
+
+    Args:
+        adapter: The adapter, for its COM helpers.
+        folder: A ``CutListFolder`` ``IFeature``.
+
+    Returns:
+        dict[str, Any]: ``name``, ``body_count`` and ``properties`` (name to
+        ``{"value", "resolved"}``).
+    """
+    manager = _sw_type_info.flagged(
+        folder.CustomPropertyManager,  # a property: a dispatch is callable
+        "ICustomPropertyManager",
+    )
+    names = adapter._attempt(
+        lambda: adapter._get_attr_or_call(manager, "GetNames"), default=None
+    )
+    properties: dict[str, dict[str, str]] = {}
+    for name in _sequence(names):
+        value, resolved = _read_custom_property(adapter, manager, str(name))
+        properties[str(name)] = {"value": value, "resolved": resolved}
+    body_folder = _sw_type_info.flagged(
+        adapter._attempt(lambda: folder.GetSpecificFeature2(), default=None),
+        "IBodyFolder",
+    )
+    count = adapter._attempt(lambda: body_folder.GetBodyCount(), default=None)
+    return {
+        "name": str(folder.Name),
+        "body_count": int(count) if isinstance(count, int) else None,
+        "properties": properties,
+    }
 
 
 def _sequence(raw: Any) -> list[Any]:
@@ -707,6 +779,61 @@ class SolidWorksDocumentationMixin:
         return cast(
             "AdapterResult[dict[str, Any]]",
             self._handle_com_operation("get_custom_properties", _get),
+        )
+
+    async def get_cut_list_properties(self) -> AdapterResult[dict[str, Any]]:
+        """Read the cut-list properties of the active part.
+
+        Updates the cut list (``IBodyFolder.UpdateCutList``), then reads every
+        ``CutListFolder`` under the Solid Bodies folder. A sheet metal part's
+        cut list carries the flat pattern's Bounding Box Length, Width and
+        Area, Cutting Length and the gauge; a weldment's, member lengths.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``updated`` and ``cut_lists``, each
+            with ``name``, ``body_count`` and ``properties`` (name to
+            ``{"value", "resolved"}``).
+        """
+        if not self.currentModel:
+            return AdapterResult(
+                status=AdapterResultStatus.ERROR, error="No active model"
+            )
+
+        def _read() -> dict[str, Any]:
+            model = self.currentModel
+            feature = self._attempt(
+                lambda: self._get_attr_or_call(model, "FirstFeature"), default=None
+            )
+            updated = False
+            cut_lists: list[dict[str, Any]] = []
+            while feature is not None:
+                feature = _sw_type_info.flagged(feature, "IFeature")
+                if feature.GetTypeName2() == "SolidBodyFolder":
+                    body_folder = _sw_type_info.flagged(
+                        feature.GetSpecificFeature2(), "IBodyFolder"
+                    )
+                    updated = bool(
+                        self._attempt(
+                            lambda f=body_folder: f.UpdateCutList(), default=False
+                        )
+                    )
+                    sub = feature.GetFirstSubFeature()
+                    while sub is not None:
+                        sub = _sw_type_info.flagged(sub, "IFeature")
+                        if sub.GetTypeName2() == "CutListFolder":
+                            cut_lists.append(_read_cut_list(self, sub))
+                        sub = sub.GetNextSubFeature()
+                feature = feature.GetNextFeature()
+            if not cut_lists:
+                raise LookupError(
+                    "The active document has no cut list; cut lists belong to "
+                    "sheet metal and weldment parts"
+                )
+            return {"updated": updated, "cut_lists": cut_lists}
+
+        return cast(
+            "AdapterResult[dict[str, Any]]",
+            self._handle_com_operation("get_cut_list_properties", _read),
         )
 
     async def set_custom_property(

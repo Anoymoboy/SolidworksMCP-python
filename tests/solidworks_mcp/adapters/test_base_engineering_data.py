@@ -13,6 +13,7 @@ _CALLS = {
     "set_material": ("AISI 1020",),
     "list_available_materials": (),
     "get_custom_properties": (),
+    "get_cut_list_properties": (),
     "set_custom_property": ("PartNo", "P-1"),
     "export_flat_pattern": ("flat.dxf",),
 }

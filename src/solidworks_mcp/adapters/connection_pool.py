@@ -1650,6 +1650,13 @@ class ConnectionPoolAdapter(SolidWorksAdapter):
             lambda adapter: adapter.get_custom_properties(configuration),
         )
 
+    async def get_cut_list_properties(self) -> AdapterResult[dict[str, Any]]:
+        """Read the cut-list properties using pool."""
+        return await self._execute_with_pool(
+            "get_cut_list_properties",
+            lambda adapter: adapter.get_cut_list_properties(),
+        )
+
     async def set_custom_property(
         self,
         name: str,
@@ -1716,6 +1723,9 @@ class ConnectionPoolAdapter(SolidWorksAdapter):
         length_reference: str = "outer_virtual_sharp",
         position: str = "material_inside",
         bend_radius_mm: float | None = None,
+        one_feature: bool = False,
+        gap_mm: float | None = None,
+        trim_side_bends: bool | None = None,
     ) -> AdapterResult[dict[str, Any]]:
         """Run add_edge_flange using pool."""
         return await self._execute_with_pool(
@@ -1727,6 +1737,9 @@ class ConnectionPoolAdapter(SolidWorksAdapter):
                 length_reference,
                 position,
                 bend_radius_mm,
+                one_feature,
+                gap_mm,
+                trim_side_bends,
             ),
         )
 
@@ -1751,6 +1764,28 @@ class ConnectionPoolAdapter(SolidWorksAdapter):
                 gap_mm,
                 angle_deg,
                 radius_mm,
+            ),
+        )
+
+    async def add_miter_flange(
+        self,
+        edge_points_mm: list[list[float]],
+        profile_mm: list[list[float]],
+        gap_mm: float = 0.1,
+        trim_side_bends: bool = False,
+        position: str = "material_inside",
+        bend_radius_mm: float | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Run add_miter_flange using pool."""
+        return await self._execute_with_pool(
+            "add_miter_flange",
+            lambda adapter: adapter.add_miter_flange(
+                edge_points_mm,
+                profile_mm,
+                gap_mm,
+                trim_side_bends,
+                position,
+                bend_radius_mm,
             ),
         )
 

@@ -159,6 +159,7 @@ TOOL_HINTS: dict[str, ToolHints] = {
     "set_material": _sets("Set Material"),
     "list_available_materials": _reads("List Available Materials"),
     "get_custom_properties": _reads("Get Custom Properties"),
+    "get_cut_list_properties": _reads("Get Cut List Properties"),
     "set_custom_property": _overwrites("Set Custom Property"),
     "export_flat_pattern": _overwrites("Export Flat Pattern"),
     # sheet_metal
@@ -167,6 +168,7 @@ TOOL_HINTS: dict[str, ToolHints] = {
     "set_sheet_metal_flat": _sets("Flatten or Fold Sheet Metal"),
     "add_edge_flange": _adds("Add Edge Flange"),
     "add_hem": _adds("Add Hem"),
+    "add_miter_flange": _adds("Add Miter Flange"),
     # export
     "export_step": _overwrites("Export STEP"),
     "export_iges": _overwrites("Export IGES"),

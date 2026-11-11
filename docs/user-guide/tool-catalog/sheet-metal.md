@@ -59,7 +59,12 @@ Flatten the part to see its blank, or fold it back (toggles the Flat-Pattern fea
 
 ### `add_edge_flange`
 
-Bend a flange up from straight edges, one flange per edge point.
+Bend a flange up from straight edges, one flange per edge point. Flanges that
+meet at a corner need `one_feature: true`: SOLIDWORKS then puts every edge in
+one Edge-Flange feature and mitres the corners, leaving `gap_mm` between them.
+Without it each edge gets its own feature and flanges that meet overlap. The
+mitre extends the flanges over any bends between the edges, so to close the end
+of a channel or box use [`add_miter_flange`](#add_miter_flange) instead.
 
 **Parameters:**
 
@@ -71,6 +76,44 @@ Bend a flange up from straight edges, one flange per edge point.
 | `length_reference` | `str` | | `outer_virtual_sharp` | `outer_virtual_sharp`, `inner_virtual_sharp` or `tangent_bend` |
 | `position` | `str` | | `material_inside` | `material_inside`, `material_outside` or `bend_outside` |
 | `bend_radius_mm` | `float` | | part default | Bend radius override |
+| `one_feature` | `bool` | | `false` | Put every edge in one feature, mitring the corners where flanges meet |
+| `gap_mm` | `float` | | SOLIDWORKS default | Gap between mitred flanges of one feature |
+| `trim_side_bends` | `bool` | | SOLIDWORKS default | Turn "Trim side bends" on or off |
+
+### `add_miter_flange`
+
+Run one flange along a chain of edges, bends included: the way to close the end
+of a channel or a box. The profile line is sketched on a plane perpendicular to
+the first edge, through the end of that edge where the profile starts, and swept
+along every edge given, mitred at the corners with `gap_mm` between.
+
+**Parameters:**
+
+| Parameter | Type | Required | Default | Description |
+|-----------|------|----------|---------|-------------|
+| `edge_points_mm` | `List[List[float]]` | ✅ | | `[x, y, z]` on each edge of the chain, in order, bend arcs included |
+| `profile_mm` | `List[List[float]]` | ✅ | | Start (an end of the first edge) and end of the profile line; its length is the flange length |
+| `gap_mm` | `float` | | `0.1` | Rip gap at the corners |
+| `trim_side_bends` | `bool` | | `false` | Turn "Trim side bends" on |
+| `position` | `str` | | `material_inside` | `material_inside`, `material_outside` or `bend_outside` |
+| `bend_radius_mm` | `float` | | part default | Bend radius override |
+
+**Example:** close one end of a 50 × 100 × 50 mm channel (web on x = 0, open
+towards +x, 180 long along z) with a 15 mm flange folding inwards:
+
+```json
+{
+  "edge_points_mm": [[25, 0, 0], [0.644, 0.644, 0], [0, 50, 0], [0.644, 99.356, 0], [25, 100, 0]],
+  "profile_mm": [[50, 0, 0], [50, 15, 0]],
+  "gap_mm": 0.5,
+  "trim_side_bends": true
+}
+```
+
+The points are the bottom flange's outer edge, the outer bend arc, the web, the
+other bend arc and the top flange; the profile starts at the open end of the
+bottom flange. This is the end frame of the sheet metal benchmark sample part whose mass
+(125.60 g in 1060 Alloy) the live tests check.
 
 **Sample call:**
 
@@ -82,7 +125,7 @@ Bend a flange up from straight edges, one flange per edge point.
 
 ### `add_hem`
 
-Fold a hem over straight edges. `open` and `closed` hems take `length_mm` (an open hem also `gap_mm`); `tear_drop` and `rolled` take `radius_mm` and `angle_deg`. An `outside` hem can build nothing on a plain edge; the default is `inside`.
+Fold a hem over straight edges. `open` and `closed` hems take `length_mm` (an open hem also `gap_mm`); `tear_drop` and `rolled` take `radius_mm` and `angle_deg`. `length_mm` is the overall depth from the fold. The default `inside` keeps the fold within the edge (the edge's material folds over); `outside` puts the fold beyond the edge. A hem always runs the full length of its edge: SOLIDWORKS' "Edit hem width" has no API equivalent yet.
 
 **Sample call:**
 

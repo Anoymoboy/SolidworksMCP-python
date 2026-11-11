@@ -1779,6 +1779,17 @@ class SolidWorksAdapter(ABC):
             error="get_custom_properties is not implemented by this adapter",
         )
 
+    async def get_cut_list_properties(self) -> AdapterResult[dict[str, Any]]:
+        """Read the cut-list properties of the active part, evaluated.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: Error unless the adapter implements it.
+        """
+        return AdapterResult(
+            status=AdapterResultStatus.ERROR,
+            error="get_cut_list_properties is not implemented by this adapter",
+        )
+
     async def set_custom_property(
         self,
         name: str,
@@ -1883,6 +1894,9 @@ class SolidWorksAdapter(ABC):
         length_reference: str = "outer_virtual_sharp",
         position: str = "material_inside",
         bend_radius_mm: float | None = None,
+        one_feature: bool = False,
+        gap_mm: float | None = None,
+        trim_side_bends: bool | None = None,
     ) -> AdapterResult[dict[str, Any]]:
         """Add an edge flange on each straight edge named by a point (mm).
 
@@ -1895,6 +1909,13 @@ class SolidWorksAdapter(ABC):
             position (str): ``material_inside`` (default),
                 ``material_outside`` or ``bend_outside``.
             bend_radius_mm (float | None): Override the part's bend radius.
+            one_feature (bool): Put every edge in one edge flange feature, so
+                SOLIDWORKS mitres the corners where the flanges meet; the
+                default builds one feature per edge.
+            gap_mm (float | None): Corner gap between flanges of one feature;
+                SOLIDWORKS' default when ``None``.
+            trim_side_bends (bool | None): Turn "Trim side bends" on or off;
+                SOLIDWORKS' default when ``None``.
 
         Returns:
             AdapterResult[dict[str, Any]]: ``features``,
@@ -1934,6 +1955,40 @@ class SolidWorksAdapter(ABC):
         return AdapterResult(
             status=AdapterResultStatus.ERROR,
             error="add_hem is not implemented by this adapter",
+        )
+
+    async def add_miter_flange(
+        self,
+        edge_points_mm: list[list[float]],
+        profile_mm: list[list[float]],
+        gap_mm: float = 0.1,
+        trim_side_bends: bool = False,
+        position: str = "material_inside",
+        bend_radius_mm: float | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Add one miter flange along a chain of edges, bends included.
+
+        The profile line is sketched on a plane perpendicular to the first
+        edge, through the end of that edge where the profile starts; the
+        flange runs along every edge given, with ``gap_mm`` at the corners.
+
+        Args:
+            edge_points_mm (list[list[float]]): ``[x, y, z]`` on each edge of
+                the chain, in order, the first one where the profile starts.
+            profile_mm (list[list[float]]): Start (an end of the first edge)
+                and end of the profile line; its length is the flange length.
+            gap_mm (float): Rip gap at the corners.
+            trim_side_bends (bool): Turn "Trim side bends" on.
+            position (str): ``material_inside`` (default),
+                ``material_outside`` or ``bend_outside``.
+            bend_radius_mm (float | None): Override the part's bend radius.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: As :meth:`add_edge_flange`.
+        """
+        return AdapterResult(
+            status=AdapterResultStatus.ERROR,
+            error="add_miter_flange is not implemented by this adapter",
         )
 
     async def insert_model_dimensions(
