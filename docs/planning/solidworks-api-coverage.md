@@ -457,9 +457,9 @@ Extends `IModelDoc2` for drawings: sheets, views, annotations, BOM tables, revis
 
 | Operation | Status | Tool / Notes |
 |---|---|---|
-| `GetFaces` | **Missing** (High) | Enumerate faces on a body |
-| `IFace2::GetArea` | **Missing** (High) | Face area (for selection, analysis) |
-| `IFace2::Normal` | **Missing** (Medium) | Face normal vector |
+| `GetFaces` | Implemented | `list_faces` (also `select_face_edges`): every face of every solid body |
+| `IFace2::GetArea` | Implemented | `list_faces`: `area_mm2` |
+| `IFace2::Normal` | Implemented | `list_faces`: outward `normal` of planes (with `ISurface` parameters for cylinders, cones, spheres and tori) |
 | `IEdge::GetCurve` | **Missing** (Medium) | Underlying curve of an edge |
 | `IEdge::GetLength` | **Missing** (Medium) | Edge length |
 | `IVertex::GetPoint` | **Missing** (Medium) | Vertex 3D coordinates |
@@ -740,7 +740,7 @@ These are the most impactful gaps — operations that a typical modeling workflo
 | Cut-sweep | `InsertCutSwept3` | Swept cut |
 | Cut-loft | `InsertCutBlend` | Lofted cut |
 | `InsertThicken` | `IFeatureManager::InsertThicken` | Thicken surface to solid |
-| List faces / face area | `IBody2::GetFaces` / `IFace2::GetArea` | Geometry inspection |
+| ~~List faces / face area~~ | `IBody2::GetFaces` / `IFace2::GetArea` | Done: `list_faces` |
 | 3MF export | `IModelDoc2::SaveAs4` with 3MF type | 3D printing |
 | Import STEP/IGES | `ISldWorks::OpenDoc6` with neutral format | Receive supplier files |
 | Select active document | `ISldWorks::ActivateDoc3` | Multi-document workflows |
@@ -778,7 +778,7 @@ These are the most impactful gaps — operations that a typical modeling workflo
 | Sketch picture | `ISketchManager::InsertSketchPicture` | Image reference |
 | Print drawing | `IModelDoc2::Print3` | Paper/plotter output |
 | Add-in management | `ISldWorks::GetAddInObject` | Add-in integration |
-| FEA stub | SW Simulation COM API | Requires Simulation license |
+| ~~FEA stub~~ | SW Simulation COM API | Done for linear static studies: the `simulation` tools (`create_study` ... `get_study_results`); other study types remain |
 | Motion study | SW Motion COM API | Requires Motion license |
 | Flow simulation | SW Flow COM API | Requires Flow license |
 | Material library management | Filesystem scan + DB | List available materials |
@@ -803,7 +803,7 @@ These are the most impactful gaps — operations that a typical modeling workflo
 | Selection (`ISelectionMgr`) | 15 | 5 | 0 | 10 | 33% |
 | Equations (`IEquationMgr`) | 10 | 0 | 0 | 10 | 0% |
 | Mass Properties (`IMassProperty`) | 10 | 7 | 0 | 3 | 70% |
-| Geometry / Topology (`IFace2`, `IEdge`) | 20 | 0 | 0 | 20 | 0% |
+| Geometry / Topology (`IFace2`, `IEdge`) | 20 | 3 | 0 | 17 | 15% |
 | Materials (`IMaterial`) | 10 | 0 | 1 | 9 | 0% |
 | Reference Geometry | 10 | 1 | 0 | 9 | 10% |
 | Appearances / Display | 15 | 0 | 0 | 15 | 0% |
@@ -811,8 +811,8 @@ These are the most impactful gaps — operations that a typical modeling workflo
 | Import formats | 10 | 0 | 0 | 10 | 0% |
 | Pack and Go / References | 10 | 5 | 0 | 5 | 50% |
 | Macros / VBA | 8 | 0 | 3 | 5 | 0% |
-| Simulation / FEA / Flow | 20 | 0 | 0 | 20 | 0% |
-| **TOTAL** | **~433** | **~76** | **~31** | **~326** | **~18%** |
+| Simulation / FEA / Flow | 20 | 8 | 0 | 12 | 40% |
+| **TOTAL** | **~433** | **~84** | **~31** | **~318** | **~19%** |
 
 > **Note on "simulated":** Tools marked simulated accept parameters and return plausible-looking responses but do not make any COM calls to SolidWorks. They will not modify a real document. These are stubs awaiting a real implementation.
 

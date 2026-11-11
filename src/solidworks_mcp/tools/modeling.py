@@ -725,6 +725,47 @@ class SelectFaceEdgesInput(CompatInput):
             raise ValueError(problem)
 
 
+class ListFacesInput(CompatInput):
+    """Input schema for listing the faces of the active part.
+
+    Attributes:
+        surface_type (list[str] | str | None): Keep only these surface types
+            (normalised to a lower-case list).
+        min_area_mm2 (float | None): Keep only faces at least this large.
+        limit (int): Return at most this many faces.
+    """
+
+    surface_type: list[str] | str | None = Field(
+        default=None,
+        description="Keep only these surface types: plane, cylinder, cone, "
+        "sphere, torus, other (e.g. ['cylinder'] or 'cylinder' for holes and "
+        "shafts); all types when omitted",
+    )
+    min_area_mm2: float | None = Field(
+        default=None,
+        description="Keep only faces with at least this area, in mm2 (drops "
+        "small fillets and chamfers)",
+    )
+    limit: int = Field(
+        default=200,
+        description="Return at most this many faces (filters apply first; "
+        "`truncated` says when more matched)",
+    )
+
+    def model_post_init(self, __context: Any) -> None:
+        from ..adapters.solidworks.face_selection import (
+            normalize_surface_types,
+            validate_face_list_query,
+        )
+
+        self.surface_type = normalize_surface_types(self.surface_type)
+        problem = validate_face_list_query(
+            self.surface_type, self.min_area_mm2, self.limit
+        )
+        if problem:
+            raise ValueError(problem)
+
+
 class RebuildModelInput(CompatInput):
     """Input schema for forcing a model rebuild.
 
@@ -2024,6 +2065,58 @@ async def register_modeling_tools(
                 f"Selected {data.get('selected_edges', 0)} edge(s) "
                 f"({', '.join(kinds)}) on the face at "
                 f"{data.get('face', {}).get('center_mm')} mm"
+            ),
+            "data": data,
+            "execution_time": result.execution_time,
+        }
+
+    @mcp.tool()
+    async def list_faces(input_data: ListFacesInput | None = None) -> dict[str, Any]:
+        """List the faces of the active part with their geometry, to find a described face ("the two bolt holes", "the ring-shaped end face") before acting on it.
+
+        Each face has its surface type (plane, cylinder, cone, sphere, torus,
+        other), area, box, `loop_count` (a face with a hole has 2+),
+        `adjacent_faces`, a `point_on_face_mm` that lies on the face itself
+        (never in a hole) and a `face_id` that stays valid across calls and
+        rebuilds. Planes give an outward `normal`; cylinders an `axis`,
+        `radius_mm` and `convexity` (`internal` = a hole or bore, `external` = a
+        shaft or boss); cones an `axis_point_mm`, `radius_mm` and
+        `half_angle_deg`. `groups` collects faces of the same type and size
+        (e.g. two equal holes). To act on a face, pass its `point_on_face_mm`
+        (mm) as the `point` of `select_face_edges` (then `add_fillet` /
+        `add_chamfer` with empty `edge_names`) or as an `add_mate` face point;
+        never as an `add_fillet` `'face:x,y,z'` spec, which takes metres.
+        Needs: an open part. Read-only. Returns: `data` with `faces`, `groups`,
+        `face_count`, `returned` and `truncated`.
+
+        Args:
+            input_data: Optional filters: `surface_type`, `min_area_mm2` and
+                `limit` (200); omit for every face.
+
+        Returns:
+            dict[str, Any]: The faces and their groups.
+        """
+        input_data = normalize_input(input_data or ListFacesInput(), ListFacesInput)
+        surface_types = input_data.surface_type
+        result = await adapter.list_faces(
+            None if surface_types is None else list(surface_types),
+            input_data.min_area_mm2,
+            input_data.limit,
+        )
+        require_success(result)
+        data = result.data if isinstance(result.data, dict) else {}
+        counts: dict[str, int] = {}
+        for face in data.get("faces", []):
+            counts[face.get("surface", "other")] = (
+                counts.get(face.get("surface", "other"), 0) + 1
+            )
+        summary = ", ".join(f"{n} {kind}" for kind, n in counts.items()) or "none"
+        more = " (truncated - raise `limit` or filter)" if data.get("truncated") else ""
+        return {
+            "status": "success",
+            "message": (
+                f"Listed {data.get('returned', 0)} of {data.get('face_count', 0)} "
+                f"face(s): {summary}{more}"
             ),
             "data": data,
             "execution_time": result.execution_time,

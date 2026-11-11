@@ -57,6 +57,7 @@ CATEGORY_LABELS: dict[str, str] = {
     "macro_recording.py": "Macro Recording",
     "docs_discovery.py": "Docs Discovery",
     "drawing_analysis.py": "Drawing Analysis",
+    "simulation.py": "Simulation",
 }
 
 

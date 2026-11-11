@@ -65,6 +65,13 @@ Details and the model axes: [references/selection-and-units.md](references/selec
   selection.
 - If the user says "this face" or "these edges", call
   `get_selected_entities` to read what they clicked rather than guessing.
+- If the user *describes* a face ("the two bolt holes", "the ring-shaped end
+  face", "the bore"), call `list_faces` first and pick by geometry, not by
+  guessed coordinates: `surface`, `radius_mm`, `convexity` (`internal` = a
+  hole), `loop_count` (a face with holes has 2+), `normal`, and `groups` for
+  sets of equal faces. Then act with its `point_on_face_mm` (mm): the `point`
+  of `select_face_edges`, or an `add_mate` face point. Never pass it as an
+  `add_fillet` `"face:x,y,z"` spec - that one is in metres.
 - A point on an edge where two faces meet can pick the wrong edge; give a
   point inside a face (`"face:x,y,z"`) instead.
 
@@ -109,6 +116,31 @@ that the geometry is what you meant. After a feature:
 Every error carries `error_type` and a `hint`; follow the hint. The common
 ones, and `rebuild_model`, `undo` and what to tell the user:
 [references/errors-and-limits.md](references/errors-and-limits.md).
+
+## Simulation (linear static)
+
+To answer "how far does it move / will it hold" on a part:
+
+1. `list_faces` to find the faces from the description (bolt holes =
+   `internal` cylinders in a group; a ring-shaped end face = a plane with
+   `loop_count` 2).
+2. `create_study`, then `set_study_material` if the part has no material or
+   the problem names one.
+3. `add_fixture` and `add_load` with those `face_id`s. Loads are N (force,
+   total over the faces) or MPa (pressure); `normal` pushes into the face.
+   Check each reply's `faces` (surface, area) is what you meant. A hinge goes
+   on hole cylinders (`fixture_type: "hinge"`), a roller on flat faces; a
+   force at a point is `add_remote_load`. "H-adaptive" is `create_study`
+   `adaptive: "h"`; a sheet-metal part meshes as a shell unless you first
+   call `create_solid_copy`.
+4. `list_studies` to confirm material, one fixture, one load; `run_study`
+   (it meshes with the defaults - high quality, default size - if you did not
+   call `mesh_study`).
+5. `get_study_results`. Before reporting, compare with a hand estimate (axial:
+   F L / E A; cantilever: F L^3 / 3 E I): a wrong face gives a plausible,
+   wrong number.
+
+Details, units and limits: [references/simulation.md](references/simulation.md).
 
 ## What doesn't work yet
 

@@ -79,6 +79,17 @@ DEFAULT_RULES: tuple[ErrorRule, ...] = (
             r"solidworks is not running",
         ),
     ),
+    # Before not_supported: its "not available" pattern would also match.
+    ErrorRule(
+        error_type="simulation_unavailable",
+        hint=(
+            "SOLIDWORKS Simulation is not available. Enable it under Tools > "
+            "Add-ins > SOLIDWORKS Simulation (it needs a licence that includes "
+            "Simulation, e.g. Premium, Simulation Standard or the Student "
+            "Edition), then retry."
+        ),
+        patterns=(r"solidworks simulation is not available",),
+    ),
     ErrorRule(
         error_type="com_wrong_thread",
         hint=(

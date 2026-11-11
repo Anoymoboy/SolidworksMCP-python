@@ -748,6 +748,191 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
             error_results_are_failures=False,
         )
 
+    async def list_faces(
+        self,
+        surface_type: list[str] | None = None,
+        min_area_mm2: float | None = None,
+        limit: int = 200,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Describe the active part's faces through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "list_faces",
+            lambda: self.adapter.list_faces(surface_type, min_area_mm2, limit),
+            input_dict={
+                "surface_type": surface_type,
+                "min_area_mm2": min_area_mm2,
+                "limit": limit,
+            },
+            error_results_are_failures=False,
+        )
+
+    async def resolve_face_id(self, face_id: str) -> AdapterResult[dict[str, Any]]:
+        """Resolve a list_faces face_id through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "resolve_face_id",
+            lambda: self.adapter.resolve_face_id(face_id),
+            input_dict={"face_id": face_id},
+            error_results_are_failures=False,
+        )
+
+    # Simulation: setup errors (no fixture, unknown study, bad face) are the
+    # caller's to fix, so an ERROR result does not trip the breaker.
+
+    async def create_study(
+        self, name: str, study_type: str = "static", adaptive: str = "none"
+    ) -> AdapterResult[dict[str, Any]]:
+        """Create a simulation study through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "create_study",
+            lambda: self.adapter.create_study(name, study_type, adaptive),
+            input_dict={"name": name, "study_type": study_type, "adaptive": adaptive},
+            error_results_are_failures=False,
+        )
+
+    async def set_study_material(
+        self,
+        material_name: str,
+        database: str | None = None,
+        study: str | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Set a study's material through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "set_study_material",
+            lambda: self.adapter.set_study_material(material_name, database, study),
+            input_dict={
+                "material_name": material_name,
+                "database": database,
+                "study": study,
+            },
+            error_results_are_failures=False,
+        )
+
+    async def add_fixture(
+        self,
+        faces: list[Any],
+        fixture_type: str = "fixed",
+        study: str | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Add a simulation fixture through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "add_fixture",
+            lambda: self.adapter.add_fixture(faces, fixture_type, study),
+            input_dict={"faces": faces, "fixture_type": fixture_type, "study": study},
+            error_results_are_failures=False,
+        )
+
+    async def add_load(
+        self,
+        faces: list[Any],
+        load_type: str,
+        value: float,
+        direction: str = "normal",
+        reverse: bool = False,
+        study: str | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Add a simulation load through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "add_load",
+            lambda: self.adapter.add_load(
+                faces, load_type, value, direction, reverse, study
+            ),
+            input_dict={
+                "faces": faces,
+                "load_type": load_type,
+                "value": value,
+                "direction": direction,
+                "reverse": reverse,
+                "study": study,
+            },
+            error_results_are_failures=False,
+        )
+
+    async def add_remote_load(
+        self,
+        faces: list[Any],
+        force_n: list[float],
+        location_mm: list[float],
+        connection: str,
+        study: str | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Add a simulation remote load through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "add_remote_load",
+            lambda: self.adapter.add_remote_load(
+                faces, force_n, location_mm, connection, study
+            ),
+            input_dict={
+                "faces": faces,
+                "force_n": force_n,
+                "location_mm": location_mm,
+                "connection": connection,
+                "study": study,
+            },
+            error_results_are_failures=False,
+        )
+
+    async def mesh_study(
+        self,
+        quality: str = "high",
+        element_size_mm: float | None = None,
+        study: str | None = None,
+        mesher: str | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mesh a simulation study through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "mesh_study",
+            lambda: self.adapter.mesh_study(quality, element_size_mm, study, mesher),
+            input_dict={
+                "quality": quality,
+                "element_size_mm": element_size_mm,
+                "study": study,
+                "mesher": mesher,
+            },
+            error_results_are_failures=False,
+        )
+
+    async def run_study(
+        self, study: str | None = None
+    ) -> AdapterResult[dict[str, Any]]:
+        """Run a simulation study through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "run_study",
+            lambda: self.adapter.run_study(study),
+            input_dict={"study": study},
+            error_results_are_failures=False,
+        )
+
+    async def get_study_results(
+        self, study: str | None = None
+    ) -> AdapterResult[dict[str, Any]]:
+        """Read a simulation study's results through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "get_study_results",
+            lambda: self.adapter.get_study_results(study),
+            input_dict={"study": study},
+            error_results_are_failures=False,
+        )
+
+    async def list_studies(self) -> AdapterResult[dict[str, Any]]:
+        """List simulation studies through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "list_studies",
+            lambda: self.adapter.list_studies(),
+            input_dict={},
+            error_results_are_failures=False,
+        )
+
+    async def create_solid_copy(
+        self, output_path: str | None = None
+    ) -> AdapterResult[dict[str, Any]]:
+        """Re-import the active part as a solid through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "create_solid_copy",
+            lambda: self.adapter.create_solid_copy(output_path),
+            input_dict={"output_path": output_path},
+            error_results_are_failures=False,
+        )
+
     async def rebuild_model(
         self, top_level_only: bool = False
     ) -> AdapterResult[dict[str, Any]]:

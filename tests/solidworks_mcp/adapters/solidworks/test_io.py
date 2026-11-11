@@ -3862,6 +3862,24 @@ async def test_list_open_documents_marks_the_active_one() -> None:
 
 
 @pytest.mark.asyncio
+async def test_a_dead_handle_is_an_error_not_an_empty_list() -> None:
+    """After SolidWorks restarts, GetDocuments raises; that must not read as 0 docs."""
+
+    def dead():
+        raise RuntimeError(
+            "(-2147023174, 'The RPC server is unavailable.', None, None)"
+        )
+
+    app = SimpleNamespace(GetDocuments=dead, ActiveDoc=None)
+
+    listed = await _DocsHarness(None, app).list_open_documents()
+    activated = await _DocsHarness(None, app).activate_document("a.sldprt")
+
+    assert listed.is_error and "RPC server is unavailable" in (listed.error or "")
+    assert activated.is_error and "-2147023174" in (activated.error or "")
+
+
+@pytest.mark.asyncio
 async def test_activate_document_names_what_is_open_when_nothing_matches() -> None:
     bracket = _Doc("Bracket.SLDPRT", "C:/parts/bracket.sldprt")
     app = SimpleNamespace(GetDocuments=lambda: [bracket], ActiveDoc=None)

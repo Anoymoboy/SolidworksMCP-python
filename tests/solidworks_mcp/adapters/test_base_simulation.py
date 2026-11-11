@@ -1,0 +1,31 @@
+"""The base adapter's simulation defaults report a missing capability."""
+
+from __future__ import annotations
+
+import pytest
+
+from solidworks_mcp.adapters.base import SolidWorksAdapter
+from solidworks_mcp.adapters.mock_adapter import MockSolidWorksAdapter
+
+_CALLS = {
+    "create_study": ("S",),
+    "set_study_material": ("AISI 1020",),
+    "add_fixture": (["mock:0"],),
+    "add_load": (["mock:0"], "force", 1.0),
+    "mesh_study": (),
+    "run_study": (),
+    "get_study_results": (),
+    "list_studies": (),
+}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("method", sorted(_CALLS))
+async def test_base_default_says_the_adapter_lacks_it(method: str) -> None:
+    # Call the base implementation directly: every concrete adapter overrides it.
+    result = await getattr(SolidWorksAdapter, method)(
+        MockSolidWorksAdapter({}), *_CALLS[method]
+    )
+
+    assert not result.is_success
+    assert result.error == f"{method} is not implemented by this adapter"

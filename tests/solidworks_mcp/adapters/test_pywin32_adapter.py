@@ -1005,6 +1005,101 @@ class TestOperationFailureLogging:
         log.warning.assert_not_called()
 
 
+class TestStaleHandleRecovery:
+    """A disconnect HRESULT drops the dead handle and rebinds to SolidWorks."""
+
+    class _ComError(Exception):
+        def __init__(self, hresult: int) -> None:
+            super().__init__(hresult, "The RPC server is unavailable.", None, None)
+            self.hresult = hresult
+
+    @pytest.fixture
+    def adapter(self, monkeypatch):
+        module = "solidworks_mcp.adapters.pywin32_adapter"
+        monkeypatch.setattr(f"{module}.logger", Mock())
+        monkeypatch.setattr(f"{module}.PYWIN32_AVAILABLE", True)
+        monkeypatch.setattr(f"{module}.platform.system", lambda: "Windows")
+        monkeypatch.setattr(
+            f"{module}.pywintypes",
+            SimpleNamespace(com_error=self._ComError),
+            raising=False,
+        )
+        monkeypatch.setattr(f"{module}.sw_type_info.flag_methods", lambda *a: 0)
+        monkeypatch.setattr(f"{module}._dynamic_dispatch", lambda raw: raw)
+        adapter = PyWin32Adapter({})
+        adapter.swApp = "dead app"
+        adapter.currentModel = "dead model"
+        return adapter
+
+    def _running(self, monkeypatch, app) -> None:
+        def get_active(progid: str):
+            assert progid == "SldWorks.Application"
+            if app is None:
+                raise self._ComError(-2147221021)  # MK_E_UNAVAILABLE
+            return app
+
+        monkeypatch.setattr(
+            "solidworks_mcp.adapters.pywin32_adapter.win32com",
+            SimpleNamespace(client=SimpleNamespace(GetActiveObject=get_active)),
+            raising=False,
+        )
+
+    def _dead(self):
+        raise self._ComError(-2147023174)  # RPC_S_SERVER_UNAVAILABLE
+
+    def test_rebinds_to_the_restarted_solidworks(self, adapter, monkeypatch) -> None:
+        prefs: list[tuple[int, bool]] = []
+        fresh = SimpleNamespace(
+            RevisionNumber="33.5.0",
+            SetUserPreferenceToggle=lambda k, v: prefs.append((k, v)),
+        )
+        self._running(monkeypatch, fresh)
+
+        result = adapter._handle_com_operation("open_model", self._dead)
+
+        assert result.is_error and "-2147023174" in result.error
+        assert "the server has reconnected to the running SolidWorks" in result.error
+        assert adapter.swApp is fresh and adapter.currentModel is None
+        assert (150, False) in prefs  # automation preferences re-applied
+
+    def test_keeps_retrying_while_solidworks_is_closed(
+        self, adapter, monkeypatch
+    ) -> None:
+        self._running(monkeypatch, None)
+
+        result = adapter._handle_com_operation("open_model", self._dead)
+
+        assert "SolidWorks is not running" in result.error
+        assert adapter.swApp == "dead app"  # the next call tries again
+        assert adapter.currentModel is None
+
+    def test_an_unresponsive_instance_is_not_bound(self, adapter, monkeypatch) -> None:
+        self._running(monkeypatch, SimpleNamespace(RevisionNumber=None))
+        assert adapter._session_coordinator.reattach() is False
+        self._running(monkeypatch, SimpleNamespace(RevisionNumber=None))
+        monkeypatch.setattr(
+            "solidworks_mcp.adapters.pywin32_adapter._dynamic_dispatch",
+            lambda raw: None,
+        )
+        assert adapter._session_coordinator.reattach() is False
+        assert adapter.swApp == "dead app"
+
+    def test_other_com_errors_keep_the_handle(self, adapter) -> None:
+        def mismatch():
+            raise self._ComError(-2147352571)  # DISP_E_TYPEMISMATCH
+
+        result = adapter._handle_com_operation("add_line", mismatch)
+
+        assert "reconnect" not in result.error and adapter.currentModel == "dead model"
+
+    def test_hresult_from_args(self) -> None:
+        from solidworks_mcp.adapters.pywin32_adapter import _com_hresult
+
+        assert _com_hresult(RuntimeError(-2147417848, "x")) == -2147417848
+        assert _com_hresult(RuntimeError()) is None
+        assert _com_hresult(RuntimeError("text")) is None
+
+
 class TestComThreadAffinity:
     """COM objects are STA-bound: calls from another thread are refused."""
 

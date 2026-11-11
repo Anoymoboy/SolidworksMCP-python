@@ -1070,6 +1070,251 @@ class SolidWorksAdapter(ABC):
             error="select_face_edges is not implemented by this adapter",
         )
 
+    async def list_faces(
+        self,
+        surface_type: list[str] | None = None,
+        min_area_mm2: float | None = None,
+        limit: int = 200,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Describe the faces of the active part's solid bodies (read-only).
+
+        Changes neither the model nor the selection.
+
+        Args:
+            surface_type (list[str] | None): Keep only these surface types
+                (``plane``, ``cylinder``, ``cone``, ``sphere``, ``torus``,
+                ``other``). Defaults to all.
+            min_area_mm2 (float | None): Keep only faces at least this large.
+            limit (int): Return at most this many faces (filters apply
+                first). Defaults to 200.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``faces`` (one dict per face:
+            ``index``, ``face_id``, ``body_index``, ``surface``, ``area_mm2``,
+            ``box_mm`` (``min``/``max``), ``point_on_face_mm`` and
+            ``point_source`` (``tessellation`` or ``box_center``),
+            ``loop_count``, ``edge_count``, ``adjacent_faces``, plus the
+            surface's own parameters: ``normal`` for a plane;
+            ``axis_point_mm``/``axis``/``radius_mm``/``convexity`` for a
+            cylinder; ``axis_point_mm``/``axis``/``radius_mm``/
+            ``half_angle_deg`` for a cone; ``center_mm``/``radius_mm`` for a
+            sphere; ``center_mm``/``axis``/``major_radius_mm``/
+            ``minor_radius_mm`` for a torus - ``None`` when unreadable),
+            ``groups`` (``surface``, ``count``, ``faces``, ``description``),
+            ``face_count`` (matches before ``limit``), ``returned`` and
+            ``truncated``. ERROR when no part is active, it has no solid
+            body, or an input is invalid.
+        """
+        return AdapterResult(
+            status=AdapterResultStatus.ERROR,
+            error="list_faces is not implemented by this adapter",
+        )
+
+    async def resolve_face_id(self, face_id: str) -> AdapterResult[dict[str, Any]]:
+        """Resolve a ``face_id`` from ``list_faces`` back to its face.
+
+        For tools that act on faces. The same face is found across calls and
+        rebuilds; a face that no longer exists, or an id from another part,
+        is an ERROR - never a different face.
+
+        Args:
+            face_id (str): An id from ``list_faces``.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: That face, described as one
+            ``list_faces`` entry (without ``index``, ``body_index`` and
+            ``adjacent_faces``).
+        """
+        return AdapterResult(
+            status=AdapterResultStatus.ERROR,
+            error="resolve_face_id is not implemented by this adapter",
+        )
+
+    # ---- SOLIDWORKS Simulation (linear static studies on the active part) ----
+    #
+    # Units throughout: N, MPa (N/mm2), mm. ``faces`` items are ``face_id``s
+    # from ``list_faces`` or ``[x, y, z]`` points (mm) on the face. ``study``
+    # omitted means the active study. Each method is ERROR when no part is
+    # active, the study does not exist, or (``error`` starting "SOLIDWORKS
+    # Simulation is not available") the Simulation add-in cannot be used.
+
+    def _not_implemented(self, name: str) -> AdapterResult[dict[str, Any]]:
+        return AdapterResult(
+            status=AdapterResultStatus.ERROR,
+            error=f"{name} is not implemented by this adapter",
+        )
+
+    async def create_study(
+        self, name: str, study_type: str = "static", adaptive: str = "none"
+    ) -> AdapterResult[dict[str, Any]]:
+        """Create a study on the active part and make it the active study.
+
+        Loads the Simulation add-in when it is not loaded. ``adaptive`` is
+        ``none`` or ``h`` (H-adaptive with SOLIDWORKS' default settings).
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``name``, ``study_type``,
+            ``material`` (the part's material, or None), ``adaptive``
+            (``method`` and, for ``h``, ``target_accuracy``,
+            ``accuracy_bias``, ``max_loops``), ``body_treatment`` (``solid``
+            or ``shell``) and ``shell_count``.
+        """
+        return self._not_implemented("create_study")
+
+    async def set_study_material(
+        self,
+        material_name: str,
+        database: str | None = None,
+        study: str | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Apply a library material to the study's bodies and to the part.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``study``, ``material``,
+            ``database``, ``elastic_modulus_mpa``, ``poisson_ratio`` and
+            ``yield_strength_mpa`` (None when the library has no value).
+        """
+        return self._not_implemented("set_study_material")
+
+    async def add_fixture(
+        self,
+        faces: list[Any],
+        fixture_type: str = "fixed",
+        study: str | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Add a fixture on the faces (all resolved before anything is added).
+
+        ``fixture_type`` is ``fixed`` (all degrees of freedom), ``immovable``
+        (translations only; differs from ``fixed`` on shells), ``roller``
+        (planar faces slide in their plane) or ``hinge`` (cylindrical faces
+        turn about their axis).
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``study``, ``name``,
+            ``fixture_type`` and ``faces`` (``face_id``, ``surface``,
+            ``area_mm2`` each).
+        """
+        return self._not_implemented("add_fixture")
+
+    async def add_load(
+        self,
+        faces: list[Any],
+        load_type: str,
+        value: float,
+        direction: str = "normal",
+        reverse: bool = False,
+        study: str | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Add a force (N, total) or a pressure (MPa) on the faces.
+
+        ``direction`` is ``normal`` (into each face) or, for a force, a
+        reference plane's name (along its normal); ``reverse`` flips it.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``study``, ``name``,
+            ``load_type``, ``value``, ``units``, ``direction``, ``reverse``
+            and ``faces``.
+        """
+        return self._not_implemented("add_load")
+
+    async def add_remote_load(
+        self,
+        faces: list[Any],
+        force_n: list[float],
+        location_mm: list[float],
+        connection: str,
+        study: str | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Add a remote force ``force_n`` (N, global X/Y/Z) acting at a point.
+
+        ``location_mm`` is the point in the global coordinate system;
+        ``connection`` is ``rigid`` or ``distributed``.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``study``, ``name``, ``force_n``,
+            ``location_mm``, ``connection``, ``coordinate_system`` and
+            ``faces``.
+        """
+        return self._not_implemented("add_remote_load")
+
+    async def mesh_study(
+        self,
+        quality: str = "high",
+        element_size_mm: float | None = None,
+        study: str | None = None,
+        mesher: str | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mesh the study (default element size when none is given).
+
+        ``mesher`` (``standard``, ``curvature``, ``blended_curvature``) None
+        keeps the study's, except that an H-adaptive study gets ``standard``.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``study``, ``quality``,
+            ``mesher``, ``element_size_mm``, ``node_count`` and
+            ``element_count``.
+        """
+        return self._not_implemented("mesh_study")
+
+    async def run_study(
+        self, study: str | None = None
+    ) -> AdapterResult[dict[str, Any]]:
+        """Solve the study, meshing it first with the defaults if needed.
+
+        ERROR (naming what is missing) without a material, a fixture or a
+        load.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``study``, ``solve_seconds``,
+            ``meshed_with_defaults`` and ``adaptive``.
+        """
+        return self._not_implemented("run_study")
+
+    async def get_study_results(
+        self, study: str | None = None
+    ) -> AdapterResult[dict[str, Any]]:
+        """Key results of a solved study.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``study``, ``displacement_mm``
+            (``max_resultant``, and min/max of ``ux``, ``uy``, ``uz``, each
+            ``{value, node}``), ``von_mises_mpa`` (min/max) and
+            ``factor_of_safety`` (``min``, ``criterion``),
+            ``reaction_force_n`` (summed ``{x, y, z}``, or None) and ``mesh``
+            (``adaptive``, ``node_count``, ``element_count`` of the solved,
+            final mesh). ERROR when the study has no results.
+        """
+        return self._not_implemented("get_study_results")
+
+    async def list_studies(self) -> AdapterResult[dict[str, Any]]:
+        """Every study of the active part (never loads the add-in).
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``studies`` (``name``,
+            ``study_type``, ``active``, ``material``, ``fixture_count``,
+            ``load_count``, ``meshed``, ``node_count``, ``element_count``,
+            ``has_results``, ``adaptive``, ``body_treatment``),
+            ``active_study`` and ``simulation_loaded``.
+        """
+        return self._not_implemented("list_studies")
+
+    async def create_solid_copy(
+        self, output_path: str | None = None
+    ) -> AdapterResult[dict[str, Any]]:
+        """Re-import the active part as a plain solid part (Parasolid round trip).
+
+        Simulation always meshes sheet metal as a shell; the copy has no
+        sheet-metal features, so it meshes as a solid. The copy keeps the
+        material, is saved to ``output_path`` (default
+        ``<name>_solid.sldprt`` beside the part) and becomes the active
+        document.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``path``, ``parasolid_path``,
+            ``material`` and ``volume_mm3`` (``original``, ``copy``).
+        """
+        return self._not_implemented("create_solid_copy")
+
     async def rebuild_model(
         self, top_level_only: bool = False
     ) -> AdapterResult[dict[str, Any]]:

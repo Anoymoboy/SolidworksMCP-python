@@ -1113,6 +1113,137 @@ The SW version picks only `OptimizeGeometry`, never `Sd`.
 
 ---
 
+## 37. Face geometry reads: surface normals point the "wrong" way, ids outlive dispatches
+
+Measured live on SOLIDWORKS 2025 (33.5.0) for `list_faces`
+(`spikes/list_faces/probe_face_reads.py`, `probe_persist_ids.py`), on a plate
+with two holes, a boss and a countersink (7 planes, 3 cylinders, 1 cone).
+
+- **`ISurface.EvaluateAtPoint(x, y, z)`** (metres, a point on the surface)
+  returns 11 doubles; `[0:3]` is the **surface** normal, `[3:9]` the two
+  principal directions, `[9:11]` the principal curvatures (a 4 mm cylinder
+  gives 250 = 1/0.004 m).
+- **Outward normal = `-n` when `IFace2.FaceInSurfaceSense()` is `True`, `+n`
+  when it is `False`** — the opposite of what the API help suggests. It agreed
+  with the live-proven `IFace2.Normal` on all 7 planes and classified both
+  holes (material outside the cylinder) and the boss correctly.
+- **`IFace2.GetTessTriangles(True)`** (not `GetTessellationTriangles`, which
+  does not exist) returns 9 doubles per triangle (three xyz vertices, metres);
+  `GetTessTriangleCount()` sizes it. A triangle's centroid can sit up to
+  ~0.03 mm off a curved face; `GetClosestPointOn` projects it back.
+- **`ISurface.CylinderParams`** = `[axis point xyz, axis xyz, radius]`;
+  **`ConeParams`** = `[axis point xyz, axis xyz, radius at that point,
+  half-angle (radians)]` - no apex. **`PlaneParams`** carries the *surface*
+  normal (same sense caveat as above).
+- **`IEdge.GetTwoAdjacentFaces2()`** returns faces that compare equal to the
+  ones from `IBody2.GetFaces()` with `a._oleobj_ == b._oleobj_` (pywin32 compares
+  `IUnknown` pointers), so adjacency needs no geometric matching.
+- **Face dispatches go stale after `ForceRebuild3`**: calls on them return
+  `None` and they no longer compare equal to freshly fetched faces. Re-fetch
+  after any rebuild.
+- **`IModelDocExtension.GetPersistReference3(face)`** returns a 389-byte
+  `memoryview` (`bytes(...)` it). The bytes are identical on repeated calls and
+  after a rebuild, and every face's are distinct.
+  **`GetObjectByPersistReference3(VARIANT(VT_ARRAY | VT_UI1, pid),
+  VARIANT(VT_BYREF | VT_I4, 0))`** resolves it: status 0 and the same face
+  (after a rebuild too). For a face whose feature was deleted it returns
+  `None` with status **1 (`Invalid`)**, not 4 (`Deleted`); arbitrary bytes give
+  the same. Treat any non-zero status or `None` as "gone or not from this
+  part" - never fall back to another face.
+
+---
+
+## 38. SOLIDWORKS Simulation: pressure only in Pa, reverse by negating, material name unreadable
+
+Measured live on SOLIDWORKS 2025 (33.5.0, Student Edition) for the static
+simulation tools (`spikes/simulation/probe_static_loads.py`,
+`probe_pressure_material.py`, `probe_pressure_reverse.py`), on a
+10 x 10 x 100 mm steel bar fixed at one end. Simulation is a separate COM
+library (`Simulation\cosworks.tlb`) reached with
+`swApp.GetAddInObject("SldWorks.Simulation").CosmosWorks`; phase 0's rules
+(`spikes/simulation/FINDINGS.md`) apply: ByRef outs as `VARIANT(VT_BYREF|...)`,
+entity arrays as `VARIANT(VT_ARRAY | VT_VARIANT, ...)`, null refs as
+`VARIANT(VT_DISPATCH, None)`.
+
+- **`ICWPressure.Unit` does not stick.** Setting it to 3 (N/mm2,
+  `swsStrengthUnit_e`) reads back 0 (Pa), inside or outside
+  `PressureBeginEdit`/`PressureEndEdit`. Give `Value` in **Pa**.
+- **`ReverseDirection` / `ReverseDirection2` do nothing** (they read back
+  true; the result is unchanged). A **negative** pressure or normal-force value
+  reverses the load. A positive normal force or pressure pushes **into** the
+  face.
+- **Force along a plane's normal:** `AddForce3(0, 0, 2, ..., Ucode=4, 0.0,
+  Comps=[0, 0, F], ..., faces, VARIANT(VT_DISPATCH, plane IFeature), ...)`;
+  the plane's `IFeature` from `FeatureByName` works as `RefGeom`. Positive F
+  acts along the plane's normal (Top Plane: +Y).
+- **`ICWStudyManager.ActiveStudy`** is an index (-1 with no study), writable.
+- **Telling fixtures from loads:** objects from `GetLoadsAndRestraints(i,
+  err)` expose only their own type property - `RestraintType`, `ForceType` or
+  `PressureType`; the others raise `AttributeError`.
+- **`GetMinMaxFactorOfSafety(BAllBodies, Entities, NComponent, NShellOptions,
+  err)`**: `NComponent` is the failure criterion
+  (`swsFOS_NonCompositeCriterion_e`, 4 = Automatic); returns `[min, max]`.
+- **The study's material name cannot be read:** `ICWSolidBody.GetDefaultMaterial()
+  .MaterialName` is "User Defined" even after `SetLibraryMaterial`, and
+  `ICWMaterial.GetPropertyByName` returned properties that did not match the
+  material in use. `SetLibraryMaterial` does not touch the part's material;
+  read that with `IPartDoc.GetMaterialPropertyName2("", VARIANT(VT_BYREF |
+  VT_BSTR, ""))` (returns the name, the database comes back in the ByRef).
+- `ICWMesh.MeshState` is 0 before meshing, 1 after; `ICWStudy.Results` is
+  `None` before a run.
+- **Rebuild before `CreateNewStudy3`.** A body built through the API is not
+  seen by Simulation until the part is rebuilt: `CreateNewStudy3` returns
+  error 1 (`swsNewStudyErrorNoSolidBody`) otherwise. `create_study` calls
+  `ForceRebuild3(False)` first.
+- **`ICWSolidBody.SetLibraryMaterial` is unreliable from the API.** On parts
+  built through the adapter it threw `RPC_E_SERVERFAULT` at random (the same
+  call passing and failing on identical parts, six retries a second apart all
+  failing). What is reliable: set the **part's** material
+  (`SetMaterialPropertyName2`) - a study created *afterwards* inherits it
+  (AISI 1020 gave 0.0049863 mm vs F L / E A = 0.0050 mm). A study created
+  *before* does not pick a later part material up (`RunAnalysis` returns 19,
+  `MaterialNotDefined`). `set_study_material` therefore sets the part and
+  re-creates an empty study (`DeleteStudy` + `CreateNewStudy3`); only a study
+  that already has fixtures or loads tries `SetLibraryMaterial`.
+- **A long session can degrade Simulation.** After many studies and documents
+  in one SOLIDWORKS session (about a day of probes), `SetLibraryMaterial` and
+  `GetDefaultMaterial` began throwing `RPC_E_SERVERFAULT` and other objects
+  reported "disconnected from its clients" - calls that had worked earlier in
+  the same session. Restart SOLIDWORKS before trusting a live failure there.
+
+Added 2026-11-11 for the simulation benchmark options (hinge, remote load, H-adaptive, solid
+mesh; benchmark question SIM1 and `tests/live/test_live_sw_simulation_benchmark.py`):
+
+- **Fixture types** (`swsRestraintType_e`): roller/slider = 3 on planar faces,
+  fixed hinge = 4 on cylindrical faces, through the same `AddRestraint`.
+- **Remote load:** `ICWLoadsAndRestraintsManager.AddRemoteLoad(0 (direct load),
+  faces, 0 (mm), x, y, z, err)`, then `RemoteLoadBeginEdit`, `ConnectionType`
+  (0 rigid, 1 distributed), `SetReferenceCoordinateSystem2(True,
+  VARIANT(VT_DISPATCH, None))` (global), `LocationUnit = 0`,
+  `SetLocationValues(x, y, z)`, `ForceUnit = 0` (N),
+  `SetForceOrTranslationValues2(True, True, fx, True, fy, True, fz)`,
+  `RemoteLoadEndEdit` (0 = OK). The `Get*` readbacks return None; check the
+  solve instead: `ICWResults.GetReactionForcesAndMoments(0, null, 0, err)`
+  returns **nine values per node** (node, Fx, Fy, Fz, then five more), and the
+  summed forces balance the load ((0, -100, 0) N gave exactly (0, 100, 0)).
+- **H-adaptive:** `StaticStudyOptions.AdaptiveMethodType = 1` on a new study
+  (defaults read back: target accuracy 2, bias 0.5, 3 loops). It needs the
+  standard mesher (`ICWMesh.MesherType = 0`). **Reading `StaticStudyOptions`
+  once the study has a mesh throws `RPC_E_SERVERFAULT` inside SOLIDWORKS**, and
+  the next `RunAnalysis` then took minutes; the adapter reads the options only
+  while there is no current mesh. An H-adaptive solve of a slender rod
+  (Ø10 x 100 mm, 10 k final nodes) took 20 minutes; SIM1's sheet part solved
+  in seconds.
+- **Sheet metal is always a shell** (`ICWShellManager.ShellCount` 1); the API
+  has no "treat as solid". A Parasolid round trip gives a plain solid part
+  with the same volume: `Extension.SaveAs(path.x_t, 0, 1, null, err, warn)`,
+  `GetImportFileData`, `LoadFile4(path, "r", data or VARIANT(VT_DISPATCH,
+  None), err)`, then re-apply the material (`create_solid_copy`).
+- The number of adaptive loops is not exposed; `ICWMesh.NodeCount` after the
+  run is the final loop's mesh.
+
+---
+
 ## Adapter wiring traps — not COM, same silent-failure shape
 
 These are not SolidWorks issues, but they fail the same way: the code imports, the tests

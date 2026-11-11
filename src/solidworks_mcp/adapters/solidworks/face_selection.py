@@ -17,10 +17,21 @@ be method-flagged, ``IFace2.Normal`` is ``[0,0,0]`` for non-planar faces,
 values, a full-circle edge has no vertices, ``IRefPlane.Transform.ArrayData``
 holds the plane normal at ``[6:9]`` and origin at ``[9:12]``, and
 ``IEntity.Select4`` needs a real ``SelectData`` (``None`` is a type mismatch).
+
+``list_faces`` (:class:`FaceInspector`) reads more per face; what those reads
+return live (SW 2025, see ``com-api-pitfalls.md`` #37): ``EvaluateAtPoint``'s
+first three values are the *surface* normal, and the outward normal is its
+negation when ``FaceInSurfaceSense()`` is true; ``GetTessTriangles(True)`` is
+nine doubles per triangle; face dispatches go stale after a rebuild; and a
+persistent reference resolves with status 0, or ``None`` and status 1 once its
+face is gone.
 """
 
 from __future__ import annotations
 
+import base64
+import binascii
+import math
 from dataclasses import dataclass
 from typing import Any
 
@@ -422,3 +433,625 @@ class FaceEdgeSelector:
                 "on a partial set."
             )
         return selection_count(self._adapter, model)
+
+
+# ---- list_faces: pure helpers ---------------------------------------------
+
+#: Surface types ``list_faces`` reports, in the order its filter lists them.
+SURFACE_TYPES = ("plane", "cylinder", "cone", "sphere", "torus", "other")
+#: Default for ``list_faces``' ``limit``.
+DEFAULT_FACE_LIMIT = 200
+#: Prefix that versions the ``face_id`` format (persistent reference, base64url).
+FACE_ID_PREFIX = "pr1:"
+
+_GROUP_LENGTH_MM = 1e-3  # radii equal within 0.001 mm
+_GROUP_AREA_REL = 1e-3  # plane areas equal within 0.1 %
+_GROUP_ANGLE_DEG = 0.01
+
+
+def normalize_surface_types(value: Any) -> list[str] | None:
+    """Turn a ``surface_type`` input into a lower-case list (or None)."""
+    if value is None:
+        return None
+    items = [value] if isinstance(value, str) else list(value)
+    return [str(item).strip().lower() for item in items]
+
+
+def validate_face_list_query(
+    surface_type: list[str] | None, min_area_mm2: float | None, limit: int
+) -> str | None:
+    """Check a list_faces request; return an error message or None.
+
+    ``surface_type`` is expected already normalised
+    (:func:`normalize_surface_types`).
+    """
+    if surface_type is not None:
+        if not surface_type:
+            return "surface_type must name at least one type, or be omitted."
+        unknown = [t for t in surface_type if t not in SURFACE_TYPES]
+        if unknown:
+            return (
+                f"Unknown surface_type {', '.join(map(repr, unknown))}; use one or "
+                f"more of: {', '.join(SURFACE_TYPES)}."
+            )
+    if min_area_mm2 is not None and min_area_mm2 < 0:
+        return f"min_area_mm2 must be 0 or more (got {min_area_mm2})."
+    if limit < 1:
+        return f"limit must be 1 or more (got {limit})."
+    return None
+
+
+def _unit(v: Any) -> tuple[float, float, float] | None:
+    n = math.sqrt(sum(float(c) * float(c) for c in v))
+    if n < 1e-12:
+        return None
+    return (float(v[0]) / n, float(v[1]) / n, float(v[2]) / n)
+
+
+def _sub(a: Any, b: Any) -> tuple[float, float, float]:
+    return (a[0] - b[0], a[1] - b[1], a[2] - b[2])
+
+
+def outward_normal(
+    surface_normal: Any, face_in_surface_sense: bool
+) -> tuple[float, float, float] | None:
+    """Outward (away from material) unit normal of a face at a point.
+
+    Measured live: the outward normal is the surface normal *negated* when
+    ``IFace2.FaceInSurfaceSense()`` is true (com-api-pitfalls #37).
+    """
+    n = _unit(list(surface_normal)[:3])
+    if n is None:
+        return None
+    return (-n[0], -n[1], -n[2]) if face_in_surface_sense else n
+
+
+def cylinder_convexity(
+    point: Any, axis_point: Any, axis: Any, outward: Any
+) -> str | None:
+    """``internal`` (hole/bore) or ``external`` (shaft/boss), or None.
+
+    The outward normal of a hole points towards the axis; of a shaft, away.
+    Any consistent length unit works; None when the point is on the axis.
+    """
+    ax = _unit(list(axis))
+    if ax is None or outward is None:
+        return None
+    rel = _sub(point, axis_point)
+    along = _dot(rel, ax)
+    radial = _unit([rel[i] - along * ax[i] for i in range(3)])
+    if radial is None:
+        return None
+    side = _dot(radial, tuple(outward))
+    if abs(side) < 1e-6:
+        return None
+    return "external" if side > 0 else "internal"
+
+
+def largest_triangle_centroid(triangles: Any) -> tuple[float, float, float] | None:
+    """Centroid of the largest triangle in a flat ``GetTessTriangles`` array.
+
+    Nine values per triangle (three xyz vertices). The largest triangle keeps
+    the point on material and away from edges - unlike a box centre, which
+    for a ring-shaped face is the middle of the hole.
+    """
+    values = [float(v) for v in (triangles or [])]
+    best: tuple[float, tuple[float, float, float]] | None = None
+    for start in range(0, len(values) - 8, 9):
+        a = values[start : start + 3]
+        b = values[start + 3 : start + 6]
+        c = values[start + 6 : start + 9]
+        ab, ac = _sub(b, a), _sub(c, a)
+        cross = (
+            ab[1] * ac[2] - ab[2] * ac[1],
+            ab[2] * ac[0] - ab[0] * ac[2],
+            ab[0] * ac[1] - ab[1] * ac[0],
+        )
+        area = math.sqrt(_dot(cross, cross))
+        if best is None or area > best[0]:
+            centroid = (
+                (a[0] + b[0] + c[0]) / 3,
+                (a[1] + b[1] + c[1]) / 3,
+                (a[2] + b[2] + c[2]) / 3,
+            )
+            best = (area, centroid)
+    if best is None or best[0] <= 0:
+        return None
+    return best[1]
+
+
+def canonical_axis(axis: Any) -> tuple[float, float, float] | None:
+    """Unit axis with its first non-zero component positive (direction-free)."""
+    u = _unit(list(axis))
+    if u is None:
+        return None
+    # A unit vector always has a component above 1e-9 in magnitude.
+    lead = next(c for c in u if abs(c) > 1e-9)
+    return u if lead > 0 else (-u[0], -u[1], -u[2])
+
+
+def _parallel(a: Any, b: Any) -> bool:
+    ua, ub = _unit(list(a)), _unit(list(b))
+    return ua is not None and ub is not None and abs(_dot(ua, ub)) >= _PARALLEL
+
+
+def _same_direction(a: Any, b: Any) -> bool:
+    ua, ub = _unit(list(a)), _unit(list(b))
+    return ua is not None and ub is not None and _dot(ua, ub) >= _PARALLEL
+
+
+def _close(a: Any, b: Any, tol: float) -> bool:
+    return a is not None and b is not None and abs(a - b) <= tol
+
+
+def _fmt(value: float) -> str:
+    return f"{round(value, 3):g}"
+
+
+def _fmt_vec(v: Any) -> str:
+    return "[" + ", ".join(_fmt(c + 0.0) for c in v) + "]"
+
+
+def _group_matches(face: dict[str, Any], first: dict[str, Any]) -> bool:
+    kind = face["surface"]
+    if kind != first["surface"]:
+        return False
+    if kind == "cylinder":
+        return (
+            _close(face.get("radius_mm"), first.get("radius_mm"), _GROUP_LENGTH_MM)
+            and face.get("convexity") == first.get("convexity")
+            and face.get("axis") is not None
+            and first.get("axis") is not None
+            and _parallel(face["axis"], first["axis"])
+        )
+    if kind == "plane":
+        a, b = face.get("area_mm2"), first.get("area_mm2")
+        return (
+            face.get("normal") is not None
+            and first.get("normal") is not None
+            and _same_direction(face["normal"], first["normal"])
+            and a is not None
+            and b is not None
+            and abs(a - b) <= _GROUP_AREA_REL * max(a, b)
+        )
+    if kind == "cone":
+        return _close(
+            face.get("half_angle_deg"), first.get("half_angle_deg"), _GROUP_ANGLE_DEG
+        ) and _close(face.get("radius_mm"), first.get("radius_mm"), _GROUP_LENGTH_MM)
+    if kind == "sphere":
+        return _close(face.get("radius_mm"), first.get("radius_mm"), _GROUP_LENGTH_MM)
+    return _close(
+        face.get("major_radius_mm"), first.get("major_radius_mm"), _GROUP_LENGTH_MM
+    ) and _close(
+        face.get("minor_radius_mm"), first.get("minor_radius_mm"), _GROUP_LENGTH_MM
+    )
+
+
+def _group_description(members: list[dict[str, Any]]) -> str:
+    first, n = members[0], len(members)
+    kind = first["surface"]
+    if kind == "cylinder":
+        axis = canonical_axis(first["axis"])
+        return (
+            f"{n} {first.get('convexity') or 'unclassified'} cylinders, radius "
+            f"{_fmt(first['radius_mm'])} mm, axis {_fmt_vec(axis)}"
+        )
+    if kind == "plane":
+        return (
+            f"{n} planes facing {_fmt_vec(first['normal'])}, area "
+            f"{_fmt(first['area_mm2'])} mm2"
+        )
+    if kind == "cone":
+        return (
+            f"{n} cones, half-angle {_fmt(first['half_angle_deg'])} deg, radius "
+            f"{_fmt(first['radius_mm'])} mm"
+        )
+    if kind == "sphere":
+        return f"{n} spheres, radius {_fmt(first['radius_mm'])} mm"
+    return (
+        f"{n} tori, radii {_fmt(first['major_radius_mm'])} / "
+        f"{_fmt(first['minor_radius_mm'])} mm"
+    )
+
+
+def group_faces(faces: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Collect faces of the same surface type and size (two or more each).
+
+    Cylinders: same radius, convexity and axis direction; planes: same
+    outward normal and area; cones: same radius and half-angle; spheres and
+    tori: same radii. ``other`` faces and faces missing a parameter never
+    group with anything.
+    """
+    groups: list[list[dict[str, Any]]] = []
+    for face in faces:
+        if face.get("surface") == "other":
+            continue
+        for members in groups:
+            if _group_matches(face, members[0]):
+                members.append(face)
+                break
+        else:
+            groups.append([face])
+    return [
+        {
+            "surface": members[0]["surface"],
+            "count": len(members),
+            "faces": [m["index"] for m in members],
+            "description": _group_description(members),
+        }
+        for members in groups
+        if len(members) >= 2
+    ]
+
+
+def encode_face_id(persist_reference: Any) -> str:
+    """``face_id`` for a persistent-reference byte array (opaque to callers)."""
+    raw = bytes(persist_reference)
+    if not raw:
+        raise ValueError("empty persistent reference")
+    return FACE_ID_PREFIX + base64.urlsafe_b64encode(raw).decode("ascii").rstrip("=")
+
+
+def decode_face_id(face_id: Any) -> bytes:
+    """Persistent-reference bytes of a ``face_id``.
+
+    Raises:
+        ValueError: When the id is not one ``list_faces`` produced.
+    """
+    if not isinstance(face_id, str) or not face_id.startswith(FACE_ID_PREFIX):
+        raise ValueError(
+            f"{face_id!r} is not a face_id from list_faces (they start with "
+            f"{FACE_ID_PREFIX!r})."
+        )
+    body = face_id[len(FACE_ID_PREFIX) :]
+    try:
+        raw = base64.urlsafe_b64decode(body + "=" * (-len(body) % 4))
+    except (binascii.Error, ValueError):
+        raise ValueError(f"{face_id!r} is not a valid face_id.") from None
+    if not raw:
+        raise ValueError(f"{face_id!r} is not a valid face_id.")
+    return raw
+
+
+def _mm(values: Any, scale: float = 1000.0) -> list[float]:
+    return [round(float(c) * scale, 4) + 0.0 for c in values]
+
+
+def _dir(values: Any) -> list[float] | None:
+    u = _unit(list(values))
+    return None if u is None else [round(c, 6) + 0.0 for c in u]
+
+
+def surface_parameters(kind: str, params: Any) -> dict[str, Any]:
+    """Per-type parameters in mm / unit vectors / degrees from ``*Params``.
+
+    ``params`` is the matching ``ISurface`` property (metres, radians):
+    cylinder ``[axis point, axis, radius]``, cone ``[axis point, axis,
+    radius, half-angle]`` (both live-verified), sphere ``[centre, radius]``,
+    torus ``[centre, axis, major, minor]``. A missing or short array gives
+    ``None`` values - never a guess.
+    """
+    p = [float(v) for v in params] if params is not None else []
+    if kind == "cylinder":
+        ok = len(p) >= 7
+        return {
+            "axis_point_mm": _mm(p[0:3]) if ok else None,
+            "axis": _dir(p[3:6]) if ok else None,
+            "radius_mm": round(p[6] * 1000, 4) if ok else None,
+        }
+    if kind == "cone":
+        ok = len(p) >= 8
+        return {
+            "axis_point_mm": _mm(p[0:3]) if ok else None,
+            "axis": _dir(p[3:6]) if ok else None,
+            "radius_mm": round(p[6] * 1000, 4) if ok else None,
+            "half_angle_deg": round(math.degrees(p[7]), 4) if ok else None,
+        }
+    if kind == "sphere":
+        ok = len(p) >= 4
+        return {
+            "center_mm": _mm(p[0:3]) if ok else None,
+            "radius_mm": round(p[3] * 1000, 4) if ok else None,
+        }
+    if kind == "torus":
+        ok = len(p) >= 8
+        return {
+            "center_mm": _mm(p[0:3]) if ok else None,
+            "axis": _dir(p[3:6]) if ok else None,
+            "major_radius_mm": round(p[6] * 1000, 4) if ok else None,
+            "minor_radius_mm": round(p[7] * 1000, 4) if ok else None,
+        }
+    return {}
+
+
+def same_com_object(a: Any, b: Any) -> bool:
+    """COM identity for two dispatches; plain identity for anything else.
+
+    pywin32 compares ``_oleobj_`` by IUnknown pointer (live-verified for
+    faces from ``GetFaces`` vs ``GetTwoAdjacentFaces2``); they are not
+    hashable, so callers compare pairwise.
+    """
+    if a is None or b is None:
+        return False
+    ka, kb = getattr(a, "_oleobj_", None), getattr(b, "_oleobj_", None)
+    if ka is None or kb is None:
+        return a is b
+    return bool(ka == kb)
+
+
+# ---- list_faces: COM ------------------------------------------------------
+
+_SURFACE_TESTS = (
+    ("IsPlane", "plane"),
+    ("IsCylinder", "cylinder"),
+    ("IsCone", "cone"),
+    ("IsSphere", "sphere"),
+    ("IsTorus", "torus"),
+)
+_PARAM_PROPERTY = {
+    "cylinder": "CylinderParams",
+    "cone": "ConeParams",
+    "sphere": "SphereParams",
+    "torus": "TorusParams",
+}
+#: Exactly the face members ``FaceInspector`` calls (see ``_EDGE_MEMBERS``).
+_INSPECT_FACE_MEMBERS = (
+    "GetSurface",
+    "GetArea",
+    "GetBox",
+    "GetLoopCount",
+    "GetEdgeCount",
+    "GetEdges",
+    "FaceInSurfaceSense",
+    "GetTessTriangles",
+    "GetClosestPointOn",
+)
+_SURFACE_MEMBERS = (*(name for name, _ in _SURFACE_TESTS), "EvaluateAtPoint")
+
+
+class FaceInspector:
+    """Describe the faces of the active part for ``list_faces``.
+
+    Cheap reads (surface type, area) run for every face; the filters and the
+    limit apply; only then do the expensive reads (tessellation, surface
+    evaluation, edges, adjacency, persistent reference) run, for the faces
+    returned. Faces are fetched inside the same call that reads them because
+    face dispatches go stale after a rebuild.
+
+    Args:
+        adapter: A connected ``PyWin32Adapter`` (needs ``currentModel`` and
+            ``_attempt``).
+    """
+
+    def __init__(self, adapter: Any) -> None:
+        self._adapter = adapter
+
+    def _try(self, fn: Any, default: Any = None) -> Any:
+        return _attempt(self._adapter, fn, default)
+
+    def _faces(self) -> list[tuple[int, Any]]:
+        model = self._adapter.currentModel
+        _flag(self._adapter, model, "GetBodies2")
+        bodies = as_list(self._try(lambda: model.GetBodies2(0, False)))
+        out: list[tuple[int, Any]] = []
+        for body_index, body in enumerate(bodies):
+            _flag(self._adapter, body, "GetFaces")
+            for face in as_list(self._try(lambda b=body: b.GetFaces())):
+                _flag(self._adapter, face, *_INSPECT_FACE_MEMBERS)
+                out.append((body_index, face))
+        if not out:
+            raise LookupError("The active part has no solid body.")
+        return out
+
+    def _surface(self, face: Any) -> tuple[Any, str]:
+        surface = self._try(lambda: face.GetSurface())
+        if surface is None:
+            return None, "other"
+        _flag(self._adapter, surface, *_SURFACE_MEMBERS)
+        for test, kind in _SURFACE_TESTS:
+            if self._try(lambda t=test: getattr(surface, t)(), False):
+                return surface, kind
+        return surface, "other"
+
+    def _area_mm2(self, face: Any) -> float | None:
+        area = self._try(lambda: face.GetArea())
+        return None if area is None else round(float(area) * 1e6, 4)
+
+    def list_faces(
+        self,
+        surface_type: list[str] | None = None,
+        min_area_mm2: float | None = None,
+        limit: int = DEFAULT_FACE_LIMIT,
+    ) -> dict[str, Any]:
+        """Return the ``list_faces`` payload (see ``SolidWorksAdapter.list_faces``)."""
+        candidates = []
+        for body_index, face in self._faces():
+            surface, kind = self._surface(face)
+            if surface_type is not None and kind not in surface_type:
+                continue
+            area_mm2 = self._area_mm2(face)
+            if min_area_mm2 is not None and (
+                area_mm2 is None or area_mm2 < min_area_mm2
+            ):
+                continue
+            candidates.append((body_index, face, surface, kind, area_mm2))
+
+        returned = candidates[:limit]
+        handles = [face for _b, face, _s, _k, _a in returned]
+        faces = []
+        for index, (body_index, face, surface, kind, area_mm2) in enumerate(returned):
+            entry = self._describe(face, surface, kind, area_mm2)
+            entry = {"index": index, "body_index": body_index, **entry}
+            entry["adjacent_faces"] = self._adjacent(face, index, handles)
+            faces.append(entry)
+        return {
+            "faces": faces,
+            "groups": group_faces(faces),
+            "face_count": len(candidates),
+            "returned": len(faces),
+            "truncated": len(candidates) > len(faces),
+        }
+
+    def _describe(
+        self, face: Any, surface: Any, kind: str, area_mm2: float | None
+    ) -> dict[str, Any]:
+        box = as_list(self._try(lambda: face.GetBox()))
+        point, source = self._point(face, box)
+        entry: dict[str, Any] = {
+            "face_id": self._face_id(face),
+            "surface": kind,
+            "area_mm2": area_mm2,
+            "box_mm": (
+                {"min": _mm(box[0:3]), "max": _mm(box[3:6])} if len(box) >= 6 else None
+            ),
+            "point_on_face_mm": None if point is None else _mm(point),
+            "point_source": source,
+            "loop_count": self._try(lambda: int(face.GetLoopCount())),
+            "edge_count": self._try(lambda: int(face.GetEdgeCount())),
+        }
+        if kind == "plane":
+            normal = as_list(self._try(lambda: face.Normal))
+            entry["normal"] = _dir(normal[:3]) if len(normal) >= 3 else None
+        elif kind in _PARAM_PROPERTY:
+            params = self._try(lambda: getattr(surface, _PARAM_PROPERTY[kind]))
+            entry.update(surface_parameters(kind, params))
+        if kind == "cylinder":
+            entry["convexity"] = self._convexity(face, surface, point, entry)
+        return entry
+
+    def _point(
+        self, face: Any, box: list[Any]
+    ) -> tuple[tuple[float, float, float] | None, str | None]:
+        centroid = largest_triangle_centroid(
+            as_list(self._try(lambda: face.GetTessTriangles(True)))
+        )
+        if centroid is not None:
+            projected = self._project(face, centroid)
+            if projected is not None:
+                return projected, "tessellation"
+        if len(box) >= 6:
+            centre = (
+                (box[0] + box[3]) / 2,
+                (box[1] + box[4]) / 2,
+                (box[2] + box[5]) / 2,
+            )
+            return self._project(face, centre) or centre, "box_center"
+        return None, None
+
+    def _project(self, face: Any, point: Any) -> tuple[float, float, float] | None:
+        closest = as_list(self._try(lambda: face.GetClosestPointOn(*point)))
+        if len(closest) < 3:
+            return None
+        return (float(closest[0]), float(closest[1]), float(closest[2]))
+
+    def _convexity(
+        self, face: Any, surface: Any, point: Any, entry: dict[str, Any]
+    ) -> str | None:
+        if point is None or entry["axis"] is None:
+            return None
+        evaluated = as_list(self._try(lambda: surface.EvaluateAtPoint(*point)))
+        sense = self._try(lambda: face.FaceInSurfaceSense())
+        if len(evaluated) < 3 or sense is None:
+            return None
+        outward = outward_normal(evaluated[:3], bool(sense))
+        axis_point_m = [c / 1000 for c in entry["axis_point_mm"]]
+        return cylinder_convexity(point, axis_point_m, entry["axis"], outward)
+
+    def _adjacent(self, face: Any, own_index: int, handles: list[Any]) -> list[int]:
+        found: set[int] = set()
+        for edge in as_list(self._try(lambda: face.GetEdges())):
+            _flag(self._adapter, edge, "GetTwoAdjacentFaces2")
+            for other in as_list(self._try(lambda e=edge: e.GetTwoAdjacentFaces2())):
+                for i, candidate in enumerate(handles):
+                    if i != own_index and same_com_object(other, candidate):
+                        found.add(i)
+                        break
+        return sorted(found)
+
+    def _extension(self) -> Any:
+        ext = self._try(lambda: self._adapter.currentModel.Extension)
+        if ext is not None:
+            _flag(
+                self._adapter,
+                ext,
+                "GetPersistReference3",
+                "GetObjectByPersistReference3",
+            )
+        return ext
+
+    def _face_id(self, face: Any) -> str | None:
+        ext = self._extension()
+        if ext is None:
+            return None
+        raw = self._try(lambda: ext.GetPersistReference3(face))
+        if raw is None:
+            return None
+        try:
+            return encode_face_id(raw)
+        except (TypeError, ValueError):
+            return None
+
+    def resolve(self, face_id: Any) -> Any:
+        """Return the face a ``face_id`` names, or raise ``LookupError``.
+
+        Never returns a different face: live, SolidWorks answers status 1
+        (``Invalid``) and ``None`` for a deleted face and for garbage, and
+        status 0 with the same face (also after a rebuild) otherwise.
+        """
+        try:
+            raw = decode_face_id(face_id)
+        except ValueError as exc:
+            raise LookupError(str(exc)) from None
+        ext = self._extension()
+        if ext is None:
+            raise LookupError("No active part to resolve the face_id in.")
+        status = byref_int()
+        obj = self._try(
+            lambda: ext.GetObjectByPersistReference3(byte_array(raw), status)
+        )
+        code = getattr(status, "value", None)
+        if obj is None or code != 0:
+            raise LookupError(
+                "That face no longer exists in the active part, or the face_id is "
+                f"from another part (SolidWorks status {code}). Call list_faces "
+                "again for current ids."
+            )
+        _flag(self._adapter, obj, *_INSPECT_FACE_MEMBERS)
+        surface, _kind = self._surface(obj)
+        if surface is None or self._area_mm2(obj) is None:
+            raise LookupError("The face_id does not name a face of the active part.")
+        return obj
+
+    def summary(self, face: Any) -> dict[str, Any]:
+        """``face_id``, ``surface`` and ``area_mm2`` of one face (for replies)."""
+        _flag(self._adapter, face, *_INSPECT_FACE_MEMBERS)
+        _surface, kind = self._surface(face)
+        return {
+            "face_id": self._face_id(face),
+            "surface": kind,
+            "area_mm2": self._area_mm2(face),
+        }
+
+    def describe_one(self, face_id: str) -> dict[str, Any]:
+        """Resolve a ``face_id`` and describe that face (no index/adjacency)."""
+        face = self.resolve(face_id)
+        surface, kind = self._surface(face)
+        entry = self._describe(face, surface, kind, self._area_mm2(face))
+        entry["face_id"] = face_id
+        return entry
+
+
+def byref_int() -> Any:
+    """A ByRef ``VT_I4`` out-parameter (phase 0: ``pythoncom.Missing`` fails)."""
+    import pythoncom
+    from win32com.client import VARIANT
+
+    return VARIANT(pythoncom.VT_BYREF | pythoncom.VT_I4, -1)
+
+
+def byte_array(raw: bytes) -> Any:
+    """A ``VT_ARRAY | VT_UI1`` VARIANT for a byte-array input."""
+    import pythoncom
+    from win32com.client import VARIANT
+
+    return VARIANT(pythoncom.VT_ARRAY | pythoncom.VT_UI1, raw)

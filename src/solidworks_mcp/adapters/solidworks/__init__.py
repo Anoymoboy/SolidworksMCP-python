@@ -6,6 +6,7 @@ from .features import SolidWorksFeaturesMixin
 from .io import SolidWorksIOMixin
 from .selection import SolidWorksSelectionMixin
 from .sheet_metal import SolidWorksSheetMetalMixin
+from .simulation import SolidWorksSimulationMixin
 from .sketch import SolidWorksSketchMixin
 
 __all__ = [
@@ -14,6 +15,7 @@ __all__ = [
     "SolidWorksFeaturesMixin",
     "SolidWorksIOMixin",
     "SolidWorksSelectionMixin",
+    "SolidWorksSimulationMixin",
     "SolidWorksSheetMetalMixin",
     "SolidWorksSketchMixin",
 ]

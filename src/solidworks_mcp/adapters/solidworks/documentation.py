@@ -113,6 +113,112 @@ def _parse_measure_spec(spec: str) -> tuple[str, float, float, float, str]:
     return _parse_edge_spec(spec)
 
 
+def _local_tag(element: Any) -> str:
+    return str(element.tag).rsplit("}", 1)[-1]
+
+
+def material_properties(path: str, name: str) -> dict[str, float | None] | None:
+    """Elastic modulus, Poisson's ratio and yield strength of one library material.
+
+    Read from the ``<physicalproperties>`` of ``<material name=...>`` in a
+    ``.sldmat`` file (UTF-16 XML; values in SI: Pa). Kept apart from
+    :func:`_parse_material_library` so ``list_available_materials`` replies
+    stay unchanged.
+
+    Args:
+        path: Path to the ``.sldmat`` file.
+        name: Exact material name.
+
+    Returns:
+        dict | None: ``elastic_modulus_mpa``, ``poisson_ratio`` and
+        ``yield_strength_mpa`` (each None when the library does not define it),
+        or None when the material is not in the file (or the file is refused).
+    """
+    try:
+        root = ET.parse(path).getroot()
+    except (ET.ParseError, OSError, DefusedXmlException):
+        return None
+    for material in root.iter():
+        if _local_tag(material) != "material" or material.get("name") != name:
+            continue
+        found: dict[str, float | None] = {}
+        for prop in material.iter():
+            tag = _local_tag(prop)
+            if tag in {"EX", "NUXY", "SIGYLD"} and tag not in found:
+                try:
+                    found[tag] = float(prop.get("value", ""))
+                except ValueError:
+                    found[tag] = None
+        ex, sigyld = found.get("EX"), found.get("SIGYLD")
+        return {
+            "elastic_modulus_mpa": None if ex is None else round(ex / 1e6, 4),
+            "poisson_ratio": found.get("NUXY"),
+            "yield_strength_mpa": None if sigyld is None else round(sigyld / 1e6, 4),
+        }
+    return None
+
+
+def material_library_folders(adapter: Any, app: Any) -> list[str]:
+    """The folders SolidWorks reads material libraries from.
+
+    The user's ``swFileLocationsMaterialDatabases`` folders plus the install's
+    built-in ``<install>\\lang\\<language>\\sldmaterials`` (always shown by
+    SolidWorks, but absent from that preference on a fresh install).
+    """
+    configured = str(
+        adapter._attempt(
+            lambda: app.GetUserPreferenceStringValue(_SW_PREF_MATERIAL_DATABASES),
+            default="",
+        )
+        or ""
+    )
+    # swFileLocationsMaterialDatabases lists only the folders the user
+    # added: "" on a fresh SW 2025 install, just "Custom Materials" on
+    # SW 2026 (both measured live). SolidWorks always shows its built-in
+    # <install>\lang\<language>\sldmaterials library as well, so read that too.
+    exe_dir = str(adapter._attempt(lambda: app.GetExecutablePath(), default="") or "")
+    language = str(
+        adapter._attempt(lambda: app.GetCurrentLanguage(), default="") or "english"
+    )
+    if exe_dir.lower().endswith(".exe"):
+        exe_dir = os.path.dirname(exe_dir)
+    built_in = os.path.join(exe_dir, "lang", language, "sldmaterials")
+    folders = [f.strip() for f in configured.split(";") if f.strip()]
+    if os.path.normcase(built_in) not in map(os.path.normcase, folders):
+        folders.append(built_in)
+    return folders
+
+
+def library_files(folders: list[str]) -> list[str]:
+    """Every ``.sldmat`` file in ``folders`` (missing folders skipped)."""
+    files = []
+    for folder in folders:
+        if not os.path.isdir(folder):
+            continue
+        for entry in sorted(os.listdir(folder)):
+            if entry.lower().endswith(".sldmat"):
+                files.append(os.path.join(folder, entry))
+    return files
+
+
+def find_library_material(
+    files: list[str], name: str, database: str | None = None
+) -> tuple[str, str] | None:
+    """The library file and database name holding material ``name``.
+
+    ``database`` (e.g. ``"SOLIDWORKS Materials"``) narrows the search to the
+    library of that file name, compared case-insensitively.
+    """
+    wanted = (database or "").strip().lower()
+    for path in files:
+        db = os.path.splitext(os.path.basename(path))[0]
+        if wanted and db.lower() != wanted:
+            continue
+        if any(m["name"] == name for m in _parse_material_library(path)):
+            return path, db
+    return None
+
+
 def _parse_material_library(path: str) -> list[dict[str, str]]:
     """Read material names and classifications from one ``.sldmat`` file.
 
@@ -684,42 +790,11 @@ class SolidWorksDocumentationMixin:
         searched: dict[str, Any] = {}
 
         def _list() -> list[dict[str, str]]:
-            configured = str(
-                self._attempt(
-                    lambda: app.GetUserPreferenceStringValue(
-                        _SW_PREF_MATERIAL_DATABASES
-                    ),
-                    default="",
-                )
-                or ""
-            )
-            # swFileLocationsMaterialDatabases lists only the folders the user
-            # added: "" on a fresh SW 2025 install, just "Custom Materials" on
-            # SW 2026 (both measured live). SolidWorks always shows its
-            # built-in <install>\lang\<language>\sldmaterials library as
-            # well, so read that too.
-            exe_dir = str(
-                self._attempt(lambda: app.GetExecutablePath(), default="") or ""
-            )
-            language = str(
-                self._attempt(lambda: app.GetCurrentLanguage(), default="") or "english"
-            )
-            if exe_dir.lower().endswith(".exe"):
-                exe_dir = os.path.dirname(exe_dir)
-            built_in = os.path.join(exe_dir, "lang", language, "sldmaterials")
-            folder_list = [f.strip() for f in configured.split(";") if f.strip()]
-            if os.path.normcase(built_in) not in map(os.path.normcase, folder_list):
-                folder_list.append(built_in)
+            folder_list = material_library_folders(self, app)
             folders = ";".join(folder_list)
             materials: list[dict[str, str]] = []
-            for folder in folder_list:
-                if not os.path.isdir(folder):
-                    continue
-                for entry in sorted(os.listdir(folder)):
-                    if entry.lower().endswith(".sldmat"):
-                        materials.extend(
-                            _parse_material_library(os.path.join(folder, entry))
-                        )
+            for path in library_files(folder_list):
+                materials.extend(_parse_material_library(path))
             searched["folders"] = folder_list
             searched["total"] = len(materials)
             if not materials:

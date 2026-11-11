@@ -1,6 +1,6 @@
 # Tools Overview
 
-The SolidWorks MCP Server provides 161 specialized tools for CAD automation. This page is a navigation map, not a tutorial.
+The SolidWorks MCP Server provides 174 specialized tools for CAD automation. This page is a navigation map, not a tutorial.
 
 ## Read this first
 
@@ -21,7 +21,7 @@ The SolidWorks MCP Server provides 161 specialized tools for CAD automation. Thi
 
     Core 3D modeling operations including part creation, features, assemblies, and configurations.
 
-    [**31 tools available** :octicons-arrow-right-24:](#modeling-tools)
+    [**32 tools available** :octicons-arrow-right-24:](#modeling-tools)
 
 - :material-pencil:{ .lg .middle } **Sketching Tools**
 
@@ -127,13 +127,21 @@ The SolidWorks MCP Server provides 161 specialized tools for CAD automation. Thi
 
     [**2 tools available** :octicons-arrow-right-24:](tool-catalog/docs-discovery.md)
 
+- :material-chart-bell-curve:{ .lg .middle } **Simulation**
+
+    ---
+
+    SOLIDWORKS Simulation linear static studies: material, fixtures, loads and remote loads, H-adaptive, mesh, solve and results in N, MPa and mm.
+
+    [**10 tools available** :octicons-arrow-right-24:](tool-catalog/simulation.md)
+
 </div>
 
 ## Tool Statistics
 
 | Category | Tool Count | Complexity Level | Primary Use Case |
 |----------|------------|------------------|------------------|
-| **Modeling** | 31 | High | Part/assembly creation and modification |
+| **Modeling** | 32 | High | Part/assembly creation and modification |
 | **Sketching** | 19 | Medium | 2D geometry and constraint management |
 | **Drawing** | 14 | Medium | Technical documentation creation |
 | **Drawing Analysis** | 8 | Medium | Quality assurance and compliance |
@@ -147,8 +155,9 @@ The SolidWorks MCP Server provides 161 specialized tools for CAD automation. Thi
 | **Template Management** | 6 | Medium | Standardization and reuse |
 | **Macro Recording** | 7 | High | Workflow capture and optimization |
 | **Docs Discovery** | 2 | Medium | API and COM discovery workflows |
+| **Simulation** | 10 | High | Linear static stress and displacement studies, remote loads, H-adaptive |
 
-**Total: 161 Tools**
+**Total: 174 Tools**
 
 ## Tool Design Principles
 
