@@ -37,6 +37,7 @@ from .solidworks.sheet_metal import (
     check_edge_flange_inputs,
     check_edge_points,
     check_hem_inputs,
+    check_miter_flange_inputs,
 )
 from .solidworks.sketch import RELATION_NAME_MAP
 
@@ -3995,6 +3996,23 @@ class MockSolidWorksAdapter(SolidWorksAdapter):
             check_hem_inputs(
                 hem_type, position, length_mm, gap_mm, angle_deg, radius_mm
             ),
+        )
+
+    async def add_miter_flange(
+        self,
+        edge_points_mm: list[list[float]],
+        profile_mm: list[list[float]],
+        gap_mm: float = 0.1,
+        trim_side_bends: bool = False,
+        position: str = "material_inside",
+        bend_radius_mm: float | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mock miter flange: one feature, one bend per edge point."""
+        return self._mock_add_bends(
+            "add_miter_flange",
+            "Miter Flange",
+            edge_points_mm,
+            check_miter_flange_inputs(profile_mm, gap_mm, position, bend_radius_mm),
         )
 
     async def insert_model_dimensions(

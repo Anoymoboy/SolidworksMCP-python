@@ -1061,6 +1061,30 @@ The SW version picks only `OptimizeGeometry`, never `Sd`.
   read back as set (probed 2026-11-11, `probe_multi_edge_flange.py`). Which way a
   flange folds follows the edge you pick: the inner edge of a face folds it into
   the part, the outer edge out of it.
+- **The mitre extends the flanges over the bends between their edges.** Closing a
+  channel end that way weighed 1.06 g more than the sheet metal benchmark answer key (about
+  92 mm³ per corner). The intended feature is a **Miter Flange**: a profile line on
+  a plane perpendicular to the first edge, through its end vertex
+  (`InsertRefPlane(2 perpendicular, 0, 4 coincident, 0, 0, 0)` with the edge under
+  mark 0 and the vertex under mark 1), then the profile sketch selected under
+  **mark 4** and every edge of the chain, bend arcs included, under **mark 1**, then
+  `IFeatureManager.InsertSheetMetalMiterFlange(useDefaultRadius, radius, ripGap,
+  ..., trimSideBends, flangePos, 0, 0, pcba)`. It matched the key exactly (2577.18 mm³ per end;
+  `probe_miter_flange.py`).
+- **Sketch coordinates from model points:** `ISketch.ModelToSketchTransform` is a
+  property (flagging it as a method breaks it), and `IMathUtility.CreatePoint`
+  needs a `VT_ARRAY | VT_R8` VARIANT: a plain Python list gave the same wrong
+  point for every input.
+- In a sheet metal part the Flat-Pattern feature always stays last, so
+  `FeatureByPositionReverse(0)` is never the sketch or plane you just made; walk
+  back to the newest feature of the type you want.
+- `swInsertEdgeFlangeTrimSideBend = 32` (an `InsertSheetMetalEdgeFlange2` option)
+  and `UsePositionTrimSideBends` set afterwards give the same result (13 mm³ less
+  per channel end). `swInsertEdgeFlangeFlipDir = 2` built nothing on either edge
+  of a channel end.
+- **Open:** `IEdgeFlangeFeatureData.OffsetDimType` (length reference) set at
+  creation made no difference to the volume (inner and outer virtual sharp
+  identical), and the tangent-bend reference built nothing.
 - **Hem:** `InsertSheetMetalHem2` with the edge selected; a zero radius builds nothing
   even for a closed hem, and an *outside* hem built nothing on a plain plate edge where
   *inside* worked.

@@ -25,6 +25,14 @@ _CALLS = {
         True,
     ),
     "add_hem": ([[0, -20, 0]], "open", "outside", 6.0, 1.0, 0.0, 0.0),
+    "add_miter_flange": (
+        [[25, 0, 0]],
+        [[50, 0, 0], [50, 15, 0]],
+        0.5,
+        True,
+        "bend_outside",
+        1.0,
+    ),
 }
 
 

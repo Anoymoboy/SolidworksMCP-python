@@ -100,6 +100,24 @@ async def test_one_feature_puts_every_edge_in_one_flange() -> None:
 
 
 @pytest.mark.asyncio
+async def test_miter_flange_is_one_feature_with_a_bend_per_edge() -> None:
+    adapter, sketch = await _part_with_sketch()
+    await adapter.create_base_flange(sketch, 2, 2)
+
+    miter = await adapter.add_miter_flange(
+        [[25, 0, 0], [1, 1, 0], [0, 50, 0]],
+        [[50, 0, 0], [50, 15, 0]],
+        gap_mm=0.5,
+        trim_side_bends=True,
+    )
+
+    assert miter.data["features"] == ["Miter Flange1"]
+    assert miter.data["bend_count"] == 3
+    flat = await adapter.add_miter_flange([[25, 0, 0]], [[1, 1, 1], [1, 1, 1]])
+    assert "must differ" in flat.error
+
+
+@pytest.mark.asyncio
 async def test_sheet_metal_errors() -> None:
     adapter, sketch = await _part_with_sketch()
 

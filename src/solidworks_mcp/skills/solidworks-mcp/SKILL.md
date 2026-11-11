@@ -77,10 +77,13 @@ each named by a point in **mm**. Read the gauge back with
 `get_sheet_metal_parameters` (thickness, bend radius, K-factor, bend count)
 and check the blank with `set_sheet_metal_flat` or `export_flat_pattern`.
 An outside hem can build nothing on a plain edge; keep the default `inside`.
-Flanges that meet at a corner (closing the end of a channel or a box) go in
-one `add_edge_flange` call with `one_feature: true`, plus `gap_mm` and
-`trim_side_bends` if the drawing gives them: separate calls overlap at the
-corner. Pick the inside edge of a face to fold the flange into the part.
+To close the end of a channel or a box, where the flange wraps round the
+bends, use one `add_miter_flange` per end: a point on every edge of the chain
+(bend arcs included) and a profile line starting at an end of the first edge,
+plus `gap_mm` and `trim_side_bends` if the drawing gives them. Edge flanges that
+only meet on straight edges go in one `add_edge_flange` call with
+`one_feature: true`; separate calls overlap at the corner. Pick the inside edge
+of a face to fold an edge flange into the part.
 
 ## Check the result
 

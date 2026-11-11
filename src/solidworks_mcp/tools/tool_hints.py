@@ -167,6 +167,7 @@ TOOL_HINTS: dict[str, ToolHints] = {
     "set_sheet_metal_flat": _sets("Flatten or Fold Sheet Metal"),
     "add_edge_flange": _adds("Add Edge Flange"),
     "add_hem": _adds("Add Hem"),
+    "add_miter_flange": _adds("Add Miter Flange"),
     # export
     "export_step": _overwrites("Export STEP"),
     "export_iges": _overwrites("Export IGES"),

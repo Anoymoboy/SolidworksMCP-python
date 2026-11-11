@@ -14,6 +14,11 @@ COM code. Call sequences were found live on SOLIDWORKS 2025
   afterwards through ``IEdgeFlangeFeatureData.OffsetDistance``. An empty
   profile builds a feature that adds no material.
 - hem: ``IFeatureManager.InsertSheetMetalHem2`` with the edge selected.
+- miter flange: a reference plane perpendicular to the first edge through its
+  end vertex, the profile line sketched on it, then the sketch selected under
+  mark 4 and every edge of the chain (bend arcs too) under mark 1 for
+  ``IFeatureManager.InsertSheetMetalMiterFlange``. Mitred edge flanges over the
+  same chain extend over the bends and weigh more (sheet metal benchmark Q1, 2026-11-11).
 - every bend-allowance argument is a real ``ICustomBendAllowance``: Python
   ``None`` is a type mismatch and a VT_DISPATCH null builds nothing.
 - flatten/fold: unsuppress/suppress the Flat-Pattern feature (``SetBendState``
@@ -43,6 +48,14 @@ _SW_RELIEF_RECTANGULAR = 1
 # swInsertEdgeFlangeOptions_e
 _SW_EDGE_FLANGE_USE_DEFAULT_RADIUS = 1
 _SW_EDGE_FLANGE_USE_DEFAULT_RELIEF = 128
+# swRefPlaneReferenceConstraints_e
+_SW_REF_PLANE_PERPENDICULAR = 2
+_SW_REF_PLANE_COINCIDENT = 4
+# Selection marks InsertSheetMetalMiterFlange reads (found live, SW 2025).
+_MITER_SKETCH_MARK = 4
+_MITER_EDGE_MARK = 1
+#: Rip gap used when the caller gives none.
+DEFAULT_MITER_GAP_MM = 0.1
 # How far an edge point may lie from the edge it names.
 _PICK_TOLERANCE_MM = 0.5
 
@@ -210,6 +223,36 @@ def check_hem_inputs(
     return None
 
 
+def check_miter_flange_inputs(
+    profile_mm: list[list[float]],
+    gap_mm: float,
+    position: str,
+    bend_radius_mm: float | None,
+) -> str | None:
+    """Return why miter-flange inputs are invalid, or ``None``.
+
+    Args:
+        profile_mm: Start and end of the profile line, ``[x, y, z]`` in mm.
+        gap_mm: Rip gap at the corners.
+        position: A key of :data:`FLANGE_POSITIONS`.
+        bend_radius_mm: Optional radius override.
+
+    Returns:
+        str | None: The problem, or ``None``.
+    """
+    if len(profile_mm) != 2 or any(len(point) != 3 for point in profile_mm):
+        return "profile_mm needs two [x, y, z] points: the start and the end"
+    if math.dist(profile_mm[0], profile_mm[1]) <= 0:
+        return "profile_mm start and end must differ"
+    if gap_mm < 0:
+        return "gap_mm must not be negative"
+    if position not in FLANGE_POSITIONS:
+        return f"position must be one of {sorted(FLANGE_POSITIONS)}"
+    if bend_radius_mm is not None and bend_radius_mm < 0:
+        return "bend_radius_mm must not be negative"
+    return None
+
+
 def _dispatch_array(items: list[Any]) -> Any:
     """Wrap COM objects as the VT_ARRAY | VT_DISPATCH SOLIDWORKS expects.
 
@@ -226,6 +269,23 @@ def _dispatch_array(items: list[Any]) -> Any:
     except ImportError:
         return list(items)
     return VARIANT(pythoncom.VT_ARRAY | pythoncom.VT_DISPATCH, list(items))
+
+
+def _double_array(values: list[float]) -> Any:
+    """Wrap floats as the VT_ARRAY | VT_R8 ``IMathUtility.CreatePoint`` expects.
+
+    Args:
+        values: The numbers.
+
+    Returns:
+        Any: A ``VARIANT``, or the plain list when pywin32 is unavailable.
+    """
+    try:
+        import pythoncom
+        from win32com.client import VARIANT
+    except ImportError:
+        return list(values)
+    return VARIANT(pythoncom.VT_ARRAY | pythoncom.VT_R8, [float(v) for v in values])
 
 
 def _error(message: str) -> AdapterResult[Any]:
@@ -766,3 +826,164 @@ class SolidWorksSheetMetalMixin:
             "AdapterResult[dict[str, Any]]",
             self._handle_com_operation("add_hem", _build),  # type: ignore[attr-defined]
         )
+
+    async def add_miter_flange(
+        self,
+        edge_points_mm: list[list[float]],
+        profile_mm: list[list[float]],
+        gap_mm: float = DEFAULT_MITER_GAP_MM,
+        trim_side_bends: bool = False,
+        position: str = "material_inside",
+        bend_radius_mm: float | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Add one miter flange along an edge chain; see the base adapter."""
+        guard = self._sm_require_part("add_miter_flange")
+        if guard is not None:
+            return guard
+        problem = check_edge_points(edge_points_mm) or check_miter_flange_inputs(
+            profile_mm, gap_mm, position, bend_radius_mm
+        )
+        if problem:
+            return _error(problem)
+
+        def _build() -> dict[str, Any]:
+            self._sm_parameters()
+            folded = self._sm_fold_if_flat()
+            edges = self._sm_chain_edges(edge_points_mm)
+            volume_before = self._sm_volume()
+            start, end = ([v / 1000.0 for v in point] for point in profile_mm)
+            plane = self._sm_profile_plane(edges[0], start)
+            sketch = self._sm_profile_sketch(plane, start, end)
+            model = _flag(self.currentModel, "ClearSelection2")
+            model.ClearSelection2(True)
+            _flag(sketch, "Select2").Select2(False, _MITER_SKETCH_MARK)
+            picker = _BodyEntityPicker(self)
+            for edge in edges:
+                picker.select(edge, True, _MITER_EDGE_MARK)
+            before = _feature_count(self)
+            manager = _flag(model.FeatureManager, "InsertSheetMetalMiterFlange")
+            feature = manager.InsertSheetMetalMiterFlange(
+                bend_radius_mm is None,
+                (bend_radius_mm or 0.0) / 1000.0,
+                gap_mm / 1000.0,
+                True,
+                True,
+                0.5,
+                0.0,
+                0.0,
+                _SW_RELIEF_RECTANGULAR,
+                bool(trim_side_bends),
+                FLANGE_POSITIONS[position],
+                0.0,
+                0.0,
+                self._sm_bend_allowance(self._sm_k_factor()),
+            )
+            if feature is None:
+                self._sm_delete_features([sketch, plane])
+            self._sm_check_built(
+                feature,
+                before,
+                "miter flange",
+                "; start the profile on an end of the first edge, and give "
+                "every edge of the chain, bends included",
+            )
+            self._attempt(lambda: model.ForceRebuild3(True))
+            return self._sm_result([str(feature.Name)], volume_before, folded)
+
+        return cast(
+            "AdapterResult[dict[str, Any]]",
+            self._handle_com_operation("add_miter_flange", _build),  # type: ignore[attr-defined]
+        )
+
+    def _sm_chain_edges(self, edge_points_mm: list[list[float]]) -> list[Any]:
+        """Resolve each point (mm) to the edge it lies on, straight or curved."""
+        self._attempt(lambda: self.currentModel.ForceRebuild3(True))
+        picker = _BodyEntityPicker(self)
+        edges = []
+        for point in edge_points_mm:
+            target = tuple(float(v) / 1000.0 for v in point)
+            nearest = picker.nearest("GetEdges", target)
+            if nearest is None or nearest[1] * 1000.0 > _PICK_TOLERANCE_MM:
+                raise LookupError(
+                    f"No edge passes through ({point[0]:g}, {point[1]:g}, "
+                    f"{point[2]:g}) mm; give a point on each edge of the chain"
+                )
+            edges.append(nearest[0])
+        return edges
+
+    def _sm_profile_plane(self, edge: Any, start: list[float]) -> Any:
+        """A plane perpendicular to ``edge`` through its end vertex at ``start``."""
+        model = _flag(self.currentModel, "ClearSelection2")
+        _flag(edge, "GetStartVertex", "GetEndVertex")
+        best = None
+        for vertex in (edge.GetStartVertex(), edge.GetEndVertex()):
+            if vertex is None:
+                continue
+            point = list(_flag(vertex, "GetPoint").GetPoint())[:3]
+            distance = math.dist(point, start)
+            if best is None or distance < best[1]:
+                best = (vertex, distance)
+        if best is None or best[1] * 1000.0 > _PICK_TOLERANCE_MM:
+            raise LookupError(
+                "The profile must start at an end of the first edge in edge_points_mm"
+            )
+        model.ClearSelection2(True)
+        picker = _BodyEntityPicker(self)
+        picker.select(edge, False, 0)
+        picker.select(best[0], True, 1)
+        manager = _flag(model.FeatureManager, "InsertRefPlane")
+        made = manager.InsertRefPlane(
+            _SW_REF_PLANE_PERPENDICULAR, 0, _SW_REF_PLANE_COINCIDENT, 0, 0, 0
+        )
+        if made is None:
+            raise RuntimeError("SOLIDWORKS could not make the profile plane")
+        return self._sm_latest("RefPlane")
+
+    def _sm_profile_sketch(
+        self, plane: Any, start: list[float], end: list[float]
+    ) -> Any:
+        """Sketch the profile line from ``start`` to ``end`` (m) on ``plane``."""
+        model = _flag(
+            self.currentModel, "InsertSketch2", "GetActiveSketch2", "ClearSelection2"
+        )
+        model.ClearSelection2(True)
+        _flag(plane, "Select2").Select2(False, 0)
+        model.InsertSketch2(True)
+        sketch = model.GetActiveSketch2()
+        transform = sketch.ModelToSketchTransform  # a property, not a method
+        maths = _flag(self.swApp.GetMathUtility(), "CreatePoint")
+
+        def to_sketch(point: list[float]) -> list[float]:
+            created = _flag(
+                maths.CreatePoint(_double_array(point)), "MultiplyTransform"
+            )
+            return list(created.MultiplyTransform(transform).ArrayData)
+
+        a, b = to_sketch(start), to_sketch(end)
+        line = _flag(model.SketchManager, "CreateLine").CreateLine(
+            a[0], a[1], 0, b[0], b[1], 0
+        )
+        model.InsertSketch2(True)
+        model.ClearSelection2(True)
+        if line is None:
+            raise RuntimeError("SOLIDWORKS could not draw the miter flange profile")
+        return self._sm_latest("ProfileFeature")
+
+    def _sm_latest(self, type_name: str) -> Any:
+        """The newest feature of ``type_name`` (Flat-Pattern always stays last)."""
+        finder = _flag(self.currentModel, "FeatureByPositionReverse")
+        for index in range(12):
+            feature = finder.FeatureByPositionReverse(index)
+            if feature is None:
+                break
+            if _flag(feature, "GetTypeName2").GetTypeName2() == type_name:
+                return feature
+        raise RuntimeError(f"SOLIDWORKS made no {type_name} feature")
+
+    def _sm_delete_features(self, features: list[Any]) -> None:
+        """Delete ``features`` (best effort), leaving the part as it was."""
+        model = _flag(self.currentModel, "ClearSelection2", "EditDelete")
+        model.ClearSelection2(True)
+        for index, feature in enumerate(features):
+            _flag(feature, "Select2").Select2(index > 0, 0)
+        self._attempt(lambda: model.EditDelete())

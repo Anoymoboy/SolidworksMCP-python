@@ -12,6 +12,7 @@ _CALLS = {
     "get_sheet_metal_parameters": (),
     "set_sheet_metal_flat": (True,),
     "add_edge_flange": ([[0, 0, 0]], 10.0),
+    "add_miter_flange": ([[0, 0, 0]], [[0, 0, 0], [0, 15, 0]]),
     "add_hem": ([[0, 0, 0]],),
 }
 

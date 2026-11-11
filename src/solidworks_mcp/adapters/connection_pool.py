@@ -1760,6 +1760,28 @@ class ConnectionPoolAdapter(SolidWorksAdapter):
             ),
         )
 
+    async def add_miter_flange(
+        self,
+        edge_points_mm: list[list[float]],
+        profile_mm: list[list[float]],
+        gap_mm: float = 0.1,
+        trim_side_bends: bool = False,
+        position: str = "material_inside",
+        bend_radius_mm: float | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Run add_miter_flange using pool."""
+        return await self._execute_with_pool(
+            "add_miter_flange",
+            lambda adapter: adapter.add_miter_flange(
+                edge_points_mm,
+                profile_mm,
+                gap_mm,
+                trim_side_bends,
+                position,
+                bend_radius_mm,
+            ),
+        )
+
     async def insert_model_dimensions(
         self,
         view_name: str | None = None,

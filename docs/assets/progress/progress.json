@@ -1,8 +1,8 @@
 {
  "tools": {
-  "total": 161,
+  "total": 162,
   "by_level": {
-   "stable": 88,
+   "stable": 89,
    "beta": 23,
    "experimental": 10,
    "planned": 40
@@ -119,6 +119,13 @@
     "level": "stable",
     "reason": "",
     "summary": "Mate two components of the active assembly: coincident, concentric, parallel, perpendicular, tangent, distance or angle."
+   },
+   {
+    "name": "add_miter_flange",
+    "family": "sheet_metal",
+    "level": "stable",
+    "reason": "",
+    "summary": "Run one flange along a chain of edges, bends included, e.g. to close the end of a channel or box."
    },
    {
     "name": "add_note",
@@ -1140,11 +1147,11 @@
  "com": {
   "type_library": "83A33D31-27C5-11CE-BFD4-00400513BB57x0x34x0",
   "core": {
-   "covered": 230,
+   "covered": 235,
    "total": 2838
   },
   "api": {
-   "covered": 256,
+   "covered": 260,
    "total": 5985
   },
   "interfaces": [
@@ -1161,6 +1168,7 @@
      "GetExecutablePath",
      "GetExportFileData",
      "GetMassProperties",
+     "GetMathUtility",
      "GetOpenDocumentByName",
      "GetUserPreferenceStringValue",
      "GetUserPreferenceToggle",
@@ -1192,6 +1200,7 @@
      "CreateEllipse",
      "CreateLine",
      "CreateLinearSketchStepAndRepeat",
+     "CreatePoint",
      "EditDelete",
      "EditRebuild3",
      "EditSketch",
@@ -1227,6 +1236,7 @@
      "InsertNote",
      "InsertProtrusionBlend2",
      "InsertProtrusionSwept4",
+     "InsertSheetMetalMiterFlange",
      "InsertSketch",
      "InsertSketch2",
      "InsertSketchForEdgeFlange",
@@ -1358,7 +1368,8 @@
      "InsertRefPlane",
      "InsertReferencePoint",
      "InsertSheetMetalEdgeFlange2",
-     "InsertSheetMetalHem2"
+     "InsertSheetMetalHem2",
+     "InsertSheetMetalMiterFlange"
     ],
     "total": 268
    },
@@ -1373,6 +1384,7 @@
      "CreateEllipse",
      "CreateLine",
      "CreateLinearSketchStepAndRepeat",
+     "CreatePoint",
      "CreatePolygon",
      "CreateSpline2",
      "InsertSketch",

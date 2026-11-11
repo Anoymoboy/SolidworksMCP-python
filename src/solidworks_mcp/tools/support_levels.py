@@ -155,6 +155,7 @@ SUPPORT_LEVELS: dict[str, Support] = {
     "set_sheet_metal_flat": _STABLE,
     "add_edge_flange": _STABLE,
     "add_hem": _STABLE,
+    "add_miter_flange": _STABLE,
     "get_custom_properties": _STABLE,
     "get_material": _beta("reads the material's name and library, not its properties."),
     "list_available_materials": _STABLE,

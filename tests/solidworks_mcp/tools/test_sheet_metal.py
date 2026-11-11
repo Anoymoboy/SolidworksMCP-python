@@ -42,8 +42,8 @@ def test_inputs_validate() -> None:
 
 
 @pytest.mark.asyncio
-async def test_registers_five_tools(mcp_server, mock_adapter, mock_config) -> None:  # noqa: ANN001
-    assert await register_sheet_metal_tools(mcp_server, mock_adapter, mock_config) == 5
+async def test_registers_six_tools(mcp_server, mock_adapter, mock_config) -> None:  # noqa: ANN001
+    assert await register_sheet_metal_tools(mcp_server, mock_adapter, mock_config) == 6
 
 
 @pytest.mark.asyncio
@@ -92,6 +92,19 @@ async def test_build_a_bracket(mcp_server, mock_adapter, mock_config) -> None:  
     )
     assert mitred["message"] == "Added Edge-Flange2"
     assert mitred["data"]["bend_count"] == 4
+    miter = await tools["add_miter_flange"](
+        {
+            "edge_points_mm": [[30, 0, 0], [0, 20, 0]],
+            "profile_mm": [[30, 0, 0], [30, 0, 15]],
+            "gap_mm": 0.5,
+            "trim_side_bends": True,
+        }
+    )
+    assert miter["message"] == "Added Miter Flange1"
+    no_profile = await tools["add_miter_flange"](
+        {"edge_points_mm": [[30, 0, 0]], "profile_mm": [[1, 1, 1], [1, 1, 1]]}
+    )
+    assert no_profile["status"] == "error"
     bad_gap = await tools["add_edge_flange"](
         {"edge_points_mm": [[30, 0, 0]], "length_mm": 10, "gap_mm": -1}
     )

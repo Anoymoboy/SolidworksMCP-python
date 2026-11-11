@@ -43,3 +43,40 @@ omitted, SOLIDWORKS' defaults SHALL apply.
 - **WHEN** `gap_mm` is negative
 - **THEN** the tool returns `status: "error"` naming `gap_mm`, and the part
   is unchanged
+
+## ADDED Requirements
+
+### Requirement: A miter flange runs along a chain of edges
+
+`add_miter_flange` SHALL add one miter flange feature along the edges named
+by `edge_points_mm` (one point in mm on each edge, straight or curved, in
+order), with the profile line `profile_mm` (a start at an end vertex of the
+first edge, and an end setting the flange's direction and length). It SHALL
+sketch the profile on a plane perpendicular to the first edge through that
+vertex, and SHALL take `gap_mm` (rip gap, not negative, default 0.1),
+`trim_side_bends` (default off), `position` (`material_inside`,
+`material_outside`, `bend_outside`; default material inside) and an optional
+`bend_radius_mm`. When SOLIDWORKS builds no flange, the tool SHALL delete the
+plane and sketch it made and return `status: "error"`.
+
+#### Scenario: Closing the ends of a channel
+
+- **WHEN** it is called on each end of the 50 × 100 × 50 mm channel, 1.2 mm
+  thick with R1 bends and 180 mm long, with the five outer edges of that end
+  (flange, bend, web, bend, flange), the profile from the open end of the
+  bottom flange 15 mm inwards, `gap_mm: 0.5` and `trim_side_bends: true`
+- **THEN** each call adds one miter flange and 2577.18 mm³ (± 0.5), the part
+  stays one solid body, and the feature reads back a 0.5 mm gap with trim side
+  bends on
+
+#### Scenario: sheet metal benchmark Q1
+
+- **WHEN** that part also gets the 20 × 40 mm octagon cut in its web and six
+  4 mm holes in its end frames, and 1060 Alloy
+- **THEN** `get_mass_properties` reports 125.60 g (± 0.05)
+
+#### Scenario: A profile away from the first edge's end
+
+- **WHEN** the profile does not start within 0.5 mm of an end of the first edge
+- **THEN** the tool returns `status: "error"` saying the profile must start at
+  an end of the first edge, and the part is unchanged

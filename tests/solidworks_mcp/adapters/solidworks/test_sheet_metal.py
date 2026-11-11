@@ -51,6 +51,7 @@ class _Feature:
         if not self.model.selectable:
             return False
         self.model.selected = self
+        self.model.selection_log.append((self.Name, mark))
         return True
 
     def IsSuppressed(self):
@@ -84,10 +85,25 @@ def _with_subs(feature, *types):
     return feature
 
 
+class _Vertex:
+    def __init__(self, point):
+        self.point = point
+
+    def GetPoint(self):
+        return self.point
+
+
 class _Edge:
-    def __init__(self, line=True):
+    def __init__(self, line=True, ends=((0.0, 0.0, 0.0), (0.0, 0.0, 0.0))):
         self.line = line
         self.selected = False
+        self.ends = [_Vertex(end) for end in ends]
+
+    def GetStartVertex(self):
+        return self.ends[0]
+
+    def GetEndVertex(self):
+        return self.ends[1]
 
     def GetCurve(self):
         return SimpleNamespace(IsLine=lambda: self.line)
@@ -165,6 +181,25 @@ class _Manager:
         self.model.volume += 1.4e-6
         return feature
 
+    def InsertRefPlane(self, *args):
+        self.calls.append(("InsertRefPlane", args))
+        if not self.model.plane_ok:
+            return None
+        if self.model.plane_feature:
+            self.model.features.insert(-1, _Feature(self.model, "Plane1", "RefPlane"))
+        return SimpleNamespace()
+
+    def InsertSheetMetalMiterFlange(self, *args):
+        self.calls.append(("InsertSheetMetalMiterFlange", args))
+        if not self.model.builds:
+            return None
+        feature = _with_subs(
+            _Feature(self.model, "Miter Flange1", "MiterFlange"), "OneBend", "OneBend"
+        )
+        self.model.features.insert(-1, feature)
+        self.model.volume += 2.577e-6
+        return feature
+
     def InsertSheetMetalHem2(self, *args):
         self.calls.append(("InsertSheetMetalHem2", args))
         if not self.model.builds:
@@ -185,6 +220,7 @@ class _SketchManager:
 
     def CreateLine(self, *args):
         self.lines.append(args)
+        return SimpleNamespace() if self.model.line_ok else None
 
 
 class _Model:
@@ -218,6 +254,12 @@ class _Model:
         self.edge_sketch: Any = SimpleNamespace(Name="Sketch2")
         self.selected: Any = None
         self.edges: dict[tuple, _Edge] = {}
+        self.selection_log: list[tuple] = []
+        self.plane_ok = True
+        self.plane_feature = True
+        self.line_ok = True
+        self.on_plane = False
+        self.deleted: list[str] = []
         if sheet_metal:
             self.FeatureManager.CreateFeature(_BaseFlangeData())
             self.FeatureManager.calls.clear()
@@ -257,10 +299,26 @@ class _Model:
         start = SimpleNamespace(X=-0.03, Y=0.0)
         end = SimpleNamespace(X=0.03, Y=0.0)
         line = SimpleNamespace(GetStartPoint2=lambda: start, GetEndPoint2=lambda: end)
-        return SimpleNamespace(GetSketchSegments=lambda: [line])
+        return SimpleNamespace(
+            GetSketchSegments=lambda: [line], ModelToSketchTransform="xform"
+        )
 
     def InsertSketch2(self, _rebuild):
-        pass
+        selected = self.selected
+        if self.on_plane:
+            self.on_plane = False
+            sketch = _Feature(self, "Sketch3", "ProfileFeature")
+            self.features.insert(-1, sketch)
+        elif selected is not None and selected.type_name == "RefPlane":
+            self.on_plane = True
+
+    def FeatureByPositionReverse(self, index):
+        ordered = list(reversed(self.features))
+        return ordered[index] if index < len(ordered) else None
+
+    def EditDelete(self):
+        self.deleted.append(self.selected.Name if self.selected else None)
+        return True
 
     def SetAddToDB(self, _on):
         pass
@@ -280,12 +338,27 @@ class _Picker:
         edge = self.model.edges.get(key)
         return None if edge is None else (edge, 0.0)
 
+    def select(self, entity, append, mark=0):
+        self.model.selection_log.append((entity, mark))
+        return True
+
+
+class _Maths:
+    """IMathUtility: a point's sketch coordinates are its model x and y."""
+
+    def CreatePoint(self, array):
+        values = list(getattr(array, "value", array))
+        return SimpleNamespace(
+            MultiplyTransform=lambda _t: SimpleNamespace(ArrayData=tuple(values))
+        )
+
 
 class _Harness(SolidWorksSheetMetalMixin):
     """The mixin plus the PyWin32Adapter members it relies on."""
 
     def __init__(self, model: Any = None) -> None:
         self.currentModel = model
+        self.swApp = SimpleNamespace(GetMathUtility=lambda: _Maths())
 
     def _handle_com_operation(self, name, operation, *args):
         try:
@@ -833,3 +906,149 @@ async def test_unreadable_volume_is_none() -> None:
     result = await _Harness(model).set_sheet_metal_flat(True)
 
     assert result.data["volume_mm3"] is None
+
+
+# ---- add_miter_flange -------------------------------------------------------------
+
+
+def _chain(model) -> None:
+    """A two-edge chain; the profile starts at (50, 0, 0) mm, the first edge's end."""
+    first = _edge(model, (25, 0, 0))
+    first.ends = [_Vertex((0.0022, 0.0, 0.0)), _Vertex((0.05, 0.0, 0.0))]
+    _edge(model, (0, 50, 0))
+
+
+_PROFILE = [[50, 0, 0], [50, 15, 0]]
+
+
+@pytest.mark.parametrize(
+    ("args", "fragment"),
+    [
+        ((_PROFILE, 0.5, "material_inside", None), None),
+        (([[0, 0, 0]], 0.5, "material_inside", None), "two [x, y, z] points"),
+        (([[0, 0], [0, 1]], 0.5, "material_inside", None), "two [x, y, z] points"),
+        (([[1, 1, 1], [1, 1, 1]], 0.5, "material_inside", None), "must differ"),
+        ((_PROFILE, -0.1, "material_inside", None), "gap_mm"),
+        ((_PROFILE, 0.5, "nowhere", None), "position"),
+        ((_PROFILE, 0.5, "material_inside", -1), "bend_radius_mm"),
+    ],
+)
+def test_check_miter_flange_inputs(args, fragment) -> None:
+    problem = sm.check_miter_flange_inputs(*args)
+    assert problem is None if fragment is None else fragment in problem
+
+
+def test_double_array_without_pywin32(monkeypatch) -> None:
+    real_import = builtins.__import__
+
+    def no_pywin32(name, *args, **kwargs):
+        if name in ("pythoncom", "win32com.client"):
+            raise ImportError(name)
+        return real_import(name, *args, **kwargs)
+
+    monkeypatch.setattr(builtins, "__import__", no_pywin32)
+    assert sm._double_array((1, 2.5)) == [1.0, 2.5]
+
+
+def test_double_array_with_pywin32() -> None:
+    pytest.importorskip("pythoncom")
+    assert list(sm._double_array([0.05, 0, 0]).value) == [0.05, 0.0, 0.0]
+
+
+@pytest.mark.asyncio
+async def test_miter_flange_along_a_chain() -> None:
+    model = _Model(sheet_metal=True)
+    model.volume = 4.2385e-5
+    _chain(model)
+
+    result = await _Harness(model).add_miter_flange(
+        [[25, 0, 0], [0, 50, 0]], _PROFILE, gap_mm=0.5, trim_side_bends=True
+    )
+
+    assert result.is_success, result.error
+    assert result.data["features"] == ["Miter Flange1"]
+    assert result.data["bend_count"] == 2
+    plane_call = next(c for c in model.FeatureManager.calls if c[0] == "InsertRefPlane")
+    assert plane_call[1] == (2, 0, 4, 0, 0, 0)  # perpendicular edge, coincident vertex
+    start, end = model.SketchManager.lines[-1][:2], model.SketchManager.lines[-1][3:5]
+    assert start == pytest.approx((0.05, 0.0)) and end == pytest.approx((0.05, 0.015))
+    args = next(
+        c for c in model.FeatureManager.calls if c[0] == "InsertSheetMetalMiterFlange"
+    )[1]
+    assert args[0] is True and args[2] == pytest.approx(0.0005)
+    assert (args[9], args[10]) == (True, 1)  # trim side bends, material inside
+    marks = [mark for _, mark in model.selection_log]
+    assert ("Sketch3", 4) in model.selection_log
+    assert marks.count(1) >= 2  # both chain edges, plus the vertex for the plane
+
+
+@pytest.mark.asyncio
+async def test_miter_flange_overrides_the_radius() -> None:
+    model = _Model(sheet_metal=True)
+    _chain(model)
+
+    result = await _Harness(model).add_miter_flange(
+        [[25, 0, 0]], _PROFILE, bend_radius_mm=2.0, position="bend_outside"
+    )
+
+    assert result.is_success, result.error
+    args = model.FeatureManager.calls[-1][1]
+    assert args[0] is False and args[1] == pytest.approx(0.002)
+    assert args[2] == pytest.approx(0.0001)  # default 0.1 mm gap
+    assert (args[9], args[10]) == (False, 3)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("change", "fragment"),
+    [
+        ("no_edge", "No edge passes through (9, 9, 9) mm"),
+        ("not_at_end", "must start at an end of the first edge"),
+        ("closed_edge", "must start at an end of the first edge"),
+        ("no_plane", "could not make the profile plane"),
+        ("no_plane_feature", "made no RefPlane feature"),
+        ("no_line", "could not draw the miter flange profile"),
+        ("no_build", "built no feature"),
+    ],
+)
+async def test_miter_flange_failures(change, fragment) -> None:
+    model = _Model(sheet_metal=True)
+    _chain(model)
+    points = [[9, 9, 9]] if change == "no_edge" else [[25, 0, 0]]
+    profile = [[40, 0, 0], [40, 15, 0]] if change == "not_at_end" else _PROFILE
+    model.plane_ok = change != "no_plane"
+    model.plane_feature = change != "no_plane_feature"
+    model.line_ok = change != "no_line"
+    model.builds = change != "no_build"
+    if change == "closed_edge":  # a full circle has no end vertices
+        model.edges[(25, 0, 0)].ends = [None, None]
+
+    result = await _Harness(model).add_miter_flange(points, profile)
+
+    assert fragment in result.error
+
+
+@pytest.mark.asyncio
+async def test_a_failed_miter_flange_deletes_its_sketch_and_plane() -> None:
+    model = _Model(sheet_metal=True)
+    _chain(model)
+    model.builds = False
+
+    await _Harness(model).add_miter_flange([[25, 0, 0]], _PROFILE)
+
+    assert model.deleted  # EditDelete ran on the selected sketch and plane
+    assert ("Sketch3", 0) in model.selection_log
+    assert ("Plane1", 0) in model.selection_log
+
+
+@pytest.mark.asyncio
+async def test_miter_flange_guards() -> None:
+    assert (
+        await _Harness().add_miter_flange([[0, 0, 0]], _PROFILE)
+    ).error == "No active model"
+    plain = await _Harness(_Model()).add_miter_flange([[0, 0, 0]], _PROFILE)
+    assert "not sheet metal" in plain.error
+    bad = await _Harness(_Model(sheet_metal=True)).add_miter_flange(
+        [[0, 0, 0]], [[0, 0, 0]]
+    )
+    assert "profile_mm" in bad.error

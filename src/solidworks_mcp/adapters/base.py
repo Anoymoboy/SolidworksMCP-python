@@ -1946,6 +1946,40 @@ class SolidWorksAdapter(ABC):
             error="add_hem is not implemented by this adapter",
         )
 
+    async def add_miter_flange(
+        self,
+        edge_points_mm: list[list[float]],
+        profile_mm: list[list[float]],
+        gap_mm: float = 0.1,
+        trim_side_bends: bool = False,
+        position: str = "material_inside",
+        bend_radius_mm: float | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Add one miter flange along a chain of edges, bends included.
+
+        The profile line is sketched on a plane perpendicular to the first
+        edge, through the end of that edge where the profile starts; the
+        flange runs along every edge given, with ``gap_mm`` at the corners.
+
+        Args:
+            edge_points_mm (list[list[float]]): ``[x, y, z]`` on each edge of
+                the chain, in order, the first one where the profile starts.
+            profile_mm (list[list[float]]): Start (an end of the first edge)
+                and end of the profile line; its length is the flange length.
+            gap_mm (float): Rip gap at the corners.
+            trim_side_bends (bool): Turn "Trim side bends" on.
+            position (str): ``material_inside`` (default),
+                ``material_outside`` or ``bend_outside``.
+            bend_radius_mm (float | None): Override the part's bend radius.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: As :meth:`add_edge_flange`.
+        """
+        return AdapterResult(
+            status=AdapterResultStatus.ERROR,
+            error="add_miter_flange is not implemented by this adapter",
+        )
+
     async def insert_model_dimensions(
         self,
         view_name: str | None = None,
