@@ -187,6 +187,29 @@ def check_edge_flange_inputs(
     return None
 
 
+def tangent_to_outer_sharp(
+    length_mm: float, angle_deg: float, radius_mm: float, thickness_mm: float
+) -> float:
+    """A flange length measured to the bend tangent, as an outer-virtual-sharp one.
+
+    SOLIDWORKS builds nothing for ``swFlangeDimTypeBendTangentArc`` through
+    ``InsertSheetMetalEdgeFlange2`` and ignores it in ``ModifyDefinition``
+    (probed on SW 2025), so the adapter converts: the bend tangent lies
+    ``(r + t) * tan(angle / 2)`` inside the outer virtual sharp.
+
+    Args:
+        length_mm: Length from the bend tangent to the flange tip.
+        angle_deg: Flange (bend) angle, more than 0 and less than 180.
+        radius_mm: Inside bend radius.
+        thickness_mm: Sheet thickness.
+
+    Returns:
+        float: The same flange's length to the outer virtual sharp.
+    """
+    setback = (radius_mm + thickness_mm) * math.tan(math.radians(angle_deg) / 2.0)
+    return length_mm + setback
+
+
 def check_hem_inputs(
     hem_type: str,
     position: str,
@@ -629,12 +652,24 @@ class SolidWorksSheetMetalMixin:
             edges = self._sm_edges(edge_points_mm)
             volume_before = self._sm_volume()
             groups = [edges] if one_feature else [[edge] for edge in edges]
+            length, reference = length_mm, length_reference
+            if reference == "tangent_bend":
+                params = self._sm_parameters()
+                radius = (
+                    bend_radius_mm
+                    if bend_radius_mm is not None
+                    else float(params["bend_radius_mm"] or 0.0)
+                )
+                length = tangent_to_outer_sharp(
+                    length_mm, angle_deg, radius, float(params["thickness_mm"] or 0.0)
+                )
+                reference = "outer_virtual_sharp"
             names = [
                 self._sm_edge_flange_feature(
                     group,
-                    length_mm,
+                    length,
                     angle_deg,
-                    length_reference,
+                    reference,
                     position,
                     bend_radius_mm,
                     gap_mm,

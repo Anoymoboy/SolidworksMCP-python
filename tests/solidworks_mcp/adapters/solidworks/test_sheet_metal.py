@@ -732,7 +732,9 @@ async def test_edge_flange_folds_a_flat_part_and_overrides_radius() -> None:
     args = model.FeatureManager.calls[-1][1]
     assert args[2] == 128
     assert args[4] == pytest.approx(0.001)
-    assert (args[5], args[11]) == (3, 3)
+    # tangent_bend is built as outer virtual sharp, 10 + (1 + 2) * tan(30 deg)
+    assert (args[5], args[11]) == (3, 1)
+    assert args[6] == pytest.approx((10 + 3 * math.tan(math.radians(30))) / 1000)
 
 
 def _items(array) -> list:
@@ -1052,3 +1054,43 @@ async def test_miter_flange_guards() -> None:
         [[0, 0, 0]], [[0, 0, 0]]
     )
     assert "profile_mm" in bad.error
+
+
+# ---- tangent-bend length --------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("angle", "expected"),
+    [(90, 15 + 2 + 1.2), (60, 15 + 3.2 * math.tan(math.radians(30)))],
+)
+def test_tangent_to_outer_sharp(angle, expected) -> None:
+    assert sm.tangent_to_outer_sharp(15, angle, 2, 1.2) == pytest.approx(expected)
+
+
+@pytest.mark.asyncio
+async def test_edge_flange_tangent_bend_is_built_as_outer_virtual_sharp() -> None:
+    model = _Model(sheet_metal=True)  # 2 mm thick, R2
+    _edge(model, (0, 20, 0))
+
+    result = await _Harness(model).add_edge_flange(
+        [[0, 20, 0]], 15, length_reference="tangent_bend"
+    )
+
+    assert result.is_success, result.error
+    args = model.FeatureManager.calls[-1][1]
+    assert args[11] == 1  # outer virtual sharp
+    assert args[6] == pytest.approx(0.019)  # 15 + r + t
+    flange = model.FeatureByName("Edge-Flange1")
+    assert flange.definition.OffsetDistance == pytest.approx(0.019)
+
+
+@pytest.mark.asyncio
+async def test_edge_flange_tangent_bend_uses_an_overridden_radius() -> None:
+    model = _Model(sheet_metal=True)
+    _edge(model, (0, 20, 0))
+
+    await _Harness(model).add_edge_flange(
+        [[0, 20, 0]], 15, length_reference="tangent_bend", bend_radius_mm=1.0
+    )
+
+    assert model.FeatureManager.calls[-1][1][6] == pytest.approx(0.018)

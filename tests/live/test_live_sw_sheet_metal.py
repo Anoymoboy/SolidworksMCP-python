@@ -556,3 +556,30 @@ async def test_sheet_metal_benchmark_q5_bounding_box_area(scratch):
     sheet = cut_list["data"]["cut_lists"][0]["properties"]
     assert sheet["Bounding Box Area"]["resolved"] == "42963.25"
     assert sheet["Sheet Metal Thickness"]["resolved"] == "1.2"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("reference", "height_mm"),
+    [("outer_virtual_sharp", 15), ("inner_virtual_sharp", 17), ("tangent_bend", 19)],
+)
+async def test_flange_length_reference(scratch, reference, height_mm):
+    """A 15 mm flange on the 2 mm, R2 plate reaches 15 / 17 / 19 mm overall."""
+    tools = await _tools(scratch.adapter)
+    await _plate(scratch.adapter, tools)
+    flange = await tools["add_edge_flange"](
+        {"edge_points_mm": [[0, 20, 0]], "length_mm": 15, "length_reference": reference}
+    )
+    assert flange["status"] == "success", flange
+
+    from fastmcp import FastMCP
+
+    from solidworks_mcp.tools import register_tools
+
+    mcp = FastMCP("verify")
+    await register_tools(mcp, scratch.adapter, {})
+    verify = {t.name: t.fn for t in await mcp.list_tools()}["verify_model"]
+    size = (await verify({}))["measured"]["bounding_box_mm"]["size"]
+    evidence(f"flange {reference}: bounding box (mm)", size)
+    # The plate's 2 mm runs to -z; the flange rises from its outer face.
+    assert size[2] == pytest.approx(height_mm, abs=0.01)

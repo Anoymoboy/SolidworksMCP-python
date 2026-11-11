@@ -1082,9 +1082,15 @@ The SW version picks only `OptimizeGeometry`, never `Sd`.
   and `UsePositionTrimSideBends` set afterwards give the same result (13 mm³ less
   per channel end). `swInsertEdgeFlangeFlipDir = 2` built nothing on either edge
   of a channel end.
-- **Open:** `IEdgeFlangeFeatureData.OffsetDimType` (length reference) set at
-  creation made no difference to the volume (inner and outer virtual sharp
-  identical), and the tangent-bend reference built nothing.
+- **Flange length reference:** outer and inner virtual sharp work at creation (a
+  15 mm flange on a 2 mm, R2 plate rises 15 and 17 mm), with one edge or several
+  in one feature. The bend-tangent reference (`swFlangeDimTypeBendTangentArc = 3`)
+  builds nothing at creation, and setting `OffsetDimType = 3` through
+  `ModifyDefinition` returns True but changes nothing; the adapter converts a
+  tangent length L to the outer virtual sharp, L + (r + t)·tan(angle / 2)
+  (`probe_flange_length_reference.py`, 2026-11-11). An earlier note here said the
+  inner reference changed nothing: that was read off a mitred channel end, not
+  measured.
 - **Hem:** `InsertSheetMetalHem2` with the edge selected; a zero radius builds nothing
   even for a closed hem. **`swHemPositionTypes_e` is Inside = 0, Outside = 1**: the
   adapter first sent 1 for inside (so every hem was built outside, its fold

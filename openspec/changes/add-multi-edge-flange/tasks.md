@@ -27,4 +27,9 @@
 ## Workflow follow-up
 
 - Live demo sign-off with the user before merging; archive and sync specs after.
-- Open: `add_edge_flange`'s `length_reference` changes nothing and `tangent_bend` builds nothing (separate fix).
+
+## 5. Follow-ups from the benchmark
+
+- [x] 5.1 `get_cut_list_properties` (evaluated cut-list values via by-reference `Get4`); live: sheet metal benchmark Q5's Bounding Box Area 42963.25
+- [x] 5.2 Live regression tests for sheet metal benchmark Q2 (133.37 g), Q3 (195.85 mm) and Q4 (185.55 mm)
+- [x] 5.3 `length_reference: tangent_bend` converted to the outer virtual sharp; live: 15 / 17 / 19 mm for outer, inner and tangent
