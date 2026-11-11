@@ -1940,6 +1940,9 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
         length_reference: str = "outer_virtual_sharp",
         position: str = "material_inside",
         bend_radius_mm: float | None = None,
+        one_feature: bool = False,
+        gap_mm: float | None = None,
+        trim_side_bends: bool | None = None,
     ) -> AdapterResult[dict[str, Any]]:
         """Run add_edge_flange through circuit breaker."""
         return await self._execute_with_circuit_breaker(
@@ -1951,6 +1954,9 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
                 length_reference,
                 position,
                 bend_radius_mm,
+                one_feature,
+                gap_mm,
+                trim_side_bends,
             ),
             input_dict={
                 "edge_points_mm": edge_points_mm,
@@ -1958,6 +1964,9 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
                 "angle_deg": angle_deg,
                 "length_reference": length_reference,
                 "position": position,
+                "one_feature": one_feature,
+                "gap_mm": gap_mm,
+                "trim_side_bends": trim_side_bends,
                 "bend_radius_mm": bend_radius_mm,
             },
         )

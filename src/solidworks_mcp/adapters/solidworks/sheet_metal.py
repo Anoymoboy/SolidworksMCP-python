@@ -143,6 +143,7 @@ def check_edge_flange_inputs(
     length_reference: str,
     position: str,
     bend_radius_mm: float | None,
+    gap_mm: float | None = None,
 ) -> str | None:
     """Return why edge-flange inputs are invalid, or ``None``.
 
@@ -152,10 +153,13 @@ def check_edge_flange_inputs(
         length_reference: A key of :data:`FLANGE_LENGTH_REFERENCES`.
         position: A key of :data:`FLANGE_POSITIONS`.
         bend_radius_mm: Optional radius override.
+        gap_mm: Optional corner gap between flanges of one feature.
 
     Returns:
         str | None: The problem, or ``None``.
     """
+    if gap_mm is not None and gap_mm < 0:
+        return "gap_mm must not be negative"
     if length_mm <= 0:
         return "length_mm must be greater than 0"
     if not 0 < angle_deg < 180:
@@ -544,13 +548,16 @@ class SolidWorksSheetMetalMixin:
         length_reference: str = "outer_virtual_sharp",
         position: str = "material_inside",
         bend_radius_mm: float | None = None,
+        one_feature: bool = False,
+        gap_mm: float | None = None,
+        trim_side_bends: bool | None = None,
     ) -> AdapterResult[dict[str, Any]]:
-        """Add one edge flange per edge; see the base adapter."""
+        """Add edge flanges, one per edge or one over all; see the base adapter."""
         guard = self._sm_require_part("add_edge_flange")
         if guard is not None:
             return guard
         problem = check_edge_points(edge_points_mm) or check_edge_flange_inputs(
-            length_mm, angle_deg, length_reference, position, bend_radius_mm
+            length_mm, angle_deg, length_reference, position, bend_radius_mm, gap_mm
         )
         if problem:
             return _error(problem)
@@ -560,16 +567,19 @@ class SolidWorksSheetMetalMixin:
             folded = self._sm_fold_if_flat()
             edges = self._sm_edges(edge_points_mm)
             volume_before = self._sm_volume()
+            groups = [edges] if one_feature else [[edge] for edge in edges]
             names = [
-                self._sm_one_edge_flange(
-                    edge,
+                self._sm_edge_flange_feature(
+                    group,
                     length_mm,
                     angle_deg,
                     length_reference,
                     position,
                     bend_radius_mm,
+                    gap_mm,
+                    trim_side_bends,
                 )
-                for edge in edges
+                for group in groups
             ]
             return self._sm_result(names, volume_before, folded)
 
@@ -578,15 +588,66 @@ class SolidWorksSheetMetalMixin:
             self._handle_com_operation("add_edge_flange", _build),  # type: ignore[attr-defined]
         )
 
-    def _sm_one_edge_flange(
+    def _sm_edge_flange_feature(
         self,
-        edge: Any,
+        edges: list[Any],
         length_mm: float,
         angle_deg: float,
         length_reference: str,
         position: str,
         bend_radius_mm: float | None,
+        gap_mm: float | None,
+        trim_side_bends: bool | None,
     ) -> str:
+        """One edge flange feature over ``edges``, one profile sketch per edge.
+
+        SOLIDWORKS mitres the corners where the flanges of one feature meet,
+        leaving ``gap_mm`` between them.
+        """
+        model = _flag(self.currentModel, "ForceRebuild3")
+        angle = math.radians(angle_deg)
+        length = length_mm / 1000.0
+        before = _feature_count(self)
+        sketches = [self._sm_flange_profile(edge, angle, length) for edge in edges]
+
+        options = _SW_EDGE_FLANGE_USE_DEFAULT_RELIEF
+        if bend_radius_mm is None:
+            options += _SW_EDGE_FLANGE_USE_DEFAULT_RADIUS
+        manager = _flag(model.FeatureManager, "InsertSheetMetalEdgeFlange2")
+        feature = manager.InsertSheetMetalEdgeFlange2(
+            _dispatch_array(edges),
+            _dispatch_array(sketches),
+            options,
+            angle,
+            (bend_radius_mm or 0.0) / 1000.0,
+            FLANGE_POSITIONS[position],
+            length,
+            0,
+            0.0,
+            0.0,
+            0.0,
+            FLANGE_LENGTH_REFERENCES[length_reference],
+            self._sm_bend_allowance(self._sm_k_factor()),
+        )
+        self._sm_check_built(feature, before, "edge flange")
+        # The profile only roughs the length in; set it exactly, with the
+        # corner gap and side-bend trimming the caller asked for.
+        _flag(feature, "GetDefinition", "ModifyDefinition")
+        data = feature.GetDefinition()
+        data.OffsetDistance = length
+        if gap_mm is not None:
+            data.GapDistance = gap_mm / 1000.0
+        if trim_side_bends is not None:
+            data.UsePositionTrimSideBends = bool(trim_side_bends)
+        if not feature.ModifyDefinition(data, model, _null_callout()):
+            raise RuntimeError(
+                "SOLIDWORKS did not accept the flange length, gap or side-bend trim"
+            )
+        self._attempt(lambda: model.ForceRebuild3(True))
+        return str(feature.Name)
+
+    def _sm_flange_profile(self, edge: Any, angle: float, length: float) -> Any:
+        """Draw the edge flange profile sketch on ``edge``; return the sketch."""
         model = _flag(
             self.currentModel,
             "InsertSketchForEdgeFlange",
@@ -597,9 +658,6 @@ class SolidWorksSheetMetalMixin:
             "SetDisplayWhenAdded",
             "ClearSelection2",
         )
-        angle = math.radians(angle_deg)
-        length = length_mm / 1000.0
-        before = _feature_count(self)
         profile = model.InsertSketchForEdgeFlange(edge, angle, False)
         if profile is None:
             raise RuntimeError("SOLIDWORKS could not start the edge flange profile")
@@ -627,35 +685,7 @@ class SolidWorksSheetMetalMixin:
             model.SetAddToDB(False)
         model.InsertSketch2(True)
         model.ClearSelection2(True)
-
-        options = _SW_EDGE_FLANGE_USE_DEFAULT_RELIEF
-        if bend_radius_mm is None:
-            options += _SW_EDGE_FLANGE_USE_DEFAULT_RADIUS
-        manager = _flag(model.FeatureManager, "InsertSheetMetalEdgeFlange2")
-        feature = manager.InsertSheetMetalEdgeFlange2(
-            _dispatch_array([edge]),
-            _dispatch_array([sketch]),
-            options,
-            angle,
-            (bend_radius_mm or 0.0) / 1000.0,
-            FLANGE_POSITIONS[position],
-            length,
-            0,
-            0.0,
-            0.0,
-            0.0,
-            FLANGE_LENGTH_REFERENCES[length_reference],
-            self._sm_bend_allowance(self._sm_k_factor()),
-        )
-        self._sm_check_built(feature, before, "edge flange")
-        # The profile only roughs the length in; set it exactly.
-        _flag(feature, "GetDefinition", "ModifyDefinition")
-        data = feature.GetDefinition()
-        data.OffsetDistance = length
-        if not feature.ModifyDefinition(data, model, _null_callout()):
-            raise RuntimeError("SOLIDWORKS did not accept the flange length")
-        self._attempt(lambda: model.ForceRebuild3(True))
-        return str(feature.Name)
+        return sketch
 
     def _sm_k_factor(self) -> float:
         params = self._sm_parameters()

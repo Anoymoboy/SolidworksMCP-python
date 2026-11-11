@@ -3926,6 +3926,7 @@ class MockSolidWorksAdapter(SolidWorksAdapter):
         kind: str,
         edge_points_mm: list[list[float]],
         problem: str | None,
+        one_feature: bool = False,
     ) -> AdapterResult[dict[str, Any]]:
         guard = self._mock_sheet_metal_error(operation)
         if guard is not None:
@@ -3936,7 +3937,8 @@ class MockSolidWorksAdapter(SolidWorksAdapter):
         state = self._mock_sheet_metal() or {}
         folded = bool(state["flattened"])
         state["flattened"] = False
-        count = len(edge_points_mm) if kind == "Edge-Flange" else 1
+        per_edge = kind == "Edge-Flange" and not one_feature
+        count = len(edge_points_mm) if per_edge else 1
         names = [self._mock_sheet_metal_feature(kind) for _ in range(count)]
         state["bend_count"] += len(edge_points_mm)
         return AdapterResult(
@@ -3959,15 +3961,20 @@ class MockSolidWorksAdapter(SolidWorksAdapter):
         length_reference: str = "outer_virtual_sharp",
         position: str = "material_inside",
         bend_radius_mm: float | None = None,
+        one_feature: bool = False,
+        gap_mm: float | None = None,
+        trim_side_bends: bool | None = None,
     ) -> AdapterResult[dict[str, Any]]:
-        """Mock edge flange: one feature and one bend per edge point."""
+        """Mock edge flange: one bend per edge point; one feature per point,
+        or one in all with ``one_feature``."""
         return self._mock_add_bends(
             "add_edge_flange",
             "Edge-Flange",
             edge_points_mm,
             check_edge_flange_inputs(
-                length_mm, angle_deg, length_reference, position, bend_radius_mm
+                length_mm, angle_deg, length_reference, position, bend_radius_mm, gap_mm
             ),
+            one_feature=one_feature,
         )
 
     async def add_hem(

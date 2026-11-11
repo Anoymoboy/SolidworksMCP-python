@@ -1883,6 +1883,9 @@ class SolidWorksAdapter(ABC):
         length_reference: str = "outer_virtual_sharp",
         position: str = "material_inside",
         bend_radius_mm: float | None = None,
+        one_feature: bool = False,
+        gap_mm: float | None = None,
+        trim_side_bends: bool | None = None,
     ) -> AdapterResult[dict[str, Any]]:
         """Add an edge flange on each straight edge named by a point (mm).
 
@@ -1895,6 +1898,13 @@ class SolidWorksAdapter(ABC):
             position (str): ``material_inside`` (default),
                 ``material_outside`` or ``bend_outside``.
             bend_radius_mm (float | None): Override the part's bend radius.
+            one_feature (bool): Put every edge in one edge flange feature, so
+                SOLIDWORKS mitres the corners where the flanges meet; the
+                default builds one feature per edge.
+            gap_mm (float | None): Corner gap between flanges of one feature;
+                SOLIDWORKS' default when ``None``.
+            trim_side_bends (bool | None): Turn "Trim side bends" on or off;
+                SOLIDWORKS' default when ``None``.
 
         Returns:
             AdapterResult[dict[str, Any]]: ``features``,

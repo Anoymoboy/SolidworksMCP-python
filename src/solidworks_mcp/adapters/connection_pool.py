@@ -1716,6 +1716,9 @@ class ConnectionPoolAdapter(SolidWorksAdapter):
         length_reference: str = "outer_virtual_sharp",
         position: str = "material_inside",
         bend_radius_mm: float | None = None,
+        one_feature: bool = False,
+        gap_mm: float | None = None,
+        trim_side_bends: bool | None = None,
     ) -> AdapterResult[dict[str, Any]]:
         """Run add_edge_flange using pool."""
         return await self._execute_with_pool(
@@ -1727,6 +1730,9 @@ class ConnectionPoolAdapter(SolidWorksAdapter):
                 length_reference,
                 position,
                 bend_radius_mm,
+                one_feature,
+                gap_mm,
+                trim_side_bends,
             ),
         )
 

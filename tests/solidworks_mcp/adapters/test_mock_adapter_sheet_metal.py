@@ -83,6 +83,23 @@ async def test_flanges_hems_and_flat_state() -> None:
 
 
 @pytest.mark.asyncio
+async def test_one_feature_puts_every_edge_in_one_flange() -> None:
+    adapter, sketch = await _part_with_sketch()
+    await adapter.create_base_flange(sketch, 2, 2)
+
+    flanges = await adapter.add_edge_flange(
+        [[0, 20, 0], [0, -20, 0], [30, 0, 0]], 15, one_feature=True, gap_mm=0.5
+    )
+
+    assert flanges.data["features"] == ["Edge-Flange1"]
+    assert flanges.data["bend_count"] == 3
+    negative = await adapter.add_edge_flange(
+        [[0, 20, 0]], 15, one_feature=True, gap_mm=-1
+    )
+    assert "gap_mm" in negative.error
+
+
+@pytest.mark.asyncio
 async def test_sheet_metal_errors() -> None:
     adapter, sketch = await _part_with_sketch()
 

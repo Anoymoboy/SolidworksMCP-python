@@ -59,7 +59,11 @@ Flatten the part to see its blank, or fold it back (toggles the Flat-Pattern fea
 
 ### `add_edge_flange`
 
-Bend a flange up from straight edges, one flange per edge point.
+Bend a flange up from straight edges, one flange per edge point. Flanges that
+meet at a corner, such as the three that close the end of a channel, need
+`one_feature: true`: SOLIDWORKS then puts every edge in one Edge-Flange feature
+and mitres the corners, leaving `gap_mm` between them. Without it each edge
+gets its own feature and flanges that meet overlap.
 
 **Parameters:**
 
@@ -71,6 +75,9 @@ Bend a flange up from straight edges, one flange per edge point.
 | `length_reference` | `str` | | `outer_virtual_sharp` | `outer_virtual_sharp`, `inner_virtual_sharp` or `tangent_bend` |
 | `position` | `str` | | `material_inside` | `material_inside`, `material_outside` or `bend_outside` |
 | `bend_radius_mm` | `float` | | part default | Bend radius override |
+| `one_feature` | `bool` | | `false` | Put every edge in one feature, mitring the corners where flanges meet |
+| `gap_mm` | `float` | | SOLIDWORKS default | Gap between mitred flanges of one feature |
+| `trim_side_bends` | `bool` | | SOLIDWORKS default | Turn "Trim side bends" on or off |
 
 **Sample call:**
 

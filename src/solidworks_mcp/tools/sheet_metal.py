@@ -85,6 +85,24 @@ class AddEdgeFlangeInput(CompatInput):
         ge=0,
         description="Bend radius in mm; the part's default when omitted.",
     )
+    one_feature: bool = Field(
+        default=False,
+        description="Put every edge in one Edge-Flange feature, so flanges that "
+        "meet at a corner are mitred, e.g. the three flanges closing the end of "
+        "a channel. The default adds one feature per edge, and flanges that "
+        "meet then overlap.",
+    )
+    gap_mm: float | None = Field(
+        default=None,
+        ge=0,
+        description="Gap in mm left between mitred flanges of one feature; "
+        "SOLIDWORKS' default when omitted.",
+    )
+    trim_side_bends: bool | None = Field(
+        default=None,
+        description="Turn SOLIDWORKS' 'Trim side bends' on or off; its default "
+        "when omitted.",
+    )
 
 
 class AddHemInput(CompatInput):
@@ -232,8 +250,10 @@ async def register_sheet_metal_tools(
         """Bend a flange up from straight edges of a sheet metal part, e.g. the leg of an L-bracket.
 
         One flange is added per edge point, using the part's thickness. The length
-        is measured to `length_reference`. Needs: an active sheet metal part (start
-        with `create_base_flange`). Changes: adds one Edge-Flange feature per edge.
+        is measured to `length_reference`. Flanges that meet at a corner need
+        `one_feature: true` so SOLIDWORKS mitres them, with `gap_mm` between.
+        Needs: an active sheet metal part (start with `create_base_flange`).
+        Changes: adds one Edge-Flange feature per edge, or one in all.
         Returns: `data` with `features`, `volume_before_mm3`, `volume_after_mm3`,
         `bend_count` and `folded_first`.
 
@@ -253,6 +273,9 @@ async def register_sheet_metal_tools(
             input_data.length_reference,
             input_data.position,
             input_data.bend_radius_mm,
+            one_feature=input_data.one_feature,
+            gap_mm=input_data.gap_mm,
+            trim_side_bends=input_data.trim_side_bends,
         )
         require_success(result, context="Failed to add the edge flange")
         features = (result.data or {}).get("features") or []

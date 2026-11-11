@@ -81,6 +81,22 @@ async def test_build_a_bracket(mcp_server, mock_adapter, mock_config) -> None:  
     assert hem["message"] == "Added Hem1"
     assert hem["data"]["bend_count"] == 2
 
+    mitred = await tools["add_edge_flange"](
+        {
+            "edge_points_mm": [[30, 0, 0], [-30, 0, 0]],
+            "length_mm": 10,
+            "one_feature": True,
+            "gap_mm": 0.5,
+            "trim_side_bends": True,
+        }
+    )
+    assert mitred["message"] == "Added Edge-Flange2"
+    assert mitred["data"]["bend_count"] == 4
+    bad_gap = await tools["add_edge_flange"](
+        {"edge_points_mm": [[30, 0, 0]], "length_mm": 10, "gap_mm": -1}
+    )
+    assert bad_gap["status"] == "error"
+
     second = await tools["create_base_flange"](
         {"sketch_name": sketch.data["name"], "thickness_mm": 2, "bend_radius_mm": 2}
     )

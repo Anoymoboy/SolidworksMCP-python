@@ -157,3 +157,83 @@ async def test_open_profile_needs_a_depth(scratch):
     assert bent["status"] == "success", bent
     assert bent["data"]["profile"] == "open"
     assert bent["data"]["parameters"]["bend_count"] == 1
+
+
+# The sheet metal benchmark channel: 50 x 100 x 50 mm outer, 1.2 mm thick, R1, 180 long.
+# Its thickness goes inside the sketch lines, so the web's inner face is at
+# x = 1.2 and the flanges' inner faces at y = 1.2 and y = 98.8.
+_CHANNEL_MM3 = 42384.93
+# The three end flanges as separate features add 1504.35 + 2 x 752.18 mm3,
+# overlapping at the two corners.
+_THREE_SEPARATE_MM3 = 3008.71
+
+
+async def _channel(adapter: Any, tools: dict[str, Any]) -> None:
+    assert (await adapter.create_part()).is_success
+    sketch = await adapter.create_sketch("Front")
+    assert sketch.is_success, sketch.error
+    for a, b in (((50, 100), (0, 100)), ((0, 100), (0, 0)), ((0, 0), (50, 0))):
+        assert (await adapter.add_line(a[0], a[1], b[0], b[1])).is_success
+    assert (await adapter.exit_sketch()).is_success
+    base = await tools["create_base_flange"](
+        {
+            "sketch_name": sketch.data,
+            "thickness_mm": 1.2,
+            "bend_radius_mm": 1.0,
+            "depth_mm": 180,
+        }
+    )
+    assert base["status"] == "success", base
+    assert base["data"]["volume_mm3"] == pytest.approx(_CHANNEL_MM3, abs=0.05)
+
+
+@pytest.mark.asyncio
+async def test_channel_end_flanges_as_one_mitred_feature(scratch):
+    """Three flanges closing a channel end: one feature, mitred, one body."""
+    from solidworks_mcp.adapters.solidworks import sheet_metal as sm
+
+    adapter = scratch.adapter
+    tools = await _tools(adapter)
+    await _channel(adapter, tools)
+
+    end = await tools["add_edge_flange"](
+        {
+            "edge_points_mm": [[1.2, 50, 0], [25, 98.8, 0], [25, 1.2, 0]],
+            "length_mm": 15,
+            "one_feature": True,
+            "gap_mm": 0.5,
+            "trim_side_bends": True,
+        }
+    )
+    evidence("add_edge_flange channel end, one feature, gap 0.5", end)
+    assert end["status"] == "success", end
+    assert len(end["data"]["features"]) == 1
+    assert end["data"]["bend_count"] == 5
+    added = end["data"]["volume_after_mm3"] - end["data"]["volume_before_mm3"]
+    assert 0 < added < _THREE_SEPARATE_MM3
+
+    def readback() -> dict[str, Any]:
+        model = adapter.currentModel
+        feature = sm._flag(model, "FeatureByName").FeatureByName(
+            end["data"]["features"][0]
+        )
+        data = sm._flag(
+            sm._flag(feature, "GetDefinition").GetDefinition(), "GetEdgeCount"
+        )
+        bodies = sm._flag(model, "GetBodies2").GetBodies2(0, False)
+        return {
+            "edges": data.GetEdgeCount(),
+            "gap_mm": round(data.GapDistance * 1000, 4),
+            "trim_side_bends": bool(data.UsePositionTrimSideBends),
+            "solid_bodies": len(bodies) if bodies else 0,
+        }
+
+    read = adapter._handle_com_operation("read_edge_flange", readback)
+    evidence("edge flange definition read back", read.data)
+    assert read.is_success, read.error
+    assert read.data == {
+        "edges": 3,
+        "gap_mm": 0.5,
+        "trim_side_bends": True,
+        "solid_bodies": 1,
+    }

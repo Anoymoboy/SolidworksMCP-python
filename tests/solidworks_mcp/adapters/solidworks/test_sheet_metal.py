@@ -384,6 +384,8 @@ def test_check_edge_points() -> None:
         ((10, 90, "nowhere", "material_inside", None), "length_reference"),
         ((10, 90, "outer_virtual_sharp", "nowhere", None), "position"),
         ((10, 90, "outer_virtual_sharp", "material_inside", -1), "bend_radius_mm"),
+        ((10, 90, "outer_virtual_sharp", "material_inside", None, 0.5), None),
+        ((10, 90, "outer_virtual_sharp", "material_inside", None, -0.1), "gap_mm"),
     ],
 )
 def test_check_edge_flange_inputs(args, fragment) -> None:
@@ -658,6 +660,74 @@ async def test_edge_flange_folds_a_flat_part_and_overrides_radius() -> None:
     assert args[2] == 128
     assert args[4] == pytest.approx(0.001)
     assert (args[5], args[11]) == (3, 3)
+
+
+def _items(array) -> list:
+    """The items of a ``_dispatch_array`` result, a VARIANT or a plain list."""
+    return list(getattr(array, "value", array))
+
+
+@pytest.mark.asyncio
+async def test_edge_flange_one_feature_over_all_edges_with_gap_and_trim() -> None:
+    model = _Model(sheet_metal=True)
+    _edge(model, (0, 20, 0))
+    _edge(model, (0, -20, 0))
+
+    result = await _Harness(model).add_edge_flange(
+        [[0, 20, 0], [0, -20, 0]],
+        15,
+        one_feature=True,
+        gap_mm=0.5,
+        trim_side_bends=True,
+    )
+
+    assert result.is_success, result.error
+    assert result.data["features"] == ["Edge-Flange1"]
+    flange_calls = [c for c in model.FeatureManager.calls if c[0].endswith("Flange2")]
+    assert len(flange_calls) == 1
+    edges, sketches = flange_calls[0][1][0], flange_calls[0][1][1]
+    assert len(_items(edges)) == len(_items(sketches)) == 2
+    assert len(model.SketchManager.lines) == 6  # three per profile
+    definition = model.FeatureByName("Edge-Flange1").definition
+    assert definition.OffsetDistance == pytest.approx(0.015)
+    assert definition.GapDistance == pytest.approx(0.0005)
+    assert definition.UsePositionTrimSideBends is True
+
+
+@pytest.mark.asyncio
+async def test_edge_flange_defaults_leave_gap_and_trim_alone() -> None:
+    model = _Model(sheet_metal=True)
+    _edge(model, (0, 20, 0))
+
+    result = await _Harness(model).add_edge_flange([[0, 20, 0]], 15)
+
+    assert result.is_success, result.error
+    definition = model.FeatureByName("Edge-Flange1").definition
+    assert not hasattr(definition, "GapDistance")
+    assert not hasattr(definition, "UsePositionTrimSideBends")
+
+
+@pytest.mark.asyncio
+async def test_edge_flange_trim_side_bends_can_be_turned_off() -> None:
+    model = _Model(sheet_metal=True)
+    _edge(model, (0, 20, 0))
+
+    result = await _Harness(model).add_edge_flange(
+        [[0, 20, 0]], 15, trim_side_bends=False
+    )
+
+    assert result.is_success, result.error
+    definition = model.FeatureByName("Edge-Flange1").definition
+    assert definition.UsePositionTrimSideBends is False
+
+
+@pytest.mark.asyncio
+async def test_edge_flange_rejects_a_negative_gap() -> None:
+    result = await _Harness(_Model(sheet_metal=True)).add_edge_flange(
+        [[0, 20, 0]], 15, one_feature=True, gap_mm=-1
+    )
+
+    assert "gap_mm" in result.error
 
 
 @pytest.mark.asyncio

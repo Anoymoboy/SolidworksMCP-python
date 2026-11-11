@@ -13,7 +13,17 @@ _CALLS = {
     "create_base_flange": ("Sketch1", 2.0, 2.0, 0.4, 30.0, True),
     "get_sheet_metal_parameters": (),
     "set_sheet_metal_flat": (True,),
-    "add_edge_flange": ([[0, 20, 0]], 15.0, 90.0, "tangent_bend", "bend_outside", 1.0),
+    "add_edge_flange": (
+        [[0, 20, 0]],
+        15.0,
+        90.0,
+        "tangent_bend",
+        "bend_outside",
+        1.0,
+        True,
+        0.5,
+        True,
+    ),
     "add_hem": ([[0, -20, 0]], "open", "outside", 6.0, 1.0, 0.0, 0.0),
 }
 
