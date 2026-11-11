@@ -27,6 +27,11 @@ could not be built through the tools.
   profile on it, and calls `InsertSheetMetalMiterFlange` with `gap_mm` (rip gap,
   default 0.1), `trim_side_bends`, `position` and an optional `bend_radius_mm`.
   A failed build deletes the plane and sketch it made.
+- `add_hem` sent the wrong `swHemPositionTypes_e` values (1 for inside, 2 for
+  outside; SOLIDWORKS uses 0 and 1), so every hem was built outside, its fold
+  beyond the edge, and outside built nothing. Fixed; Q6 (two 10 mm open hems)
+  now weighs 138.41 g against the key's 138.13 ± 0.50 g. A hem narrower than
+  its edge (the key's 2 mm inset) is still not possible through the API.
 - Base, circuit breaker, connection pool and mock adapters pass both through;
   the docs catalog, the skill and the tool descriptions say when to use which.
 

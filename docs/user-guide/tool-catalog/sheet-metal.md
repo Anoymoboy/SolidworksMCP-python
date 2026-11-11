@@ -125,7 +125,7 @@ bottom flange. This is the end frame of the sheet metal benchmark sample part wh
 
 ### `add_hem`
 
-Fold a hem over straight edges. `open` and `closed` hems take `length_mm` (an open hem also `gap_mm`); `tear_drop` and `rolled` take `radius_mm` and `angle_deg`. An `outside` hem can build nothing on a plain edge; the default is `inside`.
+Fold a hem over straight edges. `open` and `closed` hems take `length_mm` (an open hem also `gap_mm`); `tear_drop` and `rolled` take `radius_mm` and `angle_deg`. `length_mm` is the overall depth from the fold. The default `inside` keeps the fold within the edge (the edge's material folds over); `outside` puts the fold beyond the edge. A hem always runs the full length of its edge: SOLIDWORKS' "Edit hem width" has no API equivalent yet.
 
 **Sample call:**
 

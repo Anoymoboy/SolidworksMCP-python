@@ -93,8 +93,10 @@ async def test_edge_flange_hem_and_flat_state(scratch):
     assert hem["status"] == "success", hem
     assert hem["data"]["bend_count"] == 2
     added = hem["data"]["volume_after_mm3"] - hem["data"]["volume_before_mm3"]
-    # The 6 mm straight leg (720 mm³) plus the fold; 870 mm³ on SW 2025.
-    assert 6.0 * 60.0 * 2.0 < added < 6.0 * 60.0 * 2.0 * 1.4
+    # An inside hem folds the plate's own edge over: 6 mm deep from the fold, it
+    # adds less than a full 6 mm leg (720 mm³); 623.84 mm³ on SW 2025. (Built
+    # outside, as the adapter wrongly did before 2026-11-11, it added 869.84.)
+    assert 6.0 * 60.0 * 2.0 * 0.8 < added < 6.0 * 60.0 * 2.0
 
     folded_volume = hem["data"]["volume_after_mm3"]
     flat = await tools["set_sheet_metal_flat"]({"flat": True})
@@ -346,3 +348,92 @@ async def test_sheet_metal_benchmark_q1_mass_through_the_tools(scratch):
     grams = mass["mass_properties"]["mass"]["value"] * 1000
     evidence("sheet metal benchmark Q1 mass (g)", round(grams, 2))
     assert grams == pytest.approx(125.60, abs=0.05)
+
+
+@pytest.mark.asyncio
+async def test_sheet_metal_benchmark_q6_hems_bent_inside(scratch):
+    """sheet metal benchmark Q6: Q4's part, no holes, two 10 mm open hems (gap 1) inside.
+
+    The answer key is 138.13 ± 0.50 g. Its hems stop 2 mm short of the side
+    tabs ("Edit hem width"), which the tools cannot do yet, so these run the
+    full edge and weigh 138.41 g, inside the key's tolerance.
+    """
+    adapter = scratch.adapter
+    from fastmcp import FastMCP
+
+    from solidworks_mcp.tools import register_tools
+
+    mcp = FastMCP("q6")
+    await register_tools(mcp, adapter, {})
+    t = {tool.name: tool.fn for tool in await mcp.list_tools()}
+    a, b, c, d = 200, 110, 40, 18
+
+    assert (await adapter.create_part()).is_success
+    sketch = await adapter.create_sketch("Front")
+    for p, q in (((c, b), (0, b)), ((0, b), (0, 0)), ((0, 0), (c, 0))):
+        assert (await adapter.add_line(p[0], p[1], q[0], q[1])).is_success
+    assert (await adapter.exit_sketch()).is_success
+    base = await t["create_base_flange"](
+        {
+            "sketch_name": sketch.data,
+            "thickness_mm": 1.2,
+            "bend_radius_mm": 1.0,
+            "depth_mm": a,
+            "k_factor": 0.32,
+        }
+    )
+    assert base["status"] == "success", base
+
+    k = 2.2 * (1 - 0.7071067811865476)  # a point on each outer bend arc
+    for z in (0, a):
+        chain = [[c / 2, 0, z], [k, k, z], [0, b / 2, z], [k, b - k, z], [c / 2, b, z]]
+        end = await t["add_miter_flange"](
+            {
+                "edge_points_mm": chain,
+                "profile_mm": [[c, 0, z], [c, d, z]],
+                "gap_mm": 0.5,
+                "trim_side_bends": True,
+            }
+        )
+        assert end["status"] == "success", end
+
+    assert (await t["create_sketch"]({"plane": "Right"}))["status"] == "success"
+    lo, hi = -50.0, -30.0
+    pts = [
+        (lo + 2.5, 30), (hi - 2.5, 30), (hi, 35), (hi, 65),
+        (hi - 2.5, 70), (lo + 2.5, 70), (lo, 65), (lo, 35),
+    ]  # fmt: skip
+    for i, p in enumerate(pts):
+        q = pts[(i + 1) % len(pts)]
+        line = {"x1": p[0], "y1": p[1], "x2": q[0], "y2": q[1]}
+        assert (await t["add_line"](line))["status"] == "success"
+    await t["exit_sketch"]()
+    cut = await t["create_cut_extrude"]({"depth": 10, "end_condition": "ThroughAll"})
+    assert cut["status"] == "success", cut
+
+    # The hems: on each end frame's middle strip, its free edge (x = D) on the
+    # inner face, folding into the part.
+    for z in (1.2, a - 1.2):
+        hem = await t["add_hem"](
+            {
+                "edge_points_mm": [[d, b / 2, z]],
+                "hem_type": "open",
+                "length_mm": 10,
+                "gap_mm": 1.0,
+                "position": "inside",
+            }
+        )
+        evidence(f"add_hem open 10 mm, gap 1, z={z}", hem)
+        assert hem["status"] == "success", hem
+
+    verify = await t["verify_model"]({})
+    assert verify["measured"]["bounding_box_mm"]["size"] == pytest.approx(
+        [c, b, a], abs=0.01
+    )
+    assert (await t["set_material"]({"material_name": "1060 Alloy"}))["status"] == (
+        "success"
+    )
+    mass = await t["get_mass_properties"]()
+    grams = mass["mass_properties"]["mass"]["value"] * 1000
+    evidence("sheet metal benchmark Q6 mass (g)", round(grams, 2))
+    assert grams == pytest.approx(138.13, abs=0.5)

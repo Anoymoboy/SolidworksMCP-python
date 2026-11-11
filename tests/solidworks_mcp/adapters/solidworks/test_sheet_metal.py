@@ -855,7 +855,7 @@ async def test_closed_hem_uses_the_part_radius() -> None:
     assert result.data["bend_count"] == 1
     assert edge.selected
     args = model.FeatureManager.calls[-1][1]
-    assert args[:4] == (1, 1, False, pytest.approx(0.006))
+    assert args[:4] == (1, 0, False, pytest.approx(0.006))  # closed, inside
     assert args[6] == pytest.approx(0.002)  # the part's bend radius
     assert args[8].KFactor == 0.5
 
@@ -870,7 +870,7 @@ async def test_rolled_hem_keeps_its_radius() -> None:
     )
 
     args = model.FeatureManager.calls[-1][1]
-    assert args[:2] == (3, 2)
+    assert args[:2] == (3, 1)  # rolled, outside
     assert args[5] == pytest.approx(math.radians(270))
     assert args[6] == pytest.approx(0.0015)
 

@@ -115,8 +115,9 @@ class AddHemInput(CompatInput):
     )
     position: Literal["inside", "outside"] = Field(
         default="inside",
-        description="Hem inside (default) or outside the edge; an outside hem can "
-        "build nothing on a plain edge, then try inside.",
+        description="Fold position: inside (default) keeps the fold within the "
+        "edge, so the hem's overall depth from the fold is length_mm; outside puts "
+        "the fold beyond the edge.",
     )
     length_mm: float = Field(
         default=0.0, ge=0, description="Hem length in mm (open and closed hems)."

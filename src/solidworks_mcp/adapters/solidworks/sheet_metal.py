@@ -61,8 +61,9 @@ _PICK_TOLERANCE_MM = 0.5
 
 #: swHemTypes_e
 HEM_TYPES = {"open": 0, "closed": 1, "tear_drop": 2, "rolled": 3}
-#: swHemPositionTypes_e
-HEM_POSITIONS = {"inside": 1, "outside": 2}
+#: swHemPositionTypes_e (Inside = 0, Outside = 1; inside keeps the fold within
+#: the edge, as "material inside" does for a flange)
+HEM_POSITIONS = {"inside": 0, "outside": 1}
 #: swFlangePositionTypes_e
 FLANGE_POSITIONS = {
     "material_inside": 1,

@@ -76,7 +76,8 @@ needs `depth_mm`. Then `add_edge_flange` and `add_hem` on straight edges,
 each named by a point in **mm**. Read the gauge back with
 `get_sheet_metal_parameters` (thickness, bend radius, K-factor, bend count)
 and check the blank with `set_sheet_metal_flat` or `export_flat_pattern`.
-An outside hem can build nothing on a plain edge; keep the default `inside`.
+A hem's `length_mm` is its overall depth from the fold; the default `inside`
+keeps the fold within the edge, `outside` puts it beyond.
 To close the end of a channel or a box, where the flange wraps round the
 bends, use one `add_miter_flange` per end: a point on every edge of the chain
 (bend arcs included) and a profile line starting at an end of the first edge,

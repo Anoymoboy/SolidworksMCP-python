@@ -1086,8 +1086,20 @@ The SW version picks only `OptimizeGeometry`, never `Sd`.
   creation made no difference to the volume (inner and outer virtual sharp
   identical), and the tangent-bend reference built nothing.
 - **Hem:** `InsertSheetMetalHem2` with the edge selected; a zero radius builds nothing
-  even for a closed hem, and an *outside* hem built nothing on a plain plate edge where
+  even for a closed hem. **`swHemPositionTypes_e` is Inside = 0, Outside = 1**: the
+  adapter first sent 1 for inside (so every hem was built outside, its fold
+  1.7 mm beyond the edge on a 1.2 mm, gap 1 hem) and 2 for outside, which is not a
+  value and built nothing (fixed 2026-11-11 by the sheet metal benchmark Q6 mass). The old note
+  here read: an *outside* hem built nothing on a plain plate edge where
   *inside* worked.
+- **Open: a hem narrower than its edge** ("Edit hem width"). `IHemFeatureData` has no
+  offsets. Each hem owns a width sketch (its first sub-feature, one line held by a
+  `swConstraintType_USEEDGE` relation). `SetCoords` on its ends returns False while
+  that relation stands; deleting it, then moving the ends, redrawing the line,
+  splitting it (`SplitOpenSegment`) and deleting the end pieces, or re-tying it
+  collinear to the hem's own edge (via `AccessSelections`) all leave the hem
+  building nothing (`GetErrorCode2` 1) on SW 2025. sheet metal benchmark Q6 needs a 2 mm inset:
+  full-width hems give 138.41 g against the key's 138.13 ± 0.50.
 - **Flatten/fold:** `SetBendState` only works on old-style parts; unsuppress/suppress
   the `FlatPattern` feature. `GetBendState` then reads 2 (flattened) and 1 ("sharps")
   after folding, not 3.

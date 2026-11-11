@@ -18,6 +18,12 @@
 - [x] 3.2 Both channel ends closed by miter flanges, 2577.18 mm³ each, one body, gap and trim read back; verify on SOLIDWORKS 2025
 - [x] 3.3 sheet metal benchmark Q1 end to end through the tools only: 125.60 g; verify on SOLIDWORKS 2025
 
+## 4. Hem position
+
+- [x] 4.1 `HEM_POSITIONS` to SOLIDWORKS' values (inside 0, outside 1); verify with the fake-COM hem tests and the live hem test's corrected volume (623.84 mm³ for a closed 6 mm hem)
+- [x] 4.2 sheet metal benchmark Q6 through the tools: 138.41 g, within the key's 138.13 ± 0.50; verify on SOLIDWORKS 2025
+- [ ] 4.3 Hem width / offsets ("Edit hem width"): five API routes probed, none builds; see the pitfalls doc
+
 ## Workflow follow-up
 
 - Live demo sign-off with the user before merging; archive and sync specs after.
