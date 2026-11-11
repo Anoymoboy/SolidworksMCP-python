@@ -10,14 +10,16 @@ from solidworks_mcp.adapters.base import AdapterResult, AdapterResultStatus
 from solidworks_mcp.adapters.circuit_breaker import CircuitBreakerAdapter
 
 _CALLS: dict[str, tuple[Any, ...]] = {
-    "create_study": ("S", "static"),
+    "create_study": ("S", "static", "h"),
     "set_study_material": ("AISI 1020", None, "S"),
     "add_fixture": (["pr1:a"], "fixed", "S"),
     "add_load": (["pr1:a"], "force", 10.0, "Top Plane", True, "S"),
-    "mesh_study": ("draft", 2.0, "S"),
+    "add_remote_load": (["pr1:a"], [10.0, 10.0, 10.0], [50.0, -50.0, 50.0], "rigid", "S"),
+    "mesh_study": ("draft", 2.0, "S", "standard"),
     "run_study": ("S",),
     "get_study_results": ("S",),
     "list_studies": (),
+    "create_solid_copy": ("C:/parts/p_solid.sldprt",),
 }
 
 

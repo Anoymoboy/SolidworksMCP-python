@@ -228,6 +228,8 @@ TOOL_HINTS: dict[str, ToolHints] = {
     "set_study_material": _sets("Set Study Material"),
     "add_fixture": _adds("Add Simulation Fixture"),
     "add_load": _adds("Add Simulation Load"),
+    "add_remote_load": _adds("Add Simulation Remote Load"),
+    "create_solid_copy": _overwrites("Create Solid Copy of Part"),
     "mesh_study": _sets("Mesh Simulation Study"),
     "run_study": _sets("Run Simulation Study"),
     "get_study_results": _reads("Get Simulation Results"),

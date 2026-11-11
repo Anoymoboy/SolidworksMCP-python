@@ -10,6 +10,8 @@ from solidworks_mcp.adapters.base import ExtrusionParameters
 from solidworks_mcp.tools.simulation import (
     AddFixtureInput,
     AddLoadInput,
+    AddRemoteLoadInput,
+    CreateSolidCopyInput,
     CreateStudyInput,
     MeshStudyInput,
     register_simulation_tools,
@@ -39,13 +41,24 @@ def test_inputs_validate() -> None:
     )
     assert (load.load_type, load.direction) == ("pressure", "normal")
     assert MeshStudyInput(quality="Draft").quality == "draft"
+    assert MeshStudyInput(mesher="Standard").mesher == "standard"
+    assert CreateStudyInput(name="S", adaptive="H").adaptive == "h"
+    assert AddFixtureInput(faces=["mock:6"], fixture_type="Hinge").fixture_type == "hinge"
+    remote = AddRemoteLoadInput(
+        faces=["mock:0"],
+        force_n=[10, 10, 10],
+        location_mm=[50, -50, 50],
+        connection="Distributed",
+    )
+    assert remote.connection == "distributed" and remote.location_mm == [50.0, -50.0, 50.0]
+    assert CreateSolidCopyInput().output_path is None
     for model, kwargs, fragment in (
         (CreateStudyInput, {"name": " "}, "study name"),
         (CreateStudyInput, {"name": "S", "study_type": "thermal"}, "study_type"),
         (AddFixtureInput, {"faces": []}, "non-empty"),
         (
             AddFixtureInput,
-            {"faces": ["mock:0"], "fixture_type": "roller"},
+            {"faces": ["mock:0"], "fixture_type": "symmetry"},
             "fixture_type",
         ),
         (
@@ -54,6 +67,28 @@ def test_inputs_validate() -> None:
             "positive",
         ),
         (MeshStudyInput, {"element_size_mm": -1}, "element_size_mm"),
+        (MeshStudyInput, {"mesher": "tet"}, "mesher"),
+        (CreateStudyInput, {"name": "S", "adaptive": "p"}, "adaptive"),
+        (
+            AddRemoteLoadInput,
+            {
+                "faces": ["mock:0"],
+                "force_n": [0, 0, 0],
+                "location_mm": [0, 0, 0],
+                "connection": "rigid",
+            },
+            "zero",
+        ),
+        (
+            AddRemoteLoadInput,
+            {
+                "faces": ["mock:0"],
+                "force_n": [1, 0, 0],
+                "location_mm": [0, 0, 0],
+                "connection": "glued",
+            },
+            "connection",
+        ),
     ):
         with pytest.raises(ValueError, match=fragment):
             model(**kwargs)
@@ -63,7 +98,7 @@ def test_inputs_validate() -> None:
 async def test_the_workflow_through_the_tools(
     mcp_server, mock_adapter, mock_config
 ) -> None:  # noqa: ANN001
-    assert await register_simulation_tools(mcp_server, mock_adapter, mock_config) == 8
+    assert await register_simulation_tools(mcp_server, mock_adapter, mock_config) == 10
     tools = await _tools(mcp_server)
     await _block(mock_adapter)
 
@@ -92,6 +127,69 @@ async def test_the_workflow_through_the_tools(
     results = await tools["get_study_results"]()
     assert results["message"] == "Max displacement 0.0005 mm; max von Mises 10.0 MPa"
     assert "execution_time" in results
+
+
+@pytest.mark.asyncio
+async def test_c049_through_the_tools(
+    mcp_server, mock_adapter, mock_config, tmp_path
+) -> None:  # noqa: ANN001
+    """The SIM1 sequence on the mock: every step is a tool call."""
+    await register_simulation_tools(mcp_server, mock_adapter, mock_config)
+    tools = await _tools(mcp_server)
+    await mock_adapter.create_part()
+    await mock_adapter.create_sketch("Front")
+    await mock_adapter.add_rectangle(0, 0, 10, 10)
+    await mock_adapter.add_circle(5, 5, 2)
+    await mock_adapter.exit_sketch()
+    await mock_adapter.create_extrusion(ExtrusionParameters(depth=10))
+
+    copy = await tools["create_solid_copy"](
+        {"output_path": str(tmp_path / "SheetMetal1_solid.sldprt")}
+    )
+    assert copy["message"].startswith("Opened the solid copy ")
+    created = await tools["create_study"]({"name": "Q5", "adaptive": "h"})
+    assert created["message"] == "Created static study 'Q5' (H-adaptive)"
+    await tools["set_study_material"]({"material_name": "AISI 1020"})
+    hinge = await tools["add_fixture"]({"faces": ["mock:6"], "fixture_type": "hinge"})
+    assert hinge["message"] == "Hinged 1 face(s) (cylinder)"
+    roller = await tools["add_fixture"]({"faces": ["mock:2"], "fixture_type": "roller"})
+    assert roller["message"] == "Put a roller/slider on 1 face(s) (plane)"
+    await tools["add_fixture"]({"faces": ["mock:1"]})
+    remote = await tools["add_remote_load"](
+        {
+            "faces": ["mock:3"],
+            "force_n": [10, 10, 10],
+            "location_mm": [50, -50, 50],
+            "connection": "distributed",
+        }
+    )
+    assert remote["message"] == (
+        "Added a distributed remote load [10.0, 10.0, 10.0] N at "
+        "[50.0, -50.0, 50.0] mm on 1 face(s) (plane)"
+    )
+    meshed = await tools["mesh_study"]({"mesher": "standard"})
+    assert meshed["data"]["mesher"] == "standard"
+    await tools["run_study"]()
+    results = await tools["get_study_results"]()
+    assert results["data"]["reaction_force_n"] == {"x": -10.0, "y": -10.0, "z": -10.0}
+    assert results["data"]["mesh"]["adaptive"] == "h"
+
+
+@pytest.mark.asyncio
+async def test_shell_study_message(mcp_server, mock_config) -> None:  # noqa: ANN001
+    from solidworks_mcp.adapters.base import AdapterResult, AdapterResultStatus
+
+    class _ShellAdapter:
+        async def create_study(self, *args: Any) -> AdapterResult[dict]:
+            return AdapterResult(
+                status=AdapterResultStatus.SUCCESS,
+                data={"name": "S", "body_treatment": "shell", "shell_count": 1},
+            )
+
+    await register_simulation_tools(mcp_server, _ShellAdapter(), mock_config)
+    tools = await _tools(mcp_server)
+    created = await tools["create_study"]({"name": "S"})
+    assert created["message"] == "Created static study 'S' (meshed as a shell)"
 
 
 @pytest.mark.asyncio

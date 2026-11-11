@@ -1,8 +1,9 @@
 """Simulation tools: SOLIDWORKS Simulation linear static studies on the active part.
 
-Set up, run and read a static study - material, fixtures, loads, mesh, solve,
-results - with faces named by `list_faces` ids or points on them. Units are N,
-MPa (N/mm2) and mm. Every tool calls a real adapter method
+Set up, run and read a static study - material, fixtures, loads (including
+remote loads), H-adaptive, mesh, solve, results - with faces named by
+`list_faces` ids or points on them, and copy sheet metal to a solid part for a
+solid mesh. Units are N, MPa (N/mm2) and mm. Every tool calls a real adapter method
 (``adapters/solidworks/simulation.py``); the mock adapter's numbers are a
 simple estimate for tests, not engineering results.
 """
@@ -41,16 +42,24 @@ class CreateStudyInput(CompatInput):
     Attributes:
         name (str): Study name.
         study_type (str): Analysis type (static).
+        adaptive (str): Adaptive method (none or h).
     """
 
     name: str = Field(description="Name for the new study, e.g. 'Static 1'")
     study_type: str = Field(
         default="static", description="Analysis type: 'static' (linear static)"
     )
+    adaptive: str = Field(
+        default="none",
+        description="'none' (default) or 'h': H-adaptive with SOLIDWORKS' default "
+        "settings (the mesh is refined over a few loops; use it when the problem "
+        "asks for H-adaptive). Meshing then uses the standard mesher",
+    )
 
     def model_post_init(self, __context: Any) -> None:
         self.name = _sim.validate_study_name(self.name)
         self.study_type = _sim.normalize_study_type(self.study_type)
+        self.adaptive = _sim.normalize_adaptive(self.adaptive)
 
 
 class SetStudyMaterialInput(CompatInput):
@@ -79,7 +88,7 @@ class AddFixtureInput(CompatInput):
 
     Attributes:
         faces (list[str | list[float]]): Face ids or mm points.
-        fixture_type (str): Fixture type (fixed or immovable).
+        fixture_type (str): Fixture type (fixed, immovable, roller or hinge).
         study (str | None): Study name.
     """
 
@@ -87,8 +96,10 @@ class AddFixtureInput(CompatInput):
     fixture_type: str = Field(
         default="fixed",
         description="'fixed' (default): no translation or rotation; 'immovable': "
-        "no translation, rotation free. They differ only on shells (sheet metal, "
-        "surfaces); use the one the problem names",
+        "no translation, rotation free (they differ only on shells: sheet metal, "
+        "surfaces); 'roller' (roller/slider): flat faces slide in their plane; "
+        "'hinge' (fixed hinge): cylindrical faces (holes, pins) turn about their "
+        "axis only. Use the one the problem names",
     )
     study: str | None = _STUDY_FIELD
 
@@ -134,6 +145,41 @@ class AddLoadInput(CompatInput):
         )
 
 
+class AddRemoteLoadInput(CompatInput):
+    """Input schema for a remote load.
+
+    Attributes:
+        faces (list[str | list[float]]): Face ids or mm points.
+        force_n (list[float]): Force components (N) along global X, Y, Z.
+        location_mm (list[float]): Point the force acts at (mm, global).
+        connection (str): rigid or distributed.
+        study (str | None): Study name.
+    """
+
+    faces: list[str | list[float]] = Field(
+        description=_FACES_DESCRIPTION + " The load reaches the part through these."
+    )
+    force_n: list[float] = Field(
+        description="Force [Fx, Fy, Fz] in N along the global X, Y, Z axes, "
+        "e.g. [10, 10, 10]"
+    )
+    location_mm: list[float] = Field(
+        description="Point [x, y, z] in mm (global coordinates) where the force "
+        "acts; it may be off the part"
+    )
+    connection: str = Field(
+        description="'rigid' (the faces keep their shape) or 'distributed' (the "
+        "faces may deform); use the one the problem names"
+    )
+    study: str | None = _STUDY_FIELD
+
+    def model_post_init(self, __context: Any) -> None:
+        self.faces = _sim.validate_faces(self.faces)
+        self.force_n, self.location_mm, self.connection = _sim.normalize_remote_load(
+            self.force_n, self.location_mm, self.connection
+        )
+
+
 class MeshStudyInput(CompatInput):
     """Input schema for meshing a study.
 
@@ -141,6 +187,7 @@ class MeshStudyInput(CompatInput):
         quality (str): high or draft.
         element_size_mm (float | None): Element size.
         study (str | None): Study name.
+        mesher (str | None): standard, curvature or blended_curvature.
     """
 
     quality: str = Field(
@@ -151,10 +198,30 @@ class MeshStudyInput(CompatInput):
         description="Global element size in mm; SOLIDWORKS' default when omitted",
     )
     study: str | None = _STUDY_FIELD
+    mesher: str | None = Field(
+        default=None,
+        description="'standard', 'curvature' or 'blended_curvature'; when omitted "
+        "the study keeps its mesher (an H-adaptive study uses 'standard')",
+    )
 
     def model_post_init(self, __context: Any) -> None:
         self.quality = _sim.normalize_quality(self.quality)
         self.element_size_mm = _sim.validate_element_size(self.element_size_mm)
+        self.mesher = _sim.normalize_mesher(self.mesher)
+
+
+class CreateSolidCopyInput(CompatInput):
+    """Input schema for a solid copy of the active part.
+
+    Attributes:
+        output_path (str | None): Where to save the copy (.sldprt).
+    """
+
+    output_path: str | None = Field(
+        default=None,
+        description="Full path of the new .sldprt; '<name>_solid.sldprt' beside "
+        "the active part when omitted. The Parasolid file (.x_t) goes beside it",
+    )
 
 
 class StudyInput(CompatInput):
@@ -212,20 +279,34 @@ async def register_simulation_tools(
         `add_load`, `mesh_study`, `run_study` and `get_study_results`; `list_studies`
         shows what a study has. Loads the Simulation add-in if it is not loaded (a
         few seconds the first time). Needs: an open part and a licence that includes
-        Simulation. Changes: adds a study. Returns: `data` with `name`, `study_type`
-        and `material` (the part's, or null).
+        Simulation. Changes: adds a study. Returns: `data` with `name`, `study_type`,
+        `material` (the part's, or null), `adaptive` (`method`; for 'h' also
+        `target_accuracy`, `accuracy_bias`, `max_loops`), `body_treatment`
+        ('solid' or 'shell') and `shell_count`. Sheet metal is always meshed as a
+        shell; if the problem says to treat it as solid, call `create_solid_copy`
+        first and create the study on the copy.
 
         Args:
-            input_data: The study. `name` is required; `study_type` is 'static'.
+            input_data: The study. `name` is required; `study_type` is 'static'
+                and `adaptive` 'none' (or 'h').
 
         Returns:
             dict[str, Any]: The study created.
         """
         input_data = normalize_input(input_data, CreateStudyInput)
         _supports("create_study")
-        result = await adapter.create_study(input_data.name, input_data.study_type)
+        result = await adapter.create_study(
+            input_data.name, input_data.study_type, input_data.adaptive
+        )
         require_success(result, context="Failed to create the study")
-        return _success(result, f"Created static study {input_data.name!r}")
+        data = result.data or {}
+        extras = []
+        if input_data.adaptive == "h":
+            extras.append("H-adaptive")
+        if data.get("body_treatment") == "shell":
+            extras.append("meshed as a shell")
+        detail = f" ({', '.join(extras)})" if extras else ""
+        return _success(result, f"Created static study {input_data.name!r}{detail}")
 
     @mcp.tool()
     async def set_study_material(input_data: SetStudyMaterialInput) -> dict[str, Any]:
@@ -261,20 +342,22 @@ async def register_simulation_tools(
 
     @mcp.tool()
     async def add_fixture(input_data: AddFixtureInput) -> dict[str, Any]:
-        """Restrain faces of the active part in a simulation study (a fixed or immovable fixture).
+        """Restrain faces of the active part in a simulation study (fixed, immovable, roller/slider or fixed hinge).
 
         Pick the faces with `list_faces` first (e.g. the bolt-hole cylinders) and pass
         their `face_id`s, or points on them in mm. `fixture_type` 'fixed' also stops
         rotation; 'immovable' stops translation only, which changes the answer on a
-        shell model (sheet metal), so match the problem. Every face is checked before
+        shell model (sheet metal); 'roller' lets planar faces slide in their plane;
+        'hinge' lets cylindrical faces turn about their axis. Match the problem.
+        Every face is checked (a hinge needs cylinders, a roller planes) before
         anything is added. Needs: an open part with a study. Changes: adds a fixture.
         Returns: `data` with `name`, `fixture_type` and `faces` (`face_id`, `surface`,
         `area_mm2` each) - check they are the faces you meant.
 
         Args:
             input_data: The fixture. `faces` is required; `fixture_type`
-                ('fixed' or 'immovable') defaults to 'fixed' and `study` to the
-                active one.
+                ('fixed', 'immovable', 'roller' or 'hinge') defaults to 'fixed'
+                and `study` to the active one.
 
         Returns:
             dict[str, Any]: The fixture added.
@@ -286,7 +369,11 @@ async def register_simulation_tools(
         )
         require_success(result, context="Failed to add the fixture")
         data = result.data or {}
-        verb = "Made immovable" if data.get("fixture_type") == "immovable" else "Fixed"
+        verb = {
+            "immovable": "Made immovable",
+            "roller": "Put a roller/slider on",
+            "hinge": "Hinged",
+        }.get(str(data.get("fixture_type")), "Fixed")
         return _success(result, f"{verb} {_faces_text(data)}")
 
     @mcp.tool()
@@ -326,18 +413,57 @@ async def register_simulation_tools(
         )
 
     @mcp.tool()
+    async def add_remote_load(input_data: AddRemoteLoadInput) -> dict[str, Any]:
+        """Add a remote load: a force (N, global X/Y/Z) acting at a point, carried to the part through faces.
+
+        Use it when a problem gives a force with a location, e.g. "(10, 10, 10) N
+        at (50, -50, 50) mm" on a face. `connection` 'rigid' keeps the faces'
+        shape; 'distributed' lets them deform. Pick faces with `list_faces`.
+        SOLIDWORKS does not read the settings back, so check after `run_study`:
+        `get_study_results` `reaction_force_n` should balance `force_n` (equal
+        and opposite). Needs: an open part with a study. Changes: adds a load.
+        Returns: `data` with `name`, `force_n`, `location_mm`, `connection`,
+        `coordinate_system` and `faces`.
+
+        Args:
+            input_data: The load. `faces`, `force_n`, `location_mm` and
+                `connection` are required; `study` is the active one.
+
+        Returns:
+            dict[str, Any]: The remote load added.
+        """
+        input_data = normalize_input(input_data, AddRemoteLoadInput)
+        _supports("add_remote_load")
+        result = await adapter.add_remote_load(
+            input_data.faces,
+            input_data.force_n,
+            input_data.location_mm,
+            input_data.connection,
+            input_data.study,
+        )
+        require_success(result, context="Failed to add the remote load")
+        data = result.data or {}
+        return _success(
+            result,
+            f"Added a {data.get('connection')} remote load {data.get('force_n')} N "
+            f"at {data.get('location_mm')} mm on {_faces_text(data)}",
+        )
+
+    @mcp.tool()
     async def mesh_study(input_data: MeshStudyInput | None = None) -> dict[str, Any]:
         """Mesh a simulation study's part with solid elements, at the default or a given element size.
 
         Optional: `run_study` meshes with the defaults (high quality, default size)
         when there is no mesh. Mesh explicitly to choose a size or draft quality, or
-        to see node and element counts before solving. Needs: an open part with a
-        study. Changes: the study's mesh. Returns: `data` with `quality`,
-        `element_size_mm`, `node_count` and `element_count`.
+        to see node and element counts before solving. `mesher` picks 'standard',
+        'curvature' or 'blended_curvature' (an H-adaptive study needs 'standard').
+        Needs: an open part with a study. Changes: the study's mesh. Returns:
+        `data` with `quality`, `mesher`, `element_size_mm`, `node_count` and
+        `element_count`.
 
         Args:
             input_data: Optional: `quality` ('high'), `element_size_mm` (default
-                size) and `study` (the active one).
+                size), `mesher` (the study's) and `study` (the active one).
 
         Returns:
             dict[str, Any]: The mesh made.
@@ -345,7 +471,10 @@ async def register_simulation_tools(
         input_data = normalize_input(input_data or MeshStudyInput(), MeshStudyInput)
         _supports("mesh_study")
         result = await adapter.mesh_study(
-            input_data.quality, input_data.element_size_mm, input_data.study
+            input_data.quality,
+            input_data.element_size_mm,
+            input_data.study,
+            input_data.mesher,
         )
         require_success(result, context="Failed to mesh the study")
         data = result.data or {}
@@ -362,7 +491,7 @@ async def register_simulation_tools(
         Refuses a study without a material, a fixture or a load, naming what is
         missing. Then read the answer with `get_study_results`. Needs: an open part
         with a set-up study. Changes: the study's results. Returns: `data` with
-        `study`, `solve_seconds` and `meshed_with_defaults`.
+        `study`, `solve_seconds`, `meshed_with_defaults` and `adaptive`.
 
         Args:
             input_data: Optional: `study` (the active one).
@@ -393,8 +522,11 @@ async def register_simulation_tools(
         before reporting them: a wrong face gives a plausible but wrong answer.
         Needs: an open part with a solved study. Read-only. Returns: `data` with
         `displacement_mm` (`max_resultant` and min/max of `ux`, `uy`, `uz`, each
-        `{value, node}`), `von_mises_mpa` (`min`, `max`) and `factor_of_safety`
-        (`min`, `criterion`).
+        `{value, node}`), `von_mises_mpa` (`min`, `max`, nodal), `factor_of_safety`
+        (`min`, `criterion`), `reaction_force_n` (summed reactions `{x, y, z}`;
+        they balance the applied loads) and `mesh` (`adaptive`, `node_count`,
+        `element_count` of the solved mesh - after an H-adaptive run, the final
+        loop's).
 
         Args:
             input_data: Optional: `study` (the active one).
@@ -423,7 +555,8 @@ async def register_simulation_tools(
         list is empty and `simulation_loaded` is false). Needs: an open part.
         Read-only. Returns: `data` with `studies` (`name`, `study_type`, `active`,
         `material`, `fixture_count`, `load_count`, `meshed`, `node_count`,
-        `element_count`, `has_results`), `active_study` and `simulation_loaded`.
+        `element_count`, `has_results`, `adaptive`, `body_treatment` - 'shell' for
+        sheet metal), `active_study` and `simulation_loaded`.
         """
         _supports("list_studies")
         result = await adapter.list_studies()
@@ -435,4 +568,41 @@ async def register_simulation_tools(
             f"{data.get('active_study')}",
         )
 
-    return 8
+    @mcp.tool()
+    async def create_solid_copy(
+        input_data: CreateSolidCopyInput | None = None,
+    ) -> dict[str, Any]:
+        """Save the active part as a plain solid copy (Parasolid round trip) so Simulation meshes sheet metal as solid.
+
+        Simulation always meshes a sheet-metal part as a shell, and the API has no
+        "treat as solid" switch. When a problem says to use a solid mesh on sheet
+        metal, call this first: it exports the part to Parasolid (.x_t), imports
+        it as a new part without sheet-metal features, re-applies the material,
+        saves it and makes it the active document. Then `create_study` on the copy
+        (`body_treatment` 'solid'). Face ids from `list_faces` on the original do
+        not carry over: list the faces again. Needs: an open part. Changes: writes
+        the .x_t and .sldprt and opens the copy. Returns: `data` with `path`,
+        `parasolid_path`, `material` and `volume_mm3` (`original`, `copy`; they
+        must match).
+
+        Args:
+            input_data: Optional: `output_path` ('<name>_solid.sldprt' beside the
+                part).
+
+        Returns:
+            dict[str, Any]: The solid copy.
+        """
+        input_data = normalize_input(
+            input_data or CreateSolidCopyInput(), CreateSolidCopyInput
+        )
+        _supports("create_solid_copy")
+        result = await adapter.create_solid_copy(input_data.output_path)
+        require_success(result, context="Failed to create the solid copy")
+        data = result.data or {}
+        return _success(
+            result,
+            f"Opened the solid copy {data.get('path')} (material "
+            f"{data.get('material')})",
+        )
+
+    return 10

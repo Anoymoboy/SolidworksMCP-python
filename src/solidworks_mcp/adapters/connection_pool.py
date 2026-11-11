@@ -719,11 +719,12 @@ class ConnectionPoolAdapter(SolidWorksAdapter):
         )
 
     async def create_study(
-        self, name: str, study_type: str = "static"
+        self, name: str, study_type: str = "static", adaptive: str = "none"
     ) -> AdapterResult[dict[str, Any]]:
         """Create a simulation study using pool."""
         return await self._execute_with_pool(
-            "create_study", lambda adapter: adapter.create_study(name, study_type)
+            "create_study",
+            lambda adapter: adapter.create_study(name, study_type, adaptive),
         )
 
     async def set_study_material(
@@ -767,16 +768,33 @@ class ConnectionPoolAdapter(SolidWorksAdapter):
             ),
         )
 
+    async def add_remote_load(
+        self,
+        faces: list[Any],
+        force_n: list[float],
+        location_mm: list[float],
+        connection: str,
+        study: str | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Add a simulation remote load using pool."""
+        return await self._execute_with_pool(
+            "add_remote_load",
+            lambda adapter: adapter.add_remote_load(
+                faces, force_n, location_mm, connection, study
+            ),
+        )
+
     async def mesh_study(
         self,
         quality: str = "high",
         element_size_mm: float | None = None,
         study: str | None = None,
+        mesher: str | None = None,
     ) -> AdapterResult[dict[str, Any]]:
         """Mesh a simulation study using pool."""
         return await self._execute_with_pool(
             "mesh_study",
-            lambda adapter: adapter.mesh_study(quality, element_size_mm, study),
+            lambda adapter: adapter.mesh_study(quality, element_size_mm, study, mesher),
         )
 
     async def run_study(
@@ -799,6 +817,14 @@ class ConnectionPoolAdapter(SolidWorksAdapter):
         """List simulation studies using pool."""
         return await self._execute_with_pool(
             "list_studies", lambda adapter: adapter.list_studies()
+        )
+
+    async def create_solid_copy(
+        self, output_path: str | None = None
+    ) -> AdapterResult[dict[str, Any]]:
+        """Re-import the active part as a solid using pool."""
+        return await self._execute_with_pool(
+            "create_solid_copy", lambda adapter: adapter.create_solid_copy(output_path)
         )
 
     async def rebuild_model(

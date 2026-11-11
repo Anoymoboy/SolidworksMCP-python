@@ -233,6 +233,8 @@ SUPPORT_LEVELS: dict[str, Support] = {
     "set_study_material": _STABLE,
     "add_fixture": _STABLE,
     "add_load": _STABLE,
+    "add_remote_load": _STABLE,
+    "create_solid_copy": _STABLE,
     "mesh_study": _STABLE,
     "run_study": _STABLE,
     "get_study_results": _STABLE,

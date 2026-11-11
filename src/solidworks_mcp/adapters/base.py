@@ -1145,15 +1145,19 @@ class SolidWorksAdapter(ABC):
         )
 
     async def create_study(
-        self, name: str, study_type: str = "static"
+        self, name: str, study_type: str = "static", adaptive: str = "none"
     ) -> AdapterResult[dict[str, Any]]:
         """Create a study on the active part and make it the active study.
 
-        Loads the Simulation add-in when it is not loaded.
+        Loads the Simulation add-in when it is not loaded. ``adaptive`` is
+        ``none`` or ``h`` (H-adaptive with SOLIDWORKS' default settings).
 
         Returns:
-            AdapterResult[dict[str, Any]]: ``name``, ``study_type`` and
-            ``material`` (the part's material, or None).
+            AdapterResult[dict[str, Any]]: ``name``, ``study_type``,
+            ``material`` (the part's material, or None), ``adaptive``
+            (``method`` and, for ``h``, ``target_accuracy``,
+            ``accuracy_bias``, ``max_loops``), ``body_treatment`` (``solid``
+            or ``shell``) and ``shell_count``.
         """
         return self._not_implemented("create_study")
 
@@ -1180,8 +1184,10 @@ class SolidWorksAdapter(ABC):
     ) -> AdapterResult[dict[str, Any]]:
         """Add a fixture on the faces (all resolved before anything is added).
 
-        ``fixture_type`` is ``fixed`` (all degrees of freedom) or ``immovable``
-        (translations only; differs from ``fixed`` on shells).
+        ``fixture_type`` is ``fixed`` (all degrees of freedom), ``immovable``
+        (translations only; differs from ``fixed`` on shells), ``roller``
+        (planar faces slide in their plane) or ``hinge`` (cylindrical faces
+        turn about their axis).
 
         Returns:
             AdapterResult[dict[str, Any]]: ``study``, ``name``,
@@ -1211,17 +1217,42 @@ class SolidWorksAdapter(ABC):
         """
         return self._not_implemented("add_load")
 
+    async def add_remote_load(
+        self,
+        faces: list[Any],
+        force_n: list[float],
+        location_mm: list[float],
+        connection: str,
+        study: str | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Add a remote force ``force_n`` (N, global X/Y/Z) acting at a point.
+
+        ``location_mm`` is the point in the global coordinate system;
+        ``connection`` is ``rigid`` or ``distributed``.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``study``, ``name``, ``force_n``,
+            ``location_mm``, ``connection``, ``coordinate_system`` and
+            ``faces``.
+        """
+        return self._not_implemented("add_remote_load")
+
     async def mesh_study(
         self,
         quality: str = "high",
         element_size_mm: float | None = None,
         study: str | None = None,
+        mesher: str | None = None,
     ) -> AdapterResult[dict[str, Any]]:
         """Mesh the study (default element size when none is given).
 
+        ``mesher`` (``standard``, ``curvature``, ``blended_curvature``) None
+        keeps the study's, except that an H-adaptive study gets ``standard``.
+
         Returns:
             AdapterResult[dict[str, Any]]: ``study``, ``quality``,
-            ``element_size_mm``, ``node_count`` and ``element_count``.
+            ``mesher``, ``element_size_mm``, ``node_count`` and
+            ``element_count``.
         """
         return self._not_implemented("mesh_study")
 
@@ -1234,8 +1265,8 @@ class SolidWorksAdapter(ABC):
         load.
 
         Returns:
-            AdapterResult[dict[str, Any]]: ``study``, ``solve_seconds`` and
-            ``meshed_with_defaults``.
+            AdapterResult[dict[str, Any]]: ``study``, ``solve_seconds``,
+            ``meshed_with_defaults`` and ``adaptive``.
         """
         return self._not_implemented("run_study")
 
@@ -1248,8 +1279,10 @@ class SolidWorksAdapter(ABC):
             AdapterResult[dict[str, Any]]: ``study``, ``displacement_mm``
             (``max_resultant``, and min/max of ``ux``, ``uy``, ``uz``, each
             ``{value, node}``), ``von_mises_mpa`` (min/max) and
-            ``factor_of_safety`` (``min``, ``criterion``). ERROR when the
-            study has no results.
+            ``factor_of_safety`` (``min``, ``criterion``),
+            ``reaction_force_n`` (summed ``{x, y, z}``, or None) and ``mesh``
+            (``adaptive``, ``node_count``, ``element_count`` of the solved,
+            final mesh). ERROR when the study has no results.
         """
         return self._not_implemented("get_study_results")
 
@@ -1260,9 +1293,27 @@ class SolidWorksAdapter(ABC):
             AdapterResult[dict[str, Any]]: ``studies`` (``name``,
             ``study_type``, ``active``, ``material``, ``fixture_count``,
             ``load_count``, ``meshed``, ``node_count``, ``element_count``,
-            ``has_results``), ``active_study`` and ``simulation_loaded``.
+            ``has_results``, ``adaptive``, ``body_treatment``),
+            ``active_study`` and ``simulation_loaded``.
         """
         return self._not_implemented("list_studies")
+
+    async def create_solid_copy(
+        self, output_path: str | None = None
+    ) -> AdapterResult[dict[str, Any]]:
+        """Re-import the active part as a plain solid part (Parasolid round trip).
+
+        Simulation always meshes sheet metal as a shell; the copy has no
+        sheet-metal features, so it meshes as a solid. The copy keeps the
+        material, is saved to ``output_path`` (default
+        ``<name>_solid.sldprt`` beside the part) and becomes the active
+        document.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``path``, ``parasolid_path``,
+            ``material`` and ``volume_mm3`` (``original``, ``copy``).
+        """
+        return self._not_implemented("create_solid_copy")
 
     async def rebuild_model(
         self, top_level_only: bool = False

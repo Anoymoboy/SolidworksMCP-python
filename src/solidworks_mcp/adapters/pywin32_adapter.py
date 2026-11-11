@@ -157,6 +157,7 @@ _DOCUMENT_OPERATIONS = frozenset(
         "create_assembly",
         "create_drawing",
         "create_part",
+        "create_solid_copy",
         "create_technical_drawing",
         "open_model",
         "pack_and_go_assembly",
@@ -164,6 +165,23 @@ _DOCUMENT_OPERATIONS = frozenset(
         "standard_drawing_views",
     }
 )
+# HRESULTs meaning the SolidWorks process behind swApp is gone (closed or
+# restarted): RPC_E_DISCONNECTED, RPC_S_SERVER_UNAVAILABLE, RPC_S_CALL_FAILED.
+_DISCONNECT_HRESULTS = frozenset({-2147417848, -2147023174, -2147023170})
+
+
+def _com_hresult(error: Any) -> int | None:
+    """The HRESULT of a ``pywintypes.com_error`` (its first argument)."""
+    code = getattr(error, "hresult", None)
+    if code is None:
+        args = getattr(error, "args", ())
+        code = args[0] if args else None
+    try:
+        return int(code)
+    except (TypeError, ValueError):
+        return None
+
+
 # Defaults in seconds; override with the environment variables below.
 _DEFAULT_COM_SETTLE_SECONDS = 0.25
 _DEFAULT_DOC_SETTLE_SECONDS = 1.0
@@ -368,6 +386,43 @@ class _ComSessionCoordinator:
         if last_error is not None:
             raise SolidWorksMCPError(str(last_error))
         raise SolidWorksMCPError("SolidWorks COM application instance is None")
+
+    def reattach(self) -> bool:
+        """Replace a dead ``swApp`` with the running SolidWorks, on this thread.
+
+        Called when a COM call fails with a disconnect HRESULT: SolidWorks
+        was closed or restarted since ``connect()``, so every handle the
+        adapter holds is dead (CLAUDE.md runbook #3). The document and
+        sketch state is cleared either way. ``swApp`` is only replaced when
+        a running SolidWorks answers; otherwise the dead handle stays, so
+        the next call fails the same way and tries again.
+
+        Returns:
+            bool: True when a live SolidWorks was bound.
+        """
+        adapter = self._adapter
+        adapter.currentModel = None
+        adapter.currentSketch = None
+        adapter.currentSketchManager = None
+        adapter._reset_sketch_entity_registry()
+        try:
+            raw = win32com.client.GetActiveObject("SldWorks.Application")
+        except pywintypes.com_error:
+            return False
+        app = _dynamic_dispatch(raw) if raw is not None else None
+        if app is None:
+            return False
+        adapter._attempt(lambda: sw_type_info.flag_methods(app, "ISldWorks"), default=0)
+        revision = adapter._attempt(
+            lambda: adapter._get_attr_or_call(app, "RevisionNumber"), default=None
+        )
+        if revision is None:
+            return False
+        adapter._attempt(
+            lambda: self.set_automation_preferences(app, interactive=False)
+        )
+        adapter.swApp = app
+        return True
 
     async def wait_for_server_ready(self, app: Any) -> None:
         """Poll until the SolidWorks COM server is responsive.
@@ -2131,9 +2186,12 @@ class PyWin32Adapter(
             # late-binding AttributeError surfaces only as "Error in <op>: ..."
             # with no way to see where it came from.
             logger.exception("COM operation {} failed", operation_name)
+            error = f"COM error in {operation_name}: {e}"
+            if _com_hresult(e) in _DISCONNECT_HRESULTS:
+                error += " " + self._recover_from_disconnect()
             return AdapterResult(
                 status=AdapterResultStatus.ERROR,
-                error=f"COM error in {operation_name}: {e}",
+                error=error,
                 execution_time=execution_time,
             )
         except Exception as e:
@@ -2153,6 +2211,24 @@ class PyWin32Adapter(
         finally:
             # After the timing above, so execution_time stays the call itself.
             _settle_after(operation_name)
+
+    def _recover_from_disconnect(self) -> str:
+        """Rebind to the running SolidWorks after a disconnect HRESULT.
+
+        Returns:
+            str: The sentence appended to the error, saying what happened.
+        """
+        if self._session_coordinator.reattach():
+            logger.warning("SolidWorks was restarted; reconnected to the new instance")
+            return (
+                "SolidWorks was closed or restarted since the server connected; "
+                "the server has reconnected to the running SolidWorks. Open the "
+                "document again (open_model) and retry."
+            )
+        return (
+            "SolidWorks is not running (it was closed or crashed). Start it and "
+            "retry; the server reconnects on the next call."
+        )
 
     def _attempt(
         self, operation: Callable[[], T], default: T | None = None

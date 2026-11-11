@@ -29,8 +29,28 @@ from typing import Any
 STUDY_TYPES = ("static",)
 #: Fixture types, with their ``swsRestraintType_e`` values. ``fixed`` locks
 #: every degree of freedom (on shells, rotations too); ``immovable`` locks
-#: translations only, so shell edges stay free to rotate (a pinned edge).
-FIXTURE_TYPES = {"fixed": 0, "immovable": 1}
+#: translations only, so shell edges stay free to rotate (a pinned edge);
+#: ``roller`` (roller/slider) holds a flat face in its plane - it slides
+#: along it but not off it; ``hinge`` (fixed hinge) lets a cylindrical face
+#: turn about its own axis only.
+FIXTURE_TYPES = {"fixed": 0, "immovable": 1, "roller": 3, "hinge": 4}
+#: The surface every face of a fixture type must be (others: any surface).
+FIXTURE_SURFACES = {"roller": "plane", "hinge": "cylinder"}
+#: Fixture names as SOLIDWORKS shows them in the study tree.
+FIXTURE_LABELS = {
+    "fixed": "Fixed",
+    "immovable": "Immovable",
+    "roller": "Roller-Slider",
+    "hinge": "Fixed-Hinge",
+}
+#: Remote-load connections, with their ``swsRemoteLoadConnectionType_e``
+#: values: ``rigid`` keeps the faces' shape; ``distributed`` lets them deform.
+REMOTE_CONNECTIONS = {"rigid": 0, "distributed": 1}
+#: Adaptive methods, with their ``swsSimAdaptiveMethodType_e`` values.
+ADAPTIVE_METHODS = {"none": 0, "h": 1}
+#: Meshers, with their ``swsMesherTypeNew_e`` values. H-adaptive needs
+#: ``standard``.
+MESHERS = {"standard": 0, "curvature": 1, "blended_curvature": 2}
 #: Load types this change supports.
 LOAD_TYPES = ("force", "pressure")
 #: Mesh qualities, with their ``ICWMesh.Quality`` values.
@@ -121,6 +141,107 @@ def normalize_fixture_type(value: Any) -> str:
     return _choice(
         value if value is not None else "fixed", FIXTURE_TYPES, "fixture_type"
     )
+
+
+def check_fixture_surfaces(kind: str, faces: list[dict[str, Any]]) -> None:
+    """Refuse a hinge on a non-cylinder or a roller on a non-planar face.
+
+    Args:
+        kind: A normalized fixture type.
+        faces: Face summaries (``face_id``, ``surface``) of the request.
+
+    Raises:
+        ValueError: Naming the first face of the wrong surface.
+    """
+    wanted = FIXTURE_SURFACES.get(kind)
+    if wanted is None:
+        return
+    for face in faces:
+        if face.get("surface") != wanted:
+            raise ValueError(
+                f"A {kind} fixture needs {wanted} faces, but "
+                f"{face.get('face_id')!r} is a {face.get('surface')}; pick the "
+                f"{wanted} faces with list_faces."
+            )
+
+
+def normalize_adaptive(value: Any) -> str:
+    """``none`` or ``h`` (H-adaptive); raises ``ValueError`` otherwise."""
+    text = str(value).strip().lower() if value is not None else "none"
+    text = {"h-adaptive": "h", "h_adaptive": "h", "off": "none"}.get(text, text)
+    return _choice(text, ADAPTIVE_METHODS, "adaptive")
+
+
+def normalize_mesher(value: Any) -> str | None:
+    """A ``MESHERS`` key, or None to keep the study's mesher."""
+    if value is None:
+        return None
+    return _choice(value, MESHERS, "mesher")
+
+
+def _vector(value: Any, label: str) -> list[float]:
+    if (
+        not isinstance(value, (list, tuple))
+        or len(value) != 3
+        or not all(
+            isinstance(c, (int, float)) and not isinstance(c, bool) and math.isfinite(c)
+            for c in value
+        )
+    ):
+        raise ValueError(f"{label} must be three numbers [x, y, z] (got {value!r}).")
+    return [float(c) for c in value]
+
+
+def normalize_remote_load(
+    force: Any, location: Any, connection: Any
+) -> tuple[list[float], list[float], str]:
+    """Check an ``add_remote_load`` request.
+
+    Returns:
+        tuple: ``(force_n, location_mm, connection)``.
+
+    Raises:
+        ValueError: With a sentence saying what is wrong.
+    """
+    force_n = _vector(force, "force_n")
+    if not any(force_n):
+        raise ValueError("force_n must not be zero in every direction.")
+    location_mm = _vector(location, "location_mm")
+    kind = _choice(connection, REMOTE_CONNECTIONS, "connection")
+    return force_n, location_mm, kind
+
+
+def body_treatment(shell_count: Any) -> str | None:
+    """How Simulation meshes the part: ``shell`` with any shell, else ``solid``.
+
+    A sheet-metal part is always a shell (``ICWShellManager.ShellCount`` 1);
+    the API cannot switch it to solid (``create_solid_copy`` can). None when
+    the count is unreadable.
+    """
+    try:
+        shells = int(shell_count)
+    except (TypeError, ValueError):
+        return None
+    return "shell" if shells > 0 else "solid"
+
+
+def reaction_totals(raw: Any, digits: int = 4) -> dict[str, float] | None:
+    """Summed reaction force ``{x, y, z}`` (N) from ``GetReactionForcesAndMoments``.
+
+    Live (SOLIDWORKS 2025) the array has nine values per node: node, Fx, Fy,
+    Fz and five more. Anything else gives None (unreadable, not zero).
+    """
+    try:
+        values = [float(v) for v in raw]
+    except (TypeError, ValueError):
+        return None
+    if not values or len(values) % 9:
+        return None
+    rows = [values[i : i + 9] for i in range(0, len(values), 9)]
+    return {
+        axis: round(sum(row[k] for row in rows), digits) + 0.0
+        for k, axis in ((1, "x"), (2, "y"), (3, "z"))
+    }
 
 
 def normalize_quality(value: Any) -> str:
@@ -255,7 +376,12 @@ def min_max(raw: Any, digits: int = 7) -> dict[str, Any] | None:
 
 
 def results_payload(
-    displacement: dict[str, Any], von_mises: Any, fos: Any
+    displacement: dict[str, Any],
+    von_mises: Any,
+    fos: Any,
+    *,
+    reactions: Any = None,
+    mesh: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """The ``get_study_results`` payload from the raw Simulation returns.
 
@@ -263,6 +389,10 @@ def results_payload(
         displacement: ``{"ux"|"uy"|"uz"|"ures": raw 4-value result}`` (mm).
         von_mises: Raw 4-value von Mises result (MPa).
         fos: Raw ``[min, max]`` factor of safety, or None.
+        reactions: Raw ``GetReactionForcesAndMoments`` array, or None.
+        mesh: The solved mesh (``adaptive``, ``node_count``,
+            ``element_count``); an adaptive solve refines the mesh, so the
+            counts are the final loop's.
     """
     ures = min_max(displacement.get("ures"))
     fos_values: list[float] = []
@@ -282,6 +412,8 @@ def results_payload(
             "min": round(fos_values[0], 4) if fos_values else None,
             "criterion": "automatic",
         },
+        "reaction_force_n": reaction_totals(reactions),
+        "mesh": mesh,
     }
 
 
@@ -297,6 +429,41 @@ def missing_for_run(
     if load_count < 1:
         missing.append("a load (add_load)")
     return missing
+
+
+def solid_copy_paths(source: Any, output: Any) -> tuple[str, str]:
+    """``(part_path, parasolid_path)`` for ``create_solid_copy``.
+
+    ``output`` None puts ``<name>_solid.sldprt`` beside ``source``; the
+    Parasolid file sits beside the output with the ``.x_t`` suffix.
+
+    Raises:
+        ValueError: When there is nowhere to write or the output is not a
+            ``.sldprt`` in an existing folder.
+    """
+    import os
+
+    text = str(output or "").strip()
+    if not text:
+        origin = str(source or "").strip()
+        if not origin:
+            raise ValueError(
+                "The active part has never been saved; give output_path (a "
+                ".sldprt path) for the solid copy."
+            )
+        stem, _ext = os.path.splitext(origin)
+        text = f"{stem}_solid.sldprt"
+    path = os.path.abspath(text)
+    stem, ext = os.path.splitext(path)
+    if ext.lower() != ".sldprt":
+        raise ValueError(f"output_path must end in .sldprt (got {output!r}).")
+    if not os.path.isdir(os.path.dirname(path)):
+        raise ValueError(f"The folder of {path!r} does not exist.")
+    if source and os.path.normcase(path) == os.path.normcase(
+        os.path.abspath(str(source))
+    ):
+        raise ValueError("output_path must differ from the active part's path.")
+    return path, stem + _PARASOLID_EXT
 
 
 def error_name(table: dict[int, str], code: Any) -> str:
@@ -332,8 +499,14 @@ def study_summary(
     node_count: Any,
     element_count: Any,
     has_results: bool,
+    adaptive: str | None = "none",
+    treatment: str | None = "solid",
 ) -> dict[str, Any]:
-    """One ``list_studies`` entry (mesh counts only when meshed)."""
+    """One ``list_studies`` entry (mesh counts only when meshed).
+
+    ``treatment`` is how the part is meshed (``solid``, ``shell`` - sheet
+    metal always is - or ``mixed``; None when unreadable).
+    """
     meshed = mesh_state == 1
     return {
         "name": name,
@@ -348,6 +521,8 @@ def study_summary(
             int(element_count) if meshed and element_count is not None else None
         ),
         "has_results": has_results,
+        "adaptive": adaptive,
+        "body_treatment": treatment,
     }
 
 
@@ -365,6 +540,10 @@ _MESH_CURRENT = 1  # swsMeshState_e.swsMeshStateExistsAndCurrent
 _VON_MISES, _N_PER_MM2 = 9, 3  # swsStressComponent_e, swsStrengthUnit_e
 _DISPLACEMENTS = (("ux", 0), ("uy", 1), ("uz", 2), ("ures", 3))
 _FOS_SHELL_TOP = 1  # swsFOS_ShellFaceOption_e (ignored for solids)
+_REMOTE_DIRECT = 0  # AddRemoteLoad NLoadType: direct transfer (a load)
+_FORCE_N = 0  # swsForceUnit_e: N
+_REACTIONS_N = 0  # GetReactionForcesAndMoments units: N, N.m
+_PARASOLID_EXT = ".x_t"
 
 
 def _variant(kind: str, value: Any) -> Any:
@@ -501,10 +680,13 @@ class SimulationSession:
         reliable way to give an empty study a material (see
         ``set_study_material``).
 
+        The adaptive method is carried over to the new study.
+
         Raises:
             RuntimeError: When SolidWorks does not re-create it.
         """
         mgr = self.flag(self.manager(), "DeleteStudy")
+        adaptive = self.adaptive(self.study(name))
         self._try(lambda: mgr.DeleteStudy(name))
         err = _out_int()
         study = mgr.CreateNewStudy3(name, 0, 0, err)
@@ -513,7 +695,73 @@ class SimulationSession:
                 f"SOLIDWORKS did not re-create study {name!r} (error {_code(err)})."
             )
         mgr.ActiveStudy = int(mgr.StudyCount) - 1  # the re-created study
+        if adaptive not in (None, "none"):
+            self.set_adaptive(study, adaptive)
         return study
+
+    def _adaptive_key(self, study: Any) -> str:
+        model = self._adapter.currentModel
+        doc = self._try(lambda: model.GetPathName()) or self._try(
+            lambda: model.GetTitle()
+        )
+        return f"{doc}|{self._try(lambda: study.Name)}"
+
+    def _remember(self, study: Any, kind: str | None) -> None:
+        memo = getattr(self._adapter, "_sim_adaptive", None)
+        if memo is None:
+            memo = {}
+            self._adapter._sim_adaptive = memo
+        memo[self._adaptive_key(study)] = kind
+
+    def adaptive(self, study: Any) -> str | None:
+        """The study's adaptive method (``none``/``h``/``p``), or None.
+
+        Live (SOLIDWORKS 2025): reading ``StaticStudyOptions`` once the study
+        has a mesh throws RPC_E_SERVERFAULT inside SOLIDWORKS, and the next
+        ``RunAnalysis`` then hangs. So the options are read only while there
+        is no current mesh; after that the method this server last read or
+        set for the study is reported (None when it never knew).
+        """
+        state = self._try(lambda: study.Mesh.MeshState)
+        if state == _MESH_CURRENT:
+            memo = getattr(self._adapter, "_sim_adaptive", None) or {}
+            return memo.get(self._adaptive_key(study))
+        code = self._try(lambda: study.StaticStudyOptions.AdaptiveMethodType)
+        names = {v: k for k, v in ADAPTIVE_METHODS.items()} | {2: "p"}
+        try:
+            kind = names.get(int(code))
+        except (TypeError, ValueError):
+            return None
+        self._remember(study, kind)
+        return kind
+
+    def set_adaptive(self, study: Any, kind: str) -> dict[str, Any]:
+        """Set the adaptive method (SOLIDWORKS' default settings otherwise).
+
+        Returns:
+            dict: ``method`` and, for ``h``, ``target_accuracy``,
+            ``accuracy_bias`` and ``max_loops`` as read back.
+
+        Raises:
+            RuntimeError: When the method does not read back.
+        """
+        options = study.StaticStudyOptions
+        options.AdaptiveMethodType = ADAPTIVE_METHODS[kind]
+        if self.adaptive(study) != kind:
+            raise RuntimeError(f"SOLIDWORKS did not set the {kind!r} adaptive method.")
+        settings: dict[str, Any] = {"method": kind}
+        if kind == "h":
+            settings.update(
+                target_accuracy=self._try(lambda: options.HAdaptiveTargetAccuracy),
+                accuracy_bias=self._try(lambda: options.HAdaptiveAccuracyBias),
+                max_loops=self._try(lambda: options.HAdaptiveMaxNoIterations),
+            )
+        return settings
+
+    def treatment(self, study: Any) -> tuple[str | None, Any]:
+        """``(body_treatment, shell_count)`` of a study."""
+        shells = self._try(lambda: study.ShellManager.ShellCount)
+        return body_treatment(shells), shells
 
     def part_material(self) -> str | None:
         """The part's material name (what the studies report), or None."""
@@ -600,6 +848,14 @@ def _part_problem(adapter: Any, operation: str) -> Any:
     return None
 
 
+def _volume_mm3(mass_properties: Any) -> float | None:
+    """Volume (mm3) from ``GetMassProperties`` (index 3, m3), or None."""
+    try:
+        return round(float(mass_properties[3]) * 1e9, 3)
+    except (TypeError, ValueError, IndexError):
+        return None
+
+
 def _invalid(message: str) -> Any:
     from ..base import AdapterResult, AdapterResultStatus
 
@@ -607,10 +863,22 @@ def _invalid(message: str) -> Any:
 
 
 def _mesh(
-    sess: SimulationSession, target: Any, quality: str, size: float | None
+    sess: SimulationSession,
+    target: Any,
+    quality: str,
+    size: float | None,
+    mesher: str | None = None,
 ) -> dict[str, Any]:
-    """Mesh ``target``; the default size and tolerance when ``size`` is None."""
+    """Mesh ``target``; the default size and tolerance when ``size`` is None.
+
+    ``mesher`` None keeps the study's mesher, except that an H-adaptive
+    study gets ``standard`` (the only mesher H-adaptive works with).
+    """
     mesh = sess.flag(target.Mesh, "GetDefaultElementSizeAndTolerance")
+    if mesher is None and sess.adaptive(target) == "h":
+        mesher = "standard"
+    if mesher is not None:
+        mesh.MesherType = MESHERS[mesher]
     mesh.Quality = MESH_QUALITIES[quality]
     if size is None:
         element, tolerance = _out_double(), _out_double()
@@ -621,8 +889,11 @@ def _mesh(
     code = target.CreateMesh(_MESH_MM, size, tol)
     if code not in (0, None):
         raise RuntimeError(f"Meshing failed: {error_name(MESH_ERRORS, code)}.")
+    names = {v: k for k, v in MESHERS.items()}
+    used = sess._try(lambda: names.get(int(mesh.MesherType)))
     return {
         "quality": quality,
+        "mesher": used,
         "element_size_mm": round(size, 4),
         "node_count": int(mesh.NodeCount),
         "element_count": int(mesh.ElementCount),
@@ -640,11 +911,14 @@ class SolidWorksSimulationMixin:
 
         return run_clean(self, operation, lambda: fn(SimulationSession(self)))
 
-    async def create_study(self, name: str, study_type: str = "static") -> Any:
+    async def create_study(
+        self, name: str, study_type: str = "static", adaptive: str = "none"
+    ) -> Any:
         """See ``SolidWorksAdapter.create_study``."""
         try:
             name = validate_study_name(name)
             kind = normalize_study_type(study_type)
+            method = normalize_adaptive(adaptive)
         except ValueError as exc:
             return _invalid(str(exc))
         failure = _part_problem(self, "create_study")
@@ -669,7 +943,20 @@ class SolidWorksSimulationMixin:
             index = int(mgr.StudyCount) - 1
             if int(mgr.ActiveStudy) != index:
                 mgr.ActiveStudy = index
-            return {"name": name, "study_type": kind, "material": sess.part_material()}
+            settings = (
+                sess.set_adaptive(study, method)
+                if method != "none"
+                else {"method": "none"}
+            )
+            treatment, shells = sess.treatment(study)
+            return {
+                "name": name,
+                "study_type": kind,
+                "material": sess.part_material(),
+                "adaptive": settings,
+                "body_treatment": treatment,
+                "shell_count": shells,
+            }
 
         return self._sim("create_study", _create)
 
@@ -769,6 +1056,7 @@ class SolidWorksSimulationMixin:
         def _fix(sess: SimulationSession) -> dict[str, Any]:
             target = sess.study(study)
             handles, summaries = sess.resolve_faces(items)
+            check_fixture_surfaces(kind, summaries)
             lbc = sess.flag(target.LoadsAndRestraintsManager, "AddRestraint")
             err = _out_int()
             restraint = lbc.AddRestraint(
@@ -784,12 +1072,79 @@ class SolidWorksSimulationMixin:
             fixtures, _loads = sess.counts(target)
             return {
                 "study": target.Name,
-                "name": f"{kind.capitalize()}-{fixtures}",
+                "name": f"{FIXTURE_LABELS[kind]}-{fixtures}",
                 "fixture_type": kind,
                 "faces": summaries,
             }
 
         return self._sim("add_fixture", _fix)
+
+    async def add_remote_load(
+        self,
+        faces: list[Any],
+        force_n: list[float],
+        location_mm: list[float],
+        connection: str,
+        study: str | None = None,
+    ) -> Any:
+        """See ``SolidWorksAdapter.add_remote_load``."""
+        try:
+            items = validate_faces(faces)
+            force, where, kind = normalize_remote_load(force_n, location_mm, connection)
+        except ValueError as exc:
+            return _invalid(str(exc))
+        failure = _part_problem(self, "add_remote_load")
+        if failure:
+            return failure
+
+        def _remote(sess: SimulationSession) -> dict[str, Any]:
+            target = sess.study(study)
+            handles, summaries = sess.resolve_faces(items)
+            lbc = sess.flag(target.LoadsAndRestraintsManager, "AddRemoteLoad")
+            err = _out_int()
+            x, y, z = where
+            load = lbc.AddRemoteLoad(
+                _REMOTE_DIRECT, _variant("entities", handles), _MESH_MM, x, y, z, err
+            )
+            if load is None or _code(err) not in (0, None):
+                raise RuntimeError(
+                    f"SOLIDWORKS did not add the remote load (error {_code(err)})."
+                )
+            sess.flag(
+                load,
+                "RemoteLoadBeginEdit",
+                "RemoteLoadEndEdit",
+                "SetReferenceCoordinateSystem2",
+                "SetLocationValues",
+                "SetForceOrTranslationValues2",
+            )
+            # Live (SIM1): the Get* readbacks return None, so the check is the
+            # solve's reactions (get_study_results reaction_force_n).
+            load.RemoteLoadBeginEdit()
+            load.ConnectionType = REMOTE_CONNECTIONS[kind]
+            load.SetReferenceCoordinateSystem2(True, _variant("dispatch", None))
+            load.LocationUnit = _MESH_MM
+            load.SetLocationValues(x, y, z)
+            load.ForceUnit = _FORCE_N
+            fx, fy, fz = force
+            load.SetForceOrTranslationValues2(True, True, fx, True, fy, True, fz)
+            code = load.RemoteLoadEndEdit()
+            if code not in (0, None):
+                raise RuntimeError(
+                    f"SOLIDWORKS refused the remote load settings (error {code})."
+                )
+            _fixtures, loads = sess.counts(target)
+            return {
+                "study": target.Name,
+                "name": f"Remote Load-{loads}",
+                "force_n": force,
+                "location_mm": where,
+                "connection": kind,
+                "coordinate_system": "global",
+                "faces": summaries,
+            }
+
+        return self._sim("add_remote_load", _remote)
 
     async def add_load(
         self,
@@ -874,11 +1229,13 @@ class SolidWorksSimulationMixin:
         quality: str = "high",
         element_size_mm: float | None = None,
         study: str | None = None,
+        mesher: str | None = None,
     ) -> Any:
         """See ``SolidWorksAdapter.mesh_study``."""
         try:
             level = normalize_quality(quality)
             size = validate_element_size(element_size_mm)
+            kind = normalize_mesher(mesher)
         except ValueError as exc:
             return _invalid(str(exc))
         failure = _part_problem(self, "mesh_study")
@@ -887,7 +1244,12 @@ class SolidWorksSimulationMixin:
 
         def _do(sess: SimulationSession) -> dict[str, Any]:
             target = sess.study(study)
-            return {"study": target.Name, **_mesh(sess, target, level, size)}
+            if kind not in (None, "standard") and sess.adaptive(target) == "h":
+                raise ValueError(
+                    f"Study {target.Name!r} is H-adaptive, which needs the "
+                    "standard mesher (omit mesher or pass 'standard')."
+                )
+            return {"study": target.Name, **_mesh(sess, target, level, size, kind)}
 
         return self._sim("mesh_study", _do)
 
@@ -912,6 +1274,7 @@ class SolidWorksSimulationMixin:
             defaulted = state != _MESH_CURRENT
             if defaulted:
                 _mesh(sess, target, "high", None)
+            adaptive = sess.adaptive(target)  # live: unreadable right after a run
             started = time.perf_counter()
             code = target.RunAnalysis()
             elapsed = time.perf_counter() - started
@@ -931,6 +1294,7 @@ class SolidWorksSimulationMixin:
                 "study": target.Name,
                 "solve_seconds": round(elapsed, 2),
                 "meshed_with_defaults": defaulted,
+                "adaptive": adaptive,
             }
 
         return self._sim("run_study", _run)
@@ -950,6 +1314,7 @@ class SolidWorksSimulationMixin:
                     "GetMinMaxDisplacement",
                     "GetMinMaxStress",
                     "GetMinMaxFactorOfSafety",
+                    "GetReactionForcesAndMoments",
                 )
                 null = _variant("dispatch", None)
                 displacement = {
@@ -978,7 +1343,20 @@ class SolidWorksSimulationMixin:
                     _out_int(),
                 )
             )
-            payload = results_payload(displacement, von_mises, fos)
+            reactions = sess._try(
+                lambda: results.GetReactionForcesAndMoments(
+                    0, null, _REACTIONS_N, _out_int()
+                )
+            )
+            mesh = sess._try(lambda: target.Mesh)
+            solved_mesh = {
+                "adaptive": sess.adaptive(target),
+                "node_count": sess._try(lambda: int(mesh.NodeCount)),
+                "element_count": sess._try(lambda: int(mesh.ElementCount)),
+            }
+            payload = results_payload(
+                displacement, von_mises, fos, reactions=reactions, mesh=solved_mesh
+            )
             return {"study": target.Name, **payload}
 
         return self._sim("get_study_results", _read)
@@ -1014,6 +1392,8 @@ class SolidWorksSimulationMixin:
                         node_count=sess._try(lambda m=mesh: m.NodeCount),
                         element_count=sess._try(lambda m=mesh: m.ElementCount),
                         has_results=sess._try(lambda s=study: s.Results) is not None,
+                        adaptive=sess.adaptive(study),
+                        treatment=sess.treatment(study)[0],
                     )
                 )
             return {
@@ -1023,3 +1403,77 @@ class SolidWorksSimulationMixin:
             }
 
         return self._sim("list_studies", _list)
+
+    async def create_solid_copy(self, output_path: str | None = None) -> Any:
+        """See ``SolidWorksAdapter.create_solid_copy``."""
+        failure = _part_problem(self, "create_solid_copy")
+        if failure:
+            return failure
+
+        def _copy() -> dict[str, Any]:
+            from ..sw_type_info import flag_doc
+            from .com_utils import flag as _flag
+            from .documentation import _read_material
+            from .io import _sw_type_info
+
+            def attempt(fn: Any, default: Any = None) -> Any:
+                return self._attempt(fn, default=default)  # type: ignore[attr-defined]
+
+            def flag(owner: Any, obj: Any, *names: str) -> Any:
+                _flag(owner, obj, *names)
+                return obj
+
+            source = flag(self, self.currentModel, "GetPathName", "GetMassProperties")
+            path, parasolid = solid_copy_paths(
+                attempt(lambda: source.GetPathName(), ""), output_path
+            )
+            part = _sw_type_info.flagged(source, "IPartDoc")
+            material, library = attempt(lambda: _read_material(part, None), ("", ""))
+            volume_before = _volume_mm3(attempt(lambda: source.GetMassProperties()))
+            null = _variant("dispatch", None)
+            ext = flag(self, source.Extension, "SaveAs")
+            if not ext.SaveAs(parasolid, 0, 1, null, _out_int(), _out_int()):
+                raise RuntimeError(f"SOLIDWORKS did not export {parasolid!r}.")
+            app = flag(self, self.swApp, "GetImportFileData", "LoadFile4")
+            data = attempt(lambda: app.GetImportFileData(parasolid))
+            err = _out_int()
+            copy = app.LoadFile4(
+                parasolid, "r", data if data is not None else null, err
+            )
+            if copy is None:
+                raise RuntimeError(
+                    f"SOLIDWORKS did not import {parasolid!r} (error {_code(err)})."
+                )
+            attempt(lambda: flag_doc(copy, _PART), 0)
+            flag(self, copy, "GetMassProperties", "SetMaterialPropertyName2")
+            self.currentModel = copy
+            if material:
+                copy.SetMaterialPropertyName2("", library, material)
+            volume_after = _volume_mm3(attempt(lambda: copy.GetMassProperties()))
+            ext = flag(self, copy.Extension, "SaveAs")
+            if not ext.SaveAs(path, 0, 1, null, _out_int(), _out_int()):
+                raise RuntimeError(f"SOLIDWORKS did not save the solid copy {path!r}.")
+            copied = _sw_type_info.flagged(copy, "IPartDoc")
+            material_after, _lib = attempt(
+                lambda: _read_material(copied, None), ("", "")
+            )
+            if (
+                volume_before
+                and volume_after
+                and abs(volume_after - volume_before) > 1e-3 * volume_before
+            ):
+                raise RuntimeError(
+                    f"The solid copy's volume ({volume_after} mm3) differs from "
+                    f"the original's ({volume_before} mm3); it is open as "
+                    f"{path!r} - check it before using it."
+                )
+            return {
+                "path": path,
+                "parasolid_path": parasolid,
+                "material": material_after or None,
+                "volume_mm3": {"original": volume_before, "copy": volume_after},
+            }
+
+        from .com_utils import run_clean
+
+        return run_clean(self, "create_solid_copy", _copy)

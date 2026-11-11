@@ -31,6 +31,9 @@ async def test_full_workflow() -> None:
         "name": "Static 1",
         "study_type": "static",
         "material": None,
+        "adaptive": {"method": "none"},
+        "body_treatment": "solid",
+        "shell_count": 0,
     }
 
     material = await adapter.set_study_material("AISI 1020")
@@ -99,7 +102,11 @@ async def test_pressure_plane_force_mesh_and_hole_point() -> None:
     [
         (("create_study", (" ",)), "study name is required"),
         (("create_study", ("S", "frequency")), "study_type"),
-        (("add_fixture", (["mock:0"], "roller")), "fixture_type"),
+        (("add_fixture", (["mock:0"], "symmetry")), "fixture_type"),
+        (("create_study", ("S", "static", "p")), "adaptive"),
+        (("mesh_study", ("high", None, None, "tet")), "mesher"),
+        (("add_remote_load", (["mock:0"], [0, 0, 0], [0, 0, 0], "rigid")), "zero"),
+        (("add_remote_load", (["mock:0"], [1, 0, 0], [0, 0], "rigid")), "location_mm"),
         (("add_load", (["mock:0"], "force", 0)), "positive number"),
         (("add_load", (["mock:0"], "pressure", 1, "Top Plane")), "normal to its faces"),
         (("mesh_study", ("fine",)), "quality"),
@@ -174,6 +181,83 @@ async def test_needs_a_part() -> None:
         ("set_study_material", ("AISI 1020",)),
         ("mesh_study", ()),
         ("get_study_results", ()),
+        ("add_remote_load", (["mock:0"], [1, 0, 0], [0, 0, 0], "rigid")),
+        ("create_solid_copy", ()),
     ):
         result = await getattr(adapter, method)(*args)
         assert "requires an active part" in (result.error or ""), method
+
+
+@pytest.mark.asyncio
+async def test_c049_style_study() -> None:
+    """Hinge on a hole, fixed face, distributed remote load, H-adaptive."""
+    adapter = await _block(hole=True)
+    created = await adapter.create_study("Q5", adaptive="h")
+    assert created.data["adaptive"] == {
+        "method": "h",
+        "target_accuracy": 2,
+        "accuracy_bias": 0.5,
+        "max_loops": 3,
+    }
+    await adapter.set_study_material("AISI 1020")
+
+    hinge = await adapter.add_fixture(["mock:6"], "hinge")  # the hole
+    assert hinge.data["name"] == "Fixed-Hinge-1"
+    flat = await adapter.add_fixture(["mock:6"], "roller")
+    assert "roller fixture needs plane faces" in (flat.error or "")
+    roller = await adapter.add_fixture(["mock:2"], "roller")
+    assert roller.data["name"] == "Roller-Slider-2"
+    fixed = await adapter.add_fixture(["mock:1"])
+    assert fixed.data["name"] == "Fixed-3"
+    remote = await adapter.add_remote_load(
+        ["mock:3"], [10, 10, 10], [50, -50, 50], "distributed"
+    )
+    assert remote.data["name"] == "Remote Load-1"
+    assert remote.data["connection"] == "distributed"
+    assert remote.data["faces"][0]["face_id"] == "mock:3"
+
+    refused = await adapter.mesh_study(mesher="curvature")
+    assert "needs the standard mesher" in (refused.error or "")
+    run = await adapter.run_study()
+    assert run.data["adaptive"] == "h" and run.data["meshed_with_defaults"]
+
+    results = (await adapter.get_study_results()).data
+    assert results["reaction_force_n"] == {"x": -10.0, "y": -10.0, "z": -10.0}
+    assert results["mesh"]["adaptive"] == "h"
+    assert results["mesh"]["node_count"] == 8 * 10000  # refined from the first mesh
+    listed = (await adapter.list_studies()).data["studies"][0]
+    assert listed["adaptive"] == "h" and listed["body_treatment"] == "solid"
+    assert (listed["fixture_count"], listed["load_count"]) == (3, 1)
+
+    mixed = await adapter.add_load(["mock:0"], "force", 1.0)
+    assert mixed.is_success
+    await adapter.run_study()
+    assert (await adapter.get_study_results()).data["reaction_force_n"] is None
+    assert (await adapter.mesh_study()).data["mesher"] == "standard"
+
+
+@pytest.mark.asyncio
+async def test_mesher_kept_between_meshes() -> None:
+    adapter = await _block()
+    await adapter.create_study("S")
+    assert (await adapter.mesh_study()).data["mesher"] == "blended_curvature"
+    assert (await adapter.mesh_study(mesher="curvature")).data["mesher"] == "curvature"
+    assert (await adapter.mesh_study()).data["mesher"] == "curvature"
+
+
+@pytest.mark.asyncio
+async def test_create_solid_copy(tmp_path) -> None:  # noqa: ANN001
+    adapter = await _block()
+    unsaved = await adapter.create_solid_copy()
+    # The mock part's path ("Mock:\\Part1") has no real folder to write to.
+    assert "does not exist" in (unsaved.error or "")
+    await adapter.set_material("AISI 1020")
+
+    copy = await adapter.create_solid_copy(str(tmp_path / "copy.sldprt"))
+
+    assert copy.data == {
+        "path": str(tmp_path / "copy.sldprt"),
+        "parasolid_path": str(tmp_path / "copy.x_t"),
+        "material": "AISI 1020",
+        "volume_mm3": {"original": 1000.0, "copy": 1000.0},
+    }

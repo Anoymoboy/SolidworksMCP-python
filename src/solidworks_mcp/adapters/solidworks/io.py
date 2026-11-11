@@ -2112,9 +2112,10 @@ class SolidWorksIOMixin:
         def _list() -> list[dict[str, Any]]:
             app = adapter.swApp
 
-            docs = _coerce_dispatch_sequence(
-                adapter._attempt(lambda: app.GetDocuments(), default=None)
-            )
+            # Not through _attempt: a stale handle (SolidWorks restarted since
+            # connect) raises RPC_E_SERVER_UNAVAILABLE here, which must surface
+            # as an error, not as "no documents open".
+            docs = _coerce_dispatch_sequence(app.GetDocuments())
             active = adapter._attempt(
                 lambda: getattr(app, "ActiveDoc", None), default=None
             )
@@ -2178,9 +2179,10 @@ class SolidWorksIOMixin:
         def _activate() -> dict[str, Any]:
             app = adapter.swApp
 
-            docs = _coerce_dispatch_sequence(
-                adapter._attempt(lambda: app.GetDocuments(), default=None)
-            )
+            # Not through _attempt: a stale handle (SolidWorks restarted since
+            # connect) raises RPC_E_SERVER_UNAVAILABLE here, which must surface
+            # as an error, not as "no documents open".
+            docs = _coerce_dispatch_sequence(app.GetDocuments())
             needle = target.lower()
             match: Any = None
             match_title: str | None = None

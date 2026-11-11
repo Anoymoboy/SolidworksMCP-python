@@ -779,13 +779,13 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
     # caller's to fix, so an ERROR result does not trip the breaker.
 
     async def create_study(
-        self, name: str, study_type: str = "static"
+        self, name: str, study_type: str = "static", adaptive: str = "none"
     ) -> AdapterResult[dict[str, Any]]:
         """Create a simulation study through circuit breaker."""
         return await self._execute_with_circuit_breaker(
             "create_study",
-            lambda: self.adapter.create_study(name, study_type),
-            input_dict={"name": name, "study_type": study_type},
+            lambda: self.adapter.create_study(name, study_type, adaptive),
+            input_dict={"name": name, "study_type": study_type, "adaptive": adaptive},
             error_results_are_failures=False,
         )
 
@@ -847,20 +847,46 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
             error_results_are_failures=False,
         )
 
+    async def add_remote_load(
+        self,
+        faces: list[Any],
+        force_n: list[float],
+        location_mm: list[float],
+        connection: str,
+        study: str | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Add a simulation remote load through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "add_remote_load",
+            lambda: self.adapter.add_remote_load(
+                faces, force_n, location_mm, connection, study
+            ),
+            input_dict={
+                "faces": faces,
+                "force_n": force_n,
+                "location_mm": location_mm,
+                "connection": connection,
+                "study": study,
+            },
+            error_results_are_failures=False,
+        )
+
     async def mesh_study(
         self,
         quality: str = "high",
         element_size_mm: float | None = None,
         study: str | None = None,
+        mesher: str | None = None,
     ) -> AdapterResult[dict[str, Any]]:
         """Mesh a simulation study through circuit breaker."""
         return await self._execute_with_circuit_breaker(
             "mesh_study",
-            lambda: self.adapter.mesh_study(quality, element_size_mm, study),
+            lambda: self.adapter.mesh_study(quality, element_size_mm, study, mesher),
             input_dict={
                 "quality": quality,
                 "element_size_mm": element_size_mm,
                 "study": study,
+                "mesher": mesher,
             },
             error_results_are_failures=False,
         )
@@ -893,6 +919,17 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
             "list_studies",
             lambda: self.adapter.list_studies(),
             input_dict={},
+            error_results_are_failures=False,
+        )
+
+    async def create_solid_copy(
+        self, output_path: str | None = None
+    ) -> AdapterResult[dict[str, Any]]:
+        """Re-import the active part as a solid through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "create_solid_copy",
+            lambda: self.adapter.create_solid_copy(output_path),
+            input_dict={"output_path": output_path},
             error_results_are_failures=False,
         )
 

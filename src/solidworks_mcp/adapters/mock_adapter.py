@@ -1117,14 +1117,19 @@ class MockSolidWorksAdapter(SolidWorksAdapter):
         return resolved, None
 
     async def create_study(
-        self, name: str, study_type: str = "static"
+        self, name: str, study_type: str = "static", adaptive: str = "none"
     ) -> AdapterResult[dict[str, Any]]:
         """Mock creating a static study on the active part."""
-        from .solidworks.simulation import normalize_study_type, validate_study_name
+        from .solidworks.simulation import (
+            normalize_adaptive,
+            normalize_study_type,
+            validate_study_name,
+        )
 
         try:
             name = validate_study_name(name)
             kind = normalize_study_type(study_type)
+            method = normalize_adaptive(adaptive)
         except ValueError as exc:
             return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
         failure = self._mock_part_check("create_study")
@@ -1137,15 +1142,28 @@ class MockSolidWorksAdapter(SolidWorksAdapter):
                 error=f"A study named {name!r} already exists.",
             )
         sim["studies"].append(
-            {"name": name, "fixtures": [], "loads": [], "mesh": None, "results": None}
+            {
+                "name": name,
+                "fixtures": [],
+                "loads": [],
+                "mesh": None,
+                "results": None,
+                "adaptive": method,
+            }
         )
         sim["active"] = len(sim["studies"]) - 1
+        settings: dict[str, Any] = {"method": method}
+        if method == "h":  # SOLIDWORKS' defaults, as read back live
+            settings.update(target_accuracy=2, accuracy_bias=0.5, max_loops=3)
         return AdapterResult(
             status=AdapterResultStatus.SUCCESS,
             data={
                 "name": name,
                 "study_type": kind,
                 "material": self._mock_part_material(),
+                "adaptive": settings,
+                "body_treatment": "solid",
+                "shell_count": 0,
             },
         )
 
@@ -1187,8 +1205,12 @@ class MockSolidWorksAdapter(SolidWorksAdapter):
         fixture_type: str = "fixed",
         study: str | None = None,
     ) -> AdapterResult[dict[str, Any]]:
-        """Mock adding a fixture (fixed or immovable)."""
-        from .solidworks.simulation import normalize_fixture_type
+        """Mock adding a fixture (fixed, immovable, roller or hinge)."""
+        from .solidworks.simulation import (
+            FIXTURE_LABELS,
+            check_fixture_surfaces,
+            normalize_fixture_type,
+        )
 
         try:
             kind = normalize_fixture_type(fixture_type)
@@ -1204,13 +1226,17 @@ class MockSolidWorksAdapter(SolidWorksAdapter):
         resolved, error = self._mock_resolve_faces(faces)
         if error:
             return AdapterResult(status=AdapterResultStatus.ERROR, error=error)
-        entry["fixtures"].append({"faces": resolved})
+        try:
+            check_fixture_surfaces(kind, resolved)
+        except ValueError as exc:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
+        entry["fixtures"].append({"faces": resolved, "type": kind})
         entry["results"] = None
         return AdapterResult(
             status=AdapterResultStatus.SUCCESS,
             data={
                 "study": entry["name"],
-                "name": f"{kind.capitalize()}-{len(entry['fixtures'])}",
+                "name": f"{FIXTURE_LABELS[kind]}-{len(entry['fixtures'])}",
                 "fixture_type": kind,
                 "faces": resolved,
             },
@@ -1271,18 +1297,66 @@ class MockSolidWorksAdapter(SolidWorksAdapter):
             },
         )
 
+    async def add_remote_load(
+        self,
+        faces: list[Any],
+        force_n: list[float],
+        location_mm: list[float],
+        connection: str,
+        study: str | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mock adding a remote force acting at a point (global axes)."""
+        from .solidworks.simulation import normalize_remote_load
+
+        try:
+            force, where, kind = normalize_remote_load(force_n, location_mm, connection)
+        except ValueError as exc:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
+        failure = self._mock_part_check("add_remote_load")
+        if failure:
+            return failure
+        entry, problem = self._mock_study(study)
+        if problem:
+            return problem
+        assert entry is not None
+        resolved, error = self._mock_resolve_faces(faces)
+        if error:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=error)
+        entry["loads"].append(
+            {"kind": "remote", "force_n": math.hypot(*force), "vector": force}
+        )
+        entry["results"] = None
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data={
+                "study": entry["name"],
+                "name": f"Remote Load-{len(entry['loads'])}",
+                "force_n": force,
+                "location_mm": where,
+                "connection": kind,
+                "coordinate_system": "global",
+                "faces": resolved,
+            },
+        )
+
     async def mesh_study(
         self,
         quality: str = "high",
         element_size_mm: float | None = None,
         study: str | None = None,
+        mesher: str | None = None,
     ) -> AdapterResult[dict[str, Any]]:
         """Mock meshing: counts scale with the element size."""
-        from .solidworks.simulation import normalize_quality, validate_element_size
+        from .solidworks.simulation import (
+            normalize_mesher,
+            normalize_quality,
+            validate_element_size,
+        )
 
         try:
             level = normalize_quality(quality)
             size = validate_element_size(element_size_mm)
+            kind = normalize_mesher(mesher)
         except ValueError as exc:
             return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
         failure = self._mock_part_check("mesh_study")
@@ -1292,10 +1366,23 @@ class MockSolidWorksAdapter(SolidWorksAdapter):
         if problem:
             return problem
         assert entry is not None
+        adaptive = entry.get("adaptive", "none")
+        if adaptive == "h" and kind not in (None, "standard"):
+            return AdapterResult(
+                status=AdapterResultStatus.ERROR,
+                error=(
+                    f"Study {entry['name']!r} is H-adaptive, which needs the "
+                    "standard mesher (omit mesher or pass 'standard')."
+                ),
+            )
+        if kind is None:
+            previous = (entry["mesh"] or {}).get("mesher") or "blended_curvature"
+            kind = "standard" if adaptive == "h" else previous
         used = size if size is not None else 1.0
         cells = max(1, round((10.0 / used) ** 3))
         entry["mesh"] = {
             "quality": level,
+            "mesher": kind,
             "element_size_mm": used,
             "node_count": cells * (10 if level == "high" else 4),
             "element_count": cells * 6,
@@ -1335,7 +1422,17 @@ class MockSolidWorksAdapter(SolidWorksAdapter):
         force = sum(load["force_n"] for load in entry["loads"])
         stress = force / 100.0
         stretch = force * 10.0 / (e * 100.0)
+        adaptive = entry.get("adaptive", "none")
+        if adaptive == "h":  # each loop refines the mesh; three loops here
+            entry["mesh"]["node_count"] *= 8
+            entry["mesh"]["element_count"] *= 8
+        remote = [load for load in entry["loads"] if load["kind"] == "remote"]
+        reactions = None
+        if remote and len(remote) == len(entry["loads"]):
+            total = [sum(load["vector"][k] for load in remote) for k in range(3)]
+            reactions = [1.0, *(-c for c in total), 0.0, 0.0, 0.0, 0.0, 0.0]
         entry["results"] = {
+            "reactions": reactions,
             "ux": (1, -stretch, 2, 0.0),
             "uy": (3, -stretch * 0.01, 4, stretch * 0.01),
             "uz": (5, -stretch * 0.01, 6, stretch * 0.01),
@@ -1349,6 +1446,7 @@ class MockSolidWorksAdapter(SolidWorksAdapter):
                 "study": entry["name"],
                 "solve_seconds": 0.01,
                 "meshed_with_defaults": defaulted,
+                "adaptive": adaptive,
             },
         )
 
@@ -1375,6 +1473,12 @@ class MockSolidWorksAdapter(SolidWorksAdapter):
             {k: raw[k] for k in ("ux", "uy", "uz", "ures")},
             raw["von_mises"],
             raw["fos"],
+            reactions=raw.get("reactions"),
+            mesh={
+                "adaptive": entry.get("adaptive", "none"),
+                "node_count": entry["mesh"]["node_count"],
+                "element_count": entry["mesh"]["element_count"],
+            },
         )
         return AdapterResult(
             status=AdapterResultStatus.SUCCESS, data={"study": entry["name"], **payload}
@@ -1400,6 +1504,8 @@ class MockSolidWorksAdapter(SolidWorksAdapter):
                 node_count=(s["mesh"] or {}).get("node_count"),
                 element_count=(s["mesh"] or {}).get("element_count"),
                 has_results=s["results"] is not None,
+                adaptive=s.get("adaptive", "none"),
+                treatment="solid",
             )
             for i, s in enumerate(sim["studies"])
         ]
@@ -1410,6 +1516,31 @@ class MockSolidWorksAdapter(SolidWorksAdapter):
                 "studies": studies,
                 "active_study": active,
                 "simulation_loaded": True,
+            },
+        )
+
+    async def create_solid_copy(
+        self, output_path: str | None = None
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mock re-importing the active part as a solid (no file is written)."""
+        from .solidworks.simulation import solid_copy_paths
+
+        failure = self._mock_part_check("create_solid_copy")
+        if failure:
+            return failure
+        source = (self._current_model.path if self._current_model else "") or ""
+        try:
+            path, parasolid = solid_copy_paths(source, output_path)
+        except ValueError as exc:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
+        material = self._mock_part_material()
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data={
+                "path": path,
+                "parasolid_path": parasolid,
+                "material": material,
+                "volume_mm3": {"original": 1000.0, "copy": 1000.0},
             },
         )
 

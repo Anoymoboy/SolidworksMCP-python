@@ -10,14 +10,16 @@ from solidworks_mcp.adapters.base import AdapterResult, AdapterResultStatus
 from solidworks_mcp.adapters.connection_pool import ConnectionPoolAdapter
 
 _CALLS: dict[str, tuple[Any, ...]] = {
-    "create_study": ("S", "static"),
+    "create_study": ("S", "static", "none"),
     "set_study_material": ("AISI 1020", None, "S"),
     "add_fixture": (["pr1:a"], "fixed", "S"),
     "add_load": (["pr1:a"], "pressure", 2.0, "normal", False, None),
-    "mesh_study": ("high", None, None),
+    "add_remote_load": (["pr1:a"], [0.0, 0.0, 5.0], [0.0, 0.0, 0.0], "distributed", None),
+    "mesh_study": ("high", None, None, None),
     "run_study": (None,),
     "get_study_results": (None,),
     "list_studies": (),
+    "create_solid_copy": (None,),
 }
 
 

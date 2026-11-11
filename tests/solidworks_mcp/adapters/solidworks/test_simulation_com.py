@@ -51,6 +51,27 @@ class _Pressure:
         return self._end
 
 
+class _RemoteLoad:
+    """Records the edit calls; live, its Get* readbacks return None."""
+
+    def __init__(self, end_code: int = 0) -> None:
+        self.edits: list[tuple[str, tuple[Any, ...]]] = []
+        self._end = end_code
+        self.ConnectionType = 0
+        self.LocationUnit = -1
+        self.ForceUnit = -1
+
+    def __getattr__(self, name: str) -> Any:
+        if not name.startswith(("RemoteLoad", "Set")):
+            raise AttributeError(name)  # e.g. RestraintType: a load has none
+
+        def call(*args: Any) -> Any:
+            self.edits.append((name, args))
+            return self._end if name == "RemoteLoadEndEdit" else None
+
+        return call
+
+
 class _Lbc:
     def __init__(self) -> None:
         self.items: list[Any] = []
@@ -58,6 +79,7 @@ class _Lbc:
         self.err = 0
         self.refuse = False
         self.pressure_end = 0
+        self.remote_end = 0
 
     @property
     def Count(self) -> int:  # noqa: N802
@@ -83,9 +105,13 @@ class _Lbc:
     def AddPressure(self, *args: Any) -> Any:  # noqa: N802
         return self._add("AddPressure", _Pressure(self.pressure_end), args)
 
+    def AddRemoteLoad(self, *args: Any) -> Any:  # noqa: N802
+        return self._add("AddRemoteLoad", _RemoteLoad(self.remote_end), args)
+
 
 class _Mesh:
     def __init__(self) -> None:
+        self.MesherType = 2  # SOLIDWORKS' default: blended curvature-based
         self.Quality = 1
         self.MeshState = 0
         self.NodeCount = 0
@@ -106,6 +132,10 @@ class _Results:
 
     def GetMinMaxStress(self, *_a: Any) -> Any:  # noqa: N802
         return (8601, 5.3862, 7, 14.1954)
+
+    def GetReactionForcesAndMoments(self, step: int, *_a: Any) -> Any:  # noqa: N802
+        assert step == 0
+        return [1, -4.0, -6.0, -1.0, 0, 0, 0, 0, 0, 2, -6.0, -4.0, -9.0, 0, 0, 0, 0, 0]
 
     def GetMinMaxFactorOfSafety(self, *args: Any) -> Any:  # noqa: N802
         if not self.fos:
@@ -145,10 +175,28 @@ class _SolidManager:
         return self.comp if i == 0 else None
 
 
+class _Options:
+    """ICWStaticStudyOptions with SOLIDWORKS' H-adaptive defaults."""
+
+    def __init__(self) -> None:
+        self.AdaptiveMethodType = 0
+        self.HAdaptiveTargetAccuracy = 2
+        self.HAdaptiveAccuracyBias = 0.5
+        self.HAdaptiveMaxNoIterations = 3
+        self.ignore = False
+
+    def __setattr__(self, name: str, value: Any) -> None:
+        if name == "AdaptiveMethodType" and getattr(self, "ignore", False):
+            return
+        super().__setattr__(name, value)
+
+
 class _Study:
-    def __init__(self, name: str, analysis: int = 0) -> None:
+    def __init__(self, name: str, analysis: int = 0, shells: int = 0) -> None:
         self.Name = name
         self.AnalysisType = analysis
+        self.StaticStudyOptions = _Options()
+        self.ShellManager = SimpleNamespace(ShellCount=shells)
         self.LoadsAndRestraintsManager = _Lbc()
         self.Mesh = _Mesh()
         self.Results: Any = None
@@ -167,6 +215,8 @@ class _Study:
     def RunAnalysis(self) -> int:  # noqa: N802
         if self.run_code == 0:
             self.Results = _Results()
+            if self.StaticStudyOptions.AdaptiveMethodType == 1:  # refined
+                self.Mesh.NodeCount, self.Mesh.ElementCount = 39807, 23084
         return self.run_code
 
 
@@ -337,7 +387,14 @@ async def test_create_study_loads_the_add_in_on_demand() -> None:
     result = await adapter.create_study(" S ")
 
     assert result.is_success, result.error
-    assert result.data == {"name": "S", "study_type": "static", "material": None}
+    assert result.data == {
+        "name": "S",
+        "study_type": "static",
+        "material": None,
+        "adaptive": {"method": "none"},
+        "body_treatment": "solid",
+        "shell_count": 0,
+    }
     assert app.load_calls == [r"C:\SW\Simulation\cosworks.dll"]
     assert app.manager.ActiveStudy == 0
     assert adapter.currentModel.rebuilds == 1  # Simulation needs a rebuilt body
@@ -579,7 +636,7 @@ async def test_add_fixture_errors() -> None:
     )
     await adapter.create_study("S")
     assert "fixture_type" in (
-        (await adapter.add_fixture(["pr1:a"], "roller")).error or ""
+        (await adapter.add_fixture(["pr1:a"], "symmetry")).error or ""
     )
     assert "non-empty list" in ((await adapter.add_fixture([])).error or "")
     gone = await adapter.add_fixture(["pr1:gone"])
@@ -657,6 +714,7 @@ async def test_mesh_study_default_and_given_size() -> None:
     assert default.data == {
         "study": "S",
         "quality": "high",
+        "mesher": "blended_curvature",  # the study's mesher is kept
         "element_size_mm": 2.155,
         "node_count": 11769,
         "element_count": 7294,
@@ -693,6 +751,12 @@ async def test_run_and_results() -> None:
     }
     assert results["von_mises_mpa"]["max"]["value"] == 14.1954
     assert results["factor_of_safety"] == {"min": 15.5398, "criterion": "automatic"}
+    assert results["reaction_force_n"] == {"x": -10.0, "y": -10.0, "z": -10.0}
+    assert results["mesh"] == {
+        "adaptive": "none",
+        "node_count": 11769,
+        "element_count": 7294,
+    }
 
     study.Results = _Results(fos=False)
     assert (await adapter.get_study_results()).data["factor_of_safety"]["min"] is None
@@ -752,6 +816,299 @@ async def test_counts_skip_missing_items() -> None:
     lbc.items.append(_Force())
     fixtures, loads = sim.SimulationSession(adapter).counts(study)
     assert (fixtures, loads) == (1, 99 - 98 + 1)
+
+
+# ---- SIM1 gaps: hinge/roller, remote load, H-adaptive, shells ----------------------
+
+
+@pytest.mark.asyncio
+async def test_hinge_and_roller_fixtures(monkeypatch: pytest.MonkeyPatch) -> None:
+    def resolve(self: sim.SimulationSession, items: list[Any]) -> Any:
+        kinds = {"pr1:cyl": "cylinder", "pr1:a": "plane"}
+        return [_FACES[0]] * len(items), [
+            {"face_id": i, "surface": kinds[i], "area_mm2": 1.0} for i in items
+        ]
+
+    monkeypatch.setattr(sim.SimulationSession, "resolve_faces", resolve)
+    adapter = _Adapter()
+    await adapter.create_study("S")
+    lbc = adapter.swApp.manager.studies[0].LoadsAndRestraintsManager
+
+    hinge = await adapter.add_fixture(["pr1:cyl", "pr1:cyl"], "hinge")
+    roller = await adapter.add_fixture(["pr1:a"], "Roller")
+    wrong = await adapter.add_fixture(["pr1:cyl", "pr1:a"], "hinge")
+    flat = await adapter.add_fixture(["pr1:cyl"], "roller")
+
+    assert hinge.data["name"] == "Fixed-Hinge-1" and hinge.data["fixture_type"] == "hinge"
+    assert roller.data["name"] == "Roller-Slider-2"
+    assert [args[0] for _name, args in lbc.calls] == [4, 3]  # swsRestraintType_e
+    assert "hinge fixture needs cylinder faces" in (wrong.error or "")
+    assert "roller fixture needs plane faces" in (flat.error or "")
+
+
+@pytest.mark.asyncio
+async def test_add_remote_load_follows_the_c049_sequence() -> None:
+    adapter = _Adapter()
+    await adapter.create_study("S")
+    lbc = adapter.swApp.manager.studies[0].LoadsAndRestraintsManager
+
+    result = await adapter.add_remote_load(
+        ["pr1:b"], [10, 10, 10], [50, -50, 50], "distributed"
+    )
+
+    assert result.is_success, result.error
+    assert result.data == {
+        "study": "S",
+        "name": "Remote Load-1",
+        "force_n": [10.0, 10.0, 10.0],
+        "location_mm": [50.0, -50.0, 50.0],
+        "connection": "distributed",
+        "coordinate_system": "global",
+        "faces": [{"face_id": "pr1:b", "surface": "plane", "area_mm2": 100.0}],
+    }
+    name, args = lbc.calls[0]
+    assert name == "AddRemoteLoad"
+    assert args[:6] == (0, _FACES[1:], 0, 50.0, -50.0, 50.0)  # direct load, mm
+    load = lbc.items[0]
+    assert load.ConnectionType == 1 and load.ForceUnit == 0 and load.LocationUnit == 0
+    assert [e[0] for e in load.edits] == [
+        "RemoteLoadBeginEdit",
+        "SetReferenceCoordinateSystem2",
+        "SetLocationValues",
+        "SetForceOrTranslationValues2",
+        "RemoteLoadEndEdit",
+    ]
+    edits = dict(load.edits)
+    assert edits["SetReferenceCoordinateSystem2"] == (True, None)  # global
+    assert edits["SetLocationValues"] == (50.0, -50.0, 50.0)
+    assert edits["SetForceOrTranslationValues2"] == (
+        True, True, 10.0, True, 10.0, True, 10.0,
+    )  # fmt: skip
+    rigid = await adapter.add_remote_load(["pr1:b"], [0, 0, -5], [0, 0, 0], "rigid")
+    assert rigid.data["name"] == "Remote Load-2" and lbc.items[1].ConnectionType == 0
+    fixtures, loads = sim.SimulationSession(adapter).counts(adapter.swApp.manager.studies[0])
+    assert (fixtures, loads) == (0, 2)  # a remote load counts as a load
+
+
+@pytest.mark.asyncio
+async def test_add_remote_load_errors() -> None:
+    adapter = _Adapter()
+    bad = await adapter.add_remote_load(["pr1:a"], [0, 0, 0], [0, 0, 0], "rigid")
+    assert "must not be zero" in (bad.error or "")
+    assert "call create_study first" in (
+        (await adapter.add_remote_load(["pr1:a"], [1, 0, 0], [0, 0, 0], "rigid")).error
+        or ""
+    )
+    await adapter.create_study("S")
+    lbc = adapter.swApp.manager.studies[0].LoadsAndRestraintsManager
+    lbc.err = 4
+    refused = await adapter.add_remote_load(["pr1:a"], [1, 0, 0], [0, 0, 0], "rigid")
+    assert "did not add the remote load (error 4)" in (refused.error or "")
+    lbc.err, lbc.remote_end = 0, 16
+    ended = await adapter.add_remote_load(["pr1:a"], [1, 0, 0], [0, 0, 0], "rigid")
+    assert "refused the remote load settings (error 16)" in (ended.error or "")
+    gone = await adapter.add_remote_load(["pr1:gone"], [1, 0, 0], [0, 0, 0], "rigid")
+    assert "no longer exists" in (gone.error or "")
+    assembly = _Adapter(model=_Model(doc_type=2))
+    other = await assembly.add_remote_load(["pr1:a"], [1, 0, 0], [0, 0, 0], "rigid")
+    assert "requires an active part document" in (other.error or "")
+
+
+@pytest.mark.asyncio
+async def test_h_adaptive_study_meshes_standard_and_reports_the_final_mesh() -> None:
+    adapter = _Adapter()
+
+    created = await adapter.create_study("S", adaptive="h")
+
+    assert created.data["adaptive"] == {
+        "method": "h",
+        "target_accuracy": 2,
+        "accuracy_bias": 0.5,
+        "max_loops": 3,
+    }
+    study = await _ready_existing(adapter)
+    assert study.StaticStudyOptions.AdaptiveMethodType == 1  # survived re-creation
+    run = await adapter.run_study()
+    assert run.data["adaptive"] == "h" and study.Mesh.MesherType == 0  # standard
+    results = (await adapter.get_study_results()).data
+    assert results["mesh"] == {
+        "adaptive": "h",
+        "node_count": 39807,
+        "element_count": 23084,
+    }
+    listed = (await adapter.list_studies()).data["studies"][0]
+    assert listed["adaptive"] == "h" and listed["body_treatment"] == "solid"
+
+    meshed = await adapter.mesh_study()
+    assert meshed.data["mesher"] == "standard"
+    refused = await adapter.mesh_study(mesher="curvature")
+    assert "H-adaptive, which needs the standard mesher" in (refused.error or "")
+
+
+async def _ready_existing(adapter: _Adapter) -> _Study:
+    assert (await adapter.set_study_material("Plain Carbon Steel")).is_success
+    assert (await adapter.add_fixture(["pr1:a"])).is_success
+    assert (await adapter.add_load(["pr1:b"], "force", 1000)).is_success
+    return adapter.swApp.manager.studies[0]
+
+
+@pytest.mark.asyncio
+async def test_mesher_choice_and_adaptive_errors() -> None:
+    adapter = _Adapter()
+    assert "adaptive" in ((await adapter.create_study("S", adaptive="p")).error or "")
+    await adapter.create_study("S")
+    study = adapter.swApp.manager.studies[0]
+    assert (await adapter.mesh_study(mesher="curvature")).data["mesher"] == "curvature"
+    assert study.Mesh.MesherType == 1
+    assert "mesher" in ((await adapter.mesh_study(mesher="tet")).error or "")
+
+    study.StaticStudyOptions.ignore = True  # SOLIDWORKS keeps the old method
+    adapter.swApp.manager.studies.clear()
+    adapter.swApp.manager.ActiveStudy = -1
+    real = adapter.swApp.manager.CreateNewStudy3
+
+    def create(*args: Any) -> Any:
+        made = real(*args)
+        made.StaticStudyOptions.ignore = True
+        return made
+
+    adapter.swApp.manager.CreateNewStudy3 = create  # type: ignore[method-assign]
+    stuck = await adapter.create_study("T", adaptive="h")
+    assert "did not set the 'h' adaptive method" in (stuck.error or "")
+
+
+@pytest.mark.asyncio
+async def test_sheet_metal_studies_report_a_shell() -> None:
+    adapter = _Adapter()
+    real = adapter.swApp.manager.CreateNewStudy3
+
+    def create(name: str, kind: int, mesh: int, err: Any) -> Any:
+        made = real(name, kind, mesh, err)
+        made.ShellManager.ShellCount = 1  # sheet metal: always a shell
+        return made
+
+    adapter.swApp.manager.CreateNewStudy3 = create  # type: ignore[method-assign]
+
+    created = await adapter.create_study("S")
+
+    assert created.data["body_treatment"] == "shell" and created.data["shell_count"] == 1
+    listed = (await adapter.list_studies()).data["studies"][0]
+    assert listed["body_treatment"] == "shell"
+    study = adapter.swApp.manager.studies[0]
+    study.ShellManager = None  # unreadable
+    assert (await adapter.list_studies()).data["studies"][0]["body_treatment"] is None
+    study.StaticStudyOptions = SimpleNamespace(AdaptiveMethodType=7)
+    assert (await adapter.list_studies()).data["studies"][0]["adaptive"] is None
+
+
+# ---- create_solid_copy -------------------------------------------------------------
+
+
+class _Ext:
+    def __init__(self, doc: _Doc) -> None:
+        self.doc = doc
+
+    def SaveAs(self, path: str, *args: Any) -> bool:  # noqa: N802
+        self.doc.saved.append(path)
+        return self.doc.save_ok
+
+
+class _Doc(_Model):
+    def __init__(self, path: str, volume_m3: float, material: str = "") -> None:
+        super().__init__()
+        self.path = path
+        self.volume = volume_m3
+        self.material = material
+        self.saved: list[str] = []
+        self.save_ok = True
+        self.Extension = _Ext(self)
+
+    def GetPathName(self) -> str:  # noqa: N802
+        return self.path
+
+    def GetMassProperties(self) -> list[float]:  # noqa: N802
+        return [0.0, 0.0, 0.0, self.volume, 0.0]
+
+    def GetMaterialPropertyName2(self, config: str, database: Any) -> Any:  # noqa: N802
+        return (self.material, "SOLIDWORKS DIN Materials") if self.material else ""
+
+
+class _ImportApp(_App):
+    def __init__(self, copy: _Doc | None) -> None:
+        super().__init__()
+        self.copy = copy
+        self.loaded_files: list[tuple[str, str, Any]] = []
+
+    def GetImportFileData(self, path: str) -> Any:  # noqa: N802
+        return None
+
+    def LoadFile4(self, path: str, options: str, data: Any, err: Any) -> Any:  # noqa: N802
+        self.loaded_files.append((path, options, data))
+        err.value = 0 if self.copy else 3
+        return self.copy
+
+
+@pytest.mark.asyncio
+async def test_create_solid_copy_round_trips_through_parasolid(tmp_path) -> None:  # noqa: ANN001
+    source = _Doc(str(tmp_path / "SheetMetal1.SLDPRT"), 1.2e-5, "3.0205 (EN-AW 1200)")
+    copy = _Doc("", 1.2e-5)
+    app = _ImportApp(copy)
+    adapter = _Adapter(app, model=source)
+
+    result = await adapter.create_solid_copy()
+
+    assert result.is_success, result.error
+    out = str(tmp_path / "SheetMetal1_solid.sldprt")
+    xt = str(tmp_path / "SheetMetal1_solid.x_t")
+    assert result.data == {
+        "path": out,
+        "parasolid_path": xt,
+        "material": "3.0205 (EN-AW 1200)",
+        "volume_mm3": {"original": 12000.0, "copy": 12000.0},
+    }
+    assert source.saved == [xt] and copy.saved == [out]
+    assert app.loaded_files == [(xt, "r", None)]  # null import data
+    assert copy.set_calls == [("", "SOLIDWORKS DIN Materials", "3.0205 (EN-AW 1200)")]
+    assert adapter.currentModel is copy
+
+
+@pytest.mark.asyncio
+async def test_create_solid_copy_failures(tmp_path) -> None:  # noqa: ANN001
+    def source() -> _Doc:
+        return _Doc(str(tmp_path / "p.sldprt"), 1e-6)
+
+    unsaved = await _Adapter(_ImportApp(None), model=_Doc("", 1e-6)).create_solid_copy()
+    assert "never been saved" in (unsaved.error or "")
+
+    export = source()
+    export.save_ok = False
+    failed = await _Adapter(_ImportApp(None), model=export).create_solid_copy()
+    assert "did not export" in (failed.error or "")
+
+    no_import = await _Adapter(_ImportApp(None), model=source()).create_solid_copy()
+    assert "did not import" in (no_import.error or "") and "(error 3)" in no_import.error
+
+    bad_save = _Doc("", 1e-6)
+    bad_save.save_ok = False
+    unsaved_copy = await _Adapter(_ImportApp(bad_save), model=source()).create_solid_copy()
+    assert "did not save the solid copy" in (unsaved_copy.error or "")
+
+    shrunk = await _Adapter(
+        _ImportApp(_Doc("", 0.5e-6)), model=source()
+    ).create_solid_copy(str(tmp_path / "c.sldprt"))
+    assert "volume (500.0 mm3) differs" in (shrunk.error or "")
+
+    plain = await _Adapter(_ImportApp(_Doc("", 1e-6)), model=source()).create_solid_copy()
+    assert plain.data["material"] is None  # nothing to re-apply
+
+    assembly = await _Adapter(model=_Model(doc_type=2)).create_solid_copy()
+    assert "requires an active part document" in (assembly.error or "")
+
+
+def test_volume_reads_index_three() -> None:
+    assert sim._volume_mm3([0, 0, 0, 2e-6]) == 2000.0
+    assert sim._volume_mm3(None) is None
+    assert sim._volume_mm3([1, 2]) is None
 
 
 # ---- the real face resolution ----------------------------------------------------
