@@ -1051,6 +1051,16 @@ The SW version picks only `OptimizeGeometry`, never `Sd`.
   profile builds a feature that adds no material. Set the exact length afterwards
   with `IEdgeFlangeFeatureData.OffsetDistance` + `ModifyDefinition` (measured to the
   outer virtual sharp by default).
+- **Edge flanges that meet at a corner** (the three closing a channel end) must be
+  *one* feature: pass every edge and its own profile sketch in the two arrays of a
+  single `InsertSheetMetalEdgeFlange2` call, and SOLIDWORKS mitres the corners. One
+  feature per edge builds without error but the flanges overlap (a 12.8 × 12.8 mm
+  square per corner on a 1.2 mm, R1 channel). Set the corner gap
+  with `IEdgeFlangeFeatureData.GapDistance` and "Trim side bends" with
+  `UsePositionTrimSideBends` in the same `ModifyDefinition` as `OffsetDistance`; both
+  read back as set (probed 2026-11-11, `probe_multi_edge_flange.py`). Which way a
+  flange folds follows the edge you pick: the inner edge of a face folds it into
+  the part, the outer edge out of it.
 - **Hem:** `InsertSheetMetalHem2` with the edge selected; a zero radius builds nothing
   even for a closed hem, and an *outside* hem built nothing on a plain plate edge where
   *inside* worked.
