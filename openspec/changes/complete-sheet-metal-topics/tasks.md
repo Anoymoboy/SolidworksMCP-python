@@ -8,7 +8,7 @@ live demo sign-off, merge. A phase starts only after the previous one merged.
 - [x] 1.1 Probe `spikes/sheet_metal/probe_bend_calculation.py` (rounds 2 and 3 in `_2`/`_3`): set BA, BD, K-factor and a bend table through `ICustomBendAllowance`; set a sample gauge table and gauge; verify the L-bracket flat lengths 76.5 mm (BD 3.5) and 75 mm (BA 3.0). Found: editing needs every bend sub-feature; flanges must get the part's allowance; findings in pitfall #36
 - [x] 1.2 Adapter + layers: `create_base_flange` options, `set_sheet_metal_bend_parameters`, richer `get_sheet_metal_parameters`, flanges/hems/miters on the part's calculation; fake-COM, mock and pass-through tests
 - [x] 1.3 Tools, support levels, hints, docs, skill, progress
-- [ ] 1.4 Live tests for the bend calculation scenarios (passing on SW 2025: K/BA/BD flat lengths, bend table, change then flange, gauge table); demo and merge
+- [x] 1.4 Live tests for the bend calculation scenarios (passing on SW 2025: K/BA/BD flat lengths, bend table, change then flange, gauge table); demo and merge
 
 ## 2. Closed corner, jog, sketched bend
 

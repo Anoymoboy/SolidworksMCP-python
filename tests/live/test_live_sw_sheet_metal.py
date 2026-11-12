@@ -672,6 +672,9 @@ async def test_bend_table(scratch):
         scratch.adapter, t, bend_calculation="bend_table", bend_table_path=_METRIC_BTL
     )
     assert result["status"] == "success", result
+    evidence(
+        "parameters with the metric sample bend table", result["data"]["parameters"]
+    )
     assert (
         result["data"]["parameters"]["bend_table_path"].lower() == _METRIC_BTL.lower()
     )

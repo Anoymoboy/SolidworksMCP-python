@@ -190,6 +190,19 @@ DEFAULT_RULES: tuple[ErrorRule, ...] = (
             r"\bno view named\b",
         ),
     ),
+    ErrorRule(
+        error_type=INVALID_INPUT,
+        hint=(
+            "The value is not one the sheet metal gauge table offers. Use a "
+            "gauge (or radius) the message lists, or another gauge table, "
+            "then retry."
+        ),
+        patterns=(
+            r"is not in the gauge table",
+            r"has no [\d.]+ mm bend radius; the table lists",
+            r"read no gauges from",
+        ),
+    ),
 )
 
 _FALLBACK_HINTS = {

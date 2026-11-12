@@ -355,9 +355,10 @@ async def register_sheet_metal_tools(
         )
         require_success(result, context="Failed to change the bend calculation")
         count = (result.data or {}).get("bends_changed")
+        bends = "1 bend" if count == 1 else f"{count} bends"
         return _success(
             result,
-            f"Bend calculation is now {input_data.bend_calculation} ({count} bends)",
+            f"Bend calculation is now {input_data.bend_calculation} ({bends})",
         )
 
     @mcp.tool()

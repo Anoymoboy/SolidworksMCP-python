@@ -96,6 +96,20 @@ def classifier() -> ErrorClassifier:
         ("No .sldmat libraries found in: C:/x", "not_found"),
         ("The active part has no sheet-metal body", "not_found"),
         (
+            "Error in create_base_flange: 'Gauge 99' is not in the gauge table; "
+            "it lists Gauge 10, Gauge 12",
+            "invalid_input",
+        ),
+        (
+            "Gauge 14 has no 3 mm bend radius; the table lists 2, 4 mm",
+            "invalid_input",
+        ),
+        (
+            "SOLIDWORKS read no gauges from 'C:/x.xlsx'; give a sheet metal "
+            "gauge table (.xlsx) that exists on this machine",
+            "invalid_input",
+        ),
+        (
             "SOLIDWORKS Simulation is not available: the add-in could not be "
             "loaded from C:/SW/Simulation/cosworks.dll.",
             "simulation_unavailable",
