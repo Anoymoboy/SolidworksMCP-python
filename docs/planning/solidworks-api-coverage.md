@@ -239,7 +239,7 @@ Extends `IModelDoc2` for parts: body operations, material assignment, sheet meta
 | `GetSurfaceBodies` | **Missing** (Medium) | Surface model inspection |
 | Sheet metal operations (`ISheetMetalFeatureData`) | Implemented | `get_sheet_metal_parameters` — thickness, bend radius, bend calculation, gauge, bend count |
 | Bend calculation (`ICustomBendAllowance`) and gauge tables | Implemented | `create_base_flange` (`bend_calculation`, `gauge_table_path`, `gauge`), `set_sheet_metal_bend_parameters` — K-factor, bend allowance, bend deduction, bend table |
-| Base flange / edge flange / miter flange / hem | Implemented | `create_base_flange`, `add_edge_flange`, `add_miter_flange`, `add_hem` (convert-to-sheet-metal, sketched bend, tab: still missing) |
+| Base flange / edge flange / miter flange / hem / closed corner | Implemented | `create_base_flange`, `add_edge_flange`, `add_miter_flange`, `add_hem`, `add_closed_corner` (`IClosedCornerFeatureData`), `add_sketched_bend` (`InsertSheetMetal3dBend`), `add_jog` (two sketched bends; `InsertSheetMetalJog` builds nothing) (convert-to-sheet-metal, tab: still missing) |
 | Flatten / fold | Implemented | `set_sheet_metal_flat` (suppresses the Flat-Pattern feature) |
 | Weldment operations | **Missing** (Low) | Structural member insertion |
 | `GetFeatureManagerDesignTree` | Implemented (indirectly) | `list_features` |

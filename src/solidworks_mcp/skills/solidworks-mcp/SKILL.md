@@ -96,7 +96,13 @@ bends, use one `add_miter_flange` per end: a point on every edge of the chain
 (bend arcs included) and a profile line starting at an end of the first edge,
 plus `gap_mm` and `trim_side_bends` if the drawing gives them. Edge flanges that
 only meet on straight edges go in one `add_edge_flange` call with
-`one_feature: true`; separate calls overlap at the corner. Pick the inside edge
+`one_feature: true`; separate calls overlap at the corner. To close a box's
+corner instead, add the flanges in separate calls and then `add_closed_corner`
+on the end face of the flange to extend (`underlap` stops it `gap_mm` short of
+the other flange, `overlap` runs it flush over the other). To bend a flat
+face along a line use `add_sketched_bend`; for a Z-step use `add_jog`, which
+builds two sketched bends and places the second from the part's bend
+calculation. Pick the inside edge
 of a face to fold an edge flange into the part.
 
 ## Check the result

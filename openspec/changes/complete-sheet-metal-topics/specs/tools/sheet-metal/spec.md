@@ -58,12 +58,22 @@ it. When SOLIDWORKS builds no corner (for example on a one-feature mitred edge
 flange) the tool SHALL return an error that says the flanges must be separate
 features, and the part SHALL be unchanged.
 
-#### Scenario: Closing an open box corner
+#### Scenario: Closing an open box corner with an underlap
 
-- **WHEN** it is called on one flange end face at an open corner of a box
-  built from a base flange and two edge flanges, `gap_mm: 0.1`
-- **THEN** the part gains one closed corner feature, stays one body, and the
-  volume added matches the extended flange area times thickness within 0.5 %
+- **WHEN** it is called with `corner_type: underlap`, `gap_mm: 0.1` on the end
+  face of one flange at the open corner of a 2 mm box built from a base flange
+  and two separate edge flanges
+- **THEN** the part gains one closed corner feature and stays one body, the
+  extended end face lies 0.1 mm (within 0.005 mm) from the other flange's
+  inner face, and the other flange is unchanged
+
+#### Scenario: Closing an open box corner with an overlap
+
+- **WHEN** it is called with `corner_type: overlap`, `gap_mm: 0.1` on the same
+  corner
+- **THEN** the extended end face is flush with the other flange's outer face
+  and the other flange ends 0.1 mm (within 0.005 mm) from the extended
+  flange's inner face
 
 #### Scenario: Corner type and gap read back
 
@@ -74,29 +84,43 @@ features, and the part SHALL be unchanged.
 
 #### Scenario: Faces that are not flange end faces
 
-- **WHEN** a point lies on no face, or on a face SOLIDWORKS cannot close
+- **WHEN** a point lies on no face, or on an end face with no flange to meet
 - **THEN** the tool returns `status: "error"` and the part has no new feature
 
 ### Requirement: A jog is added along a sketched line
 
 `add_jog` SHALL add a jog on the face named by a point, along a line given in
 mm on that face, with `offset_mm`, `offset_reference` (`outside`, `inside`,
-`overall`), `position` (`material_inside`, `material_outside`,
-`bend_centerline`, `bend_outside`), `angle_deg` (default 90) and the fixed
-side named by a point.
+`overall`), `position` (`material_inside` by default, `material_outside`,
+`bend_centerline`, `bend_outside`), `angle_deg` (default 90, at most 90),
+`flip_direction` and the fixed side named by a point. Because SOLIDWORKS' Jog
+feature cannot be built through its API, the jog SHALL be built as two
+opposite sketched bends, the second placed from the part's bend calculation so
+the offset is exact, and the result SHALL say so (`route`). A part on a bend
+table, or an offset too small for the two bends, SHALL be an error that leaves
+the part unchanged; if the second bend fails, the first SHALL be removed.
 
 #### Scenario: A jog in a flat plate
 
-- **WHEN** a 2 mm plate is jogged 10 mm (outside offset) along a line across it
-- **THEN** the part gains a jog with two bends, its bend count rises by two,
-  and the outside step measures 10 mm within 0.01 mm
+- **WHEN** a 2 mm plate is jogged 10 mm (outside offset) along a line across it,
+  at 90° and at 45°
+- **THEN** the part gains two sketched bends, its bend count rises by two, its
+  volume is unchanged, and the outside step measures 10 mm within 0.01 mm
+
+#### Scenario: An offset too small for the bends
+
+- **WHEN** the same plate (R2) is jogged 3 mm
+- **THEN** the tool returns `status: "error"` naming the smallest offset
+  (6 mm) and the part has no new bend
 
 ### Requirement: A sketched bend is added along a line
 
 `add_sketched_bend` SHALL bend the face named by a point along a line given in
 mm, with the fixed side named by a point, `angle_deg`, `position`
-(`bend_centerline`, `material_inside`, `material_outside`, `bend_outside`) and
-an optional `bend_radius_mm`.
+(`bend_centerline` by default, `material_inside`, `material_outside`,
+`bend_outside`), an optional `bend_radius_mm` and `flip_direction`. When no
+bend builds, the sketch it made SHALL be deleted and the tool SHALL return an
+error.
 
 #### Scenario: Bending a plate in two
 

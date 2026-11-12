@@ -170,6 +170,9 @@ TOOL_HINTS: dict[str, ToolHints] = {
     "add_edge_flange": _adds("Add Edge Flange"),
     "add_hem": _adds("Add Hem"),
     "add_miter_flange": _adds("Add Miter Flange"),
+    "add_closed_corner": _adds("Add Closed Corner"),
+    "add_sketched_bend": _adds("Add Sketched Bend"),
+    "add_jog": _adds("Add Jog"),
     # export
     "export_step": _overwrites("Export STEP"),
     "export_iges": _overwrites("Export IGES"),

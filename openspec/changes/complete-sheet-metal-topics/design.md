@@ -79,8 +79,13 @@ scripts are in `spikes/sheet_metal/benchmark/`. In short:
   cut of the inset ends, folded state) is used and must reproduce Q6's
   138.13 g.
 - **Jog.** `InsertSheetMetalJog` built nothing in ~150 argument and selection
-  combinations. The user chooses between recording a macro of a manual jog to
-  find the working call, and building `add_jog` as two sketched bends.
+  combinations. The user chose (2026-11-12) to build `add_jog` as two sketched
+  bends: the far one first, flipped, then the near one at the same position,
+  the lines `m + BA` apart (pitfall #40). The tree shows two Sketched Bend
+  features, not a Jog; the geometry and mass are the same.
+- **Closed corner volume.** A butt corner trims the neighbouring flange as
+  well, so the part can lose volume; the corner tests check face positions
+  instead of volume (pitfall #39).
 - **Flange profile edits** rewrite the profile sketch's points; the benchmark did it
   by deleting the sketch's relations first. The tool keeps the relation that
   holds the profile on its edge where it can, and restores the flange if the

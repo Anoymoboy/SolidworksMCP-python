@@ -18,11 +18,11 @@ and cites them.
 
 - [x] 2.1a Closed corner probe, settled by the benchmark (A2001, A5002; `closed_corner.py`, `edit_corner.py`): select the flange end faces with `IEntity.Select4`, `IModelDoc2.InsertSheetMetalClosedCorner()`, then `IClosedCornerFeatureData` (`CornerType` 1/2/3, `GapDistance`, `OverlapUnderlapRatio`, `OpenBendRegion`) through `ModifyDefinition`; needs separate flanges, not a one-feature mitred edge flange
 - [x] 2.1b Sketched bend probe (`probe_corner_jog_bend.py`): sketch selected as "SKETCH", fixed face by `SelectByID2` at a point, `FeatureManager.InsertSheetMetal3dBend(angle, True, r, False, 1, null_callout)` builds `SM3dBend`
-- [ ] 2.1c Jog: `InsertSheetMetalJog` built nothing in ~150 combinations. Ask the user: record a macro of a manual jog to find the call, or build `add_jog` as two sketched bends; then probe the chosen route
-- [ ] 2.2 `add_closed_corner`, `add_jog`, `add_sketched_bend` in the real adapter, base, circuit breaker and pool, with clean-up on failure (every `AccessSelections` released in a `finally`); fake-COM and pass-through tests
-- [ ] 2.2m Mock adapter mirrors the three tools; mock tests
-- [ ] 2.3 Tools, docs and the rest
-- [ ] 2.4 Live tests: box corner volume, 10 mm jog step, plate bent in two; demo and merge
+- [x] 2.1c Jog: `InsertSheetMetalJog` built nothing in ~150 combinations; the user chose (2026-11-12) to build `add_jog` as two sketched bends. Probed: positions 0-3 = centreline / material inside / material outside / bend outside; far bend first, flipped; 10 mm outside jogs at 90° and 45° measured 10.000 mm (pitfall #40)
+- [x] 2.2 `add_closed_corner`, `add_jog`, `add_sketched_bend` in the real adapter (`sheet_metal_features.py`), base, circuit breaker and pool, with clean-up on failure (every `AccessSelections` released in a `finally`); fake-COM and pass-through tests
+- [x] 2.2m Mock adapter mirrors the three tools; mock tests
+- [x] 2.3 Tools, support levels, hints, catalog, skill, coverage, pitfalls #39-#40, progress
+- [ ] 2.4 Live tests (`tests/live/test_live_sw_sheet_metal_features.py`: underlap/overlap corner face positions, corner errors, plate bent in two, 10 mm jogs at 90°/45°/flipped, too-low jog); demo and merge
 
 ## 3. Unfold / Fold and curved edge flange
 

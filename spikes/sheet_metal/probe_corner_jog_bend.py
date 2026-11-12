@@ -45,6 +45,13 @@ def bends(adapter) -> int:
     return sum(1 for f in adapter._sm_features() if adapter._sm_type(f) in sm._BEND_TYPES)
 
 
+def raw_box(adapter) -> list:
+    """[xmin, ymin, zmin, xmax, ymax, zmax] of the first body, mm."""
+    model = adapter.currentModel
+    body = sm._flag(sm._flag(model, "GetBodies2").GetBodies2(0, True)[0], "GetBodyBox")
+    return [round(v * 1000, 4) for v in body.GetBodyBox()]
+
+
 def summary(adapter) -> dict:
     model = adapter.currentModel
     bodies = sm._flag(model, "GetBodies2").GetBodies2(0, True) or ()
@@ -281,6 +288,100 @@ async def main() -> None:
         print("CORNER edit butt gap 0.1:", edit_closed_corner(adapter, 1, 0.1))
         print("CORNER after edit:", op(adapter, "s", lambda: summary(adapter)))
         await t["close_model"]({"save": False})
+
+    if "cornergeom" in which:
+        def corner_faces():
+            picker = _BodyEntityPicker(adapter)
+            out = []
+            for face in picker.entities("GetFaces"):
+                sm._flag(face, "GetBox", "GetArea")
+                box = [round(v * 1000, 3) for v in face.GetBox()]
+                # anything touching the corner region x>20, y>10
+                if box[3] > 20 and box[4] > 10 and face.GetArea() * 1e6 < 400:
+                    out.append((box, round(face.GetArea() * 1e6, 2)))
+            return sorted(out)
+
+        for corner_type, gap in ((None, None), (1, 0.1), (2, 0.1), (3, 0.1)):
+            await plate(adapter, t, -30, -20, 30, 20)
+            for point in ([0, 20, 0], [30, 0, 0]):
+                await t["add_edge_flange"]({"edge_points_mm": [point], "length_mm": 20})
+            v0 = adapter._handle_com_operation("v", adapter._sm_volume).data
+            if corner_type is None:
+                print("OPEN volume", v0)
+                for f in op(adapter, "f", corner_faces):
+                    print("   ", f)
+            else:
+                closed_corner(adapter, [30, 21, 10])
+                print(f"type {corner_type} gap {gap}:",
+                      edit_closed_corner(adapter, corner_type, gap)["modify_ok"])
+                v1 = adapter._handle_com_operation("v", adapter._sm_volume).data
+                print("   volume", v0, "->", v1, "added", round(v1 - v0, 4))
+                for f in op(adapter, "f", corner_faces):
+                    print("   ", f)
+            await t["close_model"]({"save": False})
+
+    if "bendallow" in which:
+        # Does InsertSheetMetal3dBend take the part's allowance (BD 3.5)?
+        assert (await adapter.create_part()).is_success
+        sk = await adapter.create_sketch("Front")
+        assert (await adapter.add_rectangle(-50, -20, 50, 20)).is_success
+        assert (await adapter.exit_sketch()).is_success
+        r = await t["create_base_flange"]({
+            "sketch_name": sk.data, "thickness_mm": 2, "bend_radius_mm": 2,
+            "bend_calculation": "bend_deduction", "bend_deduction_mm": 3.5,
+        })
+        print("base", r["status"])
+        print("BEND with part allowance", sketched_bend(adapter, (0, 0), 1, False, True))
+        print("   after:", op(adapter, "s", lambda: summary(adapter)))
+        print("   folded box:", op(adapter, "b", lambda: raw_box(adapter)))
+        print("   params:", (await t["get_sheet_metal_parameters"]()).get("data"))
+        await t["close_model"]({"save": False})
+
+    if "jog2" in which:
+        # Jog as two sketched bends, both "material inside" (BendPos 1), so
+        # each bend's outer face sits on its line. Overall = outer face of the
+        # lower leg to outer face of the upper leg; outside offset = overall - t.
+        t_mm, r_mm, offset = 2.0, 2.0, 10.0
+        overall = offset + t_mm
+        for flip2 in (False, True):
+            await plate(adapter, t, -50, -20, 50, 20)
+
+            def _jog2(flip2=flip2):
+                model = adapter.currentModel
+                manager = sm._flag(model.FeatureManager, "InsertSheetMetal3dBend")
+                s1 = line_sketch_on_face(adapter, [0, 0, 0], [0, -20, 0], [0, 20, 0])
+                select_sketch_and_face(adapter, s1, 0, [-25, 0, 0], 0)
+                f1 = manager.InsertSheetMetal3dBend(
+                    math.pi / 2, True, 0.002, False, 1, sm._null_callout()
+                )
+                sm._flag(model, "ForceRebuild3").ForceRebuild3(True)
+                box1 = raw_box(adapter)
+                # Which way did the free side go, and where is the lower leg's
+                # outer face? Plate faces are z = 0 and z = -2 or +2.
+                up = box1[5] > 2.5
+                d = 1 if up else -1
+                z_outer = box1[2] if up else box1[5]
+                z1 = z_outer + d * overall
+                z_fix = z_outer + d * (r_mm + t_mm + 1.0)
+                # The vertical leg's outer face (material inside: at x = 0).
+                face_pt = [0, 0, (z_fix + z1) / 2]
+                s2 = line_sketch_on_face(adapter, face_pt, [0, -20, z1], [0, 20, z1])
+                select_sketch_and_face(adapter, s2, 0, [0, 0, z_fix], 0)
+                f2 = manager.InsertSheetMetal3dBend(
+                    math.pi / 2, True, 0.002, flip2, 1, sm._null_callout()
+                )
+                sm._flag(model, "ForceRebuild3").ForceRebuild3(True)
+                return {
+                    "bend1": f1 and f1.Name, "box1": box1, "up": up,
+                    "z_outer": z_outer, "z1": z1,
+                    "bend2": f2 and f2.Name, "box2": raw_box(adapter),
+                }
+
+            print("JOG2 flip2", flip2, op(adapter, "jog2", _jog2))
+            print("   after:", op(adapter, "s", lambda: summary(adapter)))
+            await t["set_sheet_metal_flat"]({"flat": True})
+            print("   flat box:", op(adapter, "b", lambda: raw_box(adapter)))
+            await t["close_model"]({"save": False})
 
     if "jogvariants" in which:
         for variant in ("short",):
