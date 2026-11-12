@@ -11,6 +11,7 @@ _CALLS = {
     "create_base_flange": ("Sketch1", 2.0, 2.0),
     "get_sheet_metal_parameters": (),
     "set_sheet_metal_flat": (True,),
+    "set_sheet_metal_bend_parameters": ("k_factor",),
     "add_edge_flange": ([[0, 0, 0]], 10.0),
     "add_miter_flange": ([[0, 0, 0]], [[0, 0, 0], [0, 15, 0]]),
     "add_hem": ([[0, 0, 0]],),

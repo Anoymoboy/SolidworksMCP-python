@@ -28,22 +28,73 @@ _EDGE_POINTS = (
 )
 
 
-class CreateBaseFlangeInput(CompatInput):
+class _BendCalculationInput(CompatInput):
+    """The bend calculation fields shared by two sheet metal tools."""
+
+    bend_calculation: Literal[
+        "k_factor", "bend_allowance", "bend_deduction", "bend_table"
+    ] = Field(
+        default="k_factor",
+        description="How the flat length of a bend is worked out. Give the one "
+        "value that goes with it: k_factor, bend_allowance_mm, bend_deduction_mm "
+        "or bend_table_path; the others must be left out.",
+    )
+    k_factor: float | None = Field(
+        default=None,
+        gt=0,
+        lt=1,
+        description="K-factor between 0 and 1 (bend_calculation k_factor); "
+        "default the gauge table's, else 0.5.",
+    )
+    bend_allowance_mm: float | None = Field(
+        default=None,
+        gt=0,
+        description="Bend allowance in mm: the length of the bend's arc in the "
+        "flat (bend_calculation bend_allowance).",
+    )
+    bend_deduction_mm: float | None = Field(
+        default=None,
+        description="Bend deduction in mm: the outer legs' total minus the flat "
+        "length, per bend (bend_calculation bend_deduction).",
+    )
+    bend_table_path: str | None = Field(
+        default=None,
+        description="Path of a .btl (or .xls/.xlsx) bend table on this machine "
+        "(bend_calculation bend_table). SOLIDWORKS ships samples in "
+        r"'<install>\lang\english\Sheetmetal Bend Tables'.",
+    )
+
+
+class CreateBaseFlangeInput(_BendCalculationInput):
     """Input schema for creating a base flange."""
 
     sketch_name: str = Field(
         description="The profile sketch, e.g. 'Sketch1'. A closed profile gives "
         "a flat plate; an open profile is bent at its corners."
     )
-    thickness_mm: float = Field(gt=0, description="Sheet thickness in mm.")
-    bend_radius_mm: float = Field(
-        ge=0, description="Default inside bend radius in mm for every bend."
-    )
-    k_factor: float = Field(
-        default=0.5,
+    thickness_mm: float | None = Field(
+        default=None,
         gt=0,
-        lt=1,
-        description="K-factor of the bend allowance, between 0 and 1.",
+        description="Sheet thickness in mm; required unless a gauge is given, "
+        "and left out with one.",
+    )
+    bend_radius_mm: float | None = Field(
+        default=None,
+        ge=0,
+        description="Default inside bend radius in mm for every bend; required "
+        "unless a gauge is given. With a gauge it must be one of the gauge's "
+        "radii (default: the table's first).",
+    )
+    gauge_table_path: str | None = Field(
+        default=None,
+        description="Path of a sheet metal gauge table (.xlsx) on this machine; "
+        "give gauge with it. SOLIDWORKS ships samples in "
+        r"'<install>\lang\english\Sheet Metal Gauge Tables'.",
+    )
+    gauge: str | None = Field(
+        default=None,
+        description="Gauge in that table, e.g. 'Gauge 14'; it sets the "
+        "thickness. A gauge the table does not list is an error naming those it does.",
     )
     depth_mm: float | None = Field(
         default=None,
@@ -54,6 +105,10 @@ class CreateBaseFlangeInput(CompatInput):
     reverse_thickness: bool = Field(
         default=False, description="Add the thickness on the other side."
     )
+
+
+class SetSheetMetalBendParametersInput(_BendCalculationInput):
+    """Input schema for changing the bend calculation."""
 
 
 class SetSheetMetalFlatInput(CompatInput):
@@ -212,14 +267,18 @@ async def register_sheet_metal_tools(
 
         A closed profile gives a flat plate of the thickness; an open profile (an L
         or U) is bent at its corners and extruded to `depth_mm`. Do not extrude a
-        solid first. Needs: an active part with no sheet metal yet, and the sketch
-        closed with `exit_sketch`. Changes: adds Base-Flange, Sheet-Metal and
-        Flat-Pattern features. Returns: `data` with `feature`, `profile`,
-        `volume_mm3` and `parameters` (as `get_sheet_metal_parameters`).
+        solid first. The bend calculation (K-factor by default, or a bend allowance,
+        bend deduction or bend table) sets every bend's flat length, and flanges
+        added later follow it. A gauge from a gauge table sets the thickness.
+        Needs: an active part with no sheet metal yet, and the sketch closed with
+        `exit_sketch`. Changes: adds Base-Flange, Sheet-Metal and Flat-Pattern
+        features. Returns: `data` with `feature`, `profile`, `volume_mm3` and
+        `parameters` (as `get_sheet_metal_parameters`).
 
         Args:
-            input_data: `sketch_name`, `thickness_mm` and `bend_radius_mm` are
-                required; `depth_mm` is required for an open profile.
+            input_data: `sketch_name`, plus `thickness_mm` and `bend_radius_mm`
+                or a `gauge_table_path` and `gauge`; `depth_mm` is required for
+                an open profile.
 
         Returns:
             dict[str, Any]: The base flange.
@@ -233,6 +292,12 @@ async def register_sheet_metal_tools(
             input_data.k_factor,
             input_data.depth_mm,
             input_data.reverse_thickness,
+            bend_calculation=input_data.bend_calculation,
+            bend_allowance_mm=input_data.bend_allowance_mm,
+            bend_deduction_mm=input_data.bend_deduction_mm,
+            bend_table_path=input_data.bend_table_path,
+            gauge_table_path=input_data.gauge_table_path,
+            gauge=input_data.gauge,
         )
         require_success(result, context="Failed to create the base flange")
         feature = (result.data or {}).get("feature")
@@ -240,13 +305,15 @@ async def register_sheet_metal_tools(
 
     @mcp.tool()
     async def get_sheet_metal_parameters() -> dict[str, Any]:
-        """Report the active sheet metal part's gauge: thickness, bend radius and K-factor.
+        """Report the active sheet metal part's thickness, bend radius and bend calculation.
 
         Use it to check a base flange or before quoting a flat blank. A part with no
         sheet metal is an error. Needs: an open, active part. Read-only. Returns:
         `data` with `thickness_mm`, `bend_radius_mm`, `bend_allowance_type`
         (`k_factor`, `bend_allowance`, `bend_deduction`, `bend_table`, `other`),
-        `k_factor`, `bend_allowance_mm`, `flattened` and `bend_count`.
+        the value that type uses (`k_factor`, `bend_allowance_mm`,
+        `bend_deduction_mm` or `bend_table_path`; the others null),
+        `gauge_table_path` and `gauge`, `flattened` and `bend_count`.
         """
         _supports("get_sheet_metal_parameters")
         result = await adapter.get_sheet_metal_parameters()
@@ -256,6 +323,41 @@ async def register_sheet_metal_tools(
             result,
             f"Sheet metal {data.get('thickness_mm')} mm thick, bend radius "
             f"{data.get('bend_radius_mm')} mm",
+        )
+
+    @mcp.tool()
+    async def set_sheet_metal_bend_parameters(
+        input_data: SetSheetMetalBendParametersInput,
+    ) -> dict[str, Any]:
+        """Change how a sheet metal part's bends unfold: K-factor, bend allowance, bend deduction or bend table.
+
+        Every bend already in the part and every flange added later takes the new
+        calculation, so the flat length changes. The thickness, radius and gauge
+        stay as they are. Needs: an active sheet metal part (a flattened one is
+        folded first). Changes: every bend's calculation. Returns: `data` with
+        `bends_changed`, `folded_first` and `parameters` (as
+        `get_sheet_metal_parameters`).
+
+        Args:
+            input_data: `bend_calculation` and the one value that goes with it.
+
+        Returns:
+            dict[str, Any]: The new calculation.
+        """
+        input_data = normalize_input(input_data, SetSheetMetalBendParametersInput)
+        _supports("set_sheet_metal_bend_parameters")
+        result = await adapter.set_sheet_metal_bend_parameters(
+            input_data.bend_calculation,
+            input_data.k_factor,
+            input_data.bend_allowance_mm,
+            input_data.bend_deduction_mm,
+            input_data.bend_table_path,
+        )
+        require_success(result, context="Failed to change the bend calculation")
+        count = (result.data or {}).get("bends_changed")
+        return _success(
+            result,
+            f"Bend calculation is now {input_data.bend_calculation} ({count} bends)",
         )
 
     @mcp.tool()
@@ -383,4 +485,4 @@ async def register_sheet_metal_tools(
         features = (result.data or {}).get("features") or []
         return _success(result, f"Added {', '.join(features)}")
 
-    return 6
+    return 7

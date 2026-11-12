@@ -166,6 +166,7 @@ TOOL_HINTS: dict[str, ToolHints] = {
     "create_base_flange": _adds("Create Base Flange"),
     "get_sheet_metal_parameters": _reads("Get Sheet Metal Parameters"),
     "set_sheet_metal_flat": _sets("Flatten or Fold Sheet Metal"),
+    "set_sheet_metal_bend_parameters": _sets("Set Sheet Metal Bend Calculation"),
     "add_edge_flange": _adds("Add Edge Flange"),
     "add_hem": _adds("Add Hem"),
     "add_miter_flange": _adds("Add Miter Flange"),

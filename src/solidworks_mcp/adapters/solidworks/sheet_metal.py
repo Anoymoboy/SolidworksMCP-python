@@ -20,7 +20,12 @@ COM code. Call sequences were found live on SOLIDWORKS 2025
   ``IFeatureManager.InsertSheetMetalMiterFlange``. Mitred edge flanges over the
   same chain extend over the bends and weigh more (sheet metal benchmark Q1, 2026-11-11).
 - every bend-allowance argument is a real ``ICustomBendAllowance``: Python
-  ``None`` is a type mismatch and a VT_DISPATCH null builds nothing.
+  ``None`` is a type mismatch and a VT_DISPATCH null builds nothing. New
+  flanges and hems get a copy of the part's own calculation.
+- bend calculation: set on the allowance at creation; changed later through
+  every bend sub-feature (the Sheet-Metal feature's edit alone changes no
+  bend). Gauge tables: ``UseGaugeTable``/``GaugeTablePath``/
+  ``ThicknessTableName`` on the base flange data (pitfall #36).
 - flatten/fold: unsuppress/suppress the Flat-Pattern feature (``SetBendState``
   only works on old-style sheet metal parts).
 """
@@ -41,8 +46,6 @@ from .features import (
 
 # swFeatureNameID_e
 _SW_FM_BASE_FLANGE = 34
-# swBendAllowanceTypes_e
-_SW_BEND_ALLOWANCE_K_FACTOR = 2
 # swSheetMetalReliefTypes_e: rectangular
 _SW_RELIEF_RECTANGULAR = 1
 # swInsertEdgeFlangeOptions_e
@@ -83,9 +86,22 @@ BEND_ALLOWANCE_TYPES = {
     3: "bend_allowance",
     4: "bend_deduction",
 }
+#: The bend calculations a caller can choose, by name.
+BEND_CALCULATIONS = {name: value for value, name in BEND_ALLOWANCE_TYPES.items()}
+_BEND_TABLE_SUFFIXES = (".btl", ".xls", ".xlsx")
+# The parameters key that holds each calculation's value.
+_SPEC_KEYS = {
+    "k_factor": "k_factor",
+    "bend_allowance": "bend_allowance_mm",
+    "bend_deduction": "bend_deduction_mm",
+    "bend_table": "bend_table_path",
+}
+#: K-factor used when neither the caller nor a gauge table gives one.
+DEFAULT_K_FACTOR = 0.5
 
 # Feature type names (IFeature.GetTypeName2) seen on SOLIDWORKS 2025.
 _SHEET_METAL_TYPE = "SheetMetal"
+_BASE_FLANGE_TYPE = "SMBaseFlange"
 _FLAT_PATTERN_TYPE = "FlatPattern"
 _BEND_TYPES = frozenset({"OneBend", "SketchBend"})
 
@@ -107,31 +123,119 @@ def allowance_type_name(value: Any) -> str:
 
 
 def check_base_flange_inputs(
-    thickness_mm: float,
-    bend_radius_mm: float,
-    k_factor: float,
+    thickness_mm: float | None,
+    bend_radius_mm: float | None,
+    k_factor: float | None,
     depth_mm: float | None,
+    gauge_table_path: str | None = None,
+    gauge: str | None = None,
 ) -> str | None:
     """Return why base-flange inputs are invalid, or ``None`` when they are fine.
 
     Args:
-        thickness_mm: Sheet thickness.
-        bend_radius_mm: Default inside bend radius.
-        k_factor: Neutral-axis position, between 0 and 1.
+        thickness_mm: Sheet thickness; ``None`` only with a gauge.
+        bend_radius_mm: Default inside bend radius; ``None`` only with a gauge.
+        k_factor: Neutral-axis position, between 0 and 1, or ``None``.
         depth_mm: Extrusion depth for an open profile, or ``None``.
+        gauge_table_path: Gauge table file, or ``None``.
+        gauge: Gauge name in that table, or ``None``.
 
     Returns:
         str | None: The problem, or ``None``.
     """
-    if thickness_mm <= 0:
+    if (gauge_table_path is None) != (gauge is None):
+        return "gauge_table_path and gauge go together: give both or neither"
+    if gauge is not None:
+        if thickness_mm is not None:
+            return "Leave thickness_mm out with a gauge; the gauge table sets it"
+    elif thickness_mm is None or bend_radius_mm is None:
+        return "thickness_mm and bend_radius_mm are required without a gauge"
+    if thickness_mm is not None and thickness_mm <= 0:
         return "thickness_mm must be greater than 0"
-    if bend_radius_mm < 0:
+    if bend_radius_mm is not None and bend_radius_mm < 0:
         return "bend_radius_mm must not be negative"
-    if not 0 < k_factor < 1:
+    if k_factor is not None and not 0 < k_factor < 1:
         return "k_factor must be between 0 and 1"
     if depth_mm is not None and depth_mm <= 0:
         return "depth_mm must be greater than 0"
     return None
+
+
+def check_bend_calculation(
+    bend_calculation: str,
+    k_factor: float | None = None,
+    bend_allowance_mm: float | None = None,
+    bend_deduction_mm: float | None = None,
+    bend_table_path: str | None = None,
+) -> str | None:
+    """Return why a bend calculation is incomplete or invalid, or ``None``.
+
+    Args:
+        bend_calculation: A key of :data:`BEND_CALCULATIONS`.
+        k_factor: K-factor (``k_factor``), between 0 and 1.
+        bend_allowance_mm: Bend allowance (``bend_allowance``), above 0.
+        bend_deduction_mm: Bend deduction (``bend_deduction``).
+        bend_table_path: Bend table file (``bend_table``).
+
+    Returns:
+        str | None: The problem, or ``None``.
+    """
+    if bend_calculation not in BEND_CALCULATIONS:
+        return f"bend_calculation must be one of {sorted(BEND_CALCULATIONS)}"
+    given = {
+        "k_factor": k_factor,
+        "bend_allowance_mm": bend_allowance_mm,
+        "bend_deduction_mm": bend_deduction_mm,
+        "bend_table_path": bend_table_path,
+    }
+    for name, value in given.items():
+        if value is not None and name != _SPEC_KEYS[bend_calculation]:
+            return f"{name} does not apply to bend_calculation {bend_calculation!r}"
+    if k_factor is not None and not 0 < k_factor < 1:
+        return "k_factor must be between 0 and 1"
+    if bend_calculation == "bend_allowance":
+        if bend_allowance_mm is None or bend_allowance_mm <= 0:
+            return "bend_allowance needs bend_allowance_mm greater than 0"
+    elif bend_calculation == "bend_deduction":
+        if bend_deduction_mm is None:
+            return "bend_deduction needs bend_deduction_mm"
+    elif bend_calculation == "bend_table":
+        if not bend_table_path:
+            return "bend_table needs bend_table_path"
+        if not bend_table_path.lower().endswith(_BEND_TABLE_SUFFIXES):
+            return "bend_table_path must be a .btl, .xls or .xlsx bend table"
+    return None
+
+
+def bend_calculation_spec(
+    bend_calculation: str,
+    k_factor: float | None = None,
+    bend_allowance_mm: float | None = None,
+    bend_deduction_mm: float | None = None,
+    bend_table_path: str | None = None,
+) -> dict[str, Any]:
+    """The checked bend calculation as one dict the adapter builds from.
+
+    Args:
+        bend_calculation: A key of :data:`BEND_CALCULATIONS`.
+        k_factor: K-factor, or ``None`` for :data:`DEFAULT_K_FACTOR`.
+        bend_allowance_mm: Bend allowance.
+        bend_deduction_mm: Bend deduction.
+        bend_table_path: Bend table file.
+
+    Returns:
+        dict[str, Any]: ``type`` plus the one value that type uses.
+    """
+    spec: dict[str, Any] = {"type": bend_calculation}
+    if bend_calculation == "k_factor":
+        spec["k_factor"] = DEFAULT_K_FACTOR if k_factor is None else k_factor
+    elif bend_calculation == "bend_allowance":
+        spec["bend_allowance_mm"] = bend_allowance_mm
+    elif bend_calculation == "bend_deduction":
+        spec["bend_deduction_mm"] = bend_deduction_mm
+    else:
+        spec["bend_table_path"] = bend_table_path
+    return spec
 
 
 def check_edge_points(edge_points_mm: list[list[float]]) -> str | None:
@@ -312,6 +416,11 @@ def _double_array(values: list[float]) -> Any:
     return VARIANT(pythoncom.VT_ARRAY | pythoncom.VT_R8, [float(v) for v in values])
 
 
+def _unread_calculation(kind: str = "other") -> dict[str, Any]:
+    """A calculation payload of ``kind`` with every value still unknown."""
+    return {"bend_allowance_type": kind, **dict.fromkeys(_SPEC_KEYS.values())}
+
+
 def _error(message: str) -> AdapterResult[Any]:
     return AdapterResult(status=AdapterResultStatus.ERROR, error=message)
 
@@ -379,15 +488,45 @@ class SolidWorksSheetMetalMixin:
             return None
         return round(float(volume) * 1e9, 4)
 
-    def _sm_bend_allowance(self, k_factor: float) -> Any:
+    def _sm_bend_allowance(self, spec: dict[str, Any]) -> Any:
+        """A new ``ICustomBendAllowance`` from a :func:`bend_calculation_spec`."""
         manager = _flag(self.currentModel.FeatureManager, "CreateCustomBendAllowance")
         allowance = manager.CreateCustomBendAllowance()
-        allowance.Type = _SW_BEND_ALLOWANCE_K_FACTOR
-        allowance.KFactor = k_factor
+        kind = spec["type"]
+        allowance.Type = BEND_CALCULATIONS[kind]
+        if kind == "k_factor":
+            allowance.KFactor = spec["k_factor"]
+        elif kind == "bend_allowance":
+            allowance.BendAllowance = spec["bend_allowance_mm"] / 1000.0
+        elif kind == "bend_deduction":
+            allowance.BendDeduction = spec["bend_deduction_mm"] / 1000.0
+        else:
+            allowance.BendTableFile = spec["bend_table_path"]
         return allowance
 
+    def _sm_part_allowance(self) -> Any:
+        """An allowance matching the part's own calculation, for a new bend.
+
+        Flange and hem calls take an explicit allowance; giving them the
+        part's keeps a bend-deduction part's new bends on bend deduction
+        (a K 0.5 allowance here added 0.21 mm to a flat length, SW 2025).
+        """
+        params = self._sm_parameters()
+        kind = params["bend_allowance_type"]
+        key = _SPEC_KEYS.get(kind)
+        if key is None or params[key] is None:
+            return self._sm_bend_allowance(bend_calculation_spec("k_factor"))
+        return self._sm_bend_allowance({"type": kind, key: params[key]})
+
     def _sm_parameters(self) -> dict[str, Any]:
-        """Read the Sheet-Metal feature's parameters; LookupError without one."""
+        """Read the part's sheet metal parameters; LookupError without any.
+
+        Thickness and radius come from the Sheet-Metal feature. The bend
+        calculation comes from the Base-Flange's own allowance, which is the
+        one SOLIDWORKS updates when the calculation is changed (the
+        Sheet-Metal feature's copy keeps its first value, SW 2025); the
+        Sheet-Metal feature is the fallback for parts without one.
+        """
         features = self._sm_features()
         sheet_metal = next(
             (f for f in features if self._sm_type(f) == _SHEET_METAL_TYPE), None
@@ -398,33 +537,94 @@ class SolidWorksSheetMetalMixin:
                 "feature); start one with create_base_flange"
             )
         data = _flag(sheet_metal.GetDefinition(), "GetCustomBendAllowance")
-        allowance_type = allowance_type_name(
-            self._attempt(lambda: data.BendAllowanceType)
+        base = next(
+            (f for f in features if self._sm_type(f) == _BASE_FLANGE_TYPE), None
         )
-        allowance = self._attempt(lambda: data.GetCustomBendAllowance())
-        value: float | None = None
-        if allowance_type == "k_factor":
-            raw = self._attempt(lambda: data.KFactor)
-            if raw is None and allowance is not None:
-                raw = self._attempt(lambda: allowance.KFactor)
-            value = None if raw is None else round(float(raw), 6)
-        elif allowance_type in ("bend_allowance", "bend_deduction"):
-            raw = self._attempt(lambda: data.BendAllowance)
-            value = None if raw is None else round(float(raw) * 1000.0, 6)
+        base_data = None
+        if base is not None:
+            base_data = _flag(
+                self._attempt(lambda: base.GetDefinition()), "GetCustomBendAllowance"
+            )
+        calculation = (
+            self._sm_read_allowance(base_data)
+            or self._sm_read_allowance(data, legacy=True)
+            or _unread_calculation()
+        )
         flat = next(
             (f for f in features if self._sm_type(f) == _FLAT_PATTERN_TYPE), None
         )
         suppressed = None if flat is None else _is_suppressed(self, flat)
+        gauge = self._sm_read_gauge(base_data)
         return {
             "thickness_mm": round(float(data.Thickness) * 1000.0, 6),
             "bend_radius_mm": round(float(data.BendRadius) * 1000.0, 6),
-            "bend_allowance_type": allowance_type,
-            "k_factor": value if allowance_type == "k_factor" else None,
-            "bend_allowance_mm": value
-            if allowance_type in ("bend_allowance", "bend_deduction")
-            else None,
+            **calculation,
+            **gauge,
             "flattened": None if suppressed is None else not suppressed,
             "bend_count": sum(1 for f in features if self._sm_type(f) in _BEND_TYPES),
+        }
+
+    def _sm_read_allowance(
+        self, data: Any, legacy: bool = False
+    ) -> dict[str, Any] | None:
+        """The bend calculation ``data`` holds, or ``None`` when unreadable.
+
+        Args:
+            data: A feature definition with ``GetCustomBendAllowance``.
+            legacy: Also read the Sheet-Metal feature's own properties
+                (``BendAllowanceType``, ``KFactor``, ``BendAllowance``).
+        """
+        if data is None:
+            return None
+        allowance = self._attempt(lambda: data.GetCustomBendAllowance())
+        raw_type = self._attempt(lambda: allowance.Type)
+        if legacy:
+            raw_type = self._attempt(lambda: data.BendAllowanceType, raw_type)
+        if raw_type is None:
+            return None
+        kind = allowance_type_name(raw_type)
+
+        def number(*sources: Any, scale: float = 1.0) -> float | None:
+            for source in sources:
+                if source is not None:
+                    return round(float(source) * scale, 6)
+            return None
+
+        def read(obj: Any, name: str) -> Any:
+            return self._attempt(lambda: getattr(obj, name))
+
+        out = _unread_calculation(kind)
+        if kind == "k_factor":
+            legacy_k = read(data, "KFactor") if legacy else None
+            out["k_factor"] = number(legacy_k, read(allowance, "KFactor"))
+        elif kind == "bend_allowance":
+            legacy_ba = read(data, "BendAllowance") if legacy else None
+            out["bend_allowance_mm"] = number(
+                legacy_ba, read(allowance, "BendAllowance"), scale=1000.0
+            )
+        elif kind == "bend_deduction":
+            legacy_bd = read(data, "BendAllowance") if legacy else None
+            out["bend_deduction_mm"] = number(
+                legacy_bd, read(allowance, "BendDeduction"), scale=1000.0
+            )
+        elif kind == "bend_table":
+            path = read(allowance, "BendTableFile") or (
+                read(data, "BendTableFile") if legacy else None
+            )
+            out["bend_table_path"] = str(path) if path else None
+        return out
+
+    def _sm_read_gauge(self, base_data: Any) -> dict[str, Any]:
+        """The gauge table and gauge the Base-Flange uses, if any."""
+        used = (
+            base_data is not None
+            and self._attempt(lambda: base_data.UseGaugeTable) is True
+        )
+        if not used:
+            return {"gauge_table_path": None, "gauge": None}
+        return {
+            "gauge_table_path": self._attempt(lambda: base_data.GaugeTablePath),
+            "gauge": self._attempt(lambda: base_data.ThicknessTableName),
         }
 
     def _sm_require_part(self, operation: str) -> AdapterResult[Any] | None:
@@ -496,18 +696,30 @@ class SolidWorksSheetMetalMixin:
     async def create_base_flange(
         self,
         sketch_name: str,
-        thickness_mm: float,
-        bend_radius_mm: float,
-        k_factor: float = 0.5,
+        thickness_mm: float | None = None,
+        bend_radius_mm: float | None = None,
+        k_factor: float | None = None,
         depth_mm: float | None = None,
         reverse_thickness: bool = False,
+        bend_calculation: str = "k_factor",
+        bend_allowance_mm: float | None = None,
+        bend_deduction_mm: float | None = None,
+        bend_table_path: str | None = None,
+        gauge_table_path: str | None = None,
+        gauge: str | None = None,
     ) -> AdapterResult[dict[str, Any]]:
         """Build a base flange from a sketch; see the base adapter."""
         guard = self._sm_require_part("create_base_flange")
         if guard is not None:
             return guard
         problem = check_base_flange_inputs(
-            thickness_mm, bend_radius_mm, k_factor, depth_mm
+            thickness_mm, bend_radius_mm, k_factor, depth_mm, gauge_table_path, gauge
+        ) or check_bend_calculation(
+            bend_calculation,
+            k_factor,
+            bend_allowance_mm,
+            bend_deduction_mm,
+            bend_table_path,
         )
         if problem:
             return _error(problem)
@@ -531,11 +743,25 @@ class SolidWorksSheetMetalMixin:
             manager = _flag(
                 self.currentModel.FeatureManager, "CreateDefinition", "CreateFeature"
             )
+            table_k = None
+            if gauge_table_path is not None and gauge is not None:
+                table_k = self._sm_check_gauge(
+                    manager, gauge_table_path, gauge, bend_radius_mm
+                )
+            spec = bend_calculation_spec(
+                bend_calculation,
+                table_k if k_factor is None else k_factor,
+                bend_allowance_mm,
+                bend_deduction_mm,
+                bend_table_path,
+            )
             data = _flag(manager.CreateDefinition(_SW_FM_BASE_FLANGE), "Initialize")
+            # Override = True: the part keeps this calculation. Leaving it to a
+            # gauge table's own bend data made the part unflattenable (SW 2025).
             data.Initialize(
                 False,
                 True,
-                self._sm_bend_allowance(k_factor),
+                self._sm_bend_allowance(spec),
                 False,
                 _SW_RELIEF_RECTANGULAR,
                 True,
@@ -543,8 +769,15 @@ class SolidWorksSheetMetalMixin:
                 0.0,
                 0.0,
             )
-            data.Thickness = thickness_mm / 1000.0
-            data.BendRadius = bend_radius_mm / 1000.0
+            if gauge is not None:
+                data.UseGaugeTable = True
+                data.GaugeTablePath = gauge_table_path
+                data.ThicknessTableName = gauge
+                if bend_radius_mm is not None:
+                    data.TableRadius = bend_radius_mm / 1000.0
+            else:
+                data.Thickness = cast(float, thickness_mm) / 1000.0
+                data.BendRadius = cast(float, bend_radius_mm) / 1000.0
             if reverse_thickness:
                 data.ReverseThickness = True
             if not closed and depth_mm is not None:
@@ -556,13 +789,73 @@ class SolidWorksSheetMetalMixin:
                 "feature": feature.Name,
                 "profile": "closed" if closed else "open",
                 "volume_mm3": self._sm_volume(),
-                "parameters": self._sm_parameters(),
+                "parameters": self._sm_check_calculation(spec["type"]),
             }
 
         return cast(
             "AdapterResult[dict[str, Any]]",
             self._handle_com_operation("create_base_flange", _build),  # type: ignore[attr-defined]
         )
+
+    def _sm_check_gauge(
+        self, manager: Any, path: str, gauge: str, bend_radius_mm: float | None
+    ) -> float | None:
+        """Check ``gauge`` (and a radius) against the table; return its K-factor.
+
+        Reads the table through a scratch definition that is never built, so
+        a bad gauge fails before anything is made. SOLIDWORKS silently falls
+        back to the table's first gauge for a name it does not list (SW 2025).
+
+        Returns:
+            float | None: The table's K-factor, or ``None`` when it gives none
+            (``TableKFactor`` is -1 for bend-table gauge tables).
+        """
+        data = _flag(
+            manager.CreateDefinition(_SW_FM_BASE_FLANGE),
+            "GetTableThicknesses",
+            "GetTableRadii",
+        )
+        data.UseGaugeTable = True
+        data.GaugeTablePath = path
+        gauges = [str(g) for g in (self._attempt(data.GetTableThicknesses) or ())]
+        if not gauges:
+            raise ValueError(
+                f"SOLIDWORKS read no gauges from {path!r}; give a sheet metal "
+                "gauge table (.xlsx) that exists on this machine"
+            )
+        if gauge not in gauges:
+            raise ValueError(
+                f"{gauge!r} is not in the gauge table; it lists {', '.join(gauges)}"
+            )
+        data.ThicknessTableName = gauge
+        radii = [
+            round(float(r) * 1000.0, 6)
+            for r in (self._attempt(data.GetTableRadii) or ())
+        ]
+        if (
+            bend_radius_mm is not None
+            and radii
+            and not any(math.isclose(r, bend_radius_mm, abs_tol=1e-6) for r in radii)
+        ):
+            listed = ", ".join(f"{r:g}" for r in radii)
+            raise ValueError(
+                f"{gauge} has no {bend_radius_mm:g} mm bend radius; the table "
+                f"lists {listed} mm"
+            )
+        table_k = self._attempt(lambda: data.TableKFactor)
+        if isinstance(table_k, (int, float)) and 0 < table_k < 1:
+            return float(table_k)
+        return None
+
+    def _sm_check_calculation(self, wanted: str) -> dict[str, Any]:
+        """Read the parameters back; RuntimeError when the calculation differs."""
+        params = self._sm_parameters()
+        if params["bend_allowance_type"] != wanted:
+            raise RuntimeError(
+                f"SOLIDWORKS kept the bend calculation "
+                f"{params['bend_allowance_type']!r} instead of {wanted!r}"
+            )
+        return params
 
     def _sketch_is_closed(self, sketch_feature: Any) -> bool:
         """True when every sketch point is shared by two segments' ends."""
@@ -591,6 +884,77 @@ class SolidWorksSheetMetalMixin:
                 "get_sheet_metal_parameters", self._sm_parameters
             ),
         )
+
+    async def set_sheet_metal_bend_parameters(
+        self,
+        bend_calculation: str,
+        k_factor: float | None = None,
+        bend_allowance_mm: float | None = None,
+        bend_deduction_mm: float | None = None,
+        bend_table_path: str | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Change the part's bend calculation; see the base adapter.
+
+        SOLIDWORKS 2025 ignores a changed allowance on the Sheet-Metal feature
+        for bends that exist (it returns True and the flat length stays):
+        each bend sub-feature takes the new allowance itself. The Sheet-Metal
+        edit is still made, since it is what updates the Base-Flange's record
+        that later flanges and :meth:`get_sheet_metal_parameters` read.
+        """
+        guard = self._sm_require_part("set_sheet_metal_bend_parameters")
+        if guard is not None:
+            return guard
+        problem = check_bend_calculation(
+            bend_calculation,
+            k_factor,
+            bend_allowance_mm,
+            bend_deduction_mm,
+            bend_table_path,
+        )
+        if problem:
+            return _error(problem)
+        spec = bend_calculation_spec(
+            bend_calculation,
+            k_factor,
+            bend_allowance_mm,
+            bend_deduction_mm,
+            bend_table_path,
+        )
+
+        def _change() -> dict[str, Any]:
+            self._sm_parameters()  # LookupError when not sheet metal
+            folded = self._sm_fold_if_flat()
+            changed = 0
+            for feature in self._sm_features():
+                kind = self._sm_type(feature)
+                if kind == _SHEET_METAL_TYPE or kind in _BEND_TYPES:
+                    self._sm_set_allowance(feature, spec)
+                    changed += kind in _BEND_TYPES
+            self._attempt(lambda: self.currentModel.ForceRebuild3(True))
+            return {
+                "bends_changed": changed,
+                "folded_first": folded,
+                "parameters": self._sm_check_calculation(bend_calculation),
+            }
+
+        return cast(
+            "AdapterResult[dict[str, Any]]",
+            self._handle_com_operation("set_sheet_metal_bend_parameters", _change),  # type: ignore[attr-defined]
+        )
+
+    def _sm_set_allowance(self, feature: Any, spec: dict[str, Any]) -> None:
+        """Give one feature (Sheet-Metal or a bend) a new allowance."""
+        model = self.currentModel
+        _flag(feature, "GetDefinition", "ModifyDefinition")
+        data = _flag(
+            feature.GetDefinition(), "AccessSelections", "SetCustomBendAllowance"
+        )
+        data.AccessSelections(model, _null_callout())
+        data.SetCustomBendAllowance(self._sm_bend_allowance(spec))
+        if not feature.ModifyDefinition(data, model, _null_callout()):
+            raise RuntimeError(
+                f"SOLIDWORKS did not accept the new bend calculation on {feature.Name}"
+            )
 
     async def set_sheet_metal_flat(self, flat: bool) -> AdapterResult[dict[str, Any]]:
         """Flatten or fold the active part; see the base adapter."""
@@ -723,7 +1087,7 @@ class SolidWorksSheetMetalMixin:
             0.0,
             0.0,
             FLANGE_LENGTH_REFERENCES[length_reference],
-            self._sm_bend_allowance(self._sm_k_factor()),
+            self._sm_part_allowance(),
         )
         self._sm_check_built(feature, before, "edge flange")
         # The profile only roughs the length in; set it exactly, with the
@@ -783,10 +1147,6 @@ class SolidWorksSheetMetalMixin:
         model.ClearSelection2(True)
         return sketch
 
-    def _sm_k_factor(self) -> float:
-        params = self._sm_parameters()
-        return float(params["k_factor"] or 0.5)
-
     def _sm_result(
         self, names: list[str], volume_before: float | None, folded: bool
     ) -> dict[str, Any]:
@@ -821,7 +1181,6 @@ class SolidWorksSheetMetalMixin:
 
         def _build() -> dict[str, Any]:
             params = self._sm_parameters()
-            k_factor = float(params["k_factor"] or 0.5)
             # InsertSheetMetalHem2 builds nothing with a zero radius, even for
             # hem types that do not use it (seen live on SW 2025).
             hem_radius_mm = radius_mm or params["bend_radius_mm"] or 0.5
@@ -844,7 +1203,7 @@ class SolidWorksSheetMetalMixin:
                 math.radians(angle_deg),
                 hem_radius_mm / 1000.0,
                 0.0,
-                self._sm_bend_allowance(k_factor),
+                self._sm_part_allowance(),
                 True,
                 _SW_RELIEF_RECTANGULAR,
                 0,
@@ -912,7 +1271,7 @@ class SolidWorksSheetMetalMixin:
                 FLANGE_POSITIONS[position],
                 0.0,
                 0.0,
-                self._sm_bend_allowance(self._sm_k_factor()),
+                self._sm_part_allowance(),
             )
             if feature is None:
                 self._sm_delete_features([sketch, plane])

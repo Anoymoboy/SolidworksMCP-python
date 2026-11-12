@@ -2082,13 +2082,33 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
     async def create_base_flange(
         self,
         sketch_name: str,
-        thickness_mm: float,
-        bend_radius_mm: float,
-        k_factor: float = 0.5,
+        thickness_mm: float | None = None,
+        bend_radius_mm: float | None = None,
+        k_factor: float | None = None,
         depth_mm: float | None = None,
         reverse_thickness: bool = False,
+        bend_calculation: str = "k_factor",
+        bend_allowance_mm: float | None = None,
+        bend_deduction_mm: float | None = None,
+        bend_table_path: str | None = None,
+        gauge_table_path: str | None = None,
+        gauge: str | None = None,
     ) -> AdapterResult[dict[str, Any]]:
         """Run create_base_flange through circuit breaker."""
+        inputs = {
+            "sketch_name": sketch_name,
+            "thickness_mm": thickness_mm,
+            "bend_radius_mm": bend_radius_mm,
+            "k_factor": k_factor,
+            "depth_mm": depth_mm,
+            "reverse_thickness": reverse_thickness,
+            "bend_calculation": bend_calculation,
+            "bend_allowance_mm": bend_allowance_mm,
+            "bend_deduction_mm": bend_deduction_mm,
+            "bend_table_path": bend_table_path,
+            "gauge_table_path": gauge_table_path,
+            "gauge": gauge,
+        }
         return await self._execute_with_circuit_breaker(
             "create_base_flange",
             lambda: self.adapter.create_base_flange(
@@ -2098,15 +2118,14 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
                 k_factor,
                 depth_mm,
                 reverse_thickness,
+                bend_calculation,
+                bend_allowance_mm,
+                bend_deduction_mm,
+                bend_table_path,
+                gauge_table_path,
+                gauge,
             ),
-            input_dict={
-                "sketch_name": sketch_name,
-                "thickness_mm": thickness_mm,
-                "bend_radius_mm": bend_radius_mm,
-                "k_factor": k_factor,
-                "depth_mm": depth_mm,
-                "reverse_thickness": reverse_thickness,
-            },
+            input_dict=inputs,
         )
 
     async def get_sheet_metal_parameters(self) -> AdapterResult[dict[str, Any]]:
@@ -2116,6 +2135,34 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
             lambda: self.adapter.get_sheet_metal_parameters(),
             input_dict={},
             error_results_are_failures=False,
+        )
+
+    async def set_sheet_metal_bend_parameters(
+        self,
+        bend_calculation: str,
+        k_factor: float | None = None,
+        bend_allowance_mm: float | None = None,
+        bend_deduction_mm: float | None = None,
+        bend_table_path: str | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Run set_sheet_metal_bend_parameters through circuit breaker."""
+        inputs = {
+            "bend_calculation": bend_calculation,
+            "k_factor": k_factor,
+            "bend_allowance_mm": bend_allowance_mm,
+            "bend_deduction_mm": bend_deduction_mm,
+            "bend_table_path": bend_table_path,
+        }
+        return await self._execute_with_circuit_breaker(
+            "set_sheet_metal_bend_parameters",
+            lambda: self.adapter.set_sheet_metal_bend_parameters(
+                bend_calculation,
+                k_factor,
+                bend_allowance_mm,
+                bend_deduction_mm,
+                bend_table_path,
+            ),
+            input_dict=inputs,
         )
 
     async def set_sheet_metal_flat(self, flat: bool) -> AdapterResult[dict[str, Any]]:

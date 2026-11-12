@@ -1809,11 +1809,17 @@ class ConnectionPoolAdapter(SolidWorksAdapter):
     async def create_base_flange(
         self,
         sketch_name: str,
-        thickness_mm: float,
-        bend_radius_mm: float,
-        k_factor: float = 0.5,
+        thickness_mm: float | None = None,
+        bend_radius_mm: float | None = None,
+        k_factor: float | None = None,
         depth_mm: float | None = None,
         reverse_thickness: bool = False,
+        bend_calculation: str = "k_factor",
+        bend_allowance_mm: float | None = None,
+        bend_deduction_mm: float | None = None,
+        bend_table_path: str | None = None,
+        gauge_table_path: str | None = None,
+        gauge: str | None = None,
     ) -> AdapterResult[dict[str, Any]]:
         """Run create_base_flange using pool."""
         return await self._execute_with_pool(
@@ -1825,6 +1831,12 @@ class ConnectionPoolAdapter(SolidWorksAdapter):
                 k_factor,
                 depth_mm,
                 reverse_thickness,
+                bend_calculation,
+                bend_allowance_mm,
+                bend_deduction_mm,
+                bend_table_path,
+                gauge_table_path,
+                gauge,
             ),
         )
 
@@ -1833,6 +1845,26 @@ class ConnectionPoolAdapter(SolidWorksAdapter):
         return await self._execute_with_pool(
             "get_sheet_metal_parameters",
             lambda adapter: adapter.get_sheet_metal_parameters(),
+        )
+
+    async def set_sheet_metal_bend_parameters(
+        self,
+        bend_calculation: str,
+        k_factor: float | None = None,
+        bend_allowance_mm: float | None = None,
+        bend_deduction_mm: float | None = None,
+        bend_table_path: str | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Run set_sheet_metal_bend_parameters using pool."""
+        return await self._execute_with_pool(
+            "set_sheet_metal_bend_parameters",
+            lambda adapter: adapter.set_sheet_metal_bend_parameters(
+                bend_calculation,
+                k_factor,
+                bend_allowance_mm,
+                bend_deduction_mm,
+                bend_table_path,
+            ),
         )
 
     async def set_sheet_metal_flat(self, flat: bool) -> AdapterResult[dict[str, Any]]:

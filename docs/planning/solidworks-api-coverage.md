@@ -237,7 +237,8 @@ Extends `IModelDoc2` for parts: body operations, material assignment, sheet meta
 | `GetMaterialPropertyName2` | Simulated | `get_material_properties` returns hard-coded data |
 | `SetMaterialPropertyName2` | **Missing** (High) | Assign material by name |
 | `GetSurfaceBodies` | **Missing** (Medium) | Surface model inspection |
-| Sheet metal operations (`ISheetMetalFeatureData`) | Implemented | `get_sheet_metal_parameters` — thickness, bend radius, K-factor, bend count |
+| Sheet metal operations (`ISheetMetalFeatureData`) | Implemented | `get_sheet_metal_parameters` — thickness, bend radius, bend calculation, gauge, bend count |
+| Bend calculation (`ICustomBendAllowance`) and gauge tables | Implemented | `create_base_flange` (`bend_calculation`, `gauge_table_path`, `gauge`), `set_sheet_metal_bend_parameters` — K-factor, bend allowance, bend deduction, bend table |
 | Base flange / edge flange / miter flange / hem | Implemented | `create_base_flange`, `add_edge_flange`, `add_miter_flange`, `add_hem` (convert-to-sheet-metal, sketched bend, tab: still missing) |
 | Flatten / fold | Implemented | `set_sheet_metal_flat` (suppresses the Flat-Pattern feature) |
 | Weldment operations | **Missing** (Low) | Structural member insertion |

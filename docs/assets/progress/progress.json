@@ -1,8 +1,8 @@
 {
  "tools": {
-  "total": 174,
+  "total": 175,
   "by_level": {
-   "stable": 101,
+   "stable": 102,
    "beta": 23,
    "experimental": 10,
    "planned": 40
@@ -783,7 +783,7 @@
     "family": "sheet_metal",
     "level": "stable",
     "reason": "",
-    "summary": "Report the active sheet metal part's gauge: thickness, bend radius and K-factor."
+    "summary": "Report the active sheet metal part's thickness, bend radius and bend calculation."
    },
    {
     "name": "get_study_results",
@@ -1101,6 +1101,13 @@
     "summary": "Assign a library material to the active part, e.g. \"AISI 1020\" or \"6061-T6 (SS)\"."
    },
    {
+    "name": "set_sheet_metal_bend_parameters",
+    "family": "sheet_metal",
+    "level": "stable",
+    "reason": "",
+    "summary": "Change how a sheet metal part's bends unfold: K-factor, bend allowance, bend deduction or bend table."
+   },
+   {
     "name": "set_sheet_metal_flat",
     "family": "sheet_metal",
     "level": "stable",
@@ -1235,7 +1242,7 @@
    "total": 2838
   },
   "api": {
-   "covered": 282,
+   "covered": 286,
    "total": 5985
   },
   "interfaces": [

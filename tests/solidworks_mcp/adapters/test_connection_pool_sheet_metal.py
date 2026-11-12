@@ -10,7 +10,21 @@ from solidworks_mcp.adapters.base import AdapterResult, AdapterResultStatus
 from solidworks_mcp.adapters.connection_pool import ConnectionPoolAdapter
 
 _CALLS = {
-    "create_base_flange": ("Sketch1", 2.0, 2.0, 0.4, 30.0, True),
+    "create_base_flange": (
+        "Sketch1",
+        2.0,
+        2.0,
+        0.4,
+        30.0,
+        True,
+        "k_factor",
+        None,
+        None,
+        None,
+        None,
+        None,
+    ),
+    "set_sheet_metal_bend_parameters": ("bend_deduction", None, None, 3.5, None),
     "get_sheet_metal_parameters": (),
     "set_sheet_metal_flat": (False,),
     "add_edge_flange": (

@@ -153,6 +153,7 @@ SUPPORT_LEVELS: dict[str, Support] = {
     "create_base_flange": _STABLE,
     "get_sheet_metal_parameters": _STABLE,
     "set_sheet_metal_flat": _STABLE,
+    "set_sheet_metal_bend_parameters": _STABLE,
     "add_edge_flange": _STABLE,
     "add_hem": _STABLE,
     "add_miter_flange": _STABLE,

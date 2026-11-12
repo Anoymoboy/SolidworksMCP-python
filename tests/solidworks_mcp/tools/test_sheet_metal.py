@@ -8,6 +8,7 @@ from solidworks_mcp.tools.sheet_metal import (
     AddEdgeFlangeInput,
     AddHemInput,
     CreateBaseFlangeInput,
+    SetSheetMetalBendParametersInput,
     register_sheet_metal_tools,
 )
 
@@ -17,12 +18,12 @@ async def _tools(mcp_server) -> dict:  # noqa: ANN001
 
 
 def test_inputs_validate() -> None:
-    assert (
-        CreateBaseFlangeInput(
-            sketch_name="S", thickness_mm=2, bend_radius_mm=1
-        ).k_factor
-        == 0.5
-    )
+    base = CreateBaseFlangeInput(sketch_name="S", thickness_mm=2, bend_radius_mm=1)
+    assert base.k_factor is None  # the adapter uses the gauge table's, else 0.5
+    assert base.bend_calculation == "k_factor"
+    assert SetSheetMetalBendParametersInput(
+        bend_calculation="bend_deduction", bend_deduction_mm=3.5
+    ).bend_deduction_mm == pytest.approx(3.5)
     assert AddEdgeFlangeInput(edge_points_mm=[[0, 0, 0]], length_mm=5).angle_deg == 90
     assert AddHemInput(edge_points_mm=[[0, 0, 0]]).position == "inside"
     for model, kwargs in (
@@ -36,14 +37,19 @@ def test_inputs_validate() -> None:
             {"edge_points_mm": [[0, 0, 0]], "length_mm": 5, "angle_deg": 180},
         ),
         (AddHemInput, {"edge_points_mm": [[0, 0, 0]], "hem_type": "zigzag"}),
+        (SetSheetMetalBendParametersInput, {"bend_calculation": "guess"}),
+        (
+            SetSheetMetalBendParametersInput,
+            {"bend_calculation": "bend_allowance", "bend_allowance_mm": 0},
+        ),
     ):
         with pytest.raises(ValueError):
             model(**kwargs)
 
 
 @pytest.mark.asyncio
-async def test_registers_six_tools(mcp_server, mock_adapter, mock_config) -> None:  # noqa: ANN001
-    assert await register_sheet_metal_tools(mcp_server, mock_adapter, mock_config) == 6
+async def test_registers_seven_tools(mcp_server, mock_adapter, mock_config) -> None:  # noqa: ANN001
+    assert await register_sheet_metal_tools(mcp_server, mock_adapter, mock_config) == 7
 
 
 @pytest.mark.asyncio
@@ -67,6 +73,17 @@ async def test_build_a_bracket(mcp_server, mock_adapter, mock_config) -> None:  
 
     params = await tools["get_sheet_metal_parameters"]()
     assert params["message"] == "Sheet metal 2.0 mm thick, bend radius 2.0 mm"
+
+    changed = await tools["set_sheet_metal_bend_parameters"](
+        {"bend_calculation": "bend_deduction", "bend_deduction_mm": 3.5}
+    )
+    assert changed["message"] == "Bend calculation is now bend_deduction (0 bends)"
+    assert changed["data"]["parameters"]["bend_deduction_mm"] == 3.5
+    wrong = await tools["set_sheet_metal_bend_parameters"](
+        {"bend_calculation": "bend_deduction", "k_factor": 0.4}
+    )
+    assert wrong["status"] == "error"
+    assert "k_factor does not apply" in wrong["message"]
 
     flat = await tools["set_sheet_metal_flat"]({"flat": True})
     assert flat["message"] == "Flattened"
@@ -115,3 +132,29 @@ async def test_build_a_bracket(mcp_server, mock_adapter, mock_config) -> None:  
     )
     assert second["status"] == "error"
     assert "already has a base flange" in second["message"]
+
+
+@pytest.mark.asyncio
+async def test_base_flange_from_a_gauge(mcp_server, mock_adapter, mock_config) -> None:  # noqa: ANN001
+    await register_sheet_metal_tools(mcp_server, mock_adapter, mock_config)
+    tools = await _tools(mcp_server)
+    await mock_adapter.create_part()
+    sketch = await mock_adapter.create_sketch("Front")
+    await mock_adapter.add_rectangle(-30, -20, 30, 20)
+    await mock_adapter.exit_sketch()
+
+    no_size = await tools["create_base_flange"]({"sketch_name": sketch.data["name"]})
+    assert "required without a gauge" in no_size["message"]
+    base = await tools["create_base_flange"](
+        {
+            "sketch_name": sketch.data["name"],
+            "gauge_table_path": "C:/tables/aluminium.xlsx",
+            "gauge": "Gauge 14",
+            "bend_calculation": "bend_allowance",
+            "bend_allowance_mm": 3.0,
+        }
+    )
+    assert base["status"] == "success", base
+    params = base["data"]["parameters"]
+    assert params["gauge"] == "Gauge 14"
+    assert params["bend_allowance_mm"] == 3.0

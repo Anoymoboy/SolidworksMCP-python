@@ -12,6 +12,8 @@ Collected only with ``SOLIDWORKS_MCP_RUN_REAL_INTEGRATION=1`` on Windows (see
 
 from __future__ import annotations
 
+import math
+import os
 from typing import Any
 
 import pytest
@@ -583,3 +585,156 @@ async def test_flange_length_reference(scratch, reference, height_mm):
     evidence(f"flange {reference}: bounding box (mm)", size)
     # The plate's 2 mm runs to -z; the flange rises from its outer face.
     assert size[2] == pytest.approx(height_mm, abs=0.01)
+
+
+# ---- bend calculation (complete-sheet-metal-topics, phase 1) ------------------------
+#
+# An L of outer legs 50 and 30 mm, 20 mm deep, 2 mm thick, R2. Its flat length
+# by hand: K-factor K gives (50 - 4) + (30 - 4) + pi/2 * (2 + 2K); a bend
+# allowance BA gives 72 + BA; a bend deduction BD gives 80 - BD.
+
+_SW_LANG = r"C:\Program Files\SOLIDWORKS Corp\SOLIDWORKS\lang\english"
+_ALU_GAUGES = (
+    _SW_LANG + r"\Sheet Metal Gauge Tables\sample table - aluminum - metric units.xlsx"
+)
+_METRIC_BTL = _SW_LANG + r"\Sheetmetal Bend Tables\metric sample.btl"
+
+
+async def _all_tools(adapter: Any) -> dict[str, Any]:
+    from fastmcp import FastMCP
+
+    from solidworks_mcp.tools import register_tools
+
+    mcp = FastMCP("bend-calculation")
+    await register_tools(mcp, adapter, {})
+    return {tool.name: tool.fn for tool in await mcp.list_tools()}
+
+
+async def _l_bracket(adapter: Any, t: dict[str, Any], **base: Any) -> dict[str, Any]:
+    assert (await adapter.create_part()).is_success
+    sketch = await adapter.create_sketch("Front")
+    assert (await adapter.add_line(0, 30, 0, 0)).is_success
+    assert (await adapter.add_line(0, 0, 50, 0)).is_success
+    assert (await adapter.exit_sketch()).is_success
+    size = {} if "gauge" in base else {"thickness_mm": 2, "bend_radius_mm": 2}
+    return await t["create_base_flange"](
+        {"sketch_name": sketch.data, "depth_mm": 20, **size, **base}
+    )
+
+
+async def _flat_length(t: dict[str, Any]) -> float:
+    """Flatten, read the blank's length (its largest extent), fold again."""
+    assert (await t["set_sheet_metal_flat"]({"flat": True}))["status"] == "success"
+    size = (await t["verify_model"]({}))["measured"]["bounding_box_mm"]["size"]
+    assert (await t["set_sheet_metal_flat"]({"flat": False}))["status"] == "success"
+    return max(size)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("base", "value_key", "flat_mm"),
+    [
+        ({"k_factor": 0.4}, "k_factor", 72 + math.pi / 2 * (2 + 0.8)),
+        (
+            {"bend_calculation": "bend_allowance", "bend_allowance_mm": 3.0},
+            "bend_allowance_mm",
+            75.0,
+        ),
+        (
+            {"bend_calculation": "bend_deduction", "bend_deduction_mm": 3.5},
+            "bend_deduction_mm",
+            76.5,
+        ),
+    ],
+)
+async def test_bend_calculation_sets_the_flat_length(scratch, base, value_key, flat_mm):
+    """Each bend calculation gives the hand-calculated flat length of the L."""
+    t = await _all_tools(scratch.adapter)
+    result = await _l_bracket(scratch.adapter, t, **base)
+    assert result["status"] == "success", result
+    params = result["data"]["parameters"]
+    evidence(f"parameters with {base}", params)
+    assert params["bend_allowance_type"] == base.get("bend_calculation", "k_factor")
+    assert params[value_key] == pytest.approx(base[value_key])
+
+    flat = await _flat_length(t)
+    evidence(f"flat length with {base} (mm)", flat)
+    assert flat == pytest.approx(flat_mm, abs=0.01)
+
+
+@pytest.mark.asyncio
+async def test_bend_table(scratch):
+    """SOLIDWORKS' metric sample bend table drives the bend (73.00 mm flat, SW 2025)."""
+    if not os.path.exists(_METRIC_BTL):
+        pytest.skip("SOLIDWORKS' metric sample bend table is not installed")
+    t = await _all_tools(scratch.adapter)
+    result = await _l_bracket(
+        scratch.adapter, t, bend_calculation="bend_table", bend_table_path=_METRIC_BTL
+    )
+    assert result["status"] == "success", result
+    assert (
+        result["data"]["parameters"]["bend_table_path"].lower() == _METRIC_BTL.lower()
+    )
+    flat = await _flat_length(t)
+    evidence("flat length with the metric sample bend table (mm)", flat)
+    assert flat == pytest.approx(73.0, abs=0.01)
+
+
+@pytest.mark.asyncio
+async def test_change_the_bend_calculation_then_add_a_flange(scratch):
+    """K 0.4 -> bend deduction 3.5 moves the flat to 76.5; a new flange follows it."""
+    t = await _all_tools(scratch.adapter)
+    assert (await _l_bracket(scratch.adapter, t, k_factor=0.4))["status"] == "success"
+    assert await _flat_length(t) == pytest.approx(72 + math.pi / 2 * 2.8, abs=0.01)
+
+    changed = await t["set_sheet_metal_bend_parameters"](
+        {"bend_calculation": "bend_deduction", "bend_deduction_mm": 3.5}
+    )
+    evidence("set_sheet_metal_bend_parameters BD 3.5", changed)
+    assert changed["status"] == "success", changed
+    assert changed["data"]["bends_changed"] == 1
+    assert changed["data"]["parameters"]["bend_deduction_mm"] == pytest.approx(3.5)
+    flat = await _flat_length(t)
+    evidence("flat length after the change (mm)", flat)
+    assert flat == pytest.approx(76.5, abs=0.01)
+
+    flange = await t["add_edge_flange"](
+        {"edge_points_mm": [[50, 0, 10]], "length_mm": 15}
+    )
+    assert flange["status"] == "success", flange
+    flat = await _flat_length(t)
+    evidence("flat length with a 15 mm flange added (mm)", flat)
+    # Outer legs 30 + 50 + 15, two bends of 3.5 deduction each.
+    assert flat == pytest.approx(95 - 7, abs=0.01)
+
+
+@pytest.mark.asyncio
+async def test_gauge_table(scratch):
+    """Gauge 14 of the aluminium sample is 2 mm, R2, K 0.5; an unknown gauge is refused."""
+    if not os.path.exists(_ALU_GAUGES):
+        pytest.skip("SOLIDWORKS' aluminium sample gauge table is not installed")
+    t = await _all_tools(scratch.adapter)
+    unknown = await _l_bracket(
+        scratch.adapter, t, gauge_table_path=_ALU_GAUGES, gauge="Gauge 99"
+    )
+    evidence("create_base_flange Gauge 99", unknown)
+    assert unknown["status"] == "error"
+    assert "it lists Gauge 10, Gauge 12" in unknown["message"]
+    assert (await t["get_sheet_metal_parameters"]())[
+        "status"
+    ] == "error"  # nothing built
+    await t["close_model"]({"save": False})
+
+    result = await _l_bracket(
+        scratch.adapter, t, gauge_table_path=_ALU_GAUGES, gauge="Gauge 14"
+    )
+    assert result["status"] == "success", result
+    params = result["data"]["parameters"]
+    evidence("Gauge 14 parameters", params)
+    assert params["gauge"] == "Gauge 14"
+    assert params["thickness_mm"] == pytest.approx(2.0)
+    assert params["bend_radius_mm"] == pytest.approx(2.0)
+    assert params["k_factor"] == pytest.approx(0.5)
+    flat = await _flat_length(t)
+    evidence("Gauge 14 flat length (mm)", flat)
+    assert flat == pytest.approx(72 + math.pi / 2 * 3, abs=0.01)

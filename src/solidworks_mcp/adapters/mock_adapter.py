@@ -33,7 +33,9 @@ from .solidworks.drawing_standard import gtol_problem
 from .solidworks.features import _AXIS_PLANE_PAIRS
 from .solidworks.io import _normalise_unit_system as _normalise_mock_unit_system
 from .solidworks.sheet_metal import (
+    bend_calculation_spec,
     check_base_flange_inputs,
+    check_bend_calculation,
     check_edge_flange_inputs,
     check_edge_points,
     check_hem_inputs,
@@ -4550,12 +4552,17 @@ class MockSolidWorksAdapter(SolidWorksAdapter):
 
     def _mock_sheet_metal_parameters(self) -> dict[str, Any]:
         state = self._mock_sheet_metal() or {}
+        spec = state["calculation"]
         return {
             "thickness_mm": state["thickness_mm"],
             "bend_radius_mm": state["bend_radius_mm"],
-            "bend_allowance_type": "k_factor",
-            "k_factor": state["k_factor"],
-            "bend_allowance_mm": None,
+            "bend_allowance_type": spec["type"],
+            "k_factor": spec.get("k_factor"),
+            "bend_allowance_mm": spec.get("bend_allowance_mm"),
+            "bend_deduction_mm": spec.get("bend_deduction_mm"),
+            "bend_table_path": spec.get("bend_table_path"),
+            "gauge_table_path": state["gauge_table_path"],
+            "gauge": state["gauge"],
             "flattened": state["flattened"],
             "bend_count": state["bend_count"],
         }
@@ -4576,22 +4583,35 @@ class MockSolidWorksAdapter(SolidWorksAdapter):
     async def create_base_flange(
         self,
         sketch_name: str,
-        thickness_mm: float,
-        bend_radius_mm: float,
-        k_factor: float = 0.5,
+        thickness_mm: float | None = None,
+        bend_radius_mm: float | None = None,
+        k_factor: float | None = None,
         depth_mm: float | None = None,
         reverse_thickness: bool = False,
+        bend_calculation: str = "k_factor",
+        bend_allowance_mm: float | None = None,
+        bend_deduction_mm: float | None = None,
+        bend_table_path: str | None = None,
+        gauge_table_path: str | None = None,
+        gauge: str | None = None,
     ) -> AdapterResult[dict[str, Any]]:
         """Mock base flange: a sketch the mock made becomes sheet metal.
 
         The mock cannot see sketch geometry, so a call with ``depth_mm`` is
-        taken as an open profile and one without as a closed profile.
+        taken as an open profile and one without as a closed profile. It
+        cannot read a gauge table either: a gauge part reports no thickness.
         """
         guard = self._mock_doc_error({"Part"}, "create_base_flange")
         if guard is not None:
             return guard
         problem = check_base_flange_inputs(
-            thickness_mm, bend_radius_mm, k_factor, depth_mm
+            thickness_mm, bend_radius_mm, k_factor, depth_mm, gauge_table_path, gauge
+        ) or check_bend_calculation(
+            bend_calculation,
+            k_factor,
+            bend_allowance_mm,
+            bend_deduction_mm,
+            bend_table_path,
         )
         if problem is None and self._mock_sheet_metal() is not None:
             problem = (
@@ -4603,9 +4623,17 @@ class MockSolidWorksAdapter(SolidWorksAdapter):
         if problem is not None:
             return AdapterResult(status=AdapterResultStatus.ERROR, error=problem)
         self._sheet_metal[self._mock_doc_key()] = {
-            "thickness_mm": float(thickness_mm),
-            "bend_radius_mm": float(bend_radius_mm),
-            "k_factor": float(k_factor),
+            "thickness_mm": None if thickness_mm is None else float(thickness_mm),
+            "bend_radius_mm": None if bend_radius_mm is None else float(bend_radius_mm),
+            "calculation": bend_calculation_spec(
+                bend_calculation,
+                k_factor,
+                bend_allowance_mm,
+                bend_deduction_mm,
+                bend_table_path,
+            ),
+            "gauge_table_path": gauge_table_path,
+            "gauge": gauge,
             "flattened": False,
             "bend_count": 0 if depth_mm is None else 1,
             "counts": {},
@@ -4630,6 +4658,47 @@ class MockSolidWorksAdapter(SolidWorksAdapter):
         return AdapterResult(
             status=AdapterResultStatus.SUCCESS,
             data=self._mock_sheet_metal_parameters(),
+        )
+
+    async def set_sheet_metal_bend_parameters(
+        self,
+        bend_calculation: str,
+        k_factor: float | None = None,
+        bend_allowance_mm: float | None = None,
+        bend_deduction_mm: float | None = None,
+        bend_table_path: str | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mock change of the bend calculation: every tracked bend takes it."""
+        guard = self._mock_sheet_metal_error("set_sheet_metal_bend_parameters")
+        if guard is not None:
+            return guard
+        problem = check_bend_calculation(
+            bend_calculation,
+            k_factor,
+            bend_allowance_mm,
+            bend_deduction_mm,
+            bend_table_path,
+        )
+        if problem is not None:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=problem)
+        state = self._mock_sheet_metal() or {}
+        state["calculation"] = bend_calculation_spec(
+            bend_calculation,
+            k_factor,
+            bend_allowance_mm,
+            bend_deduction_mm,
+            bend_table_path,
+        )
+        folded = state["flattened"]
+        state["flattened"] = False
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data={
+                "bends_changed": state["bend_count"],
+                "folded_first": folded,
+                "parameters": self._mock_sheet_metal_parameters(),
+                "mock": True,
+            },
         )
 
     async def set_sheet_metal_flat(self, flat: bool) -> AdapterResult[dict[str, Any]]:

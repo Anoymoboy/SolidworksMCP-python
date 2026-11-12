@@ -32,9 +32,55 @@ async def test_base_flange_then_parameters() -> None:
         "bend_allowance_type": "k_factor",
         "k_factor": 0.4,
         "bend_allowance_mm": None,
+        "bend_deduction_mm": None,
+        "bend_table_path": None,
+        "gauge_table_path": None,
+        "gauge": None,
         "flattened": False,
         "bend_count": 0,
     }
+
+
+@pytest.mark.asyncio
+async def test_bend_calculation_is_kept_and_changed() -> None:
+    adapter, sketch = await _part_with_sketch()
+
+    base = await adapter.create_base_flange(
+        sketch,
+        2,
+        2,
+        depth_mm=20,
+        bend_calculation="bend_deduction",
+        bend_deduction_mm=3.5,
+    )
+    assert base.data["parameters"]["bend_allowance_type"] == "bend_deduction"
+    assert base.data["parameters"]["k_factor"] is None
+    await adapter.set_sheet_metal_flat(True)
+
+    changed = await adapter.set_sheet_metal_bend_parameters("k_factor", 0.4)
+
+    assert changed.data["bends_changed"] == 1
+    assert changed.data["folded_first"] is True
+    assert changed.data["parameters"]["k_factor"] == 0.4
+    assert changed.data["parameters"]["flattened"] is False
+    bad = await adapter.set_sheet_metal_bend_parameters("bend_table")
+    assert bad.error == "bend_table needs bend_table_path"
+
+
+@pytest.mark.asyncio
+async def test_gauge_part_and_bend_parameter_guards() -> None:
+    adapter, sketch = await _part_with_sketch()
+    assert (
+        "not sheet metal"
+        in (await adapter.set_sheet_metal_bend_parameters("k_factor")).error
+    )
+    lone_gauge = await adapter.create_base_flange(sketch, gauge="Gauge 14")
+    assert "give both or neither" in lone_gauge.error
+    gauge = await adapter.create_base_flange(
+        sketch, gauge_table_path="t.xlsx", gauge="Gauge 14"
+    )
+    assert gauge.data["parameters"]["thickness_mm"] is None
+    assert gauge.data["parameters"]["k_factor"] == 0.5
 
 
 @pytest.mark.asyncio
