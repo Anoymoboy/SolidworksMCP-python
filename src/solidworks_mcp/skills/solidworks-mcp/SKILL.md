@@ -80,8 +80,12 @@ Details and the model axes: [references/selection-and-units.md](references/selec
 Start a sheet metal part with `create_base_flange` from a sketch, never by
 extruding a solid: a closed profile gives a plate, an open L or U profile
 needs `depth_mm`. Then `add_edge_flange` and `add_hem` on straight edges,
-each named by a point in **mm**. Read the gauge back with
-`get_sheet_metal_parameters` (thickness, bend radius, K-factor, bend count)
+each named by a point in **mm**. When a drawing gives a bend allowance, bend
+deduction, bend table or gauge, pass it to `create_base_flange`
+(`bend_calculation` plus its one value, or `gauge_table_path` and `gauge`);
+`set_sheet_metal_bend_parameters` changes it later, every bend included. Read
+it back with `get_sheet_metal_parameters` (thickness, bend radius, bend
+calculation, gauge, bend count)
 and check the blank with `set_sheet_metal_flat` or `export_flat_pattern`;
 `get_cut_list_properties` reads the flat pattern's Bounding Box Length, Width
 and Area as SOLIDWORKS reports them.

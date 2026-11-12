@@ -64,13 +64,40 @@ class _Feature:
         return self.modify_ok
 
 
+class _Editable:
+    """A feature definition whose bend allowance can be replaced."""
+
+    def __init__(self, on_set=None):
+        self.allowance = None
+        self.access = []
+        self.on_set = on_set
+
+    def AccessSelections(self, model, component):
+        self.access.append(component)
+        return True
+
+    def SetCustomBendAllowance(self, allowance):
+        self.allowance = allowance
+        if self.on_set is not None:
+            self.on_set(allowance)
+
+
 class _Sub:
     def __init__(self, type_name, parent_subs):
         self.type_name = type_name
         self.parent_subs = parent_subs
+        self.Name = type_name
+        self.definition = _Editable()
+        self.modify_ok = True
 
     def GetTypeName2(self):
         return self.type_name
+
+    def GetDefinition(self):
+        return self.definition
+
+    def ModifyDefinition(self, data, model, callout):
+        return self.modify_ok
 
     def GetNextSubFeature(self):
         index = self.parent_subs.index(self)
@@ -113,25 +140,45 @@ class _Edge:
         return self.model_selectable
 
 
-class _SheetMetalData:
+class _SheetMetalData(_Editable):
     def __init__(self):
+        # As SOLIDWORKS: a new allowance here lands on the Base-Flange's record.
+        super().__init__(on_set=lambda a: setattr(self.base, "allowance", a))
         self.Thickness = 0.002
         self.BendRadius = 0.002
         self.BendAllowanceType = 2
         self.KFactor = 0.5
         self.BendAllowance = 0.0031
         self.allowance = SimpleNamespace(KFactor=0.44)
+        self.base = SimpleNamespace(allowance=None)
 
     def GetCustomBendAllowance(self):
         return self.allowance
 
 
 class _BaseFlangeData:
-    def __init__(self):
+    def __init__(self, gauge=None):
         self.initialized = None
+        self.allowance = None
+        self.gauge = gauge or {}
 
     def Initialize(self, *args):
         self.initialized = args
+        self.allowance = args[2]
+
+    def GetCustomBendAllowance(self):
+        return self.allowance
+
+    # gauge table reads (the fake table is model.gauge)
+    def GetTableThicknesses(self):
+        return self.gauge.get("gauges")
+
+    def GetTableRadii(self):
+        return self.gauge.get("radii")
+
+    @property
+    def TableKFactor(self):
+        return self.gauge.get("k", -1.0)
 
 
 class _Manager:
@@ -147,13 +194,16 @@ class _Manager:
 
     def CreateDefinition(self, type_id):
         self.calls.append(("CreateDefinition", type_id))
-        return _BaseFlangeData()
+        return _BaseFlangeData(self.model.gauge)
 
     def CreateFeature(self, data):
         self.calls.append(("CreateFeature", data))
         if not self.model.builds:
             return None
         model = self.model
+        model.sm_data.base = data
+        if model.keeps_calculation is False:
+            data.allowance = SimpleNamespace(Type=2, KFactor=0.5)
         base = _Feature(model, "Base-Flange1", "SMBaseFlange", data)
         if getattr(data, "D1EndConditionDistance", None):
             _with_subs(base, "OneBend")
@@ -260,6 +310,8 @@ class _Model:
         self.line_ok = True
         self.on_plane = False
         self.deleted: list[str] = []
+        self.gauge: dict[str, Any] = {}
+        self.keeps_calculation = True
         if sheet_metal:
             self.FeatureManager.CreateFeature(_BaseFlangeData())
             self.FeatureManager.calls.clear()
@@ -604,6 +656,10 @@ async def test_parameters_read_back() -> None:
         "bend_allowance_type": "k_factor",
         "k_factor": 0.5,
         "bend_allowance_mm": None,
+        "bend_deduction_mm": None,
+        "bend_table_path": None,
+        "gauge_table_path": None,
+        "gauge": None,
         "flattened": False,
         "bend_count": 0,
     }
@@ -1094,3 +1150,339 @@ async def test_edge_flange_tangent_bend_uses_an_overridden_radius() -> None:
     )
 
     assert model.FeatureManager.calls[-1][1][6] == pytest.approx(0.018)
+
+
+# ---- bend calculation ------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("args", "fragment"),
+    [
+        (("k_factor",), None),
+        (("k_factor", 0.4), None),
+        (("bend_allowance", None, 3.0), None),
+        (("bend_deduction", None, None, -0.5), None),
+        (("bend_table", None, None, None, "C:/t/metric.BTL"), None),
+        (("guess",), "bend_calculation must be one of"),
+        (("bend_deduction", 0.4, None, 3.5), "k_factor does not apply"),
+        (("k_factor", 1.2), "k_factor must be between 0 and 1"),
+        (("bend_allowance",), "needs bend_allowance_mm greater than 0"),
+        (("bend_allowance", None, 0.0), "needs bend_allowance_mm greater than 0"),
+        (("bend_deduction",), "bend_deduction needs bend_deduction_mm"),
+        (("bend_table",), "bend_table needs bend_table_path"),
+        (("bend_table", None, None, None, "t.csv"), "must be a .btl, .xls or .xlsx"),
+    ],
+)
+def test_check_bend_calculation(args, fragment) -> None:
+    problem = sm.check_bend_calculation(*args)
+    assert problem is None if fragment is None else fragment in problem
+
+
+@pytest.mark.parametrize(
+    ("args", "fragment"),
+    [
+        ((None, None, None, None, "t.xlsx", "Gauge 10"), None),
+        ((None, 3, None, None, "t.xlsx", "Gauge 10"), None),
+        ((None, None, None, None, None, "Gauge 10"), "give both or neither"),
+        ((2, None, None, None, "t.xlsx", "Gauge 10"), "Leave thickness_mm out"),
+        ((None, 2, None, None), "required without a gauge"),
+        ((2, None, None, None), "required without a gauge"),
+        ((2, 2, None, None), None),
+    ],
+)
+def test_check_base_flange_inputs_with_gauges(args, fragment) -> None:
+    problem = sm.check_base_flange_inputs(*args)
+    assert problem is None if fragment is None else fragment in problem
+
+
+def test_bend_calculation_spec() -> None:
+    assert sm.bend_calculation_spec("k_factor") == {"type": "k_factor", "k_factor": 0.5}
+    assert sm.bend_calculation_spec("bend_deduction", None, None, 3.5) == {
+        "type": "bend_deduction",
+        "bend_deduction_mm": 3.5,
+    }
+    assert sm.bend_calculation_spec("bend_table", bend_table_path="a.btl") == {
+        "type": "bend_table",
+        "bend_table_path": "a.btl",
+    }
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("kwargs", "field", "attribute", "raw", "expected"),
+    [
+        ({"bend_deduction_mm": 3.5}, "bend_deduction_mm", "BendDeduction", 0.0035, 3.5),
+        ({"bend_allowance_mm": 3.0}, "bend_allowance_mm", "BendAllowance", 0.003, 3.0),
+        (
+            {"bend_table_path": "C:/t/metric.btl"},
+            "bend_table_path",
+            "BendTableFile",
+            "C:/t/metric.btl",
+            "C:/t/metric.btl",
+        ),
+    ],
+)
+async def test_base_flange_with_each_bend_calculation(
+    kwargs, field, attribute, raw, expected
+) -> None:
+    model = _Model()
+    kind = field.removesuffix("_mm").removesuffix("_path")
+
+    result = await _Harness(model).create_base_flange(
+        "Sketch1", 2, 2, bend_calculation=kind, **kwargs
+    )
+
+    assert result.is_success, result.error
+    allowance = model.FeatureManager.calls[1][1].initialized[2]
+    assert allowance.Type == sm.BEND_CALCULATIONS[kind]
+    assert getattr(allowance, attribute) == pytest.approx(raw)
+    params = result.data["parameters"]
+    assert params["bend_allowance_type"] == kind
+    assert params[field] == expected
+    assert params["k_factor"] is None
+
+
+@pytest.mark.asyncio
+async def test_base_flange_that_keeps_another_calculation_is_an_error() -> None:
+    model = _Model()
+    model.keeps_calculation = False
+
+    result = await _Harness(model).create_base_flange(
+        "Sketch1", 2, 2, bend_calculation="bend_deduction", bend_deduction_mm=3.5
+    )
+
+    assert "kept the bend calculation 'k_factor' instead of 'bend_deduction'" in (
+        result.error
+    )
+
+
+@pytest.mark.asyncio
+async def test_base_flange_rejects_a_bad_calculation_before_building() -> None:
+    model = _Model()
+
+    result = await _Harness(model).create_base_flange(
+        "Sketch1", 2, 2, bend_calculation="bend_deduction"
+    )
+
+    assert result.error == "bend_deduction needs bend_deduction_mm"
+    assert model.FeatureManager.calls == []
+
+
+def _gauge_model(**table) -> _Model:
+    model = _Model()
+    model.gauge = {"gauges": ("Gauge 10", "Gauge 14"), "radii": (0.002, 0.003), **table}
+    return model
+
+
+@pytest.mark.asyncio
+async def test_base_flange_from_a_gauge_uses_the_table_k_factor() -> None:
+    model = _gauge_model(k=0.42)
+
+    result = await _Harness(model).create_base_flange(
+        "Sketch1", gauge_table_path="C:/t/alu.xlsx", gauge="Gauge 14", bend_radius_mm=3
+    )
+
+    assert result.is_success, result.error
+    data = model.FeatureManager.calls[-1][1]
+    assert data.UseGaugeTable is True
+    assert data.GaugeTablePath == "C:/t/alu.xlsx"
+    assert data.ThicknessTableName == "Gauge 14"
+    assert data.TableRadius == pytest.approx(0.003)
+    assert not hasattr(data, "Thickness")
+    assert data.initialized[2].KFactor == 0.42
+    assert result.data["parameters"]["gauge"] == "Gauge 14"
+    assert result.data["parameters"]["gauge_table_path"] == "C:/t/alu.xlsx"
+
+
+@pytest.mark.asyncio
+async def test_base_flange_from_a_gauge_without_a_table_k_factor() -> None:
+    model = _gauge_model()  # TableKFactor -1, as in a bend-table gauge table
+
+    result = await _Harness(model).create_base_flange(
+        "Sketch1", gauge_table_path="t.xlsx", gauge="Gauge 10", k_factor=0.33
+    )
+
+    data = model.FeatureManager.calls[-1][1]
+    assert data.initialized[2].KFactor == 0.33
+    assert not hasattr(data, "TableRadius")
+    default = await _Harness(_gauge_model()).create_base_flange(
+        "Sketch1", gauge_table_path="t.xlsx", gauge="Gauge 10"
+    )
+    assert default.data["parameters"]["k_factor"] == 0.5
+    assert result.is_success
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("table", "gauge", "radius", "fragment"),
+    [
+        ({"gauges": None}, "Gauge 10", None, "read no gauges from 't.xlsx'"),
+        (
+            {},
+            "Gauge 99",
+            None,
+            "'Gauge 99' is not in the gauge table; it lists Gauge 10, Gauge 14",
+        ),
+        (
+            {},
+            "Gauge 10",
+            5,
+            "Gauge 10 has no 5 mm bend radius; the table lists 2, 3 mm",
+        ),
+    ],
+)
+async def test_base_flange_gauge_refusals(table, gauge, radius, fragment) -> None:
+    model = _gauge_model(**table)
+
+    result = await _Harness(model).create_base_flange(
+        "Sketch1", bend_radius_mm=radius, gauge_table_path="t.xlsx", gauge=gauge
+    )
+
+    assert fragment in result.error
+    assert not any(call[0] == "CreateFeature" for call in model.FeatureManager.calls)
+
+
+@pytest.mark.asyncio
+async def test_a_gauge_with_no_listed_radii_takes_any_radius() -> None:
+    result = await _Harness(_gauge_model(radii=None)).create_base_flange(
+        "Sketch1", bend_radius_mm=7, gauge_table_path="t.xlsx", gauge="Gauge 10"
+    )
+
+    assert result.is_success, result.error
+
+
+@pytest.mark.asyncio
+async def test_parameters_read_the_base_flange_allowance_and_gauge() -> None:
+    model = _Model(sheet_metal=True)
+    base = model.sm_data.base
+    base.allowance = SimpleNamespace(Type=4, BendDeduction=0.0035)
+    base.UseGaugeTable = True
+    base.GaugeTablePath = "t.xlsx"
+    base.ThicknessTableName = "Gauge 14"
+
+    params = (await _Harness(model).get_sheet_metal_parameters()).data
+
+    assert params["bend_allowance_type"] == "bend_deduction"
+    assert params["bend_deduction_mm"] == 3.5
+    assert params["gauge"] == "Gauge 14"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("raw_type", "attribute", "field"),
+    [
+        (4, "BendAllowance", "bend_deduction_mm"),
+        (1, "BendTableFile", "bend_table_path"),
+    ],
+)
+async def test_parameters_fall_back_to_the_sheet_metal_feature(
+    raw_type, attribute, field
+) -> None:
+    model = _Model(sheet_metal=True)
+    model.sm_data.BendAllowanceType = raw_type
+    model.sm_data.BendAllowance = 0.0035
+    model.sm_data.BendTableFile = "C:/t/old.btl"
+    model.sm_data.allowance = SimpleNamespace()
+
+    params = (await _Harness(model).get_sheet_metal_parameters()).data
+
+    assert params[field] == (3.5 if raw_type == 4 else "C:/t/old.btl")
+
+
+@pytest.mark.asyncio
+async def test_parameters_unreadable_calculation_is_other() -> None:
+    model = _Model(sheet_metal=True)
+    model.sm_data.BendAllowanceType = None
+    model.sm_data.allowance = None
+
+    params = (await _Harness(model).get_sheet_metal_parameters()).data
+
+    assert params["bend_allowance_type"] == "other"
+    assert params["k_factor"] is None
+
+
+@pytest.mark.asyncio
+async def test_new_flanges_follow_the_part_calculation() -> None:
+    model = _Model(sheet_metal=True)
+    model.sm_data.base.allowance = SimpleNamespace(Type=4, BendDeduction=0.0035)
+    _edge(model, (0, 20, 0))
+
+    await _Harness(model).add_edge_flange([[0, 20, 0]], 15)
+
+    allowance = model.FeatureManager.calls[-1][1][12]
+    assert allowance.Type == 4
+    assert allowance.BendDeduction == pytest.approx(0.0035)
+
+
+@pytest.mark.asyncio
+async def test_new_flanges_on_an_unknown_calculation_use_k_half() -> None:
+    model = _Model(sheet_metal=True)
+    model.sm_data.base.allowance = SimpleNamespace(Type=6)  # a gauge table's own
+    _edge(model, (0, 20, 0))
+
+    await _Harness(model).add_hem([[0, 20, 0]], length_mm=6)
+
+    allowance = model.FeatureManager.calls[-1][1][8]
+    assert (allowance.Type, allowance.KFactor) == (2, 0.5)
+
+
+# ---- set_sheet_metal_bend_parameters ------------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_change_the_calculation_of_every_bend() -> None:
+    model = _Model(sheet_metal=True, flat=True)
+    _edge(model, (0, 20, 0))
+    harness = _Harness(model)
+    await harness.add_edge_flange([[0, 20, 0]], 15)
+    await harness.set_sheet_metal_flat(True)
+
+    result = await harness.set_sheet_metal_bend_parameters(
+        "bend_deduction", None, None, 3.5
+    )
+
+    assert result.is_success, result.error
+    assert result.data["bends_changed"] == 1
+    assert result.data["folded_first"] is True
+    assert result.data["parameters"]["bend_deduction_mm"] == 3.5
+    bend = model.FeatureByName("Edge-Flange1").subs[0]
+    assert bend.definition.allowance.Type == 4
+    assert bend.definition.access == [None]  # the typed null (patched to None)
+    assert model.sm_data.allowance.BendDeduction == pytest.approx(0.0035)
+
+
+@pytest.mark.asyncio
+async def test_change_refused_by_a_bend() -> None:
+    model = _Model(sheet_metal=True)
+    _edge(model, (0, 20, 0))
+    harness = _Harness(model)
+    await harness.add_edge_flange([[0, 20, 0]], 15)
+    model.FeatureByName("Edge-Flange1").subs[0].modify_ok = False
+
+    result = await harness.set_sheet_metal_bend_parameters("k_factor", 0.4)
+
+    assert "did not accept the new bend calculation on OneBend" in result.error
+
+
+@pytest.mark.asyncio
+async def test_change_guards() -> None:
+    assert (await _Harness().set_sheet_metal_bend_parameters("k_factor")).error == (
+        "No active model"
+    )
+    model = _Model(sheet_metal=True)
+    bad = await _Harness(model).set_sheet_metal_bend_parameters("bend_table")
+    assert bad.error == "bend_table needs bend_table_path"
+    plain = await _Harness(_Model()).set_sheet_metal_bend_parameters("k_factor")
+    assert "not sheet metal" in plain.error
+
+
+@pytest.mark.asyncio
+async def test_parameters_without_a_base_flange_read_the_sheet_metal_feature() -> None:
+    model = _Model(sheet_metal=True)
+    model.features = [f for f in model.features if f.type_name != "SMBaseFlange"]
+
+    params = (await _Harness(model).get_sheet_metal_parameters()).data
+
+    assert params["bend_allowance_type"] == "k_factor"
+    assert params["k_factor"] == 0.5
+    assert params["gauge"] is None

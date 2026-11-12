@@ -4,7 +4,7 @@ Build sheet metal parts: a base flange from a sketch, edge flanges and hems on i
 
 > **Prerequisite:** An active Part document. Inputs are in millimetres and degrees.
 
-**Total tools in this category: 5**
+**Total tools in this category: 7**
 
 A typical order: sketch a closed rectangle (or an open L/U profile) → `create_base_flange` → `add_edge_flange` / `add_hem` → `get_sheet_metal_parameters` → `set_sheet_metal_flat` or `export_flat_pattern`.
 
@@ -19,28 +19,77 @@ Turn a sketch into a sheet metal part: the first feature of every sheet metal pa
 | Parameter | Type | Required | Default | Description |
 |-----------|------|----------|---------|-------------|
 | `sketch_name` | `str` | ✅ | | The profile sketch, e.g. `Sketch1` |
-| `thickness_mm` | `float` | ✅ | | Sheet thickness |
-| `bend_radius_mm` | `float` | ✅ | | Default inside bend radius |
-| `k_factor` | `float` | | `0.5` | K-factor of the bend allowance (0–1) |
+| `thickness_mm` | `float` | ✅ without a gauge | | Sheet thickness; left out with a gauge |
+| `bend_radius_mm` | `float` | ✅ without a gauge | | Default inside bend radius; with a gauge, one of its radii (default the table's first) |
+| `bend_calculation` | `str` | | `k_factor` | `k_factor`, `bend_allowance`, `bend_deduction` or `bend_table` |
+| `k_factor` | `float` | | gauge's, else `0.5` | K-factor (0–1), for `k_factor` |
+| `bend_allowance_mm` | `float` | for `bend_allowance` | | Bend allowance: the bend's arc length in the flat |
+| `bend_deduction_mm` | `float` | for `bend_deduction` | | Bend deduction: outer legs' total minus the flat length, per bend |
+| `bend_table_path` | `str` | for `bend_table` | | A `.btl` (or `.xls`/`.xlsx`) bend table |
+| `gauge_table_path` | `str` | with `gauge` | | A sheet metal gauge table (`.xlsx`) |
+| `gauge` | `str` | with `gauge_table_path` | | Gauge in that table, e.g. `Gauge 14`; it sets the thickness |
 | `depth_mm` | `float` | | | Extrusion depth; required for an open profile |
 | `reverse_thickness` | `bool` | | `false` | Add the thickness on the other side |
 
-**Sample call:**
+Give only the value that goes with `bend_calculation`; any other is an error. Flanges, hems and miter flanges added later use the same calculation. A gauge the table does not list is an error naming the gauges it does. SOLIDWORKS ships sample tables in `<install>\lang\english\Sheet Metal Gauge Tables` and `...\Sheetmetal Bend Tables`.
+
+How each calculation sets the flat length of one 90° bend with outer legs A and B, thickness t and radius r:
+
+| `bend_calculation` | Flat length |
+|---|---|
+| `k_factor` | (A − (r + t)) + (B − (r + t)) + π/2 · (r + K·t) |
+| `bend_allowance` | (A − (r + t)) + (B − (r + t)) + BA |
+| `bend_deduction` | A + B − BD |
+
+Checked live on SOLIDWORKS 2025 with a 50 × 30 mm L, 2 mm, R2: K 0.4 gives 76.40 mm, BA 3.0 gives 75.00 mm, and BD 3.5 gives 76.50 mm.
+
+**Sample calls:**
 
 ```json
 {"sketch_name": "Sketch1", "thickness_mm": 2, "bend_radius_mm": 2}
+```
+
+```json
+{"sketch_name": "Sketch1", "thickness_mm": 2, "bend_radius_mm": 2, "depth_mm": 20,
+ "bend_calculation": "bend_deduction", "bend_deduction_mm": 3.5}
+```
+
+```json
+{"sketch_name": "Sketch1", "depth_mm": 20,
+ "gauge_table_path": "C:\\Program Files\\SOLIDWORKS Corp\\SOLIDWORKS\\lang\\english\\Sheet Metal Gauge Tables\\sample table - aluminum - metric units.xlsx",
+ "gauge": "Gauge 14"}
 ```
 
 ---
 
 ### `get_sheet_metal_parameters`
 
-Report the active part's thickness, bend radius, bend-allowance type and K-factor, whether it is flattened, and its bend count. Read-only; a part with no sheet metal is an error.
+Report the active part's thickness, bend radius, bend calculation (`bend_allowance_type` and its value: `k_factor`, `bend_allowance_mm`, `bend_deduction_mm` or `bend_table_path`), its gauge table and gauge, whether it is flattened, and its bend count. Read-only; a part with no sheet metal is an error.
 
 **Sample call:**
 
 ```json
 {}
+```
+
+---
+
+### `set_sheet_metal_bend_parameters`
+
+Change a sheet metal part's bend calculation. Every existing bend and every flange added later takes it, so the flat length changes; thickness, radius and gauge stay. A flattened part is folded first. Returns `bends_changed`, `folded_first` and the new `parameters`.
+
+| Parameter | Type | Required | Default | Description |
+|-----------|------|----------|---------|-------------|
+| `bend_calculation` | `str` | | `k_factor` | `k_factor`, `bend_allowance`, `bend_deduction` or `bend_table` |
+| `k_factor` | `float` | | `0.5` | K-factor (0–1) |
+| `bend_allowance_mm` | `float` | for `bend_allowance` | | Bend allowance |
+| `bend_deduction_mm` | `float` | for `bend_deduction` | | Bend deduction |
+| `bend_table_path` | `str` | for `bend_table` | | Bend table file |
+
+**Sample call:**
+
+```json
+{"bend_calculation": "bend_deduction", "bend_deduction_mm": 3.5}
 ```
 
 ---

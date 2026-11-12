@@ -2068,11 +2068,17 @@ class SolidWorksAdapter(ABC):
     async def create_base_flange(
         self,
         sketch_name: str,
-        thickness_mm: float,
-        bend_radius_mm: float,
-        k_factor: float = 0.5,
+        thickness_mm: float | None = None,
+        bend_radius_mm: float | None = None,
+        k_factor: float | None = None,
         depth_mm: float | None = None,
         reverse_thickness: bool = False,
+        bend_calculation: str = "k_factor",
+        bend_allowance_mm: float | None = None,
+        bend_deduction_mm: float | None = None,
+        bend_table_path: str | None = None,
+        gauge_table_path: str | None = None,
+        gauge: str | None = None,
     ) -> AdapterResult[dict[str, Any]]:
         """Build a base flange on the active part from a named sketch.
 
@@ -2082,11 +2088,20 @@ class SolidWorksAdapter(ABC):
 
         Args:
             sketch_name (str): The profile sketch, e.g. ``"Sketch1"``.
-            thickness_mm (float): Sheet thickness.
-            bend_radius_mm (float): Default inside bend radius.
-            k_factor (float): K-factor of the bend allowance (0-1).
+            thickness_mm (float | None): Sheet thickness; leave out with a gauge.
+            bend_radius_mm (float | None): Default inside bend radius; with a
+                gauge, one of that gauge's radii (default: the table's first).
+            k_factor (float | None): K-factor (0-1) for ``k_factor``; default
+                the gauge table's, else 0.5.
             depth_mm (float | None): Extrusion depth for an open profile.
             reverse_thickness (bool): Thicken to the other side.
+            bend_calculation (str): ``k_factor``, ``bend_allowance``,
+                ``bend_deduction`` or ``bend_table``.
+            bend_allowance_mm (float | None): Bend allowance, for ``bend_allowance``.
+            bend_deduction_mm (float | None): Bend deduction, for ``bend_deduction``.
+            bend_table_path (str | None): Bend table file, for ``bend_table``.
+            gauge_table_path (str | None): Sheet metal gauge table file.
+            gauge (str | None): Gauge in that table, e.g. ``"Gauge 14"``.
 
         Returns:
             AdapterResult[dict[str, Any]]: ``feature``, ``profile``
@@ -2105,13 +2120,47 @@ class SolidWorksAdapter(ABC):
             AdapterResult[dict[str, Any]]: ``thickness_mm``,
             ``bend_radius_mm``, ``bend_allowance_type`` (``k_factor``,
             ``bend_allowance``, ``bend_deduction``, ``bend_table`` or
-            ``other``), ``k_factor``, ``bend_allowance_mm``, ``flattened``
+            ``other``), the value that type uses (``k_factor``,
+            ``bend_allowance_mm``, ``bend_deduction_mm`` or
+            ``bend_table_path``; the others ``None``), ``gauge_table_path``
+            and ``gauge`` (``None`` without a gauge table), ``flattened``
             (``None`` when unreadable) and ``bend_count``. ERROR when the
             part is not sheet metal.
         """
         return AdapterResult(
             status=AdapterResultStatus.ERROR,
             error="get_sheet_metal_parameters is not implemented by this adapter",
+        )
+
+    async def set_sheet_metal_bend_parameters(
+        self,
+        bend_calculation: str,
+        k_factor: float | None = None,
+        bend_allowance_mm: float | None = None,
+        bend_deduction_mm: float | None = None,
+        bend_table_path: str | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Change the active sheet metal part's bend calculation.
+
+        Every existing bend and the part's default take the new calculation,
+        so flanges added later use it too. A flattened part is folded first.
+
+        Args:
+            bend_calculation (str): ``k_factor``, ``bend_allowance``,
+                ``bend_deduction`` or ``bend_table``.
+            k_factor (float | None): K-factor (0-1); default 0.5.
+            bend_allowance_mm (float | None): Bend allowance.
+            bend_deduction_mm (float | None): Bend deduction.
+            bend_table_path (str | None): Bend table file.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``bends_changed``,
+            ``folded_first`` and ``parameters`` (as
+            :meth:`get_sheet_metal_parameters`).
+        """
+        return AdapterResult(
+            status=AdapterResultStatus.ERROR,
+            error="set_sheet_metal_bend_parameters is not implemented by this adapter",
         )
 
     async def set_sheet_metal_flat(self, flat: bool) -> AdapterResult[dict[str, Any]]:

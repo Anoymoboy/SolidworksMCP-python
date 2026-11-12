@@ -1043,6 +1043,37 @@ The SW version picks only `OptimizeGeometry`, never `Sd`.
 - **Custom bend allowance:** every `ICustomBendAllowance` argument must be a real object
   from `CreateCustomBendAllowance()`. Python `None` is `Type mismatch` (same family as
   #11); a `VT_DISPATCH` null is accepted but builds nothing.
+- **Bend calculation** (`swBendAllowanceTypes_e`: bend table 1, K-factor 2, bend
+  allowance 3, bend deduction 4; probed 2026-11-11, `probe_bend_calculation*.py`):
+  - At creation, set `Type` and its value (`KFactor`, `BendAllowance` and
+    `BendDeduction` in metres, or `BendTableFile`) on the allowance passed to
+    `IBaseFlangeFeatureData.Initialize` with OverrideDefaultBendAllowance = True. On
+    a 50 × 30 mm L, 2 mm, R2, K 0.4 / BA 3.0 / BD 3.5 gave flat lengths of
+    76.398 / 75.000 / 76.500 mm, as calculated by hand.
+  - **Changing it later:** `ISheetMetalFeatureData.SetCustomBendAllowance` +
+    `ModifyDefinition` (with `AccessSelections(model, typed null)`; Python `None` is
+    a type mismatch) returns True and changes no bend. Its properties
+    (`BendAllowanceType`, `BendAllowance`) and the Base-Flange's own allowance object,
+    edited in place, don't stick either. What works: the same
+    `SetCustomBendAllowance` + `ModifyDefinition` on **every bend sub-feature**
+    (`SketchBend` for base flange bends, `OneBend` for flanges and hems).
+  - The Sheet-Metal edit still matters: it updates the **Base-Flange's** allowance,
+    while the Sheet-Metal feature's copy keeps its first value. So read a part's
+    calculation from the Base-Flange.
+  - **Flange and hem calls take an explicit allowance**, which overrides the part's.
+    A K 0.5 allowance on a bend-deduction part added 0.21 mm to the flat (88.21
+    instead of 88.00 mm), so the adapter passes a copy of the part's own.
+- **Gauge tables:** set `UseGaugeTable`, `GaugeTablePath` and `ThicknessTableName`
+  on `IBaseFlangeFeatureData`; `GetTableThicknesses()` returns the gauge *names*,
+  and `TableThickness`/`TableRadius` the chosen gauge's values in metres.
+  - A name the table doesn't list silently falls back to the first gauge, so check
+    the name first.
+  - Leaving the bend data to the table (OverrideDefaultBendAllowance = False, type 6)
+    left the part unflattenable. So the adapter passes the table's `TableKFactor`
+    (-1 when the table has none) or the caller's calculation.
+  - The aluminium metric sample, Gauge 14: 2 mm, R2, K 0.5, flat 76.712 mm.
+- **Bend tables:** SOLIDWORKS' `metric sample.btl` flattens (73.00 mm on the L
+  above). `metric base bend table.xlsx` builds, but the part won't flatten.
 - **Edge flange:** `CreateDefinition(swFmEdgeFlange)` never takes edges (`AddEdges`
   returns an error code; `GetEdgeCount()` stays 0). What builds: `IModelDoc2.
   InsertSketchForEdgeFlange(edge, angle, False)`, edit that sketch, `SketchUseEdge` on
