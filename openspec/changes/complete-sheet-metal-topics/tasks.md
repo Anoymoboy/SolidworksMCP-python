@@ -2,6 +2,10 @@
 
 Each phase is its own branch and PR: probe, build, unit tests, live tests,
 live demo sign-off, merge. A phase starts only after the previous one merged.
+Probe results from the 2026-11-11 sheet metal benchmark run are in
+`benchmark-findings.md`, with the scripts that proved them in
+`spikes/sheet_metal/benchmark/`; a probe task those results settle is checked off
+and cites them.
 
 ## 1. Bend calculation and gauge tables (Bend Allowance, Bend Deduction, Gauge Tables, Bending calculation options)
 
@@ -12,8 +16,11 @@ live demo sign-off, merge. A phase starts only after the previous one merged.
 
 ## 2. Closed corner, jog, sketched bend
 
-- [ ] 2.1 Probes for `InsertSheetMetalClosedCorner`, `InsertSheetMetalJog`, `InsertSheetMetal3dBend`: selection marks, enum values, feature data
-- [ ] 2.2 `add_closed_corner`, `add_jog`, `add_sketched_bend` through every adapter layer, with clean-up on failure; unit tests
+- [x] 2.1a Closed corner probe, settled by the benchmark (A2001, A5002; `closed_corner.py`, `edit_corner.py`): select the flange end faces with `IEntity.Select4`, `IModelDoc2.InsertSheetMetalClosedCorner()`, then `IClosedCornerFeatureData` (`CornerType` 1/2/3, `GapDistance`, `OverlapUnderlapRatio`, `OpenBendRegion`) through `ModifyDefinition`; needs separate flanges, not a one-feature mitred edge flange
+- [x] 2.1b Sketched bend probe (`probe_corner_jog_bend.py`): sketch selected as "SKETCH", fixed face by `SelectByID2` at a point, `FeatureManager.InsertSheetMetal3dBend(angle, True, r, False, 1, null_callout)` builds `SM3dBend`
+- [ ] 2.1c Jog: `InsertSheetMetalJog` built nothing in ~150 combinations. Ask the user: record a macro of a manual jog to find the call, or build `add_jog` as two sketched bends; then probe the chosen route
+- [ ] 2.2 `add_closed_corner`, `add_jog`, `add_sketched_bend` in the real adapter, base, circuit breaker and pool, with clean-up on failure (every `AccessSelections` released in a `finally`); fake-COM and pass-through tests
+- [ ] 2.2m Mock adapter mirrors the three tools; mock tests
 - [ ] 2.3 Tools, docs and the rest
 - [ ] 2.4 Live tests: box corner volume, 10 mm jog step, plate bent in two; demo and merge
 
@@ -26,23 +33,42 @@ live demo sign-off, merge. A phase starts only after the previous one merged.
 
 ## 4. Convert to sheet metal
 
-- [ ] 4.1 Probe up to three routes for `InsertConvertToSheetMetal2` (stop rule in design.md); record results
-- [ ] 4.2 `convert_to_sheet_metal` (or `not_supported` with the reason if no route builds); unit tests
+- [x] 4.1 Route settled by the benchmark (B1001-B3001, `convert_sm.py`): `InsertConvertToSheetMetal2` with the fixed face at mark 0, bend edges at mark 1 and no rip edges selected (SW finds them; selecting any makes it fail); it returns False even when it builds, so success is judged by the Sheet-Metal feature and body; rip corners default to open butt
+- [ ] 4.2 `convert_to_sheet_metal` through the adapter layers; unit tests
+- [ ] 4.2m Mock adapter mirror; mock tests
 - [ ] 4.3 Live test: shelled box, four bends, flat area; demo and merge
 
 ## 5. Forming tools
 
-- [ ] 5.1 Probe `InsertFormToolFeature` with the Design Library louver; locate the library from the install
-- [ ] 5.2 `insert_forming_tool`; unit tests
-- [ ] 5.3 Live test: louver on a plate, still flattens; demo and merge
+- [x] 5.1 Call settled by the benchmark (D1001, D2001, `place_louver.py`): select the target face at the tool's centre point with `SelectByID2`, then `IFeatureManager.InsertFormToolFeature(path, flip, rotation_rad, "", False, True, True, True, False)`; the `.SLDFTP` path can be anywhere, no Design Library copy needed
+- [ ] 5.2 `insert_forming_tool` through the adapter layers; unit tests
+- [ ] 5.2m Mock adapter mirror for `insert_forming_tool` and `pattern_forming_tool`; mock tests
+- [ ] 5.3 `pattern_forming_tool`: probe a linear pattern feature of the form tool feature; if it does not build, place repeated copies at the offsets (the benchmark's route, D2001 centre of mass matched) and say so; unit tests
+- [ ] 5.4 Live tests: louver on a plate, still flattens; a 1×3 louver pattern adds three louvers' volume; demo and merge
 
 ## 6. Hem width and hem improvements
 
-- [ ] 6.1 Probe the two remaining direct routes for hem insets (stop rule in design.md), then the trim-cut fallback
+- [ ] 6.1 Probe the remaining direct route for hem insets (stop rule in design.md), then the trim-cut fallback. The benchmark ruled out editing the hem's profile sketch: moving its line fails while the on-edge relation exists, and without it the hem does not rebuild (B3001, `benchmark-findings.md`)
 - [ ] 6.2 `inset_start_mm`, `inset_end_mm`, `miter_gap_mm` on `add_hem`; unit tests
 - [ ] 6.3 Live test: sheet metal benchmark Q6 at 138.13 g within 0.05 g; demo and merge
 
-## 7. Close-out
+## 7. Edge flange profile, offsets and bend radius
 
-- [ ] 7.1 Re-run the 18-topic check: every topic backed by a passing live test; update the coverage table
-- [ ] 7.2 Archive this change and sync `openspec/specs/tools/sheet-metal/spec.md` (and archive `add-multi-edge-flange` first, which is still open)
+- [ ] 7.1 Probe with `flange_probe.py`, `edit_flange.py`, `move_profile_points.py`: rewrite an edge flange's profile sketch (delete its relations, move points under `SetAddToDB`), set length, set a custom relief through `IEdgeFlangeFeatureData`; and `UseDefaultBendRadius`/`BendRadius`/custom allowance on one flange
+- [ ] 7.2 `add_edge_flange` `start_offset_mm`/`end_offset_mm`; `edit_flange_profile` (start/end offsets, length, polygon profile, custom relief type and size); `set_bend_radius` on one flange (radius and its own bend allowance); every layer but the mock, clean-up; unit tests
+- [ ] 7.2m Mock adapter mirror for the three; mock tests
+- [ ] 7.3 Tools, docs and the rest
+- [ ] 7.4 Live tests: offset flange area, trapezoid profile volume, one flange at a different radius gives the hand-calculated flat length; demo and merge
+
+## 8. Gauge table on an existing part, flat pattern check
+
+- [ ] 8.1 Probe with `apply_gauge.py`: `IBaseFlangeFeatureData` `UseGaugeTable`, `GaugeTablePath`, `ThicknessTableName`, `TableRadius` on the part's base flange; detect the Excel-licence failure (K becomes -1, no body) and the `xlrd` fallback; probe the flat self-overlap check (flat body faces projected to the flat plane, pairwise outline intersection) on a part whose flanges overlap
+- [ ] 8.2 `apply_gauge_table` (gauge table and gauge on an existing part; when SolidWorks cannot read the table's values, read it without Excel and set thickness, radius and bend values directly, and say so); adds `xlrd` to the project dependencies for `.xls` tables; unit tests
+- [ ] 8.3 `check_flat_pattern`: flat extents per axis and whether the flat outline overlaps itself; unit tests
+- [ ] 8.3m Mock adapter mirror for `apply_gauge_table` and `check_flat_pattern`; mock tests
+- [ ] 8.4 Tools, docs, live tests (gauge applied to a bracket gives the gauge's thickness/radius; a flat with overlapping flanges is reported); demo and merge
+
+## 9. Close-out
+
+- [ ] 9.1 Re-run the 18-topic check: every topic backed by a passing live test; update the coverage table
+- [ ] 9.2 Archive this change and sync `openspec/specs/tools/sheet-metal/spec.md` (and archive `add-multi-edge-flange` first, which is still open)

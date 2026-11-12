@@ -23,6 +23,32 @@ number (volume, flat length, bend count), not just a returned feature.
 | Forming tool | `IFeatureManager.InsertFormToolFeature` | `ILibraryFormToolFeatureData` (`SetPlacementFace`, `RotationAngle`) |
 | Curved edge flange | `InsertSheetMetalEdgeFlange2` (existing) | `IEdgeFlangeFeatureData` |
 | Hem width | `InsertSheetMetalHem2` (existing) | `IHemFeatureData` |
+| Flange profile / offsets | `InsertSheetMetalEdgeFlange2` (existing) | profile sketch (first sub-feature): `ISketchRelationManager.DeleteRelation`, `ISketchPoint.SetCoords` under `SetAddToDB`; `IEdgeFlangeFeatureData` relief (`UseDefaultBendRelief`, `UseReliefRatio`, `ReliefWidth`) |
+| Per-flange bend radius | — | `IEdgeFlangeFeatureData.UseDefaultBendRadius`, `BendRadius`, `UseDefaultBendAllowance` + custom allowance |
+| Gauge table on an existing part | — | `IBaseFlangeFeatureData` (`UseGaugeTable`, `GaugeTablePath`, `ThicknessTableName`, `TableRadius`, `GetTableThicknesses`, `GetTableRadii`) |
+| Flat pattern check | `set_sheet_metal_flat` (existing) | flat body box per axis; face outline overlap from the flat body's faces |
+
+## Settled by the benchmark run (2026-11-11)
+
+`benchmark-findings.md` records what the sheet metal benchmark proved on SW 2025; the
+scripts are in `spikes/sheet_metal/benchmark/`. In short:
+
+- **Closed corner** selects the flange *end faces* (`IEntity.Select4`, the
+  faces that get extended), then `InsertSheetMetalClosedCorner()` and the
+  type/gap/ratio/open-bend edit through `IClosedCornerFeatureData`. It builds
+  only between separate flange features.
+- **Convert to sheet metal**: fixed face mark 0, bend edges mark 1, no rip
+  edges; the call returns False even when it builds. Rip corners default to
+  open butt (the benchmark's areas matched only with it).
+- **Forming tool**: face selected at the tool's centre point, then
+  `InsertFormToolFeature(path, flip, rot, "", False, True, True, True, False)`.
+- **Gauge tables** read `.xls` through Excel; without a working Excel the
+  gauges list but their values do not, K becomes −1 and the body vanishes.
+  Tools that apply a gauge table check for that and fall back to reading the
+  table themselves.
+- **`AccessSelections` must always be released** (`finally:
+  ReleaseSelectionAccess()`): an exception between the two leaves the part
+  rolled back with no body.
 
 ## Decisions
 
@@ -42,18 +68,28 @@ number (volume, flat length, bend count), not just a returned feature.
 
 ## Risks and stop rules
 
-- **Convert to Sheet Metal** returned False before. The probe tries the
-  selection marks from the API help example and the `Get/SetBendEdges` route
-  through feature data. Stop rule: three documented routes; if none builds,
-  the tool ships `not_supported` with the reason and the topic stays ❌.
-- **Hem width.** Five routes failed. Remaining: edit the hem's internal edge
-  sketch after creation, and `IHemFeatureData` offsets through
-  `ModifyDefinition` on a rebuilt part. Stop rule: two more routes; then the
-  fallback route (full-width hem, then a through cut of the inset ends, folded
-  state) is used and must reproduce Q6's 138.13 g.
+- **Convert to Sheet Metal** returned False before; the benchmark found the route
+  that builds (above). Because the return value lies, the tool checks the
+  feature tree and body instead.
+- **Hem width.** Six routes failed, the sixth in the benchmark: editing the hem's
+  profile sketch (the line is held on the edge by one relation; moving it
+  fails, deleting the relation breaks the rebuild). Remaining:
+  `IHemFeatureData` offsets through `ModifyDefinition` on a rebuilt part. Stop
+  rule: that route; then the fallback route (full-width hem, then a through
+  cut of the inset ends, folded state) is used and must reproduce Q6's
+  138.13 g.
+- **Jog.** `InsertSheetMetalJog` built nothing in ~150 argument and selection
+  combinations. The user chooses between recording a macro of a manual jog to
+  find the working call, and building `add_jog` as two sketched bends.
+- **Flange profile edits** rewrite the profile sketch's points; the benchmark did it
+  by deleting the sketch's relations first. The tool keeps the relation that
+  holds the profile on its edge where it can, and restores the flange if the
+  rebuild fails.
 - **Forming tools** need a forming tool part. The Design Library path is read
   from the SOLIDWORKS install (`ntpath`, as the simulation material library
-  does) and is never written to.
+  does) and is never written to; any `.SLDFTP` path also works.
+- **Forming tool patterns**: a linear pattern feature of a form tool feature is
+  not proved yet; repeated placement is (D2001), so it is the fallback.
 - **Curved edges** may need a different profile route; if
   `InsertSheetMetalEdgeFlange2` refuses an arc, the error names it and the
   existing rejection stays.

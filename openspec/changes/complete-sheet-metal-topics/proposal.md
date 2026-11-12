@@ -32,16 +32,32 @@ answered through the server:
   including the gauge table's available gauges.
 - **New feature tools:** `add_closed_corner`, `add_jog`, `add_sketched_bend`,
   `add_unfold`, `add_fold`, `convert_to_sheet_metal`, `insert_forming_tool`.
+- **Tools the sheet metal benchmark run (2026-11-11) also needed**, done there by
+  standalone scripts (see `benchmark-findings.md`): `edit_flange_profile` (start/end
+  offsets, length, polygon profile, custom relief), `start_offset_mm` /
+  `end_offset_mm` on `add_edge_flange`, `set_bend_radius` for one flange,
+  `apply_gauge_table` on an existing part (with a route that works without
+  Excel), `check_flat_pattern` (flat extents per axis, self-overlap) and
+  `pattern_forming_tool`.
 - **`add_edge_flange` on curved edges:** the profile plane is made normal to
   the edge at the picked point instead of the edge being rejected.
 - **`add_hem`:** an optional inset at each end of the edge ("Edit hem width")
-  and a mitre gap where hems on adjacent edges meet. Hem width failed five API
+  and a mitre gap where hems on adjacent edges meet. Hem width failed six API
   routes last time; this change tries the remaining ones with a stop rule and,
   if none builds, ships a documented trim-cut route that reproduces the inset
   hem's geometry.
 - Every new tool goes through the existing adapter layers (real, base, circuit
   breaker, connection pool, mock), the tool error boundary, support levels,
   hints, docs, skill and progress files.
+
+## Non-goals
+
+- Fixing the faults the benchmark found in already-shipped tools (`add_edge_flange`
+  `one_feature` length reference, partial builds left on failure, the
+  `angle_deg` property error, unreleased `AccessSelections` in shipped code,
+  the mass-properties message, a `document` argument) and a rollback-recovery
+  tool: listed in `benchmark-findings.md`, handled as a separate change. New code in
+  this change follows the rules those faults taught.
 
 ## Proof
 
