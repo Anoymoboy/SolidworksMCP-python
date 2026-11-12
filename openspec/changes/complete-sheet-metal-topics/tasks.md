@@ -22,7 +22,7 @@ and cites them.
 - [x] 2.2 `add_closed_corner`, `add_jog`, `add_sketched_bend` in the real adapter (`sheet_metal_features.py`), base, circuit breaker and pool, with clean-up on failure (every `AccessSelections` released in a `finally`); fake-COM and pass-through tests
 - [x] 2.2m Mock adapter mirrors the three tools; mock tests
 - [x] 2.3 Tools, support levels, hints, catalog, skill, coverage, pitfalls #39-#40, progress
-- [ ] 2.4 Live tests (`tests/live/test_live_sw_sheet_metal_features.py`: underlap/overlap corner face positions, corner errors, plate bent in two, 10 mm jogs at 90°/45°/flipped, too-low jog); demo and merge
+- [ ] 2.4 Live tests, 8 passing on SW 2025 (`tests/live/test_live_sw_sheet_metal_features.py`: underlap/overlap corner face positions, corner errors, plate bent in two, 10 mm jogs at 90°/45°/flipped, too-low jog); demo and merge
 
 ## 3. Unfold / Fold and curved edge flange
 

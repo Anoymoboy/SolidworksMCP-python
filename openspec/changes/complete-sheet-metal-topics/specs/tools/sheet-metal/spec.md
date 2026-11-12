@@ -51,7 +51,7 @@ table, and the gauge table and gauge when one is used.
 
 `add_closed_corner` SHALL close the corner at each flange end face named by a
 point in mm (the faces that get extended), with `corner_type` (`butt`,
-`overlap`, `underlap`; default butt), `gap_mm`, `overlap_ratio` (overlap and
+`overlap`, `underlap`; default overlap, as SOLIDWORKS), `gap_mm`, `overlap_ratio` (overlap and
 underlap only) and `open_bend_region`, and SHALL report the faces it extended.
 A point that is not on a planar end face of a flange SHALL be an error naming
 it. When SOLIDWORKS builds no corner (for example on a one-feature mitred edge

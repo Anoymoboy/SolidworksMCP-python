@@ -194,9 +194,9 @@ a one-feature mitred flange.
 
 - `underlap`: the extended face stops `gap_mm` short of the neighbour's inner
   face; the neighbour is unchanged.
-- `overlap`: the extended face runs flush with the neighbour's outer face and
+- `overlap` (default, as in SOLIDWORKS): the extended face runs flush with the neighbour's outer face and
   the neighbour is trimmed back to `gap_mm` from it.
-- `butt` (default): both flanges change, the neighbour is trimmed and the
+- `butt`: both flanges change, the neighbour is trimmed and the
   extended face stops short, so the part can lose volume.
 
 The bend regions are rebuilt too, so the volume change is not simply the
@@ -208,7 +208,7 @@ from SOLIDWORKS.
 | Parameter | Type | Required | Default | Description |
 |-----------|------|----------|---------|-------------|
 | `face_points_mm` | `List[List[float]]` | ✅ | | `[x, y, z]` on each flange end face to extend, in mm |
-| `corner_type` | `str` | | `butt` | `butt`, `overlap` or `underlap` |
+| `corner_type` | `str` | | `overlap` | `butt`, `overlap` or `underlap` |
 | `gap_mm` | `float` | | `0.1` | Gap left between the faces |
 | `overlap_ratio` | `float` | | SOLIDWORKS default | Overlap/underlap ratio, more than 0 and at most 1 (overlap and underlap only) |
 | `open_bend_region` | `bool` | | `false` | Leave the bend region open |

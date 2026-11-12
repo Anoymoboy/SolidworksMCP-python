@@ -232,7 +232,7 @@ class AddClosedCornerInput(CompatInput):
         "faces of a box. `list_faces` reports face points in mm.",
     )
     corner_type: Literal["butt", "overlap", "underlap"] = Field(
-        default="butt",
+        default="overlap",
         description="How the faces meet: `overlap` puts the extended face "
         "over the neighbouring flange, `underlap` behind it.",
     )

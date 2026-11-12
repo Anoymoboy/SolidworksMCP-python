@@ -151,12 +151,12 @@ async def test_closed_corner_sets_and_reads_back_its_data() -> None:
 
 
 @pytest.mark.asyncio
-async def test_butt_corner_keeps_the_default_ratio() -> None:
+async def test_default_corner_is_an_overlap_with_its_own_ratio() -> None:
     model = _corner_model()
 
     result = await _CornerHarness(model).add_closed_corner([[29, 16, 10]])
 
-    assert result.data["corner_type"] == "butt"
+    assert result.data["corner_type"] == "overlap"
     assert result.data["gap_mm"] == pytest.approx(0.1)
     assert result.data["overlap_ratio"] == 0.5  # untouched
     assert result.data["open_bend_region"] is False

@@ -280,7 +280,7 @@ class SolidWorksSheetMetalFeaturesMixin(SolidWorksSheetMetalMixin):
     async def add_closed_corner(
         self,
         face_points_mm: list[list[float]],
-        corner_type: str = "butt",
+        corner_type: str = "overlap",
         gap_mm: float = DEFAULT_CORNER_GAP_MM,
         overlap_ratio: float | None = None,
         open_bend_region: bool = False,

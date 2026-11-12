@@ -109,7 +109,7 @@ async def test_build_a_bracket(mcp_server, mock_adapter, mock_config) -> None:  
     assert corner["data"]["corner_type"] == "underlap"
     assert corner["data"]["bend_count"] == 2
     butt_ratio = await tools["add_closed_corner"](
-        {"face_points_mm": [[29, 16, 10]], "overlap_ratio": 0.5}
+        {"face_points_mm": [[29, 16, 10]], "corner_type": "butt", "overlap_ratio": 0.5}
     )
     assert butt_ratio["status"] == "error"
     assert "overlap and underlap corners only" in butt_ratio["message"]

@@ -2288,7 +2288,7 @@ class SolidWorksAdapter(ABC):
     async def add_closed_corner(
         self,
         face_points_mm: list[list[float]],
-        corner_type: str = "butt",
+        corner_type: str = "overlap",
         gap_mm: float = 0.1,
         overlap_ratio: float | None = None,
         open_bend_region: bool = False,
@@ -2298,7 +2298,8 @@ class SolidWorksAdapter(ABC):
         Args:
             face_points_mm (list[list[float]]): ``[x, y, z]`` on each flange
                 end face to extend; the flanges must be separate features.
-            corner_type (str): ``butt`` (default), ``overlap`` or ``underlap``.
+            corner_type (str): ``overlap`` (default, as SOLIDWORKS), ``underlap`` or
+                ``butt`` (which also trims the other flange).
             gap_mm (float): Gap between the closed faces.
             overlap_ratio (float | None): Overlap/underlap ratio, ``(0, 1]``;
                 overlap and underlap corners only.
