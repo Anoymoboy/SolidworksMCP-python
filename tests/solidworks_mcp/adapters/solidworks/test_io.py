@@ -93,6 +93,62 @@ async def test_get_mass_properties_missing_gmp_fails() -> None:
     assert "Failed to get mass properties" in (result.error or "")
 
 
+class _BodyHarness(_IOHarness):
+    """IO harness that also reads the document type and the solid bodies."""
+
+    def _get_attr_or_call(self, obj, name):
+        value = getattr(obj, name)
+        return value() if callable(value) else value
+
+    def _attempt_with_error(self, callback):
+        try:
+            return callback(), None
+        except Exception as exc:
+            return None, exc
+
+
+def _part(bodies, mass_property=None, gmp=123):
+    return SimpleNamespace(
+        GetType=lambda: 1,
+        ForceRebuild3=lambda _flag: None,
+        Extension=SimpleNamespace(CreateMassProperty=lambda: mass_property),
+        GetMassProperties=gmp,
+        GetBodies2=lambda _type, _visible: bodies,
+    )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "mass_property",
+    [None, SimpleNamespace(Volume=0.0, SurfaceArea=0.0, Mass=0.0)],
+)
+async def test_get_mass_properties_without_a_solid_body_says_so(
+    monkeypatch, mass_property
+) -> None:
+    """A rolled-back part (no bodies) names the cause, not just a failure."""
+    monkeypatch.setattr(_io_module._sw_type_info, "flagged", lambda obj, *_: obj)
+    harness = _BodyHarness(_part(None, mass_property))
+
+    result = await harness.get_mass_properties()
+
+    assert result.status == AdapterResultStatus.ERROR
+    assert "no solid body to weigh" in (result.error or "")
+    assert "rolled back" in (result.error or "")
+
+
+@pytest.mark.asyncio
+async def test_get_mass_properties_with_a_body_keeps_the_generic_failure(
+    monkeypatch,
+) -> None:
+    """A part that has a body but no readable mass keeps the old message."""
+    monkeypatch.setattr(_io_module._sw_type_info, "flagged", lambda obj, *_: obj)
+    harness = _BodyHarness(_part((SimpleNamespace(),)))
+
+    result = await harness.get_mass_properties()
+
+    assert "Failed to get mass properties" in (result.error or "")
+
+
 def test_get_sw_comtypes_lib_returns_cached_value() -> None:
     """Second call returns the cached module without re-querying the registry (io.py:46-47)."""
     sentinel = object()

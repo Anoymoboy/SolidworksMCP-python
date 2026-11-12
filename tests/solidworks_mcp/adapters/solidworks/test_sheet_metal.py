@@ -70,13 +70,20 @@ class _Editable:
     def __init__(self, on_set=None):
         self.allowance = None
         self.access = []
+        self.released = 0
         self.on_set = on_set
+        self.set_fails = False
 
     def AccessSelections(self, model, component):
         self.access.append(component)
         return True
 
+    def ReleaseSelectionAccess(self):
+        self.released += 1
+
     def SetCustomBendAllowance(self, allowance):
+        if self.set_fails:
+            raise RuntimeError("SetCustomBendAllowance blew up")
         self.allowance = allowance
         if self.on_set is not None:
             self.on_set(allowance)
@@ -220,6 +227,12 @@ class _Manager:
         if not self.model.builds:
             return None
         count = sum(f.type_name == "EdgeFlange" for f in self.model.features) + 1
+        if self.model.flange_fails_at == count:
+            # Its profile sketch is left behind, as SOLIDWORKS leaves it.
+            self.model.features.insert(
+                -1, _Feature(self.model, "Sketch9", "ProfileFeature")
+            )
+            return None
         feature = _Feature(
             self.model,
             f"Edge-Flange{count}",
@@ -294,7 +307,8 @@ class _Model:
         self.SketchManager = _SketchManager(self)
         self.volume: Any = None
         self.Extension = SimpleNamespace(
-            CreateMassProperty=lambda: SimpleNamespace(Volume=self.volume)
+            CreateMassProperty=lambda: SimpleNamespace(Volume=self.volume),
+            DeleteSelection2=self._delete_selection,
         )
         self.builds = True
         self.selectable = True
@@ -310,6 +324,9 @@ class _Model:
         self.line_ok = True
         self.on_plane = False
         self.deleted: list[str] = []
+        self.deleted_with_options: Any = None
+        self.cleared_at = 0
+        self.flange_fails_at: int | None = None
         self.gauge: dict[str, Any] = {}
         self.keeps_calculation = True
         if sheet_metal:
@@ -326,6 +343,7 @@ class _Model:
 
     def ClearSelection2(self, _all):
         self.selected = None
+        self.cleared_at = len(self.selection_log)
 
     def ForceRebuild3(self, _top):
         return True
@@ -370,6 +388,14 @@ class _Model:
 
     def EditDelete(self):
         self.deleted.append(self.selected.Name if self.selected else None)
+        return True
+
+    def _delete_selection(self, options):
+        """IModelDocExtension.DeleteSelection2: removes every selected feature."""
+        selected = self.selection_log[self.cleared_at :]
+        names = [name for name, _mark in selected if isinstance(name, str)]
+        self.deleted_with_options = (names, options)
+        self.features = [f for f in self.features if f.Name not in names]
         return True
 
     def SetAddToDB(self, _on):
@@ -826,6 +852,35 @@ async def test_edge_flange_one_feature_over_all_edges_with_gap_and_trim() -> Non
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("one_feature", [False, True])
+@pytest.mark.parametrize(
+    ("reference", "dim_type"),
+    [("outer_virtual_sharp", 1), ("inner_virtual_sharp", 2)],
+)
+async def test_edge_flange_length_reference_is_set_with_the_length(
+    one_feature, reference, dim_type
+) -> None:
+    """One feature over several edges measured from the inner face (sheet metal benchmark):
+    the reference must be written with the length, not only at creation."""
+    model = _Model(sheet_metal=True)
+    _edge(model, (0, 20, 0))
+    _edge(model, (0, -20, 0))
+
+    result = await _Harness(model).add_edge_flange(
+        [[0, 20, 0], [0, -20, 0]],
+        15,
+        length_reference=reference,
+        one_feature=one_feature,
+    )
+
+    assert result.is_success, result.error
+    for name in result.data["features"]:
+        definition = model.FeatureByName(name).definition
+        assert definition.OffsetDimType == dim_type
+        assert definition.OffsetDistance == pytest.approx(0.015)
+
+
+@pytest.mark.asyncio
 async def test_edge_flange_defaults_leave_gap_and_trim_alone() -> None:
     model = _Model(sheet_metal=True)
     _edge(model, (0, 20, 0))
@@ -885,6 +940,39 @@ async def test_edge_flange_failures(change, fragment) -> None:
     result = await _Harness(model).add_edge_flange([point], 10)
 
     assert fragment in result.error
+
+
+@pytest.mark.asyncio
+async def test_edge_flange_failing_part_way_removes_what_it_built() -> None:
+    model = _Model(sheet_metal=True)
+    for y in (20, -20, 0):
+        _edge(model, (0, y, 0))
+    model.flange_fails_at = 3
+    names_before = [f.Name for f in model.features]
+
+    result = await _Harness(model).add_edge_flange(
+        [[0, 20, 0], [0, -20, 0], [0, 0, 0]], 15
+    )
+
+    assert "built no feature" in result.error
+    # Both flanges built before the failure and the failed one's sketch are gone,
+    # with the sketches they absorbed (swDelete_Absorbed).
+    assert [f.Name for f in model.features] == names_before
+    deleted, options = model.deleted_with_options
+    assert deleted == ["Edge-Flange1", "Edge-Flange2", "Sketch9"]
+    assert options == 2  # swDelete_Absorbed
+
+
+@pytest.mark.asyncio
+async def test_edge_flange_failing_first_leaves_nothing_to_remove() -> None:
+    model = _Model(sheet_metal=True)
+    _edge(model, (0, 20, 0))
+    model.builds = False
+
+    result = await _Harness(model).add_edge_flange([[0, 20, 0]], 15)
+
+    assert "built no feature" in result.error
+    assert model.deleted_with_options is None
 
 
 @pytest.mark.asyncio
@@ -1462,6 +1550,36 @@ async def test_change_refused_by_a_bend() -> None:
     result = await harness.set_sheet_metal_bend_parameters("k_factor", 0.4)
 
     assert "did not accept the new bend calculation on OneBend" in result.error
+    # The access is released, or SOLIDWORKS leaves the part rolled back.
+    assert model.FeatureByName("Edge-Flange1").subs[0].definition.released == 1
+
+
+@pytest.mark.asyncio
+async def test_change_releases_the_selection_access_when_it_raises() -> None:
+    model = _Model(sheet_metal=True)
+    _edge(model, (0, 20, 0))
+    harness = _Harness(model)
+    await harness.add_edge_flange([[0, 20, 0]], 15)
+    bend = model.FeatureByName("Edge-Flange1").subs[0]
+    bend.definition.set_fails = True
+
+    result = await harness.set_sheet_metal_bend_parameters("k_factor", 0.4)
+
+    assert "blew up" in result.error
+    assert bend.definition.released == 1
+
+
+@pytest.mark.asyncio
+async def test_change_keeps_the_access_a_successful_edit_consumed() -> None:
+    model = _Model(sheet_metal=True)
+    _edge(model, (0, 20, 0))
+    harness = _Harness(model)
+    await harness.add_edge_flange([[0, 20, 0]], 15)
+
+    result = await harness.set_sheet_metal_bend_parameters("k_factor", 0.4)
+
+    assert result.is_success, result.error
+    assert model.FeatureByName("Edge-Flange1").subs[0].definition.released == 0
 
 
 @pytest.mark.asyncio

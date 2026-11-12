@@ -174,6 +174,18 @@ DEFAULT_RULES: tuple[ErrorRule, ...] = (
         ),
         patterns=(r"built no feature",),
     ),
+    # Before not_found: its "has no ... body" pattern would also match.
+    ErrorRule(
+        error_type="no_solid_body",
+        hint=(
+            "The part has no solid body. Usually its feature tree is rolled "
+            "back (an interrupted feature edit leaves the rollback bar up): "
+            'roll it to the end with FeatureManager.EditRollback(1, "") or by '
+            "dragging the rollback bar down, then call rebuild_model to name "
+            "any feature that fails to build, fix it, and retry."
+        ),
+        patterns=(r"has no solid body to weigh",),
+    ),
     ErrorRule(
         error_type="not_found",
         hint=(

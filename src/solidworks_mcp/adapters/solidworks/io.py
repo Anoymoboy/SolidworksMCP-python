@@ -1047,6 +1047,32 @@ def _solid_bodies(adapter: Any, part: Any) -> list[Any] | None:
     return [_as_com(adapter, body, "IBody2") or body for body in items if body]
 
 
+NO_SOLID_BODY_MESSAGE = (
+    "The part has no solid body to weigh: its feature tree is rolled back or a "
+    "feature failed"
+)
+
+
+def _require_solid_body(adapter: Any) -> None:
+    """Raise when the active part has no solid body.
+
+    A part whose tree was left rolled back (a feature edit interrupted between
+    ``AccessSelections`` and ``ModifyDefinition``) has none, so mass
+    properties come back empty; say why instead of "failed".
+
+    Args:
+        adapter: A connected ``PyWin32Adapter``.
+
+    Raises:
+        RuntimeError: The active document is a part with no solid body.
+    """
+    if _doc_type(adapter) != 1:
+        return
+    part = _sw_type_info.flagged(adapter.currentModel, "IPartDoc")
+    if _solid_bodies(adapter, part) == []:
+        raise RuntimeError(NO_SOLID_BODY_MESSAGE)
+
+
 def _extreme_point_box(adapter: Any, bodies: list[Any]) -> dict[str, Any] | None:
     """Tight bounding box from each body's six extreme points.
 
@@ -2336,6 +2362,8 @@ class SolidWorksIOMixin:
                 default=None,
             )
 
+            if not mass_props or not mass_props.Volume:
+                _require_solid_body(adapter)
             if mass_props:
                 volume = mass_props.Volume * 1e9
                 surface_area = mass_props.SurfaceArea * 1e6
