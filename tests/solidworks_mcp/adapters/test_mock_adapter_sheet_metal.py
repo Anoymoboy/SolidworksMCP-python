@@ -164,6 +164,52 @@ async def test_miter_flange_is_one_feature_with_a_bend_per_edge() -> None:
 
 
 @pytest.mark.asyncio
+async def test_closed_corner_adds_a_feature_and_no_bend() -> None:
+    adapter, sketch = await _part_with_sketch()
+    await adapter.create_base_flange(sketch, 2, 2)
+    await adapter.add_edge_flange([[0, 20, 0], [30, 0, 0]], 20)
+    await adapter.set_sheet_metal_flat(True)
+
+    corner = await adapter.add_closed_corner([[29, 16, 10]], "overlap", 0.1, 0.5)
+
+    assert corner.data["features"] == ["Closed Corner1"]
+    assert corner.data["bend_count"] == 2
+    assert corner.data["folded_first"] is True
+    assert corner.data["faces"] == 1
+    assert corner.data["corner_type"] == "overlap"
+    assert corner.data["overlap_ratio"] == 0.5
+    assert corner.data["open_bend_region"] is False
+    bad = await adapter.add_closed_corner([[0, 0, 0]], "mitre")
+    assert "corner_type" in bad.error
+    plain, _ = await _part_with_sketch()
+    assert "not sheet metal" in (await plain.add_closed_corner([[0, 0, 0]])).error
+
+
+@pytest.mark.asyncio
+async def test_sketched_bend_and_jog_add_one_and_two_bends() -> None:
+    adapter, sketch = await _part_with_sketch()
+    await adapter.create_base_flange(sketch, 2, 2)
+    line = [[0, -20, 0], [0, 20, 0]]
+
+    bend = await adapter.add_sketched_bend([0, 0, 0], line, [-25, 0, 0])
+    jog = await adapter.add_jog([0, 0, 0], line, [-25, 0, 0], 10)
+
+    assert bend.data["features"] == ["Sketched Bend1"]
+    assert bend.data["bend_count"] == 1
+    assert jog.data["features"] == ["Sketched Bend2", "Sketched Bend3"]
+    assert jog.data["bend_count"] == 3
+    assert jog.data["route"] == "two_sketched_bends"
+    bad_angle = await adapter.add_jog([0, 0, 0], line, [-25, 0, 0], 10, angle_deg=120)
+    assert "at most 90" in bad_angle.error
+    bad_line = await adapter.add_sketched_bend([0, 0, 0], [[0, 0, 0]], [-25, 0, 0])
+    assert "line_mm" in bad_line.error
+    plain, _ = await _part_with_sketch()
+    assert (
+        "not sheet metal" in (await plain.add_jog([0, 0, 0], line, [1, 0, 0], 5)).error
+    )
+
+
+@pytest.mark.asyncio
 async def test_sheet_metal_errors() -> None:
     adapter, sketch = await _part_with_sketch()
 

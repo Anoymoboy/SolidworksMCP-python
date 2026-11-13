@@ -1,10 +1,10 @@
 # Sheet Metal Tools
 
-Build sheet metal parts: a base flange from a sketch, edge flanges and hems on its edges, the gauge read back, and the part flattened or folded. Export the flat blank with [`export_flat_pattern`](engineering-data.md#export_flat_pattern).
+Build sheet metal parts: a base flange from a sketch, edge flanges and hems on its edges, closed corners between flanges, sketched bends and jogs, the gauge read back, and the part flattened or folded. Export the flat blank with [`export_flat_pattern`](engineering-data.md#export_flat_pattern).
 
 > **Prerequisite:** An active Part document. Inputs are in millimetres and degrees.
 
-**Total tools in this category: 7**
+**Total tools in this category: 10**
 
 A typical order: sketch a closed rectangle (or an open L/U profile) → `create_base_flange` → `add_edge_flange` / `add_hem` → `get_sheet_metal_parameters` → `set_sheet_metal_flat` or `export_flat_pattern`.
 
@@ -180,4 +180,103 @@ Fold a hem over straight edges. `open` and `closed` hems take `length_mm` (an op
 
 ```json
 {"edge_points_mm": [[0, -20, 0]], "hem_type": "closed", "length_mm": 6}
+```
+
+---
+
+### `add_closed_corner`
+
+Close the open corner where two flanges meet by extending the end face of one
+of them. Give a point on the end face of each flange to extend: the thin face
+at its end that looks at the neighbouring flange. The flanges must be separate
+features (one `add_edge_flange` call per edge); SOLIDWORKS builds no corner on
+a one-feature mitred flange.
+
+- `underlap`: the extended face stops `gap_mm` short of the neighbour's inner
+  face; the neighbour is unchanged.
+- `overlap` (default, as in SOLIDWORKS): the extended face runs flush with the neighbour's outer face and
+  the neighbour is trimmed back to `gap_mm` from it.
+- `butt`: both flanges change, the neighbour is trimmed and the
+  extended face stops short, so the part can lose volume.
+
+The bend regions are rebuilt too, so the volume change is not simply the
+extended area times the thickness. The tool reads the corner's settings back
+from SOLIDWORKS.
+
+**Parameters:**
+
+| Parameter | Type | Required | Default | Description |
+|-----------|------|----------|---------|-------------|
+| `face_points_mm` | `List[List[float]]` | ✅ | | `[x, y, z]` on each flange end face to extend, in mm |
+| `corner_type` | `str` | | `overlap` | `butt`, `overlap` or `underlap` |
+| `gap_mm` | `float` | | `0.1` | Gap left between the faces |
+| `overlap_ratio` | `float` | | SOLIDWORKS default | Overlap/underlap ratio, more than 0 and at most 1 (overlap and underlap only) |
+| `open_bend_region` | `bool` | | `false` | Leave the bend region open |
+
+**Sample call:** a 60 × 40 × 2 mm plate with 20 mm flanges on its y = +20 and
+x = +30 edges leaves an open corner; the x = +30 flange ends at y = 16:
+
+```json
+{"face_points_mm": [[29, 16, 10]], "corner_type": "underlap", "gap_mm": 0.1}
+```
+
+---
+
+### `add_sketched_bend`
+
+Bend a flat face along a line, e.g. fold a plate in two. The line is sketched
+on the face for you (give it in model mm, across the face); the side holding
+`fixed_point_mm` stays put. `flip_direction: false` bends towards the side the
+face looks at (up from a top face). The volume does not change.
+
+**Parameters:**
+
+| Parameter | Type | Required | Default | Description |
+|-----------|------|----------|---------|-------------|
+| `face_point_mm` | `List[float]` | ✅ | | `[x, y, z]` on the flat face to bend |
+| `line_mm` | `List[List[float]]` | ✅ | | Start and end of the bend line, on that face |
+| `fixed_point_mm` | `List[float]` | ✅ | | A point on the same face, on the side that stays put |
+| `angle_deg` | `float` | | `90` | Bend angle |
+| `position` | `str` | | `bend_centerline` | `bend_centerline` (the line is the middle of the flat bend region), `material_inside` (the bent leg's outer face on the line), `material_outside` (its inner face on the line) or `bend_outside` (the bend starts at the line) |
+| `bend_radius_mm` | `float` | | part default | Bend radius override |
+| `flip_direction` | `bool` | | `false` | Bend the other way |
+
+**Sample call:** bend a 100 × 40 × 2 mm plate (top face z = 0) up at x = 0:
+
+```json
+{"face_point_mm": [0, 0, 0], "line_mm": [[0, -20, 0], [0, 20, 0]], "fixed_point_mm": [-25, 0, 0]}
+```
+
+---
+
+### `add_jog`
+
+Put a Z-shaped step of `offset_mm` in a flat face along a line. SOLIDWORKS' Jog
+feature cannot be built through its API, so the jog is two Sketched Bend
+features: the first on `line_mm`, the second placed from the part's bend
+calculation so the step comes out exactly. The part must use a K-factor, bend
+allowance or bend deduction (not a bend table). The offset must leave room for
+both bends: at 90° at least 2 × radius + thickness (outside offset).
+
+**Parameters:**
+
+| Parameter | Type | Required | Default | Description |
+|-----------|------|----------|---------|-------------|
+| `face_point_mm` | `List[float]` | ✅ | | `[x, y, z]` on the flat face to jog |
+| `line_mm` | `List[List[float]]` | ✅ | | The first bend line, on that face |
+| `fixed_point_mm` | `List[float]` | ✅ | | A point on the side that stays put |
+| `offset_mm` | `float` | ✅ | | Jog height |
+| `offset_reference` | `str` | | `outside` | `outside` (lower face to lower face), `inside` (between the facing faces) or `overall` (across both thicknesses) |
+| `position` | `str` | | `material_inside` | As `add_sketched_bend`, for both bends |
+| `angle_deg` | `float` | | `90` | Jog angle, at most 90 |
+| `bend_radius_mm` | `float` | | part default | Bend radius override |
+| `flip_direction` | `bool` | | `false` | Jog the other way |
+
+The result adds `route` (`two_sketched_bends`), `line_spacing_mm` and
+`second_line_mm` (where the second bend went).
+
+**Sample call:** a 10 mm jog in the same plate at x = 0:
+
+```json
+{"face_point_mm": [0, 0, 0], "line_mm": [[0, -20, 0], [0, 20, 0]], "fixed_point_mm": [-25, 0, 0], "offset_mm": 10}
 ```

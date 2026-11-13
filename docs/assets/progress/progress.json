@@ -1,8 +1,8 @@
 {
  "tools": {
-  "total": 175,
+  "total": 178,
   "by_level": {
-   "stable": 102,
+   "stable": 105,
    "beta": 23,
    "experimental": 10,
    "planned": 40
@@ -49,6 +49,13 @@
     "level": "stable",
     "reason": "",
     "summary": "Draw a circle in the open sketch from its centre and radius, in mm."
+   },
+   {
+    "name": "add_closed_corner",
+    "family": "sheet_metal",
+    "level": "stable",
+    "reason": "",
+    "summary": "Close the open corners of a sheet metal box or tray by extending flange end faces."
    },
    {
     "name": "add_datum_tag",
@@ -112,6 +119,13 @@
     "level": "stable",
     "reason": "",
     "summary": "Fold a hem over straight edges of a sheet metal part to stiffen them or remove a sharp edge."
+   },
+   {
+    "name": "add_jog",
+    "family": "sheet_metal",
+    "level": "stable",
+    "reason": "",
+    "summary": "Jog a flat face of a sheet metal part: a Z-shaped step of `offset_mm` along a line."
    },
    {
     "name": "add_line",
@@ -182,6 +196,13 @@
     "level": "stable",
     "reason": "",
     "summary": "Add a driving dimension to sketch entities: linear, angular, radial or diameter."
+   },
+   {
+    "name": "add_sketched_bend",
+    "family": "sheet_metal",
+    "level": "stable",
+    "reason": "",
+    "summary": "Bend a flat face of a sheet metal part along a line, e.g. fold a plate in two."
    },
    {
     "name": "add_spline",
@@ -1238,11 +1259,11 @@
  "com": {
   "type_library": "83A33D31-27C5-11CE-BFD4-00400513BB57x0x34x0",
   "core": {
-   "covered": 243,
+   "covered": 246,
    "total": 2838
   },
   "api": {
-   "covered": 287,
+   "covered": 289,
    "total": 5985
   },
   "interfaces": [
@@ -1331,6 +1352,8 @@
      "InsertNote",
      "InsertProtrusionBlend2",
      "InsertProtrusionSwept4",
+     "InsertSheetMetal3dBend",
+     "InsertSheetMetalClosedCorner",
      "InsertSheetMetalMiterFlange",
      "InsertSketch",
      "InsertSketch2",
@@ -1465,6 +1488,7 @@
      "InsertProtrusionSwept4",
      "InsertRefPlane",
      "InsertReferencePoint",
+     "InsertSheetMetal3dBend",
      "InsertSheetMetalEdgeFlange2",
      "InsertSheetMetalHem2",
      "InsertSheetMetalMiterFlange"

@@ -1,4 +1,4 @@
-"""Sheet metal tools: base, edge and miter flanges, hem, parameters, flatten/fold.
+"""Sheet metal tools: base, edge and miter flanges, hem, closed corner, sketched bend, jog, parameters, flatten/fold.
 
 Inputs are in millimetres and degrees. Every tool calls a real adapter method
 (``adapters/solidworks/sheet_metal.py``) and returns the adapter's own result.
@@ -218,6 +218,96 @@ class AddMiterFlangeInput(CompatInput):
         default=None,
         ge=0,
         description="Bend radius in mm; the part's default when omitted.",
+    )
+
+
+class AddClosedCornerInput(CompatInput):
+    """Input schema for closing sheet metal corners."""
+
+    face_points_mm: list[list[float]] = Field(
+        min_length=1,
+        description="One [x, y, z] point in mm on the end face of each flange "
+        "to extend across the corner (the thin face at the flange's end, "
+        "facing the neighbouring flange), e.g. the front and rear flanges' end "
+        "faces of a box. `list_faces` reports face points in mm.",
+    )
+    corner_type: Literal["butt", "overlap", "underlap"] = Field(
+        default="overlap",
+        description="How the faces meet: `overlap` puts the extended face "
+        "over the neighbouring flange, `underlap` behind it.",
+    )
+    gap_mm: float = Field(
+        default=0.1, ge=0, description="Gap in mm left between the faces."
+    )
+    overlap_ratio: float | None = Field(
+        default=None,
+        gt=0,
+        le=1,
+        description="Overlap/underlap ratio (overlap and underlap only); "
+        "SOLIDWORKS' default when omitted.",
+    )
+    open_bend_region: bool = Field(
+        default=False, description="Leave the bend region open."
+    )
+
+
+_POSITION_HELP = (
+    "Where the bend sits relative to the line: `bend_centerline` (the line "
+    "is the middle of the flat bend region), `material_inside` (the bent "
+    "leg's outer face on the line), `material_outside` (its inner face on "
+    "the line) or `bend_outside` (the bend starts at the line)."
+)
+
+
+class AddSketchedBendInput(CompatInput):
+    """Input schema for bending a face along a line."""
+
+    face_point_mm: list[float] = Field(
+        min_length=3,
+        max_length=3,
+        description="[x, y, z] in mm on the flat face to bend, e.g. its middle.",
+    )
+    line_mm: list[list[float]] = Field(
+        min_length=2,
+        max_length=2,
+        description="Start and end of the bend line in model mm, on that face "
+        "and across it, e.g. [[0, -20, 0], [0, 20, 0]] across a 40 mm wide plate.",
+    )
+    fixed_point_mm: list[float] = Field(
+        min_length=3,
+        max_length=3,
+        description="[x, y, z] in mm on the same face, on the side of the line "
+        "that stays put.",
+    )
+    angle_deg: float = Field(default=90.0, gt=0, lt=180, description="Bend angle.")
+    position: Literal[
+        "bend_centerline", "material_inside", "material_outside", "bend_outside"
+    ] = Field(default="bend_centerline", description=_POSITION_HELP)
+    bend_radius_mm: float | None = Field(
+        default=None, gt=0, description="Bend radius in mm; the part's when omitted."
+    )
+    flip_direction: bool = Field(
+        default=False,
+        description="False bends towards the side the face looks at (up from "
+        "a top face); true bends the other way.",
+    )
+
+
+class AddJogInput(AddSketchedBendInput):
+    """Input schema for a jog: two opposite bends along a line."""
+
+    offset_mm: float = Field(gt=0, description="Jog height in mm.")
+    offset_reference: Literal["outside", "inside", "overall"] = Field(
+        default="outside",
+        description="What the offset measures: `outside` from the fixed "
+        "part's lower face to the jogged part's lower face, `inside` between "
+        "the facing faces, `overall` across both thicknesses.",
+    )
+    position: Literal[
+        "bend_centerline", "material_inside", "material_outside", "bend_outside"
+    ] = Field(default="material_inside", description=_POSITION_HELP)
+    angle_deg: float = Field(
+        default=90.0, gt=0, le=90, description="Jog angle, at most 90."
     )
 
 
@@ -487,4 +577,104 @@ async def register_sheet_metal_tools(
         features = (result.data or {}).get("features") or []
         return _success(result, f"Added {', '.join(features)}")
 
-    return 7
+    @mcp.tool()
+    async def add_closed_corner(input_data: AddClosedCornerInput) -> dict[str, Any]:
+        """Close the open corners of a sheet metal box or tray by extending flange end faces.
+
+        Name the end face of each flange to extend; the flanges must be separate
+        features (edge flanges added one per edge, not `one_feature`). Needs: an
+        active sheet metal part. Changes: adds one Closed Corner feature.
+        Returns: `data` with `features`, `faces`, `corner_type`, `gap_mm`,
+        `overlap_ratio`, `open_bend_region` (read back from SOLIDWORKS),
+        `volume_before_mm3`, `volume_after_mm3`, `bend_count` and
+        `folded_first`.
+
+        Args:
+            input_data: `face_points_mm` is required.
+
+        Returns:
+            dict[str, Any]: The corner.
+        """
+        input_data = normalize_input(input_data, AddClosedCornerInput)
+        _supports("add_closed_corner")
+        result = await adapter.add_closed_corner(
+            input_data.face_points_mm,
+            input_data.corner_type,
+            input_data.gap_mm,
+            input_data.overlap_ratio,
+            input_data.open_bend_region,
+        )
+        require_success(result, context="Failed to add the closed corner")
+        features = (result.data or {}).get("features") or []
+        return _success(result, f"Added {', '.join(features)}")
+
+    @mcp.tool()
+    async def add_sketched_bend(input_data: AddSketchedBendInput) -> dict[str, Any]:
+        """Bend a flat face of a sheet metal part along a line, e.g. fold a plate in two.
+
+        The line is sketched on the face for you; the side with `fixed_point_mm`
+        stays put and the other side bends by `angle_deg`. Needs: an active sheet
+        metal part. Changes: adds one Sketched Bend feature and its sketch.
+        Returns: `data` with `features`, `volume_before_mm3`, `volume_after_mm3`,
+        `bend_count` and `folded_first`.
+
+        Args:
+            input_data: `face_point_mm`, `line_mm` and `fixed_point_mm` are
+                required.
+
+        Returns:
+            dict[str, Any]: The bend.
+        """
+        input_data = normalize_input(input_data, AddSketchedBendInput)
+        _supports("add_sketched_bend")
+        result = await adapter.add_sketched_bend(
+            input_data.face_point_mm,
+            input_data.line_mm,
+            input_data.fixed_point_mm,
+            input_data.angle_deg,
+            input_data.position,
+            input_data.bend_radius_mm,
+            input_data.flip_direction,
+        )
+        require_success(result, context="Failed to add the sketched bend")
+        features = (result.data or {}).get("features") or []
+        return _success(result, f"Added {', '.join(features)}")
+
+    @mcp.tool()
+    async def add_jog(input_data: AddJogInput) -> dict[str, Any]:
+        """Jog a flat face of a sheet metal part: a Z-shaped step of `offset_mm` along a line.
+
+        Built as two Sketched Bend features (SOLIDWORKS' Jog feature cannot be
+        made through its API): the first bend on `line_mm`, the second placed
+        so the step is exactly `offset_mm`. The part must use a K-factor, bend
+        allowance or bend deduction. Needs: an active sheet metal part.
+        Changes: adds two Sketched Bend features and their sketches. Returns:
+        `data` with `features`, `route`, `line_spacing_mm`, `second_line_mm`,
+        `volume_before_mm3`, `volume_after_mm3`, `bend_count` and
+        `folded_first`.
+
+        Args:
+            input_data: `face_point_mm`, `line_mm`, `fixed_point_mm` and
+                `offset_mm` are required.
+
+        Returns:
+            dict[str, Any]: The two bends.
+        """
+        input_data = normalize_input(input_data, AddJogInput)
+        _supports("add_jog")
+        result = await adapter.add_jog(
+            input_data.face_point_mm,
+            input_data.line_mm,
+            input_data.fixed_point_mm,
+            input_data.offset_mm,
+            input_data.offset_reference,
+            input_data.position,
+            input_data.angle_deg,
+            input_data.bend_radius_mm,
+            input_data.flip_direction,
+        )
+        require_success(result, context="Failed to add the jog")
+        features = (result.data or {}).get("features") or []
+        return _success(result, f"Added a jog ({', '.join(features)})")
+
+    return 10

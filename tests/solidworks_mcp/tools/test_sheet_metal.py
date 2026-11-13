@@ -48,8 +48,8 @@ def test_inputs_validate() -> None:
 
 
 @pytest.mark.asyncio
-async def test_registers_seven_tools(mcp_server, mock_adapter, mock_config) -> None:  # noqa: ANN001
-    assert await register_sheet_metal_tools(mcp_server, mock_adapter, mock_config) == 7
+async def test_registers_ten_tools(mcp_server, mock_adapter, mock_config) -> None:  # noqa: ANN001
+    assert await register_sheet_metal_tools(mcp_server, mock_adapter, mock_config) == 10
 
 
 @pytest.mark.asyncio
@@ -97,6 +97,51 @@ async def test_build_a_bracket(mcp_server, mock_adapter, mock_config) -> None:  
     hem = await tools["add_hem"]({"edge_points_mm": [[0, -20, 0]], "length_mm": 6})
     assert hem["message"] == "Added Hem1"
     assert hem["data"]["bend_count"] == 2
+    corner = await tools["add_closed_corner"](
+        {
+            "face_points_mm": [[29, 16, 10]],
+            "corner_type": "underlap",
+            "gap_mm": 0.2,
+            "overlap_ratio": 1,
+        }
+    )
+    assert corner["message"] == "Added Closed Corner1"
+    assert corner["data"]["corner_type"] == "underlap"
+    assert corner["data"]["bend_count"] == 2
+    butt_ratio = await tools["add_closed_corner"](
+        {"face_points_mm": [[29, 16, 10]], "corner_type": "butt", "overlap_ratio": 0.5}
+    )
+    assert butt_ratio["status"] == "error"
+    assert "overlap and underlap corners only" in butt_ratio["message"]
+    bend = await tools["add_sketched_bend"](
+        {
+            "face_point_mm": [0, 0, 0],
+            "line_mm": [[0, -20, 0], [0, 20, 0]],
+            "fixed_point_mm": [-25, 0, 0],
+            "position": "material_inside",
+        }
+    )
+    assert bend["message"] == "Added Sketched Bend1"
+    jog = await tools["add_jog"](
+        {
+            "face_point_mm": [0, 0, 0],
+            "line_mm": [[0, -20, 0], [0, 20, 0]],
+            "fixed_point_mm": [-25, 0, 0],
+            "offset_mm": 10,
+        }
+    )
+    assert jog["message"] == "Added a jog (Sketched Bend2, Sketched Bend3)"
+    assert jog["data"]["route"] == "two_sketched_bends"
+    steep = await tools["add_jog"](
+        {
+            "face_point_mm": [0, 0, 0],
+            "line_mm": [[0, -20, 0], [0, 20, 0]],
+            "fixed_point_mm": [-25, 0, 0],
+            "offset_mm": 10,
+            "angle_deg": 120,
+        }
+    )
+    assert steep["status"] == "error"
 
     mitred = await tools["add_edge_flange"](
         {
@@ -108,7 +153,7 @@ async def test_build_a_bracket(mcp_server, mock_adapter, mock_config) -> None:  
         }
     )
     assert mitred["message"] == "Added Edge-Flange2"
-    assert mitred["data"]["bend_count"] == 4
+    assert mitred["data"]["bend_count"] == 7  # 2 before, 3 from bend and jog
     miter = await tools["add_miter_flange"](
         {
             "edge_points_mm": [[30, 0, 0], [0, 20, 0]],

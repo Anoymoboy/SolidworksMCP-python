@@ -1295,6 +1295,50 @@ mesh; benchmark question SIM1 and `tests/live/test_live_sw_simulation_benchmark.
 
 ---
 
+## 39. Sheet metal closed corner: select end faces, edit the data afterwards
+
+Measured live on SOLIDWORKS 2025 (2026-11-11 sheet metal benchmark run,
+`spikes/sheet_metal/benchmark/closed_corner.py`; 2026-11-12 `add_closed_corner`).
+
+- `IModelDoc2.InsertSheetMetalClosedCorner()` takes no arguments: select the
+  flange **end faces to extend** first (`IEntity.Select4`, mark 0). It returns
+  nothing useful; count features to see whether it built a `CornerFeat`.
+- It builds with SOLIDWORKS' defaults (overlap, 0.2 mm). Set the rest through
+  `IClosedCornerFeatureData`: `CornerType` (1 butt, 2 overlap, 3 underlap),
+  `GapDistance` (m), `OverlapUnderlapRatio`, `OpenBendRegion`, between
+  `AccessSelections` and `ModifyDefinition`. Release the selections in a
+  `finally` if the edit is not committed: a raise in between leaves the part
+  rolled back with no body.
+- It builds only between **separate** flange features. On one mitred edge
+  flange there is no end face to extend, and an end face with no neighbouring
+  flange builds nothing.
+- `butt` trims the neighbouring flange as well as extending the chosen one; on
+  a 2 mm box corner a 0.1 mm butt corner *lowered* the volume by 24 mm³, while
+  overlap and underlap each added about 51 mm³. Check face positions, not the
+  volume change, when testing a corner.
+
+## 40. Sketched bend positions, and why a jog is two sketched bends
+
+Measured live on SOLIDWORKS 2025, 2026-11-12, on a 100 x 40 x 2 mm plate (R2,
+K 0.5) bent along x = 0 (`add_sketched_bend`, `add_jog`).
+
+- `IFeatureManager.InsertSheetMetal3dBend(angle, use_default_radius, radius,
+  flip, position, allowance)` builds an `SM3dBend` with the line's sketch
+  selected by name (`SelectByID2(name, "SKETCH")`) and the fixed face at a
+  point (`SelectByID2("", "FACE")`), both mark 0. The allowance must be a real
+  `ICustomBendAllowance` (pitfall #36).
+- `position`: 0 bend centreline (leg's outer face at x = 1.644), 1 material
+  inside (x = 0), 2 material outside (x = 2), 3 bend outside (x = 4); 4 and 5
+  build nothing. `flip` False bends towards the side the sketched face looks at.
+- `IModelDoc2.InsertSheetMetalJog` built nothing in ~150 combinations of
+  arguments, selection marks and order (2026-11-11). Two sketched bends give
+  the same geometry: build the far bend first, flipped, then the near one,
+  both at the same position. The lines are `m + BA` apart in the flat, where
+  `m = (inside offset - 2R + (2R + T) cos(a)) / sin(a)`; a 10 mm outside jog at
+  90° and at 45° both measured 10.000 mm.
+
+---
+
 ## Adapter wiring traps — not COM, same silent-failure shape
 
 These are not SolidWorks issues, but they fail the same way: the code imports, the tests
