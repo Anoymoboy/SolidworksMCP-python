@@ -1337,6 +1337,32 @@ K 0.5) bent along x = 0 (`add_sketched_bend`, `add_jog`).
   `m = (inside offset - 2R + (2R + T) cos(a)) / sin(a)`; a 10 mm outside jog at
   90° and at 45° both measured 10.000 mm.
 
+## 41. Weldment structural members: groups as a dispatch array, butt corners ignored
+
+Measured live on SOLIDWORKS 2025, 2026-11-13 (`spikes/weldments/`,
+`add_structural_member`), on a 500 x 300 mm 3D-sketched frame in ANSI inch
+square tube 2 x 2 x 0.25.
+
+- `IFeatureManager.InsertStructuralWeldment5(path, 1, True, groups,
+  configuration)` builds the member. `groups` and each
+  `IStructuralMemberGroup.Segments` must be a `VARIANT(VT_ARRAY |
+  VT_DISPATCH)`. `configuration` is the size (a configuration of the
+  `.sldlfp`). Add `InsertWeldmentFeature()` first if `IPartDoc.IsWeldment()`
+  is false. The call returns `None` and builds nothing when a group's
+  segments branch (three segments at one point).
+- `CornerTreatmentType` 1 is end miter. 2 and 3 (end butt 1/2) are stored and
+  read back, but build exactly what no corner treatment builds, both at
+  creation and through `ModifyDefinition`. Butt joints need the Trim/Extend
+  feature.
+- `IStructuralMemberFeatureData.AccessSelections(model, component)` and
+  `ModifyDefinition(data, model, component)` reject Python `None` for the
+  component (type mismatch, as in #11). Pass `VARIANT(VT_DISPATCH, None)`.
+- `ISketchManager.InsertSketch(True)` closes a 3D sketch opened with
+  `IModelDoc2.Insert3DSketch2(True)`.
+- The profile folder is `ISldWorks.GetUserPreferenceStringValue(29)`.
+  `ISldWorks.GetConfigurationNames(path)` lists a profile's sizes without
+  opening it.
+
 ---
 
 ## Adapter wiring traps — not COM, same silent-failure shape

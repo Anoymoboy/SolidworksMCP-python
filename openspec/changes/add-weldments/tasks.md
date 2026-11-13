@@ -1,0 +1,43 @@
+# Tasks
+
+Delivered in phases, one PR each. Each phase gets a live demo with the
+user, then merges, before the next phase starts.
+
+## 1. Frame basics (3D sketch, profiles, structural member, miter, gaps)
+
+- [x] 1.1 Spike the core path and the options (`spikes/weldments/`); findings in design.md D1-D3
+- [x] 1.2 Pure helpers in `adapters/solidworks/weldments.py` (no COM): profile-library walk for both layouts, input validation, mm→m, deg→rad, corner names, branch check; unit tests
+- [x] 1.3 `base.py` defaults for `create_3d_sketch`, `add_3d_line`, `list_weldment_profiles`, `add_structural_member`; circuit breaker and pool pass-throughs; wrapper tests
+- [x] 1.3m Mock adapter: 3D sketches with named lines, members, weldment cut list, the spec's errors; mock tests
+- [x] 1.4 Real adapter mixin (D1-D3), method-flagged, through `_handle_com_operation`; fake-COM unit tests (success, branch → nothing built, unknown segment)
+- [x] 1.5 `tools/weldments.py`, registration, support levels, hints, catalog page, coverage rows, pitfalls (butt corners ignored; AccessSelections null)
+- [x] 1.6 Skill weldments section
+- [x] 1.7 Live tests `tests/live/test_live_sw_weldments.py`, 8 passing on SW 2025 (frame lengths with miter, gaps, no corner treatment, branch error, unknown names, profile list, rotation); demoed 2026-11-13 and merged
+
+## 2. Trim/Extend, end caps, gussets
+
+- [ ] 2.1 Probe `InsertWeldmentTrimFeature2` (end trim, butt 1/2, miter; planar face and body boundaries), `InsertEndCapFeature3`, `InsertGussetFeature3`
+- [ ] 2.2 `trim_extend_members`, `add_end_cap`, `add_gusset` through every layer, mock included; unit tests
+- [ ] 2.3 Tools, docs, skill; live tests (butt corner lengths, end cap volume, gusset volume); demo and merge
+
+## 3. Weldment part modification and corner modification
+
+- [ ] 3.1 Probe editing a member through `IStructuralMemberFeatureData` (profile path, size, groups) with `ModifyDefinition`; probe per-corner overrides (`GetConnectionPoints`)
+- [ ] 3.2 `edit_structural_member` (and a per-corner tool if found) through every layer; unit tests
+- [ ] 3.3 Tools, docs; live tests (size change updates lengths and volume); demo and merge
+
+## 4. Custom profiles and advanced weldment parts
+
+- [ ] 4.1 Probe saving a profile sketch as `.sldlfp` into `<library>\<standard>\<type>`, with sizes as configurations, and using it in `add_structural_member`
+- [ ] 4.2 `create_weldment_profile` through every layer; unit tests
+- [ ] 4.3 Advanced part live test: two member features with different profiles, a custom profile, a plate body; demo and merge
+
+## 5. Cut list folders and the drawing cut list
+
+- [ ] 5.1 Probe folder rename, `SetAutomaticCutList`, `UpdateCutList`, folder custom properties, `ExcludeFromCutList`, `IView.InsertWeldmentTable`
+- [ ] 5.2 `manage_cut_list`, `insert_weldment_cut_list` through every layer; unit tests
+- [ ] 5.3 Live tests (folder count and names, table row count and lengths); demo and merge
+
+## 6. Close-out
+
+- [ ] 6.1 Benchmark-style end-to-end live test (weldment benchmark practice part if the user supplies one); archive the change and sync specs

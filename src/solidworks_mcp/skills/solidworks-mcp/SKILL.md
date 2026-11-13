@@ -105,6 +105,27 @@ builds two sketched bends and places the second from the part's bend
 calculation. Pick the inside edge
 of a face to fold an edge flange into the part.
 
+## Weldments
+
+A weldment is a frame of structural members (tube, pipe, angle, beam) laid
+along sketch lines. Draw the path first: `create_3d_sketch`, one
+`add_3d_line` per member (points in **mm**; each call returns the line's
+segment name, `Line1`...), then `exit_sketch`. A flat frame can use a 2D
+sketch instead. Find the profile with `list_weldment_profiles` (give a
+standard to see its sizes), then `add_structural_member` with the sketch,
+the profile (`standard`, `profile_type`, `size`) and `groups`. The first
+member turns the part into a weldment.
+
+Groups decide how members meet. A group is a chain of connected segments
+without branches (a rectangle) or a set of parallel segments; members meeting
+at a T or a cross go in different groups. Each group's corners are mitred
+unless `corner_treatment` is `none`, and a later group is trimmed against the
+earlier ones (a leg stops at the frame tube's face). `gap_within_group_mm`
+opens the mitred corners, `gap_other_groups_mm` the trims. Butt joints are not
+built by this tool. Check each member's length in the result's members list
+(the cut list's LENGTH: a mitred member's outer length) or with
+`get_cut_list_properties`.
+
 ## Check the result
 
 A tool returning `status: success` means SolidWorks accepted the call, not

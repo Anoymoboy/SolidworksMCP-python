@@ -2016,6 +2016,45 @@ class ConnectionPoolAdapter(SolidWorksAdapter):
             ),
         )
 
+    async def create_3d_sketch(self) -> AdapterResult[str]:
+        """Run create_3d_sketch using pool."""
+        return await self._execute_with_pool(
+            "create_3d_sketch", lambda adapter: adapter.create_3d_sketch()
+        )
+
+    async def add_3d_line(
+        self, start_mm: list[float], end_mm: list[float]
+    ) -> AdapterResult[dict[str, Any]]:
+        """Run add_3d_line using pool."""
+        return await self._execute_with_pool(
+            "add_3d_line", lambda adapter: adapter.add_3d_line(start_mm, end_mm)
+        )
+
+    async def list_weldment_profiles(
+        self, standard: str | None = None, profile_type: str | None = None
+    ) -> AdapterResult[dict[str, Any]]:
+        """Run list_weldment_profiles using pool."""
+        return await self._execute_with_pool(
+            "list_weldment_profiles",
+            lambda adapter: adapter.list_weldment_profiles(standard, profile_type),
+        )
+
+    async def add_structural_member(
+        self,
+        sketch_name: str,
+        standard: str,
+        profile_type: str,
+        size: str | None,
+        groups: list[dict[str, Any]],
+    ) -> AdapterResult[dict[str, Any]]:
+        """Run add_structural_member using pool."""
+        return await self._execute_with_pool(
+            "add_structural_member",
+            lambda adapter: adapter.add_structural_member(
+                sketch_name, standard, profile_type, size, groups
+            ),
+        )
+
     async def insert_model_dimensions(
         self,
         view_name: str | None = None,

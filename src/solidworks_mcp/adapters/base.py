@@ -2387,6 +2387,96 @@ class SolidWorksAdapter(ABC):
             error="add_jog is not implemented by this adapter",
         )
 
+    # ------------------------------------------------------------------
+    # Weldments
+    # ------------------------------------------------------------------
+
+    async def create_3d_sketch(self) -> AdapterResult[str]:
+        """Open a 3D sketch on the active part.
+
+        ``exit_sketch`` closes it. Lines go in with :meth:`add_3d_line`.
+
+        Returns:
+            AdapterResult[str]: The sketch name, e.g. ``"3DSketch1"``.
+        """
+        return AdapterResult(
+            status=AdapterResultStatus.ERROR,
+            error="create_3d_sketch is not implemented by this adapter",
+        )
+
+    async def add_3d_line(
+        self, start_mm: list[float], end_mm: list[float]
+    ) -> AdapterResult[dict[str, Any]]:
+        """Add a line between two points in space to the open 3D sketch.
+
+        Args:
+            start_mm (list[float]): ``[x, y, z]`` of the start, mm.
+            end_mm (list[float]): ``[x, y, z]`` of the end, mm.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``entity_id``, ``segment_name``
+            (SOLIDWORKS' name, e.g. ``"Line1"``, which
+            :meth:`add_structural_member` takes), ``sketch`` and ``length_mm``.
+        """
+        return AdapterResult(
+            status=AdapterResultStatus.ERROR,
+            error="add_3d_line is not implemented by this adapter",
+        )
+
+    async def list_weldment_profiles(
+        self, standard: str | None = None, profile_type: str | None = None
+    ) -> AdapterResult[dict[str, Any]]:
+        """List the weldment profile library: standards, types and sizes.
+
+        Args:
+            standard (str | None): Keep only this standard (sizes are read
+                only when a standard is given).
+            profile_type (str | None): Keep only this profile type.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``library`` (the folder) and
+            ``standards``, each with ``name`` and ``types`` (``name``,
+            ``path``, ``layout``, ``sizes``).
+        """
+        return AdapterResult(
+            status=AdapterResultStatus.ERROR,
+            error="list_weldment_profiles is not implemented by this adapter",
+        )
+
+    async def add_structural_member(
+        self,
+        sketch_name: str,
+        standard: str,
+        profile_type: str,
+        size: str | None,
+        groups: list[dict[str, Any]],
+    ) -> AdapterResult[dict[str, Any]]:
+        """Build structural members along segments of a sketch.
+
+        The Weldment feature is added first when the part has none.
+
+        Args:
+            sketch_name (str): The 2D or 3D sketch holding the path segments.
+            standard (str): Profile standard folder, e.g. ``"ansi inch"``.
+            profile_type (str): Profile type, e.g. ``"square tube"``.
+            size (str | None): Size, e.g. ``"2 x 2 x 0.25"``; ``None`` for a
+                profile with one size.
+            groups (list[dict[str, Any]]): Each with ``segments`` (names) and
+                optional ``corner_treatment`` (``none``/``miter``),
+                ``gap_within_group_mm``, ``gap_other_groups_mm`` and
+                ``rotation_deg``.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``feature``, ``weldment_added``,
+            ``profile_path``, ``size``, ``groups``, ``body_count``,
+            ``volume_mm3`` and ``members`` (cut list folder, quantity,
+            length).
+        """
+        return AdapterResult(
+            status=AdapterResultStatus.ERROR,
+            error="add_structural_member is not implemented by this adapter",
+        )
+
     async def insert_model_dimensions(
         self,
         view_name: str | None = None,

@@ -29,6 +29,7 @@ from .base import (
     SolidWorksModel,
     SweepParameters,
 )
+from .mock_weldments import MockWeldmentsMixin
 from .solidworks.drawing_standard import gtol_problem
 from .solidworks.features import _AXIS_PLANE_PAIRS
 from .solidworks.io import _normalise_unit_system as _normalise_mock_unit_system
@@ -146,7 +147,7 @@ class _BoolCallable:
         return bool(self._getter())
 
 
-class MockSolidWorksAdapter(SolidWorksAdapter):
+class MockSolidWorksAdapter(MockWeldmentsMixin, SolidWorksAdapter):
     """Mock adapter that simulates SolidWorks operations.
 
     Args:
@@ -308,6 +309,7 @@ class MockSolidWorksAdapter(SolidWorksAdapter):
         self._current_sketch = None
         self._selection.clear()
         self._sheet_metal.clear()
+        self.__dict__.pop("_weldment_state", None)
 
     def is_connected(self) -> bool:
         """Check if mock connection is active.
@@ -4463,6 +4465,15 @@ class MockSolidWorksAdapter(SolidWorksAdapter):
         if self._current_model is None:
             return AdapterResult(
                 status=AdapterResultStatus.ERROR, error="No active model"
+            )
+        if self._wm_mock_members():
+            return AdapterResult(
+                status=AdapterResultStatus.SUCCESS,
+                data={
+                    "updated": True,
+                    "cut_lists": self._wm_mock_cut_lists(),
+                    "mock": True,
+                },
             )
         state = self._mock_sheet_metal()
         if state is None:

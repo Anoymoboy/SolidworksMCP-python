@@ -241,7 +241,7 @@ Extends `IModelDoc2` for parts: body operations, material assignment, sheet meta
 | Bend calculation (`ICustomBendAllowance`) and gauge tables | Implemented | `create_base_flange` (`bend_calculation`, `gauge_table_path`, `gauge`), `set_sheet_metal_bend_parameters` — K-factor, bend allowance, bend deduction, bend table |
 | Base flange / edge flange / miter flange / hem / closed corner | Implemented | `create_base_flange`, `add_edge_flange`, `add_miter_flange`, `add_hem`, `add_closed_corner` (`IClosedCornerFeatureData`), `add_sketched_bend` (`InsertSheetMetal3dBend`), `add_jog` (two sketched bends; `InsertSheetMetalJog` builds nothing) (convert-to-sheet-metal, tab: still missing) |
 | Flatten / fold | Implemented | `set_sheet_metal_flat` (suppresses the Flat-Pattern feature) |
-| Weldment operations | **Missing** (Low) | Structural member insertion |
+| Weldment structural members (`InsertStructuralWeldment5`, `InsertWeldmentFeature`) | Implemented | `add_structural_member` (groups, miter or no corner treatment, gaps, rotation), `list_weldment_profiles`, `create_3d_sketch` / `add_3d_line` (`Insert3DSketch2`); trim/extend, end caps, gussets, cut list folders: later phases of `add-weldments` |
 | `GetFeatureManagerDesignTree` | Implemented (indirectly) | `list_features` |
 | Multi-body: `InsertCombineFeature` | **Missing** (Medium) | Combine / subtract bodies |
 | `InsertShell` | **Missing** (Medium) | Shell feature |
