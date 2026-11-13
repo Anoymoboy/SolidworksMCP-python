@@ -216,3 +216,40 @@ modification is covered by:
   and per group (by 1-based number) the corner treatment, gaps and
   rotation. Segment membership is not editable; build a new member for a
   new path.
+
+## D8. Phase 4: custom profiles, advanced weldment parts
+
+Spike evidence: `spikes/weldments/probe_custom_profile.py` (SOLIDWORKS 2025,
+2026-11-13).
+
+**Saving a profile.** The profile is a part with a closed 2D sketch, drawn
+on a plane through the origin, which becomes the member's pierce point.
+Saving it to `<library>\<standard>\<type>\<size>.sldlfp` with
+`IModelDoc2.SaveAs3(path, 0, 2)` returns 0 and writes the file. The library
+folder accepts new files and folders from ordinary users (`BUILTIN\Users`:
+add file, add subdirectory). Selecting the sketch first made no difference.
+
+Using it: `list_weldment_profiles` lists it at once (layout
+`file_per_size`), and a 300 mm member of a 40 × 20 mm tube with a 3 mm wall
+measures (40·20 − 34·14) × 300 = 97200 mm³.
+
+**Description.** A DESCRIPTION custom property on the profile part names the
+cut list folder ("FLAT TUBE 40 X 20 X 3"). Without one the folder is
+"Cut-List-Item1". The tool always sets one, defaulting to "<TYPE> <SIZE>"
+in capitals.
+
+**Layout.** New profiles use one file per size, so more sizes are more
+calls with the same standard and type. A configured file `<type>.sldlfp`
+of the same name already in the standard would clash; the tool refuses
+that. It also refuses an existing size unless `overwrite` is set.
+
+**After saving.** The open document is the profile file now; the tool closes
+it, so the next `create_part` starts the weldment.
+
+**Advanced part.** No new COM is needed. The live test combines:
+- two member features with different profiles: the frame in square tube,
+  and the legs in the custom profile;
+- a plate body, extruded with `merge_result: false` from a plane on the
+  frame's top face.
+
+It checks the body count and that each of these has its own cut list folder.

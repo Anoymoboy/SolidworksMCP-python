@@ -176,3 +176,29 @@ cut list lengths.
 - **WHEN** `group` is larger than the member's group count
 - **THEN** the tool returns an invalid-input error, and the part is
   unchanged
+
+### Requirement: A sketch can be saved as a weldment profile in the library
+
+`create_weldment_profile` SHALL save the active part's named 2D sketch as
+`<library>/<standard>/<profile_type>/<size>.sldlfp`. It sets the DESCRIPTION
+property: the given `description`, else "<PROFILE_TYPE> <SIZE>". It closes
+the profile document. The payload SHALL hold the path, standard, type,
+size and description.
+
+#### Scenario: A custom tube used for a member
+
+- **WHEN** a 40 × 20 mm rectangle with a 34 × 14 mm rectangle inside, on the
+  Front plane, is saved as standard "mcp-test", type "flat tube", size
+  "40 x 20 x 3", and a 300 mm member is built with it
+- **THEN** `list_weldment_profiles` lists the size, the member's volume is
+  97200 mm³ within 0.5 mm³, and its cut list folder is "FLAT TUBE 40 X 20 X 3"
+
+#### Scenario: The size exists already
+
+- **WHEN** the target file exists and `overwrite` is false
+- **THEN** the tool returns an invalid-input error and writes nothing
+
+#### Scenario: A name with a path character
+
+- **WHEN** the standard, type or size contains `\ / : * ? " < > |`
+- **THEN** input validation rejects it

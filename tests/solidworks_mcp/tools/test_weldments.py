@@ -1,4 +1,4 @@
-"""The weldment tools on the mock adapter (add-weldments phases 1-3)."""
+"""The weldment tools on the mock adapter (add-weldments phases 1-4)."""
 
 from __future__ import annotations
 
@@ -9,6 +9,7 @@ from solidworks_mcp.tools.weldments import (
     AddEndCapInput,
     AddGussetInput,
     AddStructuralMemberInput,
+    CreateWeldmentProfileInput,
     EditStructuralMemberInput,
     MemberGroupChange,
     StructuralMemberGroup,
@@ -39,8 +40,8 @@ def test_inputs_validate() -> None:
 
 
 @pytest.mark.asyncio
-async def test_registers_nine_tools(mcp_server, mock_adapter, mock_config) -> None:  # noqa: ANN001
-    assert await register_weldment_tools(mcp_server, mock_adapter, mock_config) == 9
+async def test_registers_ten_tools(mcp_server, mock_adapter, mock_config) -> None:  # noqa: ANN001
+    assert await register_weldment_tools(mcp_server, mock_adapter, mock_config) == 10
 
 
 @pytest.mark.asyncio
@@ -235,3 +236,43 @@ async def test_read_and_edit_tools(mcp_server, mock_adapter, mock_config) -> Non
     assert missing["error_type"] == "invalid_input"
     nothing = await tools["edit_structural_member"]({"feature_name": name})
     assert nothing["error_type"] == "invalid_input"
+
+
+@pytest.mark.parametrize("bad", ["a/b", " a", "a ", "x:y", ""])
+def test_profile_names_are_validated(bad) -> None:
+    with pytest.raises(ValueError):
+        CreateWeldmentProfileInput(
+            sketch_name="Sketch1", standard=bad, profile_type="t", size="s"
+        )
+
+
+@pytest.mark.asyncio
+async def test_create_weldment_profile_tool(
+    mcp_server, mock_adapter, mock_config
+) -> None:  # noqa: ANN001
+    await register_weldment_tools(mcp_server, mock_adapter, mock_config)
+    tools = await _tools(mcp_server)
+    await mock_adapter.create_part()
+    sketch = await mock_adapter.create_sketch("Front")
+    await mock_adapter.exit_sketch()
+    saved = await tools["create_weldment_profile"](
+        {
+            "sketch_name": sketch.data["name"],
+            "standard": "mcp",
+            "profile_type": "flat tube",
+            "size": "40 x 20 x 3",
+        }
+    )
+    assert saved["message"] == "Saved profile mcp / flat tube / 40 x 20 x 3"
+    await mock_adapter.create_part()
+    sketch = await mock_adapter.create_sketch("Front")
+    await mock_adapter.exit_sketch()
+    again = await tools["create_weldment_profile"](
+        {
+            "sketch_name": sketch.data["name"],
+            "standard": "mcp",
+            "profile_type": "flat tube",
+            "size": "40 x 20 x 3",
+        }
+    )
+    assert again["error_type"] == "invalid_input"

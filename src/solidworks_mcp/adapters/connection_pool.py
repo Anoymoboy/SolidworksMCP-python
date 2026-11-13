@@ -2144,6 +2144,23 @@ class ConnectionPoolAdapter(SolidWorksAdapter):
             ),
         )
 
+    async def create_weldment_profile(
+        self,
+        sketch_name: str,
+        standard: str,
+        profile_type: str,
+        size: str,
+        description: str | None = None,
+        overwrite: bool = False,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Run create_weldment_profile using pool."""
+        return await self._execute_with_pool(
+            "create_weldment_profile",
+            lambda adapter: adapter.create_weldment_profile(
+                sketch_name, standard, profile_type, size, description, overwrite
+            ),
+        )
+
     async def insert_model_dimensions(
         self,
         view_name: str | None = None,

@@ -316,6 +316,32 @@ def profile_from_path(root: str, path: str) -> tuple[str | None, str | None]:
     return None, None
 
 
+_BAD_NAME_CHARS = set('\\/:*?"<>|')
+
+
+def check_profile_names(standard: str, profile_type: str, size: str) -> str | None:
+    """Return a problem with the names a new profile is filed under, or ``None``."""
+    for label, value in (
+        ("standard", standard),
+        ("profile_type", profile_type),
+        ("size", size),
+    ):
+        if not value or value != value.strip():
+            return f"{label} must be a name without leading or trailing spaces"
+        bad = sorted(set(value) & _BAD_NAME_CHARS)
+        if bad or value in (".", ".."):
+            return (
+                f"{label} {value!r} may not contain any of "
+                '\\ / : * ? " < > | (it becomes a folder or file name)'
+            )
+    return None
+
+
+def profile_description(profile_type: str, size: str, description: str | None) -> str:
+    """The cut list DESCRIPTION a new profile carries."""
+    return description.strip() if description else f"{profile_type} {size}".upper()
+
+
 def check_member_edit(
     size: str | None,
     standard: str | None,
@@ -741,6 +767,104 @@ class SolidWorksWeldmentsMixin:
                 else []
             )
         return result
+
+    # ------------------------------------------------------------------
+    # Custom profiles (design.md D8)
+    # ------------------------------------------------------------------
+
+    async def create_weldment_profile(
+        self,
+        sketch_name: str,
+        standard: str,
+        profile_type: str,
+        size: str,
+        description: str | None = None,
+        overwrite: bool = False,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Save a 2D sketch as a weldment profile in the library; see base."""
+        guard = self._wm_require_part("create_weldment_profile")
+        if guard is not None:
+            return guard
+        problem = check_profile_names(standard, profile_type, size)
+        if problem:
+            return _error(problem)
+        text = profile_description(profile_type, size, description)
+
+        def _target() -> dict[str, Any]:
+            root = self._wm_library_root()
+            folder = os.path.join(root, standard, profile_type)
+            target = os.path.join(folder, size + PROFILE_EXTENSION)
+            configured = os.path.join(root, standard, profile_type + PROFILE_EXTENSION)
+            if os.path.exists(configured):
+                raise FileExistsError(
+                    f"{configured} already holds profile type {profile_type!r} "
+                    "with its sizes as configurations; choose another "
+                    "profile_type"
+                )
+            if os.path.exists(target) and not overwrite:
+                raise FileExistsError(
+                    f"Profile {target} already exists; give overwrite true to "
+                    "replace it, or another size"
+                )
+            model = _flag(self.currentModel, "GetActiveSketch2", "FeatureByName")
+            if self._attempt(lambda: model.GetActiveSketch2()) is not None:
+                raise ValueError("A sketch is still open; close it with exit_sketch")
+            feature = self._attempt(lambda: model.FeatureByName(sketch_name))
+            if feature is None:
+                raise LookupError(f"Sketch {sketch_name!r} not found")
+            kind = self._attempt(lambda: _flag(feature, "GetTypeName2").GetTypeName2())
+            if kind != "ProfileFeature":
+                raise ValueError(
+                    f"{sketch_name!r} is not a 2D sketch (it is {kind}); draw the "
+                    "profile in a 2D sketch on a plane through the origin"
+                )
+            return {"folder": folder, "path": target}
+
+        checked = cast(
+            "AdapterResult[dict[str, Any]]",
+            self._handle_com_operation("create_weldment_profile", _target),  # type: ignore[attr-defined]
+        )
+        if not checked.is_success or checked.data is None:
+            return checked
+        described = await self.set_custom_property("DESCRIPTION", text)  # type: ignore[attr-defined]
+        if not described.is_success:
+            return described
+        path = str(checked.data["path"])
+
+        def _save() -> dict[str, Any]:
+            from .features import _null_callout
+
+            model = _flag(self.currentModel, "ClearSelection2", "SaveAs3")
+            model.ClearSelection2(True)
+            self._attempt(
+                lambda: model.Extension.SelectByID2(
+                    sketch_name, "SKETCH", 0, 0, 0, False, 0, _null_callout(), 0
+                )
+            )
+            os.makedirs(checked.data["folder"], exist_ok=True)
+            code = model.SaveAs3(path, 0, 2)
+            model.ClearSelection2(True)
+            if code not in (0, None) or not os.path.exists(path):
+                raise RuntimeError(
+                    f"SOLIDWORKS did not save the profile to {path} (SaveAs3 "
+                    f"returned {code}); check the folder can be written"
+                )
+            return {
+                "path": path,
+                "standard": standard,
+                "profile_type": profile_type,
+                "size": size,
+                "description": text,
+            }
+
+        saved = cast(
+            "AdapterResult[dict[str, Any]]",
+            self._handle_com_operation("create_weldment_profile", _save),  # type: ignore[attr-defined]
+        )
+        if saved.is_success and saved.data is not None:
+            closed = await self.close_model(False)  # type: ignore[attr-defined]
+            saved.data["profile_document_closed"] = closed.is_success
+        return saved
 
     # ------------------------------------------------------------------
     # Reading and editing a member (design.md D7)

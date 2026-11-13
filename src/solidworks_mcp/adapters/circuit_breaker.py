@@ -2545,6 +2545,31 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
             },
         )
 
+    async def create_weldment_profile(
+        self,
+        sketch_name: str,
+        standard: str,
+        profile_type: str,
+        size: str,
+        description: str | None = None,
+        overwrite: bool = False,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Run create_weldment_profile through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "create_weldment_profile",
+            lambda: self.adapter.create_weldment_profile(
+                sketch_name, standard, profile_type, size, description, overwrite
+            ),
+            input_dict={
+                "sketch_name": sketch_name,
+                "standard": standard,
+                "profile_type": profile_type,
+                "size": size,
+                "description": description,
+                "overwrite": overwrite,
+            },
+        )
+
     async def insert_model_dimensions(
         self,
         view_name: str | None = None,

@@ -138,6 +138,14 @@ treatment, gaps or rotation), read it with `get_structural_member` and change
 it with `edit_structural_member`; trims, caps and gussets follow. The feature
 is renamed after its new profile, so use the `feature` the edit returns.
 
+When the drawing calls for a profile the library lacks, draw its cross-section
+in a 2D sketch on a plane through the origin (the origin is where the path
+runs), `exit_sketch`, and save it with `create_weldment_profile` under a
+standard, type and size. That closes the profile document: `create_part` for
+the weldment, then use the profile like any other. A weldment can mix several
+member features, custom profiles and plates (extrude with `merge_result`
+false so the plate stays its own body); each gets its own cut list folder.
+
 ## Check the result
 
 A tool returning `status: success` means SolidWorks accepted the call, not

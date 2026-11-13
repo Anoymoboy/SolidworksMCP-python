@@ -1,14 +1,14 @@
 # Weldment Tools
 
-Build weldment frames: draw the path as a 3D sketch, pick a profile from the weldment profile library, lay structural members along the lines with mitred corners and gaps, read and edit them, then trim them into butt or miter joints, cap open ends and add gussets. Read member lengths back with [`get_cut_list_properties`](engineering-data.md#get_cut_list_properties).
+Build weldment frames: draw the path as a 3D sketch, pick a profile from the weldment profile library (or save your own into it), lay structural members along the lines with mitred corners and gaps, read and edit them, then trim them into butt or miter joints, cap open ends and add gussets. Read member lengths back with [`get_cut_list_properties`](engineering-data.md#get_cut_list_properties).
 
 > **Prerequisite:** An active Part document. Inputs are in millimetres and degrees.
 
-**Total tools in this category: 9**
+**Total tools in this category: 10**
 
 A typical order: `create_3d_sketch` → `add_3d_line` (one per member) → `exit_sketch` → `list_weldment_profiles` → `add_structural_member` → `trim_extend_members` / `add_end_cap` / `add_gusset`.
 
-To change a member later, use `get_structural_member` and `edit_structural_member`. Custom profiles and cut list management come in later phases of the `add-weldments` change.
+To change a member later, use `get_structural_member` and `edit_structural_member`. To use a profile the library lacks, draw its cross-section and save it with `create_weldment_profile`. Cut list management comes in the last phase of the `add-weldments` change.
 
 The last three tools name members and faces by a point in mm on a face (within 0.5 mm), as the sheet metal tools do; `list_faces` reports face points.
 
@@ -181,3 +181,41 @@ SOLIDWORKS renames the feature after its new profile ("square tube 2 x 2 x 0.25(
 **Returns:** as `get_structural_member`, plus `renamed_from`, `body_count`, `volume_mm3` and `members` (cut list lengths).
 
 **Example:** the mitred 500 × 300 mm frame with a 400 mm leg in 2 x 2 x 0.25 tube, edited to `size: "3 x 3 x 0.25"`: the members become 576.2 and 376.2 mm and the leg 361.9 mm.
+
+---
+
+### `create_weldment_profile`
+
+Save a 2D sketch as a custom profile in the SOLIDWORKS weldment profile library, so `add_structural_member` (and `list_weldment_profiles`) find it.
+
+| Parameter | Type | Required | Default | Description |
+|-----------|------|----------|---------|-------------|
+| `sketch_name` | `str` | ✅ | | The closed profile sketch, e.g. `Sketch1` |
+| `standard` | `str` | ✅ | | Library standard folder (created if new) |
+| `profile_type` | `str` | ✅ | | Profile type folder (created if new) |
+| `size` | `str` | ✅ | | The size: the file name, and the `size` for `add_structural_member` |
+| `description` | `str` | | `<PROFILE TYPE> <SIZE>` | Cut list DESCRIPTION |
+| `overwrite` | `bool` | | `false` | Replace a size that is already saved |
+
+- **The sketch:** draw the cross-section on a plane through the origin. The origin becomes the point the member's path runs through. A tube is two closed loops, one inside the other.
+- **Where it goes:** the file is `<library>/<standard>/<profile_type>/<size>.sldlfp`, one file per size. Add more sizes with more calls.
+- **Refused names:** `\ / : * ? " < > |` and leading or trailing spaces, because the names become folders and files.
+- **Clashes:** an existing size is refused unless `overwrite` is set. So is a type that the standard already holds as a configured file.
+- **Afterwards:** the profile document is closed, so start the weldment with `create_part`.
+
+**Returns:** `path`, `standard`, `profile_type`, `size`, `description`, `profile_document_closed`.
+
+**Example:** a 40 × 20 mm rectangle with a 34 × 14 mm rectangle inside, saved as `my profiles` / `flat tube` / `40 x 20 x 3`. A 300 mm member built with it is (40·20 − 34·14) × 300 = 97200 mm³, and its cut list folder is "FLAT TUBE 40 X 20 X 3".
+
+---
+
+### Advanced weldment parts
+
+One weldment part can mix:
+- **Several member features**, each with its own profile: call `add_structural_member` again on other segments of the same sketch, or on another sketch.
+- **Custom profiles**, from `create_weldment_profile`.
+- **Plates and other bodies**, from the modeling tools: a plate sketched on a plane and extruded with `merge_result: false` stays its own body.
+
+Each kind gets its own cut list folder.
+
+For example: a mitred frame in square tube, four legs in a custom flat tube, and a 6 mm top plate make 9 bodies. The legs' folder holds all four (374.6 mm each).

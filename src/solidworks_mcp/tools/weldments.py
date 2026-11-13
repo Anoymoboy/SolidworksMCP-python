@@ -1,5 +1,6 @@
-"""Weldment tools: 3D sketch lines, the profile library, structural members
-(build, read, edit), Trim/Extend, end caps and gussets.
+"""Weldment tools: 3D sketch lines, the profile library (list, add custom
+profiles), structural members (build, read, edit), Trim/Extend, end caps and
+gussets.
 
 Inputs are in millimetres and degrees. Every tool calls a real adapter method
 (``adapters/solidworks/weldments.py``) and returns the adapter's own result.
@@ -259,6 +260,42 @@ class EditStructuralMemberInput(CompatInput):
     groups: list[MemberGroupChange] = Field(
         default_factory=list,
         description="Changes per group; fields left out stay as they are.",
+    )
+
+
+# A library folder or file name: no path characters, no edge spaces.
+_NAME_PATTERN = r'^[^\\/:*?"<>|\s](?:[^\\/:*?"<>|]*[^\\/:*?"<>|\s])?$'
+
+
+class CreateWeldmentProfileInput(CompatInput):
+    """Input schema for saving a custom weldment profile."""
+
+    sketch_name: str = Field(
+        description="The closed 2D profile sketch on the active part, e.g. "
+        "'Sketch1'. Draw it on a plane through the origin: the origin becomes "
+        "the point the member's path runs through."
+    )
+    standard: str = Field(
+        pattern=_NAME_PATTERN,
+        description="Library standard folder to file it under, e.g. 'my "
+        "profiles' (created if new).",
+    )
+    profile_type: str = Field(
+        pattern=_NAME_PATTERN,
+        description="Profile type folder, e.g. 'flat tube' (created if new).",
+    )
+    size: str = Field(
+        pattern=_NAME_PATTERN,
+        description="The size, used as the file name and in "
+        "add_structural_member, e.g. '40 x 20 x 3'.",
+    )
+    description: str | None = Field(
+        default=None,
+        description="Cut list DESCRIPTION; default '<PROFILE TYPE> <SIZE>' in "
+        "capitals.",
+    )
+    overwrite: bool = Field(
+        default=False, description="Replace a size that is already saved."
     )
 
 
@@ -542,4 +579,41 @@ async def register_weldment_tools(
             f"Edited {data.get('feature')}: {data.get('profile_type')} {data.get('size')}",
         )
 
-    return 9
+    @mcp.tool()
+    async def create_weldment_profile(
+        input_data: CreateWeldmentProfileInput,
+    ) -> dict[str, Any]:
+        """Save a 2D sketch as a custom weldment profile in the library, so add_structural_member can build members with it.
+
+        Draw the profile's cross-section on a plane through the origin (the
+        origin becomes the member's pierce point), `exit_sketch`, then call
+        this. It is filed as `<standard>/<profile_type>/<size>` with a
+        DESCRIPTION for the cut list, and the profile document is closed:
+        start the weldment with `create_part`. Add more sizes with more calls.
+        Needs: an active part holding the closed sketch. Changes: writes a
+        .sldlfp file in the SOLIDWORKS weldment profile folder. Returns:
+        `data` with `path`, `standard`, `profile_type`, `size`, `description`
+        and `profile_document_closed`.
+
+        Args:
+            input_data: `sketch_name`, `standard`, `profile_type` and `size`
+                are required.
+        """
+        input_data = normalize_input(input_data, CreateWeldmentProfileInput)
+        _supports("create_weldment_profile")
+        result = await adapter.create_weldment_profile(
+            input_data.sketch_name,
+            input_data.standard,
+            input_data.profile_type,
+            input_data.size,
+            input_data.description,
+            input_data.overwrite,
+        )
+        require_success(result, context="Failed to save the weldment profile")
+        return _success(
+            result,
+            f"Saved profile {input_data.standard} / {input_data.profile_type} / "
+            f"{input_data.size}",
+        )
+
+    return 10
