@@ -2,7 +2,7 @@
 
 Call sequences come from ``spikes/weldments/probe_plane_cut.py`` and
 ``probe_benchmark_frame.py`` on SOLIDWORKS 2025
-(``openspec/changes/weldment-benchmark-gaps/design.md`` D3-D6):
+(``openspec/changes/archive/2026-11-13-weldment-benchmark-gaps/design.md`` D3-D6):
 
 - A plane through a point, normal to a direction: a helper 3D sketch line
   along the direction, then ``InsertRefPlane(2, 0, 4, 0, 0, 0)`` with the

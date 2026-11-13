@@ -9,7 +9,7 @@ The benchmark's answers, all accepted on 2026-11-13, are the expected values:
 
 SOLIDWORKS measures the WLDM-EX1 section 0.002 % under its hand area, so
 the masses are checked against what it reports (design.md D4 of
-``openspec/changes/weldment-benchmark-gaps``).
+``openspec/changes/archive/2026-11-13-weldment-benchmark-gaps``).
 
 The frame (Q2): a 1700 × 1000 mm base on the XZ plane (origin at its
 front-left corner, extending to z = -1000) with an R500 semicircle at
