@@ -1350,10 +1350,9 @@ square tube 2 x 2 x 0.25.
   `.sldlfp`). Add `InsertWeldmentFeature()` first if `IPartDoc.IsWeldment()`
   is false. The call returns `None` and builds nothing when a group's
   segments branch (three segments at one point).
-- `CornerTreatmentType` 1 is end miter. 2 and 3 (end butt 1/2) are stored and
-  read back, but build exactly what no corner treatment builds, both at
-  creation and through `ModifyDefinition`. Butt joints need the Trim/Extend
-  feature.
+- `CornerTreatmentType` 1 is end miter, and 2 and 3 are end butt 1 and 2.
+  An earlier note said 2 and 3 build what no corner treatment builds. That is
+  wrong (#45): they butt the corners, which keeps the same volume.
 - `IStructuralMemberFeatureData.AccessSelections(model, component)` and
   `ModifyDefinition(data, model, component)` reject Python `None` for the
   component (type mismatch, as in #11). Pass `VARIANT(VT_DISPATCH, None)`.
@@ -1434,6 +1433,45 @@ Measured live on SOLIDWORKS 2025, 2026-11-13 (`spikes/weldments/probe_cut_list.p
   `_read_custom_property`.
 
 ---
+
+
+## 45. Weldment benchmark frames: Trim/Extend's end trim does nothing; plane cuts, Move Face, alignment, butt
+
+Measured live on SOLIDWORKS 2025, 2026-11-13, building the weldment benchmark sample
+benchmark frame (`spikes/weldments/probe_benchmark_frame.py`, `probe_leg_trim.py`,
+`probe_trim_bisect.py`, `probe_plane_cut.py`, `probe_butt_corners.py`).
+
+- **End trim.** `InsertWeldmentTrimFeature2` end trim (end condition 0) changed no
+  member in any case tried, with every option value from 0 to 128: across
+  member features, against a face, against bodies. The phase 2 test that
+  "passed" had its bar in a later group of the same member feature, which
+  trims itself. The butt (2, 3) and miter (1) conditions do work on two
+  members whose ends meet. On slanted legs in a frame they did nothing, or
+  extended a leg far past the rails.
+- **Flat cut of chosen bodies.** First make a plane through a point,
+  perpendicular to a helper 3D sketch line, with `InsertRefPlane(2, 0, 4, 0, 0,
+  0)`: the line goes under mark 0 and its start point under mark 1, because
+  the same points with marks all 0 build nothing. Then select the plane and
+  call `InsertCutSurface(flip, 0, True, False, bodies, error)`. The bodies go
+  in a `VARIANT(VT_ARRAY | VT_DISPATCH)` and `error` is a `VT_BYREF | VT_I4`.
+  With `flip` false, the side the helper line points to is kept.
+- **Lengthening a body.** `InsertMoveFace3(0, False, 0, d, None, None, 0, d)`
+  (offset) needs the face selected under mark 1. Mark 0 builds nothing, with
+  every move type.
+- **Profile alignment.** `IStructuralMemberGroup.AlignmentVector` is a sketch
+  segment and `AlignAxis` selects the profile axis: 1 = horizontal (the
+  default, read back even when unset), 2 = vertical.
+- **Butt corners.** `CornerTreatmentType` 2 and 3 butt the corners (#41 is
+  corrected). On a closed rectangle they give the same pinwheel.
+- **One body's mass.** Set `IMassProperty2.SelectedItems` and call
+  `Recalculate()`. Without `Recalculate()`, `Mass` stays the whole part's.
+- **3D arcs.** `ISketchManager.Create3PointArc(start, end, point on the arc)`
+  works in a 3D sketch, in any plane.
+- **Classic trim order.** Corner trim order (the UI's Corner Treatment
+  dialog, "all groups trim order 1" for a three-member miter) is not in the
+  classic API. `ICornerMember.TrimOrder` is Structure System only.
+  `miter_corner` builds the same geometry from Move Face and bisector plane
+  cuts.
 
 ## Adapter wiring traps — not COM, same silent-failure shape
 

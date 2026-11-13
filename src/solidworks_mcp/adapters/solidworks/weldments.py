@@ -15,9 +15,14 @@ Call sequences come from the spike on SOLIDWORKS 2025 (``spikes/weldments/``,
   weldment yet, one ``CreateStructuralMemberGroup()`` per group with
   ``Segments`` a ``VARIANT(VT_ARRAY | VT_DISPATCH)``, then
   ``InsertStructuralWeldment5(path, 1, True, groups, configuration)``.
-  ``CornerTreatmentType`` 1 is end miter; 2 and 3 (end butt) are stored but
-  build nothing different, so only ``none`` and ``miter`` are offered. A group
+  ``CornerTreatmentType`` 1 is end miter, 2 and 3 end butt 1 and 2 (one
+  member runs through the corner, the other stops at its face). A group
   whose segments branch builds nothing (the call returns ``None``).
+- Profile alignment: ``AlignmentVector`` is a sketch segment and
+  ``AlignAxis`` the profile axis that follows it, 1 horizontal, 2 vertical.
+- 3D arcs: ``ISketchManager.Create3PointArc(start, end, point on the arc)``
+  (metres). The benchmark frame's checks are in
+  ``openspec/changes/weldment-benchmark-gaps/design.md``.
 """
 
 from __future__ import annotations
@@ -33,7 +38,11 @@ from ..base import AdapterResult, AdapterResultStatus
 # (not in the type library's enums; found by the spike).
 WELDMENT_PROFILE_FOLDER_PREF = 29
 PROFILE_EXTENSION = ".sldlfp"
-CORNER_TREATMENTS = {"none": 0, "miter": 1}
+CORNER_TREATMENTS = {"none": 0, "miter": 1, "butt1": 2, "butt2": 3}
+# IStructuralMemberGroup.AlignAxis: which profile axis follows the
+# alignment segment (weldment-benchmark-gaps design D2).
+ALIGN_AXES = {"horizontal": 1, "vertical": 2}
+ALIGN_AXIS_NAMES = {v: k for k, v in ALIGN_AXES.items()}
 # InsertWeldmentTrimFeature2 end conditions (spike, design.md D6).
 TRIM_CORNER_TYPES = {"end_trim": 0, "end_miter": 1, "end_butt1": 2, "end_butt2": 3}
 # InsertWeldmentTrimFeature2 option bit that applies the gap (a weld gap at
@@ -51,6 +60,14 @@ NOT_A_WELDMENT = (
 )
 # Points closer than this (mm) are the same sketch point.
 _POINT_TOLERANCE_MM = 1e-3
+# The API's end trim (and trimming to a face) changes no member
+# (weldment-benchmark-gaps design D3).
+END_TRIM_REFUSED = (
+    "end_trim and face boundaries are not supported: SOLIDWORKS' Trim/Extend "
+    "end trim changes nothing through the API. Cut the members flat with "
+    "trim_members_to_plane (at a member face or a plane), or join a corner "
+    "with end_miter, end_butt1, end_butt2 or miter_corner"
+)
 BRANCH_MESSAGE = (
     "each group must be a chain of connected segments without branches, or a "
     "set of parallel segments; put segments that meet at a T or a cross in "
@@ -94,6 +111,89 @@ def check_3d_line(start_mm: list[float], end_mm: list[float]) -> str | None:
     if math.dist(start_mm, end_mm) < _POINT_TOLERANCE_MM:
         return "start_mm and end_mm are the same point; a line needs length"
     return None
+
+
+def check_3d_arc(
+    start_mm: list[float], through_mm: list[float], end_mm: list[float]
+) -> str | None:
+    """Return a problem with a 3D arc's three points, or ``None``."""
+    points = (("start_mm", start_mm), ("through_mm", through_mm), ("end_mm", end_mm))
+    for label, point in points:
+        if len(point) != 3:
+            return f"{label} must be [x, y, z] in mm"
+    for (la, a), (lb, b) in (
+        (points[0], points[1]),
+        (points[1], points[2]),
+        (points[0], points[2]),
+    ):
+        if math.dist(a, b) < _POINT_TOLERANCE_MM:
+            return (
+                f"{la} and {lb} are the same point; an arc needs three distinct points"
+            )
+    u = [b - a for a, b in zip(start_mm, through_mm, strict=True)]
+    v = [b - a for a, b in zip(start_mm, end_mm, strict=True)]
+    cross = (
+        u[1] * v[2] - u[2] * v[1],
+        u[2] * v[0] - u[0] * v[2],
+        u[0] * v[1] - u[1] * v[0],
+    )
+    if math.hypot(*cross) <= 1e-9 * math.hypot(*u) * math.hypot(*v):
+        return (
+            "start_mm, through_mm and end_mm lie on one line; give through_mm "
+            "on the arc between the ends (e.g. its midpoint)"
+        )
+    return None
+
+
+def arc_through(
+    start_mm: list[float], through_mm: list[float], end_mm: list[float]
+) -> dict[str, Any]:
+    """The circle through three points: centre, radius and the arc's length.
+
+    The arc runs from ``start_mm`` through ``through_mm`` to ``end_mm``. The
+    points must pass ``check_3d_arc``.
+    """
+    a, b, c = (list(map(float, p)) for p in (start_mm, through_mm, end_mm))
+
+    def sub_(x: list[float], y: list[float]) -> list[float]:
+        return [x[i] - y[i] for i in range(3)]
+
+    def dot(x: list[float], y: list[float]) -> float:
+        return sum(x[i] * y[i] for i in range(3))
+
+    def cross(x: list[float], y: list[float]) -> list[float]:
+        return [
+            x[1] * y[2] - x[2] * y[1],
+            x[2] * y[0] - x[0] * y[2],
+            x[0] * y[1] - x[1] * y[0],
+        ]
+
+    ab, ac = sub_(b, a), sub_(c, a)
+    n = cross(ab, ac)
+    nn = dot(n, n)
+    term = [
+        (dot(ac, ac) * cross(n, ab)[i] + dot(ab, ab) * cross(ac, n)[i]) / (2 * nn)
+        for i in range(3)
+    ]
+    centre = [a[i] + term[i] for i in range(3)]
+    radius = math.dist(centre, a)
+
+    def angle(p: list[float]) -> float:
+        # Angle of p about the centre, counter-clockwise about n, from a.
+        x_axis = sub_(a, centre)
+        y_axis = cross(n, x_axis)
+        v = sub_(p, centre)
+        theta = math.atan2(dot(v, y_axis) / math.sqrt(nn), dot(v, x_axis))
+        return theta % (2 * math.pi)
+
+    # With n = ab x ac, a -> b -> c runs counter-clockwise about n, so the
+    # arc from a through b ends at c's angle.
+    sweep = angle(c)
+    return {
+        "center_mm": [round(v, 6) for v in centre],
+        "radius_mm": round(radius, 6),
+        "length_mm": round(radius * sweep, 6),
+    }
 
 
 def walk_profile_library(
@@ -238,6 +338,24 @@ def check_groups(groups: list[dict[str, Any]]) -> str | None:
             value = group.get(key)
             if value is not None and value < 0:
                 return f"group {index}: {key} must not be negative"
+        problem = _alignment_problem(f"group {index}", group)
+        if problem:
+            return problem
+    return None
+
+
+def _alignment_problem(
+    label: str, group: dict[str, Any], need_segment: bool = True
+) -> str | None:
+    """A bad alignment; an edit may change the axis of an existing alignment."""
+    axis = group.get("align_axis")
+    if axis is not None and axis not in ALIGN_AXES:
+        return f"{label}: align_axis {axis!r} is not one of {', '.join(ALIGN_AXES)}"
+    if need_segment and axis is not None and not group.get("align_with_segment"):
+        return (
+            f"{label}: align_axis needs align_with_segment, the sketch segment "
+            "the profile axis lines up with"
+        )
     return None
 
 
@@ -371,6 +489,9 @@ def check_member_edit(
             value = change.get(key)
             if value is not None and value < 0:
                 return f"group {number}: {key} must not be negative"
+        problem = _alignment_problem(f"group {number}", change, need_segment=False)
+        if problem:
+            return problem
     return None
 
 
@@ -393,21 +514,13 @@ def check_trim_inputs(
         return problem
     if gap_mm < 0:
         return "gap_mm must not be negative"
-    if corner_type == "end_trim" and gap_mm > 0:
+    if corner_type == "end_trim" or boundary != "bodies":
+        return END_TRIM_REFUSED
+    if len(trim_points_mm) != 1 or len(boundary_points_mm) != 1:
         return (
-            "gap_mm applies to end_miter, end_butt1 and end_butt2 only; "
-            "SOLIDWORKS ignores a gap on an end trim"
+            f"{corner_type} joins two members: give one point in "
+            "trim_points_mm and one in boundary_points_mm"
         )
-    if corner_type != "end_trim":
-        if boundary != "bodies":
-            return f"{corner_type} trims one member against another: boundary 'bodies'"
-        if len(trim_points_mm) != 1 or len(boundary_points_mm) != 1:
-            return (
-                f"{corner_type} joins two members: give one point in "
-                "trim_points_mm and one in boundary_points_mm"
-            )
-    elif boundary == "face" and len(boundary_points_mm) != 1:
-        return "A face boundary takes one point in boundary_points_mm"
     return None
 
 
@@ -597,6 +710,60 @@ class SolidWorksWeldmentsMixin:
             self._handle_com_operation("add_3d_line", _line),  # type: ignore[attr-defined]
         )
 
+    async def add_3d_arc(
+        self,
+        start_mm: list[float],
+        through_mm: list[float],
+        end_mm: list[float],
+    ) -> AdapterResult[dict[str, Any]]:
+        """Add an arc through three points to the open 3D sketch; see base."""
+        problem = check_3d_arc(start_mm, through_mm, end_mm)
+        if problem:
+            return _error(problem)
+        adapter = cast(Any, self)
+        manager = adapter.currentSketchManager
+        if manager is None:
+            return _error("No active sketch: call create_3d_sketch first")
+
+        def _arc() -> dict[str, Any]:
+            sketch = _flag(adapter.currentSketch, "Is3D")
+            if self._attempt(lambda: sketch.Is3D()) is False:
+                raise ValueError(
+                    "The open sketch is 2D; add_3d_arc needs a 3D sketch "
+                    "(exit_sketch, then create_3d_sketch); in a 2D sketch use add_arc"
+                )
+            metres = [v / 1000.0 for v in (*start_mm, *end_mm, *through_mm)]
+            arc = _flag(manager, "Create3PointArc").Create3PointArc(*metres)
+            if arc is None:
+                raise RuntimeError("SOLIDWORKS did not create the arc")
+            arc = _flag(arc, "GetName", "GetLength", "GetCenterPoint2", "GetRadius")
+            entity_id = adapter._register_sketch_entity("Arc", arc)
+            centre = self._attempt(lambda: arc.GetCenterPoint2())
+            geometry = arc_through(start_mm, through_mm, end_mm)
+            length = self._attempt(lambda: arc.GetLength())
+            radius = self._attempt(lambda: arc.GetRadius())
+            return {
+                "entity_id": entity_id,
+                "segment_name": str(arc.GetName()),
+                "sketch": str(sketch.Name),
+                "length_mm": geometry["length_mm"]
+                if length is None
+                else round(float(length) * 1000.0, 6),
+                "radius_mm": geometry["radius_mm"]
+                if radius is None
+                else round(float(radius) * 1000.0, 6),
+                "center_mm": geometry["center_mm"]
+                if centre is None
+                else [
+                    round(float(v) * 1000.0, 6) for v in (centre.X, centre.Y, centre.Z)
+                ],
+            }
+
+        return cast(
+            "AdapterResult[dict[str, Any]]",
+            self._handle_com_operation("add_3d_arc", _arc),  # type: ignore[attr-defined]
+        )
+
     async def list_weldment_profiles(
         self, standard: str | None = None, profile_type: str | None = None
     ) -> AdapterResult[dict[str, Any]]:
@@ -659,7 +826,10 @@ class SolidWorksWeldmentsMixin:
     ) -> dict[str, Any]:
         model = _flag(self.currentModel, "ClearSelection2", "EditUndo2")
         segments = self._wm_segments(sketch_name)
-        missing = [n for g in groups for n in g["segments"] if n not in segments]
+        wanted = [n for g in groups for n in g["segments"]] + [
+            g["align_with_segment"] for g in groups if g.get("align_with_segment")
+        ]
+        missing = [n for n in wanted if n not in segments]
         if missing:
             raise LookupError(
                 f"{', '.join(repr(n) for n in missing)} is not a segment of "
@@ -701,6 +871,9 @@ class SolidWorksWeldmentsMixin:
                 com.GapForOtherGroups = group["gap_other_groups_mm"] / 1000.0
             if group.get("rotation_deg"):
                 com.Angle = math.radians(group["rotation_deg"])
+            if group.get("align_with_segment"):
+                com.AlignmentVector = segments[group["align_with_segment"]]
+                com.AlignAxis = ALIGN_AXES[group.get("align_axis") or "horizontal"]
             com_groups.append(com)
         model.ClearSelection2(True)
         feature = manager.InsertStructuralWeldment5(
@@ -903,6 +1076,13 @@ class SolidWorksWeldmentsMixin:
             gap_in = self._attempt(lambda g=group: g.GapWithinGroup) or 0.0
             gap_out = self._attempt(lambda g=group: g.GapForOtherGroups) or 0.0
             angle = self._attempt(lambda g=group: g.Angle) or 0.0
+            vector = self._attempt(lambda g=group: g.AlignmentVector)
+            vector_name = (
+                self._attempt(lambda v=vector: _flag(v, "GetName").GetName())
+                if vector is not None
+                else None
+            )
+            axis = self._attempt(lambda g=group: g.AlignAxis)
             groups.append(
                 {
                     "group": number,
@@ -913,6 +1093,10 @@ class SolidWorksWeldmentsMixin:
                     "gap_within_group_mm": round(float(gap_in) * 1000.0, 6),
                     "gap_other_groups_mm": round(float(gap_out) * 1000.0, 6),
                     "rotation_deg": round(math.degrees(float(angle)), 6),
+                    "align_with_segment": str(vector_name) if vector_name else None,
+                    "align_axis": ALIGN_AXIS_NAMES.get(int(axis or 0))
+                    if vector_name
+                    else None,
                 }
             )
         size = self._attempt(lambda: data.ConfigurationName)
@@ -1033,6 +1217,32 @@ class SolidWorksWeldmentsMixin:
             )
         return current_path, match[0]
 
+    def _wm_path_segment(self, com_groups: list[Any], name: str) -> Any:
+        """A segment of the member's path sketch, by name."""
+        for group in com_groups:
+            for segment in self._attempt(lambda g=group: g.Segments) or ():
+                sketch = self._attempt(
+                    lambda s=segment: _flag(s, "GetSketch").GetSketch()
+                )
+                if sketch is None:
+                    continue
+                for other in (
+                    self._attempt(
+                        lambda k=sketch: _flag(
+                            k, "GetSketchSegments"
+                        ).GetSketchSegments()
+                    )
+                    or ()
+                ):
+                    if (
+                        self._attempt(lambda o=other: _flag(o, "GetName").GetName())
+                        == name
+                    ):
+                        return other
+        raise LookupError(
+            f"align_with_segment {name!r} is not a segment of the member's path sketch"
+        )
+
     async def edit_structural_member(
         self,
         feature_name: str,
@@ -1085,6 +1295,15 @@ class SolidWorksWeldmentsMixin:
                         group.GapForOtherGroups = change["gap_other_groups_mm"] / 1000.0
                     if change.get("rotation_deg") is not None:
                         group.Angle = math.radians(change["rotation_deg"])
+                    if change.get("align_with_segment"):
+                        group.AlignmentVector = self._wm_path_segment(
+                            com_groups, change["align_with_segment"]
+                        )
+                        group.AlignAxis = ALIGN_AXES[
+                            change.get("align_axis") or "horizontal"
+                        ]
+                    elif change.get("align_axis") is not None:
+                        group.AlignAxis = ALIGN_AXES[change["align_axis"]]
                 if changes:
                     data.Groups = _dispatch_array(com_groups)
                 committed = bool(
@@ -1192,10 +1411,7 @@ class SolidWorksWeldmentsMixin:
         def _trim() -> dict[str, Any]:
             self._wm_require_weldment()
             to_trim = [self._wm_body(p) for p in trim_points_mm]
-            limits = [
-                self._wm_body(p) if boundary == "bodies" else self._wm_face(p)
-                for p in boundary_points_mm
-            ]
+            limits = [self._wm_body(p) for p in boundary_points_mm]
             volume_before = self._sm_volume()  # type: ignore[attr-defined]
             manager = _flag(
                 self.currentModel.FeatureManager, "InsertWeldmentTrimFeature2"

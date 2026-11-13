@@ -28,7 +28,7 @@ def test_inputs_validate() -> None:
     for model, kwargs in (
         (Add3DLineInput, {"start_mm": [0, 0], "end_mm": [0, 0, 1]}),
         (StructuralMemberGroup, {"segments": []}),
-        (StructuralMemberGroup, {"segments": ["L"], "corner_treatment": "butt1"}),
+        (StructuralMemberGroup, {"segments": ["L"], "corner_treatment": "butt"}),
         (StructuralMemberGroup, {"segments": ["L"], "gap_within_group_mm": -1}),
         (
             AddStructuralMemberInput,
@@ -40,8 +40,8 @@ def test_inputs_validate() -> None:
 
 
 @pytest.mark.asyncio
-async def test_registers_twelve_tools(mcp_server, mock_adapter, mock_config) -> None:  # noqa: ANN001
-    assert await register_weldment_tools(mcp_server, mock_adapter, mock_config) == 12
+async def test_registers_seventeen_tools(mcp_server, mock_adapter, mock_config) -> None:  # noqa: ANN001
+    assert await register_weldment_tools(mcp_server, mock_adapter, mock_config) == 17
 
 
 @pytest.mark.asyncio
@@ -196,7 +196,7 @@ def test_member_edit_inputs_validate() -> None:
     assert edit.groups == []
     change = MemberGroupChange(group=1)
     assert change.corner_treatment is None and change.rotation_deg is None
-    for kwargs in ({"group": 0}, {"group": 1, "corner_treatment": "butt1"}):
+    for kwargs in ({"group": 0}, {"group": 1, "corner_treatment": "butt"}):
         with pytest.raises(ValueError):
             MemberGroupChange(**kwargs)
 
@@ -306,3 +306,65 @@ async def test_cut_list_tools(mcp_server, mock_adapter, mock_config) -> None:  #
     await mock_adapter.create_part()
     empty = await tools["manage_cut_list"]({})
     assert empty["error_type"] == "wrong_document_type"
+
+
+@pytest.mark.asyncio
+async def test_benchmark_gap_tools(mcp_server, mock_adapter, mock_config) -> None:  # noqa: ANN001
+    await register_weldment_tools(mcp_server, mock_adapter, mock_config)
+    tools = await _tools(mcp_server)
+    await mock_adapter.create_part()
+    await tools["create_3d_sketch"]({})
+    await tools["add_3d_line"]({"start_mm": [0, 0, 0], "end_mm": [100, 0, 0]})
+    arc = await tools["add_3d_arc"](
+        {"start_mm": [100, 0, 0], "through_mm": [150, 0, -50], "end_mm": [100, 0, -100]}
+    )
+    assert arc["message"] == f"Added Arc1 ({round(50 * 3.141592653589793, 6)} mm)"
+    await tools["add_3d_line"]({"start_mm": [0, 0, 0], "end_mm": [0, 200, 0]})
+    await mock_adapter.exit_sketch()
+    lengths = await tools["get_sketch_lengths"]({"sketch_name": "3DSketch1"})
+    assert lengths["message"].startswith("3DSketch1: 3 segment(s), ")
+    member = await tools["add_structural_member"](
+        {
+            "sketch_name": "3DSketch1",
+            "standard": "iso",
+            "profile_type": "square tube",
+            "size": "20 x 20 x 2",
+            "groups": [
+                {"segments": ["Line1", "Arc1"], "corner_treatment": "butt2"},
+                {
+                    "segments": ["Line2"],
+                    "align_with_segment": "Line1",
+                    "align_axis": "vertical",
+                },
+            ],
+        }
+    )
+    assert member["status"] == "success", member
+    cut = await tools["trim_members_to_plane"](
+        {
+            "member_points_mm": [[10, 100, 0]],
+            "point_mm": [0, 150, 0],
+            "normal": [0, -1, 0],
+        }
+    )
+    assert cut["message"] == "Cut 1 member(s) at Plane1 (SurfaceCut1)"
+    corner = await tools["miter_corner"](
+        {"sketch_name": "3DSketch1", "segments": ["Line1", "Line2"]}
+    )
+    assert corner["message"] == "Mitred 2 members at [0.0, 0.0, 0.0]"
+    mass = await tools["get_body_mass_properties"]({"body_points_mm": [[0, 150, 0]]})
+    assert mass["message"] == f"1 body(ies): {mass['data']['total']['mass_g']} g"
+    every = await tools["get_body_mass_properties"]({})
+    assert len(every["data"]["bodies"]) == 3
+    refused = await tools["trim_extend_members"](
+        {
+            "corner_type": "end_trim",
+            "trim_points_mm": [[0, 0, 0]],
+            "boundary_points_mm": [[1, 1, 1]],
+        }
+    )
+    assert refused["error_type"] == "invalid_input"
+    bad_arc = await tools["miter_corner"](
+        {"sketch_name": "3DSketch1", "segments": ["Line1", "Arc1"]}
+    )
+    assert bad_arc["error_type"] == "invalid_input"

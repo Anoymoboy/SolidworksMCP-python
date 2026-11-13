@@ -117,17 +117,17 @@ def _part(*points: tuple, weldment: bool = True, **face_kwargs: Any) -> _Weldmen
         (("end_trim", [[0, 0, 0]], [[1, 1]], "bodies", 0), "needs x, y and z"),
         (("end_butt1", [[0, 0, 0]], [[1, 1, 1]], "bodies", -1), "must not be negative"),
         (
-            ("end_trim", [[0, 0, 0]], [[1, 1, 1]], "bodies", 2),
-            "ignores a gap on an end trim",
+            ("end_trim", [[0, 0, 0]], [[1, 1, 1]], "bodies", 0),
+            "trim_members_to_plane",
         ),
-        (("end_miter", [[0, 0, 0]], [[1, 1, 1]], "face", 0), "boundary 'bodies'"),
+        (("end_miter", [[0, 0, 0]], [[1, 1, 1]], "face", 0), "trim_members_to_plane"),
         (
             ("end_butt2", [[0, 0, 0], [2, 2, 2]], [[1, 1, 1]], "bodies", 0),
             "give one point in trim_points_mm",
         ),
         (
             ("end_trim", [[0, 0, 0]], [[1, 1, 1], [2, 2, 2]], "face", 0),
-            "A face boundary takes one point",
+            "trim_members_to_plane",
         ),
     ],
 )
@@ -136,10 +136,7 @@ def test_trim_inputs_are_checked(args, problem) -> None:
 
 
 def test_good_trim_inputs_pass() -> None:
-    assert (
-        check_trim_inputs("end_trim", [[0, 0, 0]], [[1, 1, 1], [2, 2, 2]], "bodies", 0)
-        is None
-    )
+    assert check_trim_inputs("end_miter", [[0, 0, 0]], [[1, 1, 1]], "bodies", 0) is None
     assert check_trim_inputs("end_butt1", [[0, 0, 0]], [[1, 1, 1]], "bodies", 2) is None
 
 
@@ -210,22 +207,19 @@ async def test_a_butt_joint_passes_bodies_and_the_gap_option() -> None:
 
 
 @pytest.mark.asyncio
-async def test_an_end_trim_against_a_face_passes_the_face() -> None:
+async def test_an_end_trim_is_refused_before_solidworks() -> None:
     model = _part((200, 25, 0), (25, 150, 0))
-    harness = _FeatureHarness(model)
-    result = await harness.trim_extend_members(
+    result = await _FeatureHarness(model).trim_extend_members(
         "end_trim", [[200, 25, 0]], [[25, 150, 0]], boundary="face"
     )
-    assert result.is_success, result.error
-    _, (end_cond, options, _gap, _trim, limits) = model.FeatureManager.calls[0]
-    assert (end_cond, options) == (0, 0)
-    assert isinstance(limits[0], _Face)
+    assert "trim_members_to_plane" in result.error
+    assert model.FeatureManager.calls == []
 
 
 @pytest.mark.asyncio
 async def test_trim_refuses_a_part_that_is_not_a_weldment() -> None:
     result = await _FeatureHarness(_part(weldment=False)).trim_extend_members(
-        "end_trim", [[0, 0, 0]], [[1, 1, 1]]
+        "end_butt1", [[0, 0, 0]], [[1, 1, 1]]
     )
     assert "is not a weldment" in result.error
 
@@ -233,7 +227,7 @@ async def test_trim_refuses_a_part_that_is_not_a_weldment() -> None:
 @pytest.mark.asyncio
 async def test_trim_names_a_point_on_no_face() -> None:
     result = await _FeatureHarness(_part((1, 1, 1))).trim_extend_members(
-        "end_trim", [[0, 0, 0]], [[1, 1, 1]]
+        "end_butt1", [[0, 0, 0]], [[1, 1, 1]]
     )
     assert "No member face passes through (0, 0, 0) mm" in result.error
 
@@ -243,7 +237,7 @@ async def test_trim_that_builds_nothing_says_why() -> None:
     model = _part((0, 0, 0), (1, 1, 1))
     model.FeatureManager.builds = False
     result = await _FeatureHarness(model).trim_extend_members(
-        "end_trim", [[0, 0, 0]], [[1, 1, 1]]
+        "end_butt1", [[0, 0, 0]], [[1, 1, 1]]
     )
     assert "built no Trim/Extend" in result.error
 

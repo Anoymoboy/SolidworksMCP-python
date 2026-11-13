@@ -2488,8 +2488,8 @@ class SolidWorksAdapter(ABC):
         """Trim weldment members against other members or a face (Trim/Extend).
 
         Args:
-            corner_type (str): ``end_trim``, ``end_miter``, ``end_butt1`` or
-                ``end_butt2``.
+            corner_type (str): ``end_miter``, ``end_butt1`` or ``end_butt2``
+                (``end_trim`` is refused: use :meth:`trim_members_to_plane`).
             trim_points_mm (list[list[float]]): A point (mm) on a face of each
                 member to trim.
             boundary_points_mm (list[list[float]]): A point on each boundary
@@ -2702,6 +2702,119 @@ class SolidWorksAdapter(ABC):
         return AdapterResult(
             status=AdapterResultStatus.ERROR,
             error="insert_weldment_cut_list is not implemented by this adapter",
+        )
+
+    async def add_3d_arc(
+        self,
+        start_mm: list[float],
+        through_mm: list[float],
+        end_mm: list[float],
+    ) -> AdapterResult[dict[str, Any]]:
+        """Add a circular arc through three points to the open 3D sketch.
+
+        Args:
+            start_mm (list[float]): The arc's start, mm.
+            through_mm (list[float]): A point on the arc between its ends, mm.
+            end_mm (list[float]): The arc's end, mm.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``entity_id``, ``segment_name`` (e.g.
+            ``"Arc1"``), ``sketch``, ``length_mm``, ``radius_mm`` and
+            ``center_mm``.
+        """
+        return AdapterResult(
+            status=AdapterResultStatus.ERROR,
+            error="add_3d_arc is not implemented by this adapter",
+        )
+
+    async def get_sketch_lengths(
+        self,
+        sketch_name: str,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Read every segment's length in a sketch, and the totals.
+
+        Args:
+            sketch_name (str): The sketch, e.g. ``"3DSketch1"``.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``sketch``, ``segments`` (``name``,
+            ``type``, ``length_mm``, ``construction``), ``segment_count``,
+            ``total_length_mm`` and ``total_without_construction_mm``.
+        """
+        return AdapterResult(
+            status=AdapterResultStatus.ERROR,
+            error="get_sketch_lengths is not implemented by this adapter",
+        )
+
+    async def trim_members_to_plane(
+        self,
+        member_points_mm: list[list[float]],
+        face_point_mm: list[float] | None = None,
+        point_mm: list[float] | None = None,
+        normal: list[float] | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Cut weldment members flat at a plane (a member face, or a point and normal).
+
+        Args:
+            member_points_mm (list[list[float]]): A point on a face of each
+                member to cut.
+            face_point_mm (list[float] | None): A point on a flat member face
+                whose plane cuts; the side the face looks toward is kept.
+            point_mm (list[float] | None): A point on the cutting plane.
+            normal (list[float] | None): The plane's normal, toward the side
+                to keep.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``feature``, ``plane``,
+            ``plane_point_mm``, ``kept_side_normal``, ``members_cut``,
+            ``volume_before_mm3``, ``volume_mm3``, ``body_count`` and
+            ``members``.
+        """
+        return AdapterResult(
+            status=AdapterResultStatus.ERROR,
+            error="trim_members_to_plane is not implemented by this adapter",
+        )
+
+    async def miter_corner(
+        self,
+        sketch_name: str,
+        segments: list[str],
+    ) -> AdapterResult[dict[str, Any]]:
+        """Join two or more members meeting at a sketch point in one mitred corner.
+
+        Args:
+            sketch_name (str): The path sketch.
+            segments (list[str]): The straight segments that meet at the
+                corner.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``corner_mm``, ``corner_members``
+            (``segment``, ``volume_before_mm3``, ``volume_mm3``),
+            ``features``, ``volume_before_mm3``, ``volume_mm3``,
+            ``body_count`` and ``members``.
+        """
+        return AdapterResult(
+            status=AdapterResultStatus.ERROR,
+            error="miter_corner is not implemented by this adapter",
+        )
+
+    async def get_body_mass_properties(
+        self,
+        body_points_mm: list[list[float]] | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Measure the mass, volume and centre of mass of chosen bodies (or all).
+
+        Args:
+            body_points_mm (list[list[float]] | None): A point on a face of each
+                body; every solid body when omitted.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``bodies`` (``name``, ``mass_kg``,
+            ``mass_g``, ``volume_mm3``, ``center_of_mass_mm``) and ``total``.
+        """
+        return AdapterResult(
+            status=AdapterResultStatus.ERROR,
+            error="get_body_mass_properties is not implemented by this adapter",
         )
 
     async def insert_model_dimensions(

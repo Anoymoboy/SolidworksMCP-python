@@ -3,7 +3,9 @@
 Mirrors ``adapters/solidworks/weldments.py`` for tests without SolidWorks. The
 mock keeps each 3D sketch's named lines and builds one member per segment, as
 long as its line: miter and gap trims are not modelled. The cut list groups
-members by profile and length.
+members by profile and length. Arcs keep their arc length; plane trims and
+corner miters add features without changing lengths. Body mass uses a
+nominal 1000 mm² section of steel (7.85e-6 kg/mm³).
 """
 
 from __future__ import annotations
@@ -14,6 +16,13 @@ import ntpath
 from typing import Any
 
 from .base import AdapterResult, AdapterResultStatus
+from .solidworks.weldment_corners import (
+    check_corner_segments,
+    check_plane_trim,
+    corner_of,
+    length_summary,
+    mass_row,
+)
 from .solidworks.weldment_cut_lists import (
     NO_CUT_LIST,
     check_cut_list_changes,
@@ -23,7 +32,9 @@ from .solidworks.weldment_cut_lists import (
 from .solidworks.weldments import (
     BRANCH_MESSAGE,
     NOT_A_WELDMENT,
+    arc_through,
     branching_group,
+    check_3d_arc,
     check_3d_line,
     check_end_cap_inputs,
     check_groups,
@@ -37,6 +48,9 @@ from .solidworks.weldments import (
     walk_profile_library,
 )
 
+# The mock's member section and steel density, for body mass.
+MOCK_SECTION_MM2 = 1000.0
+MOCK_DENSITY_KG_MM3 = 7.85e-6
 MOCK_PROFILE_LIBRARY = r"C:\ProgramData\SOLIDWORKS\SOLIDWORKS 2025\weldment profiles"
 # standard -> type -> sizes (configurations).
 MOCK_PROFILES: dict[str, dict[str, list[str]]] = {
@@ -212,7 +226,7 @@ class MockWeldmentsMixin:
                 "The open sketch is 2D; add_3d_line needs a 3D sketch "
                 "(exit_sketch, then create_3d_sketch)"
             )
-        name = f"Line{len(lines) + 1}"
+        name = f"Line{sum(1 for n in lines if n.startswith('Line')) + 1}"
         lines[name] = (tuple(start_mm), tuple(end_mm))
         self._operation_count += 1
         return AdapterResult(
@@ -223,6 +237,82 @@ class MockWeldmentsMixin:
                 "sketch": self._current_sketch,
                 "length_mm": round(math.dist(start_mm, end_mm), 6),
             },
+        )
+
+    def _wm_mock_arcs(self) -> dict[tuple[Any, ...], float]:
+        """Arc lengths (mm) by (document, sketch, segment)."""
+        return self._wm_mock().setdefault("arc_lengths", {})
+
+    async def add_3d_arc(
+        self,
+        start_mm: list[float],
+        through_mm: list[float],
+        end_mm: list[float],
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mock: a named arc in the open 3D sketch."""
+        problem = check_3d_arc(start_mm, through_mm, end_mm)
+        if problem:
+            return _error(problem)
+        if not self._current_sketch:
+            return _error("No active sketch: call create_3d_sketch first")
+        lines = self._wm_mock()["lines"].get(
+            (self._mock_doc_key(), self._current_sketch)
+        )
+        if lines is None:
+            return _error(
+                "The open sketch is 2D; add_3d_arc needs a 3D sketch "
+                "(exit_sketch, then create_3d_sketch); in a 2D sketch use add_arc"
+            )
+        name = f"Arc{sum(1 for n in lines if n.startswith('Arc')) + 1}"
+        lines[name] = (tuple(start_mm), tuple(end_mm))
+        geometry = arc_through(start_mm, through_mm, end_mm)
+        self._wm_mock_arcs()[(self._mock_doc_key(), self._current_sketch, name)] = (
+            geometry["length_mm"]
+        )
+        self._operation_count += 1
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data={
+                "entity_id": f"Arc_{len(lines)}",
+                "segment_name": name,
+                "sketch": self._current_sketch,
+                **geometry,
+            },
+        )
+
+    def _wm_mock_length(self, sketch_name: str, name: str) -> float:
+        """A mock segment's length: the arc length, or the line's."""
+        arc = self._wm_mock_arcs().get((self._mock_doc_key(), sketch_name, name))
+        if arc is not None:
+            return arc
+        start, end = self._wm_mock()["lines"][(self._mock_doc_key(), sketch_name)][name]
+        return math.dist(start, end)
+
+    async def get_sketch_lengths(
+        self, sketch_name: str
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mock: the lengths of a 3D sketch's lines and arcs."""
+        guard = self._mock_doc_error({"Part"}, "get_sketch_lengths")
+        if guard is not None:
+            return guard
+        lines = self._wm_mock()["lines"].get((self._mock_doc_key(), sketch_name))
+        if lines is None:
+            return _error(
+                f"Sketch {sketch_name!r} not found (the mock knows the segments "
+                "of 3D sketches only)"
+            )
+        rows = [
+            {
+                "name": name,
+                "type": "arc" if name.startswith("Arc") else "line",
+                "length_mm": round(self._wm_mock_length(sketch_name, name), 6),
+                "construction": False,
+            }
+            for name in lines
+        ]
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data={"sketch": sketch_name, **length_summary(rows), "mock": True},
         )
 
     async def list_weldment_profiles(
@@ -273,7 +363,10 @@ class MockWeldmentsMixin:
                 f"Sketch {sketch_name!r} not found (the mock knows the segments "
                 "of 3D sketches only)"
             )
-        missing = [n for g in groups for n in g["segments"] if n not in lines]
+        wanted = [n for g in groups for n in g["segments"]] + [
+            g["align_with_segment"] for g in groups if g.get("align_with_segment")
+        ]
+        missing = [n for n in wanted if n not in lines]
         if missing:
             return _error(
                 f"{', '.join(repr(n) for n in missing)} is not a segment of "
@@ -299,8 +392,10 @@ class MockWeldmentsMixin:
                 existing.append(
                     {
                         "description": description,
-                        "length_mm": math.dist(start, end),
+                        "length_mm": self._wm_mock_length(sketch_name, name),
                         "feature": feature,
+                        "segment": (sketch_name, name),
+                        "ends": (start, end),
                     }
                 )
         self._wm_mock_member_records()[feature] = {
@@ -320,6 +415,10 @@ class MockWeldmentsMixin:
                         group.get("gap_other_groups_mm") or 0.0
                     ),
                     "rotation_deg": float(group.get("rotation_deg") or 0.0),
+                    "align_with_segment": group.get("align_with_segment"),
+                    "align_axis": (group.get("align_axis") or "horizontal")
+                    if group.get("align_with_segment")
+                    else None,
                 }
                 for number, group in enumerate(groups, 1)
             ],
@@ -424,9 +523,13 @@ class MockWeldmentsMixin:
                 "gap_within_group_mm",
                 "gap_other_groups_mm",
                 "rotation_deg",
+                "align_with_segment",
+                "align_axis",
             ):
                 if change.get(field) is not None:
                     group[field] = change[field]
+            if change.get("align_with_segment") and not change.get("align_axis"):
+                group["align_axis"] = group.get("align_axis") or "horizontal"
         number = feature_name.rsplit("(", 1)[-1]
         label = f"{new_type} {configuration}" if configuration else new_type
         name = f"{label}({number}"
@@ -579,6 +682,151 @@ class MockWeldmentsMixin:
                 "volume_before_mm3": None,
                 "volume_mm3": None,
                 "body_count": self._wm_mock_body_count(),
+                "mock": True,
+            },
+        )
+
+    async def trim_members_to_plane(
+        self,
+        member_points_mm: list[list[float]],
+        face_point_mm: list[float] | None = None,
+        point_mm: list[float] | None = None,
+        normal: list[float] | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mock: a Cut With Surface feature; member lengths are not changed."""
+        guard = self._wm_mock_guard(
+            "trim_members_to_plane",
+            check_plane_trim(member_points_mm, face_point_mm, point_mm, normal),
+        )
+        if guard is not None:
+            return guard
+        feature = self._wm_mock_feature("SurfaceCut", extra_body=False)
+        plane = self._wm_mock_feature("Plane", extra_body=False)
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data={
+                "feature": feature,
+                "plane": plane,
+                "plane_point_mm": list(face_point_mm or point_mm or []),
+                "kept_side_normal": list(normal) if normal else None,
+                "members_cut": len(member_points_mm),
+                "volume_before_mm3": None,
+                "volume_mm3": None,
+                "body_count": self._wm_mock_body_count(),
+                "members": member_lengths(self._wm_mock_cut_lists()),
+                "mock": True,
+            },
+        )
+
+    async def miter_corner(
+        self, sketch_name: str, segments: list[str]
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mock: check the segments meet, then name the features it would add."""
+        guard = self._wm_mock_guard(
+            "miter_corner", check_corner_segments(sketch_name, segments)
+        )
+        if guard is not None:
+            return guard
+        lines = self._wm_mock()["lines"].get((self._mock_doc_key(), sketch_name))
+        if lines is None:
+            return _error(f"Sketch {sketch_name!r} not found")
+        missing = [n for n in segments if n not in lines]
+        if missing:
+            return _error(
+                f"{', '.join(repr(n) for n in missing)} is not a segment of "
+                f"{sketch_name!r}; it has: {', '.join(lines)}"
+            )
+        arcs = [n for n in segments if n.startswith("Arc")]
+        if arcs:
+            return _error(
+                f"{arcs[0]!r} is not a straight segment; miter_corner joins lines"
+            )
+        try:
+            corner, _far = corner_of({n: lines[n] for n in segments})
+        except ValueError as exc:
+            return _error(str(exc))
+        features = [self._wm_mock_feature("Move Face", False) for _ in segments]
+        pairs = len(segments) * (len(segments) - 1) // 2
+        features += [
+            self._wm_mock_feature("SurfaceCut", False) for _ in range(2 * pairs)
+        ]
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data={
+                "corner_mm": corner,
+                "corner_members": [
+                    {"segment": n, "volume_before_mm3": None, "volume_mm3": None}
+                    for n in segments
+                ],
+                "features": features,
+                "volume_before_mm3": None,
+                "volume_mm3": None,
+                "body_count": self._wm_mock_body_count(),
+                "members": member_lengths(self._wm_mock_cut_lists()),
+                "mock": True,
+            },
+        )
+
+    async def get_body_mass_properties(
+        self, body_points_mm: list[list[float]] | None = None
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mock: each member as a body of nominal section, nearest the point."""
+        guard = self._mock_doc_error({"Part"}, "get_body_mass_properties")
+        if guard is not None:
+            return guard
+        members = self._wm_mock_members() or []
+        if not members:
+            return _error("The part has no solid bodies to measure")
+
+        def _distance(point: list[float], ends: Any) -> float:
+            a, b = ends
+            ab = [b[i] - a[i] for i in range(3)]
+            length2 = sum(v * v for v in ab) or 1.0
+            t = max(
+                0.0,
+                min(1.0, sum((point[i] - a[i]) * ab[i] for i in range(3)) / length2),
+            )
+            return math.dist(point, [a[i] + t * ab[i] for i in range(3)])
+
+        if body_points_mm:
+            if any(len(p) != 3 for p in body_points_mm):
+                return _error("Each point in body_points_mm needs x, y and z (mm)")
+            chosen = [
+                min(
+                    range(len(members)),
+                    key=lambda i, p=p: _distance(p, members[i]["ends"]),
+                )
+                for p in body_points_mm
+            ]
+        else:
+            chosen = list(range(len(members)))
+
+        def _row(indices: list[int], name: str) -> dict[str, Any]:
+            volume = sum(members[i]["length_mm"] * MOCK_SECTION_MM2 for i in indices)
+            centre = [
+                sum(
+                    (members[i]["ends"][0][k] + members[i]["ends"][1][k])
+                    / 2
+                    * members[i]["length_mm"]
+                    for i in indices
+                )
+                / max(sum(members[i]["length_mm"] for i in indices), 1e-9)
+                for k in range(3)
+            ]
+            return mass_row(
+                name,
+                volume * MOCK_DENSITY_KG_MM3,
+                volume / 1e9,
+                [c / 1000.0 for c in centre],
+            )
+
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data={
+                "bodies": [
+                    _row([i], f"{members[i]['feature']}[{i + 1}]") for i in chosen
+                ],
+                "total": _row(chosen, "total"),
                 "mock": True,
             },
         )

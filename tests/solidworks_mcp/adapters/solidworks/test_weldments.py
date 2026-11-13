@@ -377,8 +377,22 @@ def test_resolve_names_what_exists(types, kind, size, problem) -> None:
         ([{"segments": []}], "group 1 has no segments"),
         ([{"segments": ["Line1"]}, {"segments": ["Line1"]}], "more than one group"),
         (
-            [{"segments": ["Line1"], "corner_treatment": "butt1"}],
-            "is not one of none, miter",
+            [{"segments": ["Line1"], "corner_treatment": "butt"}],
+            "is not one of none, miter, butt1, butt2",
+        ),
+        (
+            [
+                {
+                    "segments": ["Line1"],
+                    "align_with_segment": "Line2",
+                    "align_axis": "up",
+                }
+            ],
+            "align_axis 'up' is not one of horizontal, vertical",
+        ),
+        (
+            [{"segments": ["Line1"], "align_axis": "vertical"}],
+            "align_axis needs align_with_segment",
         ),
         ([{"segments": ["Line1"], "gap_within_group_mm": -1}], "must not be negative"),
     ],

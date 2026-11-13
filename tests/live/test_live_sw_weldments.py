@@ -316,7 +316,12 @@ async def test_butt_joint_with_and_without_a_gap(scratch):
 
 
 @pytest.mark.asyncio
-async def test_end_trim_cuts_an_overshooting_member(scratch):
+async def test_a_later_group_is_cut_and_end_trim_is_refused(scratch):
+    """A bar in a later group than the post is cut by the member feature itself.
+
+    That is what this test showed before weldment-benchmark-gaps: Trim/Extend's end
+    trim never changed a member through the API (design D3), so it is refused.
+    """
     adapter = scratch.adapter
     tools = await _tools(adapter)
     names = await _sketch(
@@ -330,37 +335,27 @@ async def test_end_trim_cuts_an_overshooting_member(scratch):
         }
     )
     assert member["status"] == "success", member
-    trim = await tools["trim_extend_members"](
-        {
-            "corner_type": "end_trim",
-            "trim_points_mm": [[300, 175.4, 0]],
-            "boundary_points_mm": [[0, 50, 25.4]],
-        }
-    )
     _show(adapter)
-    evidence("trim_extend_members end_trim through the post", trim)
-    assert trim["status"] == "success", trim
-    # The bar loses the 50.8 mm it shared with the post and splits in two.
-    assert trim["data"]["body_count"] == 3
-    # x extents: the post (50.8), the offcut (-100..-25.4) and the bar (25.4..400).
+    # The bar loses the 50.8 mm it shares with the post and splits in two.
+    assert member["data"]["body_count"] == 3
     x_extents = sorted(e[0] for e in _body_extents(adapter))
-    evidence("x extent of each body after the end trim (mm)", x_extents)
+    evidence("x extent of each body, the bar cut by the post (mm)", x_extents)
     assert x_extents == [
         pytest.approx(50.8, abs=0.05),
         pytest.approx(74.6, abs=0.05),
         pytest.approx(374.6, abs=0.05),
     ]
 
-    gap = await tools["trim_extend_members"](
+    refused = await tools["trim_extend_members"](
         {
             "corner_type": "end_trim",
             "trim_points_mm": [[300, 175.4, 0]],
             "boundary_points_mm": [[0, 50, 25.4]],
-            "gap_mm": 1,
         }
     )
-    assert gap["status"] == "error"
-    assert gap["error_type"] == "invalid_input"
+    evidence("trim_extend_members end_trim", refused)
+    assert refused["error_type"] == "invalid_input"
+    assert "trim_members_to_plane" in refused["message"]
 
 
 @pytest.mark.asyncio

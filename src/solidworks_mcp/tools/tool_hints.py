@@ -186,6 +186,11 @@ TOOL_HINTS: dict[str, ToolHints] = {
     "create_weldment_profile": _overwrites("Create Weldment Profile"),
     "manage_cut_list": _sets("Manage Cut List"),
     "insert_weldment_cut_list": _adds("Insert Weldment Cut List"),
+    "add_3d_arc": _adds("Add 3D Arc"),
+    "get_sketch_lengths": _reads("Get Sketch Lengths"),
+    "trim_members_to_plane": _adds("Trim Members to Plane"),
+    "miter_corner": _adds("Miter Corner"),
+    "get_body_mass_properties": _reads("Get Body Mass Properties"),
     # export
     "export_step": _overwrites("Export STEP"),
     "export_iges": _overwrites("Export IGES"),

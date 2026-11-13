@@ -110,7 +110,9 @@ of a face to fold an edge flange into the part.
 A weldment is a frame of structural members (tube, pipe, angle, beam) laid
 along sketch lines. Draw the path first: `create_3d_sketch`, one
 `add_3d_line` per member (points in **mm**; each call returns the line's
-segment name, `Line1`...), then `exit_sketch`. A flat frame can use a 2D
+segment name, `Line1`...) or `add_3d_arc` for a curved one (start, a point on
+the arc, end: `Arc1`...), then `exit_sketch`. `get_sketch_lengths` reads every
+segment's length and the total. A flat frame can use a 2D
 sketch instead. Find the profile with `list_weldment_profiles` (give a
 standard to see its sizes), then `add_structural_member` with the sketch,
 the profile (`standard`, `profile_type`, `size`) and `groups`. The first
@@ -118,20 +120,28 @@ member turns the part into a weldment.
 
 Groups decide how members meet. A group is a chain of connected segments
 without branches (a rectangle) or a set of parallel segments; members meeting
-at a T or a cross go in different groups. Each group's corners are mitred
-unless `corner_treatment` is `none`, and a later group is trimmed against the
-earlier ones (a leg stops at the frame tube's face). `gap_within_group_mm`
+at a T or a cross go in different groups. Each group's corners are mitred,
+butted (`butt1` / `butt2`: one member runs through, the other stops at its
+face) or left overlapping (`none`), and a later group is trimmed against the
+earlier ones (a leg stops at the frame tube's face). `align_with_segment` with
+`align_axis` (`horizontal` / `vertical`) turns the profile so that axis follows
+a segment, e.g. slanted legs whose vertical axis lines up with the base. `gap_within_group_mm`
 opens the mitred corners, `gap_other_groups_mm` the trims. Check each
 member's length in the result's members list (the cut list's LENGTH: a mitred
 member's outer length) or with `get_cut_list_properties`.
 
-For a butt joint, build the members with `corner_treatment` `none`, then join
-each corner with `trim_extend_members` ("end_butt1": the member to trim stops
-at the other's face; "end_butt2": the reverse; `gap_mm` for a weld gap).
-"end_trim" cuts a member where it crosses another and keeps both pieces. Close
-an open tube end with `add_end_cap` and stiffen a corner with `add_gusset`.
-These three name members and faces by a point in **mm** on a flat face of the
-member, as the sheet metal tools do.
+To join one corner of two members, use `trim_extend_members` ("end_butt1":
+the member to trim stops at the other's face; "end_butt2": the reverse;
+"end_miter"; `gap_mm` for a weld gap). To cut members flat at a face ("trim
+the legs cleanly to the rails"), use `trim_members_to_plane` with a point on
+each member and a point on the flat face (or a point and a normal). Trim/Extend's
+end trim does nothing through the API and is refused. To mitre three or more
+members meeting at one sketch point (a leg and two rails), use `miter_corner`
+with their segment names: their ends must still be square there, so mitre a
+corner before cutting those ends with a plane (or delete that cut first with
+`delete_feature`). Close an open tube end with `add_end_cap` and stiffen a
+corner with `add_gusset`. These tools name members and faces by a point in
+**mm** on a flat face of the member, as the sheet metal tools do.
 
 To change a member later (a bigger tube, another profile, a group's corner
 treatment, gaps or rotation), read it with `get_structural_member` and change
@@ -154,6 +164,34 @@ save the part, `create_drawing`, add a view of it, then
 `insert_weldment_cut_list` with the view's name: one row per folder that is
 not excluded (ITEM NO., QTY., DESCRIPTION, LENGTH). Check the rows against
 the drawing's cut list.
+
+### Benchmark-style weldment questions (weldment benchmark)
+
+- **Build the 3D sketch from views, not angles.** Work each point out from the
+  drawing's views. A 100° wall angle in the front and side views leans 10°
+  from vertical, so a 700 mm tall top outline is pulled in 700·tan 10° =
+  123.43 mm on each side. Give `add_3d_line` / `add_3d_arc` the coordinates.
+  Angle dimensions in a 3D sketch do not stay flat to the Front and Right
+  planes, which builds a wrong sketch.
+- **Read the answers with tools.** `get_sketch_lengths` gives a sketch's
+  length (Tools > Measure). `get_mass_properties` gives the whole part's
+  mass, after `set_material` (e.g. "1060 Alloy"). `get_body_mass_properties`
+  with a point on one member gives that member alone ("select only this
+  segment").
+- **Check the numbers.** A member's volume is its section area times its
+  centre-line length when the profile is symmetric:
+  - a miter adds as much at the outer corner as it removes at the inner one;
+  - a butt pair's long and short members cancel;
+  - an arc member uses the arc length.
+
+  So a frame's mass is area × the summed sketch lengths × density. Legs cut
+  at a face lose the part beyond that face's plane.
+- **A three-member miter** (leg and two rails at one corner) is `miter_corner`.
+  SOLIDWORKS makes it by giving every group trim order 1. Its corner treatment
+  alone mitres two members and butts the third.
+- **Restart after an upgrade.** New tools appear only after the MCP host
+  restarts the server. If a tool the docs name is missing, the server is
+  older than the install.
 
 ## Check the result
 

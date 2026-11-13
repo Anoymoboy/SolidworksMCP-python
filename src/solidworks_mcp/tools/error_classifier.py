@@ -229,9 +229,50 @@ DEFAULT_RULES: tuple[ErrorRule, ...] = (
             r"give a size of",
             r"is not a segment of",
             r"no member face passes through",
+            r"no body face passes through",
             r"is not a structural member",
             r"no feature named .* add_structural_member",
             r"is out of range; the member has",
+        ),
+    ),
+    ErrorRule(
+        error_type=INVALID_INPUT,
+        hint=(
+            "Trim/Extend's end trim changes nothing through the API. Cut "
+            "members flat with trim_members_to_plane (a member face or a point "
+            "and normal), or join a corner with end_miter / end_butt1 / "
+            "end_butt2, or miter_corner for three or more members."
+        ),
+        patterns=(r"end_trim and face boundaries are not supported",),
+    ),
+    ErrorRule(
+        error_type=INVALID_INPUT,
+        hint=(
+            "The arc, alignment, plane or corner inputs do not fit. For an arc "
+            "give three distinct points not on one line (through_mm on the arc "
+            "between the ends); for alignment give align_with_segment with "
+            "align_axis; for a plane trim give face_point_mm or point_mm with "
+            "normal, crossing every member; for miter_corner give straight "
+            "segments that share one end point. Then retry."
+        ),
+        patterns=(
+            r"an arc needs three distinct points",
+            r"lie on one line; give through_mm",
+            r"align_axis .* is not one of",
+            r"align_axis needs align_with_segment",
+            r"align_with_segment .* is not a segment",
+            r"give the plane either as face_point_mm",
+            r"point_mm and normal must both be",
+            r"normal must not be \[0, 0, 0\]",
+            r"the face at face_point_mm is curved",
+            r"the plane does not cross the member",
+            r"do not all share one end point",
+            r"is not a straight segment; miter_corner",
+            r"run the same way from the corner",
+            r"needs two or more segment names",
+            r"segments lists a name more than once",
+            r"member_points_mm needs a point",
+            r"no flat end face square to its segment",
         ),
     ),
     ErrorRule(

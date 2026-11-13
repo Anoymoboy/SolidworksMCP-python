@@ -1,16 +1,16 @@
 # Weldment Tools
 
-Build weldment frames: draw the path as a 3D sketch, pick a profile from the weldment profile library (or save your own into it), lay structural members along the lines with mitred corners and gaps, read and edit them, then trim them into butt or miter joints, cap open ends and add gussets. Manage the cut list folders and put the cut list table on a drawing. Read member lengths back with [`get_cut_list_properties`](engineering-data.md#get_cut_list_properties).
+Build weldment frames: draw the path as a 3D sketch of lines and arcs, pick a profile from the weldment profile library (or save your own into it), lay structural members along them with mitred or butted corners, gaps and an aligned profile, read and edit them, then trim them into butt or miter joints, cut them flat at a face, join three or more in one miter, cap open ends and add gussets. Check a sketch's length and one member's mass. Manage the cut list folders and put the cut list table on a drawing. Read member lengths back with [`get_cut_list_properties`](engineering-data.md#get_cut_list_properties).
 
 > **Prerequisite:** An active Part document. Inputs are in millimetres and degrees.
 
-**Total tools in this category: 12**
+**Total tools in this category: 17**
 
-A typical order: `create_3d_sketch` → `add_3d_line` (one per member) → `exit_sketch` → `list_weldment_profiles` → `add_structural_member` → `trim_extend_members` / `add_end_cap` / `add_gusset`.
+A typical order: `create_3d_sketch` → `add_3d_line` / `add_3d_arc` (one per member) → `exit_sketch` → `get_sketch_lengths` → `list_weldment_profiles` → `add_structural_member` → `trim_members_to_plane` / `miter_corner` / `trim_extend_members` / `add_end_cap` / `add_gusset` → `get_body_mass_properties`.
 
 To change a member later, use `get_structural_member` and `edit_structural_member`. To use a profile the library lacks, draw its cross-section and save it with `create_weldment_profile`. Rename, describe or exclude cut list folders with `manage_cut_list`, and table them on a drawing with `insert_weldment_cut_list`.
 
-The last three tools name members and faces by a point in mm on a face (within 0.5 mm), as the sheet metal tools do; `list_faces` reports face points.
+The trimming, capping, gusset and body mass tools name members and faces by a point in mm on a face (within 0.5 mm), as the sheet metal tools do; `list_faces` reports face points.
 
 ---
 
@@ -32,6 +32,38 @@ Add a straight line between two points in space to the open 3D sketch. Lines tha
 | `end_mm` | `[x, y, z]` | ✅ | | End point, mm |
 
 **Returns:** `segment_name` (e.g. `Line1`, what `add_structural_member` takes), `entity_id`, `sketch`, `length_mm`.
+
+---
+
+### `add_3d_arc`
+
+Add a circular arc through three points to the open 3D sketch: it runs from `start_mm` through `through_mm` to `end_mm`, in the plane they span. A semicircle needs `through_mm` at its midpoint, because its ends and centre lie on one line.
+
+| Parameter | Type | Required | Default | Description |
+|-----------|------|----------|---------|-------------|
+| `start_mm` | `[x, y, z]` | ✅ | | Start point, mm |
+| `through_mm` | `[x, y, z]` | ✅ | | A point on the arc between the ends |
+| `end_mm` | `[x, y, z]` | ✅ | | End point, mm |
+
+Coincident or collinear points are `invalid_input`.
+
+**Returns:** `segment_name` (e.g. `Arc1`), `entity_id`, `sketch`, `length_mm`, `radius_mm`, `center_mm`.
+
+**Example:** the R500 end of a 1700 × 1000 base: `start_mm [1700, 0, 0]`, `through_mm [2200, 0, -500]`, `end_mm [1700, 0, -1000]` gives `Arc1`, 1570.80 mm, centred at (1700, 0, -500).
+
+---
+
+### `get_sketch_lengths`
+
+Read every segment's length in a 2D or 3D sketch, and the totals (what Tools > Measure shows for all its entities). Read-only.
+
+| Parameter | Type | Required | Default | Description |
+|-----------|------|----------|---------|-------------|
+| `sketch_name` | `str` | ✅ | | e.g. `3DSketch1` |
+
+**Returns:** `sketch`, `segments` (`name`, `type`, `length_mm`, `construction`), `segment_count`, `total_length_mm`, `total_without_construction_mm`.
+
+**Example:** the weldment sample benchmark's Q2 frame: a 1700 × 1000 base with an R500 end, the same outline 123.43 mm in at 700 mm up, and four slanted legs. Its 12 segments total 13924.58 mm.
 
 ---
 
@@ -65,12 +97,17 @@ Each group:
 | Field | Type | Default | Description |
 |-------|------|---------|-------------|
 | `segments` | `list[str]` | | Segment names, e.g. `["Line1", "Line2"]` |
-| `corner_treatment` | `str` | `miter` | `miter` or `none` |
+| `corner_treatment` | `str` | `miter` | `miter`, `butt1`, `butt2` or `none` |
 | `gap_within_group_mm` | `float` | | Gap at this group's corners |
 | `gap_other_groups_mm` | `float` | | Gap where this group is trimmed against earlier groups |
 | `rotation_deg` | `float` | `0` | Rotate the profile about the path |
+| `align_with_segment` | `str` | | A segment of the path sketch one profile axis lines up with |
+| `align_axis` | `str` | `horizontal` | Which profile axis follows it: `horizontal` or `vertical` |
 
-A group is a chain of connected segments without branches, or a set of parallel segments. Segments meeting at a T or a cross go in different groups, and a later group is trimmed against the earlier ones. A group that branches is `invalid_input` and nothing is built. Butt joints are not offered: SOLIDWORKS ignores them on the member feature (see COM pitfall #41).
+A group is a chain of connected segments without branches, or a set of parallel segments. Segments meeting at a T or a cross go in different groups, and a later group is trimmed against the earlier ones (along their faces, so a slanted member may be cut on a curve: use `trim_members_to_plane` for a flat cut). A group that branches is `invalid_input` and nothing is built.
+
+- **Butt corners:** `butt1` and `butt2` run one member through each corner and stop the other at its face. The two pick opposite members.
+- **Alignment:** `align_with_segment` and `align_axis` turn the profile so its horizontal or vertical axis follows a segment. Use them when an benchmark says "the vertical axis of the profile is aligned with segment #1" for slanted legs.
 
 **Returns:** `feature`, `weldment_added`, `profile_path`, `size`, `groups`, `body_count`, `volume_mm3`, and `members`, one per cut list folder, with `folder`, `quantity`, `length_mm` and `description`.
 
@@ -95,18 +132,19 @@ This gives 5 bodies: two 550.8 mm and two 350.8 mm mitred members (the cut list 
 
 ### `trim_extend_members`
 
-Trim members against other members or a face (SOLIDWORKS Trim/Extend). Build the members with `corner_treatment: none` where you want butt joints, then join each corner here.
+Join two members whose ends meet at one corner (SOLIDWORKS Trim/Extend), e.g. to put a weld gap on one corner.
 
 | Parameter | Type | Required | Default | Description |
 |-----------|------|----------|---------|-------------|
-| `corner_type` | `str` | ✅ | | `end_butt1`, `end_butt2`, `end_miter` or `end_trim` |
-| `trim_points_mm` | `list` | ✅ | | A point on each member to trim |
-| `boundary_points_mm` | `list` | ✅ | | A point on each boundary member, or on the boundary face |
-| `boundary` | `str` | | `bodies` | `bodies` or `face` (`face` for `end_trim` only) |
-| `gap_mm` | `float` | | `0` | Weld gap at a butt or miter corner |
+| `corner_type` | `str` | ✅ | | `end_butt1`, `end_butt2` or `end_miter` |
+| `trim_points_mm` | `list` | ✅ | | A point on the member to trim |
+| `boundary_points_mm` | `list` | ✅ | | A point on the boundary member |
+| `boundary` | `str` | | `bodies` | `bodies` |
+| `gap_mm` | `float` | | `0` | Weld gap at the corner |
 
-- `end_butt1`: the member to trim stops at the boundary member's face, and the boundary member runs through the corner. `end_butt2` is the reverse. Each corner type takes one member on each side.
-- `end_trim` cuts the members where they cross the boundary and keeps both pieces (the offcut becomes its own body). It does not extend a member that falls short, and it takes no gap.
+- `end_butt1`: the member to trim stops at the boundary member's face, and the boundary member runs through the corner. `end_butt2` is the reverse.
+- `end_trim` and `boundary: face` are refused (`invalid_input`). Trim/Extend's end trim changes no member through the API (COM pitfall #45). Cut members at a face with `trim_members_to_plane`.
+- For butt corners along a whole group, use `corner_treatment` `butt1` / `butt2` in `add_structural_member`. For three or more members in one miter, use `miter_corner`.
 
 **Returns:** `feature`, `corner_type`, `volume_before_mm3`, `volume_mm3`, `body_count` and `members` (cut list lengths).
 
@@ -153,6 +191,54 @@ Stiffen the corner where two members meet with a gusset plate.
 
 ---
 
+### `trim_members_to_plane`
+
+Cut members flat at a plane, e.g. legs "trimmed cleanly" to the faces of the rails they meet. Only the members given are cut.
+
+| Parameter | Type | Required | Default | Description |
+|-----------|------|----------|---------|-------------|
+| `member_points_mm` | `list` | ✅ | | A point on a face of each member to cut |
+| `face_point_mm` | `[x, y, z]` | one of | | A point on a flat face of another member: the cut follows its plane and keeps the side the face looks toward |
+| `point_mm`, `normal` | `[x, y, z]` | the two | | A point on the plane and its normal, pointing to the side to keep |
+
+The plane must cross every member, or the call is `invalid_input`. It adds a hidden plane (from a hidden helper 3D sketch) and one Cut With Surface feature scoped to the members.
+
+**Returns:** `feature`, `plane`, `plane_point_mm`, `kept_side_normal`, `members_cut`, `volume_before_mm3`, `volume_mm3`, `body_count`, `members`.
+
+**Example:** the sample benchmark's Q4. Four slanted legs are cut at the bottom rails' top face (`face_point_mm [0, 45, -500]`) and at the top rails' bottom face (`[123.43, 655, -500]`). The part then weighs 94379.41 g in 1060 Alloy.
+
+---
+
+### `miter_corner`
+
+Join two or more members that meet at a sketch point in one mitred corner. Each member is cut by the plane bisecting it with every other member there. This is what SOLIDWORKS makes when every group at the corner has trim order 1. The API cannot set trim order on classic members, and corner treatment alone mitres only two of three.
+
+| Parameter | Type | Required | Default | Description |
+|-----------|------|----------|---------|-------------|
+| `sketch_name` | `str` | ✅ | | The path sketch the members were built on |
+| `segments` | `list[str]` | ✅ | | Two or more straight segments sharing one end point |
+
+- **Square ends:** each member's end at the corner must be flat and square to its segment, as built or after a butt corner. A member already cut at an angle there (e.g. by `trim_members_to_plane`) is refused. Delete that cut first, or do the miter before it.
+- **Extension:** members are first extended past the corner (Move Face), so ones that stopped short meet in the miter.
+
+**Returns:** `corner_mm`, `corner_members` (`segment`, `volume_before_mm3`, `volume_mm3`), `features`, `volume_before_mm3`, `volume_mm3`, `body_count`, `members`.
+
+**Example:** the sample benchmark's Q5: the front-left leg and the two top rails at its top corner. The leg, already cut at the bottom rails' face, weighs 4602.03 g (the benchmark's answer is 4602.12).
+
+---
+
+### `get_body_mass_properties`
+
+Measure the mass, volume and centre of mass of chosen bodies, or list every solid body's (what Tools > Mass Properties shows with bodies selected). Read-only.
+
+| Parameter | Type | Required | Default | Description |
+|-----------|------|----------|---------|-------------|
+| `body_points_mm` | `list` | | every body | A point on a face of each body |
+
+**Returns:** `bodies`, each with `name`, `mass_kg`, `mass_g`, `volume_mm3` and `center_of_mass_mm`, and `total`, the same for all of them together. Mass follows the material (`set_material`). For the whole part use `get_mass_properties`.
+
+---
+
 ### `get_structural_member`
 
 Read a structural member feature: its profile and groups. Read-only.
@@ -161,7 +247,7 @@ Read a structural member feature: its profile and groups. Read-only.
 |-----------|------|----------|---------|-------------|
 | `feature_name` | `str` | ✅ | | The member feature, as `add_structural_member` named it |
 
-**Returns:** `feature`, `profile_path`, `standard`, `profile_type`, `size` and `groups`, each with `group`, `segments`, `corner_treatment`, `gap_within_group_mm`, `gap_other_groups_mm` and `rotation_deg`.
+**Returns:** `feature`, `profile_path`, `standard`, `profile_type`, `size` and `groups`, each with `group`, `segments`, `corner_treatment`, `gap_within_group_mm`, `gap_other_groups_mm`, `rotation_deg`, `align_with_segment` and `align_axis`.
 
 ---
 
@@ -174,9 +260,9 @@ Change an existing member: a new size, a new profile, or a group's corner treatm
 | `feature_name` | `str` | ✅ | | The member feature |
 | `size` | `str` | | | New size; alone, it keeps the profile type |
 | `standard` / `profile_type` | `str` | together | | A new profile from the library |
-| `groups` | `list` | | `[]` | Per `group` (from 1): `corner_treatment`, `gap_within_group_mm`, `gap_other_groups_mm`, `rotation_deg` |
+| `groups` | `list` | | `[]` | Per `group` (from 1): `corner_treatment`, `gap_within_group_mm`, `gap_other_groups_mm`, `rotation_deg`, `align_with_segment`, `align_axis` |
 
-SOLIDWORKS renames the feature after its new profile ("square tube 2 x 2 x 0.25(1)" becomes "Square tube 3 X 3 X 0.25(1)"), so use the returned `feature` from then on; `renamed_from` holds the old name. Segment membership can't be edited; build a new member for a new path. To change one corner only, use `trim_extend_members`: corner management in SOLIDWORKS covers Structural System members, not these.
+SOLIDWORKS renames the feature after its new profile ("square tube 2 x 2 x 0.25(1)" becomes "Square tube 3 X 3 X 0.25(1)"), so use the returned `feature` from then on; `renamed_from` holds the old name. Segment membership can't be edited; build a new member for a new path. To change one corner only, use `trim_extend_members` (two members) or `miter_corner` (two or more): corner management in SOLIDWORKS covers Structural System members, not these.
 
 **Returns:** as `get_structural_member`, plus `renamed_from`, `body_count`, `volume_mm3` and `members` (cut list lengths).
 

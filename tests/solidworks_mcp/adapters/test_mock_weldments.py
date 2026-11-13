@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import math
+
 import pytest
 
 from solidworks_mcp.adapters.mock_adapter import MockSolidWorksAdapter
@@ -155,7 +157,7 @@ async def test_trim_cap_and_gusset_errors() -> None:
     assert (
         "is not a weldment"
         in (
-            await adapter.trim_extend_members("end_trim", [[0, 0, 0]], [[1, 1, 1]])
+            await adapter.trim_extend_members("end_miter", [[0, 0, 0]], [[1, 1, 1]])
         ).error
     )
     assert (
@@ -163,7 +165,7 @@ async def test_trim_cap_and_gusset_errors() -> None:
         in (await adapter.add_gusset([[0, 0, 0], [1, 1, 1]], 50, 50, 5)).error
     )
     assert (
-        "ignores a gap"
+        "trim_members_to_plane"
         in (
             await adapter.trim_extend_members(
                 "end_trim", [[0, 0, 0]], [[1, 1, 1]], gap_mm=1
@@ -423,3 +425,175 @@ async def test_mock_cut_list_errors() -> None:
         "No cut list folder named"
         in (await adapter.manage_cut_list("nope", exclude=True)).error
     )
+
+
+# ---- weldment-benchmark-gaps: arcs, lengths, plane trims, corners, body mass ------------
+
+
+async def _mock_benchmark_frame(adapter: MockSolidWorksAdapter) -> None:
+    """A 1700 x 1000 base with an R500 end, and one leg (the benchmark's Q2 base)."""
+    await adapter.create_part()
+    await adapter.create_3d_sketch()
+    await adapter.add_3d_line([0, 0, 0], [1700, 0, 0])
+    await adapter.add_3d_arc([1700, 0, 0], [2200, 0, -500], [1700, 0, -1000])
+    await adapter.add_3d_line([1700, 0, -1000], [0, 0, -1000])
+    await adapter.add_3d_line([0, 0, -1000], [0, 0, 0])
+    await adapter.add_3d_line([0, 0, 0], [0, 700, 0])
+    await adapter.exit_sketch()
+
+
+@pytest.mark.asyncio
+async def test_mock_arcs_lengths_and_alignment() -> None:
+    adapter = MockSolidWorksAdapter({})
+    await adapter.connect()
+    await _mock_benchmark_frame(adapter)
+    lengths = await adapter.get_sketch_lengths("3DSketch1")
+    assert [s["name"] for s in lengths.data["segments"]] == [
+        "Line1",
+        "Arc1",
+        "Line2",
+        "Line3",
+        "Line4",
+    ]
+    assert lengths.data["total_length_mm"] == pytest.approx(
+        1700 + 500 * math.pi + 1700 + 1000 + 700, abs=1e-5
+    )
+    built = await adapter.add_structural_member(
+        "3DSketch1",
+        "ansi inch",
+        "square tube",
+        "2 x 2 x 0.25",
+        [
+            {
+                "segments": ["Line1", "Arc1", "Line2", "Line3"],
+                "corner_treatment": "butt1",
+            },
+            {"segments": ["Line4"], "align_with_segment": "Line1"},
+        ],
+    )
+    assert built.is_success, built.error
+    assert any(
+        m["length_mm"] == pytest.approx(1570.8, abs=0.01) for m in built.data["members"]
+    )
+    read = await adapter.get_structural_member(built.data["feature"])
+    assert read.data["groups"][0]["corner_treatment"] == "butt1"
+    assert read.data["groups"][1]["align_axis"] == "horizontal"
+    assert read.data["groups"][0]["align_axis"] is None
+    edited = await adapter.edit_structural_member(
+        built.data["feature"],
+        groups=[
+            {"group": 1, "align_with_segment": "Line4"},
+            {"group": 2, "align_axis": "vertical"},
+        ],
+    )
+    groups = edited.data["groups"]
+    assert (groups[0]["align_with_segment"], groups[0]["align_axis"]) == (
+        "Line4",
+        "horizontal",
+    )
+    assert groups[1]["align_axis"] == "vertical"
+    unknown = await adapter.add_structural_member(
+        "3DSketch1",
+        "ansi inch",
+        "square tube",
+        "2 x 2 x 0.25",
+        [{"segments": ["Line4"], "align_with_segment": "Line9"}],
+    )
+    assert "'Line9' is not a segment" in unknown.error
+
+
+@pytest.mark.asyncio
+async def test_mock_arc_and_length_errors() -> None:
+    adapter = MockSolidWorksAdapter({})
+    await adapter.connect()
+    assert "needs an active part" in (await adapter.get_sketch_lengths("S")).error
+    await adapter.create_part()
+    arc = ([0, 0, 0], [10, 10, 0], [20, 0, 0])
+    assert (
+        "lie on one line"
+        in (await adapter.add_3d_arc([0, 0, 0], [1, 1, 1], [2, 2, 2])).error
+    )
+    assert "call create_3d_sketch first" in (await adapter.add_3d_arc(*arc)).error
+    await adapter.create_sketch("Front")
+    assert "use add_arc" in (await adapter.add_3d_arc(*arc)).error
+    await adapter.exit_sketch()
+    assert "not found" in (await adapter.get_sketch_lengths("Sketch1")).error
+
+
+@pytest.mark.asyncio
+async def test_mock_plane_trim_and_corner() -> None:
+    adapter = MockSolidWorksAdapter({})
+    await adapter.connect()
+    await adapter.create_part()
+    assert (
+        "is not a weldment"
+        in (
+            await adapter.trim_members_to_plane([[0, 0, 0]], face_point_mm=[0, 45, 0])
+        ).error
+    )
+    await _mock_benchmark_frame(adapter)
+    await adapter.add_structural_member(
+        "3DSketch1",
+        "ansi inch",
+        "square tube",
+        "2 x 2 x 0.25",
+        [{"segments": ["Line1", "Arc1", "Line2", "Line3"]}, {"segments": ["Line4"]}],
+    )
+    by_face = await adapter.trim_members_to_plane(
+        [[25, 300, 0]], face_point_mm=[0, 25, -500]
+    )
+    assert by_face.data["feature"] == "SurfaceCut1" and by_face.data["members_cut"] == 1
+    assert by_face.data["kept_side_normal"] is None
+    by_normal = await adapter.trim_members_to_plane(
+        [[25, 300, 0]], point_mm=[0, 655, 0], normal=[0, -1, 0]
+    )
+    assert by_normal.data["kept_side_normal"] == [0, -1, 0]
+    assert "not both" in (await adapter.trim_members_to_plane([[0, 0, 0]])).error
+
+    corner = await adapter.miter_corner("3DSketch1", ["Line1", "Line3", "Line4"])
+    assert corner.is_success, corner.error
+    assert corner.data["corner_mm"] == [0, 0, 0]
+    assert len(corner.data["features"]) == 3 + 6
+    assert "not found" in (await adapter.miter_corner("Nope", ["Line1", "Line3"])).error
+    assert (
+        "'Line9' is not a segment"
+        in (await adapter.miter_corner("3DSketch1", ["Line1", "Line9"])).error
+    )
+    assert (
+        "'Arc1' is not a straight segment"
+        in (await adapter.miter_corner("3DSketch1", ["Line1", "Arc1"])).error
+    )
+    assert (
+        "do not all share one end point"
+        in (await adapter.miter_corner("3DSketch1", ["Line1", "Line2"])).error
+    )
+    assert "two or more" in (await adapter.miter_corner("3DSketch1", ["Line1"])).error
+
+
+@pytest.mark.asyncio
+async def test_mock_body_mass() -> None:
+    adapter = MockSolidWorksAdapter({})
+    await adapter.connect()
+    assert "needs an active part" in (await adapter.get_body_mass_properties()).error
+    await adapter.create_part()
+    assert "no solid bodies" in (await adapter.get_body_mass_properties()).error
+    await _mock_benchmark_frame(adapter)
+    await adapter.add_structural_member(
+        "3DSketch1",
+        "ansi inch",
+        "square tube",
+        "2 x 2 x 0.25",
+        [{"segments": ["Line1", "Arc1", "Line2", "Line3"]}, {"segments": ["Line4"]}],
+    )
+    every = await adapter.get_body_mass_properties()
+    assert len(every.data["bodies"]) == 5
+    leg = await adapter.get_body_mass_properties([[25, 350, 0]])
+    row = leg.data["bodies"][0]
+    assert row["volume_mm3"] == pytest.approx(700 * 1000.0)
+    assert row["mass_g"] == pytest.approx(700 * 1000.0 * 7.85e-6 * 1000)
+    assert row["center_of_mass_mm"] == pytest.approx([0, 350, 0])
+    assert (
+        "needs x, y and z" in (await adapter.get_body_mass_properties([[1, 2]])).error
+    )
+    # A zero-length segment's direction does not matter: the end point is the body.
+    assert (await adapter.get_body_mass_properties([[1700, 0, 0]])).is_success

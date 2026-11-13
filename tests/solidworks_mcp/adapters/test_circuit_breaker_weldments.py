@@ -51,6 +51,11 @@ _CALLS = {
     ),
     "manage_cut_list": ("TUBE<1>", "Rails", {"FINISH": "BLACK"}, True, False, True),
     "insert_weldment_cut_list": ("Drawing View1", "t.sldwldtbt", 20.0, 30.0),
+    "add_3d_arc": ([0, 0, 0], [1, 1, 0], [2, 0, 0]),
+    "get_sketch_lengths": ("3DSketch1",),
+    "trim_members_to_plane": ([[0, 0, 0]], None, [0, 45, 0], [0, 1, 0]),
+    "miter_corner": ("3DSketch1", ["Line1", "Line2"]),
+    "get_body_mass_properties": ([[0, 0, 0]],),
 }
 
 
