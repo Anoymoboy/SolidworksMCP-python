@@ -1,8 +1,8 @@
 {
  "tools": {
-  "total": 188,
+  "total": 190,
   "by_level": {
-   "stable": 115,
+   "stable": 117,
    "beta": 23,
    "experimental": 10,
    "planned": 40
@@ -891,6 +891,13 @@
     "summary": "Bring the model's dimensions into the active drawing's views, each dimension shown once."
    },
    {
+    "name": "insert_weldment_cut_list",
+    "family": "weldments",
+    "level": "stable",
+    "reason": "",
+    "summary": "Insert the weldment cut list table (item, quantity, description, length) for a view on a drawing."
+   },
+   {
     "name": "list_available_materials",
     "family": "engineering_data",
     "level": "stable",
@@ -994,6 +1001,13 @@
     "level": "stable",
     "reason": "",
     "summary": "Look up one SolidWorks API method or property: parameters, return type, description."
+   },
+   {
+    "name": "manage_cut_list",
+    "family": "weldments",
+    "level": "stable",
+    "reason": "",
+    "summary": "Update a weldment's cut list and list its folders, or rename a folder, set its properties, exclude it, or switch automatic cut list."
    },
    {
     "name": "manage_design_table",
@@ -1333,7 +1347,7 @@
    "total": 2838
   },
   "api": {
-   "covered": 300,
+   "covered": 306,
    "total": 5985
   },
   "interfaces": [

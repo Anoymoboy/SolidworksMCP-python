@@ -49,6 +49,8 @@ _CALLS = {
         "MY TUBE",
         True,
     ),
+    "manage_cut_list": ("TUBE<1>", "Rails", {"FINISH": "BLACK"}, True, False, True),
+    "insert_weldment_cut_list": ("Drawing View1", "t.sldwldtbt", 20.0, 30.0),
 }
 
 

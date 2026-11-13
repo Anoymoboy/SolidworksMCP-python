@@ -2570,6 +2570,52 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
             },
         )
 
+    async def manage_cut_list(
+        self,
+        folder: str | None = None,
+        rename_to: str | None = None,
+        properties: dict[str, str] | None = None,
+        exclude: bool | None = None,
+        automatic: bool | None = None,
+        automatic_update: bool | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Run manage_cut_list through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "manage_cut_list",
+            lambda: self.adapter.manage_cut_list(
+                folder, rename_to, properties, exclude, automatic, automatic_update
+            ),
+            input_dict={
+                "folder": folder,
+                "rename_to": rename_to,
+                "properties": properties,
+                "exclude": exclude,
+                "automatic": automatic,
+                "automatic_update": automatic_update,
+            },
+        )
+
+    async def insert_weldment_cut_list(
+        self,
+        view_name: str,
+        template_path: str | None = None,
+        x_mm: float | None = None,
+        y_mm: float | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Run insert_weldment_cut_list through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "insert_weldment_cut_list",
+            lambda: self.adapter.insert_weldment_cut_list(
+                view_name, template_path, x_mm, y_mm
+            ),
+            input_dict={
+                "view_name": view_name,
+                "template_path": template_path,
+                "x_mm": x_mm,
+                "y_mm": y_mm,
+            },
+        )
+
     async def insert_model_dimensions(
         self,
         view_name: str | None = None,

@@ -16,7 +16,7 @@ Each section covers one functional category with parameter tables and copy-paste
 | [Drawing Automation Tools](drawing-automation.md) | 5 | Model dimensions laid out without overlaps, BOM tables, sheet scale and complete A3 drawings. |
 | [Engineering Data Tools](engineering-data.md) | 8 | Read and edit the data drawings and BOMs are built from: model dimensions by name, measurements, materials, custom properties and sheet-metal flat patterns. |
 | [Sheet Metal Tools](sheet-metal.md) | 5 | Base flange from a sketch, edge flanges, hems, the gauge read back, and flatten/fold. |
-| [Weldment Tools](weldments.md) | 10 | 3D sketch lines, the weldment profile library (and custom profiles saved into it), structural members (build, read, edit) with miter corners and gaps, Trim/Extend (butt and miter joints), end caps and gussets. |
+| [Weldment Tools](weldments.md) | 12 | 3D sketch lines, the weldment profile library (and custom profiles saved into it), structural members (build, read, edit) with miter corners and gaps, Trim/Extend (butt and miter joints), end caps, gussets, cut list folders and the drawing cut list table. |
 | [Analysis Tools](analysis.md) | 6 | Check a finished part or assembly against expected values, and extract mass, volume, center of mass, inertia, interference and material metadata. |
 | [Export Tools](export.md) | 7 | Convert SolidWorks models to industry-standard interchange and manufacturing formats such as STEP, IGES, STL, DWG, PDF, and images. |
 | [File Management Tools](file-management.md) | 19 | Open, save, and manage SolidWorks documents; load parts and assemblies, switch the active document, enumerate what's open, inspect model metadata, classify model families, and read the live UI selection. |

@@ -18,6 +18,8 @@ _CALLS = {
     "get_structural_member": ("square tube 2 x 2 x 0.25(1)",),
     "edit_structural_member": ("square tube 2 x 2 x 0.25(1)", "3 x 3 x 0.25"),
     "create_weldment_profile": ("Sketch1", "mcp", "flat tube", "40 x 20 x 3"),
+    "manage_cut_list": (),
+    "insert_weldment_cut_list": ("Drawing View1",),
 }
 
 

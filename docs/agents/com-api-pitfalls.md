@@ -1411,6 +1411,28 @@ Measured live on SOLIDWORKS 2025, 2026-11-13 (`spikes/weldments/probe_edit_membe
   Structural System feature. On classic members, change one corner with
   Trim/Extend (#42).
 
+## 44. The weldment cut list table needs an empty configuration name
+
+Measured live on SOLIDWORKS 2025, 2026-11-13 (`spikes/weldments/probe_cut_list.py`,
+`manage_cut_list`, `insert_weldment_cut_list`).
+
+- `IView.InsertWeldmentTable(use_anchor, x, y, anchor, configuration,
+  template)` returns `None` when `configuration` names a configuration, even
+  the view's own (`Default<As Machined>`, or `Default`). Pass `""`: the table
+  then follows the view's configuration.
+- The template is not found from a preference by name. The install's
+  `cut list.sldwldtbt` sits in `lang\english`, which preferences 22 and
+  33-35 hold on SW 2025. `ISldWorks.GetExecutablePath` returns the short
+  install folder (`C:\PROGRA~1\SOLIDW~1\SOLIDW~1`), not the `.exe`.
+- With no template, every cut list property is a column, including those set
+  on a folder.
+- A cut list folder is an `IFeature` (`CutListFolder`): `Name` renames it,
+  and the rename survives rebuilds and `UpdateCutList`. `ExcludeFromCutList`
+  leaves it out of the table, and its `CustomPropertyManager.Add3(name, 30,
+  value, 2)` sets a property. `ICustomPropertyManager.Get6` with by-reference
+  strings raises a type mismatch under late binding; read with
+  `_read_custom_property`.
+
 ---
 
 ## Adapter wiring traps — not COM, same silent-failure shape

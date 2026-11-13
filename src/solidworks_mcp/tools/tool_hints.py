@@ -184,6 +184,8 @@ TOOL_HINTS: dict[str, ToolHints] = {
     "get_structural_member": _reads("Get Structural Member"),
     "edit_structural_member": _sets("Edit Structural Member"),
     "create_weldment_profile": _overwrites("Create Weldment Profile"),
+    "manage_cut_list": _sets("Manage Cut List"),
+    "insert_weldment_cut_list": _adds("Insert Weldment Cut List"),
     # export
     "export_step": _overwrites("Export STEP"),
     "export_iges": _overwrites("Export IGES"),

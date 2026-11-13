@@ -1,4 +1,4 @@
-"""The weldment tools on the mock adapter (add-weldments phases 1-4)."""
+"""The weldment tools on the mock adapter (add-weldments phases 1-5)."""
 
 from __future__ import annotations
 
@@ -40,8 +40,8 @@ def test_inputs_validate() -> None:
 
 
 @pytest.mark.asyncio
-async def test_registers_ten_tools(mcp_server, mock_adapter, mock_config) -> None:  # noqa: ANN001
-    assert await register_weldment_tools(mcp_server, mock_adapter, mock_config) == 10
+async def test_registers_twelve_tools(mcp_server, mock_adapter, mock_config) -> None:  # noqa: ANN001
+    assert await register_weldment_tools(mcp_server, mock_adapter, mock_config) == 12
 
 
 @pytest.mark.asyncio
@@ -276,3 +276,33 @@ async def test_create_weldment_profile_tool(
         }
     )
     assert again["error_type"] == "invalid_input"
+
+
+@pytest.mark.asyncio
+async def test_cut_list_tools(mcp_server, mock_adapter, mock_config) -> None:  # noqa: ANN001
+    await register_weldment_tools(mcp_server, mock_adapter, mock_config)
+    tools = await _tools(mcp_server)
+    await mock_adapter.create_part()
+    await mock_adapter.create_3d_sketch()
+    await mock_adapter.add_3d_line([0, 0, 0], [300, 0, 0])
+    await mock_adapter.exit_sketch()
+    await mock_adapter.add_structural_member(
+        "3DSketch1", "iso", "square tube", "20 x 20 x 2", [{"segments": ["Line1"]}]
+    )
+    listed = await tools["manage_cut_list"]({})
+    assert listed["message"] == "Cut list: 1 folder(s)"
+    name = listed["data"]["folders"][0]["name"]
+    renamed = await tools["manage_cut_list"]({"folder": name, "rename_to": "Rail"})
+    assert renamed["message"] == f"Cut list: 1 folder(s); renamed {name!r} to 'Rail'"
+    missing = await tools["manage_cut_list"]({"folder": "nope", "exclude": True})
+    assert missing["error_type"] == "invalid_input"
+
+    await mock_adapter.create_drawing()
+    await mock_adapter.create_drawing_view({"model_path": "C:/rail.sldprt"})
+    table = await tools["insert_weldment_cut_list"]({"view_name": "Drawing View1"})
+    assert (
+        table["message"] == "Inserted a cut list table with 1 row(s) for Drawing View1"
+    )
+    await mock_adapter.create_part()
+    empty = await tools["manage_cut_list"]({})
+    assert empty["error_type"] == "wrong_document_type"

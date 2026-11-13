@@ -146,6 +146,15 @@ the weldment, then use the profile like any other. A weldment can mix several
 member features, custom profiles and plates (extrude with `merge_result`
 false so the plate stays its own body); each gets its own cut list folder.
 
+The cut list groups identical bodies into folders. `manage_cut_list` with no
+input updates it and lists the folders (name, quantity, length). Give
+`folder` with `rename_to`, `properties` (e.g. FINISH) or `exclude` to change
+one, and `automatic` / `automatic_update` for the settings. For the drawing,
+save the part, `create_drawing`, add a view of it, then
+`insert_weldment_cut_list` with the view's name: one row per folder that is
+not excluded (ITEM NO., QTY., DESCRIPTION, LENGTH). Check the rows against
+the drawing's cut list.
+
 ## Check the result
 
 A tool returning `status: success` means SolidWorks accepted the call, not

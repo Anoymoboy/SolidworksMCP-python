@@ -202,3 +202,46 @@ size and description.
 
 - **WHEN** the standard, type or size contains `\ / : * ? " < > |`
 - **THEN** input validation rejects it
+
+### Requirement: The cut list folders can be listed and changed
+
+`manage_cut_list` SHALL update the active part's cut list and report every
+folder's name, body count, exclusion, quantity, length and description. It
+SHALL set automatic cut list and automatic update when given, and for one
+named `folder` rename it, set text properties on it, and exclude it from or
+include it in the drawing's cut list table.
+
+#### Scenario: Rename, describe and exclude
+
+- **WHEN** the mitred 500 x 300 frame with a 400 mm leg in ANSI inch square
+  tube 2 x 2 x 0.25 has its first folder renamed "Long rails" with FINISH
+  "PAINT BLACK", and the leg's folder excluded
+- **THEN** the folders are Long rails (2 x 550.8 mm), the second (2 x 350.8
+  mm) and the leg's (1 x 374.6 mm, excluded), the changed folder's
+  properties include FINISH, and the name survives a rebuild
+
+#### Scenario: A clashing or unknown folder
+
+- **WHEN** `rename_to` is another folder's name, or `folder` names no folder
+- **THEN** the tool returns an invalid-input error naming the folders, and
+  nothing changes
+
+### Requirement: The cut list table can be put on a drawing
+
+`insert_weldment_cut_list` SHALL insert the weldment cut list table for a
+named view of a weldment part on the active drawing, with the install's
+`cut list.sldwldtbt` unless a template is given, and SHALL report the
+columns, the rows' cell text and the table's box on the sheet.
+
+#### Scenario: The frame's table
+
+- **WHEN** the frame above, with its leg's folder excluded, is saved and a
+  view of it is placed on a new drawing
+- **THEN** the table's columns are ITEM NO., QTY., DESCRIPTION and LENGTH,
+  its rows are 2 x 550.8 and 2 x 350.8 mm with no row for the leg, and it
+  lies on the sheet
+
+#### Scenario: An unknown view
+
+- **WHEN** `view_name` names no view on the drawing
+- **THEN** the tool returns a not-found error listing the views

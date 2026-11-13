@@ -1,14 +1,14 @@
 # Weldment Tools
 
-Build weldment frames: draw the path as a 3D sketch, pick a profile from the weldment profile library (or save your own into it), lay structural members along the lines with mitred corners and gaps, read and edit them, then trim them into butt or miter joints, cap open ends and add gussets. Read member lengths back with [`get_cut_list_properties`](engineering-data.md#get_cut_list_properties).
+Build weldment frames: draw the path as a 3D sketch, pick a profile from the weldment profile library (or save your own into it), lay structural members along the lines with mitred corners and gaps, read and edit them, then trim them into butt or miter joints, cap open ends and add gussets. Manage the cut list folders and put the cut list table on a drawing. Read member lengths back with [`get_cut_list_properties`](engineering-data.md#get_cut_list_properties).
 
 > **Prerequisite:** An active Part document. Inputs are in millimetres and degrees.
 
-**Total tools in this category: 10**
+**Total tools in this category: 12**
 
 A typical order: `create_3d_sketch` → `add_3d_line` (one per member) → `exit_sketch` → `list_weldment_profiles` → `add_structural_member` → `trim_extend_members` / `add_end_cap` / `add_gusset`.
 
-To change a member later, use `get_structural_member` and `edit_structural_member`. To use a profile the library lacks, draw its cross-section and save it with `create_weldment_profile`. Cut list management comes in the last phase of the `add-weldments` change.
+To change a member later, use `get_structural_member` and `edit_structural_member`. To use a profile the library lacks, draw its cross-section and save it with `create_weldment_profile`. Rename, describe or exclude cut list folders with `manage_cut_list`, and table them on a drawing with `insert_weldment_cut_list`.
 
 The last three tools name members and faces by a point in mm on a face (within 0.5 mm), as the sheet metal tools do; `list_faces` reports face points.
 
@@ -219,3 +219,48 @@ One weldment part can mix:
 Each kind gets its own cut list folder.
 
 For example: a mitred frame in square tube, four legs in a custom flat tube, and a 6 mm top plate make 9 bodies. The legs' folder holds all four (374.6 mm each).
+
+---
+
+### `manage_cut_list`
+
+Update the active part's cut list and list its folders, or change one folder or the cut list settings. With no input it only updates and lists.
+
+| Parameter | Type | Required | Default | Description |
+|-----------|------|----------|---------|-------------|
+| `folder` | `str` | | | The folder to change, by name (any case) |
+| `rename_to` | `str` | | | A new name for it, unique among the folders |
+| `properties` | `dict[str, str]` | | | Text properties to set on it, e.g. `{"FINISH": "PAINT BLACK"}` |
+| `exclude` | `bool` | | | `true` leaves the folder out of the drawing's cut list table; `false` puts it back |
+| `automatic` | `bool` | | | Automatic cut list on or off |
+| `automatic_update` | `bool` | | | Automatic update on or off |
+
+- **Order:** the automatic settings, then the folder changes, then a cut list update.
+- **Folder changes** (`rename_to`, `properties`, `exclude`) need `folder`. An unknown folder or a name another folder has is refused, and the message lists the folders.
+- **Exclude** keeps the bodies in the part. Only the table leaves them out.
+- **Properties** become columns of a cut list table inserted without a template.
+
+**Returns:**
+- `automatic`, `automatic_update` and `updated`;
+- `changes`, what was done;
+- `folder`, the changed folder with all its `properties`;
+- `folders`, each with `name`, `body_count`, `excluded`, `quantity`, `length_mm` and `description`.
+
+**Example:** the mitred 500 × 300 frame with a 400 mm leg has three folders: 2 × 550.8, 2 × 350.8 and 1 × 374.6 mm. After renaming the first "Long rails" and excluding the leg's folder, a cut list table on the drawing has two rows.
+
+---
+
+### `insert_weldment_cut_list`
+
+Insert the weldment cut list table for a view on the active drawing: one row per folder that is not excluded.
+
+| Parameter | Type | Required | Default | Description |
+|-----------|------|----------|---------|-------------|
+| `view_name` | `str` | ✅ | | A view of the saved weldment part, e.g. `Drawing View1` |
+| `template_path` | `str` | | the install's `cut list.sldwldtbt` | A `.sldwldtbt` table template. With none found, every cut list property is a column |
+| `x_mm`, `y_mm` | `float` | | the sheet format's anchor | Table position on the sheet; give both |
+
+- **Placement:** the table is checked to lie on the sheet. A table placed by the anchor is slid back onto the sheet. One placed at `x_mm`, `y_mm` that runs off is an error naming the table box and the sheet size.
+- **Columns** with the default template: ITEM NO., QTY., DESCRIPTION, LENGTH.
+
+**Returns:** `view`, `template`, `row_count`, `columns`, `rows` (cell text), `table_box_mm`, `moved_onto_sheet`.

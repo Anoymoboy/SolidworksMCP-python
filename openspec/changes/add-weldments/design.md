@@ -253,3 +253,33 @@ it, so the next `create_part` starts the weldment.
   frame's top face.
 
 It checks the body count and that each of these has its own cut list folder.
+
+## D9. Phase 5: cut list folders, the drawing cut list table
+
+Spike evidence: `spikes/weldments/probe_cut_list.py` and
+`smoke_phase5.py` (SOLIDWORKS 2025, 2026-11-13).
+
+**The part.** The Solid Bodies folder's `IBodyFolder` sets automatic cut
+list (`SetAutomaticCutList`) and automatic update (`SetAutomaticUpdate`);
+both read back. `UpdateCutList` re-sorts. Each cut list folder is an
+`IFeature` of type `CutListFolder`:
+- `Name` renames it, and the name survives rebuilds and updates;
+- `CustomPropertyManager.Add3(name, 30, value, 2)` sets a text property,
+  replacing an existing value;
+- `ExcludeFromCutList` leaves the folder out of the drawing's table while
+  its bodies stay in the part.
+
+`manage_cut_list` applies the automatic settings, then one folder's
+changes, then an update, and reports every folder (name, body count,
+excluded, quantity, length, description). A rename to a name another folder
+has is refused before SOLIDWORKS sees it. Exclusion is per folder; the
+proposal's "exclude a body" is a folder of one body.
+
+**The drawing.** `IView.InsertWeldmentTable(use_anchor, x, y, anchor,
+configuration, template)` returns `None` for a named configuration, even the
+view's own; `""` works. The install's `cut list.sldwldtbt` (in the
+`lang\english` folder that preferences 22 and 33-35 hold) gives ITEM NO.,
+QTY., DESCRIPTION and LENGTH; no template gives every property as a column.
+The frame with its leg excluded gives two rows, 2 × 550.8 and 2 × 350.8.
+The table is placed and checked on the sheet as `insert_bom_table` does
+(bottom-left anchor, slid back onto the sheet when anchored).
