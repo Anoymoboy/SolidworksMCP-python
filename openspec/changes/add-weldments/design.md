@@ -105,3 +105,65 @@ part. The mock mirrors the spec's error cases:
 - `rotation_deg` maps to `IStructuralMemberGroup.Angle` in radians. The
   live test checks it: a 2 x 3 rectangular tube rotated 90° swaps its box
   extents.
+
+## D6. Phase 2: Trim/Extend, end cap, gusset
+
+Spike evidence: `spikes/weldments/probe_trim_cap_gusset.py` (SOLIDWORKS 2025,
+2026-11-13). The test part is an L made of Line1 (0,0,0)-(400,0,0) and Line2
+(0,0,0)-(0,300,0) in square tube 2 x 2 x 0.25, built without corner
+treatment, so the two members overlap at the origin.
+
+**Trim/Extend.** `IFeatureManager.InsertWeldmentTrimFeature2(end_cond,
+options, gap, bodies_to_trim, boundary)` takes the bodies to trim and the
+boundary (bodies or faces), each as a `VARIANT(VT_ARRAY | VT_DISPATCH)`.
+Nothing needs to be selected. The `end_cond` values, with the x member to
+trim and the y member as the boundary:
+
+| end_cond | Result | Name |
+|---|---|---|
+| 1 | both members run to the outer corner (-25.4) | end miter |
+| 2 | x member stops at the y member's face (x = 25.4); y runs through to -25.4 | end butt 1 |
+| 3 | y member stops at the x member's face (y = 25.4); x runs through to -25.4 | end butt 2 |
+| 0 | a member that overshoots the boundary loses the overlap and becomes two bodies (x -100..-25.4 and 25.4..400); a member that falls short is not extended | end trim |
+
+Butt corners come from here (the member feature ignores them, D3).
+
+`options` bit 8 applies the gap (`probe_trim_gap.py`). With a 2 mm gap:
+- butt 1 / butt 2: the trimmed member stops at 27.4 instead of 25.4.
+- miter: each end pulls back by 2/sqrt(2), ending at -23.99.
+- end trim: the gap is ignored with every option value tried, so the tool
+  refuses a gap there.
+
+Bit 4 trimmed the butt member to 12.7, probably a coped cut. It is not
+offered. No option value from 1 to 64 extended a short member, so the tool
+trims only. An end trim keeps
+both pieces; the result lists every body so an agent can see the offcut.
+
+**End cap.** Select the member's end face (`IEntity.Select4`, mark 0). Then
+call `InsertEndCapFeature3(thickness, use_offset, chamfer, offset,
+thickness_ratio, chamfer_distance, corner_treatment, depth_offset, reverse,
+inward)`. It returns the `End cap1` feature and a new body.
+- Outward (`inward` 0): the cap sits at x 300..305.
+- Inward (`inward` 1): the cap sits at x 295..300.
+- With `use_offset` and a 3 mm offset, the cap is inset 3 mm from the
+  outer edges: (50.8 − 6)² × 5 = 10035.2 mm³.
+- Without `use_offset`, the inset is `thickness_ratio` × the wall thickness:
+  (50.8 − 6.35)² × 5 = 9879.0 mm³ at ratio 0.5.
+- A 2 mm corner chamfer (`chamfer` and `corner_treatment` both true)
+  removes 4 × 2²/2 × 5 = 40 mm³.
+
+The `IEndCapFeatureData` values read back match the inputs.
+
+**Gusset.** `InsertGussetFeature3` reading the selection built nothing in
+every combination tried. `InsertGussetFeature2(..., faces)`, with the two
+supporting faces as an array, built on the first call. A 50 × 50 mm
+triangle 5 mm thick added 6250.0 mm³ (½ × 50 × 50 × 5).
+- `LocType`: 0 = the start of the faces' shared edge, 1 = its midpoint,
+  2 = its end. On the tube, the shared flat edge runs z -12.7..12.7.
+- `DirType`: 0 = thickness to one side, 1 = centred, 2 = to the other side.
+- A polygonal profile (`BIsProfile` true) with `ProfileD3` = 20 mm added
+  10250 mm³: 50·50 − 30²/2 = 2050 mm² × 5 mm.
+
+**Picking.** Bodies and faces are named by a point in mm on a face, as the
+sheet metal tools do. The face is the nearest one within 0.5 mm; a body is
+that face's `GetBody()`.

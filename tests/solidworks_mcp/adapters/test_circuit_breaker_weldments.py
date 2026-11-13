@@ -21,6 +21,18 @@ _CALLS = {
         "2 x 2 x 0.25",
         _GROUPS,
     ),
+    "trim_extend_members": ("end_butt1", [[200, 25, 0]], [[25, 150, 0]], "bodies", 2.0),
+    "add_end_cap": ([300, 0, 20], 5.0, "inward", 3.0, 0.5, 1.0),
+    "add_gusset": (
+        [[100, 25, 0], [25, 100, 0]],
+        50.0,
+        40.0,
+        5.0,
+        "polygonal",
+        20.0,
+        "side1",
+        "end",
+    ),
 }
 
 

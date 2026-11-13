@@ -121,10 +121,17 @@ without branches (a rectangle) or a set of parallel segments; members meeting
 at a T or a cross go in different groups. Each group's corners are mitred
 unless `corner_treatment` is `none`, and a later group is trimmed against the
 earlier ones (a leg stops at the frame tube's face). `gap_within_group_mm`
-opens the mitred corners, `gap_other_groups_mm` the trims. Butt joints are not
-built by this tool. Check each member's length in the result's members list
-(the cut list's LENGTH: a mitred member's outer length) or with
-`get_cut_list_properties`.
+opens the mitred corners, `gap_other_groups_mm` the trims. Check each
+member's length in the result's members list (the cut list's LENGTH: a mitred
+member's outer length) or with `get_cut_list_properties`.
+
+For a butt joint, build the members with `corner_treatment` `none`, then join
+each corner with `trim_extend_members` ("end_butt1": the member to trim stops
+at the other's face; "end_butt2": the reverse; `gap_mm` for a weld gap).
+"end_trim" cuts a member where it crosses another and keeps both pieces. Close
+an open tube end with `add_end_cap` and stiffen a corner with `add_gusset`.
+These three name members and faces by a point in **mm** on a flat face of the
+member, as the sheet metal tools do.
 
 ## Check the result
 

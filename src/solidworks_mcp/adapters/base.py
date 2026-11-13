@@ -2477,6 +2477,98 @@ class SolidWorksAdapter(ABC):
             error="add_structural_member is not implemented by this adapter",
         )
 
+    async def trim_extend_members(
+        self,
+        corner_type: str,
+        trim_points_mm: list[list[float]],
+        boundary_points_mm: list[list[float]],
+        boundary: str = "bodies",
+        gap_mm: float = 0.0,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Trim weldment members against other members or a face (Trim/Extend).
+
+        Args:
+            corner_type (str): ``end_trim``, ``end_miter``, ``end_butt1`` or
+                ``end_butt2``.
+            trim_points_mm (list[list[float]]): A point (mm) on a face of each
+                member to trim.
+            boundary_points_mm (list[list[float]]): A point on each boundary
+                member, or on the boundary face.
+            boundary (str): ``bodies`` or ``face``.
+            gap_mm (float): Weld gap at a miter or butt corner.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``feature``, ``corner_type``,
+            ``volume_before_mm3``, ``volume_mm3``, ``body_count`` and
+            ``members``.
+        """
+        return AdapterResult(
+            status=AdapterResultStatus.ERROR,
+            error="trim_extend_members is not implemented by this adapter",
+        )
+
+    async def add_end_cap(
+        self,
+        face_point_mm: list[float],
+        thickness_mm: float,
+        direction: str = "outward",
+        offset_mm: float | None = None,
+        thickness_ratio: float = 0.5,
+        chamfer_mm: float | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Close a weldment member's open end with an end cap.
+
+        Args:
+            face_point_mm (list[float]): A point (mm) on the member's end face.
+            thickness_mm (float): Cap thickness.
+            direction (str): ``outward`` (beyond the end) or ``inward``.
+            offset_mm (float | None): Inset from the member's outer edges;
+                ``None`` insets by ``thickness_ratio`` x the wall.
+            thickness_ratio (float): Inset as a fraction of the wall.
+            chamfer_mm (float | None): Chamfer on the cap's corners.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``feature``, ``direction``,
+            ``volume_before_mm3``, ``volume_mm3`` and ``body_count``.
+        """
+        return AdapterResult(
+            status=AdapterResultStatus.ERROR,
+            error="add_end_cap is not implemented by this adapter",
+        )
+
+    async def add_gusset(
+        self,
+        face_points_mm: list[list[float]],
+        leg1_mm: float,
+        leg2_mm: float,
+        thickness_mm: float,
+        profile: str = "triangular",
+        polygon_edge_mm: float | None = None,
+        thickness_side: str = "both",
+        location: str = "mid",
+    ) -> AdapterResult[dict[str, Any]]:
+        """Add a gusset between two flat faces of weldment members.
+
+        Args:
+            face_points_mm (list[list[float]]): A point (mm) on each face.
+            leg1_mm (float): Leg along the first face.
+            leg2_mm (float): Leg along the second face.
+            thickness_mm (float): Gusset thickness.
+            profile (str): ``triangular`` or ``polygonal``.
+            polygon_edge_mm (float | None): A polygonal gusset's third side.
+            thickness_side (str): ``both``, ``side1`` or ``side2``.
+            location (str): ``mid``, ``start`` or ``end`` of the faces'
+                shared edge.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``feature``, ``profile``,
+            ``volume_before_mm3``, ``volume_mm3`` and ``body_count``.
+        """
+        return AdapterResult(
+            status=AdapterResultStatus.ERROR,
+            error="add_gusset is not implemented by this adapter",
+        )
+
     async def insert_model_dimensions(
         self,
         view_name: str | None = None,

@@ -218,16 +218,26 @@ DEFAULT_RULES: tuple[ErrorRule, ...] = (
     ErrorRule(
         error_type=INVALID_INPUT,
         hint=(
-            "A weldment name is not one that exists. Use a standard, profile "
-            "type or size from list_weldment_profiles, or a segment name the "
-            "message lists (add_3d_line returns them), then retry."
+            "A weldment name or point does not match the part. Use a standard, "
+            "profile type or size from list_weldment_profiles, a segment name "
+            "the message lists (add_3d_line returns them), or a point on a "
+            "member face (list_faces), then retry."
         ),
         patterns=(
             r"is not in the weldment profile library",
             r"is not a size of",
             r"give a size of",
             r"is not a segment of",
+            r"no member face passes through",
         ),
+    ),
+    ErrorRule(
+        error_type="wrong_document_type",
+        hint=(
+            "The part is not a weldment yet. Build its members first: "
+            "create_3d_sketch, add_3d_line, exit_sketch, add_structural_member."
+        ),
+        patterns=(r"is not a weldment",),
     ),
     ErrorRule(
         error_type=INVALID_INPUT,
@@ -237,6 +247,22 @@ DEFAULT_RULES: tuple[ErrorRule, ...] = (
             "segments that meet at a T or a cross in different groups."
         ),
         patterns=(r"group \d+ branches", r"did not build the structural member"),
+    ),
+    ErrorRule(
+        error_type=INVALID_INPUT,
+        hint=(
+            "The weldment inputs do not fit together. Change them as the "
+            "message says (a gap only at butt or miter corners, one member on "
+            "each side of a corner, a polygon edge shorter than both legs), "
+            "then retry."
+        ),
+        patterns=(
+            r"ignores a gap on an end trim",
+            r"joins two members: give one point",
+            r"trims one member against another",
+            r"a face boundary takes one point",
+            r"polygon_edge_mm",
+        ),
     ),
 )
 

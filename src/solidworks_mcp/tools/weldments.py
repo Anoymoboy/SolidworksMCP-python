@@ -1,4 +1,5 @@
-"""Weldment tools: 3D sketch lines, the profile library, structural members.
+"""Weldment tools: 3D sketch lines, the profile library, structural members,
+Trim/Extend, end caps and gussets.
 
 Inputs are in millimetres and degrees. Every tool calls a real adapter method
 (``adapters/solidworks/weldments.py``) and returns the adapter's own result.
@@ -105,6 +106,109 @@ class AddStructuralMemberInput(CompatInput):
         description="Groups of segments, built in order: a later group is "
         "trimmed against the earlier ones. Segments meeting at a T or a cross "
         "go in different groups.",
+    )
+
+
+_FACE_POINT = (
+    "[x, y, z] in millimetres on a face of the member; a point more than "
+    "0.5 mm from every face is an error. `list_faces` reports face points."
+)
+
+
+class TrimExtendMembersInput(CompatInput):
+    """Input schema for Trim/Extend."""
+
+    corner_type: Literal["end_butt1", "end_butt2", "end_miter", "end_trim"] = Field(
+        description="How the members meet. end_butt1: the member to trim stops "
+        "at the boundary member's face and the boundary member runs through the "
+        "corner. end_butt2: the reverse. end_miter: both meet at a miter. "
+        "end_trim: cut the members to trim where they cross the boundary."
+    )
+    trim_points_mm: list[list[float]] = Field(
+        min_length=1,
+        description=f"One point per member to trim, {_FACE_POINT} The corner "
+        "types take exactly one.",
+    )
+    boundary_points_mm: list[list[float]] = Field(
+        min_length=1,
+        description="One point per boundary member (or one on the boundary "
+        "face), same form. The corner types take exactly one member.",
+    )
+    boundary: Literal["bodies", "face"] = Field(
+        default="bodies",
+        description="Trim against whole members ('bodies') or one flat face "
+        "('face', end_trim only).",
+    )
+    gap_mm: float = Field(
+        default=0.0,
+        ge=0,
+        description="Weld gap in mm at a butt or miter corner; end_trim takes none.",
+    )
+
+
+class AddEndCapInput(CompatInput):
+    """Input schema for an end cap."""
+
+    face_point_mm: list[float] = Field(
+        min_length=3,
+        max_length=3,
+        description=f"A point on the open end face of a tube or pipe member, {_POINT}",
+    )
+    thickness_mm: float = Field(gt=0, description="Cap thickness in mm.")
+    direction: Literal["outward", "inward"] = Field(
+        default="outward",
+        description="'outward' puts the cap beyond the member's end, "
+        "'inward' inside it.",
+    )
+    offset_mm: float | None = Field(
+        default=None,
+        ge=0,
+        description="Inset in mm from the member's outer edges; leave out to "
+        "inset by thickness_ratio times the wall.",
+    )
+    thickness_ratio: float = Field(
+        default=0.5,
+        gt=0,
+        lt=1,
+        description="Inset as a fraction of the wall thickness, used when "
+        "offset_mm is left out.",
+    )
+    chamfer_mm: float | None = Field(
+        default=None, gt=0, description="Chamfer in mm on the cap's corners."
+    )
+
+
+class AddGussetInput(CompatInput):
+    """Input schema for a gusset."""
+
+    face_points_mm: list[list[float]] = Field(
+        min_length=2,
+        max_length=2,
+        description="Two points, one on each flat face the gusset joins, such "
+        f"as the inner side faces at a corner; each {_FACE_POINT}",
+    )
+    leg1_mm: float = Field(gt=0, description="Leg along the first face, mm.")
+    leg2_mm: float = Field(gt=0, description="Leg along the second face, mm.")
+    thickness_mm: float = Field(gt=0, description="Gusset thickness in mm.")
+    profile: Literal["triangular", "polygonal"] = Field(
+        default="triangular",
+        description="'triangular', or 'polygonal' (the corner opposite the "
+        "faces cut off, leaving polygon_edge_mm along each face).",
+    )
+    polygon_edge_mm: float | None = Field(
+        default=None,
+        gt=0,
+        description="Polygonal profile only: the straight length kept along "
+        "each face before the cut, shorter than both legs.",
+    )
+    thickness_side: Literal["both", "side1", "side2"] = Field(
+        default="both",
+        description="Where the thickness goes from the location plane: centred "
+        "('both') or to one side.",
+    )
+    location: Literal["mid", "start", "end"] = Field(
+        default="mid",
+        description="Where along the faces' shared edge the gusset sits.",
     )
 
 
@@ -243,4 +347,91 @@ async def register_weldment_tools(
             f"Added {data.get('feature')} ({data.get('body_count')} bodies)",
         )
 
-    return 4
+    @mcp.tool()
+    async def trim_extend_members(input_data: TrimExtendMembersInput) -> dict[str, Any]:
+        """Trim weldment members against each other: butt or miter corners with a weld gap, or cut a member where it crosses another.
+
+        Build the members with corner_treatment 'none' where you want butt
+        joints, then join each corner here. end_trim keeps both pieces of a
+        member it cuts through (the offcut is a separate body); it does not
+        extend a member that falls short. Needs: an active weldment part
+        (`add_structural_member` first). Changes: adds one Trim/Extend feature.
+        Returns: `data` with `feature`, `corner_type`, `volume_before_mm3`,
+        `volume_mm3`, `body_count` and `members` (cut list lengths).
+
+        Args:
+            input_data: `corner_type`, `trim_points_mm` and
+                `boundary_points_mm` are required.
+        """
+        input_data = normalize_input(input_data, TrimExtendMembersInput)
+        _supports("trim_extend_members")
+        result = await adapter.trim_extend_members(
+            input_data.corner_type,
+            input_data.trim_points_mm,
+            input_data.boundary_points_mm,
+            input_data.boundary,
+            input_data.gap_mm,
+        )
+        require_success(result, context="Failed to trim the members")
+        return _success(
+            result,
+            f"Added {(result.data or {}).get('feature')} ({input_data.corner_type})",
+        )
+
+    @mcp.tool()
+    async def add_end_cap(input_data: AddEndCapInput) -> dict[str, Any]:
+        """Close the open end of a weldment tube or pipe member with a plate (end cap).
+
+        The cap is `thickness_mm` thick, inset from the member's outer edges by
+        `offset_mm` (or by `thickness_ratio` times the wall), outward beyond the
+        end or inward into it, with optional corner chamfers. Needs: an active
+        weldment part. Changes: adds one End cap feature and its body.
+        Returns: `data` with `feature`, `direction`, `volume_before_mm3`,
+        `volume_mm3` and `body_count`.
+
+        Args:
+            input_data: `face_point_mm` and `thickness_mm` are required.
+        """
+        input_data = normalize_input(input_data, AddEndCapInput)
+        _supports("add_end_cap")
+        result = await adapter.add_end_cap(
+            input_data.face_point_mm,
+            input_data.thickness_mm,
+            input_data.direction,
+            input_data.offset_mm,
+            input_data.thickness_ratio,
+            input_data.chamfer_mm,
+        )
+        require_success(result, context="Failed to add the end cap")
+        return _success(result, f"Added {(result.data or {}).get('feature')}")
+
+    @mcp.tool()
+    async def add_gusset(input_data: AddGussetInput) -> dict[str, Any]:
+        """Stiffen the corner where two weldment members meet with a triangular or polygonal gusset plate.
+
+        Name the two flat faces it joins by a point on each, e.g. the inner
+        side faces of an L corner. `leg1_mm` runs along the first face and
+        `leg2_mm` along the second. Needs: an active weldment part. Changes:
+        adds one Gusset feature and its body. Returns: `data` with `feature`,
+        `profile`, `volume_before_mm3`, `volume_mm3` and `body_count`.
+
+        Args:
+            input_data: `face_points_mm`, `leg1_mm`, `leg2_mm` and
+                `thickness_mm` are required.
+        """
+        input_data = normalize_input(input_data, AddGussetInput)
+        _supports("add_gusset")
+        result = await adapter.add_gusset(
+            input_data.face_points_mm,
+            input_data.leg1_mm,
+            input_data.leg2_mm,
+            input_data.thickness_mm,
+            input_data.profile,
+            input_data.polygon_edge_mm,
+            input_data.thickness_side,
+            input_data.location,
+        )
+        require_success(result, context="Failed to add the gusset")
+        return _success(result, f"Added {(result.data or {}).get('feature')}")
+
+    return 7

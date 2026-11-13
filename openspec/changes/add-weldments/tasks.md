@@ -16,9 +16,10 @@ user, then merges, before the next phase starts.
 
 ## 2. Trim/Extend, end caps, gussets
 
-- [ ] 2.1 Probe `InsertWeldmentTrimFeature2` (end trim, butt 1/2, miter; planar face and body boundaries), `InsertEndCapFeature3`, `InsertGussetFeature3`
-- [ ] 2.2 `trim_extend_members`, `add_end_cap`, `add_gusset` through every layer, mock included; unit tests
-- [ ] 2.3 Tools, docs, skill; live tests (butt corner lengths, end cap volume, gusset volume); demo and merge
+- [x] 2.1 Probe `InsertWeldmentTrimFeature2` (end trim, butt 1/2, miter; planar face and body boundaries), `InsertEndCapFeature3`, `InsertGussetFeature3`
+- [x] 2.2 `trim_extend_members`, `add_end_cap`, `add_gusset` through every layer, mock included; unit tests
+- [x] 2.3 Tools, docs, skill, pitfall #42; live tests, 5 passing on SW 2025 (butt joint with and without a 2 mm gap, end trim through a post, end cap volume, triangular and polygonal gusset volumes, not-a-weldment error)
+- [ ] 2.4 Demo and merge
 
 ## 3. Weldment part modification and corner modification
 

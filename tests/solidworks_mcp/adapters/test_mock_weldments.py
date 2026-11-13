@@ -124,3 +124,53 @@ async def test_disconnect_forgets_the_weldment() -> None:
     )
     await adapter.disconnect()
     assert "_weldment_state" not in vars(adapter)
+
+
+@pytest.mark.asyncio
+async def test_trim_cap_and_gusset_add_features_and_bodies() -> None:
+    adapter = await _adapter_with_frame()
+    await adapter.add_structural_member(
+        "3DSketch1", *_SQUARE, [{"segments": ["Line1", "Line2"]}]
+    )
+    trim = await adapter.trim_extend_members(
+        "end_butt1", [[200, 25, 0]], [[25, 150, 0]], gap_mm=2
+    )
+    assert trim.data["feature"] == "Trim/Extend1"
+    assert trim.data["body_count"] == 2
+    assert [m["length_mm"] for m in trim.data["members"]] == [500.0, 300.0]
+    cap = await adapter.add_end_cap([500, 0, 20], 5, offset_mm=3)
+    assert (cap.data["feature"], cap.data["body_count"]) == ("End cap1", 3)
+    gusset = await adapter.add_gusset([[100, 25, 0], [25, 100, 0]], 50, 50, 5)
+    assert (gusset.data["feature"], gusset.data["body_count"]) == ("Gusset1", 4)
+    again = await adapter.add_end_cap([0, 300, 20], 5)
+    assert again.data["feature"] == "End cap2"
+
+
+@pytest.mark.asyncio
+async def test_trim_cap_and_gusset_errors() -> None:
+    adapter = MockSolidWorksAdapter({})
+    await adapter.connect()
+    assert "needs an active part" in (await adapter.add_end_cap([0, 0, 0], 5)).error
+    await adapter.create_part()
+    assert (
+        "is not a weldment"
+        in (
+            await adapter.trim_extend_members("end_trim", [[0, 0, 0]], [[1, 1, 1]])
+        ).error
+    )
+    assert (
+        "is not a weldment"
+        in (await adapter.add_gusset([[0, 0, 0], [1, 1, 1]], 50, 50, 5)).error
+    )
+    assert (
+        "ignores a gap"
+        in (
+            await adapter.trim_extend_members(
+                "end_trim", [[0, 0, 0]], [[1, 1, 1]], gap_mm=1
+            )
+        ).error
+    )
+    assert (
+        "'outward' or 'inward'"
+        in (await adapter.add_end_cap([0, 0, 0], 5, direction="up")).error
+    )
