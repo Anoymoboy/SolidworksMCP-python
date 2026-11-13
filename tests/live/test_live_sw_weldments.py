@@ -273,6 +273,17 @@ async def _l_frame(adapter: Any, tools: dict[str, Any], corner: str) -> None:
     assert member["status"] == "success", member
 
 
+def _show(adapter: Any) -> None:
+    """Isometric and zoomed to fit, so a demo frame shows the whole part."""
+    model = adapter.currentModel
+
+    def _view() -> None:
+        adapter._set_view_orientation(model, "isometric", 7)
+        adapter._zoom_to_fit(model)
+
+    adapter._handle_com_operation("show_part", _view)
+
+
 def _volume_added(data: dict[str, Any]) -> float:
     return data["volume_mm3"] - data["volume_before_mm3"]
 
@@ -291,6 +302,7 @@ async def test_butt_joint_with_and_without_a_gap(scratch):
                 "gap_mm": gap,
             }
         )
+        _show(adapter)
         evidence(f"trim_extend_members end_butt1, gap {gap} mm", trim)
         assert trim["status"] == "success", trim
         evidence(f"butt joint lengths, gap {gap} mm", _lengths(trim["data"]))
@@ -325,6 +337,7 @@ async def test_end_trim_cuts_an_overshooting_member(scratch):
             "boundary_points_mm": [[0, 50, 25.4]],
         }
     )
+    _show(adapter)
     evidence("trim_extend_members end_trim through the post", trim)
     assert trim["status"] == "success", trim
     # The bar loses the 50.8 mm it shared with the post and splits in two.
@@ -362,6 +375,7 @@ async def test_end_cap_outward_inset_3_mm(scratch):
     cap = await tools["add_end_cap"](
         {"face_point_mm": [300, 0, 20], "thickness_mm": 5, "offset_mm": 3}
     )
+    _show(adapter)
     evidence("add_end_cap 5 mm, inset 3 mm", cap)
     assert cap["status"] == "success", cap
     added = _volume_added(cap["data"])
@@ -384,6 +398,7 @@ async def test_gussets_in_a_mitred_corner(scratch):
             "thickness_mm": 5,
         }
     )
+    _show(adapter)
     evidence("add_gusset triangular 50 x 50 x 5", triangle)
     assert triangle["status"] == "success", triangle
     evidence(
@@ -405,6 +420,7 @@ async def test_gussets_in_a_mitred_corner(scratch):
             "location": "end",
         }
     )
+    _show(adapter)
     evidence("add_gusset polygonal, 20 mm edge, at the end", polygon)
     assert polygon["status"] == "success", polygon
     evidence(
