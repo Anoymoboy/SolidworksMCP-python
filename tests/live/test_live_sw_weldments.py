@@ -834,3 +834,119 @@ async def test_the_drawing_cut_list_table(scratch, tmp_path):
     missing = await tools["insert_weldment_cut_list"]({"view_name": "Drawing View9"})
     evidence("an unknown view", missing)
     assert missing["error_type"] == "not_found"
+
+
+# ---- Close-out: an benchmark-style weldment, end to end -----------------------------------
+
+
+@pytest.mark.asyncio
+async def test_benchmark_style_table_frame(scratch, tmp_path):
+    """A weldment-benchmark-style question, built only through the tools.
+
+    A 500 x 300 mitred top frame 400 mm up (Y is up), with four legs down from
+    its corners to the floor, all ANSI inch square tube 2 x 2 x 0.25; a 5 mm
+    end cap, inset 3 mm, on each foot; AISI 1020. Asked: the cut list and the
+    mass, the end caps' folder named and described, and the cut list table on
+    a drawing. A miter keeps the volume of a straight member of the sketch length,
+    so the tube volume is the section area times 2 x 500 + 2 x 300 + 4 x 374.6.
+    """
+    adapter = scratch.adapter
+    tools = await _tools(adapter)
+    corners = [(0, 0), (500, 0), (500, 300), (0, 300)]
+    top = [
+        ([x1, 400, z1], [x2, 400, z2])
+        for (x1, z1), (x2, z2) in zip(corners, corners[1:] + corners[:1], strict=True)
+    ]
+    legs = [([x, 400, z], [x, 0, z]) for x, z in corners]
+    names = await _sketch(adapter, tools, [*top, *legs])
+    member = await tools["add_structural_member"](
+        {
+            "sketch_name": "3DSketch1",
+            **_PROFILE,
+            "groups": [{"segments": names[:4]}, {"segments": names[4:]}],
+        }
+    )
+    assert member["status"] == "success", member
+    assert _lengths(member["data"]) == [
+        (2, pytest.approx(350.8, abs=0.05)),
+        (2, pytest.approx(550.8, abs=0.05)),
+        (4, pytest.approx(374.6, abs=0.05)),
+    ]
+    applied = await adapter.set_material("AISI 1020")
+    assert applied.is_success, applied.error
+    tubes = await adapter.get_mass_properties()
+    assert tubes.is_success, tubes.error
+
+    caps = []
+    for x, z in corners:
+        cap = await tools["add_end_cap"](
+            {"face_point_mm": [x, 0, z + 22], "thickness_mm": 5, "offset_mm": 3}
+        )
+        assert cap["status"] == "success", cap
+        caps.append(round(_volume_added(cap["data"]), 1))
+    evidence("end cap volumes (mm3), expected 10035.2 each", caps)
+    assert caps == [pytest.approx(10035.2, abs=0.5)] * 4
+
+    mass = await adapter.get_mass_properties()
+    assert mass.is_success, mass.error
+    density = float(tubes.data.mass) / float(tubes.data.volume)
+    cap_mass = float(mass.data.mass) - float(tubes.data.mass)
+    area = float(tubes.data.volume) / (2 * 500 + 2 * 300 + 4 * 374.6)
+    listed = await tools["manage_cut_list"]({})
+    assert listed["status"] == "success", listed
+    # The caps' folder has no length and no description: name and describe it.
+    caps_folder = next(f for f in listed["data"]["folders"] if f["length_mm"] is None)
+    listed = await tools["manage_cut_list"](
+        {
+            "folder": caps_folder["name"],
+            "rename_to": "End caps",
+            "properties": {"DESCRIPTION": "END CAP 44.8 X 44.8 X 5"},
+        }
+    )
+    assert listed["status"] == "success", listed
+    _show(adapter)
+    _expand_cut_list(adapter)
+    evidence(
+        "benchmark answers",
+        {
+            "cut list (name, qty, length)": [
+                r[:3] for r in _folder_rows(listed["data"])
+            ],
+            "body count": member["data"]["body_count"] + 4,
+            "mass kg": round(float(mass.data.mass), 3),
+            "tube section area (volume / length)": round(area, 1),
+        },
+    )
+    # The section: the 50.8 square less the 38.1 square (1129.03 mm2), less
+    # the rounded corners, outer radius 2t = 12.7 and inner t = 6.35:
+    # 1129.03 - (4 - pi)(12.7^2 - 6.35^2) = 1025.19 mm2.
+    assert area == pytest.approx(1025.19, abs=0.1)
+    # The answer: (1025.19 x 3098.4 + 4 x 10035.2) mm3 of AISI 1020 = 25.41 kg.
+    assert float(mass.data.mass) == pytest.approx(25.41, abs=0.01)
+    # The caps are the same steel: 4 x 10035.2 mm3 at the tubes' density.
+    assert density == pytest.approx(7.9e-6, rel=0.01)  # kg/mm3
+    assert cap_mass == pytest.approx(4 * 10035.2 * density, rel=0.01)
+    assert sorted(r[1] for r in _folder_rows(listed["data"])) == [2, 2, 4, 4]
+    assert "End caps" in [r[0] for r in _folder_rows(listed["data"])]
+
+    part = str(tmp_path / "benchmark_table_frame.SLDPRT")
+    assert (await adapter.save_file(part)).is_success
+    scratch.written_files.append(part)
+    assert (await adapter.create_drawing()).is_success
+    view = await adapter.create_drawing_view(
+        {"model_path": part, "orientation": "isometric"}
+    )
+    assert view.is_success, view.error
+    table = await tools["insert_weldment_cut_list"]({"view_name": view.data["name"]})
+    adapter._handle_com_operation(
+        "show_sheet", lambda: adapter._zoom_to_fit(adapter.currentModel)
+    )
+    evidence("benchmark cut list table rows", table.get("data", {}).get("rows"))
+    assert table["status"] == "success", table
+    tube = "TUBE, SQUARE 50.80 X 50.80 X 6.35"
+    assert sorted(r[1:] for r in table["data"]["rows"]) == [
+        ["2", tube, "350.8"],
+        ["2", tube, "550.8"],
+        ["4", "END CAP 44.8 X 44.8 X 5", ""],
+        ["4", tube, "374.6"],
+    ]

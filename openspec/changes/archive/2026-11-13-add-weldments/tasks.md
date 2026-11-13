@@ -44,4 +44,4 @@ user, then merges, before the next phase starts.
 
 ## 6. Close-out
 
-- [ ] 6.1 Benchmark-style end-to-end live test (weldment benchmark practice part if the user supplies one); archive the change and sync specs
+- [x] 6.1 Benchmark-style end-to-end live test (no practice part supplied: `test_benchmark_style_table_frame`, a mitred table frame with legs and end caps in AISI 1020, 25.41 kg, cut list 2 x 550.8, 2 x 350.8, 4 x 374.6, 4 end caps; passing on SW 2025); archive the change and sync specs
