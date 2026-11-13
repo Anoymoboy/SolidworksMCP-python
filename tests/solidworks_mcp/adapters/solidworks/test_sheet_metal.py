@@ -242,6 +242,7 @@ class _Manager:
         feature.modify_ok = self.model.modify_ok
         self.model.features.insert(-1, _with_subs(feature, "OneBend"))
         self.model.volume += 1.4e-6
+        self.model.generation += 1
         return feature
 
     def InsertRefPlane(self, *args):
@@ -327,6 +328,8 @@ class _Model:
         self.deleted_with_options: Any = None
         self.cleared_at = 0
         self.flange_fails_at: int | None = None
+        self.stale_edges = False
+        self.generation = 0
         self.gauge: dict[str, Any] = {}
         self.keeps_calculation = True
         if sheet_metal:
@@ -360,6 +363,8 @@ class _Model:
             self.selected.suppressed = False
 
     def InsertSketchForEdgeFlange(self, edge, angle, flip):
+        if self.stale_edges and edge.resolved_at != self.generation:
+            return None  # as SOLIDWORKS: an edge looked up before a rebuild
         return self.edge_sketch and _Feature(self, "Sketch2", "ProfileFeature")
 
     def EditSketch(self):
@@ -414,7 +419,10 @@ class _Picker:
     def nearest(self, getter, point):
         key = tuple(round(v * 1000) for v in point)
         edge = self.model.edges.get(key)
-        return None if edge is None else (edge, 0.0)
+        if edge is None:
+            return None
+        edge.resolved_at = self.model.generation
+        return (edge, 0.0)
 
     def select(self, entity, append, mark=0):
         self.model.selection_log.append((entity, mark))
@@ -846,22 +854,33 @@ async def test_edge_flange_one_feature_over_all_edges_with_gap_and_trim() -> Non
     assert len(_items(edges)) == len(_items(sketches)) == 2
     assert len(model.SketchManager.lines) == 6  # three per profile
     definition = model.FeatureByName("Edge-Flange1").definition
-    assert definition.OffsetDistance == pytest.approx(0.015)
+    # 15 mm to the outer sharp is 13 mm to the inner one, which one feature uses.
+    assert definition.OffsetDistance == pytest.approx(0.013)
     assert definition.GapDistance == pytest.approx(0.0005)
     assert definition.UsePositionTrimSideBends is True
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("one_feature", [False, True])
 @pytest.mark.parametrize(
-    ("reference", "dim_type"),
-    [("outer_virtual_sharp", 1), ("inner_virtual_sharp", 2)],
+    ("one_feature", "reference", "angle", "dim_type", "length_mm"),
+    [
+        # Separate flanges are built with the reference asked for.
+        (False, "outer_virtual_sharp", 90, 1, 15.0),
+        (False, "inner_virtual_sharp", 90, 2, 15.0),
+        # One feature over several edges always measures to the inner virtual
+        # sharp (SW 2025, sheet metal benchmark run and probe_flange_faults.py), so an
+        # outer length L becomes L - t * tan(angle / 2) to the inner sharp.
+        (True, "inner_virtual_sharp", 90, 2, 15.0),
+        (True, "outer_virtual_sharp", 90, 2, 13.0),
+        (True, "outer_virtual_sharp", 45, 2, 15 - 2 * math.tan(math.radians(22.5))),
+        (True, "outer_virtual_sharp", 120, 2, 15 - 2 * math.tan(math.radians(60))),
+        # tangent: 15 + (r + t) tan(45) to the outer sharp, less t to the inner
+        (True, "tangent_bend", 90, 2, 17.0),
+    ],
 )
-async def test_edge_flange_length_reference_is_set_with_the_length(
-    one_feature, reference, dim_type
+async def test_edge_flange_length_reference(
+    one_feature, reference, angle, dim_type, length_mm
 ) -> None:
-    """One feature over several edges measured from the inner face (sheet metal benchmark):
-    the reference must be written with the length, not only at creation."""
     model = _Model(sheet_metal=True)
     _edge(model, (0, 20, 0))
     _edge(model, (0, -20, 0))
@@ -869,15 +888,34 @@ async def test_edge_flange_length_reference_is_set_with_the_length(
     result = await _Harness(model).add_edge_flange(
         [[0, 20, 0], [0, -20, 0]],
         15,
+        angle,
         length_reference=reference,
         one_feature=one_feature,
     )
 
     assert result.is_success, result.error
+    args = model.FeatureManager.calls[-1][1]
+    assert args[11] == dim_type
+    assert args[6] == pytest.approx(length_mm / 1000)
     for name in result.data["features"]:
         definition = model.FeatureByName(name).definition
         assert definition.OffsetDimType == dim_type
-        assert definition.OffsetDistance == pytest.approx(0.015)
+        assert definition.OffsetDistance == pytest.approx(length_mm / 1000)
+
+
+@pytest.mark.asyncio
+async def test_one_feature_outer_length_shorter_than_the_sharps_gap_is_refused() -> (
+    None
+):
+    model = _Model(sheet_metal=True)
+    _edge(model, (0, 20, 0))
+
+    result = await _Harness(model).add_edge_flange(
+        [[0, 20, 0]], 1, 120, one_feature=True
+    )
+
+    assert "too short" in result.error
+    assert not [c for c in model.FeatureManager.calls if c[0].endswith("Flange2")]
 
 
 @pytest.mark.asyncio
@@ -940,6 +978,21 @@ async def test_edge_flange_failures(change, fragment) -> None:
     result = await _Harness(model).add_edge_flange([point], 10)
 
     assert fragment in result.error
+
+
+@pytest.mark.asyncio
+async def test_edge_flanges_on_separate_edges_look_each_edge_up_afresh() -> None:
+    """A flange's rebuild invalidates edges found before it (SW 2025): the
+    second of two separate flanges failed with "could not start the profile"."""
+    model = _Model(sheet_metal=True)
+    model.stale_edges = True
+    _edge(model, (0, 20, 0))
+    _edge(model, (0, -20, 0))
+
+    result = await _Harness(model).add_edge_flange([[0, 20, 0], [0, -20, 0]], 15)
+
+    assert result.is_success, result.error
+    assert result.data["features"] == ["Edge-Flange1", "Edge-Flange2"]
 
 
 @pytest.mark.asyncio

@@ -394,7 +394,8 @@ async def register_sheet_metal_tools(
         `one_feature: true` so SOLIDWORKS mitres them, with `gap_mm` between; to
         close the end of a channel or box, round its bends, use `add_miter_flange`.
         Needs: an active sheet metal part (start with `create_base_flange`).
-        Changes: adds one Edge-Flange feature per edge, or one in all.
+        Changes: adds one Edge-Flange feature per edge, or one in all; on an
+        error it removes the flanges it had already added.
         Returns: `data` with `features`, `volume_before_mm3`, `volume_after_mm3`,
         `bend_count` and `folded_first`.
 

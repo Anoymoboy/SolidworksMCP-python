@@ -757,6 +757,36 @@ async def test_gauge_table(scratch):
 # ---- faults the sheet metal benchmark run exposed (2026-11-11) ------------------------------
 
 
+@pytest.mark.asyncio
+@pytest.mark.parametrize("one_feature", [False, True])
+@pytest.mark.parametrize(
+    ("angle", "height_mm"),
+    # 15 mm to the outer virtual sharp on the 2 mm plate (z from -2):
+    # 15 sin(a) + t cos(a) rises above z = -2, plus the plate (probed SW 2025).
+    [(45.0, 12.0208), (120.0, 12.9904)],
+)
+async def test_flanges_at_other_angles_measure_to_the_outer_sharp(
+    scratch, angle, height_mm, one_feature
+):
+    """Two flanges at 45 / 120 degrees, separate or one feature, reach the same
+    height (one feature measured to the inner sharp before 2026-11-12)."""
+    t = await _all_tools(scratch.adapter)
+    await _plate(scratch.adapter, t)
+    flange = await t["add_edge_flange"](
+        {
+            "edge_points_mm": [[0, 20, 0], [0, -20, 0]],
+            "length_mm": 15,
+            "angle_deg": angle,
+            "one_feature": one_feature,
+        }
+    )
+    evidence(f"add_edge_flange {angle} deg, one_feature={one_feature}", flange)
+    assert flange["status"] == "success", flange
+    size = (await t["verify_model"]({}))["measured"]["bounding_box_mm"]["size"]
+    evidence("bounding box (mm)", size)
+    assert size[2] == pytest.approx(height_mm, abs=0.01)
+
+
 async def _top_feature_names(adapter: Any) -> list[str]:
     result = adapter._handle_com_operation(
         "tree", lambda: [str(f.Name) for f in adapter._sm_top_features()]
@@ -774,6 +804,8 @@ async def test_flange_failing_on_a_later_edge_leaves_the_part_as_it_was(scratch)
     before = await _top_feature_names(adapter)
 
     # The second point names the same edge, which the first flange used up.
+    # Both points resolve up front; the first flange is built, then the second
+    # point's look-up fails, so the first flange must be removed again.
     failed = await t["add_edge_flange"](
         {"edge_points_mm": [[0, 20, 0], [0, 20, 0]], "length_mm": 15}
     )
