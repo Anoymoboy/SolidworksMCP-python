@@ -9,6 +9,7 @@ members by profile and length.
 from __future__ import annotations
 
 import math
+import ntpath
 from typing import Any
 
 from .base import AdapterResult, AdapterResultStatus
@@ -68,6 +69,7 @@ def mock_profile_library(
         profile_type,
         listdir=_mock_listdir,
         isdir=_mock_isdir,
+        join=ntpath.join,
     )
 
 

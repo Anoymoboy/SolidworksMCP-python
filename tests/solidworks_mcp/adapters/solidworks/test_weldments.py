@@ -445,7 +445,7 @@ def test_the_library_root_falls_back_to_program_data(tmp_path, monkeypatch) -> N
     folder.mkdir(parents=True)
     monkeypatch.setenv("ProgramData", str(tmp_path))
     harness = _Harness(_Model(), library=str(tmp_path / "missing"))
-    assert harness._wm_library_root().endswith("SOLIDWORKS 2025\\weldment profiles")
+    assert harness._wm_library_root() == str(folder)
 
 
 def test_no_library_folder_is_an_error(tmp_path, monkeypatch) -> None:

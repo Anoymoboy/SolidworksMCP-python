@@ -23,7 +23,6 @@ Call sequences come from the spike on SOLIDWORKS 2025 (``spikes/weldments/``,
 from __future__ import annotations
 
 import math
-import ntpath
 import os
 from collections.abc import Callable
 from typing import Any, cast
@@ -89,6 +88,7 @@ def walk_profile_library(
     profile_type: str | None = None,
     listdir: Callable[[str], list[str]] = os.listdir,
     isdir: Callable[[str], bool] = os.path.isdir,
+    join: Callable[..., str] = os.path.join,
 ) -> list[dict[str, Any]]:
     """The library's standards, each with its profile types and their sizes.
 
@@ -102,7 +102,7 @@ def walk_profile_library(
         LookupError: ``standard`` or ``profile_type`` is not in the library.
     """
     standards = sorted(
-        (n for n in listdir(root) if isdir(ntpath.join(root, n))), key=str.lower
+        (n for n in listdir(root) if isdir(join(root, n))), key=str.lower
     )
     if standard is not None:
         chosen = [n for n in standards if n.lower() == standard.lower()]
@@ -114,10 +114,10 @@ def walk_profile_library(
         standards = chosen
     out: list[dict[str, Any]] = []
     for name in standards:
-        folder = ntpath.join(root, name)
+        folder = join(root, name)
         types: list[dict[str, Any]] = []
         for entry in sorted(listdir(folder), key=str.lower):
-            path = ntpath.join(folder, entry)
+            path = join(folder, entry)
             if isdir(path):
                 files = sorted(
                     f[: -len(PROFILE_EXTENSION)]
@@ -196,7 +196,7 @@ def resolve_profile(
             f"{', '.join(sizes)}"
         )
     if entry["layout"] == "file_per_size":
-        return ntpath.join(entry["path"], chosen[0] + PROFILE_EXTENSION), ""
+        return os.path.join(entry["path"], chosen[0] + PROFILE_EXTENSION), ""
     return entry["path"], chosen[0]
 
 
@@ -303,7 +303,7 @@ class SolidWorksWeldmentsMixin:
                 return candidate
         revision = str(self._attempt(lambda: app.RevisionNumber()) or "")
         year = 1992 + int(revision.split(".")[0]) if revision[:2].isdigit() else None
-        fallback = ntpath.join(
+        fallback = os.path.join(
             os.environ.get("ProgramData", r"C:\ProgramData"),
             "SOLIDWORKS",
             f"SOLIDWORKS {year}" if year else "SOLIDWORKS",
