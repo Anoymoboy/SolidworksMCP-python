@@ -1,0 +1,57 @@
+"""The weldment methods pass through ConnectionPoolAdapter."""
+
+from __future__ import annotations
+
+from typing import Any
+
+import pytest
+
+from solidworks_mcp.adapters.base import AdapterResult, AdapterResultStatus
+from solidworks_mcp.adapters.connection_pool import ConnectionPoolAdapter
+
+_CALLS = {
+    "create_3d_sketch": (),
+    "add_3d_line": ([0, 0, 0], [0, 0, 400]),
+    "list_weldment_profiles": ("iso", None),
+    "add_structural_member": ("3DSketch1", "iso", "pipe", None, [{"segments": ["L"]}]),
+}
+
+
+class _Stub:
+    def __init__(self) -> None:
+        self.calls: list[tuple[str, tuple[Any, ...]]] = []
+
+    async def connect(self) -> None:
+        return None
+
+    async def disconnect(self) -> None:
+        return None
+
+    def is_connected(self) -> bool:
+        return True
+
+    def __getattr__(self, name: str) -> Any:
+        async def call(*args: Any) -> AdapterResult[dict]:
+            self.calls.append((name, args))
+            return AdapterResult(status=AdapterResultStatus.SUCCESS, data={"ok": True})
+
+        return call
+
+
+@pytest.mark.parametrize("name", _CALLS)
+def test_pool_defines_its_own_passthrough(name) -> None:
+    assert name in vars(ConnectionPoolAdapter)
+
+
+@pytest.mark.asyncio
+async def test_every_call_is_forwarded() -> None:
+    stub = _Stub()
+    pool = ConnectionPoolAdapter(adapter_factory=lambda: stub, max_size=1)
+    await pool.connect()
+    try:
+        for name, args in _CALLS.items():
+            assert (await getattr(pool, name)(*args)).data == {"ok": True}
+    finally:
+        await pool.disconnect()
+
+    assert stub.calls == list(_CALLS.items())

@@ -1,0 +1,250 @@
+"""Mock weldments: 3D sketch lines, a canned profile library, structural members.
+
+Mirrors ``adapters/solidworks/weldments.py`` for tests without SolidWorks. The
+mock keeps each 3D sketch's named lines and builds one member per segment, as
+long as its line: miter and gap trims are not modelled. The cut list groups
+members by profile and length.
+"""
+
+from __future__ import annotations
+
+import math
+from typing import Any
+
+from .base import AdapterResult, AdapterResultStatus
+from .solidworks.weldments import (
+    BRANCH_MESSAGE,
+    branching_group,
+    check_3d_line,
+    check_groups,
+    member_lengths,
+    resolve_profile,
+    walk_profile_library,
+)
+
+MOCK_PROFILE_LIBRARY = r"C:\ProgramData\SOLIDWORKS\SOLIDWORKS 2025\weldment profiles"
+# standard -> type -> sizes (configurations).
+MOCK_PROFILES: dict[str, dict[str, list[str]]] = {
+    "ansi inch": {
+        "square tube": ["2 x 2 x 0.25", "3 x 3 x 0.25", "4 x 4 x 0.25"],
+        "rectangular tube": ["2 x 3 x 0.25", "3 x 4 x 0.25"],
+        "pipe": ["0.5 sch 40", "1.0 sch 40"],
+    },
+    "iso": {
+        "square tube": ["20 x 20 x 2", "40 x 40 x 4"],
+        "angle iron": ["30 x 30 x 3", "50 x 50 x 5"],
+    },
+}
+
+
+def _error(message: str) -> AdapterResult[Any]:
+    return AdapterResult(status=AdapterResultStatus.ERROR, error=message)
+
+
+def _mock_listdir(path: str) -> list[str]:
+    parts = path[len(MOCK_PROFILE_LIBRARY) :].strip("\\").split("\\")
+    if parts == [""]:
+        return list(MOCK_PROFILES)
+    return [f"{name}.sldlfp" for name in MOCK_PROFILES.get(parts[0], {})]
+
+
+def _mock_isdir(path: str) -> bool:
+    return not path.lower().endswith(".sldlfp")
+
+
+def _mock_sizes(path: str) -> list[str]:
+    standard, file_name = path[len(MOCK_PROFILE_LIBRARY) :].strip("\\").split("\\")
+    return MOCK_PROFILES[standard][file_name[: -len(".sldlfp")]]
+
+
+def mock_profile_library(
+    standard: str | None, profile_type: str | None
+) -> list[dict[str, Any]]:
+    """The canned library, read through the real walker."""
+    return walk_profile_library(
+        MOCK_PROFILE_LIBRARY,
+        _mock_sizes,
+        standard,
+        profile_type,
+        listdir=_mock_listdir,
+        isdir=_mock_isdir,
+    )
+
+
+class MockWeldmentsMixin:
+    """Weldment methods of :class:`MockSolidWorksAdapter`."""
+
+    # Provided by MockSolidWorksAdapter: _current_sketch, _sketches,
+    # _operation_count, _mock_doc_error and _mock_doc_key.
+    _current_sketch: str | None
+    _sketches: dict[str, str]
+    _operation_count: int
+    _mock_doc_error: Any
+    _mock_doc_key: Any
+
+    def _wm_mock(self) -> dict[str, Any]:
+        """Weldment state: 3D sketch lines and members per document."""
+        return self.__dict__.setdefault("_weldment_state", {"lines": {}, "members": {}})
+
+    def _wm_mock_members(self) -> list[dict[str, Any]] | None:
+        """The active part's members, or ``None`` when it is not a weldment."""
+        return self._wm_mock()["members"].get(self._mock_doc_key())
+
+    async def create_3d_sketch(self) -> AdapterResult[str]:
+        """Mock: open a 3D sketch on the active part."""
+        guard = self._mock_doc_error({"Part"}, "create_3d_sketch")
+        if guard is not None:
+            return guard
+        if self._current_sketch:
+            return _error("A sketch is already open; close it with exit_sketch first")
+        count = sum(1 for kind in self._sketches.values() if kind == "3D") + 1
+        name = f"3DSketch{count}"
+        self._sketches[name] = "3D"
+        self._current_sketch = name
+        self._wm_mock()["lines"][(self._mock_doc_key(), name)] = {}
+        self._operation_count += 1
+        return AdapterResult(status=AdapterResultStatus.SUCCESS, data=name)
+
+    async def add_3d_line(
+        self, start_mm: list[float], end_mm: list[float]
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mock: a named line in the open 3D sketch."""
+        problem = check_3d_line(start_mm, end_mm)
+        if problem:
+            return _error(problem)
+        if not self._current_sketch:
+            return _error("No active sketch: call create_3d_sketch first")
+        lines = self._wm_mock()["lines"].get(
+            (self._mock_doc_key(), self._current_sketch)
+        )
+        if lines is None:
+            return _error(
+                "The open sketch is 2D; add_3d_line needs a 3D sketch "
+                "(exit_sketch, then create_3d_sketch)"
+            )
+        name = f"Line{len(lines) + 1}"
+        lines[name] = (tuple(start_mm), tuple(end_mm))
+        self._operation_count += 1
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data={
+                "entity_id": f"Line_{len(lines)}",
+                "segment_name": name,
+                "sketch": self._current_sketch,
+                "length_mm": round(math.dist(start_mm, end_mm), 6),
+            },
+        )
+
+    async def list_weldment_profiles(
+        self, standard: str | None = None, profile_type: str | None = None
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mock: the canned profile library."""
+        try:
+            standards = mock_profile_library(standard, profile_type)
+        except LookupError as exc:
+            return _error(str(exc))
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data={"library": MOCK_PROFILE_LIBRARY, "standards": standards},
+        )
+
+    async def add_structural_member(
+        self,
+        sketch_name: str,
+        standard: str,
+        profile_type: str,
+        size: str | None,
+        groups: list[dict[str, Any]],
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mock: one member per segment, as long as its line."""
+        guard = self._mock_doc_error({"Part"}, "add_structural_member")
+        if guard is not None:
+            return guard
+        problem = check_groups(groups)
+        if problem:
+            return _error(problem)
+        try:
+            path, configuration = resolve_profile(
+                mock_profile_library(standard, profile_type), profile_type, size
+            )
+        except LookupError as exc:
+            return _error(str(exc))
+        if sketch_name == self._current_sketch:
+            return _error(
+                f"Sketch {sketch_name!r} is still open; close it with exit_sketch"
+            )
+        lines = self._wm_mock()["lines"].get((self._mock_doc_key(), sketch_name))
+        if lines is None:
+            return _error(
+                f"Sketch {sketch_name!r} not found (the mock knows the segments "
+                "of 3D sketches only)"
+            )
+        missing = [n for g in groups for n in g["segments"] if n not in lines]
+        if missing:
+            return _error(
+                f"{', '.join(repr(n) for n in missing)} is not a segment of "
+                f"{sketch_name!r}; it has: {', '.join(lines) or 'nothing'}"
+            )
+        branch = branching_group(groups, lines)
+        if branch is not None:
+            return _error(f"Group {branch} branches: {BRANCH_MESSAGE}")
+
+        members = self._wm_mock()["members"]
+        key = self._mock_doc_key()
+        weldment_added = key not in members
+        existing = members.setdefault(key, [])
+        description = f"{profile_type.upper()} {size or ''}".strip()
+        for group in groups:
+            for name in group["segments"]:
+                start, end = lines[name]
+                existing.append(
+                    {"description": description, "length_mm": math.dist(start, end)}
+                )
+        features = self._wm_mock().setdefault("features", {}).setdefault(key, [])
+        feature = f"{profile_type} {size}" if size else profile_type
+        feature = f"{feature}({len(features) + 1})"
+        features.append(feature)
+        self._operation_count += 1
+        cut_lists = self._wm_mock_cut_lists()
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data={
+                "feature": feature,
+                "weldment_added": weldment_added,
+                "profile_path": path,
+                "size": configuration or None,
+                "groups": len(groups),
+                "body_count": len(existing),
+                "volume_mm3": None,
+                "members": member_lengths(cut_lists),
+                "mock": True,
+            },
+        )
+
+    def _wm_mock_cut_lists(self) -> list[dict[str, Any]]:
+        """Cut list folders: members grouped by profile and length."""
+        folders: dict[tuple[str, float], int] = {}
+        for member in self._wm_mock_members() or []:
+            folder_key = (member["description"], round(member["length_mm"], 2))
+            folders[folder_key] = folders.get(folder_key, 0) + 1
+        out = []
+        for index, ((description, length), count) in enumerate(folders.items(), 1):
+            name = f"{description}<{index}>"
+            out.append(
+                {
+                    "name": name,
+                    "body_count": count,
+                    "properties": {
+                        "LENGTH": {
+                            "value": '"LENGTH@@@..."',
+                            "resolved": f"{length:g}",
+                        },
+                        "QUANTITY": {
+                            "value": '"QUANTITY@@@..."',
+                            "resolved": str(count),
+                        },
+                        "DESCRIPTION": {"value": description, "resolved": description},
+                    },
+                }
+            )
+        return out

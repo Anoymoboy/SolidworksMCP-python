@@ -215,6 +215,29 @@ DEFAULT_RULES: tuple[ErrorRule, ...] = (
             r"read no gauges from",
         ),
     ),
+    ErrorRule(
+        error_type=INVALID_INPUT,
+        hint=(
+            "A weldment name is not one that exists. Use a standard, profile "
+            "type or size from list_weldment_profiles, or a segment name the "
+            "message lists (add_3d_line returns them), then retry."
+        ),
+        patterns=(
+            r"is not in the weldment profile library",
+            r"is not a size of",
+            r"give a size of",
+            r"is not a segment of",
+        ),
+    ),
+    ErrorRule(
+        error_type=INVALID_INPUT,
+        hint=(
+            "Split the segments into groups: each group a chain of connected "
+            "segments without branches, or a set of parallel segments. Put "
+            "segments that meet at a T or a cross in different groups."
+        ),
+        patterns=(r"group \d+ branches", r"did not build the structural member"),
+    ),
 )
 
 _FALLBACK_HINTS = {

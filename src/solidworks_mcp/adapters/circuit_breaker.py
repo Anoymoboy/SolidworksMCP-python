@@ -2370,6 +2370,58 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
             },
         )
 
+    async def create_3d_sketch(self) -> AdapterResult[str]:
+        """Run create_3d_sketch through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "create_3d_sketch",
+            lambda: self.adapter.create_3d_sketch(),
+            input_dict={},
+        )
+
+    async def add_3d_line(
+        self, start_mm: list[float], end_mm: list[float]
+    ) -> AdapterResult[dict[str, Any]]:
+        """Run add_3d_line through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "add_3d_line",
+            lambda: self.adapter.add_3d_line(start_mm, end_mm),
+            input_dict={"start_mm": start_mm, "end_mm": end_mm},
+        )
+
+    async def list_weldment_profiles(
+        self, standard: str | None = None, profile_type: str | None = None
+    ) -> AdapterResult[dict[str, Any]]:
+        """Run list_weldment_profiles through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "list_weldment_profiles",
+            lambda: self.adapter.list_weldment_profiles(standard, profile_type),
+            input_dict={"standard": standard, "profile_type": profile_type},
+            error_results_are_failures=False,
+        )
+
+    async def add_structural_member(
+        self,
+        sketch_name: str,
+        standard: str,
+        profile_type: str,
+        size: str | None,
+        groups: list[dict[str, Any]],
+    ) -> AdapterResult[dict[str, Any]]:
+        """Run add_structural_member through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "add_structural_member",
+            lambda: self.adapter.add_structural_member(
+                sketch_name, standard, profile_type, size, groups
+            ),
+            input_dict={
+                "sketch_name": sketch_name,
+                "standard": standard,
+                "profile_type": profile_type,
+                "size": size,
+                "groups": groups,
+            },
+        )
+
     async def insert_model_dimensions(
         self,
         view_name: str | None = None,

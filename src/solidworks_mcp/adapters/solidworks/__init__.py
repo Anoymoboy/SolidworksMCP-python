@@ -9,6 +9,7 @@ from .sheet_metal import SolidWorksSheetMetalMixin
 from .sheet_metal_features import SolidWorksSheetMetalFeaturesMixin
 from .simulation import SolidWorksSimulationMixin
 from .sketch import SolidWorksSketchMixin
+from .weldments import SolidWorksWeldmentsMixin
 
 __all__ = [
     "SolidWorksDocumentationMixin",
@@ -20,4 +21,5 @@ __all__ = [
     "SolidWorksSheetMetalFeaturesMixin",
     "SolidWorksSheetMetalMixin",
     "SolidWorksSketchMixin",
+    "SolidWorksWeldmentsMixin",
 ]
