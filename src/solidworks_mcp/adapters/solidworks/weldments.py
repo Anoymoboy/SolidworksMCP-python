@@ -44,6 +44,8 @@ GUSSET_LOCATIONS = {"start": 0, "mid": 1, "end": 2}
 GUSSET_SIDES = {"side1": 0, "both": 1, "side2": 2}
 # A point names the face it lies on within this distance.
 PICK_TOLERANCE_MM = 0.5
+CORNER_TREATMENT_NAMES = {0: "none", 1: "miter", 2: "butt1", 3: "butt2"}
+MEMBER_FEATURE_TYPE = "WeldMemberFeat"
 NOT_A_WELDMENT = (
     "The active part is not a weldment; build members with add_structural_member first"
 )
@@ -292,6 +294,57 @@ def _point_problem(points: list[list[float]], label: str) -> str | None:
         return f"{label} needs at least one [x, y, z] point in mm"
     if any(len(p) != 3 for p in points):
         return f"Each point in {label} needs x, y and z (mm)"
+    return None
+
+
+def profile_from_path(root: str, path: str) -> tuple[str | None, str | None]:
+    """The standard and profile type of a profile file under the library.
+
+    ``<root>/<standard>/<type>.sldlfp`` and ``<root>/<standard>/<type>/
+    <size>.sldlfp`` both work; a file outside the library gives
+    ``(None, None)``. Separators and case are ignored.
+    """
+    norm = [p for p in path.replace("/", "\\").split("\\") if p]
+    base = [p for p in root.replace("/", "\\").split("\\") if p]
+    if [p.lower() for p in norm[: len(base)]] != [p.lower() for p in base]:
+        return None, None
+    rest = norm[len(base) :]
+    if len(rest) == 2 and rest[1].lower().endswith(PROFILE_EXTENSION):
+        return rest[0], rest[1][: -len(PROFILE_EXTENSION)]
+    if len(rest) == 3 and rest[2].lower().endswith(PROFILE_EXTENSION):
+        return rest[0], rest[1]
+    return None, None
+
+
+def check_member_edit(
+    size: str | None,
+    standard: str | None,
+    profile_type: str | None,
+    groups: list[dict[str, Any]],
+) -> str | None:
+    """Return a problem with an edit's shape, or ``None``."""
+    if size is None and profile_type is None and standard is None and not groups:
+        return "Nothing to change: give a size, a profile or group changes"
+    if (standard is None) != (profile_type is None):
+        return "A new profile needs both standard and profile_type"
+    seen: set[int] = set()
+    for change in groups:
+        number = change.get("group")
+        if not isinstance(number, int) or number < 1:
+            return "Each group change needs group, a number from 1"
+        if number in seen:
+            return f"group {number} is changed more than once"
+        seen.add(number)
+        corner = change.get("corner_treatment")
+        if corner is not None and corner not in CORNER_TREATMENTS:
+            return (
+                f"group {number}: corner_treatment {corner!r} is not one of "
+                f"{', '.join(CORNER_TREATMENTS)}"
+            )
+        for key in ("gap_within_group_mm", "gap_other_groups_mm"):
+            value = change.get(key)
+            if value is not None and value < 0:
+                return f"group {number}: {key} must not be negative"
     return None
 
 
@@ -688,6 +741,210 @@ class SolidWorksWeldmentsMixin:
                 else []
             )
         return result
+
+    # ------------------------------------------------------------------
+    # Reading and editing a member (design.md D7)
+    # ------------------------------------------------------------------
+
+    def _wm_member_feature(self, feature_name: str) -> Any:
+        model = _flag(self.currentModel, "FeatureByName")
+        feature = self._attempt(lambda: model.FeatureByName(feature_name))
+        if feature is None:
+            raise LookupError(
+                f"No feature named {feature_name!r}; add_structural_member "
+                "returns the member's name, and list_features lists them"
+            )
+        feature = _flag(feature, "GetTypeName2", "GetDefinition", "ModifyDefinition")
+        kind = self._attempt(lambda: feature.GetTypeName2())
+        if kind != MEMBER_FEATURE_TYPE:
+            raise LookupError(
+                f"{feature_name!r} is not a structural member (it is {kind}); "
+                "give the name add_structural_member returned"
+            )
+        return feature
+
+    def _wm_describe(self, data: Any) -> dict[str, Any]:
+        """A member's profile and groups, from its open feature data."""
+        path = str(self._attempt(lambda: data.WeldmentProfilePath) or "")
+        root = self._attempt(self._wm_library_root, default="") or ""
+        standard, profile_type = profile_from_path(root, path) if root else (None, None)
+        groups = []
+        for number, group in enumerate(self._attempt(lambda: data.Groups) or (), 1):
+            names = [
+                str(self._attempt(lambda s=seg: _flag(s, "GetName").GetName()))
+                for seg in (self._attempt(lambda g=group: g.Segments) or ())
+            ]
+            applied = bool(self._attempt(lambda g=group: g.ApplyCornerTreatment))
+            kind = int(self._attempt(lambda g=group: g.CornerTreatmentType) or 0)
+            gap_in = self._attempt(lambda g=group: g.GapWithinGroup) or 0.0
+            gap_out = self._attempt(lambda g=group: g.GapForOtherGroups) or 0.0
+            angle = self._attempt(lambda g=group: g.Angle) or 0.0
+            groups.append(
+                {
+                    "group": number,
+                    "segments": names,
+                    "corner_treatment": CORNER_TREATMENT_NAMES.get(kind, "other")
+                    if applied
+                    else "none",
+                    "gap_within_group_mm": round(float(gap_in) * 1000.0, 6),
+                    "gap_other_groups_mm": round(float(gap_out) * 1000.0, 6),
+                    "rotation_deg": round(math.degrees(float(angle)), 6),
+                }
+            )
+        size = self._attempt(lambda: data.ConfigurationName)
+        return {
+            "profile_path": path,
+            "standard": standard,
+            "profile_type": profile_type,
+            "size": str(size) if size else None,
+            "groups": groups,
+        }
+
+    def _wm_open(self, feature: Any) -> Any:
+        from .features import _null_callout
+
+        data = _flag(
+            feature.GetDefinition(), "AccessSelections", "ReleaseSelectionAccess"
+        )
+        data.AccessSelections(self.currentModel, _null_callout())
+        return data
+
+    async def get_structural_member(
+        self, feature_name: str
+    ) -> AdapterResult[dict[str, Any]]:
+        """Read a structural member's profile and groups; see base."""
+        guard = self._wm_require_part("get_structural_member")
+        if guard is not None:
+            return guard
+
+        def _read() -> dict[str, Any]:
+            data = self._wm_open(self._wm_member_feature(feature_name))
+            try:
+                return {"feature": feature_name, **self._wm_describe(data)}
+            finally:
+                self._attempt(lambda: data.ReleaseSelectionAccess())
+
+        return cast(
+            "AdapterResult[dict[str, Any]]",
+            self._handle_com_operation("get_structural_member", _read),  # type: ignore[attr-defined]
+        )
+
+    def _wm_new_profile(
+        self,
+        current_path: str,
+        size: str | None,
+        standard: str | None,
+        profile_type: str | None,
+    ) -> tuple[str, str] | None:
+        """The profile file and size to switch to, or ``None`` to keep them."""
+        if standard is not None and profile_type is not None:
+            _root, standards = self._wm_library(standard, profile_type)
+            return resolve_profile(standards, profile_type, size)
+        if size is None:
+            return None
+        root = self._wm_library_root()
+        std, kind = profile_from_path(root, current_path)
+        if std is not None and kind is not None:
+            _root, standards = self._wm_library(std, kind)
+            return resolve_profile(standards, kind, size)
+        sizes = self._wm_sizes_of(current_path)
+        match = [s for s in sizes if s.lower() == size.strip().lower()]
+        if not match:
+            raise LookupError(
+                f"Size {size!r} is not a size of {current_path}; sizes: "
+                f"{', '.join(sizes) or 'none'}"
+            )
+        return current_path, match[0]
+
+    async def edit_structural_member(
+        self,
+        feature_name: str,
+        size: str | None = None,
+        standard: str | None = None,
+        profile_type: str | None = None,
+        groups: list[dict[str, Any]] | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Change a structural member's profile, size and groups; see base."""
+        guard = self._wm_require_part("edit_structural_member")
+        if guard is not None:
+            return guard
+        changes = groups or []
+        problem = check_member_edit(size, standard, profile_type, changes)
+        if problem:
+            return _error(problem)
+
+        def _edit() -> dict[str, Any]:
+            from .features import _null_callout
+
+            feature = self._wm_member_feature(feature_name)
+            data = self._wm_open(feature)
+            committed = False
+            try:
+                current_path = str(data.WeldmentProfilePath or "")
+                profile = self._wm_new_profile(
+                    current_path, size, standard, profile_type
+                )
+                com_groups = list(data.Groups or ())
+                for change in changes:
+                    if change["group"] > len(com_groups):
+                        raise LookupError(
+                            f"group {change['group']} is out of range; the member "
+                            f"has {len(com_groups)} group(s)"
+                        )
+                if profile is not None:
+                    data.WeldmentProfilePath = profile[0]
+                    data.ConfigurationName = profile[1]
+                for change in changes:
+                    group = com_groups[change["group"] - 1]
+                    corner = change.get("corner_treatment")
+                    if corner is not None:
+                        group.ApplyCornerTreatment = CORNER_TREATMENTS[corner] != 0
+                        if CORNER_TREATMENTS[corner]:
+                            group.CornerTreatmentType = CORNER_TREATMENTS[corner]
+                    if change.get("gap_within_group_mm") is not None:
+                        group.GapWithinGroup = change["gap_within_group_mm"] / 1000.0
+                    if change.get("gap_other_groups_mm") is not None:
+                        group.GapForOtherGroups = change["gap_other_groups_mm"] / 1000.0
+                    if change.get("rotation_deg") is not None:
+                        group.Angle = math.radians(change["rotation_deg"])
+                if changes:
+                    data.Groups = _dispatch_array(com_groups)
+                committed = bool(
+                    feature.ModifyDefinition(data, self.currentModel, _null_callout())
+                )
+            finally:
+                if not committed:
+                    self._attempt(lambda: data.ReleaseSelectionAccess())
+            if not committed:
+                raise RuntimeError(
+                    f"SOLIDWORKS refused the edit of {feature_name!r}; the part "
+                    "is unchanged"
+                )
+            self._attempt(
+                lambda: _flag(self.currentModel, "ForceRebuild3").ForceRebuild3(True)
+            )
+            # SOLIDWORKS renames the feature after its profile (a size change
+            # turns "square tube 2 x 2 x 0.25(1)" into "... 3 x 3 x 0.25(1)"),
+            # so read it back through the same feature object.
+            after = self._wm_open(feature)
+            try:
+                described = self._wm_describe(after)
+            finally:
+                self._attempt(lambda: after.ReleaseSelectionAccess())
+            name = str(self._attempt(lambda: feature.Name) or feature_name)
+            return {
+                "feature": name,
+                "renamed_from": feature_name if name != feature_name else None,
+                **described,
+                **self._wm_shape(),
+            }
+
+        return await self._wm_with_members(
+            cast(
+                "AdapterResult[dict[str, Any]]",
+                self._handle_com_operation("edit_structural_member", _edit),  # type: ignore[attr-defined]
+            )
+        )
 
     # ------------------------------------------------------------------
     # Trim/Extend, end cap, gusset (design.md D6)

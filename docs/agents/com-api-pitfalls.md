@@ -1387,6 +1387,26 @@ Measured live on SOLIDWORKS 2025, 2026-11-13 (`spikes/weldments/probe_trim_cap_g
   then fails with `RPC_E_SERVERFAULT` ("The server threw an exception"), not
   a clean error.
 
+## 43. Editing a structural member renames it; corner management is not for members
+
+Measured live on SOLIDWORKS 2025, 2026-11-13 (`spikes/weldments/probe_edit_member.py`,
+`edit_structural_member`).
+
+- `IStructuralMemberFeatureData` edits through `AccessSelections` (null
+  component as a `VT_DISPATCH` VARIANT) and `ModifyDefinition`. These all
+  rebuild correctly: `ConfigurationName` (size), `WeldmentProfilePath`
+  (profile), and the groups' corner treatment, gaps and `Angle`, written back
+  as a `VT_ARRAY | VT_DISPATCH`.
+- After a profile or size change, SOLIDWORKS **renames the feature** after the
+  new profile: "square tube 2 x 2 x 0.25(1)" becomes "Square tube 3 X 3 X
+  0.25(1)". Looking the feature up again by its old name fails, so read it
+  back through the same `IFeature`.
+- `IFeatureManager.GetCornerManagementFolders` returns nothing for members
+  built with `InsertStructuralWeldment5`. The corner management interfaces
+  (`ICornerTreatmentGroupFolder`, `ICornerTreatmentFeatureData`) serve the
+  Structural System feature. On classic members, change one corner with
+  Trim/Extend (#42).
+
 ---
 
 ## Adapter wiring traps — not COM, same silent-failure shape

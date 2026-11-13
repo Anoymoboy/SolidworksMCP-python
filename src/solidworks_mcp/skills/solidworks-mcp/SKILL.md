@@ -133,6 +133,11 @@ an open tube end with `add_end_cap` and stiffen a corner with `add_gusset`.
 These three name members and faces by a point in **mm** on a flat face of the
 member, as the sheet metal tools do.
 
+To change a member later (a bigger tube, another profile, a group's corner
+treatment, gaps or rotation), read it with `get_structural_member` and change
+it with `edit_structural_member`; trims, caps and gussets follow. The feature
+is renamed after its new profile, so use the `feature` the edit returns.
+
 ## Check the result
 
 A tool returning `status: success` means SolidWorks accepted the call, not

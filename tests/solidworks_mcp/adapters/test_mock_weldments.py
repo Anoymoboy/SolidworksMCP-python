@@ -174,3 +174,78 @@ async def test_trim_cap_and_gusset_errors() -> None:
         "'outward' or 'inward'"
         in (await adapter.add_end_cap([0, 0, 0], 5, direction="up")).error
     )
+
+
+@pytest.mark.asyncio
+async def test_a_member_is_read_and_edited() -> None:
+    adapter = await _adapter_with_frame()
+    built = await adapter.add_structural_member(
+        "3DSketch1",
+        *_SQUARE,
+        [
+            {"segments": ["Line1", "Line2"], "gap_within_group_mm": 2},
+            {"segments": ["Line5"], "corner_treatment": "none"},
+        ],
+    )
+    name = built.data["feature"]
+    read = await adapter.get_structural_member(name)
+    assert read.data["groups"][0]["gap_within_group_mm"] == 2.0
+    assert read.data["groups"][1]["corner_treatment"] == "none"
+
+    bigger = await adapter.edit_structural_member(
+        name, size="3 x 3 x 0.25", groups=[{"group": 2, "rotation_deg": 45}]
+    )
+    assert bigger.data["feature"] == "square tube 3 x 3 x 0.25(1)"
+    assert bigger.data["renamed_from"] == name
+    assert bigger.data["groups"][1]["rotation_deg"] == 45
+    assert {m["description"] for m in bigger.data["members"]} == {
+        "SQUARE TUBE 3 x 3 x 0.25"
+    }
+
+    groups_only = await adapter.edit_structural_member(
+        bigger.data["feature"], groups=[{"group": 1, "corner_treatment": "none"}]
+    )
+    assert groups_only.data["renamed_from"] is None
+    assert groups_only.data["size"] == "3 x 3 x 0.25"
+
+    switched = await adapter.edit_structural_member(
+        groups_only.data["feature"],
+        standard="iso",
+        profile_type="angle iron",
+        size="30 x 30 x 3",
+    )
+    assert switched.data["feature"] == "angle iron 30 x 30 x 3(1)"
+
+
+@pytest.mark.asyncio
+async def test_member_read_and_edit_errors() -> None:
+    adapter = MockSolidWorksAdapter({})
+    await adapter.connect()
+    assert "needs an active part" in (await adapter.get_structural_member("x")).error
+    assert (
+        "needs an active part"
+        in (await adapter.edit_structural_member("x", size="1")).error
+    )
+    adapter = await _adapter_with_frame()
+    built = await adapter.add_structural_member(
+        "3DSketch1", *_SQUARE, [{"segments": ["Line1"]}]
+    )
+    name = built.data["feature"]
+    assert "No feature named 'x'" in (await adapter.get_structural_member("x")).error
+    assert (
+        "No feature named 'x'"
+        in (await adapter.edit_structural_member("x", size="1")).error
+    )
+    assert "Nothing to change" in (await adapter.edit_structural_member(name)).error
+    assert (
+        "the member has 1 group(s)"
+        in (
+            await adapter.edit_structural_member(
+                name, groups=[{"group": 2, "rotation_deg": 1}]
+            )
+        ).error
+    )
+    assert (
+        "is not a size of 'square tube'"
+        in (await adapter.edit_structural_member(name, size="9")).error
+    )

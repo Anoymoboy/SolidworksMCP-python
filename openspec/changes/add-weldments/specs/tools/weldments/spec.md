@@ -145,3 +145,34 @@ point (mm). It takes `profile` (`triangular` or `polygonal`), `leg1_mm`,
   triangular gusset 5 mm thick
 - **THEN** the volume grows by 6250 mm³ within 0.5 mm³, centred on the
   members' mid-plane
+
+### Requirement: A structural member can be read and edited
+
+`get_structural_member` SHALL return a member feature's profile (path,
+standard, type, size) and each group's segment names, corner treatment,
+gaps (mm) and rotation (degrees). It SHALL not change the part.
+
+`edit_structural_member` SHALL change a named member feature's size, its
+profile (standard, type and size), and per group (1-based `group`) its
+corner treatment, gaps and rotation. Fields left out SHALL stay as they
+are. The payload SHALL hold the member as read back after the edit and the
+cut list lengths.
+
+#### Scenario: A bigger tube
+
+- **WHEN** the mitred 500 × 300 frame in 2 x 2 x 0.25 square tube is edited
+  to `size: "3 x 3 x 0.25"`
+- **THEN** the members measure 576.2 and 376.2 mm and the read-back size is
+  `3 x 3 x 0.25`
+
+#### Scenario: A size the profile does not have
+
+- **WHEN** the size is not a configuration of the current profile file
+- **THEN** the tool returns an invalid-input error naming the sizes it has,
+  and the part is unchanged
+
+#### Scenario: A group that does not exist
+
+- **WHEN** `group` is larger than the member's group count
+- **THEN** the tool returns an invalid-input error, and the part is
+  unchanged

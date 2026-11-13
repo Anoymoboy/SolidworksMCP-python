@@ -2511,6 +2511,40 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
             },
         )
 
+    async def get_structural_member(
+        self, feature_name: str
+    ) -> AdapterResult[dict[str, Any]]:
+        """Run get_structural_member through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "get_structural_member",
+            lambda: self.adapter.get_structural_member(feature_name),
+            input_dict={"feature_name": feature_name},
+            error_results_are_failures=False,
+        )
+
+    async def edit_structural_member(
+        self,
+        feature_name: str,
+        size: str | None = None,
+        standard: str | None = None,
+        profile_type: str | None = None,
+        groups: list[dict[str, Any]] | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Run edit_structural_member through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "edit_structural_member",
+            lambda: self.adapter.edit_structural_member(
+                feature_name, size, standard, profile_type, groups
+            ),
+            input_dict={
+                "feature_name": feature_name,
+                "size": size,
+                "standard": standard,
+                "profile_type": profile_type,
+                "groups": groups,
+            },
+        )
+
     async def insert_model_dimensions(
         self,
         view_name: str | None = None,

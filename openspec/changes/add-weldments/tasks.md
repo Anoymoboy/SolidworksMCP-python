@@ -23,9 +23,10 @@ user, then merges, before the next phase starts.
 
 ## 3. Weldment part modification and corner modification
 
-- [ ] 3.1 Probe editing a member through `IStructuralMemberFeatureData` (profile path, size, groups) with `ModifyDefinition`; probe per-corner overrides (`GetConnectionPoints`)
-- [ ] 3.2 `edit_structural_member` (and a per-corner tool if found) through every layer; unit tests
-- [ ] 3.3 Tools, docs; live tests (size change updates lengths and volume); demo and merge
+- [x] 3.1 Probe editing a member through `IStructuralMemberFeatureData` (profile path, size, groups) with `ModifyDefinition`; per-corner: corner management is Structural System only, so classic members use Trim/Extend (design.md D7)
+- [x] 3.2 `get_structural_member` and `edit_structural_member` through every layer; unit tests
+- [x] 3.3 Tools, docs, skill, pitfall #43; live tests, 3 passing on SW 2025 (3 x 3 tube 576.2 / 376.2 / 361.9 mm, group gaps and 45° rotation, rectangular tube, refused size and group)
+- [ ] 3.4 Demo and merge
 
 ## 4. Custom profiles and advanced weldment parts
 

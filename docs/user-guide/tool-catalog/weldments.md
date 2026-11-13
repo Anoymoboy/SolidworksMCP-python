@@ -1,14 +1,14 @@
 # Weldment Tools
 
-Build weldment frames: draw the path as a 3D sketch, pick a profile from the weldment profile library, lay structural members along the lines with mitred corners and gaps, then trim them into butt or miter joints, cap open ends and add gussets. Read member lengths back with [`get_cut_list_properties`](engineering-data.md#get_cut_list_properties).
+Build weldment frames: draw the path as a 3D sketch, pick a profile from the weldment profile library, lay structural members along the lines with mitred corners and gaps, read and edit them, then trim them into butt or miter joints, cap open ends and add gussets. Read member lengths back with [`get_cut_list_properties`](engineering-data.md#get_cut_list_properties).
 
 > **Prerequisite:** An active Part document. Inputs are in millimetres and degrees.
 
-**Total tools in this category: 7**
+**Total tools in this category: 9**
 
 A typical order: `create_3d_sketch` → `add_3d_line` (one per member) → `exit_sketch` → `list_weldment_profiles` → `add_structural_member` → `trim_extend_members` / `add_end_cap` / `add_gusset`.
 
-Member editing, custom profiles and cut list management come in later phases of the `add-weldments` change.
+To change a member later, use `get_structural_member` and `edit_structural_member`. Custom profiles and cut list management come in later phases of the `add-weldments` change.
 
 The last three tools name members and faces by a point in mm on a face (within 0.5 mm), as the sheet metal tools do; `list_faces` reports face points.
 
@@ -150,3 +150,34 @@ Stiffen the corner where two members meet with a gusset plate.
 **Returns:** `feature`, `profile`, `volume_before_mm3`, `volume_mm3`, `body_count`.
 
 **Example:** in a mitred L corner, a 50 × 50 mm triangular gusset 5 mm thick adds 6250 mm³; a polygonal one with a 20 mm edge adds (2500 − 30²/2) × 5 = 10250 mm³.
+
+---
+
+### `get_structural_member`
+
+Read a structural member feature: its profile and groups. Read-only.
+
+| Parameter | Type | Required | Default | Description |
+|-----------|------|----------|---------|-------------|
+| `feature_name` | `str` | ✅ | | The member feature, as `add_structural_member` named it |
+
+**Returns:** `feature`, `profile_path`, `standard`, `profile_type`, `size` and `groups`, each with `group`, `segments`, `corner_treatment`, `gap_within_group_mm`, `gap_other_groups_mm` and `rotation_deg`.
+
+---
+
+### `edit_structural_member`
+
+Change an existing member: a new size, a new profile, or a group's corner treatment, gaps or rotation. The members rebuild in place. Fields left out stay as they are.
+
+| Parameter | Type | Required | Default | Description |
+|-----------|------|----------|---------|-------------|
+| `feature_name` | `str` | ✅ | | The member feature |
+| `size` | `str` | | | New size; alone, it keeps the profile type |
+| `standard` / `profile_type` | `str` | together | | A new profile from the library |
+| `groups` | `list` | | `[]` | Per `group` (from 1): `corner_treatment`, `gap_within_group_mm`, `gap_other_groups_mm`, `rotation_deg` |
+
+SOLIDWORKS renames the feature after its new profile ("square tube 2 x 2 x 0.25(1)" becomes "Square tube 3 X 3 X 0.25(1)"), so use the returned `feature` from then on; `renamed_from` holds the old name. Segment membership can't be edited; build a new member for a new path. To change one corner only, use `trim_extend_members`: corner management in SOLIDWORKS covers Structural System members, not these.
+
+**Returns:** as `get_structural_member`, plus `renamed_from`, `body_count`, `volume_mm3` and `members` (cut list lengths).
+
+**Example:** the mitred 500 × 300 mm frame with a 400 mm leg in 2 x 2 x 0.25 tube, edited to `size: "3 x 3 x 0.25"`: the members become 576.2 and 376.2 mm and the leg 361.9 mm.

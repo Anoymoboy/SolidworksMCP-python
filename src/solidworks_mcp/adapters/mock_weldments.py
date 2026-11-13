@@ -8,6 +8,7 @@ members by profile and length.
 
 from __future__ import annotations
 
+import copy
 import math
 import ntpath
 from typing import Any
@@ -21,6 +22,7 @@ from .solidworks.weldments import (
     check_end_cap_inputs,
     check_groups,
     check_gusset_inputs,
+    check_member_edit,
     check_trim_inputs,
     member_lengths,
     resolve_profile,
@@ -200,16 +202,41 @@ class MockWeldmentsMixin:
         weldment_added = key not in members
         existing = members.setdefault(key, [])
         description = f"{profile_type.upper()} {size or ''}".strip()
-        for group in groups:
-            for name in group["segments"]:
-                start, end = lines[name]
-                existing.append(
-                    {"description": description, "length_mm": math.dist(start, end)}
-                )
         features = self._wm_mock().setdefault("features", {}).setdefault(key, [])
         feature = f"{profile_type} {size}" if size else profile_type
         feature = f"{feature}({len(features) + 1})"
         features.append(feature)
+        for group in groups:
+            for name in group["segments"]:
+                start, end = lines[name]
+                existing.append(
+                    {
+                        "description": description,
+                        "length_mm": math.dist(start, end),
+                        "feature": feature,
+                    }
+                )
+        self._wm_mock_member_records()[feature] = {
+            "profile_path": path,
+            "standard": standard,
+            "profile_type": profile_type,
+            "size": configuration or None,
+            "groups": [
+                {
+                    "group": number,
+                    "segments": list(group["segments"]),
+                    "corner_treatment": group.get("corner_treatment", "miter"),
+                    "gap_within_group_mm": float(
+                        group.get("gap_within_group_mm") or 0.0
+                    ),
+                    "gap_other_groups_mm": float(
+                        group.get("gap_other_groups_mm") or 0.0
+                    ),
+                    "rotation_deg": float(group.get("rotation_deg") or 0.0),
+                }
+                for number, group in enumerate(groups, 1)
+            ],
+        }
         self._operation_count += 1
         cut_lists = self._wm_mock_cut_lists()
         return AdapterResult(
@@ -223,6 +250,113 @@ class MockWeldmentsMixin:
                 "body_count": self._wm_mock_body_count(),
                 "volume_mm3": None,
                 "members": member_lengths(cut_lists),
+                "mock": True,
+            },
+        )
+
+    def _wm_mock_member_records(self) -> dict[str, dict[str, Any]]:
+        """The active part's member features: profile and groups by name."""
+        records = self._wm_mock().setdefault("member_records", {})
+        return records.setdefault(self._mock_doc_key(), {})
+
+    def _wm_mock_member(self, feature_name: str) -> dict[str, Any] | str:
+        """A member feature's record, or the error message."""
+        record = self._wm_mock_member_records().get(feature_name)
+        if record is None:
+            return (
+                f"No feature named {feature_name!r}; add_structural_member "
+                "returns the member's name, and list_features lists them"
+            )
+        return record
+
+    async def get_structural_member(
+        self, feature_name: str
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mock: the member's profile and groups as built or last edited."""
+        guard = self._mock_doc_error({"Part"}, "get_structural_member")
+        if guard is not None:
+            return guard
+        record = self._wm_mock_member(feature_name)
+        if isinstance(record, str):
+            return _error(record)
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data={"feature": feature_name, **copy.deepcopy(record), "mock": True},
+        )
+
+    async def edit_structural_member(
+        self,
+        feature_name: str,
+        size: str | None = None,
+        standard: str | None = None,
+        profile_type: str | None = None,
+        groups: list[dict[str, Any]] | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mock: change the record; renamed after its profile, as SOLIDWORKS does."""
+        guard = self._mock_doc_error({"Part"}, "edit_structural_member")
+        if guard is not None:
+            return guard
+        changes = groups or []
+        problem = check_member_edit(size, standard, profile_type, changes)
+        if problem:
+            return _error(problem)
+        record = self._wm_mock_member(feature_name)
+        if isinstance(record, str):
+            return _error(record)
+        for change in changes:
+            if change["group"] > len(record["groups"]):
+                return _error(
+                    f"group {change['group']} is out of range; the member has "
+                    f"{len(record['groups'])} group(s)"
+                )
+        new_standard = standard or record["standard"]
+        new_type = profile_type or record["profile_type"]
+        new_size = (
+            size if (size is not None or profile_type is not None) else record["size"]
+        )
+        try:
+            path, configuration = resolve_profile(
+                mock_profile_library(new_standard, new_type), new_type, new_size
+            )
+        except LookupError as exc:
+            return _error(str(exc))
+        record.update(
+            {
+                "profile_path": path,
+                "standard": new_standard,
+                "profile_type": new_type,
+                "size": configuration or None,
+            }
+        )
+        for change in changes:
+            group = record["groups"][change["group"] - 1]
+            for field in (
+                "corner_treatment",
+                "gap_within_group_mm",
+                "gap_other_groups_mm",
+                "rotation_deg",
+            ):
+                if change.get(field) is not None:
+                    group[field] = change[field]
+        number = feature_name.rsplit("(", 1)[-1]
+        label = f"{new_type} {configuration}" if configuration else new_type
+        name = f"{label}({number}"
+        records = self._wm_mock_member_records()
+        records[name] = records.pop(feature_name)
+        description = f"{new_type.upper()} {configuration or ''}".strip()
+        for member in self._wm_mock_members() or []:
+            if member.get("feature") == feature_name:
+                member.update({"feature": name, "description": description})
+        self._operation_count += 1
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data={
+                "feature": name,
+                "renamed_from": feature_name if name != feature_name else None,
+                **copy.deepcopy(record),
+                "body_count": self._wm_mock_body_count(),
+                "volume_mm3": None,
+                "members": member_lengths(self._wm_mock_cut_lists()),
                 "mock": True,
             },
         )

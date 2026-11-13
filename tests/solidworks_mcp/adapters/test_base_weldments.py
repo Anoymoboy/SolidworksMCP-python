@@ -15,6 +15,8 @@ _CALLS = {
     "trim_extend_members": ("end_butt1", [[0, 0, 0]], [[1, 1, 1]]),
     "add_end_cap": ([0, 0, 0], 5.0),
     "add_gusset": ([[0, 0, 0], [1, 1, 1]], 50.0, 50.0, 5.0),
+    "get_structural_member": ("square tube 2 x 2 x 0.25(1)",),
+    "edit_structural_member": ("square tube 2 x 2 x 0.25(1)", "3 x 3 x 0.25"),
 }
 
 

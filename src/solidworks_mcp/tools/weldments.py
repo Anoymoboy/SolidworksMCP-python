@@ -1,5 +1,5 @@
-"""Weldment tools: 3D sketch lines, the profile library, structural members,
-Trim/Extend, end caps and gussets.
+"""Weldment tools: 3D sketch lines, the profile library, structural members
+(build, read, edit), Trim/Extend, end caps and gussets.
 
 Inputs are in millimetres and degrees. Every tool calls a real adapter method
 (``adapters/solidworks/weldments.py``) and returns the adapter's own result.
@@ -209,6 +209,56 @@ class AddGussetInput(CompatInput):
     location: Literal["mid", "start", "end"] = Field(
         default="mid",
         description="Where along the faces' shared edge the gusset sits.",
+    )
+
+
+class GetStructuralMemberInput(CompatInput):
+    """Input schema for reading a structural member."""
+
+    feature_name: str = Field(
+        description="The member feature, e.g. 'square tube 2 x 2 x 0.25(1)' "
+        "(add_structural_member returns it)."
+    )
+
+
+class MemberGroupChange(CompatInput):
+    """A change to one group of a structural member."""
+
+    group: int = Field(ge=1, description="Group number from 1, in build order.")
+    corner_treatment: Literal["miter", "none"] | None = Field(
+        default=None, description="New corner treatment for the group's corners."
+    )
+    gap_within_group_mm: float | None = Field(
+        default=None, ge=0, description="New gap at the group's corners, mm."
+    )
+    gap_other_groups_mm: float | None = Field(
+        default=None,
+        ge=0,
+        description="New gap where the group is trimmed against earlier groups, mm.",
+    )
+    rotation_deg: float | None = Field(
+        default=None, description="New profile rotation about the path, degrees."
+    )
+
+
+class EditStructuralMemberInput(CompatInput):
+    """Input schema for editing a structural member."""
+
+    feature_name: str = Field(description="The member feature to edit.")
+    size: str | None = Field(
+        default=None,
+        description="New size, e.g. '3 x 3 x 0.25'. Alone it keeps the "
+        "profile type; with standard and profile_type it is that profile's size.",
+    )
+    standard: str | None = Field(
+        default=None, description="New profile standard; give profile_type too."
+    )
+    profile_type: str | None = Field(
+        default=None, description="New profile type; give standard too."
+    )
+    groups: list[MemberGroupChange] = Field(
+        default_factory=list,
+        description="Changes per group; fields left out stay as they are.",
     )
 
 
@@ -434,4 +484,62 @@ async def register_weldment_tools(
         require_success(result, context="Failed to add the gusset")
         return _success(result, f"Added {(result.data or {}).get('feature')}")
 
-    return 7
+    @mcp.tool()
+    async def get_structural_member(
+        input_data: GetStructuralMemberInput,
+    ) -> dict[str, Any]:
+        """Read a weldment structural member's profile, size and groups, to check it or before editing it.
+
+        Needs: an active weldment part. Read-only. Returns: `data` with
+        `feature`, `profile_path`, `standard`, `profile_type`, `size` and
+        `groups`, each with `group`, `segments`, `corner_treatment`,
+        `gap_within_group_mm`, `gap_other_groups_mm` and `rotation_deg`.
+
+        Args:
+            input_data: `feature_name` is required.
+        """
+        input_data = normalize_input(input_data, GetStructuralMemberInput)
+        _supports("get_structural_member")
+        result = await adapter.get_structural_member(input_data.feature_name)
+        require_success(result, context="Failed to read the structural member")
+        data = result.data or {}
+        return _success(
+            result,
+            f"{input_data.feature_name}: {data.get('profile_type')} "
+            f"{data.get('size')}, {len(data.get('groups') or [])} group(s)",
+        )
+
+    @mcp.tool()
+    async def edit_structural_member(
+        input_data: EditStructuralMemberInput,
+    ) -> dict[str, Any]:
+        """Change an existing weldment structural member: a new size or profile, or a group's corner treatment, gaps or rotation.
+
+        The members rebuild in place; trims, end caps and gussets on them
+        follow. SOLIDWORKS renames the feature after its new profile, so use
+        the returned `feature` from then on. To change one corner only, use
+        `trim_extend_members`. Needs: an active weldment part. Changes: the
+        member feature. Returns: `data` as `get_structural_member`, plus
+        `renamed_from`, `body_count`, `volume_mm3` and `members` (cut list
+        lengths).
+
+        Args:
+            input_data: `feature_name` and at least one change are required.
+        """
+        input_data = normalize_input(input_data, EditStructuralMemberInput)
+        _supports("edit_structural_member")
+        result = await adapter.edit_structural_member(
+            input_data.feature_name,
+            input_data.size,
+            input_data.standard,
+            input_data.profile_type,
+            [g.model_dump(exclude_none=True) for g in input_data.groups],
+        )
+        require_success(result, context="Failed to edit the structural member")
+        data = result.data or {}
+        return _success(
+            result,
+            f"Edited {data.get('feature')}: {data.get('profile_type')} {data.get('size')}",
+        )
+
+    return 9

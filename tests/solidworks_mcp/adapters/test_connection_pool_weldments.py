@@ -26,6 +26,8 @@ _CALLS = {
         "both",
         "mid",
     ),
+    "get_structural_member": ("pipe(1)",),
+    "edit_structural_member": ("pipe(1)", "1.0 sch 40", None, None, None),
 }
 
 

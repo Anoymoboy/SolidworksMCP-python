@@ -229,6 +229,9 @@ DEFAULT_RULES: tuple[ErrorRule, ...] = (
             r"give a size of",
             r"is not a segment of",
             r"no member face passes through",
+            r"is not a structural member",
+            r"no feature named .* add_structural_member",
+            r"is out of range; the member has",
         ),
     ),
     ErrorRule(
@@ -262,6 +265,9 @@ DEFAULT_RULES: tuple[ErrorRule, ...] = (
             r"trims one member against another",
             r"a face boundary takes one point",
             r"polygon_edge_mm",
+            r"nothing to change: give a size",
+            r"a new profile needs both standard and profile_type",
+            r"is changed more than once",
         ),
     ),
 )
