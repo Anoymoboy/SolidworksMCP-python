@@ -249,3 +249,194 @@ async def test_rotation_turns_the_profile(scratch):
     assert dx0 == pytest.approx(300.0, abs=0.05)
     assert dy0 != pytest.approx(dz0, abs=0.5)
     assert (dy90, dz90) == (pytest.approx(dz0, abs=0.05), pytest.approx(dy0, abs=0.05))
+
+
+# ---- phase 2: Trim/Extend, end caps, gussets ---------------------------------------
+#
+# The L: Line1 (0,0,0)-(400,0,0) and Line2 (0,0,0)-(0,300,0) in the same square
+# tube. The x member's +y side face is at y = 25.4, the y member's +x side face
+# at x = 25.4 (points on them name the members).
+_L = [([0, 0, 0], [400, 0, 0]), ([0, 0, 0], [0, 300, 0])]
+_X_MEMBER = [200, 25.4, 0]
+_Y_MEMBER = [25.4, 150, 0]
+
+
+async def _l_frame(adapter: Any, tools: dict[str, Any], corner: str) -> None:
+    names = await _sketch(adapter, tools, _L)
+    member = await tools["add_structural_member"](
+        {
+            "sketch_name": "3DSketch1",
+            **_PROFILE,
+            "groups": [{"segments": names, "corner_treatment": corner}],
+        }
+    )
+    assert member["status"] == "success", member
+
+
+def _show(adapter: Any) -> None:
+    """Isometric and zoomed to fit, so a demo frame shows the whole part."""
+    model = adapter.currentModel
+
+    def _view() -> None:
+        adapter._set_view_orientation(model, "isometric", 7)
+        adapter._zoom_to_fit(model)
+
+    adapter._handle_com_operation("show_part", _view)
+
+
+def _volume_added(data: dict[str, Any]) -> float:
+    return data["volume_mm3"] - data["volume_before_mm3"]
+
+
+@pytest.mark.asyncio
+async def test_butt_joint_with_and_without_a_gap(scratch):
+    adapter = scratch.adapter
+    tools = await _tools(adapter)
+    for gap, x_length in ((0, 374.6), (2, 372.6)):
+        await _l_frame(adapter, tools, "none")
+        trim = await tools["trim_extend_members"](
+            {
+                "corner_type": "end_butt1",
+                "trim_points_mm": [_X_MEMBER],
+                "boundary_points_mm": [_Y_MEMBER],
+                "gap_mm": gap,
+            }
+        )
+        _show(adapter)
+        evidence(f"trim_extend_members end_butt1, gap {gap} mm", trim)
+        assert trim["status"] == "success", trim
+        evidence(f"butt joint lengths, gap {gap} mm", _lengths(trim["data"]))
+        # The y member runs through the corner (300 + 25.4); the x member stops
+        # at its face (400 - 25.4), less the gap.
+        assert _lengths(trim["data"]) == [
+            (1, pytest.approx(325.4, abs=0.05)),
+            (1, pytest.approx(x_length, abs=0.05)),
+        ]
+        await adapter.close_model(False)
+
+
+@pytest.mark.asyncio
+async def test_end_trim_cuts_an_overshooting_member(scratch):
+    adapter = scratch.adapter
+    tools = await _tools(adapter)
+    names = await _sketch(
+        adapter, tools, [([0, 0, 0], [0, 300, 0]), ([-100, 150, 0], [400, 150, 0])]
+    )
+    member = await tools["add_structural_member"](
+        {
+            "sketch_name": "3DSketch1",
+            **_PROFILE,
+            "groups": [{"segments": [names[0]]}, {"segments": [names[1]]}],
+        }
+    )
+    assert member["status"] == "success", member
+    trim = await tools["trim_extend_members"](
+        {
+            "corner_type": "end_trim",
+            "trim_points_mm": [[300, 175.4, 0]],
+            "boundary_points_mm": [[0, 50, 25.4]],
+        }
+    )
+    _show(adapter)
+    evidence("trim_extend_members end_trim through the post", trim)
+    assert trim["status"] == "success", trim
+    # The bar loses the 50.8 mm it shared with the post and splits in two.
+    assert trim["data"]["body_count"] == 3
+    # x extents: the post (50.8), the offcut (-100..-25.4) and the bar (25.4..400).
+    x_extents = sorted(e[0] for e in _body_extents(adapter))
+    evidence("x extent of each body after the end trim (mm)", x_extents)
+    assert x_extents == [
+        pytest.approx(50.8, abs=0.05),
+        pytest.approx(74.6, abs=0.05),
+        pytest.approx(374.6, abs=0.05),
+    ]
+
+    gap = await tools["trim_extend_members"](
+        {
+            "corner_type": "end_trim",
+            "trim_points_mm": [[300, 175.4, 0]],
+            "boundary_points_mm": [[0, 50, 25.4]],
+            "gap_mm": 1,
+        }
+    )
+    assert gap["status"] == "error"
+    assert gap["error_type"] == "invalid_input"
+
+
+@pytest.mark.asyncio
+async def test_end_cap_outward_inset_3_mm(scratch):
+    adapter = scratch.adapter
+    tools = await _tools(adapter)
+    names = await _sketch(adapter, tools, [([0, 0, 0], [300, 0, 0])])
+    member = await tools["add_structural_member"](
+        {"sketch_name": "3DSketch1", **_PROFILE, "groups": [{"segments": names}]}
+    )
+    assert member["status"] == "success", member
+    cap = await tools["add_end_cap"](
+        {"face_point_mm": [300, 0, 20], "thickness_mm": 5, "offset_mm": 3}
+    )
+    _show(adapter)
+    evidence("add_end_cap 5 mm, inset 3 mm", cap)
+    assert cap["status"] == "success", cap
+    added = _volume_added(cap["data"])
+    evidence("end cap volume added (mm3), expected (50.8 - 6)^2 x 5 = 10035.2", added)
+    assert added == pytest.approx(10035.2, abs=0.5)
+    assert cap["data"]["body_count"] == 2
+    assert (5.0, 44.8, 44.8) in _body_extents(adapter)
+
+
+@pytest.mark.asyncio
+async def test_gussets_in_a_mitred_corner(scratch):
+    adapter = scratch.adapter
+    tools = await _tools(adapter)
+    await _l_frame(adapter, tools, "miter")
+    triangle = await tools["add_gusset"](
+        {
+            "face_points_mm": [[100, 25.4, 0], [25.4, 100, 0]],
+            "leg1_mm": 50,
+            "leg2_mm": 50,
+            "thickness_mm": 5,
+        }
+    )
+    _show(adapter)
+    evidence("add_gusset triangular 50 x 50 x 5", triangle)
+    assert triangle["status"] == "success", triangle
+    evidence(
+        "triangular gusset volume (mm3), expected 50 x 50 / 2 x 5 = 6250",
+        _volume_added(triangle["data"]),
+    )
+    assert _volume_added(triangle["data"]) == pytest.approx(6250.0, abs=0.5)
+    # Centred on the members' mid-plane: 5 mm thick, z -2.5..2.5.
+    assert (50.0, 50.0, 5.0) in _body_extents(adapter)
+
+    polygon = await tools["add_gusset"](
+        {
+            "face_points_mm": [[100, 25.4, 0], [25.4, 100, 0]],
+            "leg1_mm": 50,
+            "leg2_mm": 50,
+            "thickness_mm": 5,
+            "profile": "polygonal",
+            "polygon_edge_mm": 20,
+            "location": "end",
+        }
+    )
+    _show(adapter)
+    evidence("add_gusset polygonal, 20 mm edge, at the end", polygon)
+    assert polygon["status"] == "success", polygon
+    evidence(
+        "polygonal gusset volume (mm3), expected (2500 - 30^2/2) x 5 = 10250",
+        _volume_added(polygon["data"]),
+    )
+    assert _volume_added(polygon["data"]) == pytest.approx(10250.0, abs=0.5)
+
+
+@pytest.mark.asyncio
+async def test_phase_2_tools_need_a_weldment(scratch):
+    adapter = scratch.adapter
+    tools = await _tools(adapter)
+    assert (await adapter.create_part()).is_success
+    cap = await tools["add_end_cap"]({"face_point_mm": [0, 0, 0], "thickness_mm": 5})
+    evidence("add_end_cap on a plain part", cap)
+    assert cap["status"] == "error"
+    assert cap["error_type"] == "wrong_document_type"
+    assert "add_structural_member" in cap["hint"]

@@ -1,4 +1,4 @@
-"""The weldment tools on the mock adapter (add-weldments phase 1)."""
+"""The weldment tools on the mock adapter (add-weldments phases 1-2)."""
 
 from __future__ import annotations
 
@@ -6,8 +6,11 @@ import pytest
 
 from solidworks_mcp.tools.weldments import (
     Add3DLineInput,
+    AddEndCapInput,
+    AddGussetInput,
     AddStructuralMemberInput,
     StructuralMemberGroup,
+    TrimExtendMembersInput,
     register_weldment_tools,
 )
 
@@ -34,8 +37,8 @@ def test_inputs_validate() -> None:
 
 
 @pytest.mark.asyncio
-async def test_registers_four_tools(mcp_server, mock_adapter, mock_config) -> None:  # noqa: ANN001
-    assert await register_weldment_tools(mcp_server, mock_adapter, mock_config) == 4
+async def test_registers_seven_tools(mcp_server, mock_adapter, mock_config) -> None:  # noqa: ANN001
+    assert await register_weldment_tools(mcp_server, mock_adapter, mock_config) == 7
 
 
 @pytest.mark.asyncio
@@ -93,3 +96,93 @@ async def test_errors_are_classified(mcp_server, mock_adapter, mock_config) -> N
     )
     assert branch["error_type"] == "invalid_input"
     assert "Split the segments into groups" in branch["hint"]
+
+
+def test_phase_2_inputs_validate() -> None:
+    trim = TrimExtendMembersInput(
+        corner_type="end_butt1",
+        trim_points_mm=[[0, 0, 0]],
+        boundary_points_mm=[[1, 1, 1]],
+    )
+    assert (trim.boundary, trim.gap_mm) == ("bodies", 0.0)
+    cap = AddEndCapInput(face_point_mm=[0, 0, 0], thickness_mm=5)
+    assert (cap.direction, cap.thickness_ratio, cap.offset_mm) == ("outward", 0.5, None)
+    gusset = AddGussetInput(
+        face_points_mm=[[0, 0, 0], [1, 1, 1]], leg1_mm=50, leg2_mm=50, thickness_mm=5
+    )
+    assert (gusset.profile, gusset.thickness_side, gusset.location) == (
+        "triangular",
+        "both",
+        "mid",
+    )
+    for model, kwargs in (
+        (
+            TrimExtendMembersInput,
+            {
+                "corner_type": "butt",
+                "trim_points_mm": [[0, 0, 0]],
+                "boundary_points_mm": [[1, 1, 1]],
+            },
+        ),
+        (
+            AddEndCapInput,
+            {"face_point_mm": [0, 0, 0], "thickness_mm": 5, "thickness_ratio": 1},
+        ),
+        (
+            AddGussetInput,
+            {
+                "face_points_mm": [[0, 0, 0]],
+                "leg1_mm": 50,
+                "leg2_mm": 50,
+                "thickness_mm": 5,
+            },
+        ),
+    ):
+        with pytest.raises(ValueError):
+            model(**kwargs)
+
+
+@pytest.mark.asyncio
+async def test_trim_cap_and_gusset_tools(mcp_server, mock_adapter, mock_config) -> None:  # noqa: ANN001
+    await register_weldment_tools(mcp_server, mock_adapter, mock_config)
+    tools = await _tools(mcp_server)
+    await mock_adapter.create_part()
+    not_yet = await tools["add_end_cap"](
+        {"face_point_mm": [0, 0, 0], "thickness_mm": 5}
+    )
+    assert not_yet["error_type"] == "wrong_document_type"
+    await tools["create_3d_sketch"]()
+    for end in ([100, 0, 0], [0, 100, 0]):
+        await tools["add_3d_line"]({"start_mm": [0, 0, 0], "end_mm": end})
+    await mock_adapter.exit_sketch()
+    await tools["add_structural_member"](
+        {
+            "sketch_name": "3DSketch1",
+            "standard": "iso",
+            "profile_type": "square tube",
+            "size": "20 x 20 x 2",
+            "groups": [{"segments": ["Line1", "Line2"], "corner_treatment": "none"}],
+        }
+    )
+    trim = await tools["trim_extend_members"](
+        {
+            "corner_type": "end_butt2",
+            "trim_points_mm": [[50, 10, 0]],
+            "boundary_points_mm": [[10, 50, 0]],
+            "gap_mm": 1,
+        }
+    )
+    assert trim["message"] == "Added Trim/Extend1 (end_butt2)"
+    cap = await tools["add_end_cap"]({"face_point_mm": [100, 0, 5], "thickness_mm": 3})
+    assert cap["message"] == "Added End cap1"
+    gusset = await tools["add_gusset"](
+        {
+            "face_points_mm": [[50, 10, 0], [10, 50, 0]],
+            "leg1_mm": 30,
+            "leg2_mm": 30,
+            "thickness_mm": 3,
+            "profile": "polygonal",
+            "polygon_edge_mm": 10,
+        }
+    )
+    assert gusset["message"] == "Added Gusset1"

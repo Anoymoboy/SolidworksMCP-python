@@ -15,9 +15,13 @@ from typing import Any
 from .base import AdapterResult, AdapterResultStatus
 from .solidworks.weldments import (
     BRANCH_MESSAGE,
+    NOT_A_WELDMENT,
     branching_group,
     check_3d_line,
+    check_end_cap_inputs,
     check_groups,
+    check_gusset_inputs,
+    check_trim_inputs,
     member_lengths,
     resolve_profile,
     walk_profile_library,
@@ -216,9 +220,141 @@ class MockWeldmentsMixin:
                 "profile_path": path,
                 "size": configuration or None,
                 "groups": len(groups),
-                "body_count": len(existing),
+                "body_count": self._wm_mock_body_count(),
                 "volume_mm3": None,
                 "members": member_lengths(cut_lists),
+                "mock": True,
+            },
+        )
+
+    def _wm_mock_body_count(self) -> int:
+        extras = self._wm_mock().get("extra_bodies", {}).get(self._mock_doc_key(), 0)
+        return len(self._wm_mock_members() or []) + int(extras)
+
+    def _wm_mock_feature(self, kind: str, extra_body: bool) -> str:
+        """Name a new feature of ``kind`` and count its body, if it adds one."""
+        key = self._mock_doc_key()
+        counts = self._wm_mock().setdefault("counts", {}).setdefault(key, {})
+        counts[kind] = counts.get(kind, 0) + 1
+        if extra_body:
+            extras = self._wm_mock().setdefault("extra_bodies", {})
+            extras[key] = extras.get(key, 0) + 1
+        self._operation_count += 1
+        return f"{kind}{counts[kind]}"
+
+    def _wm_mock_guard(self, operation: str, problem: str | None) -> Any:
+        guard = self._mock_doc_error({"Part"}, operation)
+        if guard is not None:
+            return guard
+        if problem:
+            return _error(problem)
+        if not self._wm_mock_members():
+            return _error(NOT_A_WELDMENT)
+        return None
+
+    async def trim_extend_members(
+        self,
+        corner_type: str,
+        trim_points_mm: list[list[float]],
+        boundary_points_mm: list[list[float]],
+        boundary: str = "bodies",
+        gap_mm: float = 0.0,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mock: a Trim/Extend feature; member lengths are not changed."""
+        guard = self._wm_mock_guard(
+            "trim_extend_members",
+            check_trim_inputs(
+                corner_type, trim_points_mm, boundary_points_mm, boundary, gap_mm
+            ),
+        )
+        if guard is not None:
+            return guard
+        feature = self._wm_mock_feature("Trim/Extend", extra_body=False)
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data={
+                "feature": feature,
+                "corner_type": corner_type,
+                "volume_before_mm3": None,
+                "volume_mm3": None,
+                "body_count": self._wm_mock_body_count(),
+                "members": member_lengths(self._wm_mock_cut_lists()),
+                "mock": True,
+            },
+        )
+
+    async def add_end_cap(
+        self,
+        face_point_mm: list[float],
+        thickness_mm: float,
+        direction: str = "outward",
+        offset_mm: float | None = None,
+        thickness_ratio: float = 0.5,
+        chamfer_mm: float | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mock: an End cap feature and its body."""
+        guard = self._wm_mock_guard(
+            "add_end_cap",
+            check_end_cap_inputs(
+                face_point_mm,
+                thickness_mm,
+                direction,
+                offset_mm,
+                thickness_ratio,
+                chamfer_mm,
+            ),
+        )
+        if guard is not None:
+            return guard
+        feature = self._wm_mock_feature("End cap", extra_body=True)
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data={
+                "feature": feature,
+                "direction": direction,
+                "volume_before_mm3": None,
+                "volume_mm3": None,
+                "body_count": self._wm_mock_body_count(),
+                "mock": True,
+            },
+        )
+
+    async def add_gusset(
+        self,
+        face_points_mm: list[list[float]],
+        leg1_mm: float,
+        leg2_mm: float,
+        thickness_mm: float,
+        profile: str = "triangular",
+        polygon_edge_mm: float | None = None,
+        thickness_side: str = "both",
+        location: str = "mid",
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mock: a Gusset feature and its body."""
+        guard = self._wm_mock_guard(
+            "add_gusset",
+            check_gusset_inputs(
+                face_points_mm,
+                profile,
+                leg1_mm,
+                leg2_mm,
+                polygon_edge_mm,
+                thickness_mm,
+                thickness_side,
+                location,
+            ),
+        )
+        if guard is not None:
+            return guard
+        feature = self._wm_mock_feature("Gusset", extra_body=True)
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data={
+                "feature": feature,
+                "profile": profile,
+                "volume_before_mm3": None,
+                "volume_mm3": None,
+                "body_count": self._wm_mock_body_count(),
                 "mock": True,
             },
         )

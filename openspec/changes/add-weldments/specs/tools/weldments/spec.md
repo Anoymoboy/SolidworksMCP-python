@@ -93,3 +93,55 @@ folder, its name, quantity and member length.
 
 - **WHEN** `corner_treatment` is anything but `none` or `miter`
 - **THEN** input validation rejects it
+
+### Requirement: Members can be trimmed against each other
+
+`trim_extend_members` SHALL add one Trim/Extend feature. It takes a
+`corner_type` (`end_trim`, `end_miter`, `end_butt1`, `end_butt2`), points
+(mm) on the bodies to trim, points on the boundary bodies or on one
+boundary face (`boundary: "bodies" | "face"`), and an optional `gap_mm`.
+The corner types take exactly one body to trim and one boundary body. The
+payload SHALL hold the feature name, the body count, the volume and the
+members' cut list lengths.
+
+#### Scenario: Butt joint
+
+- **WHEN** an L of two 2 x 2 tube members built with no corner treatment
+  (400 mm along x, 300 mm along y) is trimmed `end_butt1`, x member against
+  y member
+- **THEN** the x member runs x 25.4..400 and the y member y -25.4..300
+
+#### Scenario: A point on no member
+
+- **WHEN** a point is more than 0.5 mm from every face
+- **THEN** the tool returns an invalid-input error and adds nothing
+
+### Requirement: An end cap closes a member's open end
+
+`add_end_cap` SHALL cap the open end face at a point (mm). It takes
+`thickness_mm`, `direction` (`outward` or `inward`), an inset given as
+`offset_mm` or as `thickness_ratio` × the wall (default 0.5), and an
+optional `chamfer_mm` on the cap's corners. It returns the feature and the
+volume added.
+
+#### Scenario: A 5 mm cap inset 3 mm
+
+- **WHEN** a 300 mm 2 x 2 x 0.25 tube is capped at x = 300 with
+  `thickness_mm: 5` and `offset_mm: 3`
+- **THEN** the volume grows by 10035.2 mm³ within 0.5 mm³ and the cap spans
+  x 300..305
+
+### Requirement: A gusset stiffens the corner between two members
+
+`add_gusset` SHALL add a gusset between two planar faces, each named by a
+point (mm). It takes `profile` (`triangular` or `polygonal`), `leg1_mm`,
+`leg2_mm`, `polygon_edge_mm` for a polygonal profile, `thickness_mm`,
+`thickness_side` (`both`, `side1`, `side2`) and `location` (`mid`,
+`start`, `end`).
+
+#### Scenario: A triangular gusset
+
+- **WHEN** the inner faces of a mitred L's corner get a 50 × 50 mm
+  triangular gusset 5 mm thick
+- **THEN** the volume grows by 6250 mm³ within 0.5 mm³, centred on the
+  members' mid-plane

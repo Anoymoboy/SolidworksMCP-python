@@ -12,6 +12,9 @@ _CALLS = {
     "add_3d_line": ([0, 0, 0], [1, 0, 0]),
     "list_weldment_profiles": (),
     "add_structural_member": ("3DSketch1", "iso", "pipe", None, []),
+    "trim_extend_members": ("end_butt1", [[0, 0, 0]], [[1, 1, 1]]),
+    "add_end_cap": ([0, 0, 0], 5.0),
+    "add_gusset": ([[0, 0, 0], [1, 1, 1]], 50.0, 50.0, 5.0),
 }
 
 

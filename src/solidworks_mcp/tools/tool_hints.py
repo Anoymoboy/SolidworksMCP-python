@@ -178,6 +178,9 @@ TOOL_HINTS: dict[str, ToolHints] = {
     "add_3d_line": _adds("Add 3D Line"),
     "list_weldment_profiles": _reads("List Weldment Profiles"),
     "add_structural_member": _adds("Add Structural Member"),
+    "trim_extend_members": _adds("Trim or Extend Weldment Members"),
+    "add_end_cap": _adds("Add End Cap"),
+    "add_gusset": _adds("Add Gusset"),
     # export
     "export_step": _overwrites("Export STEP"),
     "export_iges": _overwrites("Export IGES"),

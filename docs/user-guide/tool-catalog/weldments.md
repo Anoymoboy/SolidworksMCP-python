@@ -1,14 +1,16 @@
 # Weldment Tools
 
-Build weldment frames: draw the path as a 3D sketch, pick a profile from the weldment profile library, and lay structural members along the lines with mitred corners and gaps. Read member lengths back with [`get_cut_list_properties`](engineering-data.md#get_cut_list_properties).
+Build weldment frames: draw the path as a 3D sketch, pick a profile from the weldment profile library, lay structural members along the lines with mitred corners and gaps, then trim them into butt or miter joints, cap open ends and add gussets. Read member lengths back with [`get_cut_list_properties`](engineering-data.md#get_cut_list_properties).
 
 > **Prerequisite:** An active Part document. Inputs are in millimetres and degrees.
 
-**Total tools in this category: 4**
+**Total tools in this category: 7**
 
-A typical order: `create_3d_sketch` → `add_3d_line` (one per member) → `exit_sketch` → `list_weldment_profiles` → `add_structural_member`.
+A typical order: `create_3d_sketch` → `add_3d_line` (one per member) → `exit_sketch` → `list_weldment_profiles` → `add_structural_member` → `trim_extend_members` / `add_end_cap` / `add_gusset`.
 
-Trim/Extend, end caps, gussets, member editing, custom profiles and cut list management come in later phases of the `add-weldments` change.
+Member editing, custom profiles and cut list management come in later phases of the `add-weldments` change.
+
+The last three tools name members and faces by a point in mm on a face (within 0.5 mm), as the sheet metal tools do; `list_faces` reports face points.
 
 ---
 
@@ -88,3 +90,63 @@ A group is a chain of connected segments without branches, or a set of parallel 
 ```
 
 This gives 5 bodies: two 550.8 mm and two 350.8 mm mitred members (the cut list gives the outer length), and a 374.6 mm leg trimmed to the frame's top face. With `gap_within_group_mm: 5` the mitred members lose 5·√2 mm each (543.73, 343.73), and with `gap_other_groups_mm: 10` on the leg it loses 10 mm (364.6).
+
+---
+
+### `trim_extend_members`
+
+Trim members against other members or a face (SOLIDWORKS Trim/Extend). Build the members with `corner_treatment: none` where you want butt joints, then join each corner here.
+
+| Parameter | Type | Required | Default | Description |
+|-----------|------|----------|---------|-------------|
+| `corner_type` | `str` | ✅ | | `end_butt1`, `end_butt2`, `end_miter` or `end_trim` |
+| `trim_points_mm` | `list` | ✅ | | A point on each member to trim |
+| `boundary_points_mm` | `list` | ✅ | | A point on each boundary member, or on the boundary face |
+| `boundary` | `str` | | `bodies` | `bodies` or `face` (`face` for `end_trim` only) |
+| `gap_mm` | `float` | | `0` | Weld gap at a butt or miter corner |
+
+- `end_butt1`: the member to trim stops at the boundary member's face, and the boundary member runs through the corner. `end_butt2` is the reverse. Each corner type takes one member on each side.
+- `end_trim` cuts the members where they cross the boundary and keeps both pieces (the offcut becomes its own body). It does not extend a member that falls short, and it takes no gap.
+
+**Returns:** `feature`, `corner_type`, `volume_before_mm3`, `volume_mm3`, `body_count` and `members` (cut list lengths).
+
+**Example:** an L of two members (400 mm along x, 300 mm along y) built with no corner treatment, then `end_butt1` with the x member to trim: the y member is 325.4 mm (it runs through the corner) and the x member 374.6 mm. With `gap_mm: 2` the x member is 372.6 mm.
+
+---
+
+### `add_end_cap`
+
+Close the open end of a tube or pipe member with a plate.
+
+| Parameter | Type | Required | Default | Description |
+|-----------|------|----------|---------|-------------|
+| `face_point_mm` | `[x, y, z]` | ✅ | | A point on the member's open end face |
+| `thickness_mm` | `float` | ✅ | | Cap thickness |
+| `direction` | `str` | | `outward` | `outward` (beyond the end) or `inward` |
+| `offset_mm` | `float` | | | Inset from the member's outer edges |
+| `thickness_ratio` | `float` | | `0.5` | Inset as a fraction of the wall, when `offset_mm` is left out |
+| `chamfer_mm` | `float` | | | Chamfer on the cap's corners |
+
+**Returns:** `feature`, `direction`, `volume_before_mm3`, `volume_mm3`, `body_count`.
+
+**Example:** a 5 mm cap inset 3 mm on 2 x 2 x 0.25 square tube (50.8 mm) is a 44.8 mm square plate: 10035.2 mm³.
+
+---
+
+### `add_gusset`
+
+Stiffen the corner where two members meet with a gusset plate.
+
+| Parameter | Type | Required | Default | Description |
+|-----------|------|----------|---------|-------------|
+| `face_points_mm` | `list` | ✅ | | Two points, one on each flat face it joins (e.g. the inner side faces of an L) |
+| `leg1_mm` / `leg2_mm` | `float` | ✅ | | Legs along the first and second face |
+| `thickness_mm` | `float` | ✅ | | Plate thickness |
+| `profile` | `str` | | `triangular` | `triangular` or `polygonal` |
+| `polygon_edge_mm` | `float` | polygonal | | Straight length kept along each face before the corner is cut off |
+| `thickness_side` | `str` | | `both` | `both` (centred), `side1` or `side2` |
+| `location` | `str` | | `mid` | `mid`, `start` or `end` of the faces' shared edge |
+
+**Returns:** `feature`, `profile`, `volume_before_mm3`, `volume_mm3`, `body_count`.
+
+**Example:** in a mitred L corner, a 50 × 50 mm triangular gusset 5 mm thick adds 6250 mm³; a polygonal one with a 20 mm edge adds (2500 − 30²/2) × 5 = 10250 mm³.

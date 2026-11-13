@@ -1,8 +1,8 @@
 {
  "tools": {
-  "total": 182,
+  "total": 185,
   "by_level": {
-   "stable": 109,
+   "stable": 112,
    "beta": 23,
    "experimental": 10,
    "planned": 40
@@ -100,6 +100,13 @@
     "summary": "Draw an ellipse in the open sketch from its centre and axis lengths, in mm."
    },
    {
+    "name": "add_end_cap",
+    "family": "weldments",
+    "level": "stable",
+    "reason": "",
+    "summary": "Close the open end of a weldment tube or pipe member with a plate (end cap)."
+   },
+   {
     "name": "add_fillet",
     "family": "modeling",
     "level": "stable",
@@ -119,6 +126,13 @@
     "level": "stable",
     "reason": "",
     "summary": "Add a GD&T feature control frame to the active drawing, e.g. position Ø0.2 (M) to A|B|C."
+   },
+   {
+    "name": "add_gusset",
+    "family": "weldments",
+    "level": "stable",
+    "reason": "",
+    "summary": "Stiffen the corner where two weldment members meet with a triangular or polygonal gusset plate."
    },
    {
     "name": "add_hem",
@@ -1241,6 +1255,13 @@
     "summary": "Suppress or unsuppress a feature of the active model; suppressed features stay in the tree but are not built."
    },
    {
+    "name": "trim_extend_members",
+    "family": "weldments",
+    "level": "stable",
+    "reason": "",
+    "summary": "Trim weldment members against each other: butt or miter corners with a weld gap, or cut a member where it crosses another."
+   },
+   {
     "name": "tutorial_simple_hole",
     "family": "sketching",
     "level": "planned",
@@ -1287,11 +1308,11 @@
  "com": {
   "type_library": "83A33D31-27C5-11CE-BFD4-00400513BB57x0x34x0",
   "core": {
-   "covered": 252,
+   "covered": 257,
    "total": 2838
   },
   "api": {
-   "covered": 295,
+   "covered": 299,
    "total": 5985
   },
   "interfaces": [
@@ -1513,7 +1534,9 @@
      "FeatureFillet3",
      "FeatureRevolve2",
      "GetFeatureCount",
+     "InsertEndCapFeature3",
      "InsertFeatureChamfer",
+     "InsertGussetFeature2",
      "InsertMirrorFeature",
      "InsertProtrusionBlend2",
      "InsertProtrusionSwept4",
@@ -1524,7 +1547,8 @@
      "InsertSheetMetalHem2",
      "InsertSheetMetalMiterFlange",
      "InsertStructuralWeldment5",
-     "InsertWeldmentFeature"
+     "InsertWeldmentFeature",
+     "InsertWeldmentTrimFeature2"
     ],
     "total": 268
    },
@@ -1565,6 +1589,7 @@
      "FeatureByName",
      "FirstFeature",
      "GetBodies2",
+     "GetBody",
      "GetBox",
      "GetConfigurationNames",
      "GetID",
@@ -1585,6 +1610,7 @@
    {
     "name": "IFeature",
     "covered": [
+     "GetBody",
      "GetBox",
      "GetDefinition",
      "GetErrorCode2",

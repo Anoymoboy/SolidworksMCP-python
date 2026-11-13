@@ -2422,6 +2422,95 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
             },
         )
 
+    async def trim_extend_members(
+        self,
+        corner_type: str,
+        trim_points_mm: list[list[float]],
+        boundary_points_mm: list[list[float]],
+        boundary: str = "bodies",
+        gap_mm: float = 0.0,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Run trim_extend_members through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "trim_extend_members",
+            lambda: self.adapter.trim_extend_members(
+                corner_type, trim_points_mm, boundary_points_mm, boundary, gap_mm
+            ),
+            input_dict={
+                "corner_type": corner_type,
+                "trim_points_mm": trim_points_mm,
+                "boundary_points_mm": boundary_points_mm,
+                "boundary": boundary,
+                "gap_mm": gap_mm,
+            },
+        )
+
+    async def add_end_cap(
+        self,
+        face_point_mm: list[float],
+        thickness_mm: float,
+        direction: str = "outward",
+        offset_mm: float | None = None,
+        thickness_ratio: float = 0.5,
+        chamfer_mm: float | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Run add_end_cap through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "add_end_cap",
+            lambda: self.adapter.add_end_cap(
+                face_point_mm,
+                thickness_mm,
+                direction,
+                offset_mm,
+                thickness_ratio,
+                chamfer_mm,
+            ),
+            input_dict={
+                "face_point_mm": face_point_mm,
+                "thickness_mm": thickness_mm,
+                "direction": direction,
+                "offset_mm": offset_mm,
+                "thickness_ratio": thickness_ratio,
+                "chamfer_mm": chamfer_mm,
+            },
+        )
+
+    async def add_gusset(
+        self,
+        face_points_mm: list[list[float]],
+        leg1_mm: float,
+        leg2_mm: float,
+        thickness_mm: float,
+        profile: str = "triangular",
+        polygon_edge_mm: float | None = None,
+        thickness_side: str = "both",
+        location: str = "mid",
+    ) -> AdapterResult[dict[str, Any]]:
+        """Run add_gusset through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "add_gusset",
+            lambda: self.adapter.add_gusset(
+                face_points_mm,
+                leg1_mm,
+                leg2_mm,
+                thickness_mm,
+                profile,
+                polygon_edge_mm,
+                thickness_side,
+                location,
+            ),
+            input_dict={
+                "face_points_mm": face_points_mm,
+                "leg1_mm": leg1_mm,
+                "leg2_mm": leg2_mm,
+                "thickness_mm": thickness_mm,
+                "profile": profile,
+                "polygon_edge_mm": polygon_edge_mm,
+                "thickness_side": thickness_side,
+                "location": location,
+            },
+        )
+
     async def insert_model_dimensions(
         self,
         view_name: str | None = None,

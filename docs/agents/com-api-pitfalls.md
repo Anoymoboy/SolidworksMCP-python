@@ -1363,6 +1363,30 @@ square tube 2 x 2 x 0.25.
   `ISldWorks.GetConfigurationNames(path)` lists a profile's sizes without
   opening it.
 
+## 42. Weldment Trim/Extend, end cap, gusset: pick after the rebuild, gaps need a bit
+
+Measured live on SOLIDWORKS 2025, 2026-11-13 (`spikes/weldments/probe_trim_cap_gusset.py`,
+`probe_trim_gap.py`).
+
+- `InsertWeldmentTrimFeature2(end_cond, options, gap, bodies, boundary)` takes
+  the bodies and the boundary (bodies or faces) as `VT_ARRAY | VT_DISPATCH`.
+  It needs no selection. `end_cond`: 0 end trim, 1 end miter, 2 end butt 1
+  (the body to trim stops at the boundary), 3 end butt 2. The gap is applied
+  only with `options` bit 8, and only at miter and butt corners: an end trim
+  ignores it. No option value extends a short member. An end trim through a
+  member leaves both pieces as separate bodies.
+- `InsertGussetFeature3` built nothing in every combination tried (marks 0
+  and 1, all location and direction values). `InsertGussetFeature2(...,
+  faces)` with the two supporting faces as an array builds on the first try.
+  `LocType` 0/1/2 = start/middle/end of the faces' shared edge; `DirType`
+  0/1/2 = one side/centred/other side.
+- `InsertEndCapFeature3` reads the selected end face (mark 0). Its last
+  argument is a Long, 0 outward, 1 inward.
+- **Rebuild once, before picking anything.** `ForceRebuild3` after a face or
+  body has been picked leaves that entity dead. Passing it to a feature call
+  then fails with `RPC_E_SERVERFAULT` ("The server threw an exception"), not
+  a clean error.
+
 ---
 
 ## Adapter wiring traps — not COM, same silent-failure shape

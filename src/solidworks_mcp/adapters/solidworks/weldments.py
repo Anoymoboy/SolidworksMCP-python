@@ -34,6 +34,19 @@ from ..base import AdapterResult, AdapterResultStatus
 WELDMENT_PROFILE_FOLDER_PREF = 29
 PROFILE_EXTENSION = ".sldlfp"
 CORNER_TREATMENTS = {"none": 0, "miter": 1}
+# InsertWeldmentTrimFeature2 end conditions (spike, design.md D6).
+TRIM_CORNER_TYPES = {"end_trim": 0, "end_miter": 1, "end_butt1": 2, "end_butt2": 3}
+# InsertWeldmentTrimFeature2 option bit that applies the gap (a weld gap at
+# miter and butt corners; end trim ignores it).
+TRIM_APPLY_GAP = 8
+# InsertGussetFeature2 LocType and DirType.
+GUSSET_LOCATIONS = {"start": 0, "mid": 1, "end": 2}
+GUSSET_SIDES = {"side1": 0, "both": 1, "side2": 2}
+# A point names the face it lies on within this distance.
+PICK_TOLERANCE_MM = 0.5
+NOT_A_WELDMENT = (
+    "The active part is not a weldment; build members with add_structural_member first"
+)
 # Points closer than this (mm) are the same sketch point.
 _POINT_TOLERANCE_MM = 1e-3
 BRANCH_MESSAGE = (
@@ -272,6 +285,106 @@ def member_lengths(cut_lists: list[dict[str, Any]]) -> list[dict[str, Any]]:
             }
         )
     return out
+
+
+def _point_problem(points: list[list[float]], label: str) -> str | None:
+    if not points:
+        return f"{label} needs at least one [x, y, z] point in mm"
+    if any(len(p) != 3 for p in points):
+        return f"Each point in {label} needs x, y and z (mm)"
+    return None
+
+
+def check_trim_inputs(
+    corner_type: str,
+    trim_points_mm: list[list[float]],
+    boundary_points_mm: list[list[float]],
+    boundary: str,
+    gap_mm: float,
+) -> str | None:
+    """Return a problem with Trim/Extend inputs, or ``None``."""
+    if corner_type not in TRIM_CORNER_TYPES:
+        return f"corner_type must be one of {', '.join(TRIM_CORNER_TYPES)}"
+    if boundary not in ("bodies", "face"):
+        return "boundary must be 'bodies' or 'face'"
+    problem = _point_problem(trim_points_mm, "trim_points_mm") or _point_problem(
+        boundary_points_mm, "boundary_points_mm"
+    )
+    if problem:
+        return problem
+    if gap_mm < 0:
+        return "gap_mm must not be negative"
+    if corner_type == "end_trim" and gap_mm > 0:
+        return (
+            "gap_mm applies to end_miter, end_butt1 and end_butt2 only; "
+            "SOLIDWORKS ignores a gap on an end trim"
+        )
+    if corner_type != "end_trim":
+        if boundary != "bodies":
+            return f"{corner_type} trims one member against another: boundary 'bodies'"
+        if len(trim_points_mm) != 1 or len(boundary_points_mm) != 1:
+            return (
+                f"{corner_type} joins two members: give one point in "
+                "trim_points_mm and one in boundary_points_mm"
+            )
+    elif boundary == "face" and len(boundary_points_mm) != 1:
+        return "A face boundary takes one point in boundary_points_mm"
+    return None
+
+
+def check_end_cap_inputs(
+    face_point_mm: list[float],
+    thickness_mm: float,
+    direction: str,
+    offset_mm: float | None,
+    thickness_ratio: float,
+    chamfer_mm: float | None,
+) -> str | None:
+    """Return a problem with end cap inputs, or ``None``."""
+    if len(face_point_mm) != 3:
+        return "face_point_mm needs x, y and z (mm)"
+    if thickness_mm <= 0:
+        return "thickness_mm must be more than 0"
+    if direction not in ("outward", "inward"):
+        return "direction must be 'outward' or 'inward'"
+    if offset_mm is not None and offset_mm < 0:
+        return "offset_mm must not be negative"
+    if not 0 < thickness_ratio < 1:
+        return "thickness_ratio must be between 0 and 1"
+    if chamfer_mm is not None and chamfer_mm <= 0:
+        return "chamfer_mm must be more than 0 (leave it out for square corners)"
+    return None
+
+
+def check_gusset_inputs(
+    face_points_mm: list[list[float]],
+    profile: str,
+    leg1_mm: float,
+    leg2_mm: float,
+    polygon_edge_mm: float | None,
+    thickness_mm: float,
+    thickness_side: str,
+    location: str,
+) -> str | None:
+    """Return a problem with gusset inputs, or ``None``."""
+    if len(face_points_mm) != 2 or any(len(p) != 3 for p in face_points_mm):
+        return "face_points_mm needs two [x, y, z] points (mm), one on each face"
+    if profile not in ("triangular", "polygonal"):
+        return "profile must be 'triangular' or 'polygonal'"
+    if leg1_mm <= 0 or leg2_mm <= 0 or thickness_mm <= 0:
+        return "leg1_mm, leg2_mm and thickness_mm must be more than 0"
+    if profile == "polygonal":
+        if polygon_edge_mm is None or polygon_edge_mm <= 0:
+            return "A polygonal gusset needs polygon_edge_mm more than 0"
+        if polygon_edge_mm >= min(leg1_mm, leg2_mm):
+            return "polygon_edge_mm must be shorter than both legs"
+    elif polygon_edge_mm is not None:
+        return "polygon_edge_mm is for a polygonal profile only"
+    if thickness_side not in GUSSET_SIDES:
+        return f"thickness_side must be one of {', '.join(GUSSET_SIDES)}"
+    if location not in GUSSET_LOCATIONS:
+        return f"location must be one of {', '.join(GUSSET_LOCATIONS)}"
+    return None
 
 
 # ----------------------------------------------------------------------
@@ -556,10 +669,17 @@ class SolidWorksWeldmentsMixin:
             path, configuration = resolve_profile(standards, profile_type, size)
             return self._wm_build_member(sketch_name, path, configuration, groups)
 
-        result = cast(
-            "AdapterResult[dict[str, Any]]",
-            self._handle_com_operation("add_structural_member", _build),  # type: ignore[attr-defined]
+        return await self._wm_with_members(
+            cast(
+                "AdapterResult[dict[str, Any]]",
+                self._handle_com_operation("add_structural_member", _build),  # type: ignore[attr-defined]
+            )
         )
+
+    async def _wm_with_members(
+        self, result: AdapterResult[dict[str, Any]]
+    ) -> AdapterResult[dict[str, Any]]:
+        """Add the cut list's member lengths to a successful result."""
         if result.is_success and result.data is not None:
             cut = await self.get_cut_list_properties()  # type: ignore[attr-defined]
             result.data["members"] = (
@@ -568,3 +688,238 @@ class SolidWorksWeldmentsMixin:
                 else []
             )
         return result
+
+    # ------------------------------------------------------------------
+    # Trim/Extend, end cap, gusset (design.md D6)
+    # ------------------------------------------------------------------
+
+    def _wm_require_weldment(self) -> None:
+        """Refuse a part that is not a weldment, then rebuild it once.
+
+        The rebuild comes before any face or body is picked: a rebuild after
+        a pick leaves the picked entity dead, and SOLIDWORKS then throws
+        (RPC_E_SERVERFAULT) when it is passed to a feature call.
+        """
+        part = _flag(self.currentModel, "IsWeldment", "ForceRebuild3")
+        if not self._attempt(lambda: part.IsWeldment(), default=False):
+            raise ValueError(NOT_A_WELDMENT)
+        self._attempt(lambda: part.ForceRebuild3(True))
+
+    def _wm_face(self, point_mm: list[float]) -> Any:
+        """The body face a point (mm) lies on."""
+        from .features import _BodyEntityPicker
+
+        target = tuple(float(v) / 1000.0 for v in point_mm)
+        nearest = _BodyEntityPicker(self).nearest("GetFaces", target)
+        if nearest is None or nearest[1] * 1000.0 > PICK_TOLERANCE_MM:
+            where = ", ".join(f"{v:g}" for v in point_mm)
+            raise LookupError(
+                f"No member face passes through ({where}) mm; give a point on "
+                "a face of the member (list_faces lists them)"
+            )
+        return nearest[0]
+
+    def _wm_body(self, point_mm: list[float]) -> Any:
+        return _flag(self._wm_face(point_mm), "GetBody").GetBody()
+
+    def _wm_shape(self) -> dict[str, Any]:
+        bodies = self._attempt(
+            lambda: _flag(self.currentModel, "GetBodies2").GetBodies2(0, True),
+            default=(),
+        )
+        return {
+            "body_count": len(bodies or ()),
+            "volume_mm3": self._sm_volume(),  # type: ignore[attr-defined]
+        }
+
+    async def trim_extend_members(
+        self,
+        corner_type: str,
+        trim_points_mm: list[list[float]],
+        boundary_points_mm: list[list[float]],
+        boundary: str = "bodies",
+        gap_mm: float = 0.0,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Trim members against members or a face; see base."""
+        guard = self._wm_require_part("trim_extend_members")
+        if guard is not None:
+            return guard
+        problem = check_trim_inputs(
+            corner_type, trim_points_mm, boundary_points_mm, boundary, gap_mm
+        )
+        if problem:
+            return _error(problem)
+
+        def _trim() -> dict[str, Any]:
+            self._wm_require_weldment()
+            to_trim = [self._wm_body(p) for p in trim_points_mm]
+            limits = [
+                self._wm_body(p) if boundary == "bodies" else self._wm_face(p)
+                for p in boundary_points_mm
+            ]
+            volume_before = self._sm_volume()  # type: ignore[attr-defined]
+            manager = _flag(
+                self.currentModel.FeatureManager, "InsertWeldmentTrimFeature2"
+            )
+            _flag(self.currentModel, "ClearSelection2").ClearSelection2(True)
+            feature = manager.InsertWeldmentTrimFeature2(
+                TRIM_CORNER_TYPES[corner_type],
+                TRIM_APPLY_GAP if gap_mm > 0 else 0,
+                gap_mm / 1000.0,
+                _dispatch_array(to_trim),
+                _dispatch_array(limits),
+            )
+            if feature is None:
+                raise RuntimeError(
+                    "SOLIDWORKS built no Trim/Extend: the members to trim must "
+                    "meet or cross the boundary (it does not extend a member "
+                    "that falls short)"
+                )
+            return {
+                "feature": str(feature.Name),
+                "corner_type": corner_type,
+                "volume_before_mm3": volume_before,
+                **self._wm_shape(),
+            }
+
+        return await self._wm_with_members(
+            cast(
+                "AdapterResult[dict[str, Any]]",
+                self._handle_com_operation("trim_extend_members", _trim),  # type: ignore[attr-defined]
+            )
+        )
+
+    async def add_end_cap(
+        self,
+        face_point_mm: list[float],
+        thickness_mm: float,
+        direction: str = "outward",
+        offset_mm: float | None = None,
+        thickness_ratio: float = 0.5,
+        chamfer_mm: float | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Cap a member's open end; see base."""
+        guard = self._wm_require_part("add_end_cap")
+        if guard is not None:
+            return guard
+        problem = check_end_cap_inputs(
+            face_point_mm,
+            thickness_mm,
+            direction,
+            offset_mm,
+            thickness_ratio,
+            chamfer_mm,
+        )
+        if problem:
+            return _error(problem)
+
+        def _cap() -> dict[str, Any]:
+            from .features import _BodyEntityPicker
+
+            self._wm_require_weldment()
+            face = self._wm_face(face_point_mm)
+            volume_before = self._sm_volume()  # type: ignore[attr-defined]
+            model = _flag(self.currentModel, "ClearSelection2")
+            model.ClearSelection2(True)
+            if not _BodyEntityPicker(self).select(face, False, 0):
+                raise RuntimeError("Could not select the member's end face")
+            chamfer = chamfer_mm is not None
+            manager = _flag(self.currentModel.FeatureManager, "InsertEndCapFeature3")
+            feature = manager.InsertEndCapFeature3(
+                thickness_mm / 1000.0,
+                offset_mm is not None,
+                chamfer,
+                (offset_mm or 0.0) / 1000.0,
+                thickness_ratio,
+                (chamfer_mm or 0.0) / 1000.0,
+                chamfer,
+                0.0,
+                False,
+                1 if direction == "inward" else 0,
+            )
+            model.ClearSelection2(True)
+            if feature is None:
+                raise RuntimeError(
+                    "SOLIDWORKS built no end cap: give a point on the flat end "
+                    "face of an open member (a tube or pipe end)"
+                )
+            return {
+                "feature": str(feature.Name),
+                "direction": direction,
+                "volume_before_mm3": volume_before,
+                **self._wm_shape(),
+            }
+
+        return cast(
+            "AdapterResult[dict[str, Any]]",
+            self._handle_com_operation("add_end_cap", _cap),  # type: ignore[attr-defined]
+        )
+
+    async def add_gusset(
+        self,
+        face_points_mm: list[list[float]],
+        leg1_mm: float,
+        leg2_mm: float,
+        thickness_mm: float,
+        profile: str = "triangular",
+        polygon_edge_mm: float | None = None,
+        thickness_side: str = "both",
+        location: str = "mid",
+    ) -> AdapterResult[dict[str, Any]]:
+        """Add a gusset between two member faces; see base."""
+        guard = self._wm_require_part("add_gusset")
+        if guard is not None:
+            return guard
+        problem = check_gusset_inputs(
+            face_points_mm,
+            profile,
+            leg1_mm,
+            leg2_mm,
+            polygon_edge_mm,
+            thickness_mm,
+            thickness_side,
+            location,
+        )
+        if problem:
+            return _error(problem)
+
+        def _gusset() -> dict[str, Any]:
+            self._wm_require_weldment()
+            faces = [self._wm_face(p) for p in face_points_mm]
+            volume_before = self._sm_volume()  # type: ignore[attr-defined]
+            manager = _flag(self.currentModel.FeatureManager, "InsertGussetFeature2")
+            feature = manager.InsertGussetFeature2(
+                thickness_mm / 1000.0,
+                GUSSET_SIDES[thickness_side],
+                GUSSET_LOCATIONS[location],
+                profile == "polygonal",
+                leg1_mm / 1000.0,
+                leg2_mm / 1000.0,
+                (polygon_edge_mm or 0.0) / 1000.0,
+                math.radians(45.0),
+                0.0,
+                False,
+                0.0,
+                0,
+                False,
+                False,
+                False,
+                _dispatch_array(faces),
+            )
+            if feature is None:
+                raise RuntimeError(
+                    "SOLIDWORKS built no gusset: give points on two flat faces "
+                    "that meet at a corner, such as the inner side faces of two "
+                    "members joined at an angle"
+                )
+            return {
+                "feature": str(feature.Name),
+                "profile": profile,
+                "volume_before_mm3": volume_before,
+                **self._wm_shape(),
+            }
+
+        return cast(
+            "AdapterResult[dict[str, Any]]",
+            self._handle_com_operation("add_gusset", _gusset),  # type: ignore[attr-defined]
+        )
