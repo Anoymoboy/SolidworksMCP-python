@@ -2275,6 +2275,101 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
             },
         )
 
+    async def add_closed_corner(
+        self,
+        face_points_mm: list[list[float]],
+        corner_type: str = "overlap",
+        gap_mm: float = 0.1,
+        overlap_ratio: float | None = None,
+        open_bend_region: bool = False,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Run add_closed_corner through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "add_closed_corner",
+            lambda: self.adapter.add_closed_corner(
+                face_points_mm, corner_type, gap_mm, overlap_ratio, open_bend_region
+            ),
+            input_dict={
+                "face_points_mm": face_points_mm,
+                "corner_type": corner_type,
+                "gap_mm": gap_mm,
+                "overlap_ratio": overlap_ratio,
+                "open_bend_region": open_bend_region,
+            },
+        )
+
+    async def add_sketched_bend(
+        self,
+        face_point_mm: list[float],
+        line_mm: list[list[float]],
+        fixed_point_mm: list[float],
+        angle_deg: float = 90.0,
+        position: str = "bend_centerline",
+        bend_radius_mm: float | None = None,
+        flip_direction: bool = False,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Run add_sketched_bend through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "add_sketched_bend",
+            lambda: self.adapter.add_sketched_bend(
+                face_point_mm,
+                line_mm,
+                fixed_point_mm,
+                angle_deg,
+                position,
+                bend_radius_mm,
+                flip_direction,
+            ),
+            input_dict={
+                "face_point_mm": face_point_mm,
+                "line_mm": line_mm,
+                "fixed_point_mm": fixed_point_mm,
+                "angle_deg": angle_deg,
+                "position": position,
+                "bend_radius_mm": bend_radius_mm,
+                "flip_direction": flip_direction,
+            },
+        )
+
+    async def add_jog(
+        self,
+        face_point_mm: list[float],
+        line_mm: list[list[float]],
+        fixed_point_mm: list[float],
+        offset_mm: float,
+        offset_reference: str = "outside",
+        position: str = "material_inside",
+        angle_deg: float = 90.0,
+        bend_radius_mm: float | None = None,
+        flip_direction: bool = False,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Run add_jog through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "add_jog",
+            lambda: self.adapter.add_jog(
+                face_point_mm,
+                line_mm,
+                fixed_point_mm,
+                offset_mm,
+                offset_reference,
+                position,
+                angle_deg,
+                bend_radius_mm,
+                flip_direction,
+            ),
+            input_dict={
+                "face_point_mm": face_point_mm,
+                "line_mm": line_mm,
+                "fixed_point_mm": fixed_point_mm,
+                "offset_mm": offset_mm,
+                "offset_reference": offset_reference,
+                "position": position,
+                "angle_deg": angle_deg,
+                "bend_radius_mm": bend_radius_mm,
+                "flip_direction": flip_direction,
+            },
+        )
+
     async def insert_model_dimensions(
         self,
         view_name: str | None = None,

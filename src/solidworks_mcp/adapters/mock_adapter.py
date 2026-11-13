@@ -41,6 +41,11 @@ from .solidworks.sheet_metal import (
     check_hem_inputs,
     check_miter_flange_inputs,
 )
+from .solidworks.sheet_metal_features import (
+    check_closed_corner_inputs,
+    check_jog_inputs,
+    check_sketched_bend_inputs,
+)
 from .solidworks.sketch import RELATION_NAME_MAP
 
 #: Orientations the mock accepts for a drawing view. Kept in step with
@@ -4810,6 +4815,114 @@ class MockSolidWorksAdapter(SolidWorksAdapter):
             "Miter Flange",
             edge_points_mm,
             check_miter_flange_inputs(profile_mm, gap_mm, position, bend_radius_mm),
+        )
+
+    async def add_closed_corner(
+        self,
+        face_points_mm: list[list[float]],
+        corner_type: str = "overlap",
+        gap_mm: float = 0.1,
+        overlap_ratio: float | None = None,
+        open_bend_region: bool = False,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mock closed corner: one corner feature, no new bends."""
+        guard = self._mock_sheet_metal_error("add_closed_corner")
+        if guard is not None:
+            return guard
+        problem = check_closed_corner_inputs(
+            face_points_mm, corner_type, gap_mm, overlap_ratio
+        )
+        if problem is not None:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=problem)
+        state = self._mock_sheet_metal() or {}
+        folded = bool(state["flattened"])
+        state["flattened"] = False
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data={
+                "features": [self._mock_sheet_metal_feature("Closed Corner")],
+                "volume_before_mm3": None,
+                "volume_after_mm3": None,
+                "bend_count": state["bend_count"],
+                "folded_first": folded,
+                "faces": len(face_points_mm),
+                "corner_type": corner_type,
+                "gap_mm": gap_mm,
+                "overlap_ratio": overlap_ratio,
+                "open_bend_region": bool(open_bend_region),
+                "mock": True,
+            },
+        )
+
+    async def add_sketched_bend(
+        self,
+        face_point_mm: list[float],
+        line_mm: list[list[float]],
+        fixed_point_mm: list[float],
+        angle_deg: float = 90.0,
+        position: str = "bend_centerline",
+        bend_radius_mm: float | None = None,
+        flip_direction: bool = False,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mock sketched bend: one feature, one bend; the volume is kept."""
+        return self._mock_add_line_bends(
+            "add_sketched_bend",
+            1,
+            check_sketched_bend_inputs(
+                face_point_mm,
+                line_mm,
+                fixed_point_mm,
+                angle_deg,
+                position,
+                bend_radius_mm,
+            ),
+            {},
+        )
+
+    async def add_jog(
+        self,
+        face_point_mm: list[float],
+        line_mm: list[list[float]],
+        fixed_point_mm: list[float],
+        offset_mm: float,
+        offset_reference: str = "outside",
+        position: str = "material_inside",
+        angle_deg: float = 90.0,
+        bend_radius_mm: float | None = None,
+        flip_direction: bool = False,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mock jog: two sketched bends, as the real adapter builds it."""
+        problem = check_sketched_bend_inputs(
+            face_point_mm, line_mm, fixed_point_mm, angle_deg, position, bend_radius_mm
+        ) or check_jog_inputs(offset_mm, offset_reference, angle_deg)
+        return self._mock_add_line_bends(
+            "add_jog", 2, problem, {"route": "two_sketched_bends"}
+        )
+
+    def _mock_add_line_bends(
+        self, operation: str, count: int, problem: str | None, extra: dict[str, Any]
+    ) -> AdapterResult[dict[str, Any]]:
+        guard = self._mock_sheet_metal_error(operation)
+        if guard is not None:
+            return guard
+        if problem is not None:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=problem)
+        state = self._mock_sheet_metal() or {}
+        folded = bool(state["flattened"])
+        state["flattened"] = False
+        names = [self._mock_sheet_metal_feature("Sketched Bend") for _ in range(count)]
+        state["bend_count"] += count
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data={
+                "features": names,
+                "volume_before_mm3": None,
+                "volume_after_mm3": None,
+                "bend_count": state["bend_count"],
+                "folded_first": folded,
+                **extra,
+                "mock": True,
+            },
         )
 
     async def insert_model_dimensions(

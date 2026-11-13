@@ -2285,6 +2285,108 @@ class SolidWorksAdapter(ABC):
             error="add_miter_flange is not implemented by this adapter",
         )
 
+    async def add_closed_corner(
+        self,
+        face_points_mm: list[list[float]],
+        corner_type: str = "overlap",
+        gap_mm: float = 0.1,
+        overlap_ratio: float | None = None,
+        open_bend_region: bool = False,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Close sheet metal corners by extending the flange end faces named.
+
+        Args:
+            face_points_mm (list[list[float]]): ``[x, y, z]`` on each flange
+                end face to extend; the flanges must be separate features.
+            corner_type (str): ``overlap`` (default, as SOLIDWORKS), ``underlap`` or
+                ``butt`` (which also trims the other flange).
+            gap_mm (float): Gap between the closed faces.
+            overlap_ratio (float | None): Overlap/underlap ratio, ``(0, 1]``;
+                overlap and underlap corners only.
+            open_bend_region (bool): Leave the bend region open.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: As :meth:`add_edge_flange`, plus
+            ``faces`` and the corner's ``corner_type``, ``gap_mm``,
+            ``overlap_ratio`` and ``open_bend_region`` read back.
+        """
+        return AdapterResult(
+            status=AdapterResultStatus.ERROR,
+            error="add_closed_corner is not implemented by this adapter",
+        )
+
+    async def add_sketched_bend(
+        self,
+        face_point_mm: list[float],
+        line_mm: list[list[float]],
+        fixed_point_mm: list[float],
+        angle_deg: float = 90.0,
+        position: str = "bend_centerline",
+        bend_radius_mm: float | None = None,
+        flip_direction: bool = False,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Bend a face of a sheet metal part along a line (Sketched Bend).
+
+        Args:
+            face_point_mm (list[float]): ``[x, y, z]`` on the flat face to bend.
+            line_mm (list[list[float]]): Start and end of the bend line, on
+                that face, in model mm.
+            fixed_point_mm (list[float]): A point on the same face, on the
+                side that stays put.
+            angle_deg (float): Bend angle.
+            position (str): ``bend_centerline`` (default), ``material_inside``,
+                ``material_outside`` or ``bend_outside``.
+            bend_radius_mm (float | None): Override the part's bend radius.
+            flip_direction (bool): Bend away from the side the face looks at.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: As :meth:`add_edge_flange`.
+        """
+        return AdapterResult(
+            status=AdapterResultStatus.ERROR,
+            error="add_sketched_bend is not implemented by this adapter",
+        )
+
+    async def add_jog(
+        self,
+        face_point_mm: list[float],
+        line_mm: list[list[float]],
+        fixed_point_mm: list[float],
+        offset_mm: float,
+        offset_reference: str = "outside",
+        position: str = "material_inside",
+        angle_deg: float = 90.0,
+        bend_radius_mm: float | None = None,
+        flip_direction: bool = False,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Jog a face of a sheet metal part along a line: two opposite bends.
+
+        Built as two sketched bends (``InsertSheetMetalJog`` builds nothing
+        through the API); the second line is placed so the offset comes out
+        as asked.
+
+        Args:
+            face_point_mm (list[float]): ``[x, y, z]`` on the flat face to jog.
+            line_mm (list[list[float]]): The first bend line, on that face.
+            fixed_point_mm (list[float]): A point on the side that stays put.
+            offset_mm (float): Jog height.
+            offset_reference (str): ``outside`` (default), ``inside`` or
+                ``overall``: the faces the offset is measured between.
+            position (str): As :meth:`add_sketched_bend`; default
+                ``material_inside``.
+            angle_deg (float): Jog angle, at most 90.
+            bend_radius_mm (float | None): Override the part's bend radius.
+            flip_direction (bool): Jog away from the side the face looks at.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: As :meth:`add_edge_flange`, plus
+            ``route``, ``line_spacing_mm`` and ``second_line_mm``.
+        """
+        return AdapterResult(
+            status=AdapterResultStatus.ERROR,
+            error="add_jog is not implemented by this adapter",
+        )
+
     async def insert_model_dimensions(
         self,
         view_name: str | None = None,
