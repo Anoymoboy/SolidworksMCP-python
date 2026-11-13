@@ -102,7 +102,10 @@ on the end face of the flange to extend (`underlap` stops it `gap_mm` short of
 the other flange, `overlap` runs it flush over the other). To bend a flat
 face along a line use `add_sketched_bend`; for a Z-step use `add_jog`, which
 builds two sketched bends and places the second from the part's bend
-calculation. Pick the inside edge
+calculation. To cut across a bend, `add_unfold` it (a point on the flat face
+that stays put, points on the bends' curved faces), cut, then `add_fold` with
+the same fixed face. Flanges and hems need straight edges: no flange along a
+curved edge can be built through the API. Pick the inside edge
 of a face to fold an edge flange into the part.
 
 ## Weldments

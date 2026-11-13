@@ -7,6 +7,7 @@ from .io import SolidWorksIOMixin
 from .selection import SolidWorksSelectionMixin
 from .sheet_metal import SolidWorksSheetMetalMixin
 from .sheet_metal_features import SolidWorksSheetMetalFeaturesMixin
+from .sheet_metal_folds import SolidWorksSheetMetalFoldMixin
 from .simulation import SolidWorksSimulationMixin
 from .sketch import SolidWorksSketchMixin
 from .weldment_corners import SolidWorksWeldmentCornerMixin
@@ -21,6 +22,7 @@ __all__ = [
     "SolidWorksSelectionMixin",
     "SolidWorksSimulationMixin",
     "SolidWorksSheetMetalFeaturesMixin",
+    "SolidWorksSheetMetalFoldMixin",
     "SolidWorksSheetMetalMixin",
     "SolidWorksSketchMixin",
     "SolidWorksWeldmentCornerMixin",

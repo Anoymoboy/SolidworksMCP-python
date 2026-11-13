@@ -2817,6 +2817,50 @@ class SolidWorksAdapter(ABC):
             error="get_body_mass_properties is not implemented by this adapter",
         )
 
+    async def add_unfold(
+        self,
+        fixed_face_point_mm: list[float],
+        bend_points_mm: list[list[float]] | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Unfold bends of a sheet metal part as an Unfold feature.
+
+        Args:
+            fixed_face_point_mm (list[float]): A point on the flat face that
+                stays put, mm.
+            bend_points_mm (list[list[float]] | None): A point on each bend's
+                curved face; every bend when omitted.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``features``, ``bends`` (bend
+            feature names), ``body_box_mm``, ``volume_before_mm3``,
+            ``volume_after_mm3``, ``bend_count`` and ``folded_first``.
+        """
+        return AdapterResult(
+            status=AdapterResultStatus.ERROR,
+            error="add_unfold is not implemented by this adapter",
+        )
+
+    async def add_fold(
+        self,
+        fixed_face_point_mm: list[float],
+        bend_names: list[str] | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Fold unfolded bends back as a Fold feature.
+
+        Args:
+            fixed_face_point_mm (list[float]): A point on the flat face that
+                stays put, mm.
+            bend_names (list[str] | None): Bend feature names; the bends of
+                the newest Unfold when omitted.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: As :meth:`add_unfold`.
+        """
+        return AdapterResult(
+            status=AdapterResultStatus.ERROR,
+            error="add_fold is not implemented by this adapter",
+        )
+
     async def insert_model_dimensions(
         self,
         view_name: str | None = None,

@@ -205,6 +205,30 @@ DEFAULT_RULES: tuple[ErrorRule, ...] = (
     ErrorRule(
         error_type=INVALID_INPUT,
         hint=(
+            "Name the faces and bends of the sheet metal part: a point on a "
+            "flat face that stays put, points on the bends' curved faces (or "
+            "the bend names add_unfold returned), then retry. Flanges and hems "
+            "need straight edges; a flange along a curved edge cannot be built "
+            "through the API."
+        ),
+        patterns=(
+            r"fixed_face_point_mm must be",
+            r"bend_points_mm needs",
+            r"bend_names needs",
+            r"is not a bend of the part",
+            r"is not a bend; give a point",
+            r"belongs to no bend",
+            r"the fixed face must be flat",
+            r"has no unfold to fold back",
+            r"has no bends to unfold",
+            r"give a point on a bend",
+            r"give a point on a flat face that stays put",
+            r"edge flanges and hems need a straight edge",
+        ),
+    ),
+    ErrorRule(
+        error_type=INVALID_INPUT,
+        hint=(
             "The value is not one the sheet metal gauge table offers. Use a "
             "gauge (or radius) the message lists, or another gauge table, "
             "then retry."

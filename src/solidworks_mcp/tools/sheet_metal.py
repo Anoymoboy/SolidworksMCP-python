@@ -311,6 +311,37 @@ class AddJogInput(AddSketchedBendInput):
     )
 
 
+class AddUnfoldInput(CompatInput):
+    """Input schema for an Unfold feature."""
+
+    fixed_face_point_mm: list[float] = Field(
+        min_length=3,
+        max_length=3,
+        description="[x, y, z] in mm on the flat face that stays put.",
+    )
+    bend_points_mm: list[list[float]] | None = Field(
+        default=None,
+        description="A point (mm) on each bend's curved face to unfold; every "
+        "bend when left out.",
+    )
+
+
+class AddFoldInput(CompatInput):
+    """Input schema for a Fold feature."""
+
+    fixed_face_point_mm: list[float] = Field(
+        min_length=3,
+        max_length=3,
+        description="[x, y, z] in mm on the flat face that stays put (the same "
+        "face as the unfold's, usually).",
+    )
+    bend_names: list[str] | None = Field(
+        default=None,
+        description="Bend feature names to fold, as add_unfold returned them; "
+        "the bends of the newest Unfold when left out.",
+    )
+
+
 def _success(result: AdapterResult[Any], message: str) -> dict[str, Any]:
     """Shape a successful adapter result as the standard tool response.
 
@@ -677,4 +708,63 @@ async def register_sheet_metal_tools(
         features = (result.data or {}).get("features") or []
         return _success(result, f"Added a jog ({', '.join(features)})")
 
-    return 10
+    @mcp.tool()
+    async def add_unfold(input_data: AddUnfoldInput) -> dict[str, Any]:
+        """Unfold some or all bends of a sheet metal part as an Unfold feature, e.g. to cut across a bend while it is flat.
+
+        Features added after it are built on the flat state; `add_fold` folds
+        the bends back with them. For the whole flat pattern use
+        `set_sheet_metal_flat` instead. Needs: an active sheet metal part.
+        Changes: adds an Unfold feature. Returns: `data` with `features`,
+        `bends` (the bend feature names, which `add_fold` takes),
+        `body_box_mm`, `volume_before_mm3`, `volume_after_mm3`, `bend_count`
+        and `folded_first`.
+
+        Args:
+            input_data: `fixed_face_point_mm` is required; `bend_points_mm`
+                picks bends.
+
+        Returns:
+            dict[str, Any]: The Unfold feature.
+        """
+        input_data = normalize_input(input_data, AddUnfoldInput)
+        _supports("add_unfold")
+        result = await adapter.add_unfold(
+            input_data.fixed_face_point_mm, input_data.bend_points_mm
+        )
+        require_success(result, context="Failed to unfold")
+        data = result.data or {}
+        return _success(
+            result,
+            f"Unfolded {', '.join(data.get('bends') or [])} "
+            f"({', '.join(data.get('features') or [])})",
+        )
+
+    @mcp.tool()
+    async def add_fold(input_data: AddFoldInput) -> dict[str, Any]:
+        """Fold bends unfolded by `add_unfold` back as a Fold feature; cuts made while flat follow the bend.
+
+        Needs: an active sheet metal part with an Unfold (or bend names to
+        fold). Changes: adds a Fold feature. Returns: `data` as `add_unfold`.
+
+        Args:
+            input_data: `fixed_face_point_mm` is required; `bend_names`
+                defaults to the newest Unfold's bends.
+
+        Returns:
+            dict[str, Any]: The Fold feature.
+        """
+        input_data = normalize_input(input_data, AddFoldInput)
+        _supports("add_fold")
+        result = await adapter.add_fold(
+            input_data.fixed_face_point_mm, input_data.bend_names
+        )
+        require_success(result, context="Failed to fold")
+        data = result.data or {}
+        return _success(
+            result,
+            f"Folded {', '.join(data.get('bends') or [])} "
+            f"({', '.join(data.get('features') or [])})",
+        )
+
+    return 12

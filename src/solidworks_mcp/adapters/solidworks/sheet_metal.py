@@ -724,7 +724,9 @@ class SolidWorksSheetMetalMixin:
             if curve is not None and self._attempt(lambda c=curve: c.IsLine()) is False:
                 raise LookupError(
                     f"The edge at ({point[0]:g}, {point[1]:g}, {point[2]:g}) mm is "
-                    "curved; sheet metal flanges and hems need a straight edge"
+                    "curved; edge flanges and hems need a straight edge (through "
+                    "its API, SOLIDWORKS builds no edge, miter or swept flange "
+                    "along a curved edge)"
                 )
             edges.append(edge)
         return edges

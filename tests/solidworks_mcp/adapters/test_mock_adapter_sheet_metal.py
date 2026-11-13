@@ -226,3 +226,31 @@ async def test_sheet_metal_errors() -> None:
 
     await adapter.disconnect()
     assert "needs an active part" in (await adapter.add_hem([[0, 0, 0]])).error
+
+
+@pytest.mark.asyncio
+async def test_unfold_and_fold_name_the_bends() -> None:
+    adapter, sketch = await _part_with_sketch()
+    await adapter.create_base_flange(sketch, 2, 2)
+    assert "no bends to unfold" in (await adapter.add_unfold([0, 0, 0])).error
+    await adapter.add_edge_flange([[0, 20, 0], [30, 0, 0]], 20)
+    assert "no Unfold to fold back" in (await adapter.add_fold([0, 0, 0])).error
+
+    await adapter.set_sheet_metal_flat(True)
+    every = await adapter.add_unfold([0, 0, 0])
+    assert every.data["features"] == ["Unfold1"]
+    assert (
+        every.data["bends"] == ["Bend1", "Bend2"] and every.data["folded_first"] is True
+    )
+    one = await adapter.add_unfold([0, 0, 0], [[0, 21, 1]])
+    assert one.data["bends"] == ["Bend1"]
+    fold = await adapter.add_fold([0, 0, 0])
+    assert fold.data["features"] == ["Fold1"] and fold.data["bends"] == ["Bend1"]
+    named = await adapter.add_fold([0, 0, 0], ["Bend2"])
+    assert named.data["bends"] == ["Bend2"]
+    assert "'Nope' is not a bend" in (await adapter.add_fold([0, 0, 0], ["Nope"])).error
+    assert "fixed_face_point_mm must be" in (await adapter.add_unfold([0, 0])).error
+    assert "bend_names needs" in (await adapter.add_fold([0, 0, 0], [])).error
+    plain, _ = await _part_with_sketch()
+    assert "not sheet metal" in (await plain.add_unfold([0, 0, 0])).error
+    assert "not sheet metal" in (await plain.add_fold([0, 0, 0])).error

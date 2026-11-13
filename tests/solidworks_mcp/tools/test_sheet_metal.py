@@ -48,8 +48,8 @@ def test_inputs_validate() -> None:
 
 
 @pytest.mark.asyncio
-async def test_registers_ten_tools(mcp_server, mock_adapter, mock_config) -> None:  # noqa: ANN001
-    assert await register_sheet_metal_tools(mcp_server, mock_adapter, mock_config) == 10
+async def test_registers_twelve_tools(mcp_server, mock_adapter, mock_config) -> None:  # noqa: ANN001
+    assert await register_sheet_metal_tools(mcp_server, mock_adapter, mock_config) == 12
 
 
 @pytest.mark.asyncio
@@ -203,3 +203,25 @@ async def test_base_flange_from_a_gauge(mcp_server, mock_adapter, mock_config) -
     params = base["data"]["parameters"]
     assert params["gauge"] == "Gauge 14"
     assert params["bend_allowance_mm"] == 3.0
+
+
+@pytest.mark.asyncio
+async def test_unfold_and_fold_tools(mcp_server, mock_adapter, mock_config) -> None:  # noqa: ANN001
+    await register_sheet_metal_tools(mcp_server, mock_adapter, mock_config)
+    tools = await _tools(mcp_server)
+    await mock_adapter.create_part()
+    sketch = await mock_adapter.create_sketch("Front")
+    await mock_adapter.add_rectangle(-30, -20, 30, 20)
+    await mock_adapter.exit_sketch()
+    await tools["create_base_flange"](
+        {"sketch_name": sketch.data["name"], "thickness_mm": 2, "bend_radius_mm": 2}
+    )
+    await tools["add_edge_flange"]({"edge_points_mm": [[0, 20, 0]], "length_mm": 20})
+    unfold = await tools["add_unfold"]({"fixed_face_point_mm": [0, 0, 0]})
+    assert unfold["message"] == "Unfolded Bend1 (Unfold1)"
+    fold = await tools["add_fold"]({"fixed_face_point_mm": [0, 0, 0]})
+    assert fold["message"] == "Folded Bend1 (Fold1)"
+    wrong = await tools["add_fold"](
+        {"fixed_face_point_mm": [0, 0, 0], "bend_names": ["X"]}
+    )
+    assert wrong["error_type"] == "invalid_input"

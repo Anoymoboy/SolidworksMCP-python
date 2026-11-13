@@ -173,6 +173,8 @@ TOOL_HINTS: dict[str, ToolHints] = {
     "add_closed_corner": _adds("Add Closed Corner"),
     "add_sketched_bend": _adds("Add Sketched Bend"),
     "add_jog": _adds("Add Jog"),
+    "add_unfold": _adds("Add Unfold"),
+    "add_fold": _adds("Add Fold"),
     # weldments
     "create_3d_sketch": _adds("Create 3D Sketch"),
     "add_3d_line": _adds("Add 3D Line"),

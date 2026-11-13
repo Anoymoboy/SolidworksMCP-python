@@ -128,17 +128,17 @@ error.
 - **THEN** the part gains one sketched bend, its bend count rises by one and
   the volume is unchanged within 0.1 %
 
-### Requirement: An edge flange can be added on a curved edge
+### Requirement: A curved edge is refused with the reason
 
-`add_edge_flange` SHALL accept a point on a curved edge of a sheet metal part
-and build the flange along that edge, its profile on a plane normal to the edge
-at the point.
+`add_edge_flange` SHALL refuse a point on a curved edge as invalid input,
+saying that SOLIDWORKS builds no flange along a curved edge through its API
+(edge, miter and swept flanges were tried, design.md phase 3).
 
-#### Scenario: A flange round a rolled edge
+#### Scenario: The round end of a plate
 
-- **WHEN** it is called on the circular edge of a rolled base flange
-- **THEN** the part gains one edge flange that follows the arc and stays one
-  body
+- **WHEN** it is called on the R30 end of a flat D-shaped plate
+- **THEN** the tool returns an invalid-input error that says the edge is
+  curved and adds nothing
 
 ### Requirement: Bends can be unfolded and folded as features
 
