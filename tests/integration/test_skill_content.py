@@ -174,3 +174,18 @@ def test_the_unknown_name_check_reports_a_missing_tool() -> None:
     assert _unknown("Call `create_widget` then `create_part`.", {"create_part"}) == [
         "create_widget"
     ]
+
+
+def test_the_weldment_section_names_the_benchmark_tools() -> None:
+    """The usage-skill spec: the weldments section covers benchmark-style frames."""
+    text = (SKILL_DIR / "SKILL.md").read_text(encoding="utf-8")
+    for tool in (
+        "create_3d_sketch",
+        "add_structural_member",
+        "add_3d_arc",
+        "get_sketch_lengths",
+        "trim_members_to_plane",
+        "miter_corner",
+        "get_body_mass_properties",
+    ):
+        assert f"`{tool}`" in text, tool

@@ -1,6 +1,7 @@
-"""Weldment tools: 3D sketch lines, the profile library (list, add custom
-profiles), structural members (build, read, edit), Trim/Extend, end caps,
-gussets, cut list folders and the drawing cut list table.
+"""Weldment tools: 3D sketch lines and arcs, the profile library (list, add
+custom profiles), structural members (build, read, edit), Trim/Extend, plane
+trims, many-member miters, end caps, gussets, cut list folders, the drawing
+cut list table, and the checks an benchmark asks for (sketch length, body mass).
 
 Inputs are in millimetres and degrees. Every tool calls a real adapter method
 (``adapters/solidworks/weldments.py``) and returns the adapter's own result.
@@ -41,6 +42,29 @@ class Add3DLineInput(CompatInput):
     )
 
 
+class Add3DArcInput(CompatInput):
+    """Input schema for an arc in a 3D sketch."""
+
+    start_mm: list[float] = Field(
+        min_length=3, max_length=3, description=f"Start point, {_POINT}"
+    )
+    through_mm: list[float] = Field(
+        min_length=3,
+        max_length=3,
+        description="A point on the arc between its ends (e.g. its midpoint), "
+        f"{_POINT} With the ends it sets the arc's plane and radius.",
+    )
+    end_mm: list[float] = Field(
+        min_length=3, max_length=3, description=f"End point, {_POINT}"
+    )
+
+
+class GetSketchLengthsInput(CompatInput):
+    """Input schema for reading a sketch's segment lengths."""
+
+    sketch_name: str = Field(description="The sketch, e.g. '3DSketch1' or 'Sketch1'.")
+
+
 class ListWeldmentProfilesInput(CompatInput):
     """Input schema for listing the weldment profile library."""
 
@@ -64,11 +88,12 @@ class StructuralMemberGroup(CompatInput):
         "(`add_3d_line` returns them). A group is a chain of connected "
         "segments without branches, or a set of parallel segments.",
     )
-    corner_treatment: Literal["miter", "none"] = Field(
+    corner_treatment: Literal["miter", "butt1", "butt2", "none"] = Field(
         default="miter",
-        description="How members meet at the group's corners: 'miter' (end "
-        "miter) or 'none' (members stop at the sketch end points and overlap). "
-        "Butt joints are not offered here.",
+        description="How members meet at the group's corners: 'miter' (end miter), "
+        "'butt1' / 'butt2' (end butt: one member runs through the corner, "
+        "the other stops at its face; the two pick opposite members), or "
+        "'none' (members stop at the sketch end points and overlap).",
     )
     gap_within_group_mm: float | None = Field(
         default=None,
@@ -83,6 +108,17 @@ class StructuralMemberGroup(CompatInput):
     )
     rotation_deg: float = Field(
         default=0.0, description="Rotate the profile about the path, degrees."
+    )
+    align_with_segment: str | None = Field(
+        default=None,
+        description="A segment of the path sketch, e.g. 'Line1', that one "
+        "profile axis lines up with (SOLIDWORKS' Alignment). Use it when the "
+        "profile must face a given way on slanted members.",
+    )
+    align_axis: Literal["horizontal", "vertical"] | None = Field(
+        default=None,
+        description="Which profile axis follows align_with_segment: the "
+        "profile sketch's horizontal (default) or vertical axis.",
     )
 
 
@@ -123,7 +159,8 @@ class TrimExtendMembersInput(CompatInput):
         description="How the members meet. end_butt1: the member to trim stops "
         "at the boundary member's face and the boundary member runs through the "
         "corner. end_butt2: the reverse. end_miter: both meet at a miter. "
-        "end_trim: cut the members to trim where they cross the boundary."
+        "end_trim is refused (it changes nothing through the API): cut members "
+        "flat with trim_members_to_plane."
     )
     trim_points_mm: list[list[float]] = Field(
         min_length=1,
@@ -137,13 +174,68 @@ class TrimExtendMembersInput(CompatInput):
     )
     boundary: Literal["bodies", "face"] = Field(
         default="bodies",
-        description="Trim against whole members ('bodies') or one flat face "
-        "('face', end_trim only).",
+        description="'bodies' (the boundary member). 'face' is refused: trim "
+        "to a face with trim_members_to_plane.",
     )
     gap_mm: float = Field(
         default=0.0,
         ge=0,
         description="Weld gap in mm at a butt or miter corner; end_trim takes none.",
+    )
+
+
+class TrimMembersToPlaneInput(CompatInput):
+    """Input schema for cutting members flat at a plane."""
+
+    member_points_mm: list[list[float]] = Field(
+        min_length=1,
+        description=f"One point per member to cut, {_FACE_POINT}",
+    )
+    face_point_mm: list[float] | None = Field(
+        default=None,
+        min_length=3,
+        max_length=3,
+        description="A point on a flat face of another member, e.g. the top "
+        "face of a rail a leg sits on. The cut runs along that face's plane "
+        "and keeps the side the face looks toward. Give this, or point_mm "
+        "and normal.",
+    )
+    point_mm: list[float] | None = Field(
+        default=None,
+        min_length=3,
+        max_length=3,
+        description=f"A point on the cutting plane, {_POINT}",
+    )
+    normal: list[float] | None = Field(
+        default=None,
+        min_length=3,
+        max_length=3,
+        description="The plane's normal, pointing to the side to keep, e.g. "
+        "[0, 1, 0] keeps what is above.",
+    )
+
+
+class MiterCornerInput(CompatInput):
+    """Input schema for a many-member miter."""
+
+    sketch_name: str = Field(
+        description="The path sketch the members were built on, e.g. '3DSketch1'."
+    )
+    segments: list[str] = Field(
+        min_length=2,
+        description="The straight segments whose members meet at the corner, "
+        "e.g. ['Line4', 'Line8', 'Line9'] for a leg and two rails. They must "
+        "share one end point.",
+    )
+
+
+class GetBodyMassPropertiesInput(CompatInput):
+    """Input schema for measuring chosen bodies."""
+
+    body_points_mm: list[list[float]] | None = Field(
+        default=None,
+        description="A point on a face of each body to measure, "
+        f"{_POINT} Leave out to list every solid body.",
     )
 
 
@@ -226,7 +318,7 @@ class MemberGroupChange(CompatInput):
     """A change to one group of a structural member."""
 
     group: int = Field(ge=1, description="Group number from 1, in build order.")
-    corner_treatment: Literal["miter", "none"] | None = Field(
+    corner_treatment: Literal["miter", "butt1", "butt2", "none"] | None = Field(
         default=None, description="New corner treatment for the group's corners."
     )
     gap_within_group_mm: float | None = Field(
@@ -239,6 +331,17 @@ class MemberGroupChange(CompatInput):
     )
     rotation_deg: float | None = Field(
         default=None, description="New profile rotation about the path, degrees."
+    )
+    align_with_segment: str | None = Field(
+        default=None,
+        description="A segment of the path sketch, e.g. 'Line1', that one "
+        "profile axis lines up with (SOLIDWORKS' Alignment). Use it when the "
+        "profile must face a given way on slanted members.",
+    )
+    align_axis: Literal["horizontal", "vertical"] | None = Field(
+        default=None,
+        description="Which profile axis follows align_with_segment: the "
+        "profile sketch's horizontal (default) or vertical axis.",
     )
 
 
@@ -425,6 +528,56 @@ async def register_weldment_tools(
         return _success(result, f"Added {(result.data or {}).get('segment_name')}")
 
     @mcp.tool()
+    async def add_3d_arc(input_data: Add3DArcInput) -> dict[str, Any]:
+        """Add a circular arc through three points in space to the open 3D sketch, e.g. a frame's rounded end.
+
+        The arc runs from `start_mm` through `through_mm` to `end_mm`, in the
+        plane they span; its ends join lines that share them. A semicircle
+        needs `through_mm` at its midpoint, since its ends and centre lie on
+        one line. Needs: a 3D sketch open (`create_3d_sketch`). Changes: adds
+        one arc. Returns: `data` with `segment_name` (e.g. 'Arc1', what
+        `add_structural_member` takes), `entity_id`, `sketch`, `length_mm`,
+        `radius_mm` and `center_mm`.
+
+        Args:
+            input_data: `start_mm`, `through_mm` and `end_mm` are required.
+        """
+        input_data = normalize_input(input_data, Add3DArcInput)
+        _supports("add_3d_arc")
+        result = await adapter.add_3d_arc(
+            input_data.start_mm, input_data.through_mm, input_data.end_mm
+        )
+        require_success(result, context="Failed to add the 3D arc")
+        data = result.data or {}
+        return _success(
+            result, f"Added {data.get('segment_name')} ({data.get('length_mm')} mm)"
+        )
+
+    @mcp.tool()
+    async def get_sketch_lengths(input_data: GetSketchLengthsInput) -> dict[str, Any]:
+        """Read every segment's length in a 2D or 3D sketch and the total (Tools > Measure on all its entities).
+
+        Use it to check a frame path before building members, or to answer
+        "what is the total length of the sketch". Needs: an active part with
+        the sketch. Read-only. Returns: `data` with `sketch`, `segments`
+        (`name`, `type`, `length_mm`, `construction`), `segment_count`,
+        `total_length_mm` and `total_without_construction_mm`.
+
+        Args:
+            input_data: `sketch_name` is required.
+        """
+        input_data = normalize_input(input_data, GetSketchLengthsInput)
+        _supports("get_sketch_lengths")
+        result = await adapter.get_sketch_lengths(input_data.sketch_name)
+        require_success(result, context="Failed to read the sketch lengths")
+        data = result.data or {}
+        return _success(
+            result,
+            f"{input_data.sketch_name}: {data.get('segment_count')} segment(s), "
+            f"{data.get('total_length_mm')} mm",
+        )
+
+    @mcp.tool()
     async def list_weldment_profiles(
         input_data: ListWeldmentProfilesInput | None = None,
     ) -> dict[str, Any]:
@@ -459,8 +612,11 @@ async def register_weldment_tools(
         """Build weldment structural members (tube, pipe, angle, beam) along sketch segments.
 
         The first call turns the part into a weldment. Each group's members
-        are mitred at its corners unless `corner_treatment` is 'none'; a later
-        group is trimmed against earlier ones. Check the member lengths in
+        meet at its corners by `corner_treatment` (miter, butt1, butt2 or
+        none); a later group is trimmed against earlier ones (not always
+        flat: cut slanted members flat with `trim_members_to_plane`).
+        `align_with_segment` / `align_axis` turn the profile to face a given
+        segment. Check the member lengths in
         `members` (or `get_cut_list_properties`). Needs: an active part and
         the path sketch closed with `exit_sketch`. Changes: adds the Weldment
         feature (first time) and one Structural Member feature with one body
@@ -492,10 +648,12 @@ async def register_weldment_tools(
     async def trim_extend_members(input_data: TrimExtendMembersInput) -> dict[str, Any]:
         """Trim weldment members against each other: butt or miter corners with a weld gap, or cut a member where it crosses another.
 
-        Build the members with corner_treatment 'none' where you want butt
-        joints, then join each corner here. end_trim keeps both pieces of a
-        member it cuts through (the offcut is a separate body); it does not
-        extend a member that falls short. Needs: an active weldment part
+        It joins two members whose ends meet at one corner. For butt corners
+        along a whole group, use corner_treatment 'butt1' / 'butt2' in
+        add_structural_member; to cut members flat at a face use
+        trim_members_to_plane; for three or more members in one miter use
+        miter_corner. end_trim is refused (it changes nothing through the
+        API). Needs: an active weldment part
         (`add_structural_member` first). Changes: adds one Trim/Extend feature.
         Returns: `data` with `feature`, `corner_type`, `volume_before_mm3`,
         `volume_mm3`, `body_count` and `members` (cut list lengths).
@@ -517,6 +675,95 @@ async def register_weldment_tools(
         return _success(
             result,
             f"Added {(result.data or {}).get('feature')} ({input_data.corner_type})",
+        )
+
+    @mcp.tool()
+    async def trim_members_to_plane(
+        input_data: TrimMembersToPlaneInput,
+    ) -> dict[str, Any]:
+        """Cut weldment members flat at a plane, e.g. legs trimmed cleanly to the faces of the rails they meet.
+
+        The plane is a flat face of another member (`face_point_mm`, keeping
+        the side the face looks toward) or `point_mm` with a `normal` pointing
+        to the side to keep. Only the members given are cut. Use it where an
+        benchmark says "trimmed cleanly" or "trim to the face". Needs: an active
+        weldment part. Changes: adds a hidden plane (and its helper sketch)
+        and one Cut With Surface feature. Returns: `data` with `feature`,
+        `plane`, `plane_point_mm`, `kept_side_normal`, `members_cut`,
+        `volume_before_mm3`, `volume_mm3`, `body_count` and `members`.
+
+        Args:
+            input_data: `member_points_mm`, and `face_point_mm` or
+                `point_mm` with `normal`.
+        """
+        input_data = normalize_input(input_data, TrimMembersToPlaneInput)
+        _supports("trim_members_to_plane")
+        result = await adapter.trim_members_to_plane(
+            input_data.member_points_mm,
+            input_data.face_point_mm,
+            input_data.point_mm,
+            input_data.normal,
+        )
+        require_success(result, context="Failed to cut the members")
+        data = result.data or {}
+        return _success(
+            result,
+            f"Cut {data.get('members_cut')} member(s) at {data.get('plane')} "
+            f"({data.get('feature')})",
+        )
+
+    @mcp.tool()
+    async def miter_corner(input_data: MiterCornerInput) -> dict[str, Any]:
+        """Join two or more weldment members that meet at a sketch point in one mitred corner, e.g. a leg and two rails.
+
+        Every member is cut by the plane bisecting it with each other member,
+        as SOLIDWORKS does with every group at trim order 1; members that end
+        short of the corner are extended to it first. Use it for a
+        three-member miter, which corner treatment alone does not make. Needs:
+        an active weldment part whose members were built on the segments.
+        Changes: adds a Move Face per member, hidden planes and Cut With
+        Surface features. Returns: `data` with `corner_mm`, `corner_members`
+        (`segment`, `volume_before_mm3`, `volume_mm3`), `features`,
+        `volume_before_mm3`, `volume_mm3`, `body_count` and `members`.
+
+        Args:
+            input_data: `sketch_name` and `segments` are required.
+        """
+        input_data = normalize_input(input_data, MiterCornerInput)
+        _supports("miter_corner")
+        result = await adapter.miter_corner(input_data.sketch_name, input_data.segments)
+        require_success(result, context="Failed to miter the corner")
+        data = result.data or {}
+        return _success(
+            result,
+            f"Mitred {len(input_data.segments)} members at {data.get('corner_mm')}",
+        )
+
+    @mcp.tool()
+    async def get_body_mass_properties(
+        input_data: GetBodyMassPropertiesInput | None = None,
+    ) -> dict[str, Any]:
+        """Measure the mass, volume and centre of mass of chosen bodies, e.g. one weldment member, or list every body's.
+
+        Pick each body by a point on one of its faces; with none, every solid
+        body is listed. Mass comes from each body's material (`set_material`).
+        For the whole part use `get_mass_properties`. Needs: an active part.
+        Read-only. Returns: `data` with `bodies` (`name`, `mass_kg`, `mass_g`,
+        `volume_mm3`, `center_of_mass_mm`) and `total` (the same for all of
+        them together).
+
+        Args:
+            input_data: optional `body_points_mm`.
+        """
+        input_data = normalize_input(input_data, GetBodyMassPropertiesInput)
+        _supports("get_body_mass_properties")
+        result = await adapter.get_body_mass_properties(input_data.body_points_mm)
+        require_success(result, context="Failed to measure the bodies")
+        data = result.data or {}
+        total = data.get("total") or {}
+        return _success(
+            result,
+            f"{len(data.get('bodies') or [])} body(ies): {total.get('mass_g')} g",
         )
 
     @mcp.tool()
@@ -584,7 +831,8 @@ async def register_weldment_tools(
         Needs: an active weldment part. Read-only. Returns: `data` with
         `feature`, `profile_path`, `standard`, `profile_type`, `size` and
         `groups`, each with `group`, `segments`, `corner_treatment`,
-        `gap_within_group_mm`, `gap_other_groups_mm` and `rotation_deg`.
+        `gap_within_group_mm`, `gap_other_groups_mm`, `rotation_deg`,
+        `align_with_segment` and `align_axis`.
 
         Args:
             input_data: `feature_name` is required.
@@ -604,7 +852,7 @@ async def register_weldment_tools(
     async def edit_structural_member(
         input_data: EditStructuralMemberInput,
     ) -> dict[str, Any]:
-        """Change an existing weldment structural member: a new size or profile, or a group's corner treatment, gaps or rotation.
+        """Change an existing weldment structural member: a new size or profile, or a group's corner treatment, gaps, rotation or alignment.
 
         The members rebuild in place; trims, end caps and gussets on them
         follow. SOLIDWORKS renames the feature after its new profile, so use
@@ -742,4 +990,4 @@ async def register_weldment_tools(
             f"for {input_data.view_name}",
         )
 
-    return 12
+    return 17

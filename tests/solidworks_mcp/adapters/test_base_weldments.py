@@ -20,6 +20,11 @@ _CALLS = {
     "create_weldment_profile": ("Sketch1", "mcp", "flat tube", "40 x 20 x 3"),
     "manage_cut_list": (),
     "insert_weldment_cut_list": ("Drawing View1",),
+    "add_3d_arc": ([0, 0, 0], [1, 1, 0], [2, 0, 0]),
+    "get_sketch_lengths": ("3DSketch1",),
+    "trim_members_to_plane": ([[0, 0, 0]], [0, 45, 0]),
+    "miter_corner": ("3DSketch1", ["Line1", "Line2"]),
+    "get_body_mass_properties": (),
 }
 
 

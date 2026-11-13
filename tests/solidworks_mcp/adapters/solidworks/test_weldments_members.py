@@ -147,7 +147,7 @@ def test_profile_from_path_reads_both_layouts() -> None:
         ((None, None, None, [{"group": 0}]), "a number from 1"),
         ((None, None, None, [{"group": 1}, {"group": 1}]), "changed more than once"),
         (
-            (None, None, None, [{"group": 1, "corner_treatment": "butt1"}]),
+            (None, None, None, [{"group": 1, "corner_treatment": "butt"}]),
             "is not one of",
         ),
         (
@@ -195,6 +195,8 @@ async def test_get_structural_member_reads_profile_and_groups(library) -> None: 
             "gap_within_group_mm": 0.0,
             "gap_other_groups_mm": 0.0,
             "rotation_deg": 0.0,
+            "align_with_segment": None,
+            "align_axis": None,
         },
         {
             "group": 2,
@@ -203,6 +205,8 @@ async def test_get_structural_member_reads_profile_and_groups(library) -> None: 
             "gap_within_group_mm": 0.0,
             "gap_other_groups_mm": 10.0,
             "rotation_deg": 45.0,
+            "align_with_segment": None,
+            "align_axis": None,
         },
     ]
     assert model.member.data.released == 1

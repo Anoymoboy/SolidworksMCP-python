@@ -2616,6 +2616,78 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
             },
         )
 
+    async def add_3d_arc(
+        self,
+        start_mm: list[float],
+        through_mm: list[float],
+        end_mm: list[float],
+    ) -> AdapterResult[dict[str, Any]]:
+        """Run add_3d_arc through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "add_3d_arc",
+            lambda: self.adapter.add_3d_arc(start_mm, through_mm, end_mm),
+            input_dict={
+                "start_mm": start_mm,
+                "through_mm": through_mm,
+                "end_mm": end_mm,
+            },
+        )
+
+    async def get_sketch_lengths(
+        self,
+        sketch_name: str,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Run get_sketch_lengths through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "get_sketch_lengths",
+            lambda: self.adapter.get_sketch_lengths(sketch_name),
+            input_dict={"sketch_name": sketch_name},
+        )
+
+    async def trim_members_to_plane(
+        self,
+        member_points_mm: list[list[float]],
+        face_point_mm: list[float] | None = None,
+        point_mm: list[float] | None = None,
+        normal: list[float] | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Run trim_members_to_plane through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "trim_members_to_plane",
+            lambda: self.adapter.trim_members_to_plane(
+                member_points_mm, face_point_mm, point_mm, normal
+            ),
+            input_dict={
+                "member_points_mm": member_points_mm,
+                "face_point_mm": face_point_mm,
+                "point_mm": point_mm,
+                "normal": normal,
+            },
+        )
+
+    async def miter_corner(
+        self,
+        sketch_name: str,
+        segments: list[str],
+    ) -> AdapterResult[dict[str, Any]]:
+        """Run miter_corner through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "miter_corner",
+            lambda: self.adapter.miter_corner(sketch_name, segments),
+            input_dict={"sketch_name": sketch_name, "segments": segments},
+        )
+
+    async def get_body_mass_properties(
+        self,
+        body_points_mm: list[list[float]] | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Run get_body_mass_properties through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "get_body_mass_properties",
+            lambda: self.adapter.get_body_mass_properties(body_points_mm),
+            input_dict={"body_points_mm": body_points_mm},
+        )
+
     async def insert_model_dimensions(
         self,
         view_name: str | None = None,

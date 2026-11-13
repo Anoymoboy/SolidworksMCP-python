@@ -32,6 +32,7 @@ from .solidworks import (
     SolidWorksSheetMetalFeaturesMixin,
     SolidWorksSimulationMixin,
     SolidWorksSketchMixin,
+    SolidWorksWeldmentCornerMixin,
     SolidWorksWeldmentCutListMixin,
     SolidWorksWeldmentsMixin,
     bitmap,
@@ -1884,6 +1885,7 @@ class PyWin32Adapter(
     SolidWorksSimulationMixin,
     SolidWorksSheetMetalFeaturesMixin,
     SolidWorksWeldmentsMixin,
+    SolidWorksWeldmentCornerMixin,
     SolidWorksWeldmentCutListMixin,
     SolidWorksAdapter,
 ):
