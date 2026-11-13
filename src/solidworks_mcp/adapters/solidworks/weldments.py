@@ -22,7 +22,7 @@ Call sequences come from the spike on SOLIDWORKS 2025 (``spikes/weldments/``,
   ``AlignAxis`` the profile axis that follows it, 1 horizontal, 2 vertical.
 - 3D arcs: ``ISketchManager.Create3PointArc(start, end, point on the arc)``
   (metres). The benchmark frame's checks are in
-  ``openspec/changes/weldment-benchmark-gaps/design.md``.
+  ``openspec/changes/archive/2026-11-13-weldment-benchmark-gaps/design.md``.
 """
 
 from __future__ import annotations
