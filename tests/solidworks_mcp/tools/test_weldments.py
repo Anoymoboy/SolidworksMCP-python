@@ -1,4 +1,4 @@
-"""The weldment tools on the mock adapter (add-weldments phases 1-2)."""
+"""The weldment tools on the mock adapter (add-weldments phases 1-3)."""
 
 from __future__ import annotations
 
@@ -9,6 +9,8 @@ from solidworks_mcp.tools.weldments import (
     AddEndCapInput,
     AddGussetInput,
     AddStructuralMemberInput,
+    EditStructuralMemberInput,
+    MemberGroupChange,
     StructuralMemberGroup,
     TrimExtendMembersInput,
     register_weldment_tools,
@@ -37,8 +39,8 @@ def test_inputs_validate() -> None:
 
 
 @pytest.mark.asyncio
-async def test_registers_seven_tools(mcp_server, mock_adapter, mock_config) -> None:  # noqa: ANN001
-    assert await register_weldment_tools(mcp_server, mock_adapter, mock_config) == 7
+async def test_registers_nine_tools(mcp_server, mock_adapter, mock_config) -> None:  # noqa: ANN001
+    assert await register_weldment_tools(mcp_server, mock_adapter, mock_config) == 9
 
 
 @pytest.mark.asyncio
@@ -186,3 +188,50 @@ async def test_trim_cap_and_gusset_tools(mcp_server, mock_adapter, mock_config) 
         }
     )
     assert gusset["message"] == "Added Gusset1"
+
+
+def test_member_edit_inputs_validate() -> None:
+    edit = EditStructuralMemberInput(feature_name="m(1)", size="3 x 3 x 0.25")
+    assert edit.groups == []
+    change = MemberGroupChange(group=1)
+    assert change.corner_treatment is None and change.rotation_deg is None
+    for kwargs in ({"group": 0}, {"group": 1, "corner_treatment": "butt1"}):
+        with pytest.raises(ValueError):
+            MemberGroupChange(**kwargs)
+
+
+@pytest.mark.asyncio
+async def test_read_and_edit_tools(mcp_server, mock_adapter, mock_config) -> None:  # noqa: ANN001
+    await register_weldment_tools(mcp_server, mock_adapter, mock_config)
+    tools = await _tools(mcp_server)
+    await mock_adapter.create_part()
+    await tools["create_3d_sketch"]()
+    await tools["add_3d_line"]({"start_mm": [0, 0, 0], "end_mm": [100, 0, 0]})
+    await mock_adapter.exit_sketch()
+    built = await tools["add_structural_member"](
+        {
+            "sketch_name": "3DSketch1",
+            "standard": "iso",
+            "profile_type": "square tube",
+            "size": "20 x 20 x 2",
+            "groups": [{"segments": ["Line1"]}],
+        }
+    )
+    name = built["data"]["feature"]
+    read = await tools["get_structural_member"]({"feature_name": name})
+    assert read["message"] == f"{name}: square tube 20 x 20 x 2, 1 group(s)"
+    edited = await tools["edit_structural_member"](
+        {
+            "feature_name": name,
+            "size": "40 x 40 x 4",
+            "groups": [{"group": 1, "rotation_deg": 45}],
+        }
+    )
+    assert (
+        edited["message"]
+        == "Edited square tube 40 x 40 x 4(1): square tube 40 x 40 x 4"
+    )
+    missing = await tools["edit_structural_member"]({"feature_name": "x", "size": "1"})
+    assert missing["error_type"] == "invalid_input"
+    nothing = await tools["edit_structural_member"]({"feature_name": name})
+    assert nothing["error_type"] == "invalid_input"

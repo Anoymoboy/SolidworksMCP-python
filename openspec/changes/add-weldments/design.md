@@ -167,3 +167,52 @@ triangle 5 mm thick added 6250.0 mm³ (½ × 50 × 50 × 5).
 **Picking.** Bodies and faces are named by a point in mm on a face, as the
 sheet metal tools do. The face is the nearest one within 0.5 mm; a body is
 that face's `GetBody()`.
+
+## D7. Phase 3: editing a member, corner modification
+
+Spike evidence: `spikes/weldments/probe_edit_member.py` (SOLIDWORKS 2025,
+2026-11-13), on the 500 x 300 mm frame, mitred, in square tube 2 x 2 x 0.25.
+
+**Editing.** Call `IFeature.GetDefinition` →
+`IStructuralMemberFeatureData`, then `AccessSelections(model,
+VARIANT(VT_DISPATCH, None))`, change the data, and call
+`ModifyDefinition(data, model, null)`. Every edit returned True and rebuilt:
+
+| Edit | Result |
+|---|---|
+| `ConfigurationName` "3 x 3 x 0.25" | members 576.2 / 376.2 (500 + 76.2), "TUBE, SQUARE 76.20 X 76.20" |
+| `WeldmentProfilePath` rectangular tube + "3 x 2 x 0.25" | "TUBE, RECTANGULAR 76.20 X 50.80" |
+| every group `ApplyCornerTreatment` False, `Angle` 30° | 500 / 300, members rotated |
+| every group `GapWithinGroup` 5 mm | 543.73 / 343.73, the same as building with that gap |
+
+Groups are read from `data.Groups`, changed one by one, and written back as
+a `VT_ARRAY | VT_DISPATCH`.
+
+**A stray profile sketch.** A size or profile change gives the member a new
+profile sketch of its own (Sketch1 → Sketch12, under the member). It also
+leaves an unused copy (Sketch11) at the top of the tree, drawn in the
+graphics. A group-only edit leaves none. Deleting the copy keeps every body
+and rebuilds cleanly (`probe_profile_sketch.py`). The edit therefore notes
+the top-level sketches first, deletes any new one afterwards, and reports
+them as `removed_stray_sketches`.
+
+**Per-corner changes.** `IFeatureManager.GetCornerManagementFolders`
+returns nothing for structural members built with
+`InsertStructuralWeldment5`. The corner management interfaces
+(`ICornerTreatmentGroupFolder`, `ICornerTreatmentFeatureData`) belong to
+SOLIDWORKS' Structural System feature, which this change does not cover. On
+classic members, an individual corner is changed with Trim/Extend
+(`trim_extend_members`, D6): butt 1 / butt 2 / miter with a gap. Corner
+modification is covered by:
+- `edit_structural_member`, for a group's corner treatment and gaps;
+- `trim_extend_members`, for one corner.
+
+**Tools.**
+- `get_structural_member` reads a member feature: profile path, standard,
+  type, size, and each group's segment names, corner treatment, gaps and
+  rotation.
+- `edit_structural_member` changes the size (kept within the current
+  profile file), or the profile (standard + type + size from the library),
+  and per group (by 1-based number) the corner treatment, gaps and
+  rotation. Segment membership is not editable; build a new member for a
+  new path.

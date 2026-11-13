@@ -33,6 +33,14 @@ _CALLS = {
         "side1",
         "end",
     ),
+    "get_structural_member": ("square tube 2 x 2 x 0.25(1)",),
+    "edit_structural_member": (
+        "square tube 2 x 2 x 0.25(1)",
+        None,
+        "ansi inch",
+        "rectangular tube",
+        [{"group": 1, "rotation_deg": 90.0}],
+    ),
 }
 
 

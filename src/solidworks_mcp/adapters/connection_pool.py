@@ -2119,6 +2119,31 @@ class ConnectionPoolAdapter(SolidWorksAdapter):
             ),
         )
 
+    async def get_structural_member(
+        self, feature_name: str
+    ) -> AdapterResult[dict[str, Any]]:
+        """Run get_structural_member using pool."""
+        return await self._execute_with_pool(
+            "get_structural_member",
+            lambda adapter: adapter.get_structural_member(feature_name),
+        )
+
+    async def edit_structural_member(
+        self,
+        feature_name: str,
+        size: str | None = None,
+        standard: str | None = None,
+        profile_type: str | None = None,
+        groups: list[dict[str, Any]] | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Run edit_structural_member using pool."""
+        return await self._execute_with_pool(
+            "edit_structural_member",
+            lambda adapter: adapter.edit_structural_member(
+                feature_name, size, standard, profile_type, groups
+            ),
+        )
+
     async def insert_model_dimensions(
         self,
         view_name: str | None = None,

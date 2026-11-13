@@ -1,8 +1,8 @@
 {
  "tools": {
-  "total": 185,
+  "total": 187,
   "by_level": {
-   "stable": 112,
+   "stable": 114,
    "beta": 23,
    "experimental": 10,
    "planned": 40
@@ -597,6 +597,13 @@
     "summary": "Rebuild the SolidWorks API index on purpose. The lookups don't need it."
    },
    {
+    "name": "edit_structural_member",
+    "family": "weldments",
+    "level": "stable",
+    "reason": "",
+    "summary": "Change an existing weldment structural member: a new size or profile, or a group's corner treatment, gaps or rotation."
+   },
+   {
     "name": "execute_macro",
     "family": "macro_recording",
     "level": "beta",
@@ -840,6 +847,13 @@
     "level": "stable",
     "reason": "",
     "summary": "Report the active sheet metal part's thickness, bend radius and bend calculation."
+   },
+   {
+    "name": "get_structural_member",
+    "family": "weldments",
+    "level": "stable",
+    "reason": "",
+    "summary": "Read a weldment structural member's profile, size and groups, to check it or before editing it."
    },
    {
     "name": "get_study_results",
@@ -1308,11 +1322,11 @@
  "com": {
   "type_library": "83A33D31-27C5-11CE-BFD4-00400513BB57x0x34x0",
   "core": {
-   "covered": 257,
+   "covered": 258,
    "total": 2838
   },
   "api": {
-   "covered": 299,
+   "covered": 300,
    "total": 5985
   },
   "interfaces": [
@@ -1357,6 +1371,7 @@
      "AddDimension2",
      "AddRadialDimension2",
      "AddRelation",
+     "BlankSketch",
      "ClearSelection2",
      "CreateArc",
      "CreateCenterLine",

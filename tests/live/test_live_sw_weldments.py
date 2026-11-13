@@ -440,3 +440,121 @@ async def test_phase_2_tools_need_a_weldment(scratch):
     assert cap["status"] == "error"
     assert cap["error_type"] == "wrong_document_type"
     assert "add_structural_member" in cap["hint"]
+
+
+# ---- phase 3: reading and editing a member -----------------------------------------
+
+
+async def _framed_member(adapter: Any, tools: dict[str, Any]) -> str:
+    """The mitred frame with its leg; the member feature's name."""
+    names = await _sketch(adapter, tools, [*_RECTANGLE, _LEG])
+    member = await tools["add_structural_member"](
+        {
+            "sketch_name": "3DSketch1",
+            **_PROFILE,
+            "groups": [{"segments": names[:4]}, {"segments": [names[4]]}],
+        }
+    )
+    assert member["status"] == "success", member
+    return member["data"]["feature"]
+
+
+@pytest.mark.asyncio
+async def test_a_bigger_tube_lengthens_the_members(scratch):
+    adapter = scratch.adapter
+    tools = await _tools(adapter)
+    name = await _framed_member(adapter, tools)
+    read = await tools["get_structural_member"]({"feature_name": name})
+    evidence("get_structural_member before the edit", read)
+    assert read["data"]["size"] == "2 x 2 x 0.25"
+    assert [g["segments"] for g in read["data"]["groups"]] == [
+        ["Line1", "Line2", "Line3", "Line4"],
+        ["Line5"],
+    ]
+
+    edited = await tools["edit_structural_member"](
+        {"feature_name": name, "size": "3 x 3 x 0.25"}
+    )
+    _show(adapter)
+    evidence("edit_structural_member size 3 x 3 x 0.25", edited)
+    assert edited["status"] == "success", edited
+    assert edited["data"]["size"] == "3 x 3 x 0.25"
+    assert edited["data"]["renamed_from"] == name
+    # The edit's stray copy of the profile sketch is gone (pitfall #43).
+    assert len(edited["data"]["removed_stray_sketches"]) == 1
+    # 76.2 mm tube: mitred members are the sketch length + 76.2; the leg
+    # stops at the frame's top face (400 - 38.1).
+    evidence("member lengths with 3 x 3 tube", _lengths(edited["data"]))
+    assert _lengths(edited["data"]) == [
+        (1, pytest.approx(361.9, abs=0.05)),
+        (2, pytest.approx(376.2, abs=0.05)),
+        (2, pytest.approx(576.2, abs=0.05)),
+    ]
+
+
+@pytest.mark.asyncio
+async def test_group_edits_change_gaps_and_rotation(scratch):
+    adapter = scratch.adapter
+    tools = await _tools(adapter)
+    name = await _framed_member(adapter, tools)
+    edited = await tools["edit_structural_member"](
+        {
+            "feature_name": name,
+            "groups": [
+                {"group": 1, "gap_within_group_mm": 5},
+                {"group": 2, "gap_other_groups_mm": 10, "rotation_deg": 45},
+            ],
+        }
+    )
+    _show(adapter)
+    evidence("edit_structural_member gaps and rotation", edited)
+    assert edited["status"] == "success", edited
+    assert edited["data"]["renamed_from"] is None
+    leg = edited["data"]["groups"][1]
+    assert (leg["gap_other_groups_mm"], leg["rotation_deg"]) == (
+        pytest.approx(10.0),
+        pytest.approx(45.0),
+    )
+    # The same lengths as building with these gaps (test_gaps_shorten_the_members).
+    evidence("member lengths after the gap edit", _lengths(edited["data"]))
+    assert _lengths(edited["data"]) == [
+        (1, pytest.approx(364.6, abs=0.05)),
+        (2, pytest.approx(343.73, abs=0.05)),
+        (2, pytest.approx(543.73, abs=0.05)),
+    ]
+
+
+@pytest.mark.asyncio
+async def test_a_new_profile_and_refused_edits(scratch):
+    adapter = scratch.adapter
+    tools = await _tools(adapter)
+    name = await _framed_member(adapter, tools)
+    edited = await tools["edit_structural_member"](
+        {
+            "feature_name": name,
+            "standard": "ansi inch",
+            "profile_type": "rectangular tube",
+            "size": "3 x 2 x 0.25",
+        }
+    )
+    _show(adapter)
+    evidence("edit_structural_member to rectangular tube 3 x 2 x 0.25", edited)
+    assert edited["status"] == "success", edited
+    assert edited["data"]["profile_type"] == "rectangular tube"
+    assert {m["description"] for m in edited["data"]["members"]} == {
+        "TUBE, RECTANGULAR 76.20 X 50.80 X 6.35"
+    }
+    name = edited["data"]["feature"]
+
+    bad_size = await tools["edit_structural_member"](
+        {"feature_name": name, "size": "9 x 9 x 9"}
+    )
+    evidence("edit_structural_member with a size the profile lacks", bad_size)
+    assert bad_size["error_type"] == "invalid_input"
+    assert "3 x 2 x 0.25" in bad_size["message"]
+    bad_group = await tools["edit_structural_member"](
+        {"feature_name": name, "groups": [{"group": 3, "rotation_deg": 10}]}
+    )
+    assert bad_group["error_type"] == "invalid_input"
+    after = await tools["get_structural_member"]({"feature_name": name})
+    assert after["data"]["size"] == "3 x 2 x 0.25"

@@ -2569,6 +2569,56 @@ class SolidWorksAdapter(ABC):
             error="add_gusset is not implemented by this adapter",
         )
 
+    async def get_structural_member(
+        self, feature_name: str
+    ) -> AdapterResult[dict[str, Any]]:
+        """Read a structural member feature's profile and groups.
+
+        Args:
+            feature_name (str): The member feature, as add_structural_member
+                named it.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``feature``, ``profile_path``,
+            ``standard``, ``profile_type``, ``size`` and ``groups`` (each with
+            ``group``, ``segments``, ``corner_treatment``,
+            ``gap_within_group_mm``, ``gap_other_groups_mm``,
+            ``rotation_deg``).
+        """
+        return AdapterResult(
+            status=AdapterResultStatus.ERROR,
+            error="get_structural_member is not implemented by this adapter",
+        )
+
+    async def edit_structural_member(
+        self,
+        feature_name: str,
+        size: str | None = None,
+        standard: str | None = None,
+        profile_type: str | None = None,
+        groups: list[dict[str, Any]] | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Change a structural member's profile, size and group settings.
+
+        Args:
+            feature_name (str): The member feature.
+            size (str | None): New size; alone, it keeps the profile type.
+            standard (str | None): New profile standard (with profile_type).
+            profile_type (str | None): New profile type (with standard).
+            groups (list[dict[str, Any]] | None): Changes per ``group``
+                (1-based): ``corner_treatment``, ``gap_within_group_mm``,
+                ``gap_other_groups_mm``, ``rotation_deg``.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: As :meth:`get_structural_member`,
+            plus ``renamed_from`` (SOLIDWORKS renames the feature after its
+            profile), ``body_count``, ``volume_mm3`` and ``members``.
+        """
+        return AdapterResult(
+            status=AdapterResultStatus.ERROR,
+            error="edit_structural_member is not implemented by this adapter",
+        )
+
     async def insert_model_dimensions(
         self,
         view_name: str | None = None,

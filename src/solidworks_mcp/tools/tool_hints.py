@@ -181,6 +181,8 @@ TOOL_HINTS: dict[str, ToolHints] = {
     "trim_extend_members": _adds("Trim or Extend Weldment Members"),
     "add_end_cap": _adds("Add End Cap"),
     "add_gusset": _adds("Add Gusset"),
+    "get_structural_member": _reads("Get Structural Member"),
+    "edit_structural_member": _sets("Edit Structural Member"),
     # export
     "export_step": _overwrites("Export STEP"),
     "export_iges": _overwrites("Export IGES"),
