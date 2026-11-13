@@ -1,8 +1,8 @@
 {
  "tools": {
-  "total": 195,
+  "total": 197,
   "by_level": {
-   "stable": 122,
+   "stable": 124,
    "beta": 23,
    "experimental": 10,
    "planned": 40
@@ -128,6 +128,13 @@
     "summary": "Restrain faces of the active part in a simulation study (fixed, immovable, roller/slider or fixed hinge)."
    },
    {
+    "name": "add_fold",
+    "family": "sheet_metal",
+    "level": "stable",
+    "reason": "",
+    "summary": "Fold bends unfolded by `add_unfold` back as a Fold feature; cuts made while flat follow the bend."
+   },
+   {
     "name": "add_gtol",
     "family": "drawing_automation",
     "level": "stable",
@@ -245,6 +252,13 @@
     "level": "stable",
     "reason": "",
     "summary": "Build weldment structural members (tube, pipe, angle, beam) along sketch segments."
+   },
+   {
+    "name": "add_unfold",
+    "family": "sheet_metal",
+    "level": "stable",
+    "reason": "",
+    "summary": "Unfold some or all bends of a sheet metal part as an Unfold feature, e.g. to cut across a bend while it is flat."
    },
    {
     "name": "analyze_drawing_annotations",
@@ -1378,11 +1392,11 @@
  "com": {
   "type_library": "83A33D31-27C5-11CE-BFD4-00400513BB57x0x34x0",
   "core": {
-   "covered": 265,
+   "covered": 267,
    "total": 2838
   },
   "api": {
-   "covered": 316,
+   "covered": 319,
    "total": 5985
   },
   "interfaces": [
@@ -1478,7 +1492,9 @@
      "InsertProtrusionSwept4",
      "InsertSheetMetal3dBend",
      "InsertSheetMetalClosedCorner",
+     "InsertSheetMetalFold",
      "InsertSheetMetalMiterFlange",
+     "InsertSheetMetalUnfold",
      "InsertSketch",
      "InsertSketch2",
      "InsertSketchForEdgeFlange",

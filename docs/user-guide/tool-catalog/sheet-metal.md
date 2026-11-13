@@ -1,10 +1,10 @@
 # Sheet Metal Tools
 
-Build sheet metal parts: a base flange from a sketch, edge flanges and hems on its edges, closed corners between flanges, sketched bends and jogs, the gauge read back, and the part flattened or folded. Export the flat blank with [`export_flat_pattern`](engineering-data.md#export_flat_pattern).
+Build sheet metal parts: a base flange from a sketch, edge flanges and hems on its edges, closed corners between flanges, sketched bends and jogs, bends unfolded and folded as features (to cut across them), the gauge read back, and the part flattened or folded. Export the flat blank with [`export_flat_pattern`](engineering-data.md#export_flat_pattern).
 
 > **Prerequisite:** An active Part document. Inputs are in millimetres and degrees.
 
-**Total tools in this category: 10**
+**Total tools in this category: 12**
 
 A typical order: sketch a closed rectangle (or an open L/U profile) → `create_base_flange` → `add_edge_flange` / `add_hem` → `get_sheet_metal_parameters` → `set_sheet_metal_flat` or `export_flat_pattern`.
 
@@ -119,7 +119,7 @@ of a channel or box use [`add_miter_flange`](#add_miter_flange) instead.
 
 | Parameter | Type | Required | Default | Description |
 |-----------|------|----------|---------|-------------|
-| `edge_points_mm` | `List[List[float]]` | ✅ | | `[x, y, z]` on each straight edge, in mm |
+| `edge_points_mm` | `List[List[float]]` | ✅ | | `[x, y, z]` on each straight edge, in mm. A curved edge is refused: no flange along one can be built through SOLIDWORKS' API (COM pitfall #46) |
 | `length_mm` | `float` | ✅ | | Flange length |
 | `angle_deg` | `float` | | `90` | Flange angle |
 | `length_reference` | `str` | | `outer_virtual_sharp` | `outer_virtual_sharp`, `inner_virtual_sharp` or `tangent_bend` |
@@ -280,3 +280,48 @@ The result adds `route` (`two_sketched_bends`), `line_spacing_mm` and
 ```json
 {"face_point_mm": [0, 0, 0], "line_mm": [[0, -20, 0], [0, 20, 0]], "fixed_point_mm": [-25, 0, 0], "offset_mm": 10}
 ```
+
+---
+
+### `add_unfold`
+
+Unfold some or all bends as an Unfold feature, so a cut can cross a bend
+while it is flat. Features added after it are built on the flat state;
+`add_fold` folds the bends back and the cut follows them. For the whole flat
+pattern use `set_sheet_metal_flat` instead.
+
+**Parameters:**
+
+| Parameter | Type | Required | Default | Description |
+|-----------|------|----------|---------|-------------|
+| `fixed_face_point_mm` | `List[float]` | ✅ | | `[x, y, z]` on the flat face that stays put |
+| `bend_points_mm` | `List[List[float]]` | | every bend | A point on each bend's curved face |
+
+**Returns:** `features`, `bends` (the bend feature names, e.g. `BaseBend1`, which `add_fold` takes), `body_box_mm`, `volume_before_mm3`, `volume_after_mm3`, `bend_count`, `folded_first`.
+
+**Sample call:** an L channel (a 100 mm leg along x, a 50 mm leg up y, 2 mm, R2, K 0.5, 60 mm deep) unfolded about its long leg:
+
+```json
+{"fixed_face_point_mm": [50, 2, 30], "bend_points_mm": [[98.83, 1.17, 30]]}
+```
+
+The body box becomes 146.712 × 2 × 60 mm: 96 + BA + 46, BA = (π/2)(2 + 0.5 × 2) = 4.712.
+
+---
+
+### `add_fold`
+
+Fold bends unfolded by `add_unfold` back as a Fold feature. Cuts made while
+the bends were flat fold with them.
+
+**Parameters:**
+
+| Parameter | Type | Required | Default | Description |
+|-----------|------|----------|---------|-------------|
+| `fixed_face_point_mm` | `List[float]` | ✅ | | `[x, y, z]` on the flat face that stays put, usually the unfold's |
+| `bend_names` | `List[str]` | | the newest Unfold's bends | Bend feature names |
+
+**Returns:** as `add_unfold`.
+
+**Example:** after the unfold above, a 25 × 20 mm slot cut through the flat bend region and `add_fold` with the same fixed face: the L is 100 × 50 × 60 mm again, the slot runs across its bend, and the volume is 1000 mm³ less.
+

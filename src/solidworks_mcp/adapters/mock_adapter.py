@@ -47,6 +47,7 @@ from .solidworks.sheet_metal_features import (
     check_jog_inputs,
     check_sketched_bend_inputs,
 )
+from .solidworks.sheet_metal_folds import check_fold_inputs
 from .solidworks.sketch import RELATION_NAME_MAP
 
 #: Orientations the mock accepts for a drawing view. Kept in step with
@@ -4935,6 +4936,85 @@ class MockSolidWorksAdapter(MockWeldmentsMixin, SolidWorksAdapter):
                 "mock": True,
             },
         )
+
+    def _mock_fold_result(
+        self, operation: str, kind: str, names: list[str]
+    ) -> AdapterResult[dict[str, Any]]:
+        state = self._mock_sheet_metal() or {}
+        folded = bool(state["flattened"])
+        state["flattened"] = False
+        state["unfolded"] = names if kind == "Unfold" else []
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data={
+                "features": [self._mock_sheet_metal_feature(kind)],
+                "volume_before_mm3": None,
+                "volume_after_mm3": None,
+                "bend_count": state["bend_count"],
+                "folded_first": folded,
+                "bends": names,
+                "body_box_mm": None,
+                "mock": True,
+            },
+        )
+
+    def _mock_bend_names(self) -> list[str]:
+        state = self._mock_sheet_metal() or {}
+        return [f"Bend{n}" for n in range(1, int(state["bend_count"]) + 1)]
+
+    async def add_unfold(
+        self,
+        fixed_face_point_mm: list[float],
+        bend_points_mm: list[list[float]] | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mock unfold: the mock names its bends Bend1..; a point picks the next one."""
+        guard = self._mock_sheet_metal_error("add_unfold")
+        if guard is not None:
+            return guard
+        problem = check_fold_inputs(fixed_face_point_mm, bend_points_mm)
+        if problem is not None:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=problem)
+        bends = self._mock_bend_names()
+        names = bends[: len(bend_points_mm)] if bend_points_mm else bends
+        if not names:
+            return AdapterResult(
+                status=AdapterResultStatus.ERROR,
+                error="The part has no bends to unfold",
+            )
+        return self._mock_fold_result("add_unfold", "Unfold", names)
+
+    async def add_fold(
+        self,
+        fixed_face_point_mm: list[float],
+        bend_names: list[str] | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mock fold: refolds the last unfold's bends, or the ones named."""
+        guard = self._mock_sheet_metal_error("add_fold")
+        if guard is not None:
+            return guard
+        problem = check_fold_inputs(fixed_face_point_mm, bend_names=bend_names)
+        if problem is not None:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=problem)
+        state = self._mock_sheet_metal() or {}
+        names = list(bend_names) if bend_names else list(state.get("unfolded") or [])
+        if not names:
+            return AdapterResult(
+                status=AdapterResultStatus.ERROR,
+                error=(
+                    "The part has no Unfold to fold back; call add_unfold first, "
+                    "or give bend_names"
+                ),
+            )
+        missing = [n for n in names if n not in self._mock_bend_names()]
+        if missing:
+            return AdapterResult(
+                status=AdapterResultStatus.ERROR,
+                error=(
+                    f"{missing[0]!r} is not a bend of the part; its bends: "
+                    f"{', '.join(self._mock_bend_names()) or 'none'}"
+                ),
+            )
+        return self._mock_fold_result("add_fold", "Fold", names)
 
     async def insert_model_dimensions(
         self, view_name: str | None = None, include_hole_wizard: bool = True

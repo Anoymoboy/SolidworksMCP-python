@@ -1473,6 +1473,40 @@ benchmark frame (`spikes/weldments/probe_benchmark_frame.py`, `probe_leg_trim.py
   `miter_corner` builds the same geometry from Move Face and bisector plane
   cuts.
 
+
+## 46. Sheet metal Unfold/Fold read the fixed face on mark 1; curved-edge flanges have no route
+
+Measured live on SOLIDWORKS 2025, 2026-11-13 (`spikes/sheet_metal/probe_unfold_fold.py`,
+`probe_fold_marks.py`, `probe_curved_flange.py`, `check_curved_flange.py`).
+
+- **Selection.** `IModelDoc2.InsertSheetMetalUnfold()` and `InsertSheetMetalFold()`
+  take no arguments and read the selection: the fixed face under mark 1, the
+  bends under mark 0.
+  - With the fixed face under mark 0, Unfold ignores it and keeps a default
+    fixed face.
+  - Fold with bends but no fixed face builds nothing.
+- **Bends as features.** Select the bend features themselves (`IFeature.Select2(True, 0)`).
+  That works for both: after an unfold the bend's faces are flat, so a
+  cylinder is no longer there to pick. `IFace2.GetFeature()` of a bend's curved
+  face gives its bend feature (`BaseBend1`). The Unfold's
+  `IFoldsFeatureData.Bends` lists the bend features it flattened.
+- **Proof.** The L channel unfolds to 96 + BA + 46 = 146.712 mm, and a cut made
+  while flat folds with it.
+- **Curved edge flange.** No route built a flange along a curved edge (the R30
+  end of a flat D plate):
+  - `InsertSheetMetalEdgeFlange2` with a line profile drawn in the plane
+    `InsertSketchForEdgeFlange` makes, which is square to the arc at its end
+    points. All 12 tries failed: both ends, up / down / sideways,
+    material-inside and bend-outside.
+  - A miter flange on the arc alone.
+  - A Swept Flange (`CreateDefinition(117)`, `ISweptFlangeFeatureData.Path` /
+    `Profile`) with the edge, an edge array, or a converted sketch as the
+    path.
+  - A miter flange over the tangent chain (line, arc, line) builds, but only on
+    the two straight edges: there is no material on the arc.
+
+  `add_edge_flange` keeps refusing curved edges and says why.
+
 ## Adapter wiring traps — not COM, same silent-failure shape
 
 These are not SolidWorks issues, but they fail the same way: the code imports, the tests

@@ -2688,6 +2688,36 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
             input_dict={"body_points_mm": body_points_mm},
         )
 
+    async def add_unfold(
+        self,
+        fixed_face_point_mm: list[float],
+        bend_points_mm: list[list[float]] | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Run add_unfold through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "add_unfold",
+            lambda: self.adapter.add_unfold(fixed_face_point_mm, bend_points_mm),
+            input_dict={
+                "fixed_face_point_mm": fixed_face_point_mm,
+                "bend_points_mm": bend_points_mm,
+            },
+        )
+
+    async def add_fold(
+        self,
+        fixed_face_point_mm: list[float],
+        bend_names: list[str] | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Run add_fold through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "add_fold",
+            lambda: self.adapter.add_fold(fixed_face_point_mm, bend_names),
+            input_dict={
+                "fixed_face_point_mm": fixed_face_point_mm,
+                "bend_names": bend_names,
+            },
+        )
+
     async def insert_model_dimensions(
         self,
         view_name: str | None = None,

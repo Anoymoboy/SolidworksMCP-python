@@ -26,10 +26,10 @@ and cites them.
 
 ## 3. Unfold / Fold and curved edge flange
 
-- [ ] 3.1 Probes: unfold one bend, cut across it, fold; edge flange on an arc edge
-- [ ] 3.2 `add_unfold`, `add_fold`; curved edges in `add_edge_flange`; unit tests
-- [ ] 3.3 Tools, docs and the rest
-- [ ] 3.4 Live tests for both scenarios; demo and merge
+- [x] 3.1 Probes: unfold one bend, cut across it, fold (fixed face mark 1, bend features mark 0); edge flange on an arc edge: no route builds one (edge, miter, swept flange tried; pitfall #46)
+- [x] 3.2 `add_unfold`, `add_fold`; curved edges stay refused in `add_edge_flange`, with the reason; unit tests
+- [x] 3.3 Tools, docs and the rest
+- [x] 3.4 Live tests passing on SW 2025: unfold (146.712 mm flat), cut 1000 mm3 across the bend, fold back to 100 x 50 x 60; refusals; a curved edge refused with the reason. Demoed (GIFs) and merged
 
 ## 4. Convert to sheet metal
 

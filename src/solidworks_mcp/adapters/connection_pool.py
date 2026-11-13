@@ -2251,6 +2251,28 @@ class ConnectionPoolAdapter(SolidWorksAdapter):
             lambda adapter: adapter.get_body_mass_properties(body_points_mm),
         )
 
+    async def add_unfold(
+        self,
+        fixed_face_point_mm: list[float],
+        bend_points_mm: list[list[float]] | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Run add_unfold using pool."""
+        return await self._execute_with_pool(
+            "add_unfold",
+            lambda adapter: adapter.add_unfold(fixed_face_point_mm, bend_points_mm),
+        )
+
+    async def add_fold(
+        self,
+        fixed_face_point_mm: list[float],
+        bend_names: list[str] | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Run add_fold using pool."""
+        return await self._execute_with_pool(
+            "add_fold",
+            lambda adapter: adapter.add_fold(fixed_face_point_mm, bend_names),
+        )
+
     async def insert_model_dimensions(
         self,
         view_name: str | None = None,

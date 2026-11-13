@@ -109,3 +109,23 @@ scripts are in `spikes/sheet_metal/benchmark/`. In short:
   the number in the scenario.
 - Benchmark questions from the user become extra live regression tests, as Q1–Q6
   did.
+
+## Phase 3: Unfold / Fold, and curved edges (2026-11-13)
+
+Evidence: `spikes/sheet_metal/probe_unfold_fold.py`, `probe_fold_marks.py`,
+`probe_curved_flange.py`, `check_curved_flange.py`, `smoke_phase3.py`;
+pitfall #46.
+
+- **Unfold / Fold.** Both read the fixed face under mark 1 and the bends
+  under mark 0. The bends are selected as bend features: after an unfold,
+  their faces are flat. `add_unfold` names bends by a point on each bend's
+  curved face (`IFace2.GetFeature`), or takes every bend. `add_fold` refolds
+  the newest Unfold's bends (`IFoldsFeatureData.Bends`), or the named ones.
+  On the L channel the flat length is 146.712 mm (96 + BA 4.712 + 46). A
+  1000 mm³ slot cut while flat folds with the part.
+- **Curved edges.** No route builds a flange along a curved edge through the
+  API. Tried: Edge Flange with 12 profile variants, a miter flange on the arc
+  and over the tangent chain (which builds only on the straight edges), and a
+  Swept Flange with three path forms. As the design allowed, the rejection
+  stays and now gives the reason; the requirement changed to match.
+
