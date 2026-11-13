@@ -561,16 +561,27 @@ async def test_sheet_metal_benchmark_q5_bounding_box_area(scratch):
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("one_feature", [False, True])
 @pytest.mark.parametrize(
     ("reference", "height_mm"),
     [("outer_virtual_sharp", 15), ("inner_virtual_sharp", 17), ("tangent_bend", 19)],
 )
-async def test_flange_length_reference(scratch, reference, height_mm):
-    """A 15 mm flange on the 2 mm, R2 plate reaches 15 / 17 / 19 mm overall."""
+async def test_flange_length_reference(scratch, reference, height_mm, one_feature):
+    """A 15 mm flange on the 2 mm, R2 plate reaches 15 / 17 / 19 mm overall.
+
+    One feature over both long edges measures the same way as a single flange
+    (it measured from the inner face in the sheet metal benchmark run, 2026-11-11).
+    """
     tools = await _tools(scratch.adapter)
     await _plate(scratch.adapter, tools)
+    edges = [[0, 20, 0], [0, -20, 0]] if one_feature else [[0, 20, 0]]
     flange = await tools["add_edge_flange"](
-        {"edge_points_mm": [[0, 20, 0]], "length_mm": 15, "length_reference": reference}
+        {
+            "edge_points_mm": edges,
+            "length_mm": 15,
+            "length_reference": reference,
+            "one_feature": one_feature,
+        }
     )
     assert flange["status"] == "success", flange
 
@@ -741,3 +752,95 @@ async def test_gauge_table(scratch):
     flat = await _flat_length(t)
     evidence("Gauge 14 flat length (mm)", flat)
     assert flat == pytest.approx(72 + math.pi / 2 * 3, abs=0.01)
+
+
+# ---- faults the sheet metal benchmark run exposed (2026-11-11) ------------------------------
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("one_feature", [False, True])
+@pytest.mark.parametrize(
+    ("angle", "height_mm"),
+    # 15 mm to the outer virtual sharp on the 2 mm plate (z from -2):
+    # 15 sin(a) + t cos(a) rises above z = -2, plus the plate (probed SW 2025).
+    [(45.0, 12.0208), (120.0, 12.9904)],
+)
+async def test_flanges_at_other_angles_measure_to_the_outer_sharp(
+    scratch, angle, height_mm, one_feature
+):
+    """Two flanges at 45 / 120 degrees, separate or one feature, reach the same
+    height (one feature measured to the inner sharp before 2026-11-12)."""
+    t = await _all_tools(scratch.adapter)
+    await _plate(scratch.adapter, t)
+    flange = await t["add_edge_flange"](
+        {
+            "edge_points_mm": [[0, 20, 0], [0, -20, 0]],
+            "length_mm": 15,
+            "angle_deg": angle,
+            "one_feature": one_feature,
+        }
+    )
+    evidence(f"add_edge_flange {angle} deg, one_feature={one_feature}", flange)
+    assert flange["status"] == "success", flange
+    size = (await t["verify_model"]({}))["measured"]["bounding_box_mm"]["size"]
+    evidence("bounding box (mm)", size)
+    assert size[2] == pytest.approx(height_mm, abs=0.01)
+
+
+async def _top_feature_names(adapter: Any) -> list[str]:
+    result = adapter._handle_com_operation(
+        "tree", lambda: [str(f.Name) for f in adapter._sm_top_features()]
+    )
+    assert result.is_success, result.error
+    return result.data
+
+
+@pytest.mark.asyncio
+async def test_flange_failing_on_a_later_edge_leaves_the_part_as_it_was(scratch):
+    """A flange call that fails part-way removes the flanges it already built."""
+    adapter = scratch.adapter
+    t = await _all_tools(adapter)
+    await _plate(adapter, t)
+    before = await _top_feature_names(adapter)
+
+    # The second point names the same edge, which the first flange used up.
+    # Both points resolve up front; the first flange is built, then the second
+    # point's look-up fails, so the first flange must be removed again.
+    failed = await t["add_edge_flange"](
+        {"edge_points_mm": [[0, 20, 0], [0, 20, 0]], "length_mm": 15}
+    )
+    evidence("add_edge_flange on one edge twice", failed)
+    assert failed["status"] == "error", failed
+
+    after = await _top_feature_names(adapter)
+    evidence("top-level features before / after", {"before": before, "after": after})
+    assert after == before
+    assert (await t["get_sheet_metal_parameters"]())["data"]["bend_count"] == 0
+
+
+@pytest.mark.asyncio
+async def test_mass_properties_of_a_rolled_back_part(scratch):
+    """No solid body: the error says why and how to roll the tree forward."""
+    adapter = scratch.adapter
+    t = await _all_tools(adapter)
+    await _plate(adapter, t)
+
+    def _roll(where: int, name: str) -> Any:
+        manager = adapter.currentModel.FeatureManager
+        from solidworks_mcp.adapters.solidworks.sheet_metal import _flag
+
+        return _flag(manager, "EditRollback").EditRollback(where, name)
+
+    # swMoveRollbackBarToBeforeFeature = 3, swMoveRollbackBarToEnd = 1
+    assert adapter._handle_com_operation("rb", _roll, 3, "Base-Flange1").data
+    rolled = await t["get_mass_properties"]()
+    evidence("get_mass_properties rolled back", rolled)
+    assert rolled["status"] == "error"
+    assert rolled["error_type"] == "no_solid_body"
+    assert 'EditRollback(1, "")' in rolled["hint"]
+
+    assert adapter._handle_com_operation("fw", _roll, 1, "").data
+    mass = await t["get_mass_properties"]()
+    assert mass["status"] == "success", mass
+    volume = mass["mass_properties"]["volume"]["value"]
+    assert volume == pytest.approx(_PLATE_MM3, rel=1e-3)

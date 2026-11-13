@@ -51,6 +51,8 @@ _SW_RELIEF_RECTANGULAR = 1
 # swInsertEdgeFlangeOptions_e
 _SW_EDGE_FLANGE_USE_DEFAULT_RADIUS = 1
 _SW_EDGE_FLANGE_USE_DEFAULT_RELIEF = 128
+# swDeleteSelectionOptions_e: also delete the sketches a feature absorbed
+_SW_DELETE_ABSORBED = 2
 # swRefPlaneReferenceConstraints_e
 _SW_REF_PLANE_PERPENDICULAR = 2
 _SW_REF_PLANE_COINCIDENT = 4
@@ -314,6 +316,28 @@ def tangent_to_outer_sharp(
     return length_mm + setback
 
 
+def outer_to_inner_sharp(
+    length_mm: float, angle_deg: float, thickness_mm: float
+) -> float:
+    """A flange length measured to the outer virtual sharp, as an inner-sharp one.
+
+    One edge flange feature over several edges measures its length to the
+    inner virtual sharp whatever ``OffsetDimType`` says, at creation or
+    through ``ModifyDefinition`` (SW 2025, ``probe_flange_faults.py``), so the
+    adapter converts: along the flange the outer virtual sharp lies
+    ``t * tan(angle / 2)`` beyond the inner one.
+
+    Args:
+        length_mm: Length from the outer virtual sharp to the flange tip.
+        angle_deg: Flange (bend) angle, more than 0 and less than 180.
+        thickness_mm: Sheet thickness.
+
+    Returns:
+        float: The same flange's length to the inner virtual sharp.
+    """
+    return length_mm - thickness_mm * math.tan(math.radians(angle_deg) / 2.0)
+
+
 def check_hem_inputs(
     hem_type: str,
     position: str,
@@ -467,6 +491,36 @@ class SolidWorksSheetMetalMixin:
                 sub = self._attempt(lambda s=sub: s.GetNextSubFeature())
             feature = self._attempt(lambda f=feature: f.GetNextFeature())
         return out
+
+    def _sm_top_features(self) -> list[Any]:
+        """The active model's top-level features, in tree order."""
+        out: list[Any] = []
+        model = self.currentModel
+        feature = self._attempt(lambda: _flag(model, "FirstFeature").FirstFeature())
+        while feature is not None:
+            _flag(feature, "GetNextFeature", "Select2")
+            out.append(feature)
+            feature = self._attempt(lambda f=feature: f.GetNextFeature())
+        return out
+
+    def _sm_remove_new_features(self, existing: set[str]) -> None:
+        """Delete every top-level feature not named in ``existing`` (best effort).
+
+        Uses ``DeleteSelection2(swDelete_Absorbed)`` so a flange goes with the
+        profile sketches it absorbed; ``EditDelete`` if that is refused.
+        """
+        new = [f for f in self._sm_top_features() if str(f.Name) not in existing]
+        if not new:
+            return
+        model = _flag(self.currentModel, "ClearSelection2", "EditDelete")
+        model.ClearSelection2(True)
+        for index, feature in enumerate(new):
+            self._attempt(lambda f=feature, i=index: f.Select2(i > 0, 0))
+        extension = _flag(model.Extension, "DeleteSelection2")
+        if not self._attempt(lambda: extension.DeleteSelection2(_SW_DELETE_ABSORBED)):
+            self._attempt(lambda: model.EditDelete())
+        model.ClearSelection2(True)
+        self._attempt(lambda: model.ForceRebuild3(True))
 
     def _sm_type(self, feature: Any) -> str:
         return str(self._attempt(lambda: feature.GetTypeName2(), default="") or "")
@@ -947,11 +1001,22 @@ class SolidWorksSheetMetalMixin:
         model = self.currentModel
         _flag(feature, "GetDefinition", "ModifyDefinition")
         data = _flag(
-            feature.GetDefinition(), "AccessSelections", "SetCustomBendAllowance"
+            feature.GetDefinition(),
+            "AccessSelections",
+            "ReleaseSelectionAccess",
+            "SetCustomBendAllowance",
         )
         data.AccessSelections(model, _null_callout())
-        data.SetCustomBendAllowance(self._sm_bend_allowance(spec))
-        if not feature.ModifyDefinition(data, model, _null_callout()):
+        modified = False
+        try:
+            data.SetCustomBendAllowance(self._sm_bend_allowance(spec))
+            modified = bool(feature.ModifyDefinition(data, model, _null_callout()))
+        finally:
+            # A successful ModifyDefinition ends the access; anything else must
+            # release it, or SOLIDWORKS leaves the part rolled back (0 bodies).
+            if not modified:
+                self._attempt(lambda: data.ReleaseSelectionAccess())
+        if not modified:
             raise RuntimeError(
                 f"SOLIDWORKS did not accept the new bend calculation on {feature.Name}"
             )
@@ -1015,32 +1080,51 @@ class SolidWorksSheetMetalMixin:
             folded = self._sm_fold_if_flat()
             edges = self._sm_edges(edge_points_mm)
             volume_before = self._sm_volume()
-            groups = [edges] if one_feature else [[edge] for edge in edges]
+            # Every flange rebuilds the body, which invalidates edges looked up
+            # before it, so separate flanges look their edge up just in time.
+            groups: list[Any] = (
+                [edges] if one_feature else [[point] for point in edge_points_mm]
+            )
             length, reference = length_mm, length_reference
+            params = self._sm_parameters()
+            thickness = float(params["thickness_mm"] or 0.0)
             if reference == "tangent_bend":
-                params = self._sm_parameters()
                 radius = (
                     bend_radius_mm
                     if bend_radius_mm is not None
                     else float(params["bend_radius_mm"] or 0.0)
                 )
-                length = tangent_to_outer_sharp(
-                    length_mm, angle_deg, radius, float(params["thickness_mm"] or 0.0)
-                )
+                length = tangent_to_outer_sharp(length_mm, angle_deg, radius, thickness)
                 reference = "outer_virtual_sharp"
-            names = [
-                self._sm_edge_flange_feature(
-                    group,
-                    length,
-                    angle_deg,
-                    reference,
-                    position,
-                    bend_radius_mm,
-                    gap_mm,
-                    trim_side_bends,
-                )
-                for group in groups
-            ]
+            if one_feature and reference == "outer_virtual_sharp":
+                length = outer_to_inner_sharp(length, angle_deg, thickness)
+                reference = "inner_virtual_sharp"
+                if length <= 0:
+                    raise ValueError(
+                        f"A {length_mm:g} mm flange is too short for one feature at "
+                        f"{angle_deg:g} degrees: it must be longer than "
+                        f"{length_mm - length:.3f} mm"
+                    )
+            existing = {str(f.Name) for f in self._sm_top_features()}
+            try:
+                names = [
+                    self._sm_edge_flange_feature(
+                        group if one_feature else self._sm_edges(group),
+                        length,
+                        angle_deg,
+                        reference,
+                        position,
+                        bend_radius_mm,
+                        gap_mm,
+                        trim_side_bends,
+                    )
+                    for group in groups
+                ]
+            except Exception:
+                # All or nothing: remove the flanges (and leftover profile
+                # sketches) this call made before the failure.
+                self._sm_remove_new_features(existing)
+                raise
             return self._sm_result(names, volume_before, folded)
 
         return cast(
@@ -1094,6 +1178,8 @@ class SolidWorksSheetMetalMixin:
         # corner gap and side-bend trimming the caller asked for.
         _flag(feature, "GetDefinition", "ModifyDefinition")
         data = feature.GetDefinition()
+        # Write the reference with the length, so the definition states it.
+        data.OffsetDimType = FLANGE_LENGTH_REFERENCES[length_reference]
         data.OffsetDistance = length
         if gap_mm is not None:
             data.GapDistance = gap_mm / 1000.0

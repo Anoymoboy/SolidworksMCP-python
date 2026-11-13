@@ -96,6 +96,11 @@ def classifier() -> ErrorClassifier:
         ("No .sldmat libraries found in: C:/x", "not_found"),
         ("The active part has no sheet-metal body", "not_found"),
         (
+            "Error in get_mass_properties: The part has no solid body to weigh: "
+            "its feature tree is rolled back or a feature failed",
+            "no_solid_body",
+        ),
+        (
             "Error in create_base_flange: 'Gauge 99' is not in the gauge table; "
             "it lists Gauge 10, Gauge 12",
             "invalid_input",
@@ -210,3 +215,15 @@ def test_wrong_thread_is_its_own_category() -> None:
 
     assert found.error_type == "com_wrong_thread"
     assert "restart the MCP server" in found.hint
+
+
+def test_no_solid_body_hint_names_the_rollback_and_rebuild() -> None:
+    """A part with no body is mostly a rolled-back tree: say how to undo it."""
+    found = ErrorClassifier().classify(
+        "The part has no solid body to weigh: its feature tree is rolled back "
+        "or a feature failed"
+    )
+
+    assert found.error_type == "no_solid_body"
+    assert 'EditRollback(1, "")' in found.hint
+    assert "rebuild_model" in found.hint

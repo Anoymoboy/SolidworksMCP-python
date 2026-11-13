@@ -1122,6 +1122,26 @@ The SW version picks only `OptimizeGeometry`, never `Sd`.
   (`probe_flange_length_reference.py`, 2026-11-11). An earlier note here said the
   inner reference changed nothing: that was read off a mitred channel end, not
   measured.
+- **One edge flange feature over several edges measures to the inner virtual
+  sharp**, whatever `OffsetDimType` says at creation or through `ModifyDefinition`
+  (outer and inner gave the same flange at 45°, 90° and 120°; sheet metal benchmark run and
+  `probe_flange_faults.py`, 2026-11-12). The adapter converts an outer length L to
+  L - t·tan(angle / 2) to the inner sharp. Separate flanges honour the reference.
+- **Every flange invalidates edges looked up before it:** the second of two
+  separate flanges built from edges found up front fails in
+  `InsertSketchForEdgeFlange` (it returns null). Look each edge up just before
+  its flange.
+- **Removing a flange:** select it and `IModelDocExtension.DeleteSelection2(2)`
+  (`swDelete_Absorbed`; `swDelete_Children` is 1) deletes the profile sketches it
+  absorbed too.
+- **`AccessSelections` must be released** (`ReleaseSelectionAccess`) when the
+  edit does not end in a successful `ModifyDefinition`: a dangling access leaves
+  the part rolled back with 0 bodies, `rebuild_model` clean and mass properties
+  empty. `FeatureManager.EditRollback(1, "")` (`swMoveRollbackBarToEnd`) recovers
+  it.
+- The sheet metal benchmark run reported "Property `OffsetDistance` can not be set" on a 45°
+  flange. It did not recur in 32 combinations (45°/120°, one feature or not,
+  outer/inner, default or 1 mm radius, folded or flat), so its trigger is unknown.
 - **Hem:** `InsertSheetMetalHem2` with the edge selected; a zero radius builds nothing
   even for a closed hem. **`swHemPositionTypes_e` is Inside = 0, Outside = 1**: the
   adapter first sent 1 for inside (so every hem was built outside, its fold
