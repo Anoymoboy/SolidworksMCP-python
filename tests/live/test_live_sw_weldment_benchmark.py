@@ -34,7 +34,15 @@ from tests.live.test_live_sw_weldments import _expand_cut_list, _show, _tools
 
 D = 700 * math.tan(math.radians(10))
 R_TOP = 500 - D
-_BENCHMARK = {"standard": "mcp-live-benchmark", "profile_type": "benchmark", "size": "WLDM-EX1"}
+# A new standard per run: the parts that use the profile keep its file locked
+# until the scratch fixture closes them, after the test, so the next run
+# clears the old ones instead.
+_BENCHMARK_PREFIX = "mcp-live-benchmark"
+_BENCHMARK = {
+    "standard": f"{_BENCHMARK_PREFIX}-{os.getpid()}",
+    "profile_type": "benchmark",
+    "size": "WLDM-EX1",
+}
 
 _LEGS = {
     "fl": ([0, 0, 0], [D, 700, -D]),
@@ -49,8 +57,11 @@ _ROOF_FACE = [D, 655, -500]
 
 
 def _clean_benchmark_standard(adapter: Any) -> None:
+    """Remove this and earlier runs' benchmark standards (best effort: a locked one stays)."""
     root = adapter._wm_library_root()
-    shutil.rmtree(os.path.join(root, _BENCHMARK["standard"]), ignore_errors=True)
+    for name in os.listdir(root):
+        if name.startswith(_BENCHMARK_PREFIX):
+            shutil.rmtree(os.path.join(root, name), ignore_errors=True)
 
 
 def _leg_face_point(key: str, along: float = 350.0) -> list[float]:
@@ -105,6 +116,7 @@ async def _grams(adapter: Any) -> float:
 
 
 @pytest.mark.asyncio
+@pytest.mark.timeout(1200)  # five benchmark questions, paced, run past the 300 s default
 async def test_weldment_sample_benchmark(scratch):
     adapter = scratch.adapter
     tools = await _tools(adapter)
