@@ -16,4 +16,4 @@
 
 - [x] 3.1 Live tests for each new tool and option (butt1 centres 224.6 / 275.4, a plane trim keeping 3/4 of a post, the refusals); the phase 2 end-trim test corrected; all passing on SW 2025
 - [x] 3.2 End-to-end live test passing on SW 2025: Q1 18101.41 g, Q2 13924.58 mm, Q3 77001.15 g, Q4 94379.41 g, Q5 4602.03 g (8.5 min, timeout raised to 20 min)
-- [ ] 3.3 Demo and merge
+- [x] 3.3 Demo and merge (the benchmark demo approved 2026-11-13)
