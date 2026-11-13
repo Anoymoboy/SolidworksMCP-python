@@ -249,6 +249,9 @@ class SolidWorksWeldmentCutListMixin:
             updated = bool(
                 self._attempt(lambda: body_folder.UpdateCutList(), default=False)
             )
+            # Setting ExcludeFromCutList leaves the folder's bodies selected.
+            model = _flag(self.currentModel, "ClearSelection2")
+            self._attempt(lambda: model.ClearSelection2(True))
             body_folder, folders = self._cl_folders()
             summaries = [
                 folder_summary(

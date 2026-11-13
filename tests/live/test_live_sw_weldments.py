@@ -725,6 +725,24 @@ async def _frame_with_leg(adapter: Any, tools: dict[str, Any]) -> list[str]:
     return [f["name"] for f in listed["data"]["folders"]]
 
 
+def _expand_cut_list(adapter: Any) -> None:
+    """Open the Cut list folder in the FeatureManager tree, for the demo."""
+    from solidworks_mcp.adapters.solidworks.weldments import _flag
+
+    def _expand() -> None:
+        manager = _flag(adapter.currentModel.FeatureManager, "GetFeatureTreeRootItem2")
+        item = _flag(manager.GetFeatureTreeRootItem2(1), "GetFirstChild")
+        child = item.GetFirstChild()
+        while child is not None:
+            child = _flag(child, "GetNext")
+            if str(child.Text).lower().startswith("cut list"):
+                child.Expanded = True
+                return
+            child = child.GetNext()
+
+    adapter._handle_com_operation("expand_cut_list", _expand)
+
+
 def _folder_rows(data: dict[str, Any]) -> list[tuple[Any, ...]]:
     return [
         (f["name"], f["quantity"], f["length_mm"], f["excluded"])
@@ -750,6 +768,7 @@ async def test_cut_list_folders_are_renamed_described_and_excluded(scratch):
     excluded = await tools["manage_cut_list"]({"folder": names[2], "exclude": True})
     assert excluded["status"] == "success", excluded
     _show(adapter)
+    _expand_cut_list(adapter)
     evidence(
         "cut list folders (name, qty, length, excluded)", _folder_rows(excluded["data"])
     )
@@ -797,6 +816,9 @@ async def test_the_drawing_cut_list_table(scratch, tmp_path):
     )
     assert view.is_success, view.error
     table = await tools["insert_weldment_cut_list"]({"view_name": view.data["name"]})
+    adapter._handle_com_operation(
+        "show_sheet", lambda: adapter._zoom_to_fit(adapter.currentModel)
+    )
     evidence("cut list table", table.get("data"))
     assert table["status"] == "success", table
     data = table["data"]

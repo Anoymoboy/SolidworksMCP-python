@@ -191,6 +191,15 @@ def _solidworks_window_image() -> Any:
             "SolidWorks is minimized, so its window can't be captured; restore "
             "it (it may stay behind other windows) and run again."
         )
+    import ctypes
+
+    # Without per-monitor DPI awareness GetWindowRect reports scaled-down
+    # pixels on a scaled display, and the frame is the window's top-left
+    # part only.
+    try:
+        ctypes.windll.user32.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4))
+    except (AttributeError, OSError):  # older Windows
+        pass
     left, top, right, bottom = win32gui.GetWindowRect(hwnd)
     width, height = right - left, bottom - top
     window_dc = win32gui.GetWindowDC(hwnd)
