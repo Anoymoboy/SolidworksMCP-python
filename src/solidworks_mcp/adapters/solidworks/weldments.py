@@ -1,7 +1,7 @@
 """Weldments: 3D sketch lines, the weldment profile library, structural members.
 
 Call sequences come from the spike on SOLIDWORKS 2025 (``spikes/weldments/``,
-``openspec/changes/add-weldments/design.md``):
+``openspec/changes/archive/2026-11-13-add-weldments/design.md``):
 
 - 3D sketch: ``IModelDoc2.Insert3DSketch2(True)`` opens it; with ``AddToDB``
   set, ``ISketchManager.CreateLine(x1, y1, z1, x2, y2, z2)`` (metres) lands

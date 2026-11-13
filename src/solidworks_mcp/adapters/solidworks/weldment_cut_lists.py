@@ -1,7 +1,7 @@
 """Weldment cut lists: folders in the part, and the cut list table on a drawing.
 
 Call sequences come from ``spikes/weldments/probe_cut_list.py`` on SOLIDWORKS
-2025 (``openspec/changes/add-weldments/design.md`` D9):
+2025 (``openspec/changes/archive/2026-11-13-add-weldments/design.md`` D9):
 
 - The Solid Bodies folder's ``IBodyFolder`` sets automatic cut list
   (``SetAutomaticCutList``) and automatic update (``SetAutomaticUpdate``);
