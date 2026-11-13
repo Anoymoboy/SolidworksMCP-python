@@ -183,6 +183,7 @@ TOOL_HINTS: dict[str, ToolHints] = {
     "add_gusset": _adds("Add Gusset"),
     "get_structural_member": _reads("Get Structural Member"),
     "edit_structural_member": _sets("Edit Structural Member"),
+    "create_weldment_profile": _overwrites("Create Weldment Profile"),
     # export
     "export_step": _overwrites("Export STEP"),
     "export_iges": _overwrites("Export IGES"),

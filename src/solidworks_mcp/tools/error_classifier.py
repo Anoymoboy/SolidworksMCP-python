@@ -268,6 +268,11 @@ DEFAULT_RULES: tuple[ErrorRule, ...] = (
             r"nothing to change: give a size",
             r"a new profile needs both standard and profile_type",
             r"is changed more than once",
+            r"already exists; give overwrite true",
+            r"already holds profile type",
+            r"may not contain any of",
+            r"must be a name without leading or trailing spaces",
+            r"is not a 2d sketch",
         ),
     ),
 )

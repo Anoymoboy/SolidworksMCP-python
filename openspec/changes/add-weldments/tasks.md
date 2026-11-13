@@ -30,9 +30,10 @@ user, then merges, before the next phase starts.
 
 ## 4. Custom profiles and advanced weldment parts
 
-- [ ] 4.1 Probe saving a profile sketch as `.sldlfp` into `<library>\<standard>\<type>`, with sizes as configurations, and using it in `add_structural_member`
-- [ ] 4.2 `create_weldment_profile` through every layer; unit tests
-- [ ] 4.3 Advanced part live test: two member features with different profiles, a custom profile, a plate body; demo and merge
+- [x] 4.1 Probe saving a profile sketch as `.sldlfp` into `<library>\<standard>\<type>\<size>.sldlfp` (one file per size, not configurations) and using it in `add_structural_member` (design.md D8)
+- [x] 4.2 `create_weldment_profile` through every layer; unit tests
+- [x] 4.3 Live tests, 2 passing on SW 2025: custom 40 x 20 x 3 tube (97200 mm³, "FLAT TUBE 40 X 20 X 3" folder, duplicate refused) and the advanced part (square tube frame, custom-profile legs, top plate: 9 bodies, legs folder 4 x 374.6 mm)
+- [x] 4.4 Demoed 2026-11-13 (2 demos approved) and merged
 
 ## 5. Cut list folders and the drawing cut list
 

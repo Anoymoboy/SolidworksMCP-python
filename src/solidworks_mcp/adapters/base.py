@@ -2619,6 +2619,37 @@ class SolidWorksAdapter(ABC):
             error="edit_structural_member is not implemented by this adapter",
         )
 
+    async def create_weldment_profile(
+        self,
+        sketch_name: str,
+        standard: str,
+        profile_type: str,
+        size: str,
+        description: str | None = None,
+        overwrite: bool = False,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Save the active part's 2D sketch as a weldment profile in the library.
+
+        Args:
+            sketch_name (str): The closed profile sketch; the origin becomes
+                the member's pierce point.
+            standard (str): Library standard folder (created if new).
+            profile_type (str): Profile type folder (created if new).
+            size (str): The size, the file name.
+            description (str | None): Cut list DESCRIPTION; default
+                "<PROFILE_TYPE> <SIZE>".
+            overwrite (bool): Replace an existing size.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``path``, ``standard``,
+            ``profile_type``, ``size``, ``description`` and
+            ``profile_document_closed``.
+        """
+        return AdapterResult(
+            status=AdapterResultStatus.ERROR,
+            error="create_weldment_profile is not implemented by this adapter",
+        )
+
     async def insert_model_dimensions(
         self,
         view_name: str | None = None,

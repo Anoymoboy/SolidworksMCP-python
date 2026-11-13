@@ -41,6 +41,14 @@ _CALLS = {
         "rectangular tube",
         [{"group": 1, "rotation_deg": 90.0}],
     ),
+    "create_weldment_profile": (
+        "Sketch1",
+        "mcp",
+        "flat tube",
+        "40 x 20 x 3",
+        "MY TUBE",
+        True,
+    ),
 }
 
 

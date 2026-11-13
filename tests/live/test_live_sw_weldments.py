@@ -558,3 +558,149 @@ async def test_a_new_profile_and_refused_edits(scratch):
     assert bad_group["error_type"] == "invalid_input"
     after = await tools["get_structural_member"]({"feature_name": name})
     assert after["data"]["size"] == "3 x 2 x 0.25"
+
+
+# ---- phase 4: custom profiles and an advanced weldment part ------------------------
+#
+# The custom profile: a 40 x 20 mm rectangle around the origin with a 34 x 14
+# mm rectangle inside (a 3 mm wall tube), filed under a throwaway standard that
+# each test removes from the library before and after.
+_CUSTOM = {
+    "standard": "mcp-live-test",
+    "profile_type": "flat tube",
+    "size": "40 x 20 x 3",
+}
+
+
+def _clean_custom_standard(adapter: Any) -> None:
+    import os
+    import shutil
+
+    root = adapter._wm_library_root()
+    shutil.rmtree(os.path.join(root, _CUSTOM["standard"]), ignore_errors=True)
+
+
+async def _save_custom_profile(adapter: Any, tools: dict[str, Any]) -> dict[str, Any]:
+    assert (await adapter.create_part()).is_success
+    sketch = await adapter.create_sketch("Front")
+    assert sketch.is_success, sketch.error
+    assert (await adapter.add_rectangle(-20, -10, 20, 10)).is_success
+    assert (await adapter.add_rectangle(-17, -7, 17, 7)).is_success
+    assert (await adapter.exit_sketch()).is_success
+    saved = await tools["create_weldment_profile"](
+        {"sketch_name": sketch.data, **_CUSTOM}
+    )
+    assert saved["status"] == "success", saved
+    return saved
+
+
+@pytest.mark.asyncio
+async def test_a_custom_profile_builds_a_member(scratch):
+    adapter = scratch.adapter
+    tools = await _tools(adapter)
+    _clean_custom_standard(adapter)
+    try:
+        saved = await _save_custom_profile(adapter, tools)
+        evidence("create_weldment_profile flat tube 40 x 20 x 3", saved)
+        assert saved["data"]["description"] == "FLAT TUBE 40 X 20 X 3"
+        assert saved["data"]["profile_document_closed"] is True
+        listed = await tools["list_weldment_profiles"](
+            {"standard": _CUSTOM["standard"]}
+        )
+        assert listed["data"]["standards"][0]["types"][0]["sizes"] == ["40 x 20 x 3"]
+
+        names = await _sketch(adapter, tools, [([0, 0, 0], [300, 0, 0])])
+        member = await tools["add_structural_member"](
+            {"sketch_name": "3DSketch1", **_CUSTOM, "groups": [{"segments": names}]}
+        )
+        _show(adapter)
+        evidence("add_structural_member with the custom profile", member)
+        assert member["status"] == "success", member
+        # (40 x 20 - 34 x 14) x 300
+        assert member["data"]["volume_mm3"] == pytest.approx(97200.0, abs=0.5)
+        assert member["data"]["members"][0]["description"] == "FLAT TUBE 40 X 20 X 3"
+
+        await adapter.close_model(False)
+        assert (await adapter.create_part()).is_success
+        sketch = await adapter.create_sketch("Front")
+        assert (await adapter.add_rectangle(-20, -10, 20, 10)).is_success
+        assert (await adapter.exit_sketch()).is_success
+        duplicate = await tools["create_weldment_profile"](
+            {"sketch_name": sketch.data, **_CUSTOM}
+        )
+        evidence("create_weldment_profile again without overwrite", duplicate)
+        assert duplicate["error_type"] == "invalid_input"
+    finally:
+        _clean_custom_standard(adapter)
+
+
+@pytest.mark.asyncio
+async def test_an_advanced_weldment_part(scratch):
+    """A frame, legs in a custom profile, and a top plate: three cut list kinds."""
+    from solidworks_mcp.adapters.base import ExtrusionParameters
+
+    adapter = scratch.adapter
+    tools = await _tools(adapter)
+    _clean_custom_standard(adapter)
+    try:
+        await _save_custom_profile(adapter, tools)
+        # Legs run down from the frame's underside (z = -25.4) at each corner.
+        legs = [
+            ([x, y, -25.4], [x, y, -400])
+            for x, y in ((0, 0), (500, 0), (500, 300), (0, 300))
+        ]
+        names = await _sketch(adapter, tools, [*_RECTANGLE, *legs])
+        frame = await tools["add_structural_member"](
+            {
+                "sketch_name": "3DSketch1",
+                **_PROFILE,
+                "groups": [{"segments": names[:4]}],
+            }
+        )
+        assert frame["status"] == "success", frame
+        leg_member = await tools["add_structural_member"](
+            {
+                "sketch_name": "3DSketch1",
+                **_CUSTOM,
+                "groups": [{"segments": names[4:]}],
+            }
+        )
+        assert leg_member["status"] == "success", leg_member
+
+        # A 6 mm top plate on the frame's top face, kept as its own body.
+        plane = await adapter.create_reference_plane("Front Plane", offset=25.4)
+        assert plane.is_success, plane.error
+        plate_sketch = await adapter.create_sketch(plane.data["name"])
+        assert plate_sketch.is_success, plate_sketch.error
+        assert (await adapter.add_rectangle(0, 0, 500, 300)).is_success
+        assert (await adapter.exit_sketch()).is_success
+        plate = await adapter.create_extrusion(
+            ExtrusionParameters(
+                depth=6.0, merge_result=False, sketch_name=plate_sketch.data
+            )
+        )
+        assert plate.is_success, plate.error
+
+        cut = await adapter.get_cut_list_properties()
+        assert cut.is_success, cut.error
+        from solidworks_mcp.adapters.solidworks.weldments import member_lengths
+
+        folders = member_lengths(cut.data["cut_lists"])
+        _show(adapter)
+        evidence(
+            "advanced weldment cut list (folder, quantity, length)",
+            [
+                (f["description"] or f["folder"], f["quantity"], f["length_mm"])
+                for f in folders
+            ],
+        )
+        assert len(_body_extents(adapter)) == 9
+        by_description = {f["description"]: f for f in folders}
+        legs_folder = by_description["FLAT TUBE 40 X 20 X 3"]
+        assert legs_folder["quantity"] == 4
+        assert legs_folder["length_mm"] == pytest.approx(374.6, abs=0.05)
+        assert sum(f["quantity"] for f in folders) == 9
+        # The plate sits on the frame: z 25.4..31.4, 500 x 300.
+        assert (500.0, 300.0, 6.0) in _body_extents(adapter)
+    finally:
+        _clean_custom_standard(adapter)

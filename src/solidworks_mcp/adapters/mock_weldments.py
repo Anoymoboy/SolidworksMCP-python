@@ -23,8 +23,10 @@ from .solidworks.weldments import (
     check_groups,
     check_gusset_inputs,
     check_member_edit,
+    check_profile_names,
     check_trim_inputs,
     member_lengths,
+    profile_description,
     resolve_profile,
     walk_profile_library,
 )
@@ -48,32 +50,47 @@ def _error(message: str) -> AdapterResult[Any]:
     return AdapterResult(status=AdapterResultStatus.ERROR, error=message)
 
 
-def _mock_listdir(path: str) -> list[str]:
+def _merged(
+    extra: dict[str, dict[str, list[str]]] | None,
+) -> dict[str, dict[str, list[str]]]:
+    """The canned profiles plus the ones a test saved."""
+    merged = {std: dict(types) for std, types in MOCK_PROFILES.items()}
+    for std, types in (extra or {}).items():
+        for kind, sizes in types.items():
+            merged.setdefault(std, {}).setdefault(kind, [])
+            merged[std][kind] = sorted(set(merged[std][kind]) | set(sizes))
+    return merged
+
+
+def _mock_listdir(path: str, profiles: dict[str, dict[str, list[str]]]) -> list[str]:
     parts = path[len(MOCK_PROFILE_LIBRARY) :].strip("\\").split("\\")
     if parts == [""]:
-        return list(MOCK_PROFILES)
-    return [f"{name}.sldlfp" for name in MOCK_PROFILES.get(parts[0], {})]
+        return list(profiles)
+    return [f"{name}.sldlfp" for name in profiles.get(parts[0], {})]
 
 
 def _mock_isdir(path: str) -> bool:
     return not path.lower().endswith(".sldlfp")
 
 
-def _mock_sizes(path: str) -> list[str]:
+def _mock_sizes(path: str, profiles: dict[str, dict[str, list[str]]]) -> list[str]:
     standard, file_name = path[len(MOCK_PROFILE_LIBRARY) :].strip("\\").split("\\")
-    return MOCK_PROFILES[standard][file_name[: -len(".sldlfp")]]
+    return profiles[standard][file_name[: -len(".sldlfp")]]
 
 
 def mock_profile_library(
-    standard: str | None, profile_type: str | None
+    standard: str | None,
+    profile_type: str | None,
+    extra: dict[str, dict[str, list[str]]] | None = None,
 ) -> list[dict[str, Any]]:
-    """The canned library, read through the real walker."""
+    """The canned library (plus saved profiles), read through the real walker."""
+    profiles = _merged(extra)
     return walk_profile_library(
         MOCK_PROFILE_LIBRARY,
-        _mock_sizes,
+        lambda path: _mock_sizes(path, profiles),
         standard,
         profile_type,
-        listdir=_mock_listdir,
+        listdir=lambda path: _mock_listdir(path, profiles),
         isdir=_mock_isdir,
         join=ntpath.join,
     )
@@ -93,6 +110,64 @@ class MockWeldmentsMixin:
     def _wm_mock(self) -> dict[str, Any]:
         """Weldment state: 3D sketch lines and members per document."""
         return self.__dict__.setdefault("_weldment_state", {"lines": {}, "members": {}})
+
+    def _wm_mock_saved(self) -> dict[str, dict[str, list[str]]]:
+        """Profiles saved with create_weldment_profile: standard -> type -> sizes."""
+        return self._wm_mock().setdefault("saved_profiles", {})
+
+    async def create_weldment_profile(
+        self,
+        sketch_name: str,
+        standard: str,
+        profile_type: str,
+        size: str,
+        description: str | None = None,
+        overwrite: bool = False,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mock: file the profile in the mock library; closes the document."""
+        guard = self._mock_doc_error({"Part"}, "create_weldment_profile")
+        if guard is not None:
+            return guard
+        problem = check_profile_names(standard, profile_type, size)
+        if problem:
+            return _error(problem)
+        if self._current_sketch:
+            return _error("A sketch is still open; close it with exit_sketch")
+        if self._sketches.get(sketch_name) in (None, "3D"):
+            return _error(
+                f"Sketch {sketch_name!r} not found as a 2D sketch; draw the "
+                "profile in a 2D sketch (create_sketch)"
+            )
+        if profile_type in MOCK_PROFILES.get(standard, {}):
+            return _error(
+                f"{standard}\\{profile_type}.sldlfp already holds profile type "
+                f"{profile_type!r} with its sizes as configurations; choose "
+                "another profile_type"
+            )
+        sizes = (
+            self._wm_mock_saved().setdefault(standard, {}).setdefault(profile_type, [])
+        )
+        if size in sizes and not overwrite:
+            return _error(
+                f"Profile {standard}\\{profile_type}\\{size}.sldlfp already "
+                "exists; give overwrite true to replace it, or another size"
+            )
+        if size not in sizes:
+            sizes.append(size)
+        self._operation_count += 1
+        closed = await self.close_model(False)  # type: ignore[attr-defined]
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data={
+                "path": f"{MOCK_PROFILE_LIBRARY}\\{standard}\\{profile_type}\\{size}.sldlfp",
+                "standard": standard,
+                "profile_type": profile_type,
+                "size": size,
+                "description": profile_description(profile_type, size, description),
+                "profile_document_closed": closed.is_success,
+                "mock": True,
+            },
+        )
 
     def _wm_mock_members(self) -> list[dict[str, Any]] | None:
         """The active part's members, or ``None`` when it is not a weldment."""
@@ -148,7 +223,9 @@ class MockWeldmentsMixin:
     ) -> AdapterResult[dict[str, Any]]:
         """Mock: the canned profile library."""
         try:
-            standards = mock_profile_library(standard, profile_type)
+            standards = mock_profile_library(
+                standard, profile_type, self._wm_mock_saved()
+            )
         except LookupError as exc:
             return _error(str(exc))
         return AdapterResult(
@@ -173,7 +250,9 @@ class MockWeldmentsMixin:
             return _error(problem)
         try:
             path, configuration = resolve_profile(
-                mock_profile_library(standard, profile_type), profile_type, size
+                mock_profile_library(standard, profile_type, self._wm_mock_saved()),
+                profile_type,
+                size,
             )
         except LookupError as exc:
             return _error(str(exc))
@@ -316,7 +395,9 @@ class MockWeldmentsMixin:
         )
         try:
             path, configuration = resolve_profile(
-                mock_profile_library(new_standard, new_type), new_type, new_size
+                mock_profile_library(new_standard, new_type, self._wm_mock_saved()),
+                new_type,
+                new_size,
             )
         except LookupError as exc:
             return _error(str(exc))

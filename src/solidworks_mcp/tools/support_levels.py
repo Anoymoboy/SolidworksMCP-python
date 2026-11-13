@@ -171,6 +171,7 @@ SUPPORT_LEVELS: dict[str, Support] = {
     "add_gusset": _STABLE,
     "get_structural_member": _STABLE,
     "edit_structural_member": _STABLE,
+    "create_weldment_profile": _STABLE,
     "get_material": _beta("reads the material's name and library, not its properties."),
     "list_available_materials": _STABLE,
     "list_model_dimensions": _STABLE,

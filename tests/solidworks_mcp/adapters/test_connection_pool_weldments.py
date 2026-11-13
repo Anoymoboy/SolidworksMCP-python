@@ -28,6 +28,7 @@ _CALLS = {
     ),
     "get_structural_member": ("pipe(1)",),
     "edit_structural_member": ("pipe(1)", "1.0 sch 40", None, None, None),
+    "create_weldment_profile": ("Sketch1", "mcp", "flat tube", "1", None, False),
 }
 
 

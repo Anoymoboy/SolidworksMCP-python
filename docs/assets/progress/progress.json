@@ -1,8 +1,8 @@
 {
  "tools": {
-  "total": 187,
+  "total": 188,
   "by_level": {
-   "stable": 114,
+   "stable": 115,
    "beta": 23,
    "experimental": 10,
    "planned": 40
@@ -581,6 +581,13 @@
     "level": "planned",
     "reason": "no adapter implements it yet.",
     "summary": "Create a part, assembly or drawing template file (.prtdot, .asmdot, .drwdot) with standard settings."
+   },
+   {
+    "name": "create_weldment_profile",
+    "family": "weldments",
+    "level": "stable",
+    "reason": "",
+    "summary": "Save a 2D sketch as a custom weldment profile in the library, so add_structural_member can build members with it."
    },
    {
     "name": "delete_feature",

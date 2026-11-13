@@ -249,3 +249,80 @@ async def test_member_read_and_edit_errors() -> None:
         "is not a size of 'square tube'"
         in (await adapter.edit_structural_member(name, size="9")).error
     )
+
+
+async def _profile_sketch(adapter: MockSolidWorksAdapter) -> str:
+    await adapter.create_part()
+    sketch = await adapter.create_sketch("Front")
+    await adapter.add_rectangle(-20, -10, 20, 10)
+    await adapter.exit_sketch()
+    return sketch.data["name"]
+
+
+@pytest.mark.asyncio
+async def test_a_saved_profile_builds_members() -> None:
+    adapter = MockSolidWorksAdapter({})
+    await adapter.connect()
+    name = await _profile_sketch(adapter)
+    saved = await adapter.create_weldment_profile(
+        name, "mcp", "flat tube", "40 x 20 x 3"
+    )
+    assert saved.data["description"] == "FLAT TUBE 40 X 20 X 3"
+    assert saved.data["profile_document_closed"] is True
+    listed = await adapter.list_weldment_profiles("mcp")
+    assert listed.data["standards"][0]["types"][0]["sizes"] == ["40 x 20 x 3"]
+
+    await adapter.create_part()
+    await adapter.create_3d_sketch()
+    await adapter.add_3d_line([0, 0, 0], [300, 0, 0])
+    await adapter.exit_sketch()
+    member = await adapter.add_structural_member(
+        "3DSketch1", "mcp", "flat tube", "40 x 20 x 3", [{"segments": ["Line1"]}]
+    )
+    assert member.data["members"][0]["length_mm"] == 300.0
+    edited = await adapter.edit_structural_member(
+        member.data["feature"],
+        standard="ansi inch",
+        profile_type="pipe",
+        size="1.0 sch 40",
+    )
+    assert edited.data["profile_type"] == "pipe"
+
+
+@pytest.mark.asyncio
+async def test_profile_save_errors() -> None:
+    adapter = MockSolidWorksAdapter({})
+    await adapter.connect()
+    assert (
+        "needs an active part"
+        in (await adapter.create_weldment_profile("Sketch1", "mcp", "t", "s")).error
+    )
+    name = await _profile_sketch(adapter)
+    assert (
+        "may not contain"
+        in (await adapter.create_weldment_profile(name, "a/b", "t", "s")).error
+    )
+    assert (
+        "not found as a 2D sketch"
+        in (await adapter.create_weldment_profile("Sketch9", "mcp", "t", "s")).error
+    )
+    assert (
+        "already holds profile type"
+        in (
+            await adapter.create_weldment_profile(name, "ansi inch", "square tube", "9")
+        ).error
+    )
+    assert (await adapter.create_weldment_profile(name, "mcp", "t", "s")).is_success
+    name = await _profile_sketch(adapter)
+    assert (
+        "already exists"
+        in (await adapter.create_weldment_profile(name, "mcp", "t", "s")).error
+    )
+    assert (
+        await adapter.create_weldment_profile(name, "mcp", "t", "s", overwrite=True)
+    ).is_success
+    await adapter.create_sketch("Front")
+    assert (
+        "still open"
+        in (await adapter.create_weldment_profile(name, "mcp", "t", "s2")).error
+    )
