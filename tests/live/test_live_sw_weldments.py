@@ -480,6 +480,8 @@ async def test_a_bigger_tube_lengthens_the_members(scratch):
     assert edited["status"] == "success", edited
     assert edited["data"]["size"] == "3 x 3 x 0.25"
     assert edited["data"]["renamed_from"] == name
+    # The edit's stray copy of the profile sketch is gone (pitfall #43).
+    assert len(edited["data"]["removed_stray_sketches"]) == 1
     # 76.2 mm tube: mitred members are the sketch length + 76.2; the leg
     # stops at the frame's top face (400 - 38.1).
     evidence("member lengths with 3 x 3 tube", _lengths(edited["data"]))

@@ -188,6 +188,14 @@ VARIANT(VT_DISPATCH, None))`, change the data, and call
 Groups are read from `data.Groups`, changed one by one, and written back as
 a `VT_ARRAY | VT_DISPATCH`.
 
+**A stray profile sketch.** A size or profile change gives the member a new
+profile sketch of its own (Sketch1 → Sketch12, under the member). It also
+leaves an unused copy (Sketch11) at the top of the tree, drawn in the
+graphics. A group-only edit leaves none. Deleting the copy keeps every body
+and rebuilds cleanly (`probe_profile_sketch.py`). The edit therefore notes
+the top-level sketches first, deletes any new one afterwards, and reports
+them as `removed_stray_sketches`.
+
 **Per-corner changes.** `IFeatureManager.GetCornerManagementFolders`
 returns nothing for structural members built with
 `InsertStructuralWeldment5`. The corner management interfaces

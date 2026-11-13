@@ -800,6 +800,59 @@ class SolidWorksWeldmentsMixin:
             "groups": groups,
         }
 
+    def _wm_top_sketches(self) -> dict[str, Any]:
+        """Top-level 2D sketches (``ProfileFeature``) by name."""
+        model = _flag(self.currentModel, "FirstFeature")
+        out: dict[str, Any] = {}
+        feature = self._attempt(lambda: model.FirstFeature())
+        while feature is not None:
+            feature = _flag(feature, "GetTypeName2", "GetNextFeature")
+            if self._attempt(lambda f=feature: f.GetTypeName2()) == "ProfileFeature":
+                out[str(feature.Name)] = feature
+            feature = self._attempt(lambda f=feature: f.GetNextFeature())
+        return out
+
+    def _wm_remove_stray_sketches(self, before: set[str]) -> list[str]:
+        """Delete top-level sketches a profile edit left behind.
+
+        A size or profile change gives the member a new profile sketch of its
+        own and leaves a copy at the top of the tree (design.md D7); the
+        member does not use the copy.
+        """
+        model = _flag(self.currentModel, "ClearSelection2", "EditDelete")
+        removed = []
+        for name, feature in self._wm_top_sketches().items():
+            if name in before:
+                continue
+            model.ClearSelection2(True)
+            if _flag(feature, "Select2").Select2(False, 0):
+                model.EditDelete()
+                removed.append(name)
+        model.ClearSelection2(True)
+        return removed
+
+    def _wm_hide_profile_sketch(self, member: Any) -> bool:
+        """Hide the member's own profile sketch, which an edit leaves shown.
+
+        A freshly built member keeps it hidden; after a size or profile edit
+        SOLIDWORKS draws the new one in the graphics (design.md D7).
+        """
+        model = _flag(self.currentModel, "ClearSelection2", "BlankSketch")
+        sub = self._attempt(
+            lambda: _flag(member, "GetFirstSubFeature").GetFirstSubFeature()
+        )
+        hidden = False
+        while sub is not None:
+            sub = _flag(sub, "GetTypeName2", "GetNextSubFeature", "Select2")
+            if self._attempt(lambda s=sub: s.GetTypeName2()) == "ProfileFeature":
+                model.ClearSelection2(True)
+                if self._attempt(lambda s=sub: s.Select2(False, 0), default=False):
+                    model.BlankSketch()
+                    hidden = True
+            sub = self._attempt(lambda s=sub: s.GetNextSubFeature())
+        model.ClearSelection2(True)
+        return hidden
+
     def _wm_open(self, feature: Any) -> Any:
         from .features import _null_callout
 
@@ -877,6 +930,7 @@ class SolidWorksWeldmentsMixin:
             from .features import _null_callout
 
             feature = self._wm_member_feature(feature_name)
+            sketches_before = set(self._wm_top_sketches())
             data = self._wm_open(feature)
             committed = False
             try:
@@ -920,6 +974,9 @@ class SolidWorksWeldmentsMixin:
                     f"SOLIDWORKS refused the edit of {feature_name!r}; the part "
                     "is unchanged"
                 )
+            removed = self._wm_remove_stray_sketches(sketches_before)
+            if profile is not None:
+                self._wm_hide_profile_sketch(feature)
             self._attempt(
                 lambda: _flag(self.currentModel, "ForceRebuild3").ForceRebuild3(True)
             )
@@ -935,6 +992,7 @@ class SolidWorksWeldmentsMixin:
             return {
                 "feature": name,
                 "renamed_from": feature_name if name != feature_name else None,
+                "removed_stray_sketches": removed,
                 **described,
                 **self._wm_shape(),
             }

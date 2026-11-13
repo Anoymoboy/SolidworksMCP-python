@@ -353,6 +353,7 @@ class MockWeldmentsMixin:
             data={
                 "feature": name,
                 "renamed_from": feature_name if name != feature_name else None,
+                "removed_stray_sketches": [],
                 **copy.deepcopy(record),
                 "body_count": self._wm_mock_body_count(),
                 "volume_mm3": None,

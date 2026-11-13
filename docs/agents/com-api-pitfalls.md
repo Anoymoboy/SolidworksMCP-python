@@ -1401,6 +1401,10 @@ Measured live on SOLIDWORKS 2025, 2026-11-13 (`spikes/weldments/probe_edit_membe
   new profile: "square tube 2 x 2 x 0.25(1)" becomes "Square tube 3 X 3 X
   0.25(1)". Looking the feature up again by its old name fails, so read it
   back through the same `IFeature`.
+- A size or profile change also leaves an **unused copy of the profile
+  sketch** at the top of the tree, visible in the graphics. The member gets
+  its own new profile sketch as a sub-feature. Delete the copy: the member
+  rebuilds with every body.
 - `IFeatureManager.GetCornerManagementFolders` returns nothing for members
   built with `InsertStructuralWeldment5`. The corner management interfaces
   (`ICornerTreatmentGroupFolder`, `ICornerTreatmentFeatureData`) serve the

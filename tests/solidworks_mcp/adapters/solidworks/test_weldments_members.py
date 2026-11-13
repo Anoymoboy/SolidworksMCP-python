@@ -48,6 +48,23 @@ class _Data:
         self.released += 1
 
 
+class _Sub:
+    def __init__(self, subs: list[Any], kind: str, selectable: bool = True) -> None:
+        self.subs = subs
+        self.kind = kind
+        self.selectable = selectable
+
+    def GetTypeName2(self):
+        return self.kind
+
+    def GetNextSubFeature(self):
+        index = self.subs.index(self)
+        return self.subs[index + 1] if index + 1 < len(self.subs) else None
+
+    def Select2(self, append, mark):
+        return self.selectable
+
+
 class _Member:
     def __init__(self, path: str, kind: str = "WeldMemberFeat") -> None:
         self.Name = "square tube 2 x 2 x 0.25(1)"
@@ -55,6 +72,13 @@ class _Member:
         self.data = _Data(path)
         self.modify_ok = True
         self.modified: list[Any] = []
+        self.subs: list[Any] = []
+        self.subs.extend(
+            [_Sub(self.subs, "RefPlane"), _Sub(self.subs, "ProfileFeature")]
+        )
+
+    def GetFirstSubFeature(self):
+        return self.subs[0] if self.subs else None
 
     def GetTypeName2(self):
         return self.kind
@@ -85,6 +109,9 @@ class _MemberModel(_Model):
 
     def ForceRebuild3(self, _top):
         self.rebuilt += 1
+
+    def BlankSketch(self):
+        self.blanked = getattr(self, "blanked", 0) + 1
 
 
 @pytest.fixture(autouse=True)
@@ -307,3 +334,102 @@ async def test_edit_errors_leave_the_part_unchanged(library) -> None:  # noqa: F
     )
     assert "SOLIDWORKS refused the edit" in result.error
     assert model.member.data.released == 1
+
+
+class _TreeFeature:
+    def __init__(self, tree: list[Any], name: str, kind: str, selectable: bool = True):
+        self.tree = tree
+        self.Name = name
+        self.kind = kind
+        self.selectable = selectable
+
+    def GetTypeName2(self):
+        return self.kind
+
+    def GetNextFeature(self):
+        index = self.tree.index(self)
+        return self.tree[index + 1] if index + 1 < len(self.tree) else None
+
+    def Select2(self, append, mark):
+        self.tree.selected = self if self.selectable else None
+        return self.selectable
+
+
+class _Tree(list):
+    selected: Any = None
+
+
+class _TreeModel(_MemberModel):
+    """A member whose size edit leaves a stray sketch at the top of the tree."""
+
+    def __init__(self, member: _Member, stray_selectable: bool = True) -> None:
+        super().__init__(member)
+        self.tree = _Tree()
+        self.tree.extend(
+            [
+                _TreeFeature(self.tree, "3DSketch1", "3DProfileFeature"),
+                _TreeFeature(self.tree, "Sketch5", "ProfileFeature"),
+            ]
+        )
+        modify = member.ModifyDefinition
+
+        def _modify(data, model, component):
+            ok = modify(data, model, component)
+            self.tree.insert(
+                1,
+                _TreeFeature(self.tree, "Sketch11", "ProfileFeature", stray_selectable),
+            )
+            return ok
+
+        member.ModifyDefinition = _modify
+
+    def FirstFeature(self):
+        return self.tree[0] if self.tree else None
+
+    def EditDelete(self):
+        if self.tree.selected is not None:
+            self.tree.remove(self.tree.selected)
+            self.tree.selected = None
+        return True
+
+
+@pytest.mark.asyncio
+async def test_a_size_edit_removes_the_stray_profile_sketch(library) -> None:  # noqa: F811
+    path = _member_part(library).member.data.WeldmentProfilePath
+    model = _TreeModel(_Member(path))
+    result = await _Harness(model, library=library).edit_structural_member(
+        "square tube 2 x 2 x 0.25(1)", size="3 x 3 x 0.25"
+    )
+    assert result.is_success, result.error
+    assert result.data["removed_stray_sketches"] == ["Sketch11"]
+    assert [f.Name for f in model.tree] == ["3DSketch1", "Sketch5"]
+    # The member's own new profile sketch is hidden again.
+    assert model.blanked == 1
+
+
+@pytest.mark.asyncio
+async def test_a_group_edit_hides_nothing_and_an_unselectable_sketch_stays(
+    library,  # noqa: F811
+) -> None:
+    model = _member_part(library)
+    await _Harness(model, library=library).edit_structural_member(
+        "square tube 2 x 2 x 0.25(1)", groups=[{"group": 1, "rotation_deg": 5}]
+    )
+    assert getattr(model, "blanked", 0) == 0
+    model = _member_part(library)
+    model.member.subs[1].selectable = False
+    await _Harness(model, library=library).edit_structural_member(
+        "square tube 2 x 2 x 0.25(1)", size="3 x 3 x 0.25"
+    )
+    assert getattr(model, "blanked", 0) == 0
+
+
+@pytest.mark.asyncio
+async def test_a_stray_sketch_that_cannot_be_selected_is_left(library) -> None:  # noqa: F811
+    path = _member_part(library).member.data.WeldmentProfilePath
+    model = _TreeModel(_Member(path), stray_selectable=False)
+    result = await _Harness(model, library=library).edit_structural_member(
+        "square tube 2 x 2 x 0.25(1)", size="3 x 3 x 0.25"
+    )
+    assert result.data["removed_stray_sketches"] == []
+    assert [f.Name for f in model.tree] == ["3DSketch1", "Sketch11", "Sketch5"]
