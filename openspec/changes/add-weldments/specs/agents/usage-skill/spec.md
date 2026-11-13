@@ -12,6 +12,8 @@ The usage skill SHALL have a weldments section covering:
 - that later groups are trimmed against earlier ones
 - how to check member lengths with the payload or
   `get_cut_list_properties`
+- managing cut list folders with `manage_cut_list` and tabling them on a
+  drawing with `insert_weldment_cut_list`
 
 #### Scenario: The section exists
 

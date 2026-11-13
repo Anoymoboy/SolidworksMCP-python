@@ -704,3 +704,111 @@ async def test_an_advanced_weldment_part(scratch):
         assert (500.0, 300.0, 6.0) in _body_extents(adapter)
     finally:
         _clean_custom_standard(adapter)
+
+
+# ---- Phase 5: cut list folders and the drawing cut list table -----------------------
+
+
+async def _frame_with_leg(adapter: Any, tools: dict[str, Any]) -> list[str]:
+    """The mitred frame plus the leg; its three cut list folder names."""
+    names = await _sketch(adapter, tools, [*_RECTANGLE, _LEG])
+    member = await tools["add_structural_member"](
+        {
+            "sketch_name": "3DSketch1",
+            **_PROFILE,
+            "groups": [{"segments": names[:4]}, {"segments": names[4:]}],
+        }
+    )
+    assert member["status"] == "success", member
+    listed = await tools["manage_cut_list"]({})
+    assert listed["status"] == "success", listed
+    return [f["name"] for f in listed["data"]["folders"]]
+
+
+def _folder_rows(data: dict[str, Any]) -> list[tuple[Any, ...]]:
+    return [
+        (f["name"], f["quantity"], f["length_mm"], f["excluded"])
+        for f in data["folders"]
+    ]
+
+
+@pytest.mark.asyncio
+async def test_cut_list_folders_are_renamed_described_and_excluded(scratch):
+    adapter = scratch.adapter
+    tools = await _tools(adapter)
+    names = await _frame_with_leg(adapter, tools)
+    assert len(names) == 3
+
+    changed = await tools["manage_cut_list"](
+        {
+            "folder": names[0],
+            "rename_to": "Long rails",
+            "properties": {"FINISH": "PAINT BLACK"},
+        }
+    )
+    assert changed["status"] == "success", changed
+    excluded = await tools["manage_cut_list"]({"folder": names[2], "exclude": True})
+    assert excluded["status"] == "success", excluded
+    _show(adapter)
+    evidence(
+        "cut list folders (name, qty, length, excluded)", _folder_rows(excluded["data"])
+    )
+    evidence(
+        "the renamed folder's FINISH", changed["data"]["folder"]["properties"]["FINISH"]
+    )
+    assert _folder_rows(excluded["data"]) == [
+        ("Long rails", 2, 550.8, False),
+        (names[1], 2, 350.8, False),
+        (names[2], 1, 374.6, True),
+    ]
+    assert changed["data"]["folder"]["properties"]["FINISH"] == "PAINT BLACK"
+
+    # The rename survives a rebuild and a cut list update.
+    assert (await adapter.rebuild_model()).is_success
+    again = await tools["manage_cut_list"]({"automatic": False})
+    assert again["data"]["automatic"] is False
+    assert again["data"]["folders"][0]["name"] == "Long rails"
+    back = await tools["manage_cut_list"]({"automatic": True})
+    assert back["data"]["automatic"] is True
+
+    duplicate = await tools["manage_cut_list"](
+        {"folder": "long rails", "rename_to": names[1]}
+    )
+    missing = await tools["manage_cut_list"]({"folder": "Legs", "exclude": True})
+    evidence("a duplicate name and an unknown folder", [duplicate, missing])
+    assert duplicate["error_type"] == "invalid_input"
+    assert missing["error_type"] == "invalid_input"
+    assert "Long rails" in missing["message"]
+
+
+@pytest.mark.asyncio
+async def test_the_drawing_cut_list_table(scratch, tmp_path):
+    adapter = scratch.adapter
+    tools = await _tools(adapter)
+    names = await _frame_with_leg(adapter, tools)
+    await tools["manage_cut_list"]({"folder": names[2], "exclude": True})
+    part = str(tmp_path / "cut_list_frame.SLDPRT")
+    assert (await adapter.save_file(part)).is_success
+    scratch.written_files.append(part)
+
+    assert (await adapter.create_drawing()).is_success
+    view = await adapter.create_drawing_view(
+        {"model_path": part, "orientation": "isometric"}
+    )
+    assert view.is_success, view.error
+    table = await tools["insert_weldment_cut_list"]({"view_name": view.data["name"]})
+    evidence("cut list table", table.get("data"))
+    assert table["status"] == "success", table
+    data = table["data"]
+    assert data["columns"] == ["ITEM NO.", "QTY.", "DESCRIPTION", "LENGTH"]
+    # The excluded leg has no row.
+    assert data["rows"] == [
+        ["1", "2", "TUBE, SQUARE 50.80 X 50.80 X 6.35", "550.8"],
+        ["2", "2", "TUBE, SQUARE 50.80 X 50.80 X 6.35", "350.8"],
+    ]
+    box = data["table_box_mm"]
+    assert box and box[0] >= 0 and box[1] >= 0, box
+
+    missing = await tools["insert_weldment_cut_list"]({"view_name": "Drawing View9"})
+    evidence("an unknown view", missing)
+    assert missing["error_type"] == "not_found"

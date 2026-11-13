@@ -1,6 +1,6 @@
 """Weldment tools: 3D sketch lines, the profile library (list, add custom
-profiles), structural members (build, read, edit), Trim/Extend, end caps and
-gussets.
+profiles), structural members (build, read, edit), Trim/Extend, end caps,
+gussets, cut list folders and the drawing cut list table.
 
 Inputs are in millimetres and degrees. Every tool calls a real adapter method
 (``adapters/solidworks/weldments.py``) and returns the adapter's own result.
@@ -296,6 +296,60 @@ class CreateWeldmentProfileInput(CompatInput):
     )
     overwrite: bool = Field(
         default=False, description="Replace a size that is already saved."
+    )
+
+
+class ManageCutListInput(CompatInput):
+    """Input schema for updating the cut list and changing its folders."""
+
+    folder: str | None = Field(
+        default=None,
+        description="The cut list folder to change, by its name (any case), "
+        "e.g. 'TUBE, SQUARE 50.80 X 50.80 X 6.35<1>'. Call with no input "
+        "first to list the folders.",
+    )
+    rename_to: str | None = Field(
+        default=None, description="A new name for the folder."
+    )
+    properties: dict[str, str] | None = Field(
+        default=None,
+        description="Text properties to set on the folder, name to value, "
+        "e.g. {'FINISH': 'PAINT BLACK'}. An existing value is replaced.",
+    )
+    exclude: bool | None = Field(
+        default=None,
+        description="true leaves the folder out of the drawing's cut list "
+        "table; false puts it back.",
+    )
+    automatic: bool | None = Field(
+        default=None,
+        description="Automatic cut list (new bodies sorted into folders) on or off.",
+    )
+    automatic_update: bool | None = Field(
+        default=None, description="Automatic cut list update on or off."
+    )
+
+
+class InsertWeldmentCutListInput(CompatInput):
+    """Input schema for the weldment cut list table on a drawing."""
+
+    view_name: str = Field(
+        description="A view of the weldment part on the active drawing, e.g. "
+        "'Drawing View1'."
+    )
+    template_path: str | None = Field(
+        default=None,
+        description="A .sldwldtbt table template; default the install's "
+        "'cut list.sldwldtbt' (ITEM NO., QTY., DESCRIPTION, LENGTH). With "
+        "no template found, every cut list property is a column.",
+    )
+    x_mm: float | None = Field(
+        default=None,
+        description="Table position on the sheet; give both or neither. "
+        "Neither: the sheet format's table anchor.",
+    )
+    y_mm: float | None = Field(
+        default=None, description="Table position on the sheet; see x_mm."
     )
 
 
@@ -616,4 +670,76 @@ async def register_weldment_tools(
             f"{input_data.size}",
         )
 
-    return 10
+    @mcp.tool()
+    async def manage_cut_list(
+        input_data: ManageCutListInput | None = None,
+    ) -> dict[str, Any]:
+        """Update a weldment's cut list and list its folders, or rename a folder, set its properties, exclude it, or switch automatic cut list.
+
+        With no input it updates the cut list and lists the folders. Changes
+        apply in order: the automatic settings, then the one `folder`, then
+        an update. Excluded folders stay in the part but are left out of
+        `insert_weldment_cut_list`'s table. Needs: an active part with a cut
+        list. Changes: the cut list folders and settings. Returns: `data`
+        with `automatic`, `automatic_update`, `updated`, `changes`, `folder`
+        (the changed folder with its `properties`) and `folders`, each with
+        `name`, `body_count`, `excluded`, `quantity`, `length_mm` and
+        `description`.
+
+        Args:
+            input_data: Every field is optional; `rename_to`, `properties`
+                and `exclude` need `folder`.
+        """
+        input_data = normalize_input(input_data, ManageCutListInput)
+        _supports("manage_cut_list")
+        result = await adapter.manage_cut_list(
+            input_data.folder,
+            input_data.rename_to,
+            input_data.properties,
+            input_data.exclude,
+            input_data.automatic,
+            input_data.automatic_update,
+        )
+        require_success(result, context="Failed to manage the cut list")
+        data = result.data or {}
+        changes = data.get("changes") or []
+        return _success(
+            result,
+            f"Cut list: {len(data.get('folders') or [])} folder(s)"
+            + (f"; {'; '.join(changes)}" if changes else ""),
+        )
+
+    @mcp.tool()
+    async def insert_weldment_cut_list(
+        input_data: InsertWeldmentCutListInput,
+    ) -> dict[str, Any]:
+        """Insert the weldment cut list table (item, quantity, description, length) for a view on a drawing.
+
+        One row per cut list folder that is not excluded (see
+        `manage_cut_list`). The table is checked to lie on the sheet; one
+        placed by the anchor is slid back onto it. Needs: an active drawing
+        with a view of a saved weldment part. Changes: adds a table to the
+        sheet. Returns: `data` with `view`, `template`, `row_count`,
+        `columns`, `rows` (cell text), `table_box_mm` and
+        `moved_onto_sheet`.
+
+        Args:
+            input_data: `view_name` is required.
+        """
+        input_data = normalize_input(input_data, InsertWeldmentCutListInput)
+        _supports("insert_weldment_cut_list")
+        result = await adapter.insert_weldment_cut_list(
+            input_data.view_name,
+            input_data.template_path,
+            input_data.x_mm,
+            input_data.y_mm,
+        )
+        require_success(result, context="Failed to insert the weldment cut list")
+        data = result.data or {}
+        return _success(
+            result,
+            f"Inserted a cut list table with {data.get('row_count')} row(s) "
+            f"for {input_data.view_name}",
+        )
+
+    return 12

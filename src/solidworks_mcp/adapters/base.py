@@ -2650,6 +2650,60 @@ class SolidWorksAdapter(ABC):
             error="create_weldment_profile is not implemented by this adapter",
         )
 
+    async def manage_cut_list(
+        self,
+        folder: str | None = None,
+        rename_to: str | None = None,
+        properties: dict[str, str] | None = None,
+        exclude: bool | None = None,
+        automatic: bool | None = None,
+        automatic_update: bool | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Update the active part's cut list and change its settings or one folder.
+
+        Args:
+            folder (str | None): The folder to change, by name.
+            rename_to (str | None): Its new name.
+            properties (dict[str, str] | None): Text properties to set on it.
+            exclude (bool | None): Leave it out of the drawing's cut list.
+            automatic (bool | None): Automatic cut list on or off.
+            automatic_update (bool | None): Automatic update on or off.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``automatic``,
+            ``automatic_update``, ``updated``, ``changes``, ``folder`` and
+            ``folders``.
+        """
+        return AdapterResult(
+            status=AdapterResultStatus.ERROR,
+            error="manage_cut_list is not implemented by this adapter",
+        )
+
+    async def insert_weldment_cut_list(
+        self,
+        view_name: str,
+        template_path: str | None = None,
+        x_mm: float | None = None,
+        y_mm: float | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Insert the weldment cut list table for a view on the active drawing.
+
+        Args:
+            view_name (str): A view of a weldment part.
+            template_path (str | None): A ``.sldwldtbt`` table template.
+            x_mm (float | None): Optional table position on the sheet.
+            y_mm (float | None): Optional table position on the sheet.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``view``, ``template``,
+            ``row_count``, ``columns``, ``rows``, ``table_box_mm`` and
+            ``moved_onto_sheet``.
+        """
+        return AdapterResult(
+            status=AdapterResultStatus.ERROR,
+            error="insert_weldment_cut_list is not implemented by this adapter",
+        )
+
     async def insert_model_dimensions(
         self,
         view_name: str | None = None,

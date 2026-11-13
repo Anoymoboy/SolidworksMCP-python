@@ -275,6 +275,31 @@ DEFAULT_RULES: tuple[ErrorRule, ...] = (
             r"is not a 2d sketch",
         ),
     ),
+    ErrorRule(
+        error_type=INVALID_INPUT,
+        hint=(
+            "Name a cut list folder manage_cut_list lists (call it with no "
+            "input), give a new name no other folder has, and for the table "
+            "a view of a weldment part and a .sldwldtbt template, then retry."
+        ),
+        patterns=(
+            r"no cut list folder named",
+            r"a cut list folder named .* already exists",
+            r"need the folder to change",
+            r"rename_to must not be empty",
+            r"property names must not be empty",
+            r"must be a \.sldwldtbt",
+            r"the view must show a weldment part",
+        ),
+    ),
+    ErrorRule(
+        error_type="wrong_document_type",
+        hint=(
+            "Open or build a weldment (add_structural_member) or sheet metal "
+            "part first; other parts have no cut list."
+        ),
+        patterns=(r"has no cut list; cut lists belong to",),
+    ),
 )
 
 _FALLBACK_HINTS = {

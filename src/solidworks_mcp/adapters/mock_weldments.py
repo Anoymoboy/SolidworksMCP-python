@@ -14,6 +14,12 @@ import ntpath
 from typing import Any
 
 from .base import AdapterResult, AdapterResultStatus
+from .solidworks.weldment_cut_lists import (
+    NO_CUT_LIST,
+    check_cut_list_changes,
+    folder_summary,
+    match_folder,
+)
 from .solidworks.weldments import (
     BRANCH_MESSAGE,
     NOT_A_WELDMENT,
@@ -100,8 +106,9 @@ class MockWeldmentsMixin:
     """Weldment methods of :class:`MockSolidWorksAdapter`."""
 
     # Provided by MockSolidWorksAdapter: _current_sketch, _sketches,
-    # _operation_count, _mock_doc_error and _mock_doc_key.
+    # _operation_count, _drawing_views, _mock_doc_error and _mock_doc_key.
     _current_sketch: str | None
+    _drawing_views: list[str]
     _sketches: dict[str, str]
     _operation_count: int
     _mock_doc_error: Any
@@ -278,6 +285,7 @@ class MockWeldmentsMixin:
 
         members = self._wm_mock()["members"]
         key = self._mock_doc_key()
+        self._wm_mock()["last_weldment"] = key
         weldment_added = key not in members
         existing = members.setdefault(key, [])
         description = f"{profile_type.upper()} {size or ''}".strip()
@@ -575,30 +583,183 @@ class MockWeldmentsMixin:
             },
         )
 
-    def _wm_mock_cut_lists(self) -> list[dict[str, Any]]:
-        """Cut list folders: members grouped by profile and length."""
+    def _wm_mock_cut_list_state(self, key: str) -> dict[str, Any]:
+        """Cut list settings and folder overrides of one document."""
+        return (
+            self._wm_mock()
+            .setdefault("cut_list", {})
+            .setdefault(
+                key,
+                {
+                    "automatic": True,
+                    "automatic_update": True,
+                    "names": {},
+                    "excluded": set(),
+                    "properties": {},
+                },
+            )
+        )
+
+    def _wm_mock_cut_lists(self, key: str | None = None) -> list[dict[str, Any]]:
+        """Cut list folders: members grouped by profile and length.
+
+        Folder renames and properties set with manage_cut_list are applied;
+        each folder keeps its original name as ``mock_id``.
+        """
+        key = key or self._mock_doc_key()
+        state = self._wm_mock_cut_list_state(key)
         folders: dict[tuple[str, float], int] = {}
-        for member in self._wm_mock_members() or []:
+        for member in self._wm_mock()["members"].get(key) or []:
             folder_key = (member["description"], round(member["length_mm"], 2))
             folders[folder_key] = folders.get(folder_key, 0) + 1
         out = []
         for index, ((description, length), count) in enumerate(folders.items(), 1):
-            name = f"{description}<{index}>"
+            original = f"{description}<{index}>"
+            properties = {
+                "LENGTH": {"value": '"LENGTH@@@..."', "resolved": f"{length:g}"},
+                "QUANTITY": {"value": '"QUANTITY@@@..."', "resolved": str(count)},
+                "DESCRIPTION": {"value": description, "resolved": description},
+            }
+            for name, value in state["properties"].get(original, {}).items():
+                properties[name] = {"value": value, "resolved": value}
             out.append(
                 {
-                    "name": name,
+                    "name": state["names"].get(original, original),
                     "body_count": count,
-                    "properties": {
-                        "LENGTH": {
-                            "value": '"LENGTH@@@..."',
-                            "resolved": f"{length:g}",
-                        },
-                        "QUANTITY": {
-                            "value": '"QUANTITY@@@..."',
-                            "resolved": str(count),
-                        },
-                        "DESCRIPTION": {"value": description, "resolved": description},
-                    },
+                    "properties": properties,
+                    "mock_id": original,
                 }
             )
         return out
+
+    async def manage_cut_list(
+        self,
+        folder: str | None = None,
+        rename_to: str | None = None,
+        properties: dict[str, str] | None = None,
+        exclude: bool | None = None,
+        automatic: bool | None = None,
+        automatic_update: bool | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mock cut list management: renames, properties and exclusions stick."""
+        guard = self._mock_doc_error({"Part"}, "manage_cut_list")
+        if guard is not None:
+            return guard
+        problem = check_cut_list_changes(folder, rename_to, properties, exclude)
+        if problem:
+            return _error(problem)
+        if not self._wm_mock_members():
+            return _error(NO_CUT_LIST)
+        key = self._mock_doc_key()
+        self._wm_mock()["last_weldment"] = key
+        state = self._wm_mock_cut_list_state(key)
+        changes: list[str] = []
+        if automatic is not None:
+            state["automatic"] = bool(automatic)
+            changes.append(f"automatic cut list {'on' if automatic else 'off'}")
+        if automatic_update is not None:
+            state["automatic_update"] = bool(automatic_update)
+            changes.append(f"automatic update {'on' if automatic_update else 'off'}")
+        edited = None
+        if folder:
+            cut_lists = self._wm_mock_cut_lists()
+            names = [c["name"] for c in cut_lists]
+            index = match_folder(names, folder)
+            if isinstance(index, str):
+                return _error(index)
+            original = cut_lists[index]["mock_id"]
+            edited = original
+            if rename_to is not None and rename_to != names[index]:
+                if rename_to.lower() in (n.lower() for n in names):
+                    return _error(
+                        f"A cut list folder named {rename_to!r} already exists"
+                    )
+                state["names"][original] = rename_to
+                changes.append(f"renamed {names[index]!r} to {rename_to!r}")
+            for name, value in (properties or {}).items():
+                state["properties"].setdefault(original, {})[name] = str(value)
+                changes.append(f"set {name} = {value!r}")
+            if exclude is not None:
+                if exclude:
+                    state["excluded"].add(original)
+                else:
+                    state["excluded"].discard(original)
+                current = state["names"].get(original, original)
+                changes.append(f"{'excluded' if exclude else 'included'} {current!r}")
+        self._operation_count += 1
+        summaries = [
+            folder_summary(c, c["mock_id"] in state["excluded"], c["mock_id"] == edited)
+            for c in self._wm_mock_cut_lists()
+        ]
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data={
+                "automatic": state["automatic"],
+                "automatic_update": state["automatic_update"],
+                "updated": True,
+                "changes": changes,
+                "folder": next((s for s in summaries if "properties" in s), None),
+                "folders": [
+                    {k: v for k, v in s.items() if k != "properties"} for s in summaries
+                ],
+                "mock": True,
+            },
+        )
+
+    async def insert_weldment_cut_list(
+        self,
+        view_name: str,
+        template_path: str | None = None,
+        x_mm: float | None = None,
+        y_mm: float | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mock cut list table: one row per folder of the last weldment.
+
+        Excluded folders are left out; the columns are the default
+        template's four.
+        """
+        guard = self._mock_doc_error({"Drawing"}, "insert_weldment_cut_list")
+        if guard is not None:
+            return guard
+        if template_path and not template_path.lower().endswith(".sldwldtbt"):
+            return _error("template_path must be a .sldwldtbt table template")
+        views = list(self._drawing_views)
+        if view_name not in views:
+            return _error(
+                f"No view named {view_name!r}. Views: {', '.join(views) or 'none'}"
+            )
+        key = self._wm_mock().get("last_weldment")
+        if key is None:
+            return _error(
+                f"InsertWeldmentTable returned nothing for view {view_name!r}; "
+                "the view must show a weldment part"
+            )
+        excluded = self._wm_mock_cut_list_state(key)["excluded"]
+        rows = []
+        for folder in self._wm_mock_cut_lists(key):
+            if folder["mock_id"] in excluded:
+                continue
+            summary = folder_summary(folder, False)
+            rows.append(
+                [
+                    str(len(rows) + 1),
+                    str(summary["quantity"]),
+                    str(summary["description"]),
+                    f"{summary['length_mm']:g}",
+                ]
+            )
+        self._operation_count += 1
+        x, y = (x_mm or 0.0), (y_mm or 0.0)
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data={
+                "view": view_name,
+                "template": template_path or "cut list.sldwldtbt",
+                "row_count": len(rows),
+                "columns": ["ITEM NO.", "QTY.", "DESCRIPTION", "LENGTH"],
+                "rows": rows,
+                "table_box_mm": [x, y, x + 199.3, y + 7.1 * (len(rows) + 1)],
+                "moved_onto_sheet": False,
+                "mock": True,
+            },
+        )

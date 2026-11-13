@@ -37,9 +37,10 @@ user, then merges, before the next phase starts.
 
 ## 5. Cut list folders and the drawing cut list
 
-- [ ] 5.1 Probe folder rename, `SetAutomaticCutList`, `UpdateCutList`, folder custom properties, `ExcludeFromCutList`, `IView.InsertWeldmentTable`
-- [ ] 5.2 `manage_cut_list`, `insert_weldment_cut_list` through every layer; unit tests
-- [ ] 5.3 Live tests (folder count and names, table row count and lengths); demo and merge
+- [x] 5.1 Probe folder rename, `SetAutomaticCutList`, `UpdateCutList`, folder custom properties, `ExcludeFromCutList`, `IView.InsertWeldmentTable` (design.md D9, pitfall #44)
+- [x] 5.2 `manage_cut_list`, `insert_weldment_cut_list` through every layer; unit tests
+- [x] 5.3 Live tests, 2 passing on SW 2025: three folders (2 x 550.8, 2 x 350.8, 1 x 374.6), rename + FINISH + exclude, rename kept through a rebuild, refused duplicate and unknown folder; the drawing table's two rows without the excluded leg
+- [ ] 5.4 Demo and merge
 
 ## 6. Close-out
 

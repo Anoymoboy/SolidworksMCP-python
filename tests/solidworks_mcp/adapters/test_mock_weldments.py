@@ -326,3 +326,100 @@ async def test_profile_save_errors() -> None:
         "still open"
         in (await adapter.create_weldment_profile(name, "mcp", "t", "s2")).error
     )
+
+
+async def _mock_frame(adapter: MockSolidWorksAdapter) -> None:
+    await adapter.create_part()
+    await adapter.create_3d_sketch()
+    for start, end in (
+        ([0, 0, 0], [500, 0, 0]),
+        ([500, 0, 0], [500, 300, 0]),
+        ([500, 300, 0], [0, 300, 0]),
+        ([0, 300, 0], [0, 0, 0]),
+    ):
+        await adapter.add_3d_line(start, end)
+    await adapter.exit_sketch()
+    await adapter.add_structural_member(
+        "3DSketch1",
+        "ansi inch",
+        "square tube",
+        "2 x 2 x 0.25",
+        [{"segments": ["Line1", "Line2", "Line3", "Line4"]}],
+    )
+
+
+@pytest.mark.asyncio
+async def test_mock_cut_list_folders_are_managed_and_tabled() -> None:
+    adapter = MockSolidWorksAdapter({})
+    await adapter.connect()
+    await _mock_frame(adapter)
+    listed = await adapter.manage_cut_list()
+    names = [f["name"] for f in listed.data["folders"]]
+    assert len(names) == 2 and listed.data["folder"] is None
+    changed = await adapter.manage_cut_list(
+        names[0].lower(),
+        rename_to="Long rails",
+        properties={"FINISH": "PAINT BLACK"},
+        exclude=True,
+        automatic=False,
+        automatic_update=False,
+    )
+    data = changed.data
+    assert data["automatic"] is False and data["automatic_update"] is False
+    assert data["folder"]["name"] == "Long rails"
+    assert data["folder"]["properties"]["FINISH"] == "PAINT BLACK"
+    assert data["folders"][0]["excluded"] is True
+    cut = await adapter.get_cut_list_properties()
+    assert cut.data["cut_lists"][0]["name"] == "Long rails"
+    same = await adapter.manage_cut_list("Long rails", rename_to="Long rails")
+    assert same.data["changes"] == []
+    back = await adapter.manage_cut_list("Long rails", exclude=False)
+    assert back.data["changes"] == ["included 'Long rails'"]
+    await adapter.manage_cut_list("Long rails", exclude=True)
+
+    await adapter.create_drawing()
+    await adapter.create_drawing_view({"model_path": "C:/frame.sldprt"})
+    table = await adapter.insert_weldment_cut_list("Drawing View1")
+    assert table.data["row_count"] == 1
+    assert table.data["rows"] == [["1", "2", "SQUARE TUBE 2 x 2 x 0.25", "300"]]
+    assert table.data["template"] == "cut list.sldwldtbt"
+
+
+@pytest.mark.asyncio
+async def test_mock_cut_list_errors() -> None:
+    adapter = MockSolidWorksAdapter({})
+    await adapter.connect()
+    await adapter.create_drawing()
+    assert "needs an active part" in (await adapter.manage_cut_list()).error
+    assert (
+        "No view named"
+        in (await adapter.insert_weldment_cut_list("Drawing View1")).error
+    )
+    await adapter.create_drawing_view({"model_path": "C:/frame.sldprt"})
+    assert (
+        "must show a weldment part"
+        in (await adapter.insert_weldment_cut_list("Drawing View1")).error
+    )
+    assert (
+        "must be a .sldwldtbt"
+        in (
+            await adapter.insert_weldment_cut_list("Drawing View1", "t.sldbomtbt")
+        ).error
+    )
+    await adapter.create_part()
+    assert (
+        "needs an active drawing"
+        in (await adapter.insert_weldment_cut_list("Drawing View1")).error
+    )
+    assert "has no cut list" in (await adapter.manage_cut_list()).error
+    assert "need the folder" in (await adapter.manage_cut_list(exclude=True)).error
+    await _mock_frame(adapter)
+    names = [f["name"] for f in (await adapter.manage_cut_list()).data["folders"]]
+    assert (
+        "already exists"
+        in (await adapter.manage_cut_list(names[0], rename_to=names[1].upper())).error
+    )
+    assert (
+        "No cut list folder named"
+        in (await adapter.manage_cut_list("nope", exclude=True)).error
+    )
