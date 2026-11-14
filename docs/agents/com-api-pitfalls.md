@@ -1149,8 +1149,8 @@ The SW version picks only `OptimizeGeometry`, never `Sd`.
   value and built nothing (fixed 2026-11-11 by the sheet metal benchmark Q6 mass). The old note
   here read: an *outside* hem built nothing on a plain plate edge where
   *inside* worked.
-- **Open: a hem narrower than its edge** ("Edit hem width"). `IHemFeatureData` has no
-  offsets. Each hem owns a width sketch (its first sub-feature, one line held by a
+- **A hem narrower than its edge** ("Edit hem width"): solved with a split line,
+  see #49. `IHemFeatureData` has no offsets. Each hem owns a width sketch (its first sub-feature, one line held by a
   `swConstraintType_USEEDGE` relation). `SetCoords` on its ends returns False while
   that relation stands; deleting it, then moving the ends, redrawing the line,
   splitting it (`SplitOpenSegment`) and deleting the end pieces, or re-tying it
@@ -1549,6 +1549,27 @@ Measured live on SOLIDWORKS 2025, 2026-11-13 (`spikes/sheet_metal/probe_forming.
   and a straight edge on mark 1 builds `LPattern1`. Three louvers at 30 mm added
   exactly three louvers' volume. `FlipDir1` False runs from the edge's start
   vertex to its end vertex; True the other way.
+
+
+## 49. A hem narrower than its edge: split the edge with a split line, hem the middle
+
+Measured live on SOLIDWORKS 2025, 2026-11-14 (`spikes/sheet_metal/probe_hem_width.py`).
+
+- `IHemFeatureData` has no offsets (its members: `Angle`, `BendPosition`,
+  `Edges`, `GapDistance`, `Length`, `MiterGap`, `Radius`, `ReverseDirection`,
+  `Type`, `UseDefaultBendAllowance`), and the hem's own width sketch cannot be
+  edited (the hem notes above). What works: sketch a line across the edge's
+  thin end face at each inset, select the sketch on **mark 4** and the face on
+  **mark 1**, then `IModelDoc2.InsertSplitLineProject(False, False)`. The edge
+  becomes three edges; hem the middle one. With the sketch and the face both
+  on mark 0 the call builds nothing and reports nothing.
+- sheet metal benchmark Q6 (2 mm insets on 73.29 mm edges): 836.14 mm3 per hem against
+  888.19 full width; 138.129 g against the key's 138.13 (full width 138.41).
+  The part still flattens.
+- **Mitre gap.** `InsertSheetMetalHem2`'s 8th argument, `DMiterGap` (metres),
+  sets it at insert time: closed 6 mm hems on two adjacent plate edges added
+  1018.49 mm3 with no gap and 1008.31 with 1 mm. `IHemFeatureData.MiterGap`
+  reads it back.
 
 ## Adapter wiring traps — not COM, same silent-failure shape
 

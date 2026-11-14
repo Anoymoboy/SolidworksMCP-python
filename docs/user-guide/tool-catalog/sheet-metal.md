@@ -174,13 +174,33 @@ bottom flange. This is the end frame of the sheet metal benchmark sample part wh
 
 ### `add_hem`
 
-Fold a hem over straight edges. `open` and `closed` hems take `length_mm` (an open hem also `gap_mm`); `tear_drop` and `rolled` take `radius_mm` and `angle_deg`. `length_mm` is the overall depth from the fold. The default `inside` keeps the fold within the edge (the edge's material folds over); `outside` puts the fold beyond the edge. A hem always runs the full length of its edge: SOLIDWORKS' "Edit hem width" has no API equivalent yet.
+Fold a hem over straight edges. `open` and `closed` hems take `length_mm` (an open hem also `gap_mm`); `tear_drop` and `rolled` take `radius_mm` and `angle_deg`. `length_mm` is the overall depth from the fold. The default `inside` keeps the fold within the edge (the edge's material folds over); `outside` puts the fold beyond the edge.
+
+`inset_start_mm` and `inset_end_mm` stop the hem short of its edge's ends
+(SOLIDWORKS' "Edit hem width"). The start is the end with the lower coordinate
+along the edge (lower x for an edge along x). SOLIDWORKS' hem has no offsets, so
+the tool splits the edge's thin end face with a split line at each inset and
+hems the middle edge: the tree gets a sketch and a Split Line per edge before
+the Hem, and `width_route` is `split_line` (`full_edge` without insets).
+`miter_gap_mm` sets the gap where hems on adjacent edges of one call meet.
+
+**Returns:** `features`, `width_route`, `miter_gap_mm`, with insets also `inset_start_mm`, `inset_end_mm` and `hem_edges_mm` (each hemmed edge's ends, start first), plus `volume_before_mm3`, `volume_after_mm3`, `bend_count`, `folded_first`.
 
 **Sample call:**
 
 ```json
 {"edge_points_mm": [[0, -20, 0]], "hem_type": "closed", "length_mm": 6}
 ```
+
+**Inset sample:** sheet metal benchmark Q6's open hems, 2 mm short of each end:
+
+```json
+{"edge_points_mm": [[18, 55, 1.2]], "hem_type": "open", "length_mm": 10,
+ "gap_mm": 1, "inset_start_mm": 2, "inset_end_mm": 2}
+```
+
+The hem runs 20.354 to 89.646 mm of the 18.354 to 91.646 mm edge, and the
+part weighs the answer key's 138.13 g.
 
 ---
 

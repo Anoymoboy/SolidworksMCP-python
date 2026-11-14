@@ -1911,6 +1911,9 @@ class ConnectionPoolAdapter(SolidWorksAdapter):
         gap_mm: float = 0.0,
         angle_deg: float = 0.0,
         radius_mm: float = 0.0,
+        inset_start_mm: float = 0.0,
+        inset_end_mm: float = 0.0,
+        miter_gap_mm: float = 0.0,
     ) -> AdapterResult[dict[str, Any]]:
         """Run add_hem using pool."""
         return await self._execute_with_pool(
@@ -1923,6 +1926,9 @@ class ConnectionPoolAdapter(SolidWorksAdapter):
                 gap_mm,
                 angle_deg,
                 radius_mm,
+                inset_start_mm,
+                inset_end_mm,
+                miter_gap_mm,
             ),
         )
 

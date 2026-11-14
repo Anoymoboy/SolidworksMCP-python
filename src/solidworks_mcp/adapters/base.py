@@ -2230,8 +2230,16 @@ class SolidWorksAdapter(ABC):
         gap_mm: float = 0.0,
         angle_deg: float = 0.0,
         radius_mm: float = 0.0,
+        inset_start_mm: float = 0.0,
+        inset_end_mm: float = 0.0,
+        miter_gap_mm: float = 0.0,
     ) -> AdapterResult[dict[str, Any]]:
         """Add a hem on the straight edges named by points (mm).
+
+        With an inset the hem stops short of its edge's ends: the edge's end
+        face is split at each inset with a split line and the hem built on the
+        middle edge (``width_route`` ``split_line``; SOLIDWORKS' hem has no
+        offsets of its own).
 
         Args:
             edge_points_mm (list[list[float]]): ``[x, y, z]`` on each edge.
@@ -2242,9 +2250,16 @@ class SolidWorksAdapter(ABC):
             gap_mm (float): Gap (open hem).
             angle_deg (float): Angle (tear drop and rolled hems).
             radius_mm (float): Radius (tear drop and rolled hems).
+            inset_start_mm (float): Gap between the hem and the edge's start:
+                its end with the lower coordinate along the edge.
+            inset_end_mm (float): Gap between the hem and the edge's other end.
+            miter_gap_mm (float): Gap where hems on adjacent edges meet.
 
         Returns:
-            AdapterResult[dict[str, Any]]: As :meth:`add_edge_flange`.
+            AdapterResult[dict[str, Any]]: As :meth:`add_edge_flange`, plus
+            ``width_route``, ``miter_gap_mm`` and, with an inset,
+            ``inset_start_mm``, ``inset_end_mm`` and ``hem_edges_mm`` (each
+            hemmed edge's ends, start first).
         """
         return AdapterResult(
             status=AdapterResultStatus.ERROR,

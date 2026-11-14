@@ -1095,6 +1095,102 @@ async def test_hem_failures_and_guards() -> None:
     assert (await _Harness().add_hem([[0, 0, 0]], length_mm=6)).error == (
         "No active model"
     )
+    assert (
+        "inset_end_mm must be 0 or more"
+        in (
+            await _Harness(_Model()).add_hem([[0, 0, 0]], length_mm=6, inset_end_mm=-1)
+        ).error
+    )
+
+
+class _Splitter:
+    """Stands in for HemWidthSplitter: the middle edge is 5 mm along."""
+
+    calls: list[tuple] = []
+    fails = False
+
+    def __init__(self, adapter):
+        self.model = adapter.currentModel
+
+    def split(self, edge, inset_start, inset_end):
+        _Splitter.calls.append((edge, inset_start, inset_end))
+        sketch = _Feature(self.model, "Split Line1", "SplitLine")
+        self.model.features.insert(-1, sketch)
+        if _Splitter.fails:
+            raise RuntimeError("SOLIDWORKS did not split the hem edge")
+        return {
+            "edge_mm": [[0, -20, -30], [0, -20, 30]],
+            "hem_edge_mm": [[0, -20, -28], [0, -20, 27]],
+            "middle_mm": [0, -20, 5],
+        }
+
+
+@pytest.mark.asyncio
+async def test_inset_hem_splits_the_edge_and_hems_the_middle(monkeypatch) -> None:
+    from solidworks_mcp.adapters.solidworks import sheet_metal_hems
+
+    monkeypatch.setattr(sheet_metal_hems, "HemWidthSplitter", _Splitter)
+    monkeypatch.setattr(_Splitter, "calls", [])
+    model = _Model(sheet_metal=True)
+    whole = _edge(model, (0, -20, 0))
+    middle = _edge(model, (0, -20, 5))
+
+    result = await _Harness(model).add_hem(
+        [[0, -20, 0]], length_mm=6, inset_start_mm=2, inset_end_mm=3, miter_gap_mm=0.5
+    )
+
+    assert _Splitter.calls == [(whole, 2, 3)]
+    assert middle.selected and not whole.selected
+    assert result.data["width_route"] == "split_line"
+    assert result.data["hem_edges_mm"] == [[[0, -20, -28], [0, -20, 27]]]
+    assert (result.data["inset_start_mm"], result.data["inset_end_mm"]) == (2.0, 3.0)
+    assert result.data["miter_gap_mm"] == 0.5
+    args = model.FeatureManager.calls[-1][1]
+    assert args[7] == pytest.approx(0.0005)  # DMiterGap
+
+
+@pytest.mark.asyncio
+async def test_full_edge_hem_says_so() -> None:
+    model = _Model(sheet_metal=True)
+    _edge(model, (0, -20, 0))
+
+    result = await _Harness(model).add_hem([[0, -20, 0]], length_mm=6)
+
+    assert result.data["width_route"] == "full_edge"
+    assert result.data["miter_gap_mm"] == 0.0
+    assert "hem_edges_mm" not in result.data
+    assert model.FeatureManager.calls[-1][1][7] == 0.0
+
+
+@pytest.mark.asyncio
+async def test_failed_inset_hem_removes_its_split_lines(monkeypatch) -> None:
+    from solidworks_mcp.adapters.solidworks import sheet_metal_hems
+
+    monkeypatch.setattr(sheet_metal_hems, "HemWidthSplitter", _Splitter)
+    monkeypatch.setattr(_Splitter, "fails", True)
+    model = _Model(sheet_metal=True)
+    _edge(model, (0, -20, 0))
+
+    result = await _Harness(model).add_hem([[0, -20, 0]], length_mm=6, inset_start_mm=2)
+
+    assert "did not split the hem edge" in result.error
+    assert model.deleted_with_options[0] == ["Split Line1"]
+    assert "Split Line1" not in [f.Name for f in model.features]
+
+
+@pytest.mark.asyncio
+async def test_failed_hem_clean_up_falls_back_to_edit_delete(monkeypatch) -> None:
+    from solidworks_mcp.adapters.solidworks import sheet_metal_hems
+
+    monkeypatch.setattr(sheet_metal_hems, "HemWidthSplitter", _Splitter)
+    monkeypatch.setattr(_Splitter, "fails", True)
+    model = _Model(sheet_metal=True)
+    model.Extension.DeleteSelection2 = lambda _options: False
+    _edge(model, (0, -20, 0))
+
+    await _Harness(model).add_hem([[0, -20, 0]], length_mm=6, inset_end_mm=2)
+
+    assert model.deleted == ["Split Line1"]
 
 
 @pytest.mark.asyncio

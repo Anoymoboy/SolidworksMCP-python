@@ -246,6 +246,10 @@ DEFAULT_RULES: tuple[ErrorRule, ...] = (
             r"no form tool feature named",
             r"no straight edge of the part runs along",
             r"built no pattern of",
+            r"inset_(start|end)_mm must be 0 or more",
+            r"miter_gap_mm must be 0 or more",
+            r"must be less than the edge's length",
+            r"did not split the hem edge at its insets",
         ),
     ),
     ErrorRule(

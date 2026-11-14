@@ -171,6 +171,17 @@ async def test_build_a_bracket(mcp_server, mock_adapter, mock_config) -> None:  
         {"edge_points_mm": [[30, 0, 0]], "length_mm": 10, "gap_mm": -1}
     )
     assert bad_gap["status"] == "error"
+    inset = await tools["add_hem"](
+        {
+            "edge_points_mm": [[0, -20, 5]],
+            "length_mm": 6,
+            "inset_start_mm": 2,
+            "inset_end_mm": 2,
+            "miter_gap_mm": 0.5,
+        }
+    )
+    assert inset["data"]["width_route"] == "split_line"
+    assert inset["data"]["miter_gap_mm"] == 0.5
 
     second = await tools["create_base_flange"](
         {"sketch_name": sketch.data["name"], "thickness_mm": 2, "bend_radius_mm": 2}

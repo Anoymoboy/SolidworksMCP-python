@@ -48,9 +48,9 @@ and cites them.
 
 ## 6. Hem width and hem improvements
 
-- [ ] 6.1 Probe the remaining direct route for hem insets (stop rule in design.md), then the trim-cut fallback. The benchmark ruled out editing the hem's profile sketch: moving its line fails while the on-edge relation exists, and without it the hem does not rebuild (B3001, `benchmark-findings.md`)
-- [ ] 6.2 `inset_start_mm`, `inset_end_mm`, `miter_gap_mm` on `add_hem`; unit tests
-- [ ] 6.3 Live test: sheet metal benchmark Q6 at 138.13 g within 0.05 g; demo and merge
+- [x] 6.1 Probed (`probe_hem_width.py`): `IHemFeatureData` has no offsets, so the stop rule's direct route does not exist; a split line on the edge's end face at each inset (sketch mark 4, face mark 1) splits the edge, and the hem on the middle edge is exact (Q6 138.129 g), so the trim-cut fallback was not needed (pitfall #49). The benchmark ruled out editing the hem's profile sketch: moving its line fails while the on-edge relation exists, and without it the hem does not rebuild (B3001, `benchmark-findings.md`)
+- [x] 6.2 `inset_start_mm`, `inset_end_mm`, `miter_gap_mm` on `add_hem` through the adapter layers (`sheet_metal_hems.py`; the mitre gap is `InsertSheetMetalHem2`'s `DMiterGap`); unit tests
+- [x] 6.3 Live tests passing on SW 2025 (`test_live_sw_sheet_metal_hems.py`): sheet metal benchmark Q6 at 138.129 g (key 138.13), still flattens; a 1 mm mitre gap (1008.31 mm3 against 1018.49); refusals; demoed (GIFs) and merged
 
 ## 7. Edge flange profile, offsets and bend radius
 

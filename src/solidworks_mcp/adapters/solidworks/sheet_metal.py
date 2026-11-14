@@ -1256,16 +1256,26 @@ class SolidWorksSheetMetalMixin:
         gap_mm: float = 0.0,
         angle_deg: float = 0.0,
         radius_mm: float = 0.0,
+        inset_start_mm: float = 0.0,
+        inset_end_mm: float = 0.0,
+        miter_gap_mm: float = 0.0,
     ) -> AdapterResult[dict[str, Any]]:
         """Add a hem on the edges; see the base adapter."""
+        from .sheet_metal_hems import HemWidthSplitter, check_hem_width_inputs
+
         guard = self._sm_require_part("add_hem")
         if guard is not None:
             return guard
-        problem = check_edge_points(edge_points_mm) or check_hem_inputs(
-            hem_type, position, length_mm, gap_mm, angle_deg, radius_mm
+        problem = (
+            check_edge_points(edge_points_mm)
+            or check_hem_inputs(
+                hem_type, position, length_mm, gap_mm, angle_deg, radius_mm
+            )
+            or check_hem_width_inputs(inset_start_mm, inset_end_mm, miter_gap_mm)
         )
         if problem:
             return _error(problem)
+        inset = bool(inset_start_mm or inset_end_mm)
 
         def _build() -> dict[str, Any]:
             params = self._sm_parameters()
@@ -1275,40 +1285,84 @@ class SolidWorksSheetMetalMixin:
             folded = self._sm_fold_if_flat()
             edges = self._sm_edges(edge_points_mm)
             volume_before = self._sm_volume()
-            model = self.currentModel
-            model.ClearSelection2(True)
-            for index, edge in enumerate(edges):
-                if not edge.Select4(index > 0, _null_callout()):
-                    raise RuntimeError("Could not select the hem edge")
-            before = _feature_count(self)
-            manager = _flag(model.FeatureManager, "InsertSheetMetalHem2")
-            feature = manager.InsertSheetMetalHem2(
-                HEM_TYPES[hem_type],
-                HEM_POSITIONS[position],
-                False,
-                length_mm / 1000.0,
-                gap_mm / 1000.0,
-                math.radians(angle_deg),
-                hem_radius_mm / 1000.0,
-                0.0,
-                self._sm_part_allowance(),
-                True,
-                _SW_RELIEF_RECTANGULAR,
-                0,
-                True,
-                0.5,
-                0.0,
-                0.0,
-            )
-            other = "inside" if position == "outside" else "outside"
-            self._sm_check_built(feature, before, "hem", f", or try position {other!r}")
-            self._attempt(lambda: model.ForceRebuild3(True))
-            return self._sm_result([str(feature.Name)], volume_before, folded)
+            existing = {str(f.Name) for f in self._sm_top_features()}
+            splits: list[dict[str, Any]] = []
+            try:
+                if inset:
+                    splitter = HemWidthSplitter(self)
+                    splits = [
+                        splitter.split(edge, inset_start_mm, inset_end_mm)
+                        for edge in edges
+                    ]
+                    edges = self._sm_edges([s["middle_mm"] for s in splits])
+                feature = self._sm_insert_hem(
+                    edges,
+                    hem_type,
+                    position,
+                    length_mm,
+                    gap_mm,
+                    angle_deg,
+                    hem_radius_mm,
+                    miter_gap_mm,
+                )
+            except Exception:
+                self._sm_remove_new_features(existing)
+                raise
+            self._attempt(lambda: self.currentModel.ForceRebuild3(True))
+            result = self._sm_result([str(feature.Name)], volume_before, folded)
+            result["width_route"] = "split_line" if inset else "full_edge"
+            result["miter_gap_mm"] = float(miter_gap_mm)
+            if inset:
+                result["inset_start_mm"] = float(inset_start_mm)
+                result["inset_end_mm"] = float(inset_end_mm)
+                result["hem_edges_mm"] = [s["hem_edge_mm"] for s in splits]
+            return result
 
         return cast(
             "AdapterResult[dict[str, Any]]",
             self._handle_com_operation("add_hem", _build),  # type: ignore[attr-defined]
         )
+
+    def _sm_insert_hem(
+        self,
+        edges: list[Any],
+        hem_type: str,
+        position: str,
+        length_mm: float,
+        gap_mm: float,
+        angle_deg: float,
+        hem_radius_mm: float,
+        miter_gap_mm: float,
+    ) -> Any:
+        """Select ``edges`` and insert the hem; the feature, or raise."""
+        model = self.currentModel
+        model.ClearSelection2(True)
+        for index, edge in enumerate(edges):
+            if not edge.Select4(index > 0, _null_callout()):
+                raise RuntimeError("Could not select the hem edge")
+        before = _feature_count(self)
+        manager = _flag(model.FeatureManager, "InsertSheetMetalHem2")
+        feature = manager.InsertSheetMetalHem2(
+            HEM_TYPES[hem_type],
+            HEM_POSITIONS[position],
+            False,
+            length_mm / 1000.0,
+            gap_mm / 1000.0,
+            math.radians(angle_deg),
+            hem_radius_mm / 1000.0,
+            miter_gap_mm / 1000.0,
+            self._sm_part_allowance(),
+            True,
+            _SW_RELIEF_RECTANGULAR,
+            0,
+            True,
+            0.5,
+            0.0,
+            0.0,
+        )
+        other = "inside" if position == "outside" else "outside"
+        self._sm_check_built(feature, before, "hem", f", or try position {other!r}")
+        return feature
 
     async def add_miter_flange(
         self,
