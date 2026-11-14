@@ -180,7 +180,7 @@ class _BaseFlangeData:
     def GetTableThicknesses(self):
         return self.gauge.get("gauges")
 
-    def GetTableRadii(self):
+    def GetTableRadii(self, gauge):  # SOLIDWORKS needs the gauge name
         return self.gauge.get("radii")
 
     @property

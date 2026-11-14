@@ -260,8 +260,10 @@ directly, and say it did so.
 ### Requirement: A flat pattern can be checked
 
 `check_flat_pattern` SHALL report the flat pattern's extents along each axis in
-mm and whether the flat outline overlaps itself, naming the overlapping
-features when it does, and SHALL return the part to its folded state.
+mm and whether the flat outline overlaps itself (its outline crosses
+itself; SOLIDWORKS flattens such a part without a warning), naming the
+overlapping features when it does, and SHALL return the part to its folded
+state.
 
 #### Scenario: Overlapping flanges in the flat
 

@@ -1596,6 +1596,28 @@ Measured live on SOLIDWORKS 2025, 2026-11-14 (`spikes/sheet_metal/probe_flange_p
 - `IFeature.GetErrorCode2` takes a by-reference `IsWarning`; called with no
   argument it raises "Parameter not optional".
 
+
+## 51. A gauge on an existing part; a flat that overlaps itself flattens silently
+
+Measured live on SOLIDWORKS 2025, 2026-11-14 (`spikes/sheet_metal/probe_gauge_flat.py`).
+
+- **Gauge on an existing part:** the Base-Flange's `IBaseFlangeFeatureData`
+  (`UseGaugeTable`, `GaugeTablePath`, `ThicknessTableName`, `TableRadius`)
+  through `ModifyDefinition`. Gauge 14 of the aluminium metric sample made a 3
+  mm part 2 mm, R2, one body. The bends kept the part's own K (0.4, not the
+  table's 0.5), so set the table's K on every bend afterwards.
+- **`GetTableRadii` needs the gauge name.** Called bare it raises "Parameter
+  not optional"; the server's gauge check called it bare inside `_attempt`, so
+  a radius the gauge lacks was never refused until this fix.
+- **Overlap:** an L-shaped plate with 40 mm flanges on both inner edges of its
+  notch flattens with no error: one body, the folded volume, and one top face
+  whose area counts the overlap twice. The overlap shows in the outline: the
+  largest flat face's outer loop crosses itself, and the crossing edges' side
+  faces belong to the two flanges (`IFace2.GetFeature`). Any flanges on both
+  inner edges of a notch overlap at its corner, however short.
+- `ISurface.PlaneParams` is a property; flagged as a method it is not
+  iterable.
+
 ## Adapter wiring traps — not COM, same silent-failure shape
 
 These are not SolidWorks issues, but they fail the same way: the code imports, the tests

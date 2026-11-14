@@ -149,6 +149,21 @@ async def test_flanges_hems_and_flat_state() -> None:
     assert (await adapter.set_bend_radius(flange, 5)).data["bend_calculation"] is None
     assert "radius_mm" in (await adapter.set_bend_radius(flange, 0)).error
     assert "No edge flange" in (await adapter.set_bend_radius("X", 5)).error
+    await adapter.set_sheet_metal_flat(True)
+    gauge = await adapter.apply_gauge_table("alu.xlsx", "Gauge 14", 3)
+    assert (gauge.data["gauge"], gauge.data["bend_radius_mm"]) == ("Gauge 14", 3.0)
+    assert gauge.data["folded_first"] is True
+    assert (await adapter.apply_gauge_table("alu.xlsx", "Gauge 14")).data[
+        "bend_radius_mm"
+    ] == 3.0
+    assert "gauge needs" in (await adapter.apply_gauge_table("alu.xlsx", "")).error
+    await adapter.set_sheet_metal_flat(True)
+    check = await adapter.check_flat_pattern()
+    assert (check.data["overlaps"], check.data["was_flat"], check.data["folded"]) == (
+        False,
+        True,
+        True,
+    )
     inset = await adapter.add_hem([[30, 5, 0]], length_mm=6, inset_start_mm=2)
     assert inset.data["width_route"] == "split_line"
     assert (inset.data["inset_start_mm"], inset.data["inset_end_mm"]) == (2.0, 0.0)
@@ -259,6 +274,10 @@ async def test_sheet_metal_errors() -> None:
         "needs an active part"
         in (await adapter.edit_flange_profile("Edge-Flange1", length_mm=5)).error
     )
+    assert (
+        "needs an active part" in (await adapter.apply_gauge_table("t.xlsx", "G")).error
+    )
+    assert "needs an active part" in (await adapter.check_flat_pattern()).error
 
 
 @pytest.mark.asyncio

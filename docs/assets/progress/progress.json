@@ -1,8 +1,8 @@
 {
  "tools": {
-  "total": 202,
+  "total": 204,
   "by_level": {
-   "stable": 129,
+   "stable": 131,
    "beta": 23,
    "experimental": 10,
    "planned": 40
@@ -303,6 +303,13 @@
     "summary": "Analyse a macro's structure, dependencies and complexity, and suggest optimisations."
    },
    {
+    "name": "apply_gauge_table",
+    "family": "sheet_metal",
+    "level": "stable",
+    "reason": "",
+    "summary": "Apply a sheet metal gauge table and gauge to an existing part: its thickness, bend radius and K-factor."
+   },
+   {
     "name": "apply_template",
     "family": "template_management",
     "level": "planned",
@@ -399,6 +406,13 @@
     "level": "planned",
     "reason": "no adapter implements it yet.",
     "summary": "Check the active drawing against a drafting standard and score it."
+   },
+   {
+    "name": "check_flat_pattern",
+    "family": "sheet_metal",
+    "level": "stable",
+    "reason": "",
+    "summary": "Flatten a sheet metal part to check its blank: flat size along each axis and whether the flat outline overlaps itself."
    },
    {
     "name": "check_interference",
@@ -1431,7 +1445,7 @@
    "total": 2838
   },
   "api": {
-   "covered": 323,
+   "covered": 326,
    "total": 5985
   },
   "interfaces": [

@@ -236,6 +236,23 @@ class SetBendRadiusInput(CompatInput):
     )
 
 
+class ApplyGaugeTableInput(CompatInput):
+    """Input schema for a gauge table on an existing part."""
+
+    gauge_table_path: str = Field(
+        min_length=1,
+        description="Gauge table file (.xlsx, or .xls). SOLIDWORKS ships samples "
+        r"in '<install>\lang\english\Sheet Metal Gauge Tables'.",
+    )
+    gauge: str = Field(min_length=1, description="A gauge it lists, e.g. 'Gauge 14'.")
+    bend_radius_mm: float | None = Field(
+        default=None,
+        gt=0,
+        description="One of the gauge's bend radii in mm; the table's choice "
+        "when omitted.",
+    )
+
+
 class AddHemInput(CompatInput):
     """Input schema for adding a hem."""
 
@@ -1112,4 +1129,56 @@ async def register_sheet_metal_tools(
             result, f"{input_data.feature_name} now bends at R{input_data.radius_mm:g}"
         )
 
-    return 17
+    @mcp.tool()
+    async def apply_gauge_table(input_data: ApplyGaugeTableInput) -> dict[str, Any]:
+        """Apply a sheet metal gauge table and gauge to an existing part: its thickness, bend radius and K-factor.
+
+        Use it when the part already exists; `create_base_flange` takes a gauge
+        when the part is made. When SOLIDWORKS lists an .xls table's gauges but
+        cannot read their values (no working Excel), the table is read directly
+        and `route` says `read_without_excel`. Needs: an active sheet metal part
+        with a Base-Flange. Changes: the Base-Flange and every bend's
+        K-factor. Returns: `data` with `gauge`, `route`, `thickness_mm`,
+        `bend_radius_mm`, `k_factor`, `body_count` and the volumes.
+
+        Args:
+            input_data: `gauge_table_path` and `gauge`; `bend_radius_mm` picks
+                one of the gauge's radii.
+
+        Returns:
+            dict[str, Any]: The part's new gauge.
+        """
+        input_data = normalize_input(input_data, ApplyGaugeTableInput)
+        _supports("apply_gauge_table")
+        result = await adapter.apply_gauge_table(
+            input_data.gauge_table_path, input_data.gauge, input_data.bend_radius_mm
+        )
+        require_success(result, context="Failed to apply the gauge table")
+        data = result.data or {}
+        return _success(
+            result,
+            f"Applied {input_data.gauge}: {data.get('thickness_mm')} mm thick, "
+            f"R{data.get('bend_radius_mm')}",
+        )
+
+    @mcp.tool()
+    async def check_flat_pattern() -> dict[str, Any]:
+        """Flatten a sheet metal part to check its blank: flat size along each axis and whether the flat outline overlaps itself.
+
+        SOLIDWORKS flattens a part whose flanges unfold onto each other without
+        a warning; this reports it and names the features that overlap. Needs:
+        an active sheet metal part. Changes: nothing in the end; the part is
+        flattened to check it and left folded. Returns: `data` with
+        `flat_extents_mm`, `flat_box_mm`, `overlaps`, `crossings` and
+        `overlapping_features`.
+        """
+        _supports("check_flat_pattern")
+        result = await adapter.check_flat_pattern()
+        require_success(result, context="Failed to check the flat pattern")
+        data = result.data or {}
+        if data.get("overlaps"):
+            names = ", ".join(data.get("overlapping_features") or []) or "its features"
+            return _success(result, f"The flat pattern overlaps itself ({names})")
+        return _success(result, "The flat pattern does not overlap itself")
+
+    return 19

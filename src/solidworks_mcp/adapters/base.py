@@ -3053,6 +3053,51 @@ class SolidWorksAdapter(ABC):
             error="set_bend_radius is not implemented by this adapter",
         )
 
+    async def apply_gauge_table(
+        self,
+        gauge_table_path: str,
+        gauge: str,
+        bend_radius_mm: float | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Apply a gauge table and gauge to an existing sheet metal part.
+
+        The Base-Flange takes the table, the gauge's thickness and radius, and
+        every bend the table's K-factor. When SOLIDWORKS lists the gauges but
+        cannot read their values (an ``.xls`` table without a working Excel),
+        the table is read directly and the thickness and radius set on the
+        Base-Flange (``route`` ``read_without_excel``).
+
+        Args:
+            gauge_table_path (str): The gauge table file.
+            gauge (str): A gauge it lists, e.g. ``Gauge 14``.
+            bend_radius_mm (float | None): One of the gauge's radii; the
+                table's choice when ``None``.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``gauge``, ``route``,
+            ``thickness_mm``, ``bend_radius_mm``, ``k_factor``,
+            ``bends_changed``, ``body_count``, the volumes, ``folded_first``
+            and ``parameters``.
+        """
+        return AdapterResult(
+            status=AdapterResultStatus.ERROR,
+            error="apply_gauge_table is not implemented by this adapter",
+        )
+
+    async def check_flat_pattern(self) -> AdapterResult[dict[str, Any]]:
+        """Flatten the part, report its flat extents and self-overlap, fold it.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``flat_box_mm``,
+            ``flat_extents_mm`` (x, y, z), ``overlaps``, ``crossings``,
+            ``overlapping_features``, ``was_flat``, ``folded`` and
+            ``volume_mm3``.
+        """
+        return AdapterResult(
+            status=AdapterResultStatus.ERROR,
+            error="check_flat_pattern is not implemented by this adapter",
+        )
+
     async def insert_model_dimensions(
         self,
         view_name: str | None = None,

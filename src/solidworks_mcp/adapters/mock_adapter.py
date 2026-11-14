@@ -59,6 +59,7 @@ from .solidworks.sheet_metal_forming import (
     check_forming_tool_inputs,
     check_pattern_inputs,
 )
+from .solidworks.sheet_metal_gauge import check_gauge_inputs
 from .solidworks.sheet_metal_hems import check_hem_width_inputs
 from .solidworks.sketch import RELATION_NAME_MAP
 
@@ -5315,6 +5316,68 @@ class MockSolidWorksAdapter(MockWeldmentsMixin, SolidWorksAdapter):
                 if bend_calculation is not None
                 else None,
                 "part_bend_radius_mm": state["bend_radius_mm"],
+                "mock": True,
+            },
+        )
+
+    async def apply_gauge_table(
+        self,
+        gauge_table_path: str,
+        gauge: str,
+        bend_radius_mm: float | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mock gauge table: records the gauge; thickness stays the mock's."""
+        guard = self._mock_sheet_metal_error("apply_gauge_table")
+        if guard is not None:
+            return guard
+        problem = check_gauge_inputs(gauge_table_path, gauge, bend_radius_mm)
+        if problem is not None:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=problem)
+        state = self._mock_sheet_metal() or {}
+        folded = bool(state["flattened"])
+        state["flattened"] = False
+        state["gauge"] = {"gauge_table_path": gauge_table_path, "gauge": gauge}
+        if bend_radius_mm is not None:
+            state["bend_radius_mm"] = float(bend_radius_mm)
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data={
+                "features": ["Base-Flange1"],
+                "gauge_table_path": gauge_table_path,
+                "gauge": gauge,
+                "route": "gauge_table",
+                "thickness_mm": state["thickness_mm"],
+                "bend_radius_mm": state["bend_radius_mm"],
+                "k_factor": state["calculation"].get("k_factor"),
+                "bends_changed": state["bend_count"],
+                "body_count": 1,
+                "volume_before_mm3": None,
+                "volume_after_mm3": None,
+                "folded_first": folded,
+                "parameters": self._mock_sheet_metal_parameters(),
+                "mock": True,
+            },
+        )
+
+    async def check_flat_pattern(self) -> AdapterResult[dict[str, Any]]:
+        """Mock flat check: no geometry, so no overlap; the part ends folded."""
+        guard = self._mock_sheet_metal_error("check_flat_pattern")
+        if guard is not None:
+            return guard
+        state = self._mock_sheet_metal() or {}
+        was_flat = bool(state["flattened"])
+        state["flattened"] = False
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data={
+                "flat_box_mm": None,
+                "flat_extents_mm": None,
+                "overlaps": False,
+                "crossings": 0,
+                "overlapping_features": [],
+                "was_flat": was_flat,
+                "folded": True,
+                "volume_mm3": None,
                 "mock": True,
             },
         )

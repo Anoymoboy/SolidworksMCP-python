@@ -178,8 +178,10 @@ TOOL_HINTS: dict[str, ToolHints] = {
     "convert_to_sheet_metal": _adds("Convert to Sheet Metal"),
     "insert_forming_tool": _adds("Insert Forming Tool"),
     "pattern_forming_tool": _adds("Pattern Forming Tool"),
-    "edit_flange_profile": _adds("Edit Flange Profile"),
-    "set_bend_radius": _adds("Set Bend Radius"),
+    "edit_flange_profile": _sets("Edit Flange Profile"),
+    "set_bend_radius": _sets("Set Bend Radius"),
+    "apply_gauge_table": _adds("Apply Gauge Table"),
+    "check_flat_pattern": _adds("Check Flat Pattern"),
     # weldments
     "create_3d_sketch": _adds("Create 3D Sketch"),
     "add_3d_line": _adds("Add 3D Line"),

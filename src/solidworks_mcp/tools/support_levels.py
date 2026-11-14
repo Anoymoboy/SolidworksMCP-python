@@ -167,6 +167,8 @@ SUPPORT_LEVELS: dict[str, Support] = {
     "pattern_forming_tool": _STABLE,
     "edit_flange_profile": _STABLE,
     "set_bend_radius": _STABLE,
+    "apply_gauge_table": _STABLE,
+    "check_flat_pattern": _STABLE,
     "get_custom_properties": _STABLE,
     "get_cut_list_properties": _STABLE,
     "create_3d_sketch": _STABLE,

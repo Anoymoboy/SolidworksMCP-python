@@ -2880,6 +2880,31 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
             },
         )
 
+    async def apply_gauge_table(
+        self,
+        gauge_table_path: str,
+        gauge: str,
+        bend_radius_mm: float | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Run apply_gauge_table through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "apply_gauge_table",
+            lambda: self.adapter.apply_gauge_table(
+                gauge_table_path, gauge, bend_radius_mm
+            ),
+            input_dict={
+                "gauge_table_path": gauge_table_path,
+                "gauge": gauge,
+                "bend_radius_mm": bend_radius_mm,
+            },
+        )
+
+    async def check_flat_pattern(self) -> AdapterResult[dict[str, Any]]:
+        """Run check_flat_pattern through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "check_flat_pattern", self.adapter.check_flat_pattern
+        )
+
     async def insert_model_dimensions(
         self,
         view_name: str | None = None,

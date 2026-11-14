@@ -9,8 +9,10 @@ from .sheet_metal import SolidWorksSheetMetalMixin
 from .sheet_metal_convert import SolidWorksSheetMetalConvertMixin
 from .sheet_metal_features import SolidWorksSheetMetalFeaturesMixin
 from .sheet_metal_flange_edits import SolidWorksSheetMetalFlangeEditMixin
+from .sheet_metal_flat_check import SolidWorksSheetMetalFlatCheckMixin
 from .sheet_metal_folds import SolidWorksSheetMetalFoldMixin
 from .sheet_metal_forming import SolidWorksSheetMetalFormingMixin
+from .sheet_metal_gauge import SolidWorksSheetMetalGaugeMixin
 from .simulation import SolidWorksSimulationMixin
 from .sketch import SolidWorksSketchMixin
 from .weldment_corners import SolidWorksWeldmentCornerMixin
@@ -28,6 +30,8 @@ __all__ = [
     "SolidWorksSheetMetalFeaturesMixin",
     "SolidWorksSheetMetalFoldMixin",
     "SolidWorksSheetMetalFlangeEditMixin",
+    "SolidWorksSheetMetalFlatCheckMixin",
+    "SolidWorksSheetMetalGaugeMixin",
     "SolidWorksSheetMetalFormingMixin",
     "SolidWorksSheetMetalMixin",
     "SolidWorksSketchMixin",
