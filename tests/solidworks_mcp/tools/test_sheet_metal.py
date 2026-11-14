@@ -49,7 +49,7 @@ def test_inputs_validate() -> None:
 
 @pytest.mark.asyncio
 async def test_registers_twelve_tools(mcp_server, mock_adapter, mock_config) -> None:  # noqa: ANN001
-    assert await register_sheet_metal_tools(mcp_server, mock_adapter, mock_config) == 13
+    assert await register_sheet_metal_tools(mcp_server, mock_adapter, mock_config) == 15
 
 
 @pytest.mark.asyncio
@@ -248,3 +248,33 @@ async def test_convert_to_sheet_metal_tool(
     again = await tools["convert_to_sheet_metal"](args)
     assert again["error_type"] == "invalid_input"
     assert "already sheet metal" in again["message"]
+
+
+@pytest.mark.asyncio
+async def test_forming_tool_tools(mcp_server, mock_adapter, mock_config) -> None:
+    await register_sheet_metal_tools(mcp_server, mock_adapter, mock_config)
+    tools = await _tools(mcp_server)
+    await mock_adapter.create_part()
+    sketch = await mock_adapter.create_sketch("Top")
+    await mock_adapter.add_rectangle(-75, -40, 75, 40)
+    await mock_adapter.exit_sketch()
+    await tools["create_base_flange"](
+        {"sketch_name": sketch.data["name"], "thickness_mm": 2, "bend_radius_mm": 2}
+    )
+    placed = await tools["insert_forming_tool"](
+        {"tool": "louver", "face_point_mm": [10, 0, 5]}
+    )
+    assert placed["message"] == "Placed louver1"
+    row = await tools["pattern_forming_tool"](
+        {
+            "feature_name": "louver1",
+            "direction": [1, 0, 0],
+            "spacing_mm": 30,
+            "count": 3,
+        }
+    )
+    assert row["message"] == "Patterned louver1 x3 (LPattern1)"
+    wrong = await tools["pattern_forming_tool"](
+        {"feature_name": "nope", "direction": [1, 0, 0], "spacing_mm": 30, "count": 3}
+    )
+    assert wrong["error_type"] == "invalid_input"

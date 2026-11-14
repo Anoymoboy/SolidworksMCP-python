@@ -2299,6 +2299,36 @@ class ConnectionPoolAdapter(SolidWorksAdapter):
             ),
         )
 
+    async def insert_forming_tool(
+        self,
+        tool: str,
+        face_point_mm: list[float],
+        rotation_deg: float = 0.0,
+        flip: bool = False,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Run insert_forming_tool using pool."""
+        return await self._execute_with_pool(
+            "insert_forming_tool",
+            lambda adapter: adapter.insert_forming_tool(
+                tool, face_point_mm, rotation_deg, flip
+            ),
+        )
+
+    async def pattern_forming_tool(
+        self,
+        feature_name: str,
+        direction: list[float],
+        spacing_mm: float,
+        count: int,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Run pattern_forming_tool using pool."""
+        return await self._execute_with_pool(
+            "pattern_forming_tool",
+            lambda adapter: adapter.pattern_forming_tool(
+                feature_name, direction, spacing_mm, count
+            ),
+        )
+
     async def insert_model_dimensions(
         self,
         view_name: str | None = None,

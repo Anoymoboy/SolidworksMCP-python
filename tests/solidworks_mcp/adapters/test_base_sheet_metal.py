@@ -19,6 +19,8 @@ _CALLS = {
     "add_sketched_bend": ([0, 0, 0], [[0, -20, 0], [0, 20, 0]], [-25, 0, 0]),
     "add_unfold": ([50, 2, 30],),
     "add_fold": ([50, 2, 30],),
+    "insert_forming_tool": ("louver", [10, 0, 5]),
+    "pattern_forming_tool": ("louver1", [1, 0, 0], 30.0, 3),
     "convert_to_sheet_metal": ([0, 40, 0], 1.5, 1.5, [[0, 40, 30]]),
     "add_jog": ([0, 0, 0], [[0, -20, 0], [0, 20, 0]], [-25, 0, 0], 10.0),
 }

@@ -194,9 +194,11 @@ error.
 
 ### Requirement: A forming tool can be patterned
 
-`pattern_forming_tool` SHALL repeat a form tool feature `count` times along a
-direction given in mm at `spacing_mm`,
-and SHALL say whether it built a pattern feature or placed copies.
+`pattern_forming_tool` SHALL repeat a form tool feature `count` times (the
+original included) along a direction at `spacing_mm`, as a linear pattern
+feature along a straight edge of the part that runs in that direction, and
+SHALL report the route it used (`linear_pattern`). A direction no straight
+edge runs along SHALL return an error.
 
 #### Scenario: A row of louvers
 

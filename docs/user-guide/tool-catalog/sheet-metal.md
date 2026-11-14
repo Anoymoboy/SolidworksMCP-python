@@ -1,10 +1,10 @@
 # Sheet Metal Tools
 
-Build sheet metal parts: a base flange from a sketch or a solid part converted, edge flanges and hems on its edges, closed corners between flanges, sketched bends and jogs, bends unfolded and folded as features (to cut across them), the gauge read back, and the part flattened or folded. Export the flat blank with [`export_flat_pattern`](engineering-data.md#export_flat_pattern).
+Build sheet metal parts: a base flange from a sketch or a solid part converted, edge flanges and hems on its edges, closed corners between flanges, sketched bends and jogs, bends unfolded and folded as features (to cut across them), forming tools placed and patterned, the gauge read back, and the part flattened or folded. Export the flat blank with [`export_flat_pattern`](engineering-data.md#export_flat_pattern).
 
 > **Prerequisite:** An active Part document. Inputs are in millimetres and degrees.
 
-**Total tools in this category: 13**
+**Total tools in this category: 15**
 
 A typical order: sketch a closed rectangle (or an open L/U profile) → `create_base_flange` → `add_edge_flange` / `add_hem` → `get_sheet_metal_parameters` → `set_sheet_metal_flat` or `export_flat_pattern`.
 
@@ -359,4 +359,56 @@ must not be sheet metal yet.
 Four bends; the box keeps its 100 × 40 × 60 size. Flattened, it is
 175.068 × 135.068 mm: 94 + 2 (BA + 37) and 54 + 2 (BA + 37), with
 BA = (π/2)(1.5 + 0.5 × 1.5) = 3.534.
+
+---
+
+### `insert_forming_tool`
+
+Place a forming tool (louver, dimple, rib, lance, emboss...) on a face of a
+sheet metal part, centred at a point. `tool` is a name from the installed
+Design Library's `forming tools` folder or a path to any `.sldftp` part. The
+face must be visible in the current view at the point: SOLIDWORKS takes the
+tool's centre from where the face is picked.
+
+**Parameters:**
+
+| Parameter | Type | Required | Default | Description |
+|-----------|------|----------|---------|-------------|
+| `tool` | `str` | ✅ | | A Design Library name (`louver`, `dimple`, `single rib`...) or a `.sldftp` path |
+| `face_point_mm` | `List[float]` | ✅ | | `[x, y, z]` on the face: the tool's centre |
+| `rotation_deg` | `float` | | `0` | Rotation about the face normal |
+| `flip` | `bool` | | `false` | Form to the other side of the sheet |
+
+**Returns:** `features`, `tool_path`, `rotation_deg`, `flip`, `body_count`, `volume_before_mm3`, `volume_after_mm3`, `bend_count`, `folded_first`. An unknown name lists the library's tools.
+
+**Sample call:** the louver on a 150 × 80 × 2 mm plate whose top face is at y = 0:
+
+```json
+{"tool": "louver", "face_point_mm": [10, 0, 5]}
+```
+
+The louver forms below the plate and adds 213.81 mm³; the part stays one body
+and still flattens.
+
+---
+
+### `pattern_forming_tool`
+
+Repeat a form tool feature in a row: a linear pattern along a direction at a
+spacing. A straight edge of the part must run along the direction; the row
+goes the way the direction points.
+
+**Parameters:**
+
+| Parameter | Type | Required | Default | Description |
+|-----------|------|----------|---------|-------------|
+| `feature_name` | `str` | ✅ | | The form tool feature, e.g. `louver1` |
+| `direction` | `List[float]` | ✅ | | `[x, y, z]` direction of the row |
+| `spacing_mm` | `float` | ✅ | | Distance between copies |
+| `count` | `int` | ✅ | | Copies in the row, the original included (2 or more) |
+
+**Returns:** `features` (the pattern), `route` (`linear_pattern`), `seed`, `count`, `spacing_mm`, `body_count`, `volume_before_mm3`, `volume_after_mm3`.
+
+**Example:** `{"feature_name": "louver1", "direction": [-1, 0, 0], "spacing_mm": 30, "count": 3}`
+adds two louvers 30 and 60 mm toward −x: exactly twice one louver's volume.
 

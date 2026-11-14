@@ -1,8 +1,8 @@
 {
  "tools": {
-  "total": 198,
+  "total": 200,
   "by_level": {
-   "stable": 125,
+   "stable": 127,
    "beta": 23,
    "experimental": 10,
    "planned": 40
@@ -926,6 +926,13 @@
     "summary": "Insert a part or sub-assembly file into the active assembly at a position in mm."
    },
    {
+    "name": "insert_forming_tool",
+    "family": "sheet_metal",
+    "level": "stable",
+    "reason": "",
+    "summary": "Place a forming tool (louver, dimple, rib, lance, emboss...) on a face of a sheet metal part, centred at a point."
+   },
+   {
     "name": "insert_model_dimensions",
     "family": "drawing_automation",
     "level": "stable",
@@ -1127,6 +1134,13 @@
     "level": "beta",
     "reason": "patterning a cut is reported as an error.",
     "summary": "Repeat features of the active part around an axis, e.g. a ring of bosses or ribs."
+   },
+   {
+    "name": "pattern_forming_tool",
+    "family": "sheet_metal",
+    "level": "stable",
+    "reason": "",
+    "summary": "Repeat a form tool feature in a row (a linear pattern) along a direction at a spacing."
    },
    {
     "name": "rebuild_model",
@@ -1399,11 +1413,11 @@
  "com": {
   "type_library": "83A33D31-27C5-11CE-BFD4-00400513BB57x0x34x0",
   "core": {
-   "covered": 268,
+   "covered": 270,
    "total": 2838
   },
   "api": {
-   "covered": 320,
+   "covered": 322,
    "total": 5985
   },
   "interfaces": [
@@ -1630,12 +1644,14 @@
      "FeatureExtrusion3",
      "FeatureExtrusionThin2",
      "FeatureFillet3",
+     "FeatureLinearPattern5",
      "FeatureRevolve2",
      "GetFeatureCount",
      "InsertConvertToSheetMetal2",
      "InsertCutSurface",
      "InsertEndCapFeature3",
      "InsertFeatureChamfer",
+     "InsertFormToolFeature",
      "InsertGussetFeature2",
      "InsertMirrorFeature",
      "InsertMoveFace3",

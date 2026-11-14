@@ -49,6 +49,11 @@ from .solidworks.sheet_metal_features import (
     check_sketched_bend_inputs,
 )
 from .solidworks.sheet_metal_folds import check_fold_inputs
+from .solidworks.sheet_metal_forming import (
+    FORM_TOOL_SUFFIX,
+    check_forming_tool_inputs,
+    check_pattern_inputs,
+)
 from .solidworks.sketch import RELATION_NAME_MAP
 
 #: Orientations the mock accepts for a drawing view. Kept in step with
@@ -147,6 +152,13 @@ class _BoolCallable:
             bool: True if bool, otherwise False.
         """
         return bool(self._getter())
+
+
+def ntpath_stem(path: str) -> str:
+    """A forming tool's name from a name or a Windows path (``louver``)."""
+    import ntpath
+
+    return ntpath.splitext(ntpath.basename(path))[0] or "Form"
 
 
 class MockSolidWorksAdapter(MockWeldmentsMixin, SolidWorksAdapter):
@@ -5074,6 +5086,87 @@ class MockSolidWorksAdapter(MockWeldmentsMixin, SolidWorksAdapter):
                 "body_box_mm": None,
                 "volume_before_mm3": None,
                 "volume_after_mm3": None,
+                "mock": True,
+            },
+        )
+
+    async def insert_forming_tool(
+        self,
+        tool: str,
+        face_point_mm: list[float],
+        rotation_deg: float = 0.0,
+        flip: bool = False,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mock forming tool: any name, or a path ending .sldftp."""
+        guard = self._mock_sheet_metal_error("insert_forming_tool")
+        if guard is not None:
+            return guard
+        problem = check_forming_tool_inputs(tool, face_point_mm, rotation_deg)
+        text = str(tool).strip()
+        if problem is None and ("\\" in text or "/" in text or "." in text):
+            if not text.lower().endswith(FORM_TOOL_SUFFIX):
+                problem = (
+                    f"{text!r} is not a forming tool; give a {FORM_TOOL_SUFFIX} part"
+                )
+        if problem is not None:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=problem)
+        state = self._mock_sheet_metal() or {}
+        folded = bool(state["flattened"])
+        state["flattened"] = False
+        name = self._mock_sheet_metal_feature(ntpath_stem(text))
+        state.setdefault("forms", []).append(name)
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data={
+                "features": [name],
+                "tool_path": text,
+                "rotation_deg": float(rotation_deg),
+                "flip": bool(flip),
+                "body_count": 1,
+                "volume_before_mm3": None,
+                "volume_after_mm3": None,
+                "bend_count": state["bend_count"],
+                "folded_first": folded,
+                "mock": True,
+            },
+        )
+
+    async def pattern_forming_tool(
+        self,
+        feature_name: str,
+        direction: list[float],
+        spacing_mm: float,
+        count: int,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mock pattern: needs a form tool feature this mock placed."""
+        guard = self._mock_sheet_metal_error("pattern_forming_tool")
+        if guard is not None:
+            return guard
+        problem = check_pattern_inputs(feature_name, direction, spacing_mm, count)
+        state = self._mock_sheet_metal() or {}
+        forms = state.get("forms") or []
+        if problem is None and feature_name not in forms:
+            problem = (
+                f"No form tool feature named {feature_name!r}; its form tool "
+                f"features: {', '.join(forms) or 'none'}"
+            )
+        if problem is not None:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=problem)
+        folded = bool(state["flattened"])
+        state["flattened"] = False
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data={
+                "features": [self._mock_sheet_metal_feature("LPattern")],
+                "route": "linear_pattern",
+                "seed": feature_name,
+                "count": int(count),
+                "spacing_mm": float(spacing_mm),
+                "body_count": 1,
+                "volume_before_mm3": None,
+                "volume_after_mm3": None,
+                "bend_count": state["bend_count"],
+                "folded_first": folded,
                 "mock": True,
             },
         )

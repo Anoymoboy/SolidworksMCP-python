@@ -2899,6 +2899,58 @@ class SolidWorksAdapter(ABC):
             error="convert_to_sheet_metal is not implemented by this adapter",
         )
 
+    async def insert_forming_tool(
+        self,
+        tool: str,
+        face_point_mm: list[float],
+        rotation_deg: float = 0.0,
+        flip: bool = False,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Place a forming tool on a sheet metal face.
+
+        Args:
+            tool (str): A Design Library forming tool name (``louver``) or a
+                ``.sldftp`` path.
+            face_point_mm (list[float]): The tool's centre, on the face, mm.
+            rotation_deg (float): Rotation about the face normal, degrees.
+            flip (bool): Form to the other side of the sheet.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``features``, ``tool_path``,
+            ``rotation_deg``, ``flip``, ``body_count``, ``volume_before_mm3``,
+            ``volume_after_mm3``, ``bend_count`` and ``folded_first``.
+        """
+        return AdapterResult(
+            status=AdapterResultStatus.ERROR,
+            error="insert_forming_tool is not implemented by this adapter",
+        )
+
+    async def pattern_forming_tool(
+        self,
+        feature_name: str,
+        direction: list[float],
+        spacing_mm: float,
+        count: int,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Repeat a form tool feature in a row as a linear pattern.
+
+        Args:
+            feature_name (str): The form tool feature to pattern.
+            direction (list[float]): The row's direction; a straight edge of
+                the part must run along it.
+            spacing_mm (float): Distance between copies, mm.
+            count (int): Copies in the row, the original included.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``features``, ``route``, ``seed``,
+            ``count``, ``spacing_mm``, ``body_count``, ``volume_before_mm3``,
+            ``volume_after_mm3``, ``bend_count`` and ``folded_first``.
+        """
+        return AdapterResult(
+            status=AdapterResultStatus.ERROR,
+            error="pattern_forming_tool is not implemented by this adapter",
+        )
+
     async def insert_model_dimensions(
         self,
         view_name: str | None = None,

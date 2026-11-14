@@ -146,3 +146,18 @@ Evidence: `spikes/sheet_metal/probe_convert.py`; pitfall #47.
   rips and reliefs trim each corner, so the scenario now checks the extents to
   0.01 mm and reports the area as evidence.
 
+## Phase 5: Forming tools (2026-11-13)
+
+Evidence: `spikes/sheet_metal/probe_forming.py`; pitfall #48.
+
+- **Placement.** The benchmark's call works; the tool is centred where the face
+  is picked, so the face is selected with `SelectByID2` at the point (not
+  `Select4`, which carries no point) and the tool checks the picked face passes
+  through it. Names resolve against the installed Design Library's `forming
+  tools` folder (newest SOLIDWORKS first); any `.sldftp` path also works, and
+  other extensions are refused.
+- **Pattern.** A linear pattern feature of the form feature builds and is
+  exact (three louvers' volume), so the copy fallback was not built and the
+  requirement now names one route. The direction is matched to a straight edge
+  of the part; `FlipDir1` follows from the edge's start-to-end direction.
+
