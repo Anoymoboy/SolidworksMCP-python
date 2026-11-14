@@ -179,3 +179,24 @@ Evidence: `spikes/sheet_metal/probe_hem_width.py`; pitfall #49.
   along it; the result's `hem_edges_mm` gives both ends so callers can check.
 - **Mitre gap** is `InsertSheetMetalHem2`'s `DMiterGap`, passed at insert time.
 
+## Phase 7: Flange profile, offsets and radius (2026-11-14)
+
+Evidence: `spikes/sheet_metal/probe_flange_profile.py`; pitfall #50.
+
+- **Redraw, not move.** The benchmark moved profile points after deleting the
+  sketch's relations. The tool instead deletes the profile's lines and draws
+  the new outline, so offsets and any polygon go through one path; offsets
+  give the same volume as the benchmark's point move (5119.73 mm3). The relation
+  that held the profile on its edge cannot be kept for offsets (the bottom
+  points will not move while it stands), so a reshaped flange no longer
+  follows its edge; the docs say so.
+- **Coordinates.** Offsets and `profile_mm` are measured from the base edge's
+  start (its lower end along the edge, as hem insets), read from
+  `IEdgeFlangeFeatureData.Edges`, which stays the full edge after an edit.
+  Flanges on several edges are refused for profile edits.
+- **Failure.** A reshape that does not rebuild redraws the old lines; a
+  refused length or relief also puts the old outline back; a radius that does
+  not rebuild restores the old radius and allowance.
+- `set_bend_radius` covers edge flanges (the benchmark's C3001 case); the part's
+  default radius is unchanged and reported.
+

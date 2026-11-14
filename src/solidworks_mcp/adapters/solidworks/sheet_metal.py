@@ -1066,14 +1066,28 @@ class SolidWorksSheetMetalMixin:
         one_feature: bool = False,
         gap_mm: float | None = None,
         trim_side_bends: bool | None = None,
+        start_offset_mm: float | None = None,
+        end_offset_mm: float | None = None,
     ) -> AdapterResult[dict[str, Any]]:
         """Add edge flanges, one per edge or one over all; see the base adapter."""
+        from .sheet_metal_flange_edits import FlangeProfileEditor, check_offsets
+
         guard = self._sm_require_part("add_edge_flange")
         if guard is not None:
             return guard
-        problem = check_edge_points(edge_points_mm) or check_edge_flange_inputs(
-            length_mm, angle_deg, length_reference, position, bend_radius_mm, gap_mm
+        offsets = start_offset_mm is not None or end_offset_mm is not None
+        problem = (
+            check_edge_points(edge_points_mm)
+            or check_edge_flange_inputs(
+                length_mm, angle_deg, length_reference, position, bend_radius_mm, gap_mm
+            )
+            or check_offsets(start_offset_mm, end_offset_mm)
         )
+        if not problem and offsets and one_feature and len(edge_points_mm) > 1:
+            problem = (
+                "start_offset_mm and end_offset_mm apply to separate flanges; "
+                "give them without one_feature"
+            )
         if problem:
             return _error(problem)
 
@@ -1122,12 +1136,29 @@ class SolidWorksSheetMetalMixin:
                     )
                     for group in groups
                 ]
+                profiles = []
+                if offsets:
+                    editor = FlangeProfileEditor(self)
+                    finder = _flag(self.currentModel, "FeatureByName")
+                    for name in names:
+                        profiles.append(
+                            editor.reshape(
+                                finder.FeatureByName(name),
+                                start_offset_mm,
+                                end_offset_mm,
+                            )
+                        )
             except Exception:
                 # All or nothing: remove the flanges (and leftover profile
                 # sketches) this call made before the failure.
                 self._sm_remove_new_features(existing)
                 raise
-            return self._sm_result(names, volume_before, folded)
+            result = self._sm_result(names, volume_before, folded)
+            if offsets:
+                result["start_offset_mm"] = start_offset_mm or 0.0
+                result["end_offset_mm"] = end_offset_mm or 0.0
+                result["profiles"] = profiles
+            return result
 
         return cast(
             "AdapterResult[dict[str, Any]]",

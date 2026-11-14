@@ -1,8 +1,8 @@
 {
  "tools": {
-  "total": 200,
+  "total": 202,
   "by_level": {
-   "stable": 127,
+   "stable": 129,
    "beta": 23,
    "experimental": 10,
    "planned": 40
@@ -632,6 +632,13 @@
     "summary": "Rebuild the SolidWorks API index on purpose. The lookups don't need it."
    },
    {
+    "name": "edit_flange_profile",
+    "family": "sheet_metal",
+    "level": "stable",
+    "reason": "",
+    "summary": "Reshape an existing edge flange: offsets from its edge's ends, length, a new outline (e.g. a trapezoid) or a custom relief."
+   },
+   {
     "name": "edit_structural_member",
     "family": "weldments",
     "level": "stable",
@@ -1232,6 +1239,13 @@
     "level": "stable",
     "reason": "",
     "summary": "Select a feature, sketch, plane or component by name in the active document."
+   },
+   {
+    "name": "set_bend_radius",
+    "family": "sheet_metal",
+    "level": "stable",
+    "reason": "",
+    "summary": "Give one edge flange its own bend radius and, optionally, its own bend calculation (K-factor, allowance, deduction or table)."
    },
    {
     "name": "set_component_state",

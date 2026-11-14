@@ -4,7 +4,7 @@ Build sheet metal parts: a base flange from a sketch or a solid part converted, 
 
 > **Prerequisite:** An active Part document. Inputs are in millimetres and degrees.
 
-**Total tools in this category: 15**
+**Total tools in this category: 17**
 
 A typical order: sketch a closed rectangle (or an open L/U profile) → `create_base_flange` → `add_edge_flange` / `add_hem` → `get_sheet_metal_parameters` → `set_sheet_metal_flat` or `export_flat_pattern`.
 
@@ -128,6 +128,12 @@ of a channel or box use [`add_miter_flange`](#add_miter_flange) instead.
 | `one_feature` | `bool` | | `false` | Put every edge in one feature, mitring the corners where flanges meet |
 | `gap_mm` | `float` | | SOLIDWORKS default | Gap between mitred flanges of one feature |
 | `trim_side_bends` | `bool` | | SOLIDWORKS default | Turn "Trim side bends" on or off |
+| `start_offset_mm` | `float` | | none | Stop each flange this far from its edge's start: the end with the lower coordinate along the edge. Separate flanges only |
+| `end_offset_mm` | `float` | | none | Stop each flange this far from its edge's other end |
+
+With offsets the reply also has `profiles`: each flange's edge (`edge_mm`,
+start first) and outline (`profile_mm`, `[u, v]` from the edge's start). A 40
+mm flange on a 100 mm edge with offsets 10 and 20 is 70 mm wide.
 
 ### `add_miter_flange`
 
@@ -431,4 +437,61 @@ goes the way the direction points.
 
 **Example:** `{"feature_name": "louver1", "direction": [-1, 0, 0], "spacing_mm": 30, "count": 3}`
 adds two louvers 30 and 60 mm toward −x: exactly twice one louver's volume.
+
+---
+
+### `edit_flange_profile`
+
+Reshape an existing edge flange: new offsets from its edge's ends, a new
+length, a new outline, or a custom bend relief. The outline is given as
+`[u, v]` points in mm: `u` along the edge from its start (the end with the
+lower coordinate along it), `v` away from the edge; one side lies on the edge
+(`v = 0`). The flange's profile is redrawn, so it no longer follows later
+changes to its edge's length. A change that does not rebuild leaves the flange
+as it was. Flanges built on several edges at once (`one_feature`) are refused.
+
+**Parameters:**
+
+| Parameter | Type | Required | Default | Description |
+|-----------|------|----------|---------|-------------|
+| `feature_name` | `str` | ✅ | | The edge flange, e.g. `Edge-Flange1` |
+| `start_offset_mm` | `float` | | | Distance from the edge's start to the flange |
+| `end_offset_mm` | `float` | | | Distance from the edge's other end |
+| `length_mm` | `float` | | | New flange length (its own length reference) |
+| `profile_mm` | `List[List[float]]` | | | New outline; not with offsets or `length_mm` |
+| `relief_type` | `str` | | | `rectangular`, `obround` or `tear` |
+| `relief_width_mm` | `float` | | | Relief width (rectangular, obround) |
+| `relief_depth_mm` | `float` | | | Relief depth (rectangular, obround) |
+
+**Returns:** `features`, `length_mm`, `relief_type`, `relief_width_mm`, `relief_depth_mm`, `bend_radius_mm`, after an outline change `edge_mm`, `edge_length_mm` and `profile_mm`, plus `volume_before_mm3` and `volume_after_mm3`.
+
+**Example:** a trapezoid on a 40 mm flange (38 mm tall in its sketch) along a 100 mm edge:
+
+```json
+{"feature_name": "Edge-Flange1", "profile_mm": [[0, 0], [100, 0], [85, 38], [15, 38]]}
+```
+
+---
+
+### `set_bend_radius`
+
+Give one edge flange its own bend radius and, optionally, its own bend
+calculation (`k_factor`, `bend_allowance`, `bend_deduction` or `bend_table`
+with its one value). The part's default radius and the other bends stay as
+they are.
+
+**Parameters:**
+
+| Parameter | Type | Required | Default | Description |
+|-----------|------|----------|---------|-------------|
+| `feature_name` | `str` | ✅ | | The edge flange |
+| `radius_mm` | `float` | ✅ | | Its bend radius |
+| `bend_calculation` | `str` | | keep | Its own calculation |
+| `k_factor` / `bend_allowance_mm` / `bend_deduction_mm` / `bend_table_path` | | | | The calculation's one value |
+
+**Returns:** `bend_radius_mm`, `bend_calculation`, `part_bend_radius_mm`, `volume_before_mm3`, `volume_after_mm3`.
+
+**Example:** `{"feature_name": "Edge-Flange1", "radius_mm": 5, "bend_calculation": "k_factor", "k_factor": 0.5}`
+on a 100 x 60 x 2 plate's 40 mm flange flattens it to 95.4248 mm, the hand
+calculation 60 - 7 + π/2 × 6 + 40 - 7.
 

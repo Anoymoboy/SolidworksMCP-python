@@ -48,6 +48,11 @@ from .solidworks.sheet_metal_features import (
     check_jog_inputs,
     check_sketched_bend_inputs,
 )
+from .solidworks.sheet_metal_flange_edits import (
+    check_bend_radius_inputs,
+    check_edit_inputs,
+    check_offsets,
+)
 from .solidworks.sheet_metal_folds import check_fold_inputs
 from .solidworks.sheet_metal_forming import (
     FORM_TOOL_SUFFIX,
@@ -4793,18 +4798,31 @@ class MockSolidWorksAdapter(MockWeldmentsMixin, SolidWorksAdapter):
         one_feature: bool = False,
         gap_mm: float | None = None,
         trim_side_bends: bool | None = None,
+        start_offset_mm: float | None = None,
+        end_offset_mm: float | None = None,
     ) -> AdapterResult[dict[str, Any]]:
         """Mock edge flange: one bend per edge point; one feature per point,
         or one in all with ``one_feature``."""
-        return self._mock_add_bends(
+        offsets = start_offset_mm is not None or end_offset_mm is not None
+        problem = check_edge_flange_inputs(
+            length_mm, angle_deg, length_reference, position, bend_radius_mm, gap_mm
+        ) or check_offsets(start_offset_mm, end_offset_mm)
+        if not problem and offsets and one_feature and len(edge_points_mm) > 1:
+            problem = (
+                "start_offset_mm and end_offset_mm apply to separate flanges; "
+                "give them without one_feature"
+            )
+        result = self._mock_add_bends(
             "add_edge_flange",
             "Edge-Flange",
             edge_points_mm,
-            check_edge_flange_inputs(
-                length_mm, angle_deg, length_reference, position, bend_radius_mm, gap_mm
-            ),
+            problem,
             one_feature=one_feature,
         )
+        if offsets and result.data is not None:
+            result.data["start_offset_mm"] = start_offset_mm or 0.0
+            result.data["end_offset_mm"] = end_offset_mm or 0.0
+        return result
 
     async def add_hem(
         self,
@@ -5180,6 +5198,123 @@ class MockSolidWorksAdapter(MockWeldmentsMixin, SolidWorksAdapter):
                 "volume_after_mm3": None,
                 "bend_count": state["bend_count"],
                 "folded_first": folded,
+                "mock": True,
+            },
+        )
+
+    def _mock_edge_flange(self, operation: str, name: str) -> AdapterResult[Any] | None:
+        """Error unless ``name`` is an edge flange this mock built."""
+        guard = self._mock_sheet_metal_error(operation)
+        if guard is not None:
+            return guard
+        flanges = [n for n, f in self._features.items() if f.type == "Edge-Flange"]
+        if name not in flanges:
+            return AdapterResult(
+                status=AdapterResultStatus.ERROR,
+                error=(
+                    f"No edge flange named {name!r}; the part's edge flanges: "
+                    f"{', '.join(flanges) or 'none'}"
+                ),
+            )
+        return None
+
+    async def edit_flange_profile(
+        self,
+        feature_name: str,
+        start_offset_mm: float | None = None,
+        end_offset_mm: float | None = None,
+        length_mm: float | None = None,
+        profile_mm: list[list[float]] | None = None,
+        relief_type: str | None = None,
+        relief_width_mm: float | None = None,
+        relief_depth_mm: float | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mock profile edit: echoes the change on an edge flange it built."""
+        problem = check_edit_inputs(
+            start_offset_mm,
+            end_offset_mm,
+            length_mm,
+            profile_mm,
+            relief_type,
+            relief_width_mm,
+            relief_depth_mm,
+        )
+        if problem is not None:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=problem)
+        guard = self._mock_edge_flange("edit_flange_profile", feature_name)
+        if guard is not None:
+            return guard
+        state = self._mock_sheet_metal() or {}
+        folded = bool(state["flattened"])
+        state["flattened"] = False
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data={
+                "features": [feature_name],
+                "volume_before_mm3": None,
+                "volume_after_mm3": None,
+                "bend_count": state["bend_count"],
+                "folded_first": folded,
+                "start_offset_mm": start_offset_mm,
+                "end_offset_mm": end_offset_mm,
+                "length_mm": length_mm,
+                "profile_mm": profile_mm,
+                "relief_type": relief_type or "default",
+                "relief_width_mm": relief_width_mm,
+                "relief_depth_mm": relief_depth_mm,
+                "mock": True,
+            },
+        )
+
+    async def set_bend_radius(
+        self,
+        feature_name: str,
+        radius_mm: float,
+        bend_calculation: str | None = None,
+        k_factor: float | None = None,
+        bend_allowance_mm: float | None = None,
+        bend_deduction_mm: float | None = None,
+        bend_table_path: str | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mock per-flange radius: the part default is left alone."""
+        problem = check_bend_radius_inputs(radius_mm) or (
+            check_bend_calculation(
+                bend_calculation,
+                k_factor,
+                bend_allowance_mm,
+                bend_deduction_mm,
+                bend_table_path,
+            )
+            if bend_calculation is not None
+            else None
+        )
+        if problem is not None:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=problem)
+        guard = self._mock_edge_flange("set_bend_radius", feature_name)
+        if guard is not None:
+            return guard
+        state = self._mock_sheet_metal() or {}
+        folded = bool(state["flattened"])
+        state["flattened"] = False
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data={
+                "features": [feature_name],
+                "volume_before_mm3": None,
+                "volume_after_mm3": None,
+                "bend_count": state["bend_count"],
+                "folded_first": folded,
+                "bend_radius_mm": float(radius_mm),
+                "bend_calculation": bend_calculation_spec(
+                    bend_calculation,
+                    k_factor,
+                    bend_allowance_mm,
+                    bend_deduction_mm,
+                    bend_table_path,
+                )
+                if bend_calculation is not None
+                else None,
+                "part_bend_radius_mm": state["bend_radius_mm"],
                 "mock": True,
             },
         )

@@ -211,8 +211,10 @@ edge runs along SHALL return an error.
 `add_edge_flange` SHALL accept optional `start_offset_mm` and `end_offset_mm`
 (the flange shorter than its edge at each end). `edit_flange_profile` SHALL
 change an existing edge flange, named by feature, to new start/end offsets, a
-new length, or a polygon profile given in mm in the flange's profile plane,
-and set a custom relief type and size. Each change SHALL rebuild the part or
+new length, or a polygon profile given as `[u, v]` mm (along the edge from
+its start, and away from it), and set a custom relief type (`rectangular`,
+`obround`, `tear`) and size. Offsets are measured from the edge's start, its
+end with the lower coordinate along it. Each change SHALL rebuild the part or
 return an error and leave the flange as it was.
 
 #### Scenario: An offset flange

@@ -48,8 +48,8 @@ def test_inputs_validate() -> None:
 
 
 @pytest.mark.asyncio
-async def test_registers_twelve_tools(mcp_server, mock_adapter, mock_config) -> None:  # noqa: ANN001
-    assert await register_sheet_metal_tools(mcp_server, mock_adapter, mock_config) == 15
+async def test_registers_every_tool(mcp_server, mock_adapter, mock_config) -> None:  # noqa: ANN001
+    assert await register_sheet_metal_tools(mcp_server, mock_adapter, mock_config) == 17
 
 
 @pytest.mark.asyncio
@@ -182,6 +182,27 @@ async def test_build_a_bracket(mcp_server, mock_adapter, mock_config) -> None:  
     )
     assert inset["data"]["width_route"] == "split_line"
     assert inset["data"]["miter_gap_mm"] == 0.5
+    offset = await tools["add_edge_flange"](
+        {"edge_points_mm": [[30, 0, 0]], "length_mm": 10, "start_offset_mm": 3}
+    )
+    assert offset["data"]["start_offset_mm"] == 3
+    name = offset["data"]["features"][0]
+    edited = await tools["edit_flange_profile"](
+        {"feature_name": name, "profile_mm": [[0, 0], [40, 0], [20, 10]]}
+    )
+    assert edited["message"] == f"Edited {name}"
+    radius = await tools["set_bend_radius"](
+        {
+            "feature_name": name,
+            "radius_mm": 5,
+            "bend_calculation": "k_factor",
+            "k_factor": 0.4,
+        }
+    )
+    assert radius["message"] == f"{name} now bends at R5"
+    missing = await tools["set_bend_radius"]({"feature_name": "Nope", "radius_mm": 5})
+    assert missing["status"] == "error"
+    assert missing["error_type"] == "invalid_input"
 
     second = await tools["create_base_flange"](
         {"sketch_name": sketch.data["name"], "thickness_mm": 2, "bend_radius_mm": 2}

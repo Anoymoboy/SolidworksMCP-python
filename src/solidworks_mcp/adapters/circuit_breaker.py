@@ -2184,6 +2184,8 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
         one_feature: bool = False,
         gap_mm: float | None = None,
         trim_side_bends: bool | None = None,
+        start_offset_mm: float | None = None,
+        end_offset_mm: float | None = None,
     ) -> AdapterResult[dict[str, Any]]:
         """Run add_edge_flange through circuit breaker."""
         return await self._execute_with_circuit_breaker(
@@ -2198,6 +2200,8 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
                 one_feature,
                 gap_mm,
                 trim_side_bends,
+                start_offset_mm,
+                end_offset_mm,
             ),
             input_dict={
                 "edge_points_mm": edge_points_mm,
@@ -2209,6 +2213,8 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
                 "gap_mm": gap_mm,
                 "trim_side_bends": trim_side_bends,
                 "bend_radius_mm": bend_radius_mm,
+                "start_offset_mm": start_offset_mm,
+                "end_offset_mm": end_offset_mm,
             },
         )
 
@@ -2802,6 +2808,75 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
                 "direction": direction,
                 "spacing_mm": spacing_mm,
                 "count": count,
+            },
+        )
+
+    async def edit_flange_profile(
+        self,
+        feature_name: str,
+        start_offset_mm: float | None = None,
+        end_offset_mm: float | None = None,
+        length_mm: float | None = None,
+        profile_mm: list[list[float]] | None = None,
+        relief_type: str | None = None,
+        relief_width_mm: float | None = None,
+        relief_depth_mm: float | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Run edit_flange_profile through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "edit_flange_profile",
+            lambda: self.adapter.edit_flange_profile(
+                feature_name,
+                start_offset_mm,
+                end_offset_mm,
+                length_mm,
+                profile_mm,
+                relief_type,
+                relief_width_mm,
+                relief_depth_mm,
+            ),
+            input_dict={
+                "feature_name": feature_name,
+                "start_offset_mm": start_offset_mm,
+                "end_offset_mm": end_offset_mm,
+                "length_mm": length_mm,
+                "profile_mm": profile_mm,
+                "relief_type": relief_type,
+                "relief_width_mm": relief_width_mm,
+                "relief_depth_mm": relief_depth_mm,
+            },
+        )
+
+    async def set_bend_radius(
+        self,
+        feature_name: str,
+        radius_mm: float,
+        bend_calculation: str | None = None,
+        k_factor: float | None = None,
+        bend_allowance_mm: float | None = None,
+        bend_deduction_mm: float | None = None,
+        bend_table_path: str | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Run set_bend_radius through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "set_bend_radius",
+            lambda: self.adapter.set_bend_radius(
+                feature_name,
+                radius_mm,
+                bend_calculation,
+                k_factor,
+                bend_allowance_mm,
+                bend_deduction_mm,
+                bend_table_path,
+            ),
+            input_dict={
+                "feature_name": feature_name,
+                "radius_mm": radius_mm,
+                "bend_calculation": bend_calculation,
+                "k_factor": k_factor,
+                "bend_allowance_mm": bend_allowance_mm,
+                "bend_deduction_mm": bend_deduction_mm,
+                "bend_table_path": bend_table_path,
             },
         )
 

@@ -54,11 +54,11 @@ and cites them.
 
 ## 7. Edge flange profile, offsets and bend radius
 
-- [ ] 7.1 Probe with `flange_probe.py`, `edit_flange.py`, `move_profile_points.py`: rewrite an edge flange's profile sketch (delete its relations, move points under `SetAddToDB`), set length, set a custom relief through `IEdgeFlangeFeatureData`; and `UseDefaultBendRadius`/`BendRadius`/custom allowance on one flange
-- [ ] 7.2 `add_edge_flange` `start_offset_mm`/`end_offset_mm`; `edit_flange_profile` (start/end offsets, length, polygon profile, custom relief type and size); `set_bend_radius` on one flange (radius and its own bend allowance); every layer but the mock, clean-up; unit tests
-- [ ] 7.2m Mock adapter mirror for the three; mock tests
-- [ ] 7.3 Tools, docs and the rest
-- [ ] 7.4 Live tests: offset flange area, trapezoid profile volume, one flange at a different radius gives the hand-calculated flat length; demo and merge
+- [x] 7.1 Probe with `flange_probe.py`, `edit_flange.py`, `move_profile_points.py`: rewrite an edge flange's profile sketch (delete its relations, move points under `SetAddToDB`), set length, set a custom relief through `IEdgeFlangeFeatureData`; and `UseDefaultBendRadius`/`BendRadius`/custom allowance on one flange. Done in `probe_flange_profile.py`: the bottom points only move once the edge relation goes; redrawing the lines works; the base edge and length stay readable (pitfall #50)
+- [x] 7.2 `add_edge_flange` `start_offset_mm`/`end_offset_mm`; `edit_flange_profile` (start/end offsets, length, polygon profile, custom relief type and size); `set_bend_radius` on one flange (radius and its own bend allowance); every layer but the mock, clean-up; unit tests (`sheet_metal_flange_edits.py`, 100%)
+- [x] 7.2m Mock adapter mirror for the three; mock tests
+- [x] 7.3 Tools, docs and the rest
+- [x] 7.4 Live tests passing on SW 2025 (`test_live_sw_sheet_metal_flange_edits.py`): offset flange 70 mm wide (5119.73 mm3), trapezoid and five-sided outlines, offsets + length + rectangular and obround relief on an existing flange, R5 K 0.5 flattens to the hand calculation 95.4248 mm; refusals; demoed (GIFs) and merged
 
 ## 8. Gauge table on an existing part, flat pattern check
 

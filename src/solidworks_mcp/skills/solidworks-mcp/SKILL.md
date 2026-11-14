@@ -80,7 +80,10 @@ Details and the model axes: [references/selection-and-units.md](references/selec
 Start a sheet metal part with `create_base_flange` from a sketch, never by
 extruding a solid: a closed profile gives a plate, an open L or U profile
 needs `depth_mm`. Then `add_edge_flange` and `add_hem` on straight edges,
-each named by a point in **mm**. When a drawing gives a bend allowance, bend
+each named by a point in **mm**. A flange narrower than its edge takes
+`start_offset_mm` / `end_offset_mm`; `edit_flange_profile` reshapes one later
+(offsets, length, a trapezoid or other outline, a custom relief) and
+`set_bend_radius` gives one flange its own radius and K-factor. When a drawing gives a bend allowance, bend
 deduction, bend table or gauge, pass it to `create_base_flange`
 (`bend_calculation` plus its one value, or `gauge_table_path` and `gauge`);
 `set_sheet_metal_bend_parameters` changes it later, every bend included. Read

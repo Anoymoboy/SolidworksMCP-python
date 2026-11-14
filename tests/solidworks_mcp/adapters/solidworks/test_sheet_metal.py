@@ -827,6 +827,69 @@ async def test_edge_flange_folds_a_flat_part_and_overrides_radius() -> None:
     assert args[6] == pytest.approx((10 + 3 * math.tan(math.radians(30))) / 1000)
 
 
+class _Editor:
+    """Stands in for FlangeProfileEditor: records each reshape."""
+
+    calls: list[tuple] = []
+    fails = False
+
+    def __init__(self, adapter):
+        self.adapter = adapter
+
+    def reshape(self, feature, start, end):
+        _Editor.calls.append((feature.Name, start, end))
+        if _Editor.fails:
+            raise RuntimeError("SOLIDWORKS could not rebuild it")
+        return {"profile_mm": [[start or 0, 0]]}
+
+
+@pytest.mark.asyncio
+async def test_edge_flanges_with_offsets_reshape_each_flange(monkeypatch) -> None:
+    from solidworks_mcp.adapters.solidworks import sheet_metal_flange_edits
+
+    monkeypatch.setattr(sheet_metal_flange_edits, "FlangeProfileEditor", _Editor)
+    monkeypatch.setattr(_Editor, "calls", [])
+    model = _Model(sheet_metal=True)
+    _edge(model, (0, 20, 0))
+    _edge(model, (0, -20, 0))
+
+    result = await _Harness(model).add_edge_flange(
+        [[0, 20, 0], [0, -20, 0]], 15, end_offset_mm=5
+    )
+
+    assert _Editor.calls == [("Edge-Flange1", None, 5), ("Edge-Flange2", None, 5)]
+    assert (result.data["start_offset_mm"], result.data["end_offset_mm"]) == (0.0, 5)
+    assert result.data["profiles"] == [{"profile_mm": [[0, 0]]}] * 2
+
+
+@pytest.mark.asyncio
+async def test_a_failed_offset_removes_the_flanges(monkeypatch) -> None:
+    from solidworks_mcp.adapters.solidworks import sheet_metal_flange_edits
+
+    monkeypatch.setattr(sheet_metal_flange_edits, "FlangeProfileEditor", _Editor)
+    monkeypatch.setattr(_Editor, "fails", True)
+    model = _Model(sheet_metal=True)
+    _edge(model, (0, 20, 0))
+
+    result = await _Harness(model).add_edge_flange([[0, 20, 0]], 15, start_offset_mm=5)
+
+    assert "could not rebuild it" in result.error
+    assert "Edge-Flange1" not in [f.Name for f in model.features]
+
+
+@pytest.mark.asyncio
+async def test_edge_flange_offset_refusals() -> None:
+    model = _Model(sheet_metal=True)
+    negative = await _Harness(model).add_edge_flange(
+        [[0, 20, 0]], 15, start_offset_mm=-1
+    )
+    assert negative.error == "start_offset_mm must be 0 or more"
+    together = await _Harness(model).add_edge_flange(
+        [[0, 20, 0], [0, -20, 0]], 15, one_feature=True, end_offset_mm=2
+    )
+    assert "apply to separate flanges" in together.error
+
+
 def _items(array) -> list:
     """The items of a ``_dispatch_array`` result, a VARIANT or a plain list."""
     return list(getattr(array, "value", array))
