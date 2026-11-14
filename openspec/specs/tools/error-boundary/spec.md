@@ -56,6 +56,10 @@ Failures with a recognisable cause SHALL be reported with a specific
   there is none.
 - **`no_active_sketch`:** the operation needs an open sketch and none is in edit
   mode. Hint: create or open a sketch first.
+- **`simulation_unavailable`:** the SOLIDWORKS Simulation add-in is not
+  installed, could not be loaded, or is not licensed. Hint: enable
+  SOLIDWORKS Simulation under Tools > Add-ins (it needs a licence that
+  includes Simulation), then retry.
 
 #### Scenario: SolidWorks crashed mid-call
 - **WHEN** the adapter call fails because the SolidWorks RPC server is unavailable
@@ -81,6 +85,10 @@ Failures with a recognisable cause SHALL be reported with a specific
 - **WHEN** an adapter error matches no known category
 - **THEN** the payload has `error_type: "operation_failed"`, carries the adapter's message unchanged, and gives a generic hint
 
+#### Scenario: Simulation add-in missing
+- **WHEN** a simulation tool runs and the Simulation add-in cannot be loaded or is not licensed
+- **THEN** the payload has `error_type: "simulation_unavailable"` and a hint to enable SOLIDWORKS Simulation under Tools > Add-ins
+
 ### Requirement: Success payload shape is unchanged
 Successful tool calls SHALL keep their current keys (`status: "success"`,
 `message`, tool-specific data and `execution_time`). The error boundary SHALL
@@ -101,3 +109,14 @@ rather than retry the same call.
 - **WHEN** the adapter error reads "SolidWorks built no feature from sketch 'Sketch2' (tried: the requested direction; direction flipped ...)"
 - **THEN** the payload has `error_type: "feature_not_built"` and a hint telling the caller to change the inputs rather than retry
 
+### Requirement: A plain dict is accepted as a tool's input
+
+The tool boundary SHALL validate a dict passed where a tool expects its input model, so every tool can be called from a script with a dict.
+
+#### Scenario: A script passes a dict
+- **WHEN** a script calls `check_interference` with `{"components": ["a-1", "b-1"]}`
+- **THEN** the tool runs as it would over MCP
+
+#### Scenario: A bad dict
+- **WHEN** the dict fails validation
+- **THEN** the tool returns `error_type: invalid_input`, naming the field
