@@ -108,7 +108,9 @@ the same fixed face. Flanges and hems need straight edges: no flange along a
 curved edge can be built through the API. To turn a solid (a shelled box)
 into sheet metal, `convert_to_sheet_metal` with a point on the face that stays
 put and a point on each of its edges to bend along; never name the rip edges,
-SOLIDWORKS finds them. Pick the inside edge
+SOLIDWORKS finds them. For a louver, dimple or rib, `insert_forming_tool`
+with the Design Library name and the tool's centre on a face you can see, then
+`pattern_forming_tool` for a row of them. Pick the inside edge
 of a face to fold an edge flange into the part.
 
 ## Weldments

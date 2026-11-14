@@ -176,6 +176,8 @@ TOOL_HINTS: dict[str, ToolHints] = {
     "add_unfold": _adds("Add Unfold"),
     "add_fold": _adds("Add Fold"),
     "convert_to_sheet_metal": _adds("Convert to Sheet Metal"),
+    "insert_forming_tool": _adds("Insert Forming Tool"),
+    "pattern_forming_tool": _adds("Pattern Forming Tool"),
     # weldments
     "create_3d_sketch": _adds("Create 3D Sketch"),
     "add_3d_line": _adds("Add 3D Line"),

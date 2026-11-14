@@ -9,6 +9,7 @@ from .sheet_metal import SolidWorksSheetMetalMixin
 from .sheet_metal_convert import SolidWorksSheetMetalConvertMixin
 from .sheet_metal_features import SolidWorksSheetMetalFeaturesMixin
 from .sheet_metal_folds import SolidWorksSheetMetalFoldMixin
+from .sheet_metal_forming import SolidWorksSheetMetalFormingMixin
 from .simulation import SolidWorksSimulationMixin
 from .sketch import SolidWorksSketchMixin
 from .weldment_corners import SolidWorksWeldmentCornerMixin
@@ -25,6 +26,7 @@ __all__ = [
     "SolidWorksSheetMetalConvertMixin",
     "SolidWorksSheetMetalFeaturesMixin",
     "SolidWorksSheetMetalFoldMixin",
+    "SolidWorksSheetMetalFormingMixin",
     "SolidWorksSheetMetalMixin",
     "SolidWorksSketchMixin",
     "SolidWorksWeldmentCornerMixin",

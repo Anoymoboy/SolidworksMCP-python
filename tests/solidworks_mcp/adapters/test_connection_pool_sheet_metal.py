@@ -51,6 +51,8 @@ _CALLS = {
     ),
     "add_unfold": ([50, 2, 30], None),
     "add_fold": ([50, 2, 30], None),
+    "insert_forming_tool": ("louver", [10, 0, 5], 90.0, True),
+    "pattern_forming_tool": ("louver1", [1, 0, 0], 30.0, 3),
     "convert_to_sheet_metal": (
         [0, 40, 0],
         1.5,

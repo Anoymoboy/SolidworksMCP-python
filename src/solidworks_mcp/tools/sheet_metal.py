@@ -345,6 +345,44 @@ class ConvertToSheetMetalInput(CompatInput):
     )
 
 
+class InsertFormingToolInput(CompatInput):
+    """Input schema for placing a forming tool."""
+
+    tool: str = Field(
+        min_length=1,
+        description="A Design Library forming tool name, e.g. 'louver', "
+        "'dimple', 'single rib', or a full path to a .sldftp part.",
+    )
+    face_point_mm: list[float] = Field(
+        min_length=3,
+        max_length=3,
+        description="[x, y, z] in mm on the face to form: the tool's centre. "
+        "The face must be visible in the current view at that point.",
+    )
+    rotation_deg: float = Field(
+        default=0.0, description="Rotation about the face normal, degrees."
+    )
+    flip: bool = Field(default=False, description="Form to the other side.")
+
+
+class PatternFormingToolInput(CompatInput):
+    """Input schema for a row of a forming tool."""
+
+    feature_name: str = Field(
+        min_length=1,
+        description="The form tool feature to repeat, as insert_forming_tool "
+        "returned it (e.g. 'louver1').",
+    )
+    direction: list[float] = Field(
+        min_length=3,
+        max_length=3,
+        description="[x, y, z] direction of the row; a straight edge of the "
+        "part must run along it.",
+    )
+    spacing_mm: float = Field(gt=0, description="Distance between copies, mm.")
+    count: int = Field(ge=2, description="Copies in the row, the original included.")
+
+
 class AddUnfoldInput(CompatInput):
     """Input schema for an Unfold feature."""
 
@@ -842,4 +880,66 @@ async def register_sheet_metal_tools(
             f"({', '.join(data.get('features') or [])})",
         )
 
-    return 13
+    @mcp.tool()
+    async def insert_forming_tool(input_data: InsertFormingToolInput) -> dict[str, Any]:
+        """Place a forming tool (louver, dimple, rib, lance, emboss...) on a face of a sheet metal part, centred at a point.
+
+        `tool` is a Design Library forming tool name or a .sldftp path. Needs:
+        an active sheet metal part. Changes: adds a form tool feature.
+        Returns: `data` with `features`, `tool_path`, `rotation_deg`, `flip`,
+        `body_count`, `volume_before_mm3`, `volume_after_mm3`, `bend_count`
+        and `folded_first`.
+
+        Args:
+            input_data: `tool` and `face_point_mm` are required.
+
+        Returns:
+            dict[str, Any]: The form tool feature.
+        """
+        input_data = normalize_input(input_data, InsertFormingToolInput)
+        _supports("insert_forming_tool")
+        result = await adapter.insert_forming_tool(
+            input_data.tool,
+            input_data.face_point_mm,
+            input_data.rotation_deg,
+            input_data.flip,
+        )
+        require_success(result, context="Failed to place the forming tool")
+        data = result.data or {}
+        return _success(result, f"Placed {', '.join(data.get('features') or [])}")
+
+    @mcp.tool()
+    async def pattern_forming_tool(
+        input_data: PatternFormingToolInput,
+    ) -> dict[str, Any]:
+        """Repeat a form tool feature in a row (a linear pattern) along a direction at a spacing.
+
+        Needs: an active sheet metal part with the form tool feature and a
+        straight edge along the direction. Changes: adds a linear pattern
+        feature. Returns: `data` with `features`, `route`, `seed`, `count`,
+        `spacing_mm`, `body_count`, `volume_before_mm3` and
+        `volume_after_mm3`.
+
+        Args:
+            input_data: Every field is required.
+
+        Returns:
+            dict[str, Any]: The pattern feature.
+        """
+        input_data = normalize_input(input_data, PatternFormingToolInput)
+        _supports("pattern_forming_tool")
+        result = await adapter.pattern_forming_tool(
+            input_data.feature_name,
+            input_data.direction,
+            input_data.spacing_mm,
+            input_data.count,
+        )
+        require_success(result, context="Failed to pattern the forming tool")
+        data = result.data or {}
+        return _success(
+            result,
+            f"Patterned {data.get('seed')} x{data.get('count')} "
+            f"({', '.join(data.get('features') or [])})",
+        )
+
+    return 15

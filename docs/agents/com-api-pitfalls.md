@@ -1529,6 +1529,27 @@ then `spikes/sheet_metal/probe_convert.py`, 2026-11-13).
   keeps its size); True puts it outside (103 × 41.5 × 63).
 - The bends are `OneBend` sub-features named `SharpBend1`...
 
+
+## 48. A forming tool lands where its face was picked; pattern it with a linear pattern
+
+Measured live on SOLIDWORKS 2025, 2026-11-13 (`spikes/sheet_metal/probe_forming.py`).
+
+- **Placement.** `IFeatureManager.InsertFormToolFeature(path, flip,
+  rotation_rad, "", False, True, True, True, False)` centres the tool where the
+  face was picked. Select the face with `SelectByID2("", "FACE", x, y, z, ...)`;
+  `IEntity.Select4` carries no point, and the louver landed near the face's
+  middle instead. `SelectByID2` picks along the view direction, so check the
+  selected face really passes through the point.
+- The feature's type is `FormToolInstance`; `RotationAngle` is readable from
+  its definition, but not the tool path. Any `.sldftp` path works; the Design
+  Library is under `C:\ProgramData\SOLIDWORKS\SOLIDWORKS <year>\design
+  library\forming tools`.
+- **Pattern.** `FeatureLinearPattern5(count, spacing_m, 1, 0.01, flip, False,
+  "", "", False x12, 0.0, 0.0, False, False)` with the form feature on mark 4
+  and a straight edge on mark 1 builds `LPattern1`. Three louvers at 30 mm added
+  exactly three louvers' volume. `FlipDir1` False runs from the edge's start
+  vertex to its end vertex; True the other way.
+
 ## Adapter wiring traps — not COM, same silent-failure shape
 
 These are not SolidWorks issues, but they fail the same way: the code imports, the tests

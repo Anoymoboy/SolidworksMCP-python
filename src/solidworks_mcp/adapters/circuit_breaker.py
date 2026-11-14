@@ -2754,6 +2754,48 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
             },
         )
 
+    async def insert_forming_tool(
+        self,
+        tool: str,
+        face_point_mm: list[float],
+        rotation_deg: float = 0.0,
+        flip: bool = False,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Run insert_forming_tool through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "insert_forming_tool",
+            lambda: self.adapter.insert_forming_tool(
+                tool, face_point_mm, rotation_deg, flip
+            ),
+            input_dict={
+                "tool": tool,
+                "face_point_mm": face_point_mm,
+                "rotation_deg": rotation_deg,
+                "flip": flip,
+            },
+        )
+
+    async def pattern_forming_tool(
+        self,
+        feature_name: str,
+        direction: list[float],
+        spacing_mm: float,
+        count: int,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Run pattern_forming_tool through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "pattern_forming_tool",
+            lambda: self.adapter.pattern_forming_tool(
+                feature_name, direction, spacing_mm, count
+            ),
+            input_dict={
+                "feature_name": feature_name,
+                "direction": direction,
+                "spacing_mm": spacing_mm,
+                "count": count,
+            },
+        )
+
     async def insert_model_dimensions(
         self,
         view_name: str | None = None,

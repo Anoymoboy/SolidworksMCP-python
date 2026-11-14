@@ -274,3 +274,37 @@ async def test_convert_makes_a_solid_part_sheet_metal() -> None:
     await adapter.disconnect()
     closed = await adapter.convert_to_sheet_metal([0, 40, 0], 1.5, 1.5, edges)
     assert not closed.is_success
+
+
+@pytest.mark.asyncio
+async def test_forming_tools_place_and_pattern() -> None:
+    adapter, sketch = await _part_with_sketch()
+    assert (
+        "not sheet metal"
+        in (await adapter.insert_forming_tool("louver", [0, 0, 0])).error
+    )
+    assert (
+        "not sheet metal"
+        in (await adapter.pattern_forming_tool("louver1", [1, 0, 0], 30, 3)).error
+    )
+    await adapter.create_base_flange(sketch, 2, 2)
+    placed = await adapter.insert_forming_tool("C:/tools/louver.sldftp", [0, 0, 0], 90)
+    assert placed.data["features"] == ["louver1"]
+    assert placed.data["rotation_deg"] == 90.0
+    assert (
+        "is not a forming tool"
+        in (await adapter.insert_forming_tool("bracket.sldprt", [0, 0, 0])).error
+    )
+    assert (
+        "face_point_mm must be"
+        in (await adapter.insert_forming_tool("louver", [0, 0])).error
+    )
+    row = await adapter.pattern_forming_tool("louver1", [1, 0, 0], 30, 3)
+    assert row.data["features"] == ["LPattern1"] and row.data["count"] == 3
+    assert (
+        "features: louver1"
+        in (await adapter.pattern_forming_tool("louver9", [1, 0, 0], 30, 3)).error
+    )
+    await adapter.set_sheet_metal_flat(True)
+    again = await adapter.insert_forming_tool("dimple", [0, 0, 0])
+    assert again.data["folded_first"] is True
