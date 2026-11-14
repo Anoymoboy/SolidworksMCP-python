@@ -3,7 +3,7 @@
 Standalone COM scripts written while solving the sheet metal benchmark
 through the MCP server, for operations no tool covered yet. Each one drove a
 real answer that the benchmark then confirmed (or showed wrong). They are the probe
-evidence for phases 2-6 of `openspec/changes/complete-sheet-metal-topics`; see
+evidence for phases 2-6 of `openspec/changes/archive/2026-11-14-complete-sheet-metal-topics`; see
 `benchmark-findings.md` in that change.
 
 Run from the repo root with SolidWorks open:

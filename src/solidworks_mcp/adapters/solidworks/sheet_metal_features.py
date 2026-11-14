@@ -2,7 +2,7 @@
 sketched bend and jog.
 
 Call sequences come from the sheet metal benchmark run on SOLIDWORKS 2025
-(``spikes/sheet_metal/benchmark/``, ``openspec/changes/complete-sheet-metal-topics/
+(``spikes/sheet_metal/benchmark/``, ``openspec/changes/archive/2026-11-14-complete-sheet-metal-topics/
 benchmark-findings.md``):
 
 - closed corner: select the flange *end faces* that get extended

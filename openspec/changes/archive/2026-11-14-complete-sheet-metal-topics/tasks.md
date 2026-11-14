@@ -70,5 +70,5 @@ and cites them.
 
 ## 9. Close-out
 
-- [ ] 9.1 Re-run the 18-topic check: every topic backed by a passing live test; update the coverage table
-- [ ] 9.2 Archive this change and sync `openspec/specs/tools/sheet-metal/spec.md` (and archive `add-multi-edge-flange` first, which is still open)
+- [x] 9.1 Re-run the 18-topic check: every topic backed by a passing live test; update the coverage table. All 59 sheet metal live tests pass on SW 2025 (one per process); 17 of 18 topics covered, curved edge flange refused with the reason (pitfall #46); table in the sheet metal catalog. The check found `export_flat_pattern` failing on a part never saved (the DXF test only used a saved sample, not installed here): fixed by passing the document title, with a live test on a part the tools build
+- [x] 9.2 Archive this change and sync `openspec/specs/tools/sheet-metal/spec.md` (and archive `add-multi-edge-flange` first, which is still open)

@@ -1009,8 +1009,12 @@ class SolidWorksDocumentationMixin:
                     "pattern to export"
                 )
             os.makedirs(os.path.dirname(out) or ".", exist_ok=True)
+            # A part never saved has no path; ExportToDWG2 then needs the
+            # document's title (an empty name writes nothing, SW 2025).
             model_path = str(
-                self._attempt(lambda: model.GetPathName(), default="") or ""
+                self._attempt(lambda: model.GetPathName(), default="")
+                or self._attempt(lambda: model.GetTitle(), default="")
+                or ""
             )
             ok = part.ExportToDWG2(
                 out,
