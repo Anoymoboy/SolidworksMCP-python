@@ -1,0 +1,66 @@
+# Spec Delta
+
+## MODIFIED Requirements
+
+### Requirement: The skill teaches cross-tool use of the server
+
+The package SHALL include a skill named `solidworks-mcp`: a `SKILL.md` with
+a name and a description in its frontmatter, plus reference files. It SHALL
+cover:
+
+- the build order: create or open a document, `create_sketch`, draw,
+  `exit_sketch`, then the feature tool; and `verify_model` as the last step;
+- units: inputs in millimetres and degrees, naming each input that takes
+  metres instead;
+- choosing planes, faces and edges, and preferring a whole face over a point
+  on an edge;
+- identifying a face from a description by its geometry with `list_faces`
+  (surface type, size, convexity, groups) before acting on it, and passing
+  its `point_on_face_mm` to the tool that acts on it;
+- the simulation workflow: identify the fixture and load faces with
+  `list_faces`, `create_study`, `set_study_material`, `add_fixture`,
+  `add_load` (N, MPa), `mesh_study`, check the setup with `list_studies`,
+  `run_study`, then `get_study_results`, comparing the result with a hand
+  estimate before reporting it;
+- the frame workflow: `create_study`, `set_study_beams` (trusses for cables
+  and rods), `list_beam_joints` to find the supports and load points,
+  `add_fixture` and `add_load` on `joints`, `add_load` on `beams` (N, or N/m
+  with `per_length`), `add_gravity` when the problem includes it, then
+  `run_study` and the beam stresses from `get_study_results`, checked
+  against a beam-theory estimate;
+- reading back after every change, and what a success does and does not
+  prove;
+- recovering from a failure (`rebuild_model`, `undo`, `get_model_info`);
+- the tools that can't run yet and the known faults agents must work around;
+- when to use the VBA generation tools instead.
+
+`SKILL.md` SHALL stay under 500 lines and put detail in the reference files.
+
+#### Scenario: An agent reads the skill
+
+- **WHEN** an agent loads `SKILL.md`
+- **THEN** its frontmatter has `name: solidworks-mcp` and a description that
+  says when to use it
+- **AND** its body lists the build order and the unit rule
+
+#### Scenario: An agent must find a described face
+
+- **WHEN** an agent is asked to act on "the two bolt holes" of an open part
+- **THEN** the skill tells it to call `list_faces`, pick the faces by
+  surface type, size and convexity, and use their reported points
+
+#### Scenario: An agent is asked for a stress result
+
+- **WHEN** an agent is asked for the maximum displacement of a part under a
+  described load
+- **THEN** the skill leads it through the simulation workflow and tells it to
+  sanity-check the number against a hand estimate before reporting it
+
+#### Scenario: An agent is asked to analyse a frame
+
+- **WHEN** an agent is asked for the deflection of a weldment frame with a
+  cable, a distributed load and gravity
+- **THEN** the skill leads it through the frame workflow: the members as
+  beams, the cable as a truss, fixtures and point loads on joints, the
+  distributed load per length on its beam, and gravity
+- **AND** tells it to report beam stresses, not von Mises
