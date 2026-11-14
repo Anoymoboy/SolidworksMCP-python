@@ -3,43 +3,48 @@
 ## Purpose
 
 Lets an agent analyse a frame (such as a weldment built by the weldment
-tools) in a linear static study. Its bodies are treated as beams or trusses
-joined at joints. Fixtures and point loads go on joints, distributed loads
-go along beams, gravity acts on the whole frame, and the results are beam
-stresses, all in N, N/m, MPa and mm.
+tools) in a linear static study. Its members are treated as beams or
+trusses. It is supported and point-loaded through solid bodies it touches.
+Distributed loads go along beams, gravity acts on the whole frame, and the
+results are beam stresses. Units are N, N/m, MPa and mm throughout.
 
 ## ADDED Requirements
 
-### Requirement: set_study_beams treats bodies as beams or trusses
+### Requirement: set_study_beams sets how bodies are treated
 
-`set_study_beams` SHALL treat bodies of a static study as beams or trusses
+`set_study_beams` SHALL set how bodies of a static study are treated,
 through the adapter method `set_study_beams`:
 - `bodies` is `"all"` (the default), or a list of body names or mm points
   on a body;
-- `element` is `beam` (the default) or `truss`;
+- `element` is `beam` (the default), `truss` or `solid`;
 - `torsional_constant_mm4`, `shear_factor_y` and `shear_factor_z` are
-  optional section values.
+  optional section values for beams and trusses.
 
-Joints SHALL be recalculated afterwards. The reply SHALL list:
-- every beam, with its body name, its element type and the section values
-  SOLIDWORKS reports;
-- every joint, with its `joint_id` and position in mm.
+The reply SHALL list every body of the study with its treatment (`beam`,
+`truss` or `solid`). For beams and trusses, it SHALL also give the section
+values SOLIDWORKS reports.
 
-Calling it again on bodies that are already beams SHALL change their
-element type or section values without converting them again.
+Calling it on bodies that are already beams SHALL change their element type
+or section values without converting them again. The adapter SHALL NOT
+select any simulation element.
 
 #### Scenario: A frame becomes beams
 
 - **WHEN** an agent creates a static study on a part with three structural
   members and calls `set_study_beams` with no arguments
-- **THEN** the reply lists three beams of type `beam` and every joint where
-  the members meet or end, each joint with a position in mm
+- **THEN** the reply lists three bodies treated as `beam`
 
 #### Scenario: A cable is a truss
 
 - **WHEN** the agent then calls `set_study_beams` with the cable body's
   name, `element: "truss"`
 - **THEN** that body reads back as `truss` and the other two stay `beam`
+
+#### Scenario: A support block stays solid
+
+- **WHEN** the part also has a base plate extruded as its own body
+- **THEN** `set_study_beams` with no arguments leaves the plate `solid` and
+  converts only the structural members
 
 #### Scenario: Section values
 
@@ -52,54 +57,33 @@ element type or section values without converting them again.
 - **WHEN** `bodies` names a body the part does not have, or a point that is
   on no body
 - **THEN** the call fails with `invalid_input` naming it, and no body is
-  converted
+  changed
 
-### Requirement: list_beam_joints lists the study's joints
+### Requirement: Frames are supported through solid bodies
 
-`list_beam_joints` SHALL be a read-only tool returning, for each joint of
-the study:
-- its `joint_id`, stable while the joints are not recalculated;
-- its position in mm;
-- the names of the beams that meet there.
+On a study with beams, `add_fixture` and `add_load` on `faces` SHALL act on
+faces of solid bodies, as they do today. A beam whose end touches a solid
+body's face SHALL be connected to that body, so that a fixture or load on
+the solid reaches the frame.
 
-A study without beams SHALL return an empty list and say so in the message.
+`add_fixture` or `add_load` on `faces` of a body treated as a beam SHALL
+fail with `invalid_input`. The message SHALL say that beams are supported
+through a solid body they touch and loaded through `beams`.
 
-#### Scenario: Joints of an L frame
+#### Scenario: A cantilever fixed through an end plate
 
-- **WHEN** two members meet at a corner and each has a free end
-- **THEN** three joints are listed, and the corner joint names both beams
+- **WHEN** a 1000 mm straight member stands on a solid plate at x = 0, the
+  plate's far face is fixed, and a small solid block at x = 1000 takes 1000
+  N downward on its face
+- **THEN** the summed reaction is 1000 N within 0.5 %
+- **AND** the tip deflection is within 5 % of P·L³ / (3·E·I) for the
+  member's section and material
 
-### Requirement: Fixtures and loads on joints
-
-On a study with beams:
-- `add_fixture` SHALL accept `joints` (joint ids or mm points) in place of
-  `faces`, with `fixture_type` `fixed` or `immovable`;
-- `add_load` SHALL accept `joints` for a force along a reference plane's
-  normal.
-
-A point SHALL resolve to the nearest joint within 1 mm. The call SHALL fail
-with `invalid_input` when no joint is that close, adding nothing. Giving
-both `faces` and `joints` SHALL fail with `invalid_input`. Picking a joint
-SHALL NOT leave SOLIDWORKS in an interactive selection mode.
-
-#### Scenario: A cantilever fixed at a joint
-
-- **WHEN** a 1000 mm straight member is fixed at its joint at x = 0 and
-  loaded with 1000 N downward at its joint at x = 1000
-- **THEN** the solved tip deflection is within 2 % of P·L³ / (3·E·I) for
-  the member's section and material
-
-#### Scenario: No joint at the point
-
-- **WHEN** a point is 50 mm from every joint
-- **THEN** the call fails with `invalid_input`, giving the nearest joint and
-  its distance
-
-#### Scenario: A face on a beam study
+#### Scenario: A face on a beam
 
 - **WHEN** `add_fixture` gives `faces` on a body that is a beam
-- **THEN** the call fails with `invalid_input` and says that beams take
-  `joints`
+- **THEN** the call fails with `invalid_input` and says to support beams
+  through a solid body they touch
 
 ### Requirement: Forces along beams
 
@@ -112,14 +96,14 @@ of `faces`, for a force along a reference plane's normal:
 
 The summed reaction of a solved study SHALL equal the loads applied,
 whichever way SOLIDWORKS stores a per-length force. The reply SHALL give the
-total force applied to each beam in N.
+total force applied to each beam in N as `applied_total_n`.
 
 #### Scenario: A uniform load on a cantilever
 
-- **WHEN** a 1000 mm cantilever, fixed at one joint, takes 2000 N/m downward
+- **WHEN** the plate-supported 1000 mm cantilever takes 2000 N/m downward
   with `per_length: true`
 - **THEN** the reply says 2000 N was applied, the summed vertical reaction
-  is 2000 N within 0.5 %, and the tip deflection is within 2 % of
+  is 2000 N within 0.5 %, and the tip deflection is within 5 % of
   w·L⁴ / (8·E·I)
 
 #### Scenario: A total force on a beam
@@ -136,13 +120,13 @@ total force applied to each beam in N.
 
 The reply SHALL read back the acceleration vector SOLIDWORKS stored, in
 m/s². A study SHALL hold at most one gravity load; a second call SHALL
-replace the first and say so. Gravity SHALL work on solid and beam studies
-alike.
+replace the first and say so. Gravity SHALL work on solid, beam and mixed
+studies alike.
 
 #### Scenario: Gravity on a frame
 
-- **WHEN** gravity of 9.81 m/s² acts downward on a frame of mass m with no
-  other load
+- **WHEN** gravity of 9.81 m/s² acts downward on a supported frame of total
+  mass m (members and blocks) with no other load
 - **THEN** the summed reaction is m × 9.81 N within 0.5 %
 
 ### Requirement: Beam results
@@ -151,18 +135,25 @@ On a solved study with beams, `get_study_results` SHALL report:
 - the displacement range, as today;
 - the summed reactions;
 - `beam_stress_mpa`: axial, bending in direction 1, bending in direction 2,
-  torsional, and upper bound (axial + bending), each with its minimum and
-  maximum and the element where each occurs.
+  and worst case (axial + bending), each with its minimum and maximum and
+  the element where each occurs.
 
-It SHALL leave `von_mises_mpa` and the factor of safety out for beam
-elements, and say in the message that the stresses are beam stresses. A
-mixed study SHALL report both sets.
+For a study whose bodies are all beams or trusses, it SHALL leave
+`von_mises_mpa` and the factor of safety out, and say in the message that
+the stresses are beam stresses. A mixed study SHALL report both sets, with
+`von_mises_mpa` labelled as the solid bodies' stress.
 
 #### Scenario: Bending stress of a cantilever
 
-- **WHEN** the 1000 N tip-loaded cantilever is solved
-- **THEN** the maximum upper-bound beam stress is within 3 % of M·c / I,
-  with M = 1000 N × 1000 mm and c the section's extreme fibre distance
+- **WHEN** the plate-supported cantilever with 1000 N at its tip is solved
+- **THEN** the maximum worst-case beam stress is within 3 % of M·c / I, with
+  M = 1000 N × 1000 mm and c the section's extreme fibre distance
+
+#### Scenario: A two-bar truss
+
+- **WHEN** two truss members meet at a loaded block and stand on fixed
+  plates
+- **THEN** each member's axial stress is within 1 % of the statics value
 
 #### Scenario: A solid study is unchanged
 
@@ -173,46 +164,43 @@ mixed study SHALL report both sets.
 ### Requirement: Listing shows beams
 
 `list_studies` SHALL report each study's `body_treatment` as `solid`,
-`shell`, `beam` or `mixed`, with `beam_count` and `joint_count` when the
-study has beams.
+`shell`, `beam` or `mixed`, with `beam_count` when the study has beams.
 
 #### Scenario: A beam study is listed
 
-- **WHEN** a study holds three beams and four joints
-- **THEN** its entry has `body_treatment: "beam"`, `beam_count: 3` and
-  `joint_count: 4`
+- **WHEN** a study holds three beams and one solid plate
+- **THEN** its entry has `body_treatment: "mixed"` and `beam_count: 3`
 
 ### Requirement: Beam tools fail clearly
 
 The beam behaviour SHALL fail with a named `error_type` and add nothing in
 each of these cases:
 - a study that is not static, or a part with no bodies: `invalid_input`;
-- `joints` or `beams` on a study with no beams: `invalid_input`, with a hint
-  to call `set_study_beams`;
+- `beams` on a study with no beams: `invalid_input`, with a hint to call
+  `set_study_beams`;
 - `per_length` without `beams`: `invalid_input`;
+- both `faces` and `beams`: `invalid_input`;
 - the Simulation add-in missing: `simulation_unavailable`, as for the other
   simulation tools.
 
-#### Scenario: Joints before beams
+#### Scenario: Beams before set_study_beams
 
-- **WHEN** `add_fixture` is given `joints` on a solid study
-- **THEN** it fails with `invalid_input` and a hint to call `set_study_beams`
-  first
+- **WHEN** `add_load` is given `beams` on a study whose bodies are all solid
+- **THEN** it fails with `invalid_input` and a hint to call
+  `set_study_beams` first
 
 ### Requirement: Every adapter layer exposes the beam methods
 
 The base adapter, the circuit-breaker and connection-pool wrappers, the mock
-adapter and the real adapter SHALL all expose `set_study_beams`,
-`list_beam_joints` and `add_gravity`. They SHALL also all accept the
-`joints`, `beams` and `per_length` arguments of `add_fixture` and
-`add_load`. The base adapter's methods SHALL return an error saying the
-method is not implemented. The mock SHALL apply the same validation and
-errors as the real adapter, and give deterministic results.
+adapter and the real adapter SHALL all expose `set_study_beams` and
+`add_gravity`. They SHALL also all accept the `beams` and `per_length`
+arguments of `add_load`. The base adapter's methods SHALL return an error
+saying the method is not implemented. The mock SHALL apply the same
+validation and errors as the real adapter, and give deterministic results.
 
 #### Scenario: The mock runs the frame workflow
 
 - **WHEN** a test drives the mock through `create_study`, `set_study_beams`,
-  `add_fixture` on joints, `add_load` on beams with `per_length`,
+  `add_fixture` on a plate face, `add_load` on beams with `per_length`,
   `add_gravity`, `run_study` and `get_study_results`
-- **THEN** every call succeeds, and the results carry `beam_stress_mpa` and
-  no `von_mises_mpa`
+- **THEN** every call succeeds, and the results carry `beam_stress_mpa`

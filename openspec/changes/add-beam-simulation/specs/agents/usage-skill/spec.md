@@ -22,12 +22,13 @@ cover:
   `add_load` (N, MPa), `mesh_study`, check the setup with `list_studies`,
   `run_study`, then `get_study_results`, comparing the result with a hand
   estimate before reporting it;
-- the frame workflow: `create_study`, `set_study_beams` (trusses for cables
-  and rods), `list_beam_joints` to find the supports and load points,
-  `add_fixture` and `add_load` on `joints`, `add_load` on `beams` (N, or N/m
-  with `per_length`), `add_gravity` when the problem includes it, then
-  `run_study` and the beam stresses from `get_study_results`, checked
-  against a beam-theory estimate;
+- the frame workflow: solid blocks (`merge_result: false`) where the frame
+  is supported or takes a point load, `create_study`, `set_study_beams`
+  (trusses for cables and rods), `add_fixture` and point `add_load` on the
+  blocks' faces, `add_load` on `beams` (N, or N/m with `per_length`),
+  `add_gravity` when the problem includes it, then `run_study` and the beam
+  stresses from `get_study_results`, checked against a beam-theory
+  estimate;
 - reading back after every change, and what a success does and does not
   prove;
 - recovering from a failure (`rebuild_model`, `undo`, `get_model_info`);
@@ -61,6 +62,6 @@ cover:
 - **WHEN** an agent is asked for the deflection of a weldment frame with a
   cable, a distributed load and gravity
 - **THEN** the skill leads it through the frame workflow: the members as
-  beams, the cable as a truss, fixtures and point loads on joints, the
-  distributed load per length on its beam, and gravity
+  beams, the cable as a truss, solid blocks for the supports and point
+  loads, the distributed load per length on its beam, and gravity
 - **AND** tells it to report beam stresses, not von Mises
