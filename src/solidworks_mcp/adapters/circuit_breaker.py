@@ -2221,6 +2221,9 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
         gap_mm: float = 0.0,
         angle_deg: float = 0.0,
         radius_mm: float = 0.0,
+        inset_start_mm: float = 0.0,
+        inset_end_mm: float = 0.0,
+        miter_gap_mm: float = 0.0,
     ) -> AdapterResult[dict[str, Any]]:
         """Run add_hem through circuit breaker."""
         return await self._execute_with_circuit_breaker(
@@ -2233,6 +2236,9 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
                 gap_mm,
                 angle_deg,
                 radius_mm,
+                inset_start_mm,
+                inset_end_mm,
+                miter_gap_mm,
             ),
             input_dict={
                 "edge_points_mm": edge_points_mm,
@@ -2242,6 +2248,9 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
                 "gap_mm": gap_mm,
                 "angle_deg": angle_deg,
                 "radius_mm": radius_mm,
+                "inset_start_mm": inset_start_mm,
+                "inset_end_mm": inset_end_mm,
+                "miter_gap_mm": miter_gap_mm,
             },
         )
 

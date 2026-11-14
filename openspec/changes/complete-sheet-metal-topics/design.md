@@ -161,3 +161,21 @@ Evidence: `spikes/sheet_metal/probe_forming.py`; pitfall #48.
   requirement now names one route. The direction is matched to a straight edge
   of the part; `FlipDir1` follows from the edge's start-to-end direction.
 
+## Phase 6: Hem width (2026-11-14)
+
+Evidence: `spikes/sheet_metal/probe_hem_width.py`; pitfall #49.
+
+- **The stop rule's direct route does not exist:** `IHemFeatureData` has no
+  offset members on SW 2025 (only `MiterGap`).
+- **A split line, not a trim cut.** Before building the cut fallback, a split
+  line was tried: a sketch across the edge's thin end face at each inset,
+  projected with `InsertSplitLineProject` (sketch mark 4, face mark 1), splits
+  the edge into three, and a hem on the middle edge is a real narrower hem.
+  Q6 weighs 138.129 g (key 138.13) and flattens. A cut would have left the
+  inset ends' flange shortened by the inside hem's fold, so the split line is
+  the closer equivalent and the cut was not built. The spec's requirement now
+  names this route.
+- `inset_start_mm` is measured from the edge's end with the lower coordinate
+  along it; the result's `hem_edges_mm` gives both ends so callers can check.
+- **Mitre gap** is `InsertSheetMetalHem2`'s `DMiterGap`, passed at insert time.
+

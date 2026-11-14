@@ -125,6 +125,12 @@ async def test_flanges_hems_and_flat_state() -> None:
     assert flanges.data["folded_first"] is True
     assert hem.data["features"] == ["Hem1"]
     assert hem.data["bend_count"] == 3
+    assert hem.data["width_route"] == "full_edge"
+    inset = await adapter.add_hem([[30, 5, 0]], length_mm=6, inset_start_mm=2)
+    assert inset.data["width_route"] == "split_line"
+    assert (inset.data["inset_start_mm"], inset.data["inset_end_mm"]) == (2.0, 0.0)
+    bad = await adapter.add_hem([[30, 5, 0]], length_mm=6, miter_gap_mm=-1)
+    assert "miter_gap_mm must be 0 or more" in bad.error
     assert (await adapter.get_sheet_metal_parameters()).data["flattened"] is False
 
 

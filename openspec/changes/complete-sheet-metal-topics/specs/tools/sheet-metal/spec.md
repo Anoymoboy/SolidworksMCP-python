@@ -271,8 +271,11 @@ features when it does, and SHALL return the part to its folded state.
 
 `add_hem` SHALL accept optional `inset_start_mm` and `inset_end_mm` (the hem
 narrower than its edge) and an optional `miter_gap_mm` where hems on adjacent
-edges meet. When SOLIDWORKS' API cannot build the inset directly, the tool
-SHALL build the documented equivalent and say which route it used.
+edges meet. SOLIDWORKS' hem has no offsets, so the tool SHALL split the
+edge at the insets with a split line and hem the middle edge, and SHALL
+report the route it used (`width_route`: `split_line`, or `full_edge` without
+insets) and each hemmed edge's ends. Insets that leave no edge SHALL return an
+error without changing the part.
 
 #### Scenario: sheet metal benchmark Q6 with its 2 mm insets
 

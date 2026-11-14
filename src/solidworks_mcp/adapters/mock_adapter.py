@@ -54,6 +54,7 @@ from .solidworks.sheet_metal_forming import (
     check_forming_tool_inputs,
     check_pattern_inputs,
 )
+from .solidworks.sheet_metal_hems import check_hem_width_inputs
 from .solidworks.sketch import RELATION_NAME_MAP
 
 #: Orientations the mock accepts for a drawing view. Kept in step with
@@ -4814,16 +4815,28 @@ class MockSolidWorksAdapter(MockWeldmentsMixin, SolidWorksAdapter):
         gap_mm: float = 0.0,
         angle_deg: float = 0.0,
         radius_mm: float = 0.0,
+        inset_start_mm: float = 0.0,
+        inset_end_mm: float = 0.0,
+        miter_gap_mm: float = 0.0,
     ) -> AdapterResult[dict[str, Any]]:
         """Mock hem: one feature, one bend per edge point."""
-        return self._mock_add_bends(
+        result = self._mock_add_bends(
             "add_hem",
             "Hem",
             edge_points_mm,
             check_hem_inputs(
                 hem_type, position, length_mm, gap_mm, angle_deg, radius_mm
-            ),
+            )
+            or check_hem_width_inputs(inset_start_mm, inset_end_mm, miter_gap_mm),
         )
+        if result.data is not None:
+            inset = bool(inset_start_mm or inset_end_mm)
+            result.data["width_route"] = "split_line" if inset else "full_edge"
+            result.data["miter_gap_mm"] = float(miter_gap_mm)
+            if inset:
+                result.data["inset_start_mm"] = float(inset_start_mm)
+                result.data["inset_end_mm"] = float(inset_end_mm)
+        return result
 
     async def add_miter_flange(
         self,

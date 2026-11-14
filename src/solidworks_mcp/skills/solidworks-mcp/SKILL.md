@@ -90,7 +90,9 @@ and check the blank with `set_sheet_metal_flat` or `export_flat_pattern`;
 `get_cut_list_properties` reads the flat pattern's Bounding Box Length, Width
 and Area as SOLIDWORKS reports them.
 A hem's `length_mm` is its overall depth from the fold; the default `inside`
-keeps the fold within the edge, `outside` puts it beyond.
+keeps the fold within the edge, `outside` puts it beyond. A hem that stops
+short of the edge's ends ("Edit hem width") takes `inset_start_mm` /
+`inset_end_mm`; hems meeting at a corner in one call take `miter_gap_mm`.
 To close the end of a channel or a box, where the flange wraps round the
 bends, use one `add_miter_flange` per end: a point on every edge of the chain
 (bend arcs included) and a profile line starting at an end of the first edge,

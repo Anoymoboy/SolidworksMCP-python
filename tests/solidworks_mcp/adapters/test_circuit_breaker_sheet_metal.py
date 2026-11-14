@@ -38,7 +38,7 @@ _CALLS = {
         0.5,
         True,
     ),
-    "add_hem": ([[0, -20, 0]], "open", "outside", 6.0, 1.0, 0.0, 0.0),
+    "add_hem": ([[0, -20, 0]], "open", "outside", 6.0, 1.0, 0.0, 0.0, 2.0, 3.0, 0.5),
     "add_closed_corner": ([[29, 16, 10]], "underlap", 0.2, 1.0, True),
     "add_sketched_bend": (
         [0, 0, 0],

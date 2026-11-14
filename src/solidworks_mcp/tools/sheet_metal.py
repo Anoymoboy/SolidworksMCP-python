@@ -184,6 +184,22 @@ class AddHemInput(CompatInput):
     radius_mm: float = Field(
         default=0.0, ge=0, description="Radius in mm (tear drop and rolled)."
     )
+    inset_start_mm: float = Field(
+        default=0.0,
+        ge=0,
+        description="Stop the hem this far (mm) from the edge's start: the end "
+        "with the lower coordinate along the edge (lower x for an edge along x).",
+    )
+    inset_end_mm: float = Field(
+        default=0.0,
+        ge=0,
+        description="Stop the hem this far (mm) from the edge's other end.",
+    )
+    miter_gap_mm: float = Field(
+        default=0.0,
+        ge=0,
+        description="Gap in mm where hems on adjacent edges (one call) meet.",
+    )
 
 
 class AddMiterFlangeInput(CompatInput):
@@ -621,10 +637,15 @@ async def register_sheet_metal_tools(
         """Fold a hem over straight edges of a sheet metal part to stiffen them or remove a sharp edge.
 
         `closed` and `open` hems need `length_mm` (an open hem also `gap_mm`);
-        `tear_drop` and `rolled` need `radius_mm` and `angle_deg`. Needs: an active
-        sheet metal part. Changes: adds one Hem feature. Returns: `data` with
-        `features`, `volume_before_mm3`, `volume_after_mm3`, `bend_count` and
-        `folded_first`.
+        `tear_drop` and `rolled` need `radius_mm` and `angle_deg`.
+        `inset_start_mm` / `inset_end_mm` stop the hem short of the edge's ends
+        ("Edit hem width"): the edge's end face is split there with a split
+        line and the hem built on the middle edge. Needs: an active sheet metal
+        part. Changes: adds one Hem feature, plus a sketch and Split Line per
+        edge when inset. Returns: `data` with `features`, `width_route`
+        (`full_edge` or `split_line`), `hem_edges_mm` when inset,
+        `miter_gap_mm`, `volume_before_mm3`, `volume_after_mm3`, `bend_count`
+        and `folded_first`.
 
         Args:
             input_data: `edge_points_mm` is required, plus the sizes the hem
@@ -643,6 +664,9 @@ async def register_sheet_metal_tools(
             input_data.gap_mm,
             input_data.angle_deg,
             input_data.radius_mm,
+            input_data.inset_start_mm,
+            input_data.inset_end_mm,
+            input_data.miter_gap_mm,
         )
         require_success(result, context="Failed to add the hem")
         features = (result.data or {}).get("features") or []
