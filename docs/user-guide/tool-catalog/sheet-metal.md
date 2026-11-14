@@ -1,10 +1,10 @@
 # Sheet Metal Tools
 
-Build sheet metal parts: a base flange from a sketch, edge flanges and hems on its edges, closed corners between flanges, sketched bends and jogs, bends unfolded and folded as features (to cut across them), the gauge read back, and the part flattened or folded. Export the flat blank with [`export_flat_pattern`](engineering-data.md#export_flat_pattern).
+Build sheet metal parts: a base flange from a sketch or a solid part converted, edge flanges and hems on its edges, closed corners between flanges, sketched bends and jogs, bends unfolded and folded as features (to cut across them), the gauge read back, and the part flattened or folded. Export the flat blank with [`export_flat_pattern`](engineering-data.md#export_flat_pattern).
 
 > **Prerequisite:** An active Part document. Inputs are in millimetres and degrees.
 
-**Total tools in this category: 12**
+**Total tools in this category: 13**
 
 A typical order: sketch a closed rectangle (or an open L/U profile) → `create_base_flange` → `add_edge_flange` / `add_hem` → `get_sheet_metal_parameters` → `set_sheet_metal_flat` or `export_flat_pattern`.
 
@@ -324,4 +324,39 @@ the bends were flat fold with them.
 **Returns:** as `add_unfold`.
 
 **Example:** after the unfold above, a 25 × 20 mm slot cut through the flat bend region and `add_fold` with the same fixed face: the L is 100 × 50 × 60 mm again, the slot runs across its bend, and the volume is 1000 mm³ less.
+
+---
+
+### `convert_to_sheet_metal`
+
+Convert the active part's solid body, such as a shelled box, to sheet metal.
+Give a point on the flat face that stays put and a point on each of its edges
+to bend along. SOLIDWORKS finds the rips itself; they are not given. The part
+must not be sheet metal yet.
+
+**Parameters:**
+
+| Parameter | Type | Required | Default | Description |
+|-----------|------|----------|---------|-------------|
+| `fixed_face_point_mm` | `List[float]` | ✅ | | `[x, y, z]` on the flat face that stays put |
+| `thickness_mm` | `float` | ✅ | | Sheet thickness |
+| `bend_radius_mm` | `float` | ✅ | | Bend radius |
+| `bend_edge_points_mm` | `List[List[float]]` | ✅ | | A point on each edge of the fixed face to bend along |
+| `reverse_thickness` | `bool` | | `false` | Put the sheet outside the solid's faces; inside keeps the outside size |
+| `rip_gap_mm` | `float` | | `0.1` | Gap at each rip |
+| `corner_type` | `str` | | `open_butt` | `open_butt`, `overlap` or `underlap` |
+| `overlap_ratio` | `float` | | `0.5` | For `overlap` and `underlap`: the share of the thickness the wall covers |
+
+**Returns:** `features` (`Sheet-Metal`, `Convert-Solid`), `bends`, `bend_count`, `thickness_mm`, `bend_radius_mm`, `corner_type`, `body_box_mm`, `volume_before_mm3`, `volume_after_mm3`.
+
+**Sample call:** a 100 × 60 × 40 mm box with 1.5 mm walls, open underneath (top face at y = 40):
+
+```json
+{"fixed_face_point_mm": [0, 40, 0], "thickness_mm": 1.5, "bend_radius_mm": 1.5,
+ "bend_edge_points_mm": [[0, 40, 30], [0, 40, -30], [50, 40, 0], [-50, 40, 0]]}
+```
+
+Four bends; the box keeps its 100 × 40 × 60 size. Flattened, it is
+175.068 × 135.068 mm: 94 + 2 (BA + 37) and 54 + 2 (BA + 37), with
+BA = (π/2)(1.5 + 0.5 × 1.5) = 3.534.
 

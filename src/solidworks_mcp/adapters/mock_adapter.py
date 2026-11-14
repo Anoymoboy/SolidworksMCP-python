@@ -42,6 +42,7 @@ from .solidworks.sheet_metal import (
     check_hem_inputs,
     check_miter_flange_inputs,
 )
+from .solidworks.sheet_metal_convert import check_convert_inputs
 from .solidworks.sheet_metal_features import (
     check_closed_corner_inputs,
     check_jog_inputs,
@@ -5015,6 +5016,67 @@ class MockSolidWorksAdapter(MockWeldmentsMixin, SolidWorksAdapter):
                 ),
             )
         return self._mock_fold_result("add_fold", "Fold", names)
+
+    async def convert_to_sheet_metal(
+        self,
+        fixed_face_point_mm: list[float],
+        thickness_mm: float,
+        bend_radius_mm: float,
+        bend_edge_points_mm: list[list[float]],
+        reverse_thickness: bool = False,
+        rip_gap_mm: float = 0.1,
+        corner_type: str = "open_butt",
+        overlap_ratio: float | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mock convert: the part becomes sheet metal, one bend per edge point."""
+        guard = self._mock_doc_error({"Part"}, "convert_to_sheet_metal")
+        if guard is not None:
+            return guard
+        problem = check_convert_inputs(
+            fixed_face_point_mm,
+            thickness_mm,
+            bend_radius_mm,
+            bend_edge_points_mm,
+            rip_gap_mm,
+            corner_type,
+            overlap_ratio,
+        )
+        if problem is None and self._mock_sheet_metal() is not None:
+            problem = (
+                "The active part is already sheet metal; convert_to_sheet_metal "
+                "needs a solid part"
+            )
+        if problem is not None:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=problem)
+        self._sheet_metal[self._mock_doc_key()] = {
+            "thickness_mm": float(thickness_mm),
+            "bend_radius_mm": float(bend_radius_mm),
+            "calculation": bend_calculation_spec("k_factor", 0.5),
+            "gauge_table_path": None,
+            "gauge": None,
+            "flattened": False,
+            "bend_count": len(bend_edge_points_mm),
+            "counts": {},
+        }
+        features = [
+            self._mock_sheet_metal_feature("Sheet-Metal"),
+            self._mock_sheet_metal_feature("Convert-Solid"),
+        ]
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data={
+                "features": features,
+                "bends": self._mock_bend_names(),
+                "bend_count": len(bend_edge_points_mm),
+                "thickness_mm": float(thickness_mm),
+                "bend_radius_mm": float(bend_radius_mm),
+                "corner_type": corner_type,
+                "body_box_mm": None,
+                "volume_before_mm3": None,
+                "volume_after_mm3": None,
+                "mock": True,
+            },
+        )
 
     async def insert_model_dimensions(
         self, view_name: str | None = None, include_hole_wizard: bool = True

@@ -22,7 +22,7 @@ and cites them.
 - [x] 2.2 `add_closed_corner`, `add_jog`, `add_sketched_bend` in the real adapter (`sheet_metal_features.py`), base, circuit breaker and pool, with clean-up on failure (every `AccessSelections` released in a `finally`); fake-COM and pass-through tests
 - [x] 2.2m Mock adapter mirrors the three tools; mock tests
 - [x] 2.3 Tools, support levels, hints, catalog, skill, coverage, pitfalls #39-#40, progress
-- [ ] 2.4 Live tests, 8 passing on SW 2025 (`tests/live/test_live_sw_sheet_metal_features.py`: underlap/overlap corner face positions, corner errors, plate bent in two, 10 mm jogs at 90°/45°/flipped, too-low jog); demo and merge
+- [x] 2.4 Live tests, 8 passing on SW 2025 (`tests/live/test_live_sw_sheet_metal_features.py`: underlap/overlap corner face positions, corner errors, plate bent in two, 10 mm jogs at 90°/45°/flipped, too-low jog); demoed and merged (PR #9)
 
 ## 3. Unfold / Fold and curved edge flange
 
@@ -34,9 +34,9 @@ and cites them.
 ## 4. Convert to sheet metal
 
 - [x] 4.1 Route settled by the benchmark (B1001-B3001, `convert_sm.py`): `InsertConvertToSheetMetal2` with the fixed face at mark 0, bend edges at mark 1 and no rip edges selected (SW finds them; selecting any makes it fail); it returns False even when it builds, so success is judged by the Sheet-Metal feature and body; rip corners default to open butt
-- [ ] 4.2 `convert_to_sheet_metal` through the adapter layers; unit tests
-- [ ] 4.2m Mock adapter mirror; mock tests
-- [ ] 4.3 Live test: shelled box, four bends, flat area; demo and merge
+- [x] 4.2 `convert_to_sheet_metal` through the adapter layers (`sheet_metal_convert.py`); corner types probed: 0 open butt, 1 overlap, 2 underlap (`probe_convert.py`, pitfall #47); unit tests
+- [x] 4.2m Mock adapter mirror; mock tests
+- [x] 4.3 Live tests passing on SW 2025 (`test_live_sw_sheet_metal_convert.py`): shelled box, four bends, flat 175.068 x 135.068 mm as calculated; overlap/underlap corners; refusals leave the part unchanged; demoed (GIFs) and merged
 
 ## 5. Forming tools
 

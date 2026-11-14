@@ -49,7 +49,7 @@ def test_inputs_validate() -> None:
 
 @pytest.mark.asyncio
 async def test_registers_twelve_tools(mcp_server, mock_adapter, mock_config) -> None:  # noqa: ANN001
-    assert await register_sheet_metal_tools(mcp_server, mock_adapter, mock_config) == 12
+    assert await register_sheet_metal_tools(mcp_server, mock_adapter, mock_config) == 13
 
 
 @pytest.mark.asyncio
@@ -225,3 +225,26 @@ async def test_unfold_and_fold_tools(mcp_server, mock_adapter, mock_config) -> N
         {"fixed_face_point_mm": [0, 0, 0], "bend_names": ["X"]}
     )
     assert wrong["error_type"] == "invalid_input"
+
+
+@pytest.mark.asyncio
+async def test_convert_to_sheet_metal_tool(
+    mcp_server, mock_adapter, mock_config
+) -> None:
+    await register_sheet_metal_tools(mcp_server, mock_adapter, mock_config)
+    tools = await _tools(mcp_server)
+    await mock_adapter.create_part()
+    args = {
+        "fixed_face_point_mm": [0, 40, 0],
+        "thickness_mm": 1.5,
+        "bend_radius_mm": 1.5,
+        "bend_edge_points_mm": [[0, 40, 30], [0, 40, -30], [50, 40, 0], [-50, 40, 0]],
+    }
+    done = await tools["convert_to_sheet_metal"](args)
+    assert done["status"] == "success", done
+    assert done["message"] == (
+        "Converted to sheet metal with 4 bends (Sheet-Metal1, Convert-Solid1)"
+    )
+    again = await tools["convert_to_sheet_metal"](args)
+    assert again["error_type"] == "invalid_input"
+    assert "already sheet metal" in again["message"]

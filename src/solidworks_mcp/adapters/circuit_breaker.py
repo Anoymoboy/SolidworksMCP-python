@@ -2718,6 +2718,42 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
             },
         )
 
+    async def convert_to_sheet_metal(
+        self,
+        fixed_face_point_mm: list[float],
+        thickness_mm: float,
+        bend_radius_mm: float,
+        bend_edge_points_mm: list[list[float]],
+        reverse_thickness: bool = False,
+        rip_gap_mm: float = 0.1,
+        corner_type: str = "open_butt",
+        overlap_ratio: float | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Run convert_to_sheet_metal through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "convert_to_sheet_metal",
+            lambda: self.adapter.convert_to_sheet_metal(
+                fixed_face_point_mm,
+                thickness_mm,
+                bend_radius_mm,
+                bend_edge_points_mm,
+                reverse_thickness,
+                rip_gap_mm,
+                corner_type,
+                overlap_ratio,
+            ),
+            input_dict={
+                "fixed_face_point_mm": fixed_face_point_mm,
+                "thickness_mm": thickness_mm,
+                "bend_radius_mm": bend_radius_mm,
+                "bend_edge_points_mm": bend_edge_points_mm,
+                "reverse_thickness": reverse_thickness,
+                "rip_gap_mm": rip_gap_mm,
+                "corner_type": corner_type,
+                "overlap_ratio": overlap_ratio,
+            },
+        )
+
     async def insert_model_dimensions(
         self,
         view_name: str | None = None,

@@ -157,7 +157,7 @@ flat state.
 ### Requirement: A solid part can be converted to sheet metal
 
 `convert_to_sheet_metal` SHALL convert the solid body using the fixed face
-named by a point, `thickness_mm` (or the body's own thickness), `bend_radius_mm`,
+named by a point, `thickness_mm`, `bend_radius_mm`,
 `reverse_thickness`, the bend edges named by points, `rip_gap_mm` and
 `corner_type` for the rips (default open butt), and SHALL report the bends it
 created. Rip edges SHALL be found by SOLIDWORKS from the bend edges, not
@@ -175,7 +175,8 @@ and keeping a body, not by the API's return value.
 - **WHEN** an open-top box shelled to 1.5 mm is converted with its bottom face
   fixed and its four bottom edges as bends
 - **THEN** the part has a Sheet-Metal feature, four bends, flattens without
-  error, and the flat pattern area matches the hand calculation within 0.5 %
+  error, and the flat pattern's extents match the hand calculation within
+  0.01 mm
 
 ### Requirement: A forming tool can be placed on a face
 

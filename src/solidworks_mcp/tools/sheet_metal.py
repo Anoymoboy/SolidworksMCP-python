@@ -311,6 +311,40 @@ class AddJogInput(AddSketchedBendInput):
     )
 
 
+class ConvertToSheetMetalInput(CompatInput):
+    """Input schema for Convert to Sheet Metal."""
+
+    fixed_face_point_mm: list[float] = Field(
+        min_length=3,
+        max_length=3,
+        description="[x, y, z] in mm on the flat face of the solid that stays put.",
+    )
+    thickness_mm: float = Field(gt=0, description="Sheet thickness in mm.")
+    bend_radius_mm: float = Field(gt=0, description="Bend radius in mm.")
+    bend_edge_points_mm: list[list[float]] = Field(
+        min_length=1,
+        description="A point (mm) on each edge of the fixed face to bend "
+        "along. Rip edges are not given: SOLIDWORKS finds them.",
+    )
+    reverse_thickness: bool = Field(
+        default=False,
+        description="Put the sheet outside the solid's faces instead of inside "
+        "them (inside keeps the outside size).",
+    )
+    rip_gap_mm: float = Field(default=0.1, ge=0, description="Gap at each rip, in mm.")
+    corner_type: Literal["open_butt", "overlap", "underlap"] = Field(
+        default="open_butt",
+        description="How the walls meet at each rip: open butt, overlap (the "
+        "fixed face's neighbour walls cover the ends), or underlap.",
+    )
+    overlap_ratio: float | None = Field(
+        default=None,
+        gt=0,
+        le=1,
+        description="Overlap/underlap ratio of the thickness; 0.5 when left out.",
+    )
+
+
 class AddUnfoldInput(CompatInput):
     """Input schema for an Unfold feature."""
 
@@ -767,4 +801,45 @@ async def register_sheet_metal_tools(
             f"({', '.join(data.get('features') or [])})",
         )
 
-    return 12
+    @mcp.tool()
+    async def convert_to_sheet_metal(
+        input_data: ConvertToSheetMetalInput,
+    ) -> dict[str, Any]:
+        """Convert the active part's solid body (e.g. a shelled box) to sheet metal, bending along edges of a fixed face.
+
+        Give a point on the flat face that stays put and a point on each of
+        its edges to bend along; SOLIDWORKS finds the rips. The part must not
+        be sheet metal yet. Needs: an active part with a solid body.
+        Changes: adds Sheet-Metal and Convert-Solid features with one bend per
+        edge. Returns: `data` with `features`, `bends`, `bend_count`,
+        `thickness_mm`, `bend_radius_mm`, `corner_type`, `body_box_mm`,
+        `volume_before_mm3` and `volume_after_mm3`.
+
+        Args:
+            input_data: `fixed_face_point_mm`, `thickness_mm`,
+                `bend_radius_mm` and `bend_edge_points_mm` are required.
+
+        Returns:
+            dict[str, Any]: The converted part.
+        """
+        input_data = normalize_input(input_data, ConvertToSheetMetalInput)
+        _supports("convert_to_sheet_metal")
+        result = await adapter.convert_to_sheet_metal(
+            input_data.fixed_face_point_mm,
+            input_data.thickness_mm,
+            input_data.bend_radius_mm,
+            input_data.bend_edge_points_mm,
+            input_data.reverse_thickness,
+            input_data.rip_gap_mm,
+            input_data.corner_type,
+            input_data.overlap_ratio,
+        )
+        require_success(result, context="Failed to convert to sheet metal")
+        data = result.data or {}
+        return _success(
+            result,
+            f"Converted to sheet metal with {data.get('bend_count')} bends "
+            f"({', '.join(data.get('features') or [])})",
+        )
+
+    return 13
