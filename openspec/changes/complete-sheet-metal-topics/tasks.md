@@ -66,7 +66,7 @@ and cites them.
 - [x] 8.2 `apply_gauge_table` (gauge table and gauge on an existing part; when SolidWorks cannot read the table's values, read it without Excel and set thickness, radius and bend values directly, and say so); adds `xlrd` to the project dependencies for `.xls` tables (approved 2026-11-14); unit tests
 - [x] 8.3 `check_flat_pattern`: flat extents per axis and whether the flat outline overlaps itself; unit tests
 - [x] 8.3m Mock adapter mirror for `apply_gauge_table` and `check_flat_pattern`; mock tests
-- [ ] 8.4 Tools, docs, live tests passing on SW 2025 (`test_live_sw_sheet_metal_gauge_flat.py`): Gauge 14 on a 3 mm bracket gives 2 mm, R2, K 0.5 and the hand-calculated blank; an unknown gauge or radius is refused; the notched plate's overlap is reported with both flanges named; a plain flat is not; demo and merge
+- [x] 8.4 Tools, docs, live tests passing on SW 2025 (`test_live_sw_sheet_metal_gauge_flat.py`): Gauge 14 on a 3 mm bracket gives 2 mm, R2, K 0.5 and the hand-calculated blank; an unknown gauge or radius is refused; the notched plate's overlap is reported with both flanges named; a plain flat is not; demoed (GIFs) and merged
 
 ## 9. Close-out
 
