@@ -508,7 +508,8 @@ When SOLIDWORKS lists an `.xls` table's gauges but cannot read their values
 (it reads `.xls` through Excel; without a working Excel the part loses its
 body), the tool reads the table itself, sets the thickness and radius on the
 Base-Flange and says so with `route: "read_without_excel"`. `.xlsx` tables are
-read with the standard library; `.xls` tables need the `xlrd` package.
+read with the standard library and `.xls` tables with `xlrd`, which the server
+installs.
 
 **Parameters:**
 

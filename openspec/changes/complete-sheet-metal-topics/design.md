@@ -210,9 +210,11 @@ Evidence: `spikes/sheet_metal/probe_gauge_flat.py`; pitfall #51.
   old values back.
 - **Excel fallback.** Detected as no body or K -1 after the change. The table
   is read without SOLIDWORKS: `.xlsx` with the standard library (zip + XML,
-  parsed with `defusedxml`), `.xls` with `xlrd`, imported only then. This
-  machine has no `.xls` gauge table and a working Excel, so the fallback is
-  unit-tested, not live-tested. Only K-factor gauge tables (the `Gauge No.`
+  parsed with `defusedxml`), `.xls` with `xlrd` (a project dependency since
+  phase 8, imported only then). This machine has no `.xls` gauge table and a
+  working Excel, so the fallback route is unit-tested, not live-tested; the
+  reader was checked on SOLIDWORKS' aluminium sample saved as `.xls` by Excel
+  (Gauge 14: 2 mm, radii 2-10, K 0.5). Only K-factor gauge tables (the `Gauge No.`
   layout) are read this way.
 - **Overlap.** SOLIDWORKS does not report it; the check tests the largest flat
   face's outline for proper self-crossings (curves tessellated) and names the

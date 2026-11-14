@@ -53,6 +53,7 @@ dependencies = [
     "rich>=13.0.0",
     "pyasn1>=0.6.4",
     "defusedxml>=0.7.1",  # parses .sldmat material libraries safely
+    "xlrd>=2.0.1",  # reads .xls gauge tables when SOLIDWORKS cannot (no Excel)
 ]
 
 [project.optional-dependencies]
