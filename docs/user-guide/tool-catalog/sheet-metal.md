@@ -4,7 +4,7 @@ Build sheet metal parts: a base flange from a sketch or a solid part converted, 
 
 > **Prerequisite:** An active Part document. Inputs are in millimetres and degrees.
 
-**Total tools in this category: 17**
+**Total tools in this category: 19**
 
 A typical order: sketch a closed rectangle (or an open L/U profile) → `create_base_flange` → `add_edge_flange` / `add_hem` → `get_sheet_metal_parameters` → `set_sheet_metal_flat` or `export_flat_pattern`.
 
@@ -494,4 +494,52 @@ they are.
 **Example:** `{"feature_name": "Edge-Flange1", "radius_mm": 5, "bend_calculation": "k_factor", "k_factor": 0.5}`
 on a 100 x 60 x 2 plate's 40 mm flange flattens it to 95.4248 mm, the hand
 calculation 60 - 7 + π/2 × 6 + 40 - 7.
+
+---
+
+### `apply_gauge_table`
+
+Apply a gauge table and gauge to a part that already exists: the Base-Flange
+takes the gauge's thickness and radius and every bend the table's K-factor.
+(`create_base_flange` takes a gauge when the part is made.) An unknown gauge,
+or a radius the gauge does not list, is refused before anything changes.
+
+When SOLIDWORKS lists an `.xls` table's gauges but cannot read their values
+(it reads `.xls` through Excel; without a working Excel the part loses its
+body), the tool reads the table itself, sets the thickness and radius on the
+Base-Flange and says so with `route: "read_without_excel"`. `.xlsx` tables are
+read with the standard library and `.xls` tables with `xlrd`, which the server
+installs.
+
+**Parameters:**
+
+| Parameter | Type | Required | Default | Description |
+|-----------|------|----------|---------|-------------|
+| `gauge_table_path` | `str` | ✅ | | Gauge table file; SOLIDWORKS' samples are in `<install>\lang\english\Sheet Metal Gauge Tables` |
+| `gauge` | `str` | ✅ | | A gauge it lists, e.g. `Gauge 14` |
+| `bend_radius_mm` | `float` | | table's | One of the gauge's radii |
+
+**Returns:** `gauge`, `route` (`gauge_table` or `read_without_excel`), `thickness_mm`, `bend_radius_mm`, `k_factor`, `bends_changed`, `body_count`, `volume_before_mm3`, `volume_after_mm3`, `parameters`.
+
+**Example:** Gauge 14 of the aluminium metric sample on a 3 mm bracket makes it
+2 mm thick, R2, K 0.5:
+
+```json
+{"gauge_table_path": "C:\\Program Files\\SOLIDWORKS Corp\\SOLIDWORKS\\lang\\english\\Sheet Metal Gauge Tables\\sample table - aluminum - metric units.xlsx", "gauge": "Gauge 14", "bend_radius_mm": 2}
+```
+
+---
+
+### `check_flat_pattern`
+
+Flatten the part and check its blank: the flat's size along each axis and
+whether its outline overlaps itself. SOLIDWORKS flattens a part whose flanges
+unfold onto each other without a warning (one body, the same volume); the
+check finds the crossing in the flat face's outline and names the features
+on each side. The part is folded again afterwards. No parameters.
+
+**Returns:** `flat_extents_mm` (x, y, z), `flat_box_mm`, `overlaps`, `crossings`, `overlapping_features`, `was_flat`, `folded`, `volume_mm3`.
+
+**Example:** an L-shaped plate with 40 mm flanges on both inner edges of its
+notch reports `overlaps: true` with `Edge-Flange1` and `Edge-Flange2`.
 

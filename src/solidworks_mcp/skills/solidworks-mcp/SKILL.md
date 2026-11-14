@@ -89,7 +89,9 @@ deduction, bend table or gauge, pass it to `create_base_flange`
 `set_sheet_metal_bend_parameters` changes it later, every bend included. Read
 it back with `get_sheet_metal_parameters` (thickness, bend radius, bend
 calculation, gauge, bend count)
-and check the blank with `set_sheet_metal_flat` or `export_flat_pattern`;
+and check the blank with `set_sheet_metal_flat`, `check_flat_pattern` (flat
+size, and whether flanges unfold onto each other) or `export_flat_pattern`;
+`apply_gauge_table` puts a gauge on a part that already exists;
 `get_cut_list_properties` reads the flat pattern's Bounding Box Length, Width
 and Area as SOLIDWORKS reports them.
 A hem's `length_mm` is its overall depth from the fold; the default `inside`

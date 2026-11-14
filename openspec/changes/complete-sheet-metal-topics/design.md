@@ -200,3 +200,23 @@ Evidence: `spikes/sheet_metal/probe_flange_profile.py`; pitfall #50.
 - `set_bend_radius` covers edge flanges (the benchmark's C3001 case); the part's
   default radius is unchanged and reported.
 
+## Phase 8: Gauge table on an existing part, flat check (2026-11-14)
+
+Evidence: `spikes/sheet_metal/probe_gauge_flat.py`; pitfall #51.
+
+- **Gauge.** `IBaseFlangeFeatureData` takes the table after the part is built;
+  the bends keep their K, so the table's K is set on each (as
+  `set_sheet_metal_bend_parameters`). A failed change puts the Base-Flange's
+  old values back.
+- **Excel fallback.** Detected as no body or K -1 after the change. The table
+  is read without SOLIDWORKS: `.xlsx` with the standard library (zip + XML,
+  parsed with `defusedxml`), `.xls` with `xlrd` (a project dependency since
+  phase 8, imported only then). This machine has no `.xls` gauge table and a
+  working Excel, so the fallback route is unit-tested, not live-tested; the
+  reader was checked on SOLIDWORKS' aluminium sample saved as `.xls` by Excel
+  (Gauge 14: 2 mm, radii 2-10, K 0.5). Only K-factor gauge tables (the `Gauge No.`
+  layout) are read this way.
+- **Overlap.** SOLIDWORKS does not report it; the check tests the largest flat
+  face's outline for proper self-crossings (curves tessellated) and names the
+  features beside the crossing edges, leaving out the Flat-Pattern itself.
+

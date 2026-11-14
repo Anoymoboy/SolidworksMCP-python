@@ -886,7 +886,8 @@ class SolidWorksSheetMetalMixin:
         data.ThicknessTableName = gauge
         radii = [
             round(float(r) * 1000.0, 6)
-            for r in (self._attempt(data.GetTableRadii) or ())
+            # GetTableRadii needs the gauge; bare it raises "Parameter not optional".
+            for r in (self._attempt(lambda: data.GetTableRadii(gauge)) or ())
         ]
         if (
             bend_radius_mm is not None

@@ -66,6 +66,8 @@ _CALLS = {
         4.0,
     ),
     "set_bend_radius": ("Edge-Flange1", 5.0, "k_factor", 0.4, None, None, None),
+    "apply_gauge_table": ("alu.xlsx", "Gauge 14", 2.0),
+    "check_flat_pattern": (),
     "convert_to_sheet_metal": (
         [0, 40, 0],
         1.5,

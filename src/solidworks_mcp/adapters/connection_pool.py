@@ -2389,6 +2389,26 @@ class ConnectionPoolAdapter(SolidWorksAdapter):
             ),
         )
 
+    async def apply_gauge_table(
+        self,
+        gauge_table_path: str,
+        gauge: str,
+        bend_radius_mm: float | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Run apply_gauge_table using pool."""
+        return await self._execute_with_pool(
+            "apply_gauge_table",
+            lambda adapter: adapter.apply_gauge_table(
+                gauge_table_path, gauge, bend_radius_mm
+            ),
+        )
+
+    async def check_flat_pattern(self) -> AdapterResult[dict[str, Any]]:
+        """Run check_flat_pattern using pool."""
+        return await self._execute_with_pool(
+            "check_flat_pattern", lambda adapter: adapter.check_flat_pattern()
+        )
+
     async def insert_model_dimensions(
         self,
         view_name: str | None = None,

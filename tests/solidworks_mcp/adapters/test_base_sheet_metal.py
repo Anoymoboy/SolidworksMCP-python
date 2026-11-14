@@ -23,6 +23,8 @@ _CALLS = {
     "pattern_forming_tool": ("louver1", [1, 0, 0], 30.0, 3),
     "edit_flange_profile": ("Edge-Flange1", 10.0),
     "set_bend_radius": ("Edge-Flange1", 5.0),
+    "apply_gauge_table": ("alu.xlsx", "Gauge 14"),
+    "check_flat_pattern": (),
     "convert_to_sheet_metal": ([0, 40, 0], 1.5, 1.5, [[0, 40, 30]]),
     "add_jog": ([0, 0, 0], [[0, -20, 0], [0, 20, 0]], [-25, 0, 0], 10.0),
 }

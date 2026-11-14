@@ -48,8 +48,41 @@ def test_inputs_validate() -> None:
 
 
 @pytest.mark.asyncio
+async def test_check_flat_pattern_reports_an_overlap(
+    mcp_server, mock_adapter, mock_config
+) -> None:  # noqa: ANN001
+    from solidworks_mcp.adapters.base import AdapterResult, AdapterResultStatus
+
+    async def overlapping():
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data={
+                "overlaps": True,
+                "overlapping_features": ["Edge-Flange1", "Edge-Flange2"],
+            },
+        )
+
+    async def unnamed():
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data={"overlaps": True, "overlapping_features": []},
+        )
+
+    await register_sheet_metal_tools(mcp_server, mock_adapter, mock_config)
+    tool = {t.name: t.fn for t in await mcp_server.list_tools()}["check_flat_pattern"]
+    mock_adapter.check_flat_pattern = overlapping
+    assert (await tool())["message"] == (
+        "The flat pattern overlaps itself (Edge-Flange1, Edge-Flange2)"
+    )
+    mock_adapter.check_flat_pattern = unnamed
+    assert (await tool())[
+        "message"
+    ] == "The flat pattern overlaps itself (its features)"
+
+
+@pytest.mark.asyncio
 async def test_registers_every_tool(mcp_server, mock_adapter, mock_config) -> None:  # noqa: ANN001
-    assert await register_sheet_metal_tools(mcp_server, mock_adapter, mock_config) == 17
+    assert await register_sheet_metal_tools(mcp_server, mock_adapter, mock_config) == 19
 
 
 @pytest.mark.asyncio
@@ -200,6 +233,12 @@ async def test_build_a_bracket(mcp_server, mock_adapter, mock_config) -> None:  
         }
     )
     assert radius["message"] == f"{name} now bends at R5"
+    gauge = await tools["apply_gauge_table"](
+        {"gauge_table_path": "alu.xlsx", "gauge": "Gauge 14", "bend_radius_mm": 2}
+    )
+    assert gauge["message"] == "Applied Gauge 14: 2.0 mm thick, R2.0"
+    check = await tools["check_flat_pattern"]()
+    assert check["message"] == "The flat pattern does not overlap itself"
     missing = await tools["set_bend_radius"]({"feature_name": "Nope", "radius_mm": 5})
     assert missing["status"] == "error"
     assert missing["error_type"] == "invalid_input"
