@@ -44,7 +44,7 @@ and cites them.
 - [x] 5.2 `insert_forming_tool` through the adapter layers (`sheet_metal_forming.py`): Design Library names or `.sldftp` paths; the face picked with `SelectByID2` so the centre counts (pitfall #48); unit tests
 - [x] 5.2m Mock adapter mirror for `insert_forming_tool` and `pattern_forming_tool`; mock tests
 - [x] 5.3 `pattern_forming_tool`: the linear pattern feature builds (form feature mark 4, a straight edge mark 1; `probe_forming.py`), so no copy fallback is needed; unit tests
-- [ ] 5.4 Live tests passing on SW 2025 (`test_live_sw_sheet_metal_forming.py`): louver on a plate (+213.81 mm3, one body, still flattens); a 1x3 row toward -x adds two louvers' volume, copies 30 and 60 mm along; refusals; demo and merge
+- [x] 5.4 Live tests passing on SW 2025 (`test_live_sw_sheet_metal_forming.py`): louver on a plate (+213.81 mm3, one body, still flattens); a 1x3 row toward -x adds two louvers' volume, copies 30 and 60 mm along; refusals; demoed (GIFs) and merged
 
 ## 6. Hem width and hem improvements
 
