@@ -1617,6 +1617,11 @@ Measured live on SOLIDWORKS 2025, 2026-11-14 (`spikes/sheet_metal/probe_gauge_fl
   inner edges of a notch overlap at its corner, however short.
 - `ISurface.PlaneParams` is a property; flagged as a method it is not
   iterable.
+- **A flat pattern DXF of a part never saved:** `IPartDoc.ExportToDWG2` with
+  an empty model name returns False and writes nothing; with the document's
+  title (`GetTitle`, e.g. `Part198`) it writes the DXF. The path of a copy
+  saved with `SaveAs3(..., swSaveAsOptions_Copy)` does not work either
+  (`spikes/sheet_metal/probe_dxf_unsaved.py`, found by the phase 9 topic check).
 
 ## Adapter wiring traps — not COM, same silent-failure shape
 

@@ -22,7 +22,7 @@
 
 - [x] 4.1 `HEM_POSITIONS` to SOLIDWORKS' values (inside 0, outside 1); verify with the fake-COM hem tests and the live hem test's corrected volume (623.84 mm³ for a closed 6 mm hem)
 - [x] 4.2 sheet metal benchmark Q6 through the tools: 138.41 g, within the key's 138.13 ± 0.50; verify on SOLIDWORKS 2025
-- [ ] 4.3 Hem width / offsets ("Edit hem width"): five API routes probed, none builds; see the pitfalls doc
+- [x] 4.3 Hem width / offsets ("Edit hem width"): five API routes probed, none builds; solved in `complete-sheet-metal-topics` phase 6 by a split line on the edge's end face (`add_hem` `inset_start_mm` / `inset_end_mm`, pitfall #49; sheet metal benchmark Q6 138.129 g)
 
 ## Workflow follow-up
 

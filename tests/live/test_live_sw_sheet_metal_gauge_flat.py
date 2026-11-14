@@ -151,3 +151,32 @@ async def test_a_plain_flat_does_not_overlap(scratch):
     assert check["data"]["flat_extents_mm"] == pytest.approx(
         [100, 2, 96.7124], abs=0.01
     )
+
+
+@pytest.mark.asyncio
+async def test_a_part_built_by_the_tools_exports_its_flat_as_dxf(scratch, tmp_path):
+    """The flatten topic end to end: the tools' own part, its flat as a DXF."""
+    adapter = scratch.adapter
+    t = await _all_tools(adapter)
+    assert (await adapter.create_part()).is_success
+    sketch = await adapter.create_sketch("Top")
+    assert (await adapter.add_rectangle(-50, -30, 50, 30)).is_success
+    assert (await adapter.exit_sketch()).is_success
+    base = await t["create_base_flange"](
+        {"sketch_name": sketch.data, "thickness_mm": 2, "bend_radius_mm": 2}
+    )
+    assert base["status"] == "success", base
+    flange = await t["add_edge_flange"](
+        {"edge_points_mm": [[0, 0, -30]], "length_mm": 40}
+    )
+    assert flange["status"] == "success", flange
+    target = tmp_path / "flat.dxf"
+    scratch.written_files.append(str(target))
+
+    result = await t["export_flat_pattern"]({"file_path": str(target)})
+    _show(adapter)
+    evidence("export_flat_pattern of the plate with one flange", result)
+    assert result["status"] == "success", result
+    assert target.exists() and target.stat().st_size > 0
+    text = target.read_text(encoding="latin-1")
+    assert "ENTITIES" in text

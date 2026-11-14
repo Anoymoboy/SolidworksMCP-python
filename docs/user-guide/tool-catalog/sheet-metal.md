@@ -8,6 +8,33 @@ Build sheet metal parts: a base flange from a sketch or a solid part converted, 
 
 A typical order: sketch a closed rectangle (or an open L/U profile) → `create_base_flange` → `add_edge_flange` / `add_hem` → `get_sheet_metal_parameters` → `set_sheet_metal_flat` or `export_flat_pattern`.
 
+## sheet metal benchmark topic coverage
+
+The 18 topics of the sheet metal benchmark, the tools that cover them and the
+live test (in `tests/live/`, run on SOLIDWORKS 2025) that proves each one.
+Checked 2026-11-14: all 59 sheet metal live tests pass, one per process.
+
+| Topic | Tools | Live test |
+|---|---|---|
+| Linear edge flange | `add_edge_flange` (offsets, length reference, angle), `edit_flange_profile` | `test_live_sw_sheet_metal.py::test_edge_flange_hem_and_flat_state`, `::test_flange_length_reference`; `test_live_sw_sheet_metal_flange_edits.py` |
+| Curved edge flange | none: no flange along a curved edge builds through the API (COM pitfall #46) | `test_live_sw_sheet_metal_folds.py::test_a_curved_edge_is_refused_with_the_reason` |
+| Miter flange | `add_miter_flange` | `test_live_sw_sheet_metal.py::test_channel_ends_closed_by_miter_flanges`, `::test_sheet_metal_benchmark_q1_mass_through_the_tools` |
+| Hem | `add_hem` | `test_live_sw_sheet_metal.py::test_edge_flange_hem_and_flat_state` |
+| Hem improvements (width, mitre gap) | `add_hem` `inset_start_mm` / `inset_end_mm` / `miter_gap_mm` | `test_live_sw_sheet_metal_hems.py::test_sheet_metal_benchmark_q6_hems_inset_2_mm`, `::test_hem_miter_gap_where_two_hems_meet` |
+| Jog | `add_jog` | `test_live_sw_sheet_metal_features.py::test_jog_steps_by_its_outside_offset` |
+| Sketched bend | `add_sketched_bend` | `test_live_sw_sheet_metal_features.py::test_sketched_bend_folds_a_plate_in_two` |
+| Closed corner | `add_closed_corner` | `test_live_sw_sheet_metal_features.py::test_underlap_corner_stops_short_of_the_neighbour`, `::test_overlap_corner_covers_the_neighbour` |
+| Unfold and Fold | `add_unfold`, `add_fold` | `test_live_sw_sheet_metal_folds.py::test_unfold_cut_across_the_bend_and_fold` |
+| Forming tool | `insert_forming_tool`, `pattern_forming_tool` | `test_live_sw_sheet_metal_forming.py::test_a_louver_on_a_plate_still_flattens`, `::test_a_row_of_three_louvers_each_way` |
+| Convert to sheet metal | `convert_to_sheet_metal` | `test_live_sw_sheet_metal_convert.py::test_a_shelled_box_becomes_sheet_metal_and_flattens`, `::test_overlap_and_underlap_rip_corners` |
+| Flatten | `set_sheet_metal_flat`, `check_flat_pattern`, `export_flat_pattern` | `test_live_sw_sheet_metal.py::test_edge_flange_hem_and_flat_state`; `test_live_sw_sheet_metal_gauge_flat.py::test_a_flat_with_overlapping_flanges_is_reported`, `::test_a_part_built_by_the_tools_exports_its_flat_as_dxf` |
+| Cut list properties | `get_cut_list_properties` | `test_live_sw_sheet_metal.py::test_sheet_metal_benchmark_q5_bounding_box_area` |
+| K-factor | `create_base_flange`, `set_sheet_metal_bend_parameters`, `set_bend_radius` | `test_live_sw_sheet_metal.py::test_bend_calculation_sets_the_flat_length[k_factor]`; `test_live_sw_sheet_metal_flange_edits.py::test_one_flange_at_r5_flattens_to_the_hand_calculation` |
+| Bend allowance | `create_base_flange`, `set_sheet_metal_bend_parameters` | `test_live_sw_sheet_metal.py::test_bend_calculation_sets_the_flat_length[bend_allowance]` |
+| Bend deduction | `create_base_flange`, `set_sheet_metal_bend_parameters` | `test_live_sw_sheet_metal.py::test_bend_calculation_sets_the_flat_length[bend_deduction]`, `::test_change_the_bend_calculation_then_add_a_flange` |
+| Gauge tables | `create_base_flange` (`gauge`), `apply_gauge_table` | `test_live_sw_sheet_metal.py::test_gauge_table`; `test_live_sw_sheet_metal_gauge_flat.py::test_gauge_14_on_an_existing_3_mm_bracket` |
+| Bending calculation options | `bend_calculation` (incl. `bend_table`), `set_sheet_metal_bend_parameters`, `set_bend_radius` | `test_live_sw_sheet_metal.py::test_bend_table`, `::test_change_the_bend_calculation_then_add_a_flange` |
+
 ---
 
 ### `create_base_flange`

@@ -467,7 +467,7 @@ Extends `IModelDoc2` for drawings: sheets, views, annotations, BOM tables, revis
 | `IBody2::GetMassProperties` | **Missing** (Medium) | Per-body mass properties |
 | Bounding box (`GetBox`) | **Missing** (High) | Model bounding box for packaging |
 | Ray intersection | **Missing** (Low) | Raycast for selection helpers |
-| Sheet metal flat pattern geometry | **Missing** (High) | Flat pattern faces/bends for DXF export |
+| Sheet metal flat pattern geometry | Implemented | `set_sheet_metal_flat`, `check_flat_pattern` (flat extents, outline self-overlap), `export_flat_pattern` |
 
 ---
 
@@ -527,7 +527,7 @@ Extends `IModelDoc2` for drawings: sheets, views, annotations, BOM tables, revis
 | Parasolid export | **Missing** (Low) | Parasolid kernel exchange |
 | VRML export | **Missing** (Low) | Legacy 3D web format |
 | AMF export | **Missing** (Low) | Additive manufacturing format v2 |
-| DXF flat-pattern export | **Missing** (High) | Sheet metal flat pattern for laser cutting |
+| DXF flat-pattern export | Implemented | `export_flat_pattern` |
 | eDrawings export | **Missing** (Low) | SW viewer format |
 | Import STEP/IGES | **Missing** (Medium) | Open a neutral format file |
 | Import DXF/DWG | **Missing** (Low) | Import 2D CAD geometry |
@@ -707,13 +707,12 @@ These are the most impactful gaps — operations that a typical modeling workflo
 
 ### 3.14 Sheet Metal Tools
 
-**Why needed:** Sheet metal is a major SW workflow. The current server has zero sheet metal capability. DXF flat pattern export is a common requirement for laser/plasma cutting.
-
-**Tools to add (in order of priority):**
-1. `insert_base_flange(sketch_name: str, thickness: float, bend_radius: float)` → `IFeatureManager::InsertBaseFlange2`
-2. `insert_edge_flange(edge_name: str, width: float, angle: float)` → `IFeatureManager::InsertEdgeFlange2`
-3. `flatten_sheet_metal()` → `IPartDoc::FlattenBends`
-4. `export_flat_pattern_dxf(file_path: str)` → `IModelDoc2::ExportFlatPatternView`
+**Done (2026-11-14).** 19 sheet metal tools cover 17 of the 18 sheet metal benchmark
+topics, each backed by a live test; see the
+[sheet metal catalog](../user-guide/tool-catalog/sheet-metal.md#sheet-metal-topic-coverage).
+The one gap is a flange along a curved edge: no edge, miter or swept flange
+along one builds through the API (COM pitfall #46), so `add_edge_flange`
+refuses curved edges with the reason. `export_flat_pattern` writes the DXF.
 
 ---
 
@@ -837,5 +836,5 @@ Based on impact and dependency order:
 10. **Assembly: insert component + add mate** — 3 days
 11. **Equation Manager** — 2 days
 12. **Real drawing view creation** (COM-backed) — 3 days
-13. **Sheet metal (base flange, edge flange, flatten, DXF export)** — 3 days
+13. ~~**Sheet metal (base flange, edge flange, flatten, DXF export)**~~ — done (19 tools)
 14. **Run macro** — 0.5 days

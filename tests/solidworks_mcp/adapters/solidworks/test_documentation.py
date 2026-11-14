@@ -680,19 +680,36 @@ async def test_custom_properties_need_an_active_model() -> None:
 # ---- export_flat_pattern -----------------------------------------------------
 
 
-def _sheet_metal_part(sheet_metal: bool, writes: bool = True) -> SimpleNamespace:
-    def export(out, *_args):
-        if writes:
+def _sheet_metal_part(
+    sheet_metal: bool, writes: bool = True, path: str = "C:/parts/bracket.sldprt"
+) -> SimpleNamespace:
+    def export(out, model_name, *_args):
+        part.names.append(model_name)
+        if writes and model_name:
             Path(out).write_bytes(b"0\nSECTION\n")
-        return writes
+        return writes and bool(model_name)
 
     body = SimpleNamespace(IsSheetMetal=lambda: sheet_metal)
-    return SimpleNamespace(
+    part = SimpleNamespace(
         GetType=lambda: 1,
         GetBodies2=lambda _kind, _visible: (body,),
-        GetPathName=lambda: "C:/parts/bracket.sldprt",
+        GetPathName=lambda: path,
+        GetTitle=lambda: "Part7",
         ExportToDWG2=export,
+        names=[],
     )
+    return part
+
+
+@pytest.mark.asyncio
+async def test_an_unsaved_part_exports_under_its_title(tmp_path) -> None:
+    part = _sheet_metal_part(True, path="")
+    out = tmp_path / "flat.dxf"
+
+    result = await _Harness(part).export_flat_pattern(str(out))
+
+    assert result.data["file_path"] == str(out)
+    assert part.names == ["Part7"]
 
 
 @pytest.mark.asyncio
