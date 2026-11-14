@@ -1507,6 +1507,28 @@ Measured live on SOLIDWORKS 2025, 2026-11-13 (`spikes/sheet_metal/probe_unfold_f
 
   `add_edge_flange` keeps refusing curved edges and says why.
 
+
+## 47. Convert to Sheet Metal returns False when it builds; rips are found, not selected
+
+Measured live on SOLIDWORKS 2025 (the sheet metal benchmark's `spikes/sheet_metal/benchmark/convert_sm.py`,
+then `spikes/sheet_metal/probe_convert.py`, 2026-11-13).
+
+- **Selection.** `IFeatureManager.InsertConvertToSheetMetal2(thickness, reverse,
+  find_bends, radius, gap, relief_type, relief_ratio, overlap_type,
+  overlap_ratio, keep_body)` reads the fixed face under mark 0 and the bend
+  edges under mark 1. Do not select rip edges: SOLIDWORKS finds them, and
+  selecting any (at any mark) makes the call fail.
+- **Return value.** It returns False even when it builds. Judge it by the
+  part gaining a `SolidToSheetMetal` feature (`Convert-Solid1`, after
+  `Sheet-Metal1`) and keeping its body. Bend edges that are not on the fixed
+  face build nothing and change nothing.
+- **Corners.** `overlap_type` 0 = open butt, 1 = overlap, 2 = underlap. On a
+  100 × 60 × 40 box with 1.5 mm walls, ratio 0.5 and a 0.5 mm gap, the end wall
+  reached z = 29.25 with overlap (half the side wall) and 28.0 with underlap.
+- **Side.** `reverse` False keeps the sheet inside the selected faces (the box
+  keeps its size); True puts it outside (103 × 41.5 × 63).
+- The bends are `OneBend` sub-features named `SharpBend1`...
+
 ## Adapter wiring traps — not COM, same silent-failure shape
 
 These are not SolidWorks issues, but they fail the same way: the code imports, the tests

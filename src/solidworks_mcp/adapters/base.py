@@ -2861,6 +2861,44 @@ class SolidWorksAdapter(ABC):
             error="add_fold is not implemented by this adapter",
         )
 
+    async def convert_to_sheet_metal(
+        self,
+        fixed_face_point_mm: list[float],
+        thickness_mm: float,
+        bend_radius_mm: float,
+        bend_edge_points_mm: list[list[float]],
+        reverse_thickness: bool = False,
+        rip_gap_mm: float = 0.1,
+        corner_type: str = "open_butt",
+        overlap_ratio: float | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Convert the active part's solid body to sheet metal.
+
+        Args:
+            fixed_face_point_mm (list[float]): A point on the flat face that
+                stays put, mm.
+            thickness_mm (float): Sheet thickness, mm.
+            bend_radius_mm (float): Bend radius, mm.
+            bend_edge_points_mm (list[list[float]]): A point on each edge of
+                the fixed face to bend along, mm.
+            reverse_thickness (bool): Put the sheet outside the selected faces
+                instead of inside them.
+            rip_gap_mm (float): Gap at the rips SOLIDWORKS finds, mm.
+            corner_type (str): ``open_butt``, ``overlap`` or ``underlap``.
+            overlap_ratio (float | None): For overlap and underlap; 0.5 when
+                omitted.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``features``, ``bends``,
+            ``bend_count``, ``thickness_mm``, ``bend_radius_mm``,
+            ``corner_type``, ``body_box_mm``, ``volume_before_mm3`` and
+            ``volume_after_mm3``.
+        """
+        return AdapterResult(
+            status=AdapterResultStatus.ERROR,
+            error="convert_to_sheet_metal is not implemented by this adapter",
+        )
+
     async def insert_model_dimensions(
         self,
         view_name: str | None = None,

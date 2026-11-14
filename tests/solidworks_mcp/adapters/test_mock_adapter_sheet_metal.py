@@ -254,3 +254,23 @@ async def test_unfold_and_fold_name_the_bends() -> None:
     plain, _ = await _part_with_sketch()
     assert "not sheet metal" in (await plain.add_unfold([0, 0, 0])).error
     assert "not sheet metal" in (await plain.add_fold([0, 0, 0])).error
+
+
+@pytest.mark.asyncio
+async def test_convert_makes_a_solid_part_sheet_metal() -> None:
+    adapter, _sketch = await _part_with_sketch()
+    edges = [[0, 40, 30], [0, 40, -30]]
+    result = await adapter.convert_to_sheet_metal([0, 40, 0], 1.5, 1.5, edges)
+    assert result.is_success, result.error
+    data = result.data
+    assert data["features"] == ["Sheet-Metal1", "Convert-Solid1"]
+    assert data["bends"] == ["Bend1", "Bend2"] and data["corner_type"] == "open_butt"
+    params = await adapter.get_sheet_metal_parameters()
+    assert params.data["thickness_mm"] == 1.5 and params.data["bend_count"] == 2
+    again = await adapter.convert_to_sheet_metal([0, 40, 0], 1.5, 1.5, edges)
+    assert "already sheet metal" in again.error
+    bad = await adapter.convert_to_sheet_metal([0, 40, 0], 0, 1.5, edges)
+    assert "thickness_mm must be more than 0" in bad.error
+    await adapter.disconnect()
+    closed = await adapter.convert_to_sheet_metal([0, 40, 0], 1.5, 1.5, edges)
+    assert not closed.is_success

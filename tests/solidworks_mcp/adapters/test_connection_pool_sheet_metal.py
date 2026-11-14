@@ -51,6 +51,16 @@ _CALLS = {
     ),
     "add_unfold": ([50, 2, 30], None),
     "add_fold": ([50, 2, 30], None),
+    "convert_to_sheet_metal": (
+        [0, 40, 0],
+        1.5,
+        1.5,
+        [[0, 40, 30]],
+        True,
+        0.5,
+        "overlap",
+        0.8,
+    ),
     "add_jog": (
         [0, 0, 0],
         [[0, -20, 0], [0, 20, 0]],

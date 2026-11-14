@@ -162,6 +162,7 @@ SUPPORT_LEVELS: dict[str, Support] = {
     "add_jog": _STABLE,
     "add_unfold": _STABLE,
     "add_fold": _STABLE,
+    "convert_to_sheet_metal": _STABLE,
     "get_custom_properties": _STABLE,
     "get_cut_list_properties": _STABLE,
     "create_3d_sketch": _STABLE,

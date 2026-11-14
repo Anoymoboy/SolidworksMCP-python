@@ -129,3 +129,20 @@ pitfall #46.
   Swept Flange with three path forms. As the design allowed, the rejection
   stays and now gives the reason; the requirement changed to match.
 
+## Phase 4: Convert to Sheet Metal (2026-11-13)
+
+Evidence: `spikes/sheet_metal/probe_convert.py`; pitfall #47.
+
+- The benchmark's route builds first time on a shelled box: fixed face on mark 0,
+  bend edges on mark 1, no rips. The tool judges success by a new
+  `SolidToSheetMetal` feature and a body, and removes anything new if not.
+- **Thickness is required.** The API takes a thickness and has no "use the
+  body's thickness" option, so `thickness_mm` is required (the spec's "or the
+  body's own thickness" was dropped).
+- **Corner types** probed: 0 open butt, 1 overlap, 2 underlap. Relief stays
+  rectangular at ratio 0.5, the SOLIDWORKS default.
+- **The live check is the flat extents, not the area.** The extents are an
+  exact hand calculation (175.068 × 135.068 mm). The area depends on how the
+  rips and reliefs trim each corner, so the scenario now checks the extents to
+  0.01 mm and reports the area as evidence.
+
