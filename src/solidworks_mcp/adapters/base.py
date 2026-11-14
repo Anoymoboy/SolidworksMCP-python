@@ -2191,6 +2191,8 @@ class SolidWorksAdapter(ABC):
         one_feature: bool = False,
         gap_mm: float | None = None,
         trim_side_bends: bool | None = None,
+        start_offset_mm: float | None = None,
+        end_offset_mm: float | None = None,
     ) -> AdapterResult[dict[str, Any]]:
         """Add an edge flange on each straight edge named by a point (mm).
 
@@ -2210,11 +2212,20 @@ class SolidWorksAdapter(ABC):
                 SOLIDWORKS' default when ``None``.
             trim_side_bends (bool | None): Turn "Trim side bends" on or off;
                 SOLIDWORKS' default when ``None``.
+            start_offset_mm (float | None): Stop each flange this far from its
+                edge's start: the end with the lower coordinate along the edge.
+                Separate flanges only (not with ``one_feature`` on several
+                edges).
+            end_offset_mm (float | None): Stop each flange this far from its
+                edge's other end.
 
         Returns:
             AdapterResult[dict[str, Any]]: ``features``,
             ``volume_before_mm3``, ``volume_after_mm3``, ``bend_count`` and
-            ``folded_first`` (the part was flat and was folded first).
+            ``folded_first`` (the part was flat and was folded first); with
+            offsets also ``start_offset_mm``, ``end_offset_mm`` and
+            ``profiles`` (per flange: ``edge_mm``, ``edge_length_mm``,
+            ``profile_mm``).
         """
         return AdapterResult(
             status=AdapterResultStatus.ERROR,
@@ -2964,6 +2975,82 @@ class SolidWorksAdapter(ABC):
         return AdapterResult(
             status=AdapterResultStatus.ERROR,
             error="pattern_forming_tool is not implemented by this adapter",
+        )
+
+    async def edit_flange_profile(
+        self,
+        feature_name: str,
+        start_offset_mm: float | None = None,
+        end_offset_mm: float | None = None,
+        length_mm: float | None = None,
+        profile_mm: list[list[float]] | None = None,
+        relief_type: str | None = None,
+        relief_width_mm: float | None = None,
+        relief_depth_mm: float | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Change one edge flange's offsets, length, outline or relief.
+
+        The profile is redrawn (its lines held on the edge by SOLIDWORKS are
+        replaced by plain lines), so the flange no longer follows later
+        changes to its edge's length. A change that does not rebuild leaves
+        the flange as it was.
+
+        Args:
+            feature_name (str): The edge flange, e.g. ``Edge-Flange1``.
+            start_offset_mm (float | None): Distance from the edge's start
+                (its end with the lower coordinate along it) to the flange.
+            end_offset_mm (float | None): Distance from the edge's other end.
+            length_mm (float | None): New flange length (its own reference).
+            profile_mm (list[list[float]] | None): A new outline as ``[u, v]``
+                points: ``u`` along the edge from its start, ``v`` away from
+                the edge; one side lies on the edge (``v = 0``).
+            relief_type (str | None): ``rectangular``, ``obround`` or ``tear``.
+            relief_width_mm (float | None): Relief width (rectangular, obround).
+            relief_depth_mm (float | None): Relief depth (rectangular, obround).
+
+        Returns:
+            AdapterResult[dict[str, Any]]: As :meth:`add_edge_flange`, plus the
+            flange's ``length_mm``, ``relief_type``, ``relief_width_mm``,
+            ``relief_depth_mm``, ``bend_radius_mm`` and, after an outline
+            change, ``edge_mm``, ``edge_length_mm`` and ``profile_mm``.
+        """
+        return AdapterResult(
+            status=AdapterResultStatus.ERROR,
+            error="edit_flange_profile is not implemented by this adapter",
+        )
+
+    async def set_bend_radius(
+        self,
+        feature_name: str,
+        radius_mm: float,
+        bend_calculation: str | None = None,
+        k_factor: float | None = None,
+        bend_allowance_mm: float | None = None,
+        bend_deduction_mm: float | None = None,
+        bend_table_path: str | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Give one edge flange its own bend radius and, optionally, allowance.
+
+        The part's default radius and other bends are left alone.
+
+        Args:
+            feature_name (str): The edge flange, e.g. ``Edge-Flange1``.
+            radius_mm (float): The flange's bend radius.
+            bend_calculation (str | None): Its own calculation, as
+                :meth:`create_base_flange`; ``None`` keeps the current one.
+            k_factor (float | None): K-factor (``k_factor``).
+            bend_allowance_mm (float | None): Allowance (``bend_allowance``).
+            bend_deduction_mm (float | None): Deduction (``bend_deduction``).
+            bend_table_path (str | None): Bend table file (``bend_table``).
+
+        Returns:
+            AdapterResult[dict[str, Any]]: As :meth:`add_edge_flange`, plus
+            ``bend_radius_mm``, ``bend_calculation`` and
+            ``part_bend_radius_mm``.
+        """
+        return AdapterResult(
+            status=AdapterResultStatus.ERROR,
+            error="set_bend_radius is not implemented by this adapter",
         )
 
     async def insert_model_dimensions(

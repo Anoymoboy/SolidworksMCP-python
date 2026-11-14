@@ -159,6 +159,81 @@ class AddEdgeFlangeInput(CompatInput):
         description="Turn SOLIDWORKS' 'Trim side bends' on or off; its default "
         "when omitted.",
     )
+    start_offset_mm: float | None = Field(
+        default=None,
+        ge=0,
+        description="Stop each flange this far (mm) from its edge's start: the "
+        "end with the lower coordinate along the edge. Separate flanges only.",
+    )
+    end_offset_mm: float | None = Field(
+        default=None,
+        ge=0,
+        description="Stop each flange this far (mm) from its edge's other end.",
+    )
+
+
+class EditFlangeProfileInput(CompatInput):
+    """Input schema for editing an edge flange's profile."""
+
+    feature_name: str = Field(
+        min_length=1, description="The edge flange, e.g. 'Edge-Flange1'."
+    )
+    start_offset_mm: float | None = Field(
+        default=None,
+        ge=0,
+        description="New distance (mm) from the edge's start (its end with the "
+        "lower coordinate along it) to the flange.",
+    )
+    end_offset_mm: float | None = Field(
+        default=None, ge=0, description="New distance (mm) from the edge's other end."
+    )
+    length_mm: float | None = Field(
+        default=None, gt=0, description="New flange length in mm."
+    )
+    profile_mm: list[list[float]] | None = Field(
+        default=None,
+        description="A new outline as [u, v] points in mm: u along the edge from "
+        "its start, v away from the edge; one side lies on the edge (v = 0), "
+        "e.g. a trapezoid [[0, 0], [100, 0], [80, 38], [20, 38]]. Not with "
+        "offsets or length_mm.",
+    )
+    relief_type: Literal["rectangular", "obround", "tear"] | None = Field(
+        default=None, description="A custom bend relief at the flange's ends."
+    )
+    relief_width_mm: float | None = Field(
+        default=None, gt=0, description="Relief width in mm (rectangular, obround)."
+    )
+    relief_depth_mm: float | None = Field(
+        default=None, gt=0, description="Relief depth in mm (rectangular, obround)."
+    )
+
+
+class SetBendRadiusInput(CompatInput):
+    """Input schema for one flange's own bend radius."""
+
+    feature_name: str = Field(
+        min_length=1, description="The edge flange, e.g. 'Edge-Flange1'."
+    )
+    radius_mm: float = Field(gt=0, description="The flange's bend radius in mm.")
+    bend_calculation: (
+        Literal["k_factor", "bend_allowance", "bend_deduction", "bend_table"] | None
+    ) = Field(
+        default=None,
+        description="The flange's own bend calculation, with its one value; "
+        "omit to keep the flange's current one.",
+    )
+    k_factor: float | None = Field(
+        default=None, gt=0, lt=1, description="K-factor (bend_calculation k_factor)."
+    )
+    bend_allowance_mm: float | None = Field(
+        default=None, gt=0, description="Bend allowance in mm (bend_allowance)."
+    )
+    bend_deduction_mm: float | None = Field(
+        default=None, description="Bend deduction in mm (bend_deduction)."
+    )
+    bend_table_path: str | None = Field(
+        default=None, description="Bend table file (bend_table)."
+    )
 
 
 class AddHemInput(CompatInput):
@@ -603,10 +678,12 @@ async def register_sheet_metal_tools(
         `one_feature: true` so SOLIDWORKS mitres them, with `gap_mm` between; to
         close the end of a channel or box, round its bends, use `add_miter_flange`.
         Needs: an active sheet metal part (start with `create_base_flange`).
-        Changes: adds one Edge-Flange feature per edge, or one in all; on an
-        error it removes the flanges it had already added.
+        `start_offset_mm` / `end_offset_mm` make each flange narrower than its
+        edge. Changes: adds one Edge-Flange feature per edge, or one in all; on
+        an error it removes the flanges it had already added.
         Returns: `data` with `features`, `volume_before_mm3`, `volume_after_mm3`,
-        `bend_count` and `folded_first`.
+        `bend_count` and `folded_first`; with offsets also `profiles` (each
+        flange's edge and outline).
 
         Args:
             input_data: `edge_points_mm` and `length_mm` are required;
@@ -627,6 +704,8 @@ async def register_sheet_metal_tools(
             one_feature=input_data.one_feature,
             gap_mm=input_data.gap_mm,
             trim_side_bends=input_data.trim_side_bends,
+            start_offset_mm=input_data.start_offset_mm,
+            end_offset_mm=input_data.end_offset_mm,
         )
         require_success(result, context="Failed to add the edge flange")
         features = (result.data or {}).get("features") or []
@@ -966,4 +1045,71 @@ async def register_sheet_metal_tools(
             f"({', '.join(data.get('features') or [])})",
         )
 
-    return 15
+    @mcp.tool()
+    async def edit_flange_profile(
+        input_data: EditFlangeProfileInput,
+    ) -> dict[str, Any]:
+        """Reshape an existing edge flange: offsets from its edge's ends, length, a new outline (e.g. a trapezoid) or a custom relief.
+
+        The flange's profile is redrawn, so it no longer follows later changes
+        to its edge's length. Needs: an active sheet metal part with the edge
+        flange (on one edge). Changes: that flange; a change that does not
+        rebuild leaves it as it was. Returns: `data` with the flange's
+        `length_mm`, `relief_type`, `relief_width_mm`, `relief_depth_mm`,
+        after an outline change `edge_mm`, `edge_length_mm` and `profile_mm`,
+        plus `volume_before_mm3` and `volume_after_mm3`.
+
+        Args:
+            input_data: `feature_name` and at least one change.
+
+        Returns:
+            dict[str, Any]: The edited flange.
+        """
+        input_data = normalize_input(input_data, EditFlangeProfileInput)
+        _supports("edit_flange_profile")
+        result = await adapter.edit_flange_profile(
+            input_data.feature_name,
+            input_data.start_offset_mm,
+            input_data.end_offset_mm,
+            input_data.length_mm,
+            input_data.profile_mm,
+            input_data.relief_type,
+            input_data.relief_width_mm,
+            input_data.relief_depth_mm,
+        )
+        require_success(result, context="Failed to edit the flange profile")
+        return _success(result, f"Edited {input_data.feature_name}")
+
+    @mcp.tool()
+    async def set_bend_radius(input_data: SetBendRadiusInput) -> dict[str, Any]:
+        """Give one edge flange its own bend radius and, optionally, its own bend calculation (K-factor, allowance, deduction or table).
+
+        The part's default radius and the other bends stay as they are. Needs:
+        an active sheet metal part with the edge flange. Changes: that flange's
+        bend. Returns: `data` with `bend_radius_mm`, `bend_calculation`,
+        `part_bend_radius_mm`, `volume_before_mm3` and `volume_after_mm3`.
+
+        Args:
+            input_data: `feature_name` and `radius_mm`; a `bend_calculation`
+                needs its one value.
+
+        Returns:
+            dict[str, Any]: The flange's bend.
+        """
+        input_data = normalize_input(input_data, SetBendRadiusInput)
+        _supports("set_bend_radius")
+        result = await adapter.set_bend_radius(
+            input_data.feature_name,
+            input_data.radius_mm,
+            input_data.bend_calculation,
+            input_data.k_factor,
+            input_data.bend_allowance_mm,
+            input_data.bend_deduction_mm,
+            input_data.bend_table_path,
+        )
+        require_success(result, context="Failed to set the bend radius")
+        return _success(
+            result, f"{input_data.feature_name} now bends at R{input_data.radius_mm:g}"
+        )
+
+    return 17

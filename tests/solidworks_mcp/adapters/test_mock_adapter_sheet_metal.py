@@ -126,6 +126,29 @@ async def test_flanges_hems_and_flat_state() -> None:
     assert hem.data["features"] == ["Hem1"]
     assert hem.data["bend_count"] == 3
     assert hem.data["width_route"] == "full_edge"
+    offset = await adapter.add_edge_flange([[0, 20, 0]], 15, end_offset_mm=5)
+    assert (offset.data["start_offset_mm"], offset.data["end_offset_mm"]) == (0.0, 5)
+    mitred = await adapter.add_edge_flange(
+        [[0, 20, 0], [0, -20, 0]], 15, one_feature=True, start_offset_mm=1
+    )
+    assert "apply to separate flanges" in mitred.error
+    flange = flanges.data["features"][0]
+    edited = await adapter.edit_flange_profile(flange, length_mm=20, relief_type="tear")
+    assert edited.data["features"] == [flange] and edited.data["relief_type"] == "tear"
+    plain = await adapter.edit_flange_profile(flange, start_offset_mm=2)
+    assert plain.data["relief_type"] == "default"
+    assert "Nothing to change" in (await adapter.edit_flange_profile(flange)).error
+    assert (
+        "No edge flange named 'Hem1'"
+        in (await adapter.edit_flange_profile("Hem1", length_mm=5)).error
+    )
+    radius = await adapter.set_bend_radius(flange, 5, "k_factor", 0.4)
+    assert radius.data["bend_radius_mm"] == 5.0
+    assert radius.data["bend_calculation"] == {"type": "k_factor", "k_factor": 0.4}
+    assert radius.data["part_bend_radius_mm"] == 2
+    assert (await adapter.set_bend_radius(flange, 5)).data["bend_calculation"] is None
+    assert "radius_mm" in (await adapter.set_bend_radius(flange, 0)).error
+    assert "No edge flange" in (await adapter.set_bend_radius("X", 5)).error
     inset = await adapter.add_hem([[30, 5, 0]], length_mm=6, inset_start_mm=2)
     assert inset.data["width_route"] == "split_line"
     assert (inset.data["inset_start_mm"], inset.data["inset_end_mm"]) == (2.0, 0.0)
@@ -232,6 +255,10 @@ async def test_sheet_metal_errors() -> None:
 
     await adapter.disconnect()
     assert "needs an active part" in (await adapter.add_hem([[0, 0, 0]])).error
+    assert (
+        "needs an active part"
+        in (await adapter.edit_flange_profile("Edge-Flange1", length_mm=5)).error
+    )
 
 
 @pytest.mark.asyncio

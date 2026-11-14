@@ -1571,6 +1571,31 @@ Measured live on SOLIDWORKS 2025, 2026-11-14 (`spikes/sheet_metal/probe_hem_widt
   1018.49 mm3 with no gap and 1008.31 with 1 mm. `IHemFeatureData.MiterGap`
   reads it back.
 
+
+## 50. Edge flange profile edits: redraw the lines; one flange's radius through its data
+
+Measured live on SOLIDWORKS 2025, 2026-11-14 (`spikes/sheet_metal/probe_flange_profile.py`).
+
+- The profile sketch (the flange's `ProfileFeature` sub-feature) holds its
+  bottom line on the edge with one relation (type 32, `USEEDGE`). With it,
+  `SetCoords` refuses the bottom points (returns False) but moves the top ones.
+  Deleting the relation, or deleting the profile's lines and redrawing them
+  under `SetAddToDB`, rebuilds fine (unlike a hem's width sketch, #36): 10 / 20
+  mm offsets make a 100 mm flange 70 wide, a five-sided outline removes exactly
+  its two corner triangles.
+- `IEdgeFlangeFeatureData.Edges` (inside `AccessSelections` /
+  `ReleaseSelectionAccess`) still returns the full base edge after an offset,
+  and `OffsetDistance` still sets the length after the redraw.
+- Custom relief: `UseDefaultBendRelief = False`, `AutoReliefType` (1
+  rectangular, 2 tear, 3 obround; obround read back as 3), `UseReliefRatio =
+  False`, `ReliefWidth`, `ReliefDepth`.
+- One flange's radius: `UseDefaultBendRadius = False`, `BendRadius`, and
+  `UseDefaultBendAllowance = False` with `SetCustomBendAllowance`. R5 K 0.5 on
+  a 40 mm flange of a 60 mm plate flattened to 95.4248 mm, the hand
+  calculation; the part's default radius stays.
+- `IFeature.GetErrorCode2` takes a by-reference `IsWarning`; called with no
+  argument it raises "Parameter not optional".
+
 ## Adapter wiring traps — not COM, same silent-failure shape
 
 These are not SolidWorks issues, but they fail the same way: the code imports, the tests
