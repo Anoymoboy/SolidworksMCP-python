@@ -134,17 +134,21 @@ class _Feature:
 
 
 class _Part:
-    def __init__(self, folders: list[_Folder]) -> None:
+    def __init__(self, folders: list[_Folder], weldment: bool = False) -> None:
         self.type = 1
         self.body_folder = _BodyFolder()
         self.folders = folders
         for current, following in zip(folders, folders[1:], strict=False):
             current.next = following
-        bodies = _Feature(
+        self.bodies = _Feature(
             "SolidBodyFolder", self.body_folder, folders[0] if folders else None
         )
         origin = _Feature("OriginProfileFeature")
-        origin.next = bodies
+        if weldment:
+            marker = _Feature("WeldmentFeature")
+            origin.next, marker.next = marker, self.bodies
+        else:
+            origin.next = self.bodies
         self.first = origin
 
     def FirstFeature(self):
@@ -380,6 +384,39 @@ async def test_refused_folder_changes() -> None:
     assert "did not change the exclusion of 'TUBE<3>'" in ignored.error
     bad = await harness.manage_cut_list(rename_to="x")
     assert "need the folder" in bad.error
+
+
+@pytest.mark.asyncio
+async def test_a_weldment_with_no_folders_yet_is_listed_empty() -> None:
+    harness = _Harness(_Part([], weldment=True))
+    result = await harness.manage_cut_list()
+    assert result.is_success, result.error
+    assert result.data["folders"] == []
+    assert result.data["note"] == cl.NO_FOLDERS_YET
+
+
+@pytest.mark.asyncio
+async def test_automatic_sorts_a_weldment_with_no_folders_into_folders() -> None:
+    """Benchmark Q21: E.SLDPRT has automatic cut list off and no folders."""
+    part = _Part([], weldment=True)
+    part.body_folder.automatic = False
+    made = [_Folder("Cut-List-Item3", 4, "")]
+
+    def update():
+        part.body_folder.updates += 1
+        if part.body_folder.automatic:
+            part.bodies.first_sub = made[0]
+        return True
+
+    part.body_folder.UpdateCutList = update
+    result = await _Harness(part).manage_cut_list(automatic=True)
+    assert result.is_success, result.error
+    assert result.data["automatic"] is True
+    assert result.data["changes"] == ["automatic cut list on"]
+    assert [(f["name"], f["quantity"]) for f in result.data["folders"]] == [
+        ("Cut-List-Item3", 4)
+    ]
+    assert result.data["note"] is None
 
 
 @pytest.mark.asyncio

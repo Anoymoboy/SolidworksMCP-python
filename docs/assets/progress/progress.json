@@ -657,7 +657,7 @@
     "family": "weldments",
     "level": "stable",
     "reason": "",
-    "summary": "Change an existing weldment structural member: a new size or profile, or a group's corner treatment, gaps, rotation or alignment."
+    "summary": "Change an existing weldment structural member: a new size or profile, its pierce point, or a group's corner treatment, gaps, rotation or alignment."
    },
    {
     "name": "execute_macro",
@@ -1441,11 +1441,11 @@
  "com": {
   "type_library": "83A33D31-27C5-11CE-BFD4-00400513BB57x0x34x0",
   "core": {
-   "covered": 271,
+   "covered": 272,
    "total": 2838
   },
   "api": {
-   "covered": 326,
+   "covered": 327,
    "total": 5985
   },
   "interfaces": [
@@ -1787,6 +1787,7 @@
      "AutoDimension",
      "GetLineCount",
      "GetSketchContours",
+     "GetSketchPoints2",
      "GetSketchSegments",
      "Is3D"
     ],

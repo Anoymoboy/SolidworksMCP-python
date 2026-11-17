@@ -2421,12 +2421,13 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
         profile_type: str,
         size: str | None,
         groups: list[dict[str, Any]],
+        pierce_point: Any = None,
     ) -> AdapterResult[dict[str, Any]]:
         """Run add_structural_member through circuit breaker."""
         return await self._execute_with_circuit_breaker(
             "add_structural_member",
             lambda: self.adapter.add_structural_member(
-                sketch_name, standard, profile_type, size, groups
+                sketch_name, standard, profile_type, size, groups, pierce_point
             ),
             input_dict={
                 "sketch_name": sketch_name,
@@ -2434,6 +2435,7 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
                 "profile_type": profile_type,
                 "size": size,
                 "groups": groups,
+                "pierce_point": pierce_point,
             },
         )
 
@@ -2544,12 +2546,13 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
         standard: str | None = None,
         profile_type: str | None = None,
         groups: list[dict[str, Any]] | None = None,
+        pierce_point: Any = None,
     ) -> AdapterResult[dict[str, Any]]:
         """Run edit_structural_member through circuit breaker."""
         return await self._execute_with_circuit_breaker(
             "edit_structural_member",
             lambda: self.adapter.edit_structural_member(
-                feature_name, size, standard, profile_type, groups
+                feature_name, size, standard, profile_type, groups, pierce_point
             ),
             input_dict={
                 "feature_name": feature_name,
@@ -2557,6 +2560,7 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
                 "standard": standard,
                 "profile_type": profile_type,
                 "groups": groups,
+                "pierce_point": pierce_point,
             },
         )
 
@@ -2665,18 +2669,22 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
         face_point_mm: list[float] | None = None,
         point_mm: list[float] | None = None,
         normal: list[float] | None = None,
+        extend: bool = False,
+        gap_mm: float = 0.0,
     ) -> AdapterResult[dict[str, Any]]:
         """Run trim_members_to_plane through circuit breaker."""
         return await self._execute_with_circuit_breaker(
             "trim_members_to_plane",
             lambda: self.adapter.trim_members_to_plane(
-                member_points_mm, face_point_mm, point_mm, normal
+                member_points_mm, face_point_mm, point_mm, normal, extend, gap_mm
             ),
             input_dict={
                 "member_points_mm": member_points_mm,
                 "face_point_mm": face_point_mm,
                 "point_mm": point_mm,
                 "normal": normal,
+                "extend": extend,
+                "gap_mm": gap_mm,
             },
         )
 
@@ -2684,12 +2692,17 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
         self,
         sketch_name: str,
         segments: list[str],
+        gap_mm: float = 0.0,
     ) -> AdapterResult[dict[str, Any]]:
         """Run miter_corner through circuit breaker."""
         return await self._execute_with_circuit_breaker(
             "miter_corner",
-            lambda: self.adapter.miter_corner(sketch_name, segments),
-            input_dict={"sketch_name": sketch_name, "segments": segments},
+            lambda: self.adapter.miter_corner(sketch_name, segments, gap_mm),
+            input_dict={
+                "sketch_name": sketch_name,
+                "segments": segments,
+                "gap_mm": gap_mm,
+            },
         )
 
     async def get_body_mass_properties(

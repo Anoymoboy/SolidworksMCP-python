@@ -177,6 +177,124 @@ def extension_mm(face_box_mm: list[float], corner_mm: list[float]) -> float:
     return round(math.dist(centre, corner_mm) + 2 * size, 3)
 
 
+def offset_point(
+    point_mm: list[float], normal: list[float], distance_mm: float
+) -> list[float]:
+    """``point_mm`` moved ``distance_mm`` along ``normal``."""
+    n = unit(normal)
+    return [point_mm[i] + distance_mm * n[i] for i in range(3)]
+
+
+def _dot(a: list[float], b: list[float]) -> float:
+    return sum(a[i] * b[i] for i in range(3))
+
+
+def end_cut_depth(
+    end_face_boxes_mm: list[list[float]],
+    origin_mm: list[float],
+    inward: list[float],
+    margin_mm: float = 0.01,
+) -> float:
+    """How far in from ``origin_mm`` a square cut clears a member's angled end.
+
+    ``inward`` points from the end into the member. The cut goes past the
+    farthest corner of every end face's box, so the cut face is a full
+    square end; Move Face rebuilds the material it removes.
+    """
+    d = unit(inward)
+    deepest = max(
+        _dot([c[i] - origin_mm[i] for i in range(3)], d)
+        for box in end_face_boxes_mm
+        for c in box_corners(box)
+    )
+    return round(deepest + margin_mm, 6)
+
+
+def end_faces_at(
+    faces: list[tuple[list[float], list[float]]],
+    origin_mm: list[float],
+    inward: list[float],
+) -> list[int]:
+    """Which planar faces close the member's end nearest ``origin_mm``.
+
+    ``faces`` holds each planar face's (outward normal, box). A straight
+    member's side faces run along its axis; every other planar face closes
+    one of its two ends. Those whose centre lies in the nearer half are this
+    end's.
+    """
+    d = unit(inward)
+    ends = []
+    for index, (normal, box) in enumerate(faces):
+        if abs(_dot(unit(normal), d)) < 1e-3:
+            continue
+        centre = [(box[i] + box[i + 3]) / 2 for i in range(3)]
+        ends.append((index, _dot([centre[i] - origin_mm[i] for i in range(3)], d)))
+    if not ends:
+        return []
+    middle = (min(t for _i, t in ends) + max(t for _i, t in ends)) / 2
+    if all(t == ends[0][1] for _i, t in ends):
+        return [i for i, _t in ends]
+    return [i for i, t in ends if t < middle]
+
+
+def member_axis(
+    line_edges_mm: list[tuple[list[float], list[float]]],
+    planar_normals: list[list[float]],
+) -> list[float]:
+    """A member's axis: its longest straight edge, else a planar face normal.
+
+    A tube or bar has straight edges along its length; a round pipe has
+    none, but its end faces are planar with the axis as their normal.
+
+    Raises:
+        ValueError: Neither is available.
+    """
+    if line_edges_mm:
+        start, end = max(line_edges_mm, key=lambda e: math.dist(e[0], e[1]))
+        return unit([end[i] - start[i] for i in range(3)])
+    if planar_normals:
+        return unit(planar_normals[0])
+    raise ValueError(
+        "Cannot tell the member's axis: it has no straight edge or flat end"
+    )
+
+
+def extension_to_plane(
+    face_box_mm: list[float],
+    axis: list[float],
+    plane_point_mm: list[float],
+    keep_normal: list[float],
+    margin_mm: float = 1.0,
+) -> float:
+    """How far to push an end face along ``axis`` so it clears the cut plane.
+
+    ``keep_normal`` points to the kept side; ``axis`` must point across the
+    plane, against it. Every corner of the face's box ends up past the plane.
+
+    Raises:
+        ValueError: The axis runs along the plane or away from it.
+    """
+    a, n = unit(axis), unit(keep_normal)
+    toward = -_dot(a, n)
+    if toward < 1e-6:
+        raise ValueError(
+            "The member runs along the plane or away from it, so it cannot be "
+            "extended to it"
+        )
+    farthest = max(
+        _dot([c[i] - plane_point_mm[i] for i in range(3)], n) / toward
+        for c in box_corners(face_box_mm)
+    )
+    return round(max(farthest, 0.0) + margin_mm, 6)
+
+
+def check_gap(gap_mm: float | None) -> str | None:
+    """Return a problem with a gap, or ``None``."""
+    if gap_mm is not None and (not math.isfinite(gap_mm) or gap_mm < 0):
+        return "gap_mm must be zero or more (mm)"
+    return None
+
+
 def check_corner_segments(sketch_name: str, segments: list[str]) -> str | None:
     """Return a problem with a corner's segment list, or ``None``."""
     if not sketch_name:
@@ -352,6 +470,100 @@ class SolidWorksWeldmentCornerMixin:
             )
         return best[1]
 
+    def _wc_planar_faces(self, body: Any) -> list[tuple[Any, list[float], list[float]]]:
+        """Each planar face of ``body``: (face, outward normal, box in mm)."""
+        out = []
+        for face in self._attempt(lambda: _flag(body, "GetFaces").GetFaces()) or ():
+            face = _flag(face, "GetSurface", "GetBox", "Normal")
+            surface = self._attempt(lambda f=face: _flag(f.GetSurface(), "IsPlane"))
+            if surface is None or not self._attempt(lambda s=surface: s.IsPlane()):
+                continue
+            raw = self._attempt(lambda f=face: f.Normal)
+            normal = raw() if callable(raw) else raw
+            if normal is None:
+                continue
+            out.append(
+                (face, [float(v) for v in normal][:3], self._wc_box(face, "GetBox"))
+            )
+        return out
+
+    def _wc_line_edges(self, body: Any) -> list[tuple[list[float], list[float]]]:
+        """The end points (mm) of every straight edge of ``body``."""
+        out = []
+        for edge in self._attempt(lambda: _flag(body, "GetEdges").GetEdges()) or ():
+            edge = _flag(edge, "GetCurve", "GetStartVertex", "GetEndVertex")
+            curve = self._attempt(lambda e=edge: _flag(e.GetCurve(), "IsLine"))
+            if curve is None or not self._attempt(lambda c=curve: c.IsLine()):
+                continue
+            ends = [
+                self._attempt(
+                    lambda v=getter, e=edge: list(
+                        _flag(getattr(e, v)(), "GetPoint").GetPoint()
+                    )[:3]
+                )
+                for getter in ("GetStartVertex", "GetEndVertex")
+            ]
+            if all(e is not None for e in ends):
+                out.append(
+                    (
+                        [float(v) * 1000.0 for v in ends[0]],
+                        [float(v) * 1000.0 for v in ends[1]],
+                    )
+                )
+        return out
+
+    def _wc_square_end(
+        self, body: Any, origin_mm: list[float], inward: list[float]
+    ) -> str:
+        """Cut a member's angled end square, just inside its deepest point.
+
+        The cut keeps the member's far side; the square face it leaves can
+        then be extended with Move Face. Returns the cut's feature name.
+        """
+        faces = self._wc_planar_faces(body)
+        ends = end_faces_at([(n, b) for _f, n, b in faces], origin_mm, inward)
+        if not ends:
+            raise LookupError(
+                "A member's end at the corner has no flat face to square off"
+            )
+        depth = end_cut_depth([faces[i][2] for i in ends], origin_mm, inward)
+        plane = self._wc_plane(offset_point(origin_mm, inward, depth), inward)
+        return self._wc_cut(plane, [body], False)
+
+    def _wc_extend_to_plane(
+        self, point_mm: list[float], plane_mm: list[float], keep: list[float]
+    ) -> list[str]:
+        """Lengthen the member at ``point_mm`` so its end passes the cut plane.
+
+        The end facing the plane is squared off first if it is cut at an
+        angle. Returns the features made (a squaring cut, a Move Face).
+        """
+        body = self._wc_body_at(point_mm)
+        faces = self._wc_planar_faces(body)
+        axis = member_axis(self._wc_line_edges(body), [n for _f, n, _b in faces])
+        # Point the axis across the plane, from the kept side to the other.
+        if _dot(axis, unit(keep)) > 0:
+            axis = [-v for v in axis]
+        made: list[str] = []
+        square = [
+            (face, box)
+            for face, normal, box in faces
+            if _dot(unit(normal), axis) > 1 - 1e-6
+        ]
+        if not square:
+            made.append(self._wc_square_end(body, plane_mm, [-v for v in axis]))
+            body = self._wc_body_at(point_mm)
+            square = [
+                (face, box)
+                for face, normal, box in self._wc_planar_faces(body)
+                if _dot(unit(normal), axis) > 1 - 1e-6
+            ]
+        face, box = max(square, key=lambda fb: _dot(fb[1][:3], axis))
+        made.append(
+            self._wc_extend(face, extension_to_plane(box, axis, plane_mm, keep))
+        )
+        return made
+
     def _wc_extend(self, face: Any, distance_mm: float) -> str:
         """Move a member's end face outward by ``distance_mm`` (Move Face)."""
         model = _flag(self.currentModel, "ClearSelection2")
@@ -376,12 +588,16 @@ class SolidWorksWeldmentCornerMixin:
         face_point_mm: list[float] | None = None,
         point_mm: list[float] | None = None,
         normal: list[float] | None = None,
+        extend: bool = False,
+        gap_mm: float = 0.0,
     ) -> AdapterResult[dict[str, Any]]:
         """Cut members flat at a plane; see base."""
         guard = self._wm_require_part("trim_members_to_plane")  # type: ignore[attr-defined]
         if guard is not None:
             return cast("AdapterResult[dict[str, Any]]", guard)
-        problem = check_plane_trim(member_points_mm, face_point_mm, point_mm, normal)
+        problem = check_plane_trim(
+            member_points_mm, face_point_mm, point_mm, normal
+        ) or check_gap(gap_mm)
         if problem:
             return _error(problem)
 
@@ -402,6 +618,12 @@ class SolidWorksWeldmentCornerMixin:
                     list(cast(list[float], point_mm)),
                     list(cast(list[float], normal)),
                 )
+            at = offset_point(at, towards, gap_mm or 0.0)
+            volume_before = self._sm_volume()  # type: ignore[attr-defined]
+            extended: list[str] = []
+            if extend:
+                for point in member_points_mm:
+                    extended += self._wc_extend_to_plane(point, at, towards)
             for point in member_points_mm:
                 box = self._wc_box(self._wc_body_at(point))
                 if not plane_crosses(box_corners(box), at, towards):
@@ -409,8 +631,12 @@ class SolidWorksWeldmentCornerMixin:
                     raise ValueError(
                         f"The plane does not cross the member at ({where}) mm, "
                         "so there is nothing to cut"
+                        + (
+                            ""
+                            if extend
+                            else "; extend: true reaches a plane past its end"
+                        )
                     )
-            volume_before = self._sm_volume()  # type: ignore[attr-defined]
             plane = self._wc_plane(at, towards)
             bodies = [self._wc_body_at(p) for p in member_points_mm]
             feature = self._wc_cut(plane, bodies, False)
@@ -419,6 +645,8 @@ class SolidWorksWeldmentCornerMixin:
                 "plane": str(plane.Name),
                 "plane_point_mm": [round(v, 6) for v in at],
                 "kept_side_normal": [round(v, 6) for v in unit(towards)],
+                "gap_mm": gap_mm or 0.0,
+                "extended": extended,
                 "members_cut": len(bodies),
                 "volume_before_mm3": volume_before,
                 **self._wc_shape(),
@@ -429,13 +657,13 @@ class SolidWorksWeldmentCornerMixin:
         )
 
     async def miter_corner(
-        self, sketch_name: str, segments: list[str]
+        self, sketch_name: str, segments: list[str], gap_mm: float = 0.0
     ) -> AdapterResult[dict[str, Any]]:
         """Join members meeting at a sketch point in one mitred corner; see base."""
         guard = self._wm_require_part("miter_corner")  # type: ignore[attr-defined]
         if guard is not None:
             return cast("AdapterResult[dict[str, Any]]", guard)
-        problem = check_corner_segments(sketch_name, segments)
+        problem = check_corner_segments(sketch_name, segments) or check_gap(gap_mm)
         if problem:
             return _error(problem)
 
@@ -471,24 +699,46 @@ class SolidWorksWeldmentCornerMixin:
                 n: self._wc_volume(self._wc_body_near(middles[n])) for n in segments
             }
             features: list[str] = []
+            squared: list[str] = []
             for name in segments:
                 body = self._wc_body_near(middles[name])
-                face = self._wc_end_face(body, corner, directions[name])
+                try:
+                    face = self._wc_end_face(body, corner, directions[name])
+                except LookupError:
+                    # The end was already cut at an angle (a group's miter or
+                    # butt): square it off, then extend it like any other.
+                    features.append(self._wc_square_end(body, corner, directions[name]))
+                    squared.append(name)
+                    body = self._wc_body_near(middles[name])
+                    face = self._wc_end_face(body, corner, directions[name])
                 features.append(
                     self._wc_extend(
                         face, extension_mm(self._wc_box(face, "GetBox"), corner)
                     )
                 )
+            half_gap = (gap_mm or 0.0) / 2.0
             for i, first in enumerate(segments):
                 for second in segments[i + 1 :]:
-                    plane = self._wc_plane(
-                        corner, bisector_normal(directions[first], directions[second])
+                    normal = bisector_normal(directions[first], directions[second])
+                    first_plane = self._wc_plane(
+                        offset_point(corner, normal, half_gap), normal
+                    )
+                    second_plane = (
+                        first_plane
+                        if not half_gap
+                        else self._wc_plane(
+                            offset_point(corner, normal, -half_gap), normal
+                        )
                     )
                     features.append(
-                        self._wc_cut(plane, [self._wc_body_near(middles[first])], False)
+                        self._wc_cut(
+                            first_plane, [self._wc_body_near(middles[first])], False
+                        )
                     )
                     features.append(
-                        self._wc_cut(plane, [self._wc_body_near(middles[second])], True)
+                        self._wc_cut(
+                            second_plane, [self._wc_body_near(middles[second])], True
+                        )
                     )
             members = [
                 {
@@ -501,6 +751,8 @@ class SolidWorksWeldmentCornerMixin:
             return {
                 "corner_mm": [round(v, 6) for v in corner],
                 "corner_members": members,
+                "gap_mm": gap_mm or 0.0,
+                "squared_off": squared,
                 "features": features,
                 "volume_before_mm3": volume_before,
                 **self._wc_shape(),

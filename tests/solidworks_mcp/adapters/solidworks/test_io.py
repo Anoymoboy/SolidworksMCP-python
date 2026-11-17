@@ -992,6 +992,24 @@ class TestPlaceViewErrors:
         assert result.is_error
         assert "Model file not found" in (result.error or "")
 
+    @pytest.mark.parametrize(
+        ("data", "expected"),
+        [
+            ({"view_type": "isometric"}, "isometric"),  # benchmark Q22
+            ({"view_type": "Iso"}, "iso"),
+            ({"orientation": "top", "view_type": "isometric"}, "top"),
+            ({"view_type": "orthographic"}, "front"),
+            ({"view_type": "section", "orientation": None}, "front"),
+            ({}, "front"),
+        ],
+    )
+    def test_the_orientation_comes_from_orientation_then_view_type(
+        self, data, expected
+    ) -> None:
+        from solidworks_mcp.adapters.solidworks.io import view_orientation
+
+        assert view_orientation(data) == expected
+
     @pytest.mark.asyncio
     async def test_errors_when_orientation_unknown(self, monkeypatch) -> None:
         adapter = self._drawing_adapter(monkeypatch)

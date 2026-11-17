@@ -119,6 +119,21 @@ _NAMED_VIEWS: dict[str, str] = {
 }
 
 
+def view_orientation(data: dict[str, Any]) -> str:
+    """The orientation a placed view asks for.
+
+    ``orientation`` wins; else ``view_type`` when it names an orientation
+    (``"isometric"``), not a kind of view (``"orthographic"``,
+    ``"section"``); else front. The tool schema once defaulted
+    ``orientation`` to front, so ``view_type: isometric`` was ignored
+    (benchmark Q22).
+    """
+    view_type = str(data.get("view_type") or "").strip().lower()
+    return str(
+        data.get("orientation") or (view_type if view_type in _NAMED_VIEWS else "front")
+    )
+
+
 #: Points to millimetres. Note schemas express text height in points.
 _POINTS_TO_MM = 25.4 / 72.0
 
@@ -3131,7 +3146,7 @@ class SolidWorksIOMixin:
             x = float(_first(data, "position_x", "x", default=100.0))
             y = float(_first(data, "position_y", "y", default=150.0))
 
-        requested = str(_first(data, "orientation", "view_type", default="front"))
+        requested = view_orientation(data)
         view_name = _NAMED_VIEWS.get(requested.strip().lower())
         if view_name is None and requested.startswith("*"):
             view_name = requested

@@ -1915,10 +1915,20 @@ async def test_mock_view_placement_accumulates_and_lists() -> None:
     )
     assert second.is_success
     assert second.data["views_after"] == 2
+    assert second.data["orientation"] == "top"
+
+    iso = await adapter.create_drawing_view(
+        {"model_path": "C:/parts/a.sldprt", "view_type": "isometric"}
+    )
+    assert iso.data["orientation"] == "isometric"
+    kind = await adapter.create_drawing_view(
+        {"model_path": "C:/parts/a.sldprt", "view_type": "orthographic"}
+    )
+    assert kind.data["orientation"] == "front"
 
     listed = await adapter.list_drawing_views()
     assert listed.is_success
-    assert len(listed.data) == 2
+    assert len(listed.data) == 4
 
 
 @pytest.mark.asyncio

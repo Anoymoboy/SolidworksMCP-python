@@ -23,7 +23,7 @@ Place one named view of a part or assembly on the active drawing sheet.
 | `position_x` | `float` | — | `100.0` | X position in drawing (mm) |
 | `position_y` | `float` | — | `200.0` | Y position in drawing (mm) |
 | `scale` | `float` | — | `1.0` | View scale factor |
-| `orientation` | `str` | — | `front` | View orientation (front, top, right, isometric) |
+| `orientation` | `str` | — | — | View orientation (front, top, right, isometric, ...); left out, `view_type` is used when it names one (e.g. `isometric`), else front |
 
 **Sample call:**
 

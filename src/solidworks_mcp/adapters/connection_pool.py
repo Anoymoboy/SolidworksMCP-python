@@ -2056,12 +2056,13 @@ class ConnectionPoolAdapter(SolidWorksAdapter):
         profile_type: str,
         size: str | None,
         groups: list[dict[str, Any]],
+        pierce_point: Any = None,
     ) -> AdapterResult[dict[str, Any]]:
         """Run add_structural_member using pool."""
         return await self._execute_with_pool(
             "add_structural_member",
             lambda adapter: adapter.add_structural_member(
-                sketch_name, standard, profile_type, size, groups
+                sketch_name, standard, profile_type, size, groups, pierce_point
             ),
         )
 
@@ -2145,12 +2146,13 @@ class ConnectionPoolAdapter(SolidWorksAdapter):
         standard: str | None = None,
         profile_type: str | None = None,
         groups: list[dict[str, Any]] | None = None,
+        pierce_point: Any = None,
     ) -> AdapterResult[dict[str, Any]]:
         """Run edit_structural_member using pool."""
         return await self._execute_with_pool(
             "edit_structural_member",
             lambda adapter: adapter.edit_structural_member(
-                feature_name, size, standard, profile_type, groups
+                feature_name, size, standard, profile_type, groups, pierce_point
             ),
         )
 
@@ -2231,12 +2233,14 @@ class ConnectionPoolAdapter(SolidWorksAdapter):
         face_point_mm: list[float] | None = None,
         point_mm: list[float] | None = None,
         normal: list[float] | None = None,
+        extend: bool = False,
+        gap_mm: float = 0.0,
     ) -> AdapterResult[dict[str, Any]]:
         """Run trim_members_to_plane using pool."""
         return await self._execute_with_pool(
             "trim_members_to_plane",
             lambda adapter: adapter.trim_members_to_plane(
-                member_points_mm, face_point_mm, point_mm, normal
+                member_points_mm, face_point_mm, point_mm, normal, extend, gap_mm
             ),
         )
 
@@ -2244,11 +2248,12 @@ class ConnectionPoolAdapter(SolidWorksAdapter):
         self,
         sketch_name: str,
         segments: list[str],
+        gap_mm: float = 0.0,
     ) -> AdapterResult[dict[str, Any]]:
         """Run miter_corner using pool."""
         return await self._execute_with_pool(
             "miter_corner",
-            lambda adapter: adapter.miter_corner(sketch_name, segments),
+            lambda adapter: adapter.miter_corner(sketch_name, segments, gap_mm),
         )
 
     async def get_body_mass_properties(

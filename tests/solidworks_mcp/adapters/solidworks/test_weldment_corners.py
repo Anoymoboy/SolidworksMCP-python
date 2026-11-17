@@ -21,11 +21,17 @@ from solidworks_mcp.adapters.solidworks.weldment_corners import (
     bisector_normal,
     box_corners,
     check_corner_segments,
+    check_gap,
     check_plane_trim,
     corner_of,
+    end_cut_depth,
+    end_faces_at,
     extension_mm,
+    extension_to_plane,
     length_summary,
     mass_row,
+    member_axis,
+    offset_point,
     plane_crosses,
     unit,
 )
@@ -118,6 +124,53 @@ def test_corner_segments_are_checked(sketch, segments, problem) -> None:
     assert check_corner_segments("3DSketch1", ["A", "B"]) is None
 
 
+def test_offset_point_and_gap_check() -> None:
+    assert offset_point([0, 45, 0], [0, 2, 0], 3.0) == [0.0, 48.0, 0.0]
+    assert check_gap(0.0) is None and check_gap(None) is None
+    assert "zero or more" in check_gap(-0.1)
+    assert "zero or more" in check_gap(float("nan"))
+
+
+def test_end_faces_are_the_flat_faces_across_the_axis_at_the_near_end() -> None:
+    faces = [
+        ([0.0, 1.0, 0.0], [-30, 30, 0, 30, 30, 500]),  # side, along the axis
+        ([-0.7, 0.0, -0.7], [-30, -30, -30, 30, 30, 30]),  # angled near end
+        ([0.0, 0.0, 1.0], [-30, -30, 500, 30, 30, 500]),  # far end
+    ]
+    assert end_faces_at(faces, [0, 0, 0], [0, 0, 1]) == [1]
+    assert end_faces_at(faces[:1], [0, 0, 0], [0, 0, 1]) == []
+    assert end_faces_at(faces[1:2], [0, 0, 0], [0, 0, 1]) == [0]
+
+
+def test_a_square_cut_clears_the_angled_end() -> None:
+    # A 45° end across x from z = -30 to z = 30: the deepest corner is at 30.
+    depth = end_cut_depth([[-30, -30, -30, 30, 30, 30]], [0, 0, 0], [0, 0, 1])
+    assert depth == pytest.approx(30.01)
+
+
+def test_the_member_axis_is_its_longest_straight_edge() -> None:
+    edges = [([0, 0, 0], [0, 0, 5]), ([0, 0, 0], [300, 0, 400])]
+    assert member_axis(edges, []) == pytest.approx([0.6, 0.0, 0.8])
+    assert member_axis([], [[0, 0, -2]]) == [0.0, 0.0, -1.0]
+    with pytest.raises(ValueError, match="axis"):
+        member_axis([], [])
+
+
+def test_an_end_is_pushed_just_past_the_plane() -> None:
+    # A leg's bottom face at y = 60, cut at y = 45 keeping +y: 15 mm + 1.
+    box = [-30, 60, -45, 30, 60, 45]
+    assert extension_to_plane(box, [0, -1, 0], [0, 45, 0], [0, 1, 0]) == 16.0
+    # A 45° member reaches the plane after √2 times the gap.
+    diagonal = extension_to_plane(
+        [0, 0, 0, 0, 0, 0], unit([1, 0, -1]), [10, 0, 0], [-1, 0, 0]
+    )
+    assert diagonal == pytest.approx(10 * math.sqrt(2) + 1)
+    # A face already past the plane still gets the margin.
+    assert extension_to_plane(box, [0, -1, 0], [0, 90, 0], [0, 1, 0]) == 1.0
+    with pytest.raises(ValueError, match="along the plane or away"):
+        extension_to_plane(box, [1, 0, 0], [0, 45, 0], [0, 1, 0])
+
+
 def test_rows_and_totals() -> None:
     assert mass_row("leg", 4.6, 1.7e-3, [0.1, 0.2, 0.3]) == {
         "name": "leg",
@@ -168,12 +221,39 @@ class _Face:
         return self.box
 
 
+class _Vertex:
+    def __init__(self, mm: list[float]) -> None:
+        self.point = [v / 1000.0 for v in mm]
+
+    def GetPoint(self):
+        return self.point
+
+
+class _Edge:
+    def __init__(self, start_mm, end_mm, straight=True) -> None:
+        self.start, self.end = _Vertex(start_mm), _Vertex(end_mm)
+        self.straight = straight
+
+    def GetCurve(self):
+        return SimpleNamespace(IsLine=lambda: self.straight)
+
+    def GetStartVertex(self):
+        return self.start
+
+    def GetEndVertex(self):
+        return self.end
+
+
 class _Body:
     def __init__(self, name: str, box_mm: list[float], volume_mm3: float) -> None:
         self.Name = name
         self.box = [v / 1000.0 for v in box_mm]
         self.volume = volume_mm3
         self.faces: list[_Face] = []
+        self.edges: list[_Edge] = []
+
+    def GetEdges(self):
+        return tuple(self.edges)
 
     def GetBodyBox(self):
         return self.box
@@ -245,7 +325,19 @@ class _CornerFeatures(_FeatureManager):
 
     def InsertMoveFace3(self, *args):
         self.moves.append(args)
-        return _Feature(f"Move Face{len(self.moves)}") if self.move_ok else None
+        if not self.move_ok:
+            return None
+        # Grow the moved face's body box outward along the face's normal.
+        face = self.model.selected[-1][0] if self.model.selected else None
+        normal = getattr(face, "Normal", None)
+        if isinstance(normal, tuple) and hasattr(face, "body"):
+            box = face.body.box
+            for axis, component in enumerate(normal):
+                if component < -0.5:
+                    box[axis] -= args[3]
+                elif component > 0.5:
+                    box[axis + 3] += args[3]
+        return _Feature(f"Move Face{len(self.moves)}")
 
 
 class _CornerModel(_Model):
@@ -453,6 +545,76 @@ async def test_plane_making_failures() -> None:
     assert model.hidden == ["sketch"]
 
 
+def _short_leg_part(bottom_normal=(0.0, -1.0, 0.0)) -> _CornerModel:
+    """A rail (top face at y = 45) and a leg whose bottom stops short, at y = 60."""
+    model = _CornerModel()
+    model.add_body(
+        _Body("rail", [-30, -45, -500, 30, 45, 500], 1000.0),
+        ([0, 45, 0], (0.0, 1.0, 0.0), [-25, 45, -500, 25, 45, 500]),
+    )
+    leg = model.add_body(
+        _Body("leg", [-30, 60, -45, 30, 700, 45], 500.0),
+        ([30, 300, 0], (1.0, 0.0, 0.0), [30, 60, -45, 30, 700, 45]),
+        ([0, 60, 0], bottom_normal, [-30, 60, -45, 30, 60, 45]),
+        ([0, 700, 0], (0.0, 1.0, 0.0), [-30, 700, -45, 30, 700, 45]),
+    )
+    leg.edges = [
+        _Edge([-30, 60, -45], [30, 60, -45]),
+        _Edge([-30, 60, -45], [-30, 700, -45]),
+        _Edge([0, 0, 0], [0, 0, 900], straight=False),
+    ]
+    return model
+
+
+@pytest.mark.asyncio
+async def test_a_short_leg_is_extended_to_the_rail_and_cut_with_a_gap() -> None:
+    model = _short_leg_part()
+    result = await _CornerHarness(model).trim_members_to_plane(
+        [[30, 300, 0]], face_point_mm=[0, 45, 0], extend=True, gap_mm=2.0
+    )
+    assert result.is_success, result.error
+    data = result.data
+    assert data["plane_point_mm"] == [0.0, 47.0, 0.0]
+    assert data["gap_mm"] == 2.0 and data["extended"] == ["Move Face1"]
+    # The bottom face moves from y = 60 to 1 mm past the cut at y = 47.
+    assert model.FeatureManager.moves[0][3] == pytest.approx(0.014)
+    assert model.FeatureManager.cuts[0][4][0].Name == "leg"
+
+
+class _AngledLegHarness(_CornerHarness):
+    def _wc_square_end(self, body, origin_mm, inward):
+        made = super()._wc_square_end(body, origin_mm, inward)
+        body.faces[1].Normal = (0.0, -1.0, 0.0)  # the cut leaves a square end
+        return made
+
+
+@pytest.mark.asyncio
+async def test_an_angled_leg_end_is_squared_before_it_is_extended() -> None:
+    tilted = (0.0, -math.sqrt(0.5), -math.sqrt(0.5))
+    model = _short_leg_part(bottom_normal=tilted)
+    result = await _AngledLegHarness(model).trim_members_to_plane(
+        [[30, 300, 0]], point_mm=[0, 45, 0], normal=[0, 1, 0], extend=True
+    )
+    assert result.is_success, result.error
+    assert result.data["extended"] == ["SurfaceCut1", "Move Face1"]
+
+
+@pytest.mark.asyncio
+async def test_a_short_leg_without_extend_is_refused_with_the_hint() -> None:
+    result = await _CornerHarness(_short_leg_part()).trim_members_to_plane(
+        [[30, 300, 0]], face_point_mm=[0, 45, 0]
+    )
+    assert "extend: true reaches a plane past its end" in result.error
+    sideways = await _CornerHarness(_short_leg_part()).trim_members_to_plane(
+        [[30, 300, 0]], point_mm=[0, 45, 0], normal=[1, 0, 0], extend=True
+    )
+    assert "runs along the plane or away from it" in sideways.error
+    bad_gap = await _CornerHarness(_short_leg_part()).trim_members_to_plane(
+        [[30, 300, 0]], face_point_mm=[0, 45, 0], gap_mm=-2
+    )
+    assert "gap_mm must be zero or more" in bad_gap.error
+
+
 # ---- miter_corner -------------------------------------------------------------------
 
 
@@ -582,13 +744,74 @@ async def test_miter_corner_errors() -> None:
 
 
 @pytest.mark.asyncio
-async def test_a_member_without_a_square_end_face_is_named() -> None:
+async def test_a_member_with_no_end_face_at_all_is_named() -> None:
     model = _corner_part()
     for face in model.bodies[0].faces:
         if face.Normal is not None:
             face.Normal = (0.0, math.sqrt(0.5), math.sqrt(0.5))
     result = await _CornerHarness(model).miter_corner("3DSketch1", ["Line1", "Line2"])
-    assert "no flat end face square to its segment" in result.error
+    assert "has no flat face to square off" in result.error
+
+
+def _helper_lines(model) -> list:
+    """The cutting planes' helper lines, one per helper 3D sketch, in order."""
+    return [
+        sketch.segments[0]
+        for name, sketch in model.sketches.items()
+        if name != "3DSketch1" and sketch.segments
+    ]
+
+
+class _SquaringHarness(_CornerHarness):
+    """The first member's end is angled until a squaring cut is made."""
+
+    def __init__(self, model) -> None:
+        super().__init__(model)
+        self.angled = {"x"}
+
+    def _wc_end_face(self, body, corner_mm, direction):
+        if body.Name in self.angled:
+            raise LookupError("no flat end face square to its segment")
+        return super()._wc_end_face(body, corner_mm, direction)
+
+    def _wc_square_end(self, body, origin_mm, inward):
+        self.angled.discard(body.Name)
+        return super()._wc_square_end(body, origin_mm, inward)
+
+
+@pytest.mark.asyncio
+async def test_an_angled_end_is_squared_off_then_extended() -> None:
+    model = _corner_part()
+    harness = _SquaringHarness(model)
+    result = await harness.miter_corner("3DSketch1", ["Line1", "Line2"])
+    assert result.is_success, result.error
+    assert result.data["squared_off"] == ["Line1"]
+    # The squaring cut comes first, then the two Move Faces, then the miter.
+    assert result.data["features"][:3] == ["SurfaceCut1", "Move Face1", "Move Face2"]
+    # It cuts square to x, keeping the far side, just past the end face's box.
+    line = _helper_lines(model)[0]
+    assert line.start == pytest.approx((-0.02999, 0.0, 0.0))
+    assert line.end[0] > line.start[0]
+
+
+@pytest.mark.asyncio
+async def test_a_gap_sets_each_member_back_half_of_it() -> None:
+    model = _corner_part()
+    result = await _CornerHarness(model).miter_corner(
+        "3DSketch1", ["Line1", "Line2"], gap_mm=3.0
+    )
+    assert result.is_success, result.error
+    assert result.data["gap_mm"] == 3.0
+    # Two planes, one for each side of the gap.
+    assert model.FeatureManager.planes == 2
+    helper = [line.start for line in _helper_lines(model)]
+    half = 1.5 / math.sqrt(2) / 1000.0
+    assert helper[0] == pytest.approx((half, -half, 0.0))
+    assert helper[1] == pytest.approx((-half, half, 0.0))
+    bad = await _CornerHarness(_corner_part()).miter_corner(
+        "3DSketch1", ["Line1", "Line2"], gap_mm=-1.0
+    )
+    assert "gap_mm must be zero or more" in bad.error
 
 
 @pytest.mark.asyncio

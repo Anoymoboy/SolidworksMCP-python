@@ -26,7 +26,7 @@ from typing import Any, cast
 
 from ..base import AdapterResult, AdapterResultStatus
 from . import dimension_layout as _layout
-from .documentation import _read_cut_list
+from .documentation import _read_cut_list, cut_list_tree
 from .drawing_standard import _SW_BOM_ANCHOR_BOTTOM_LEFT, _grow
 from .io import _resolve_drawing_view, _sw_type_info, _view_names
 from .weldments import _flag, member_lengths
@@ -42,6 +42,10 @@ _REPLACE_VALUE = 2
 NO_CUT_LIST = (
     "The active part has no cut list; cut lists belong to weldment and sheet "
     "metal parts"
+)
+NO_FOLDERS_YET = (
+    "The part has no cut list folders yet; call manage_cut_list with "
+    "automatic: true to sort its bodies into folders"
 )
 
 
@@ -128,24 +132,13 @@ class SolidWorksWeldmentCutListMixin:
     _attempt: Any
 
     def _cl_folders(self) -> tuple[Any, list[Any]]:
-        """The Solid Bodies ``IBodyFolder`` and its cut list folder features."""
-        model = _flag(self.currentModel, "FirstFeature")
-        feature = model.FirstFeature()
-        body_folder, folders = None, []
-        while feature is not None:
-            feature = _sw_type_info.flagged(feature, "IFeature")
-            if feature.GetTypeName2() == "SolidBodyFolder":
-                body_folder = _sw_type_info.flagged(
-                    feature.GetSpecificFeature2(), "IBodyFolder"
-                )
-                sub = feature.GetFirstSubFeature()
-                while sub is not None:
-                    sub = _sw_type_info.flagged(sub, "IFeature")
-                    if sub.GetTypeName2() == "CutListFolder":
-                        folders.append(sub)
-                    sub = sub.GetNextSubFeature()
-            feature = feature.GetNextFeature()
-        if body_folder is None or not folders:
+        """The Solid Bodies ``IBodyFolder`` and its cut list folders (maybe none).
+
+        A weldment or sheet metal part with no folders yet is not refused:
+        turning automatic cut list on is what makes them.
+        """
+        body_folder, folders, owner = cut_list_tree(self)
+        if body_folder is None or not owner:
             raise LookupError(NO_CUT_LIST)
         return body_folder, folders
 
@@ -266,6 +259,7 @@ class SolidWorksWeldmentCutListMixin:
                 "automatic_update": bool(body_folder.GetAutomaticUpdate()),
                 "updated": updated,
                 "changes": changes,
+                "note": None if folders else NO_FOLDERS_YET,
                 "folder": next((s for s in summaries if "properties" in s), None),
                 "folders": [
                     {k: v for k, v in s.items() if k != "properties"} for s in summaries

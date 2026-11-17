@@ -41,8 +41,11 @@ class CreateDrawingViewInput(BaseModel):
     position_x: float = Field(default=100.0, description="X position in drawing (mm)")
     position_y: float = Field(default=200.0, description="Y position in drawing (mm)")
     scale: float = Field(default=1.0, description="View scale factor")
-    orientation: str = Field(
-        default="front", description="View orientation (front, top, right, isometric)"
+    orientation: str | None = Field(
+        default=None,
+        description="View orientation (front, top, right, isometric, ...); "
+        "left out, view_type is used when it names one (e.g. 'isometric'), "
+        "else front",
     )
 
 

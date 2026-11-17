@@ -91,6 +91,7 @@ Build structural members along segments of a closed 2D or 3D sketch. The first c
 | `profile_type` | `str` | ✅ | | Profile type, e.g. `square tube` |
 | `size` | `str` | ✅ unless the profile has one size | | e.g. `2 x 2 x 0.25` |
 | `groups` | `list` | ✅ | | Groups of segments, built in order |
+| `pierce_point` | `str` or `[u, v]` | | `center` | Where the path runs through the profile, for every group of this member |
 
 Each group:
 
@@ -108,8 +109,11 @@ A group is a chain of connected segments without branches, or a set of parallel 
 
 - **Butt corners:** `butt1` and `butt2` run one member through each corner and stop the other at its face. The two pick opposite members.
 - **Alignment:** `align_with_segment` and `align_axis` turn the profile so its horizontal or vertical axis follows a segment. Use them when an benchmark says "the vertical axis of the profile is aligned with segment #1" for slanted legs.
+- **Pierce point:** `pierce_point` is where the path segment runs through the profile. `center` (the default) is the profile sketch's origin. A named point is taken from the box around the profile's outline: `top_mid`, `bottom_mid`, `left_mid`, `right_mid`, or a corner (`top_left`, `top_right`, `bottom_left`, `bottom_right`). `[u, v]` is any point in mm in the profile sketch, inside that box. SOLIDWORKS keeps one pierce point per member feature, so it applies to every group; for different pierce points, build separate members. A point that is not already a vertex of the profile is added to the member's own profile sketch (the library file is not changed).
 
-**Returns:** `feature`, `weldment_added`, `profile_path`, `size`, `groups`, `body_count`, `volume_mm3`, and `members`, one per cut list folder, with `folder`, `quantity`, `length_mm` and `description`.
+**Returns:** `feature`, `weldment_added`, `profile_path`, `size`, `pierce_point_mm` (`null` for the centre), `groups`, `body_count`, `volume_mm3`, and `members`, one per cut list folder, with `folder`, `quantity`, `length_mm` and `description`.
+
+**Example (pierce point):** weldment benchmark Q17. Two vertical legs in a 46 × 72 mm tube, "the pierce point of one of the shorter sides" on the sketch line and the 72 mm side along the lower rails: `pierce_point: "bottom_mid"`, each group `align_with_segment` its rail segment with `align_axis: "vertical"`, and `rotation_deg: 180` so the legs sit on the side the drawing shows. Each leg's centre of mass is 36 mm from its sketch line.
 
 **Example:** a 500 × 300 mm rectangle (`Line1`–`Line4`) with a 400 mm leg up from a corner (`Line5`), in ANSI inch square tube 2 x 2 x 0.25:
 
@@ -143,7 +147,7 @@ Join two members whose ends meet at one corner (SOLIDWORKS Trim/Extend), e.g. to
 | `gap_mm` | `float` | | `0` | Weld gap at the corner |
 
 - `end_butt1`: the member to trim stops at the boundary member's face, and the boundary member runs through the corner. `end_butt2` is the reverse.
-- `end_trim` and `boundary: face` are refused (`invalid_input`). Trim/Extend's end trim changes no member through the API (COM pitfall #45). Cut members at a face with `trim_members_to_plane`.
+- `end_trim` and `boundary: face` are refused (`invalid_input`). Trim/Extend's end trim changes no member through the API (COM pitfall #45). Cut members at a face with `trim_members_to_plane`; for a member butting another at a T, give it `extend: true` (and `gap_mm` for a weld gap).
 - For butt corners along a whole group, use `corner_treatment` `butt1` / `butt2` in `add_structural_member`. For three or more members in one miter, use `miter_corner`.
 
 **Returns:** `feature`, `corner_type`, `volume_before_mm3`, `volume_mm3`, `body_count` and `members` (cut list lengths).
@@ -200,12 +204,19 @@ Cut members flat at a plane, e.g. legs "trimmed cleanly" to the faces of the rai
 | `member_points_mm` | `list` | ✅ | | A point on a face of each member to cut |
 | `face_point_mm` | `[x, y, z]` | one of | | A point on a flat face of another member: the cut follows its plane and keeps the side the face looks toward |
 | `point_mm`, `normal` | `[x, y, z]` | the two | | A point on the plane and its normal, pointing to the side to keep |
+| `extend` | `bool` | | `false` | First lengthen each member past the plane, so it ends flush |
+| `gap_mm` | `float` | | `0` | Cut this far from the plane, on the kept side (a weld gap) |
 
 The plane must cross every member, or the call is `invalid_input`. It adds a hidden plane (from a hidden helper 3D sketch) and one Cut With Surface feature scoped to the members.
 
-**Returns:** `feature`, `plane`, `plane_point_mm`, `kept_side_normal`, `members_cut`, `volume_before_mm3`, `volume_mm3`, `body_count`, `members`.
+- **Extend (End Trim at a T):** a member meeting another at an angle, or stopping short of it, would otherwise keep uncut corners or never reach the face. With `extend: true` the member's end facing the plane is pushed along its axis (Move Face) until all of it is past the cut. An end already cut at an angle is first squared off just inside its deepest point. A member parallel to the plane is `invalid_input`.
+- **Gap:** `gap_mm` moves the cut plane that far toward the kept side, so the member ends `gap_mm` short of the face.
+
+**Returns:** `feature`, `plane`, `plane_point_mm` (the cut, after the gap), `kept_side_normal`, `gap_mm`, `extended` (the features that lengthened members), `members_cut`, `volume_before_mm3`, `volume_mm3`, `body_count`, `members`.
 
 **Example:** the sample benchmark's Q4. Four slanted legs are cut at the bottom rails' top face (`face_point_mm [0, 45, -500]`) and at the top rails' bottom face (`[123.43, 655, -500]`). The part then weighs 94379.41 g in 1060 Alloy.
+
+**Example (extend and gap):** weldment benchmark Q11. A 72 × 46 mm diagonal at 45° in the top of a frame butts two rails with a 4 mm gap. Cut it twice with `extend: true` and `gap_mm: 4`, at each rail's inner face. It comes out at 440,012.75 mm³, which is 672 mm² × 463√2 mm, with no notches.
 
 ---
 
@@ -217,13 +228,17 @@ Join two or more members that meet at a sketch point in one mitred corner. Each 
 |-----------|------|----------|---------|-------------|
 | `sketch_name` | `str` | ✅ | | The path sketch the members were built on |
 | `segments` | `list[str]` | ✅ | | Two or more straight segments sharing one end point |
+| `gap_mm` | `float` | | `0` | Gap between each pair of mitred faces |
 
-- **Square ends:** each member's end at the corner must be flat and square to its segment, as built or after a butt corner. A member already cut at an angle there (e.g. by `trim_members_to_plane`) is refused. Delete that cut first, or do the miter before it.
-- **Extension:** members are first extended past the corner (Move Face), so ones that stopped short meet in the miter.
+- **Angled ends:** a member whose end at the corner was already cut at an angle (by its group's miter or butt treatment, or a plane trim) is squared off just inside that cut first. Move Face then rebuilds the material, so the result is as if the end had been square. `squared_off` names those members.
+- **Extension:** members are then extended past the corner (Move Face), so ones that stopped short meet in the miter.
+- **Gap:** each member is set back `gap_mm / 2` from every bisecting plane, so each pair of faces is `gap_mm` apart, as SOLIDWORKS' gap within group does. A 3 mm gap on a 45° miter shortens a member's centre line by 1.5 / sin 45° = 2.121 mm.
 
-**Returns:** `corner_mm`, `corner_members` (`segment`, `volume_before_mm3`, `volume_mm3`), `features`, `volume_before_mm3`, `volume_mm3`, `body_count`, `members`.
+**Returns:** `corner_mm`, `corner_members` (`segment`, `volume_before_mm3`, `volume_mm3`), `gap_mm`, `squared_off`, `features`, `volume_before_mm3`, `volume_mm3`, `body_count`, `members`.
 
 **Example:** the sample benchmark's Q5: the front-left leg and the two top rails at its top corner. The leg, already cut at the bottom rails' face, weighs 4602.03 g (the benchmark's answer is 4602.12).
+
+**Example (gap, mitred rails):** weldment benchmark Q9. In a frame of 37 × 37 × 3 mm tube whose top rails are already mitred with a 3 mm gap, mitre the leg and the two rails at their corner with `gap_mm: 3`. Both rails are squared off first, and the leg comes out at 240,457.50 mm³: 649.24 g in 1060 Alloy.
 
 ---
 
@@ -247,7 +262,7 @@ Read a structural member feature: its profile and groups. Read-only.
 |-----------|------|----------|---------|-------------|
 | `feature_name` | `str` | ✅ | | The member feature, as `add_structural_member` named it |
 
-**Returns:** `feature`, `profile_path`, `standard`, `profile_type`, `size` and `groups`, each with `group`, `segments`, `corner_treatment`, `gap_within_group_mm`, `gap_other_groups_mm`, `rotation_deg`, `align_with_segment` and `align_axis`.
+**Returns:** `feature`, `profile_path`, `standard`, `profile_type`, `size`, `pierce_point_mm` (the pierce point in mm in the profile sketch; `[0, 0]` is its origin) and `groups`, each with `group`, `segments`, `corner_treatment`, `gap_within_group_mm`, `gap_other_groups_mm`, `rotation_deg`, `align_with_segment` and `align_axis`.
 
 ---
 
@@ -261,6 +276,9 @@ Change an existing member: a new size, a new profile, or a group's corner treatm
 | `size` | `str` | | | New size; alone, it keeps the profile type |
 | `standard` / `profile_type` | `str` | together | | A new profile from the library |
 | `groups` | `list` | | `[]` | Per `group` (from 1): `corner_treatment`, `gap_within_group_mm`, `gap_other_groups_mm`, `rotation_deg`, `align_with_segment`, `align_axis` |
+| `pierce_point` | `str` or `[u, v]` | | | A new pierce point, as in `add_structural_member` |
+
+The groups are edited in place and committed with the feature's definition. Some parts refuse a rewrite of the whole group list ("Groups can not be set", seen on the weldment benchmark's D3 part), and the edit no longer depends on it.
 
 SOLIDWORKS renames the feature after its new profile ("square tube 2 x 2 x 0.25(1)" becomes "Square tube 3 X 3 X 0.25(1)"), so use the returned `feature` from then on; `renamed_from` holds the old name. Segment membership can't be edited; build a new member for a new path. To change one corner only, use `trim_extend_members` (two members) or `miter_corner` (two or more): corner management in SOLIDWORKS covers Structural System members, not these.
 
@@ -322,6 +340,7 @@ Update the active part's cut list and list its folders, or change one folder or 
 | `automatic_update` | `bool` | | | Automatic update on or off |
 
 - **Order:** the automatic settings, then the folder changes, then a cut list update.
+- **No folders yet:** a weldment saved with automatic cut list off has no folders. `automatic: true` sorts its bodies into folders; without it, `folders` is empty and `note` says so. Turning automatic off again keeps the folders already made.
 - **Folder changes** (`rename_to`, `properties`, `exclude`) need `folder`. An unknown folder or a name another folder has is refused, and the message lists the folders.
 - **Exclude** keeps the bodies in the part. Only the table leaves them out.
 - **Properties** become columns of a cut list table inserted without a template.
@@ -329,6 +348,7 @@ Update the active part's cut list and list its folders, or change one folder or 
 **Returns:**
 - `automatic`, `automatic_update` and `updated`;
 - `changes`, what was done;
+- `note`, set when the part has no folders yet;
 - `folder`, the changed folder with all its `properties`;
 - `folders`, each with `name`, `body_count`, `excluded`, `quantity`, `length_mm` and `description`.
 

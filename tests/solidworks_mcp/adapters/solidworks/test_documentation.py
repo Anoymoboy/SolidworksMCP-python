@@ -16,6 +16,7 @@ from solidworks_mcp.adapters.solidworks.documentation import (
     _parse_material_library,
     _parse_measure_spec,
     _unpack_custom_property,
+    cut_list_tree,
 )
 
 _SLDMAT = """<?xml version="1.0" encoding="UTF-8"?>
@@ -939,6 +940,36 @@ async def test_get_cut_list_properties_reports_a_failed_update_and_odd_counts() 
 
     assert result.data["updated"] is False
     assert result.data["cut_lists"][0]["body_count"] is None
+
+
+@pytest.mark.asyncio
+async def test_get_cut_list_properties_reads_folders_the_update_made() -> None:
+    """The walk runs again after UpdateCutList, which can add folders."""
+    pytest.importorskip("pythoncom")
+    model = _cut_list_model(cut_lists=0)
+    made = _cut_list_model(cut_lists=1)
+    solid = model.FirstFeature().next
+    later = made.FirstFeature().next._subs
+
+    def update():
+        solid._subs = later
+        return True
+
+    solid._specific = SimpleNamespace(UpdateCutList=update)
+    result = await _Harness(model).get_cut_list_properties()
+    assert result.is_success, result.error
+    assert [c["name"] for c in result.data["cut_lists"]] == ["Sheet<1>"]
+
+
+def test_the_cut_list_walker_knows_weldment_and_sheet_metal_parts() -> None:
+    model = _cut_list_model(cut_lists=0)
+    origin = model.FirstFeature()
+    marker = _TreeFeature("Weldment", "WeldmentFeature")
+    marker.next, origin.next = origin.next, marker
+    body_folder, folders, owner = cut_list_tree(_Harness(model))
+    assert body_folder is not None and folders == [] and owner is True
+    plain = _cut_list_model(cut_lists=0)
+    assert cut_list_tree(_Harness(plain))[2] is False
 
 
 @pytest.mark.asyncio

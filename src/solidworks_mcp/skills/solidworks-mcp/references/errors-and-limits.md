@@ -56,3 +56,6 @@ mostly batch, template, macro-recording and drawing-analysis tools, plus
 | `check_interference` ignores `include_hidden`. | Show the components you want checked. |
 | `execute_macro` runs a macro once, whatever `repeat_count` says, and runs only binary `.swp` files. | Call it again for a repeat. |
 | `add_mate` can't mate edges or vertices, only planes, axes and faces. | Mate the faces that meet at the edge. |
+| `trim_extend_members` refuses "end_trim" and `boundary: face` (SOLIDWORKS' End Trim changes nothing through the API). | `trim_members_to_plane` at the face, with `extend: true` and `gap_mm` for a weld gap. |
+| A structural member has one pierce point for all its groups. | Members needing different pierce points go in separate `add_structural_member` calls. |
+| A weldment saved with automatic cut list off has no cut list folders. | `manage_cut_list` with `automatic: true`. |

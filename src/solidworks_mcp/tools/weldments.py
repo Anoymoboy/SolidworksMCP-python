@@ -10,7 +10,7 @@ Read member lengths back with ``get_cut_list_properties`` (engineering data).
 
 from __future__ import annotations
 
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 from fastmcp import FastMCP
 from pydantic import Field
@@ -122,6 +122,30 @@ class StructuralMemberGroup(CompatInput):
     )
 
 
+PiercePoint = (
+    Literal[
+        "center",
+        "top_mid",
+        "bottom_mid",
+        "left_mid",
+        "right_mid",
+        "top_left",
+        "top_right",
+        "bottom_left",
+        "bottom_right",
+    ]
+    | Annotated[list[float], Field(min_length=2, max_length=2)]
+)
+_PIERCE_POINT = (
+    "Where the path runs through the profile, for every group of this "
+    "member: 'center' (the profile sketch's origin, the default), a point of "
+    "the profile outline's box ('bottom_mid' is the midpoint of its bottom "
+    "side, e.g. a short side of a 46 x 72 tube), or [u, v] in mm in the "
+    "profile sketch. Use it where an benchmark says 'align the pierce point of "
+    "one side with the sketch line'; read it back as pierce_point_mm."
+)
+
+
 class AddStructuralMemberInput(CompatInput):
     """Input schema for building structural members."""
 
@@ -144,6 +168,7 @@ class AddStructuralMemberInput(CompatInput):
         "trimmed against the earlier ones. Segments meeting at a T or a cross "
         "go in different groups.",
     )
+    pierce_point: PiercePoint | None = Field(default=None, description=_PIERCE_POINT)
 
 
 _FACE_POINT = (
@@ -213,6 +238,18 @@ class TrimMembersToPlaneInput(CompatInput):
         description="The plane's normal, pointing to the side to keep, e.g. "
         "[0, 1, 0] keeps what is above.",
     )
+    extend: bool = Field(
+        default=False,
+        description="Lengthen each member first, at its end facing the plane, "
+        "so its whole end passes the cut: a member butting a face at an angle "
+        "(a T-joint) then ends flush, with no uncut corners. A member whose "
+        "end stops short of the plane needs this.",
+    )
+    gap_mm: float = Field(
+        default=0.0,
+        ge=0,
+        description="Weld gap in mm: cut this far from the plane, on the kept side.",
+    )
 
 
 class MiterCornerInput(CompatInput):
@@ -226,6 +263,12 @@ class MiterCornerInput(CompatInput):
         description="The straight segments whose members meet at the corner, "
         "e.g. ['Line4', 'Line8', 'Line9'] for a leg and two rails. They must "
         "share one end point.",
+    )
+    gap_mm: float = Field(
+        default=0.0,
+        ge=0,
+        description="Gap in mm between each pair of mitred faces (each face is "
+        "set back half of it), as SOLIDWORKS' gap within group.",
     )
 
 
@@ -363,6 +406,9 @@ class EditStructuralMemberInput(CompatInput):
     groups: list[MemberGroupChange] = Field(
         default_factory=list,
         description="Changes per group; fields left out stay as they are.",
+    )
+    pierce_point: PiercePoint | None = Field(
+        default=None, description="New pierce point. " + _PIERCE_POINT
     )
 
 
@@ -616,13 +662,15 @@ async def register_weldment_tools(
         none); a later group is trimmed against earlier ones (not always
         flat: cut slanted members flat with `trim_members_to_plane`).
         `align_with_segment` / `align_axis` turn the profile to face a given
-        segment. Check the member lengths in
-        `members` (or `get_cut_list_properties`). Needs: an active part and
-        the path sketch closed with `exit_sketch`. Changes: adds the Weldment
-        feature (first time) and one Structural Member feature with one body
-        per segment. Returns: `data` with `feature`, `weldment_added`,
-        `profile_path`, `size`, `body_count`, `volume_mm3` and `members`
-        (`folder`, `quantity`, `length_mm`, `description` per cut list folder).
+        segment; `pierce_point` sets where the path runs through the profile
+        (e.g. the midpoint of one side instead of the centre). Check the
+        member lengths in `members` (or `get_cut_list_properties`). Needs: an
+        active part and the path sketch closed with `exit_sketch`. Changes:
+        adds the Weldment feature (first time) and one Structural Member
+        feature with one body per segment. Returns: `data` with `feature`,
+        `weldment_added`, `profile_path`, `size`, `pierce_point_mm`,
+        `body_count`, `volume_mm3` and `members` (`folder`, `quantity`,
+        `length_mm`, `description` per cut list folder).
 
         Args:
             input_data: `sketch_name`, `standard`, `profile_type`, `size` and
@@ -636,6 +684,7 @@ async def register_weldment_tools(
             input_data.profile_type,
             input_data.size,
             [g.model_dump() for g in input_data.groups],
+            input_data.pierce_point,
         )
         require_success(result, context="Failed to add the structural member")
         data = result.data or {}
@@ -686,11 +735,14 @@ async def register_weldment_tools(
         The plane is a flat face of another member (`face_point_mm`, keeping
         the side the face looks toward) or `point_mm` with a `normal` pointing
         to the side to keep. Only the members given are cut. Use it where an
-        benchmark says "trimmed cleanly" or "trim to the face". Needs: an active
-        weldment part. Changes: adds a hidden plane (and its helper sketch)
-        and one Cut With Surface feature. Returns: `data` with `feature`,
-        `plane`, `plane_point_mm`, `kept_side_normal`, `members_cut`,
-        `volume_before_mm3`, `volume_mm3`, `body_count` and `members`.
+        benchmark says "trimmed cleanly" or "trim to the face"; with `extend` it is
+        the End Trim of a member butting another at a T, and `gap_mm` leaves a
+        weld gap. Needs: an active weldment part. Changes: adds a hidden plane
+        (and its helper sketch) and one Cut With Surface feature, after a Move
+        Face per member when extending. Returns: `data` with `feature`,
+        `plane`, `plane_point_mm`, `kept_side_normal`, `gap_mm`, `extended`,
+        `members_cut`, `volume_before_mm3`, `volume_mm3`, `body_count` and
+        `members`.
 
         Args:
             input_data: `member_points_mm`, and `face_point_mm` or
@@ -703,6 +755,8 @@ async def register_weldment_tools(
             input_data.face_point_mm,
             input_data.point_mm,
             input_data.normal,
+            input_data.extend,
+            input_data.gap_mm,
         )
         require_success(result, context="Failed to cut the members")
         data = result.data or {}
@@ -718,20 +772,25 @@ async def register_weldment_tools(
 
         Every member is cut by the plane bisecting it with each other member,
         as SOLIDWORKS does with every group at trim order 1; members that end
-        short of the corner are extended to it first. Use it for a
-        three-member miter, which corner treatment alone does not make. Needs:
-        an active weldment part whose members were built on the segments.
-        Changes: adds a Move Face per member, hidden planes and Cut With
-        Surface features. Returns: `data` with `corner_mm`, `corner_members`
-        (`segment`, `volume_before_mm3`, `volume_mm3`), `features`,
-        `volume_before_mm3`, `volume_mm3`, `body_count` and `members`.
+        short of the corner are extended to it first, and an end already cut
+        at an angle (e.g. by the group's miter) is squared off before that.
+        `gap_mm` leaves that gap between each pair of mitred faces. Use it for
+        a three-member miter, which corner treatment alone does not make.
+        Needs: an active weldment part whose members were built on the
+        segments. Changes: adds a Move Face per member, hidden planes and Cut
+        With Surface features. Returns: `data` with `corner_mm`,
+        `corner_members` (`segment`, `volume_before_mm3`, `volume_mm3`),
+        `gap_mm`, `squared_off`, `features`, `volume_before_mm3`,
+        `volume_mm3`, `body_count` and `members`.
 
         Args:
             input_data: `sketch_name` and `segments` are required.
         """
         input_data = normalize_input(input_data, MiterCornerInput)
         _supports("miter_corner")
-        result = await adapter.miter_corner(input_data.sketch_name, input_data.segments)
+        result = await adapter.miter_corner(
+            input_data.sketch_name, input_data.segments, input_data.gap_mm
+        )
         require_success(result, context="Failed to miter the corner")
         data = result.data or {}
         return _success(
@@ -852,7 +911,7 @@ async def register_weldment_tools(
     async def edit_structural_member(
         input_data: EditStructuralMemberInput,
     ) -> dict[str, Any]:
-        """Change an existing weldment structural member: a new size or profile, or a group's corner treatment, gaps, rotation or alignment.
+        """Change an existing weldment structural member: a new size or profile, its pierce point, or a group's corner treatment, gaps, rotation or alignment.
 
         The members rebuild in place; trims, end caps and gussets on them
         follow. SOLIDWORKS renames the feature after its new profile, so use
@@ -873,6 +932,7 @@ async def register_weldment_tools(
             input_data.standard,
             input_data.profile_type,
             [g.model_dump(exclude_none=True) for g in input_data.groups],
+            input_data.pierce_point,
         )
         require_success(result, context="Failed to edit the structural member")
         data = result.data or {}
@@ -927,9 +987,12 @@ async def register_weldment_tools(
         With no input it updates the cut list and lists the folders. Changes
         apply in order: the automatic settings, then the one `folder`, then
         an update. Excluded folders stay in the part but are left out of
-        `insert_weldment_cut_list`'s table. Needs: an active part with a cut
-        list. Changes: the cut list folders and settings. Returns: `data`
-        with `automatic`, `automatic_update`, `updated`, `changes`, `folder`
+        `insert_weldment_cut_list`'s table. A weldment with no folders yet
+        (automatic cut list off) gets them from `automatic: true`; without
+        it, `folders` is empty and `note` says so. Needs: an active weldment
+        or sheet metal part. Changes: the cut list folders and settings.
+        Returns: `data` with `automatic`, `automatic_update`, `updated`,
+        `changes`, `note`, `folder`
         (the changed folder with its `properties`) and `folders`, each with
         `name`, `body_count`, `excluded`, `quantity`, `length_mm` and
         `description`.
@@ -954,7 +1017,8 @@ async def register_weldment_tools(
         return _success(
             result,
             f"Cut list: {len(data.get('folders') or [])} folder(s)"
-            + (f"; {'; '.join(changes)}" if changes else ""),
+            + (f"; {'; '.join(changes)}" if changes else "")
+            + (f". {data['note']}" if data.get("note") else ""),
         )
 
     @mcp.tool()

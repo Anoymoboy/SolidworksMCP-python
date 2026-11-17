@@ -342,6 +342,24 @@ DEFAULT_RULES: tuple[ErrorRule, ...] = (
             r"segments lists a name more than once",
             r"member_points_mm needs a point",
             r"no flat end face square to its segment",
+            r"no flat face to square off",
+            r"gap_mm must be zero or more",
+            r"runs along the plane or away from it",
+        ),
+    ),
+    ErrorRule(
+        error_type=INVALID_INPUT,
+        hint=(
+            "pierce_point is 'center', a named point of the profile outline "
+            "(top_mid, bottom_mid, left_mid, right_mid or a corner such as "
+            "bottom_left), or [u, v] in mm inside the profile; get_structural_"
+            "member reads the current one back as pierce_point_mm."
+        ),
+        patterns=(
+            r"pierce_point must be one of",
+            r"pierce_point \[.*\] is outside the profile",
+            r"has no profile sketch to pierce",
+            r"profile sketch has no points",
         ),
     ),
     ErrorRule(
