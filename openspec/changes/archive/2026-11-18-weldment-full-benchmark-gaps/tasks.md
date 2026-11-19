@@ -32,4 +32,4 @@
 
 - [x] 4.1 Live tests (`tests/live/test_live_sw_weldment_benchmark_gaps.py`, on copies of the benchmark files): Q9 leg 240,457.50 mm³ (649.24 g); Q11 diagonal 672 mm² × 463√2 mm (the total 16209.73 g follows); Q17 legs' centres of mass with `pierce_point` and the 180° edit; Q21 Cut-List-Item3 holds 4 bodies with `automatic`; Q22 isometric view and 533.4 in the table
 - [x] 4.2 Lint, unit tests (`not solidworks_only`), docs strict build
-- [ ] 4.3 Demo, PR to the fork, CI green, merge
+- [x] 4.3 Demo, PR to the fork, CI green, merge
