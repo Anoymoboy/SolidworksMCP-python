@@ -430,6 +430,46 @@ def _read_cut_list(adapter: Any, folder: Any) -> dict[str, Any]:
     }
 
 
+#: Top-level features whose part keeps a cut list.
+CUT_LIST_OWNERS = frozenset({"WeldmentFeature", "SheetMetal"})
+
+
+def cut_list_tree(adapter: Any) -> tuple[Any, list[Any], bool]:
+    """Walk the active part for its cut list.
+
+    ``get_cut_list_properties`` and ``manage_cut_list`` both read the tree
+    through this one walker, so they cannot disagree about a part.
+
+    Args:
+        adapter: The adapter, for ``currentModel`` and its COM helpers.
+
+    Returns:
+        tuple[Any, list[Any], bool]: The Solid Bodies ``IBodyFolder`` (or
+        ``None``), its ``CutListFolder`` features, and whether the part keeps
+        a cut list (a weldment or sheet metal part, or one that has folders).
+    """
+    feature = adapter._get_attr_or_call(adapter.currentModel, "FirstFeature")
+    body_folder: Any = None
+    folders: list[Any] = []
+    owner = False
+    while feature is not None:
+        feature = _sw_type_info.flagged(feature, "IFeature")
+        kind = feature.GetTypeName2()
+        owner = owner or kind in CUT_LIST_OWNERS
+        if kind == "SolidBodyFolder":
+            body_folder = _sw_type_info.flagged(
+                feature.GetSpecificFeature2(), "IBodyFolder"
+            )
+            sub = feature.GetFirstSubFeature()
+            while sub is not None:
+                sub = _sw_type_info.flagged(sub, "IFeature")
+                if sub.GetTypeName2() == "CutListFolder":
+                    folders.append(sub)
+                sub = sub.GetNextSubFeature()
+        feature = feature.GetNextFeature()
+    return body_folder, folders, owner or bool(folders)
+
+
 def _sequence(raw: Any) -> list[Any]:
     """Normalise a COM array return (``None``, scalar or tuple) into a list.
 
@@ -875,30 +915,13 @@ class SolidWorksDocumentationMixin:
             )
 
         def _read() -> dict[str, Any]:
-            model = self.currentModel
-            feature = self._attempt(
-                lambda: self._get_attr_or_call(model, "FirstFeature"), default=None
+            body_folder, _folders, _owner = cut_list_tree(self)
+            updated = body_folder is not None and bool(
+                self._attempt(lambda: body_folder.UpdateCutList(), default=False)
             )
-            updated = False
-            cut_lists: list[dict[str, Any]] = []
-            while feature is not None:
-                feature = _sw_type_info.flagged(feature, "IFeature")
-                if feature.GetTypeName2() == "SolidBodyFolder":
-                    body_folder = _sw_type_info.flagged(
-                        feature.GetSpecificFeature2(), "IBodyFolder"
-                    )
-                    updated = bool(
-                        self._attempt(
-                            lambda f=body_folder: f.UpdateCutList(), default=False
-                        )
-                    )
-                    sub = feature.GetFirstSubFeature()
-                    while sub is not None:
-                        sub = _sw_type_info.flagged(sub, "IFeature")
-                        if sub.GetTypeName2() == "CutListFolder":
-                            cut_lists.append(_read_cut_list(self, sub))
-                        sub = sub.GetNextSubFeature()
-                feature = feature.GetNextFeature()
+            # UpdateCutList can add or regroup folders, so walk again.
+            _body, folders, _owner = cut_list_tree(self)
+            cut_lists = [_read_cut_list(self, folder) for folder in folders]
             if not cut_lists:
                 raise LookupError(
                     "The active document has no cut list; cut lists belong to "

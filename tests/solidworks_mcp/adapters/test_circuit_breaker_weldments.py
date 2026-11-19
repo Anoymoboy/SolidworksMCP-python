@@ -20,6 +20,7 @@ _CALLS = {
         "square tube",
         "2 x 2 x 0.25",
         _GROUPS,
+        "bottom_mid",
     ),
     "trim_extend_members": ("end_butt1", [[200, 25, 0]], [[25, 150, 0]], "bodies", 2.0),
     "add_end_cap": ([300, 0, 20], 5.0, "inward", 3.0, 0.5, 1.0),
@@ -40,6 +41,7 @@ _CALLS = {
         "ansi inch",
         "rectangular tube",
         [{"group": 1, "rotation_deg": 90.0}],
+        [0.0, -36.0],
     ),
     "create_weldment_profile": (
         "Sketch1",
@@ -53,8 +55,8 @@ _CALLS = {
     "insert_weldment_cut_list": ("Drawing View1", "t.sldwldtbt", 20.0, 30.0),
     "add_3d_arc": ([0, 0, 0], [1, 1, 0], [2, 0, 0]),
     "get_sketch_lengths": ("3DSketch1",),
-    "trim_members_to_plane": ([[0, 0, 0]], None, [0, 45, 0], [0, 1, 0]),
-    "miter_corner": ("3DSketch1", ["Line1", "Line2"]),
+    "trim_members_to_plane": ([[0, 0, 0]], None, [0, 45, 0], [0, 1, 0], True, 4.0),
+    "miter_corner": ("3DSketch1", ["Line1", "Line2"], 3.0),
     "get_body_mass_properties": ([[0, 0, 0]],),
 }
 

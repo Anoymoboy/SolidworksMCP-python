@@ -388,6 +388,52 @@ async def test_mock_cut_list_folders_are_managed_and_tabled() -> None:
 
 
 @pytest.mark.asyncio
+async def test_mock_pierce_point_is_recorded_and_edited() -> None:
+    adapter = MockSolidWorksAdapter({})
+    await adapter.connect()
+    await _mock_frame(adapter)
+    built = await adapter.add_structural_member(
+        "3DSketch1",
+        "ansi inch",
+        "square tube",
+        "2 x 2 x 0.25",
+        [{"segments": ["Line1"]}],
+        "bottom_mid",
+    )
+    assert built.is_success, built.error
+    assert built.data["pierce_point_mm"] is None  # the mock knows no profile size
+    read = await adapter.get_structural_member(built.data["feature"])
+    assert read.data["pierce_point"] == "bottom_mid"
+    edited = await adapter.edit_structural_member(
+        built.data["feature"], pierce_point=[0.0, -25.4]
+    )
+    assert edited.is_success, edited.error
+    assert edited.data["pierce_point_mm"] == [0.0, -25.4]
+    centred = await adapter.edit_structural_member(
+        built.data["feature"], pierce_point="center"
+    )
+    assert centred.data["pierce_point"] is None
+    bad = await adapter.edit_structural_member(built.data["feature"], pierce_point="x")
+    assert "pierce_point must be one of" in bad.error
+
+
+@pytest.mark.asyncio
+async def test_mock_unsorted_weldment_gets_folders_from_automatic() -> None:
+    adapter = MockSolidWorksAdapter({})
+    await adapter.connect()
+    await _mock_frame(adapter)
+    state = adapter._wm_mock_cut_list_state(adapter._mock_doc_key())
+    state["automatic"], state["sorted"] = False, False
+    empty = await adapter.manage_cut_list()
+    assert empty.data["folders"] == [] and "automatic: true" in empty.data["note"]
+    assert "no cut list" in (await adapter.get_cut_list_properties()).error
+    sorted_ = await adapter.manage_cut_list(automatic=True)
+    assert len(sorted_.data["folders"]) == 2 and sorted_.data["note"] is None
+    kept = await adapter.manage_cut_list(automatic=False)
+    assert len(kept.data["folders"]) == 2
+
+
+@pytest.mark.asyncio
 async def test_mock_cut_list_errors() -> None:
     adapter = MockSolidWorksAdapter({})
     await adapter.connect()
@@ -568,6 +614,28 @@ async def test_mock_plane_trim_and_corner() -> None:
         in (await adapter.miter_corner("3DSketch1", ["Line1", "Line2"])).error
     )
     assert "two or more" in (await adapter.miter_corner("3DSketch1", ["Line1"])).error
+
+    gapped = await adapter.miter_corner("3DSketch1", ["Line1", "Line3"], gap_mm=3.0)
+    assert gapped.data["gap_mm"] == 3.0 and gapped.data["squared_off"] == []
+    assert (
+        "zero or more"
+        in (
+            await adapter.miter_corner("3DSketch1", ["Line1", "Line3"], gap_mm=-1)
+        ).error
+    )
+    extended = await adapter.trim_members_to_plane(
+        [[25, 300, 0]], point_mm=[0, 45, 0], normal=[0, 1, 0], extend=True, gap_mm=4
+    )
+    assert extended.data["plane_point_mm"] == [0.0, 49.0, 0.0]
+    assert extended.data["gap_mm"] == 4 and len(extended.data["extended"]) == 1
+    assert (
+        "zero or more"
+        in (
+            await adapter.trim_members_to_plane(
+                [[25, 300, 0]], face_point_mm=[0, 25, -500], gap_mm=-1
+            )
+        ).error
+    )
 
 
 @pytest.mark.asyncio

@@ -2476,10 +2476,16 @@ class SolidWorksAdapter(ABC):
         profile_type: str,
         size: str | None,
         groups: list[dict[str, Any]],
+        pierce_point: Any = None,
     ) -> AdapterResult[dict[str, Any]]:
         """Build structural members along segments of a sketch.
 
         The Weldment feature is added first when the part has none.
+        ``pierce_point`` (``center`` by default, a named point of the
+        profile outline such as ``bottom_mid``, or ``[u, v]`` mm in the
+        profile sketch) is where the path runs through the profile; it
+        applies to the whole member feature. The payload's
+        ``pierce_point_mm`` is that point (``None`` for the centre).
 
         Args:
             sketch_name (str): The 2D or 3D sketch holding the path segments.
@@ -2623,6 +2629,7 @@ class SolidWorksAdapter(ABC):
         standard: str | None = None,
         profile_type: str | None = None,
         groups: list[dict[str, Any]] | None = None,
+        pierce_point: Any = None,
     ) -> AdapterResult[dict[str, Any]]:
         """Change a structural member's profile, size and group settings.
 
@@ -2634,6 +2641,8 @@ class SolidWorksAdapter(ABC):
             groups (list[dict[str, Any]] | None): Changes per ``group``
                 (1-based): ``corner_treatment``, ``gap_within_group_mm``,
                 ``gap_other_groups_mm``, ``rotation_deg``.
+            pierce_point (Any): New pierce point, as for
+                :meth:`add_structural_member`.
 
         Returns:
             AdapterResult[dict[str, Any]]: As :meth:`get_structural_member`,
@@ -2778,6 +2787,8 @@ class SolidWorksAdapter(ABC):
         face_point_mm: list[float] | None = None,
         point_mm: list[float] | None = None,
         normal: list[float] | None = None,
+        extend: bool = False,
+        gap_mm: float = 0.0,
     ) -> AdapterResult[dict[str, Any]]:
         """Cut weldment members flat at a plane (a member face, or a point and normal).
 
@@ -2789,12 +2800,15 @@ class SolidWorksAdapter(ABC):
             point_mm (list[float] | None): A point on the cutting plane.
             normal (list[float] | None): The plane's normal, toward the side
                 to keep.
+            extend (bool): Lengthen each member first so its end passes the
+                plane (a T-joint End Trim with no notches).
+            gap_mm (float): Cut this far from the plane, on the kept side.
 
         Returns:
             AdapterResult[dict[str, Any]]: ``feature``, ``plane``,
-            ``plane_point_mm``, ``kept_side_normal``, ``members_cut``,
-            ``volume_before_mm3``, ``volume_mm3``, ``body_count`` and
-            ``members``.
+            ``plane_point_mm``, ``kept_side_normal``, ``gap_mm``,
+            ``extended``, ``members_cut``, ``volume_before_mm3``,
+            ``volume_mm3``, ``body_count`` and ``members``.
         """
         return AdapterResult(
             status=AdapterResultStatus.ERROR,
@@ -2805,6 +2819,7 @@ class SolidWorksAdapter(ABC):
         self,
         sketch_name: str,
         segments: list[str],
+        gap_mm: float = 0.0,
     ) -> AdapterResult[dict[str, Any]]:
         """Join two or more members meeting at a sketch point in one mitred corner.
 
@@ -2812,10 +2827,13 @@ class SolidWorksAdapter(ABC):
             sketch_name (str): The path sketch.
             segments (list[str]): The straight segments that meet at the
                 corner.
+            gap_mm (float): The gap between each pair of mitred faces; each
+                is set back half of it from the bisecting plane.
 
         Returns:
             AdapterResult[dict[str, Any]]: ``corner_mm``, ``corner_members``
-            (``segment``, ``volume_before_mm3``, ``volume_mm3``),
+            (``segment``, ``volume_before_mm3``, ``volume_mm3``), ``gap_mm``,
+            ``squared_off`` (members whose angled end was squared first),
             ``features``, ``volume_before_mm3``, ``volume_mm3``,
             ``body_count`` and ``members``.
         """

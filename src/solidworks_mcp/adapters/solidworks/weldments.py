@@ -65,8 +65,9 @@ _POINT_TOLERANCE_MM = 1e-3
 END_TRIM_REFUSED = (
     "end_trim and face boundaries are not supported: SOLIDWORKS' Trim/Extend "
     "end trim changes nothing through the API. Cut the members flat with "
-    "trim_members_to_plane (at a member face or a plane), or join a corner "
-    "with end_miter, end_butt1, end_butt2 or miter_corner"
+    "trim_members_to_plane (at a member face or a plane; extend: true and "
+    "gap_mm for a member butting another at a T), or join a corner with "
+    "end_miter, end_butt1, end_butt2 or miter_corner"
 )
 BRANCH_MESSAGE = (
     "each group must be a chain of connected segments without branches, or a "
@@ -460,15 +461,88 @@ def profile_description(profile_type: str, size: str, description: str | None) -
     return description.strip() if description else f"{profile_type} {size}".upper()
 
 
+#: Named pierce points: fractions (u, v) of the profile outline's box, from
+#: its minimum corner (0, 0) to its maximum (1, 1).
+PIERCE_POINTS: dict[str, tuple[float, float]] = {
+    "center": (0.5, 0.5),
+    "top_mid": (0.5, 1.0),
+    "bottom_mid": (0.5, 0.0),
+    "left_mid": (0.0, 0.5),
+    "right_mid": (1.0, 0.5),
+    "top_left": (0.0, 1.0),
+    "top_right": (1.0, 1.0),
+    "bottom_left": (0.0, 0.0),
+    "bottom_right": (1.0, 0.0),
+}
+_PIERCE_TOLERANCE_MM = 1e-3
+
+
+def check_pierce_point(pierce_point: Any) -> str | None:
+    """Return a problem with a ``pierce_point`` input, or ``None``."""
+    if pierce_point is None or (
+        isinstance(pierce_point, str) and pierce_point in PIERCE_POINTS
+    ):
+        return None
+    if (
+        isinstance(pierce_point, (list, tuple))
+        and len(pierce_point) == 2
+        and all(isinstance(v, (int, float)) for v in pierce_point)
+    ):
+        return None
+    return (
+        f"pierce_point must be one of {', '.join(PIERCE_POINTS)} or [u, v] in mm "
+        "in the profile sketch"
+    )
+
+
+def pierce_uv(
+    pierce_point: Any, box_mm: tuple[float, float, float, float]
+) -> tuple[float, float] | None:
+    """The profile-sketch point (mm) a member is pierced at.
+
+    ``box_mm`` is the profile outline's (u0, v0, u1, v1). ``center`` (the
+    profile's own origin, SOLIDWORKS' default) gives ``None``.
+
+    Raises:
+        ValueError: The point lies outside the profile's outline box.
+    """
+    if pierce_point is None or pierce_point == "center":
+        return None
+    u0, v0, u1, v1 = box_mm
+    if isinstance(pierce_point, str):
+        fu, fv = PIERCE_POINTS[pierce_point]
+        return (round(u0 + fu * (u1 - u0), 6), round(v0 + fv * (v1 - v0), 6))
+    u, v = (float(c) for c in pierce_point)
+    tol = _PIERCE_TOLERANCE_MM
+    if not (u0 - tol <= u <= u1 + tol and v0 - tol <= v <= v1 + tol):
+        raise ValueError(
+            f"pierce_point [{u:g}, {v:g}] is outside the profile, which spans "
+            f"u {u0:g}..{u1:g} and v {v0:g}..{v1:g} mm"
+        )
+    return (u, v)
+
+
 def check_member_edit(
     size: str | None,
     standard: str | None,
     profile_type: str | None,
     groups: list[dict[str, Any]],
+    pierce_point: Any = None,
 ) -> str | None:
     """Return a problem with an edit's shape, or ``None``."""
-    if size is None and profile_type is None and standard is None and not groups:
-        return "Nothing to change: give a size, a profile or group changes"
+    if (
+        size is None
+        and profile_type is None
+        and standard is None
+        and not groups
+        and pierce_point is None
+    ):
+        return (
+            "Nothing to change: give a size, a profile, a pierce point or group changes"
+        )
+    problem = check_pierce_point(pierce_point)
+    if problem:
+        return problem
     if (standard is None) != (profile_type is None):
         return "A new profile needs both standard and profile_type"
     seen: set[int] = set()
@@ -907,19 +981,26 @@ class SolidWorksWeldmentsMixin:
         profile_type: str,
         size: str | None,
         groups: list[dict[str, Any]],
+        pierce_point: Any = None,
     ) -> AdapterResult[dict[str, Any]]:
         """Build structural members along sketch segments; see base."""
         guard = self._wm_require_part("add_structural_member")
         if guard is not None:
             return guard
-        problem = check_groups(groups)
+        problem = check_groups(groups) or check_pierce_point(pierce_point)
         if problem:
             return _error(problem)
 
         def _build() -> dict[str, Any]:
             _root, standards = self._wm_library(standard, profile_type)
             path, configuration = resolve_profile(standards, profile_type, size)
-            return self._wm_build_member(sketch_name, path, configuration, groups)
+            built = self._wm_build_member(sketch_name, path, configuration, groups)
+            built["pierce_point_mm"] = None
+            if pierce_point not in (None, "center"):
+                member = self._wm_member_feature(built["feature"])
+                built["pierce_point_mm"] = self._wm_set_pierce(member, pierce_point)
+                built["volume_mm3"] = self._sm_volume()  # type: ignore[attr-defined]
+            return built
 
         return await self._wm_with_members(
             cast(
@@ -1105,6 +1186,7 @@ class SolidWorksWeldmentsMixin:
             "standard": standard,
             "profile_type": profile_type,
             "size": str(size) if size else None,
+            "pierce_point_mm": self._wm_pierce_read(data),
             "groups": groups,
         }
 
@@ -1160,6 +1242,129 @@ class SolidWorksWeldmentsMixin:
             sub = self._attempt(lambda s=sub: s.GetNextSubFeature())
         model.ClearSelection2(True)
         return hidden
+
+    # -- pierce point (weldment-full-benchmark-gaps design D5) ----------------
+
+    def _wm_profile_sketch(self, member: Any) -> tuple[Any, Any]:
+        """The member's own profile sketch: its sub-feature and its sketch."""
+        sub = self._attempt(
+            lambda: _flag(member, "GetFirstSubFeature").GetFirstSubFeature()
+        )
+        while sub is not None:
+            sub = _flag(sub, "GetTypeName2", "GetNextSubFeature", "GetSpecificFeature2")
+            if self._attempt(lambda s=sub: s.GetTypeName2()) == "ProfileFeature":
+                sketch = _flag(
+                    sub.GetSpecificFeature2(), "GetSketchPoints2", "GetSketchSegments"
+                )
+                return sub, sketch
+            sub = self._attempt(lambda s=sub: s.GetNextSubFeature())
+        raise LookupError("The member has no profile sketch to pierce")
+
+    def _wm_profile_points(self, sketch: Any) -> list[tuple[Any, tuple[float, float]]]:
+        """Each point of a profile sketch with its (u, v) in mm."""
+        out = []
+        for point in self._attempt(lambda: sketch.GetSketchPoints2()) or ():
+            uv = self._attempt(
+                lambda p=point: (float(p.X) * 1000.0, float(p.Y) * 1000.0)
+            )
+            if uv is not None:
+                out.append((point, uv))
+        return out
+
+    def _wm_profile_box(
+        self, sketch: Any, points: list[tuple[Any, tuple[float, float]]]
+    ) -> tuple[float, float, float, float]:
+        """The profile outline's (u0, v0, u1, v1) in mm: its points and arcs."""
+        us = [uv[0] for _p, uv in points]
+        vs = [uv[1] for _p, uv in points]
+        for segment in self._attempt(lambda: sketch.GetSketchSegments()) or ():
+            arc = _flag(segment, "GetRadius", "GetCenterPoint2")
+            radius = self._attempt(lambda a=arc: a.GetRadius())
+            centre = self._attempt(lambda a=arc: a.GetCenterPoint2())
+            if radius is None or centre is None:
+                continue
+            r = float(radius) * 1000.0
+            cu, cv = float(centre[0]) * 1000.0, float(centre[1]) * 1000.0
+            us += [cu - r, cu + r]
+            vs += [cv - r, cv + r]
+        if not us:
+            raise LookupError("The member's profile sketch has no points")
+        return (min(us), min(vs), max(us), max(vs))
+
+    def _wm_profile_point_at(self, member: Any, uv: tuple[float, float]) -> Any:
+        """The profile sketch's point at ``uv`` (mm), added if it is not there."""
+        sub, sketch = self._wm_profile_sketch(member)
+        for point, at in self._wm_profile_points(sketch):
+            if math.dist(at, uv) <= _PIERCE_TOLERANCE_MM:
+                return point
+        model = _flag(
+            self.currentModel, "ClearSelection2", "EditSketch", "ForceRebuild3"
+        )
+        model.ClearSelection2(True)
+        if not _flag(sub, "Select2").Select2(False, 0):
+            raise RuntimeError(
+                "SOLIDWORKS would not select the member's profile sketch"
+            )
+        model.EditSketch()
+        manager = _flag(model.SketchManager, "CreatePoint", "InsertSketch")
+        # Without AddToDB the point snaps to the nearest edge (probed: a
+        # point asked at (0, -36) landed at (0, -33)).
+        manager.AddToDB = True
+        try:
+            made = manager.CreatePoint(uv[0] / 1000.0, uv[1] / 1000.0, 0.0)
+        finally:
+            manager.AddToDB = False
+            manager.InsertSketch(True)
+            model.ClearSelection2(True)
+        if made is None:
+            raise RuntimeError("SOLIDWORKS did not add the pierce point to the profile")
+        model.ForceRebuild3(True)
+        _sub, sketch = self._wm_profile_sketch(member)
+        for point, at in self._wm_profile_points(sketch):
+            if math.dist(at, uv) <= _PIERCE_TOLERANCE_MM:
+                return point
+        raise RuntimeError(
+            f"The pierce point at ({uv[0]:g}, {uv[1]:g}) mm is not in the profile "
+            "sketch after it was added"
+        )
+
+    def _wm_set_pierce(self, member: Any, pierce_point: Any) -> list[float]:
+        """Pierce the member at ``pierce_point``; returns the point's (u, v) mm."""
+        from .features import _null_callout
+
+        _sub, sketch = self._wm_profile_sketch(member)
+        points = self._wm_profile_points(sketch)
+        uv = pierce_uv(pierce_point, self._wm_profile_box(sketch, points)) or (0.0, 0.0)
+        target = self._wm_profile_point_at(member, uv)
+        data = self._wm_open(member)
+        committed = False
+        try:
+            data.LocateProfilePoint = target
+            committed = bool(
+                member.ModifyDefinition(data, self.currentModel, _null_callout())
+            )
+        finally:
+            if not committed:
+                self._attempt(lambda: data.ReleaseSelectionAccess())
+        if not committed:
+            raise RuntimeError("SOLIDWORKS refused the member's new pierce point")
+        self._attempt(
+            lambda: _flag(self.currentModel, "ForceRebuild3").ForceRebuild3(True)
+        )
+        return [round(uv[0], 6), round(uv[1], 6)]
+
+    def _wm_pierce_read(self, data: Any) -> list[float] | None:
+        """The member's pierce point (u, v) mm, read from its feature data."""
+        point = self._attempt(lambda: data.LocateProfilePoint)
+        if point is None:
+            return None
+        uv = self._attempt(
+            lambda: [
+                round(float(point.X) * 1000.0, 6),
+                round(float(point.Y) * 1000.0, 6),
+            ]
+        )
+        return uv
 
     def _wm_open(self, feature: Any) -> Any:
         from .features import _null_callout
@@ -1250,21 +1455,52 @@ class SolidWorksWeldmentsMixin:
         standard: str | None = None,
         profile_type: str | None = None,
         groups: list[dict[str, Any]] | None = None,
+        pierce_point: Any = None,
     ) -> AdapterResult[dict[str, Any]]:
         """Change a structural member's profile, size and groups; see base."""
         guard = self._wm_require_part("edit_structural_member")
         if guard is not None:
             return guard
         changes = groups or []
-        problem = check_member_edit(size, standard, profile_type, changes)
+        problem = check_member_edit(size, standard, profile_type, changes, pierce_point)
         if problem:
             return _error(problem)
 
         def _edit() -> dict[str, Any]:
-            from .features import _null_callout
-
             feature = self._wm_member_feature(feature_name)
             sketches_before = set(self._wm_top_sketches())
+            profile = None
+            if size is not None or standard is not None or changes:
+                profile = _commit(feature)
+            if pierce_point is not None:
+                self._wm_set_pierce(feature, pierce_point)
+            removed = self._wm_remove_stray_sketches(sketches_before)
+            if profile is not None:
+                self._wm_hide_profile_sketch(feature)
+            self._attempt(
+                lambda: _flag(self.currentModel, "ForceRebuild3").ForceRebuild3(True)
+            )
+            # SOLIDWORKS renames the feature after its profile (a size change
+            # turns "square tube 2 x 2 x 0.25(1)" into "... 3 x 3 x 0.25(1)"),
+            # so read it back through the same feature object.
+            after = self._wm_open(feature)
+            try:
+                described = self._wm_describe(after)
+            finally:
+                self._attempt(lambda: after.ReleaseSelectionAccess())
+            name = str(self._attempt(lambda: feature.Name) or feature_name)
+            return {
+                "feature": name,
+                "renamed_from": feature_name if name != feature_name else None,
+                "removed_stray_sketches": removed,
+                **described,
+                **self._wm_shape(),
+            }
+
+        def _commit(feature: Any) -> tuple[str, str] | None:
+            """Apply the profile and group changes; the new profile, if any."""
+            from .features import _null_callout
+
             data = self._wm_open(feature)
             committed = False
             try:
@@ -1304,8 +1540,10 @@ class SolidWorksWeldmentsMixin:
                         ]
                     elif change.get("align_axis") is not None:
                         group.AlignAxis = ALIGN_AXES[change["align_axis"]]
-                if changes:
-                    data.Groups = _dispatch_array(com_groups)
+                # The group objects are live: ModifyDefinition commits the
+                # edits made to them above. Writing data.Groups back is not
+                # needed and on some parts is refused ("can not be set",
+                # benchmark Q17) or drops groups (design D6).
                 committed = bool(
                     feature.ModifyDefinition(data, self.currentModel, _null_callout())
                 )
@@ -1317,28 +1555,7 @@ class SolidWorksWeldmentsMixin:
                     f"SOLIDWORKS refused the edit of {feature_name!r}; the part "
                     "is unchanged"
                 )
-            removed = self._wm_remove_stray_sketches(sketches_before)
-            if profile is not None:
-                self._wm_hide_profile_sketch(feature)
-            self._attempt(
-                lambda: _flag(self.currentModel, "ForceRebuild3").ForceRebuild3(True)
-            )
-            # SOLIDWORKS renames the feature after its profile (a size change
-            # turns "square tube 2 x 2 x 0.25(1)" into "... 3 x 3 x 0.25(1)"),
-            # so read it back through the same feature object.
-            after = self._wm_open(feature)
-            try:
-                described = self._wm_describe(after)
-            finally:
-                self._attempt(lambda: after.ReleaseSelectionAccess())
-            name = str(self._attempt(lambda: feature.Name) or feature_name)
-            return {
-                "feature": name,
-                "renamed_from": feature_name if name != feature_name else None,
-                "removed_stray_sketches": removed,
-                **described,
-                **self._wm_shape(),
-            }
+            return profile
 
         return await self._wm_with_members(
             cast(

@@ -150,11 +150,13 @@ the member to trim stops at the other's face; "end_butt2": the reverse;
 "end_miter"; `gap_mm` for a weld gap). To cut members flat at a face ("trim
 the legs cleanly to the rails"), use `trim_members_to_plane` with a point on
 each member and a point on the flat face (or a point and a normal). Trim/Extend's
-end trim does nothing through the API and is refused. To mitre three or more
-members meeting at one sketch point (a leg and two rails), use `miter_corner`
-with their segment names: their ends must still be square there, so mitre a
-corner before cutting those ends with a plane (or delete that cut first with
-`delete_feature`). Close an open tube end with `add_end_cap` and stiffen a
+end trim does nothing through the API and is refused; for a member butting
+another at a T (End Trim), give `trim_members_to_plane` `extend: true` so the
+member first reaches past the face, and `gap_mm` for a weld gap. To mitre three
+or more members meeting at one sketch point (a leg and two rails), use
+`miter_corner` with their segment names and `gap_mm` for the gap between the
+mitred faces. Ends already cut at an angle there (by a group's miter or a
+plane trim) are squared off and rebuilt first. Close an open tube end with `add_end_cap` and stiffen a
 corner with `add_gusset`. These tools name members and faces by a point in
 **mm** on a flat face of the member, as the sheet metal tools do.
 
@@ -162,6 +164,12 @@ To change a member later (a bigger tube, another profile, a group's corner
 treatment, gaps or rotation), read it with `get_structural_member` and change
 it with `edit_structural_member`; trims, caps and gussets follow. The feature
 is renamed after its new profile, so use the `feature` the edit returns.
+
+`pierce_point` (on add or edit) sets where the path runs through the profile:
+"center" (default), "top_mid", "bottom_mid", "left_mid", "right_mid", a corner
+("top_left"...), or `[u, v]` in mm in the profile sketch. It is one point per
+member feature, so members needing different pierce points go in separate
+features. Do not draw offset path lines or copies of a profile to fake it.
 
 When the drawing calls for a profile the library lacks, draw its cross-section
 in a 2D sketch on a plane through the origin (the origin is where the path
@@ -174,7 +182,9 @@ false so the plate stays its own body); each gets its own cut list folder.
 The cut list groups identical bodies into folders. `manage_cut_list` with no
 input updates it and lists the folders (name, quantity, length). Give
 `folder` with `rename_to`, `properties` (e.g. FINISH) or `exclude` to change
-one, and `automatic` / `automatic_update` for the settings. For the drawing,
+one, and `automatic` / `automatic_update` for the settings. A weldment saved
+with automatic cut list off has no folders (the result's `note` says so):
+`manage_cut_list` with `automatic: true` makes them. For the drawing,
 save the part, `create_drawing`, add a view of it, then
 `insert_weldment_cut_list` with the view's name: one row per folder that is
 not excluded (ITEM NO., QTY., DESCRIPTION, LENGTH). Check the rows against
@@ -203,7 +213,16 @@ the drawing's cut list.
   at a face lose the part beyond that face's plane.
 - **A three-member miter** (leg and two rails at one corner) is `miter_corner`.
   SOLIDWORKS makes it by giving every group trim order 1. Its corner treatment
-  alone mitres two members and butts the third.
+  alone mitres two members and butts the third. With a gap ("3 mm gap"), pass
+  `gap_mm: 3`; rails already mitred with each other are handled.
+- **A member butting a rail with a gap** ("End Trim, 4 mm gap") is
+  `trim_members_to_plane` at the rail's face with `extend: true, gap_mm: 4`,
+  once per end. Its volume is area × the gap-to-gap centre-line length.
+- **Pierce point on a short side** ("the pierce point is the middle of a
+  shorter side") is `pierce_point: "bottom_mid"` (or "top_mid"), with
+  `rotation_deg` to put the profile on the drawing's side.
+- **Drawing views:** `create_drawing_view` with `view_type: "isometric"` places
+  an isometric view (no separate `orientation` needed).
 - **Restart after an upgrade.** New tools appear only after the MCP host
   restarts the server. If a tool the docs name is missing, the server is
   older than the install.

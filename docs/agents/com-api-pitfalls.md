@@ -1623,6 +1623,42 @@ Measured live on SOLIDWORKS 2025, 2026-11-14 (`spikes/sheet_metal/probe_gauge_fl
   saved with `SaveAs3(..., swSaveAsOptions_Copy)` does not work either
   (`spikes/sheet_metal/probe_dxf_unsaved.py`, found by the phase 9 topic check).
 
+## 52. Weldment pierce point, group edits, mitre gaps and End Trim
+
+Measured live on SOLIDWORKS 2025 with the weldment sample benchmark parts,
+2026-11-15 (`spikes/weldments/probe_benchmark_pierce.py`,
+`probe_benchmark_member_edit.py`, `probe_benchmark_cut_list.py`, `smoke_benchmark_gaps.py`).
+
+- **`LocateProfilePoint` is member-level.** `IStructuralMemberFeatureData.LocateProfilePoint`
+  takes an `ISketchPoint` of the member's own profile sub-sketch (the
+  ProfileFeature under the member). Each group's `LocateProfilePoint` reads
+  `None` and setting it does nothing. One pierce point serves every group.
+- **Adding the point:** select the profile sub-sketch, `EditSketch`, set
+  `SketchManager.AddToDB = True`, `CreatePoint(u, v, 0)` (metres),
+  `InsertSketch(True)`. Without `AddToDB` the point snaps to the nearest
+  profile edge. Then set `LocateProfilePoint` and `ModifyDefinition`. A Q17
+  leg's centre of mass moved exactly 36 mm (half the 72 mm side).
+- **Do not write `data.Groups` back.** On some parts (the benchmark's D3 part) the
+  write raises "can not be set"; on others it silently drops groups (two leg
+  groups collapsed into one at the centre). `ISetGroups` raises "Invalid
+  number of parameters". Changes made to the group objects returned by
+  `data.Groups` are committed by `ModifyDefinition` alone.
+- **Mitre gap:** SOLIDWORKS' gap within group sets each member back by gap/2
+  from the bisecting plane. Reproduce it with one offset plane per member
+  (gap/2 toward that member), not one shared cut. A 3 mm gap on a 45° corner
+  shortens each centre line by 1.5 / sin 45°. Exact to 0.0001 mm³ on Q9.
+- **An end already cut at an angle** (its group's own miter) has no flat end
+  face square to the axis. Cut it square just past its deepest end corner,
+  then Move Face it out again; the miter then behaves as on a square end.
+- **End Trim at a T:** Trim/Extend's end trim changes nothing (#45). Push the
+  member's end past the face with Move Face along its axis (longest straight
+  edge; a pipe uses its planar end face's normal), then Cut With Surface on a
+  plane offset by the gap. Q11's diagonal came out 672 mm² × 463√2 mm exactly.
+- **Cut list folders:** every part has a solid body folder; a weldment saved
+  with automatic cut list off has no cut list folders until
+  `IBodyFolder.SetAutomaticCutList(True)` and `UpdateCutList`. Turning it off
+  again keeps them.
+
 ## Adapter wiring traps — not COM, same silent-failure shape
 
 These are not SolidWorks issues, but they fail the same way: the code imports, the tests

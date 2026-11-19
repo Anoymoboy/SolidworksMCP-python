@@ -3267,7 +3267,13 @@ class MockSolidWorksAdapter(MockWeldmentsMixin, SolidWorksAdapter):
                 error="A model path is required (model_path or model_file)",
             )
 
-        orientation = str(data.get("orientation") or data.get("view_type") or "front")
+        # As the real adapter: orientation, else view_type when it names an
+        # orientation, else front.
+        view_type = str(data.get("view_type") or "").strip().lower()
+        orientation = str(
+            data.get("orientation")
+            or (view_type if view_type in _MOCK_NAMED_VIEWS else "front")
+        )
         if orientation.strip().lower() not in _MOCK_NAMED_VIEWS:
             return AdapterResult(
                 status=AdapterResultStatus.ERROR,
@@ -4487,14 +4493,11 @@ class MockSolidWorksAdapter(MockWeldmentsMixin, SolidWorksAdapter):
             return AdapterResult(
                 status=AdapterResultStatus.ERROR, error="No active model"
             )
-        if self._wm_mock_members():
+        weldment_lists = self._wm_mock_cut_lists() if self._wm_mock_members() else []
+        if weldment_lists:
             return AdapterResult(
                 status=AdapterResultStatus.SUCCESS,
-                data={
-                    "updated": True,
-                    "cut_lists": self._wm_mock_cut_lists(),
-                    "mock": True,
-                },
+                data={"updated": True, "cut_lists": weldment_lists, "mock": True},
             )
         state = self._mock_sheet_metal()
         if state is None:

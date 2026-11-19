@@ -18,13 +18,16 @@ from typing import Any
 from .base import AdapterResult, AdapterResultStatus
 from .solidworks.weldment_corners import (
     check_corner_segments,
+    check_gap,
     check_plane_trim,
     corner_of,
     length_summary,
     mass_row,
+    offset_point,
 )
 from .solidworks.weldment_cut_lists import (
     NO_CUT_LIST,
+    NO_FOLDERS_YET,
     check_cut_list_changes,
     folder_summary,
     match_folder,
@@ -40,6 +43,7 @@ from .solidworks.weldments import (
     check_groups,
     check_gusset_inputs,
     check_member_edit,
+    check_pierce_point,
     check_profile_names,
     check_trim_inputs,
     member_lengths,
@@ -68,6 +72,21 @@ MOCK_PROFILES: dict[str, dict[str, list[str]]] = {
 
 def _error(message: str) -> AdapterResult[Any]:
     return AdapterResult(status=AdapterResultStatus.ERROR, error=message)
+
+
+def _mock_pierce(pierce_point: Any) -> dict[str, Any]:
+    """The pierce point a mock member records.
+
+    The mock knows no profile dimensions, so a named point is kept by name
+    and only ``[u, v]`` has millimetres.
+    """
+    point = None if pierce_point == "center" else pierce_point
+    return {
+        "pierce_point": point,
+        "pierce_point_mm": [float(v) for v in point]
+        if isinstance(point, (list, tuple))
+        else None,
+    }
 
 
 def _merged(
@@ -337,12 +356,13 @@ class MockWeldmentsMixin:
         profile_type: str,
         size: str | None,
         groups: list[dict[str, Any]],
+        pierce_point: Any = None,
     ) -> AdapterResult[dict[str, Any]]:
         """Mock: one member per segment, as long as its line."""
         guard = self._mock_doc_error({"Part"}, "add_structural_member")
         if guard is not None:
             return guard
-        problem = check_groups(groups)
+        problem = check_groups(groups) or check_pierce_point(pierce_point)
         if problem:
             return _error(problem)
         try:
@@ -403,6 +423,7 @@ class MockWeldmentsMixin:
             "standard": standard,
             "profile_type": profile_type,
             "size": configuration or None,
+            **_mock_pierce(pierce_point),
             "groups": [
                 {
                     "group": number,
@@ -432,6 +453,7 @@ class MockWeldmentsMixin:
                 "weldment_added": weldment_added,
                 "profile_path": path,
                 "size": configuration or None,
+                "pierce_point_mm": _mock_pierce(pierce_point)["pierce_point_mm"],
                 "groups": len(groups),
                 "body_count": self._wm_mock_body_count(),
                 "volume_mm3": None,
@@ -477,13 +499,14 @@ class MockWeldmentsMixin:
         standard: str | None = None,
         profile_type: str | None = None,
         groups: list[dict[str, Any]] | None = None,
+        pierce_point: Any = None,
     ) -> AdapterResult[dict[str, Any]]:
         """Mock: change the record; renamed after its profile, as SOLIDWORKS does."""
         guard = self._mock_doc_error({"Part"}, "edit_structural_member")
         if guard is not None:
             return guard
         changes = groups or []
-        problem = check_member_edit(size, standard, profile_type, changes)
+        problem = check_member_edit(size, standard, profile_type, changes, pierce_point)
         if problem:
             return _error(problem)
         record = self._wm_mock_member(feature_name)
@@ -516,6 +539,8 @@ class MockWeldmentsMixin:
                 "size": configuration or None,
             }
         )
+        if pierce_point is not None:
+            record.update(_mock_pierce(pierce_point))
         for change in changes:
             group = record["groups"][change["group"] - 1]
             for field in (
@@ -692,23 +717,37 @@ class MockWeldmentsMixin:
         face_point_mm: list[float] | None = None,
         point_mm: list[float] | None = None,
         normal: list[float] | None = None,
+        extend: bool = False,
+        gap_mm: float = 0.0,
     ) -> AdapterResult[dict[str, Any]]:
-        """Mock: a Cut With Surface feature; member lengths are not changed."""
+        """Mock: a Cut With Surface feature (after a Move Face per member when
+        extending); member lengths are not changed."""
         guard = self._wm_mock_guard(
             "trim_members_to_plane",
-            check_plane_trim(member_points_mm, face_point_mm, point_mm, normal),
+            check_plane_trim(member_points_mm, face_point_mm, point_mm, normal)
+            or check_gap(gap_mm),
         )
         if guard is not None:
             return guard
+        extended = (
+            [self._wm_mock_feature("Move Face", False) for _ in member_points_mm]
+            if extend
+            else []
+        )
         feature = self._wm_mock_feature("SurfaceCut", extra_body=False)
         plane = self._wm_mock_feature("Plane", extra_body=False)
+        at = list(face_point_mm or point_mm or [])
+        if normal and gap_mm:
+            at = offset_point(at, list(normal), gap_mm)
         return AdapterResult(
             status=AdapterResultStatus.SUCCESS,
             data={
                 "feature": feature,
                 "plane": plane,
-                "plane_point_mm": list(face_point_mm or point_mm or []),
+                "plane_point_mm": at,
                 "kept_side_normal": list(normal) if normal else None,
+                "gap_mm": gap_mm or 0.0,
+                "extended": extended,
                 "members_cut": len(member_points_mm),
                 "volume_before_mm3": None,
                 "volume_mm3": None,
@@ -719,11 +758,12 @@ class MockWeldmentsMixin:
         )
 
     async def miter_corner(
-        self, sketch_name: str, segments: list[str]
+        self, sketch_name: str, segments: list[str], gap_mm: float = 0.0
     ) -> AdapterResult[dict[str, Any]]:
         """Mock: check the segments meet, then name the features it would add."""
         guard = self._wm_mock_guard(
-            "miter_corner", check_corner_segments(sketch_name, segments)
+            "miter_corner",
+            check_corner_segments(sketch_name, segments) or check_gap(gap_mm),
         )
         if guard is not None:
             return guard
@@ -758,6 +798,8 @@ class MockWeldmentsMixin:
                     {"segment": n, "volume_before_mm3": None, "volume_mm3": None}
                     for n in segments
                 ],
+                "gap_mm": gap_mm or 0.0,
+                "squared_off": [],
                 "features": features,
                 "volume_before_mm3": None,
                 "volume_mm3": None,
@@ -841,6 +883,7 @@ class MockWeldmentsMixin:
                 {
                     "automatic": True,
                     "automatic_update": True,
+                    "sorted": True,
                     "names": {},
                     "excluded": set(),
                     "properties": {},
@@ -856,6 +899,11 @@ class MockWeldmentsMixin:
         """
         key = key or self._mock_doc_key()
         state = self._wm_mock_cut_list_state(key)
+        if not state["sorted"]:
+            # As on SOLIDWORKS: a part saved with automatic cut list off and
+            # never sorted has no folders until automatic is turned on.
+            # Turning it off again keeps the folders already made.
+            return []
         folders: dict[tuple[str, float], int] = {}
         for member in self._wm_mock()["members"].get(key) or []:
             folder_key = (member["description"], round(member["length_mm"], 2))
@@ -904,6 +952,7 @@ class MockWeldmentsMixin:
         changes: list[str] = []
         if automatic is not None:
             state["automatic"] = bool(automatic)
+            state["sorted"] = state["sorted"] or bool(automatic)
             changes.append(f"automatic cut list {'on' if automatic else 'off'}")
         if automatic_update is not None:
             state["automatic_update"] = bool(automatic_update)
@@ -946,6 +995,7 @@ class MockWeldmentsMixin:
                 "automatic_update": state["automatic_update"],
                 "updated": True,
                 "changes": changes,
+                "note": None if summaries else NO_FOLDERS_YET,
                 "folder": next((s for s in summaries if "properties" in s), None),
                 "folders": [
                     {k: v for k, v in s.items() if k != "properties"} for s in summaries

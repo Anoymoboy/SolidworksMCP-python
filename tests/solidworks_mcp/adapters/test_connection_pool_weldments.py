@@ -13,7 +13,14 @@ _CALLS = {
     "create_3d_sketch": (),
     "add_3d_line": ([0, 0, 0], [0, 0, 400]),
     "list_weldment_profiles": ("iso", None),
-    "add_structural_member": ("3DSketch1", "iso", "pipe", None, [{"segments": ["L"]}]),
+    "add_structural_member": (
+        "3DSketch1",
+        "iso",
+        "pipe",
+        None,
+        [{"segments": ["L"]}],
+        "top_mid",
+    ),
     "trim_extend_members": ("end_trim", [[0, 0, 0]], [[1, 1, 1]], "face", 0.0),
     "add_end_cap": ([300, 0, 20], 5.0, "outward", None, 0.4, None),
     "add_gusset": (
@@ -27,14 +34,14 @@ _CALLS = {
         "mid",
     ),
     "get_structural_member": ("pipe(1)",),
-    "edit_structural_member": ("pipe(1)", "1.0 sch 40", None, None, None),
+    "edit_structural_member": ("pipe(1)", "1.0 sch 40", None, None, None, "center"),
     "create_weldment_profile": ("Sketch1", "mcp", "flat tube", "1", None, False),
     "manage_cut_list": ("TUBE<1>", None, None, True, None, None),
     "insert_weldment_cut_list": ("Drawing View1", None, None, None),
     "add_3d_arc": ([0, 0, 0], [1, 1, 0], [2, 0, 0]),
     "get_sketch_lengths": ("3DSketch1",),
-    "trim_members_to_plane": ([[0, 0, 0]], [0, 45, 0], None, None),
-    "miter_corner": ("3DSketch1", ["Line1", "Line2"]),
+    "trim_members_to_plane": ([[0, 0, 0]], [0, 45, 0], None, None, False, 2.0),
+    "miter_corner": ("3DSketch1", ["Line1", "Line2"], 1.5),
     "get_body_mass_properties": (None,),
 }
 
