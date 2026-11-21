@@ -2433,3 +2433,37 @@ def test_text_beside_line(ends, point, expected) -> None:
     text = sketch._text_beside_line(adapter, object(), point)
 
     assert text == (None if expected is None else pytest.approx(expected))
+
+
+def _spline_points_sent(adapter: _FakeSketchAdapter, points, closed=False) -> list:
+    sent: list = []
+    adapter.currentSketchManager = SimpleNamespace(
+        CreateSpline2=lambda pts, ends: (
+            sent.append(getattr(pts, "value", pts)) or object()
+        )
+    )
+    result = sketch._add_spline_impl(adapter, points, closed)
+    assert result.is_success, result.error
+    return list(sent[0])
+
+
+def test_spline_keeps_z_only_in_a_3d_sketch() -> None:
+    points = [{"x": 0.0, "y": 0.0, "z": 5.0}, {"x": 10.0, "y": 0.0, "z": 20.0}]
+    adapter = _FakeSketchAdapter()
+    adapter.currentSketch = SimpleNamespace(Is3D=lambda: True, GetSketchSegments=list)
+    assert _spline_points_sent(adapter, points) == [0, 0, 0.005, 0.01, 0, 0.02]
+
+    flat = _FakeSketchAdapter()
+    flat.currentSketch = SimpleNamespace(Is3D=lambda: False, GetSketchSegments=list)
+    assert _spline_points_sent(flat, points) == [0, 0, 0, 0.01, 0, 0]
+
+
+def test_a_closed_spline_repeats_its_first_point() -> None:
+    adapter = _FakeSketchAdapter()
+    points = [{"x": 0.0, "y": 0.0}, {"x": 10.0, "y": 0.0}, {"x": 5.0, "y": 5.0}]
+    sent = _spline_points_sent(adapter, points, closed=True)
+    assert len(sent) == 12 and sent[-3:] == sent[:3]
+
+    adapter.currentSketchManager = SimpleNamespace(CreateSpline2=lambda *a: object())
+    result = sketch._add_spline_impl(adapter, points[:2], True)
+    assert "closed spline needs at least 3 points" in (result.error or "")

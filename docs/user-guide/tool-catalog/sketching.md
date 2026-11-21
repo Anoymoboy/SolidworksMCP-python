@@ -172,7 +172,7 @@ Draw a circular arc in the open sketch from its centre, start point and end poin
 
 ### `add_spline`
 
-Draw a smooth spline through a list of points in the open sketch, in mm.
+Draw a smooth spline through a list of points in the open 2D or 3D sketch, in mm. In a 3D sketch (`create_3d_sketch`) give each point a `z` to draw a curve in space, e.g. for a [boundary surface](surfacing.md#create_boundary_surface).
 
 **Prerequisite:** Active sketch edit mode
 
@@ -180,7 +180,8 @@ Draw a smooth spline through a list of points in the open sketch, in mm.
 
 | Parameter | Type | Required | Default | Description |
 |-----------|------|----------|---------|-------------|
-| `points` | `List[Dict[str, float]]` | ✅ | `` | List of spline control points with x, y coordinates |
+| `points` | `List[Dict[str, float]]` | ✅ | `` | Points the spline passes through, each `x`, `y` (and `z` in a 3D sketch) in mm |
+| `closed` | `bool` | | `false` | Close the spline back to its first point (3+ points) |
 
 **Sample call:**
 

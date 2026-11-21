@@ -189,3 +189,16 @@ def test_the_weldment_section_names_the_benchmark_tools() -> None:
         "get_body_mass_properties",
     ):
         assert f"`{tool}`" in text, tool
+
+
+def test_the_surfacing_section_names_its_tools() -> None:
+    """The usage-skill spec: the skill covers surfacing."""
+    text = (SKILL_DIR / "SKILL.md").read_text(encoding="utf-8")
+    assert "## Surfacing" in text
+    for tool in (
+        "create_boundary_surface",
+        "create_extruded_surface",
+        "create_curve_through_points",
+        "list_surface_bodies",
+    ):
+        assert f"`{tool}`" in text, tool

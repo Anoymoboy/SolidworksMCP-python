@@ -676,11 +676,15 @@ class SolidWorksAdapter(ABC):
             error="add_arc is not implemented by this adapter",
         )
 
-    async def add_spline(self, points: list[dict[str, float]]) -> AdapterResult[str]:
+    async def add_spline(
+        self, points: list[dict[str, float]], closed: bool = False
+    ) -> AdapterResult[str]:
         """Add a spline through the provided points.
 
         Args:
-            points (list[dict[str, float]]): The points value.
+            points (list[dict[str, float]]): ``x``, ``y`` and, in a 3D sketch,
+                ``z`` (mm).
+            closed (bool): Close the spline back to its first point.
 
         Returns:
             AdapterResult[str]: The result produced by the operation.
@@ -2859,6 +2863,252 @@ class SolidWorksAdapter(ABC):
         return AdapterResult(
             status=AdapterResultStatus.ERROR,
             error="get_body_mass_properties is not implemented by this adapter",
+        )
+
+    async def create_extruded_surface(
+        self,
+        sketch_name: str,
+        depth_mm: float,
+        end_condition: str = "blind",
+        reverse: bool = False,
+        depth2_mm: float | None = None,
+        cap_ends: bool = False,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Extrude a sketch (open or closed) as a surface.
+
+        Args:
+            sketch_name (str): see the ``create_extruded_surface`` tool.
+            depth_mm (float): see the ``create_extruded_surface`` tool.
+            end_condition (str): see the ``create_extruded_surface`` tool.
+            reverse (bool): see the ``create_extruded_surface`` tool.
+            depth2_mm (float | None): see the ``create_extruded_surface`` tool.
+            cap_ends (bool): see the ``create_extruded_surface`` tool.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``feature``, ``feature_type``,
+            ``new_surface_bodies``, ``surface_bodies`` and ``solid_bodies``.
+        """
+        return AdapterResult(
+            status=AdapterResultStatus.ERROR,
+            error="create_extruded_surface is not implemented by this adapter",
+        )
+
+    async def create_revolved_surface(
+        self,
+        sketch_name: str,
+        angle_deg: float = 360.0,
+        reverse: bool = False,
+        mid_plane: bool = False,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Revolve a sketch about its centerline as a surface.
+
+        Args:
+            sketch_name (str): see the ``create_revolved_surface`` tool.
+            angle_deg (float): see the ``create_revolved_surface`` tool.
+            reverse (bool): see the ``create_revolved_surface`` tool.
+            mid_plane (bool): see the ``create_revolved_surface`` tool.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``feature``, ``feature_type``,
+            ``new_surface_bodies``, ``surface_bodies`` and ``solid_bodies``.
+        """
+        return AdapterResult(
+            status=AdapterResultStatus.ERROR,
+            error="create_revolved_surface is not implemented by this adapter",
+        )
+
+    async def create_planar_surface(
+        self,
+        sketch_name: str | None = None,
+        edge_points_mm: list[list[float]] | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Fill a closed sketch, or a closed flat loop of edges, with a planar surface.
+
+        Args:
+            sketch_name (str | None): see the ``create_planar_surface`` tool.
+            edge_points_mm (list[list[float]] | None): see the ``create_planar_surface`` tool.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``feature``, ``feature_type``,
+            ``new_surface_bodies``, ``surface_bodies`` and ``solid_bodies``.
+        """
+        return AdapterResult(
+            status=AdapterResultStatus.ERROR,
+            error="create_planar_surface is not implemented by this adapter",
+        )
+
+    async def create_swept_surface(
+        self,
+        profile: str,
+        path: str,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Sweep a profile sketch along a path as a surface.
+
+        Args:
+            profile (str): see the ``create_swept_surface`` tool.
+            path (str): see the ``create_swept_surface`` tool.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``feature``, ``feature_type``,
+            ``new_surface_bodies``, ``surface_bodies`` and ``solid_bodies``.
+        """
+        return AdapterResult(
+            status=AdapterResultStatus.ERROR,
+            error="create_swept_surface is not implemented by this adapter",
+        )
+
+    async def create_lofted_surface(
+        self,
+        profiles: list[str],
+        guide_curves: list[str] | None = None,
+        closed: bool = False,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Loft a surface through two or more profiles, in order.
+
+        Args:
+            profiles (list[str]): see the ``create_lofted_surface`` tool.
+            guide_curves (list[str] | None): see the ``create_lofted_surface`` tool.
+            closed (bool): see the ``create_lofted_surface`` tool.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``feature``, ``feature_type``,
+            ``new_surface_bodies``, ``surface_bodies`` and ``solid_bodies``.
+        """
+        return AdapterResult(
+            status=AdapterResultStatus.ERROR,
+            error="create_lofted_surface is not implemented by this adapter",
+        )
+
+    async def create_boundary_surface(
+        self,
+        direction1: list[str],
+        direction2: list[str] | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Build a boundary surface between curves in one or two directions.
+
+        Args:
+            direction1 (list[str]): see the ``create_boundary_surface`` tool.
+            direction2 (list[str] | None): see the ``create_boundary_surface`` tool.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``feature``, ``feature_type``,
+            ``new_surface_bodies``, ``surface_bodies`` and ``solid_bodies``.
+        """
+        return AdapterResult(
+            status=AdapterResultStatus.ERROR,
+            error="create_boundary_surface is not implemented by this adapter",
+        )
+
+    async def create_curve_through_points(
+        self,
+        points_mm: list[list[float]],
+        closed: bool = False,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Build a Curve Through XYZ Points.
+
+        Args:
+            points_mm (list[list[float]]): see the ``create_curve_through_points`` tool.
+            closed (bool): see the ``create_curve_through_points`` tool.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``feature``, ``feature_type``,
+            ``new_surface_bodies``, ``surface_bodies`` and ``solid_bodies``.
+        """
+        return AdapterResult(
+            status=AdapterResultStatus.ERROR,
+            error="create_curve_through_points is not implemented by this adapter",
+        )
+
+    async def create_projected_curve(
+        self,
+        sketch_name: str,
+        onto_sketch: str | None = None,
+        face_points_mm: list[list[float]] | None = None,
+        reverse: bool = False,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Project a sketch onto another sketch, or onto faces picked by points.
+
+        Args:
+            sketch_name (str): see the ``create_projected_curve`` tool.
+            onto_sketch (str | None): see the ``create_projected_curve`` tool.
+            face_points_mm (list[list[float]] | None): see the ``create_projected_curve`` tool.
+            reverse (bool): see the ``create_projected_curve`` tool.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``feature``, ``feature_type``,
+            ``new_surface_bodies``, ``surface_bodies`` and ``solid_bodies``.
+        """
+        return AdapterResult(
+            status=AdapterResultStatus.ERROR,
+            error="create_projected_curve is not implemented by this adapter",
+        )
+
+    async def create_composite_curve(
+        self,
+        sketch_names: list[str] | None = None,
+        edge_points_mm: list[list[float]] | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Join connected sketch segments and edges into one composite curve.
+
+        Args:
+            sketch_names (list[str] | None): see the ``create_composite_curve`` tool.
+            edge_points_mm (list[list[float]] | None): see the ``create_composite_curve`` tool.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``feature``, ``feature_type``,
+            ``new_surface_bodies``, ``surface_bodies`` and ``solid_bodies``.
+        """
+        return AdapterResult(
+            status=AdapterResultStatus.ERROR,
+            error="create_composite_curve is not implemented by this adapter",
+        )
+
+    async def create_helix(
+        self,
+        sketch_name: str,
+        defined_by: str = "pitch_and_revolutions",
+        height_mm: float | None = None,
+        pitch_mm: float | None = None,
+        revolutions: float | None = None,
+        clockwise: bool = False,
+        reverse: bool = False,
+        start_angle_deg: float = 0.0,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Build a helix on a sketch that holds one circle.
+
+        Args:
+            sketch_name (str): see the ``create_helix`` tool.
+            defined_by (str): see the ``create_helix`` tool.
+            height_mm (float | None): see the ``create_helix`` tool.
+            pitch_mm (float | None): see the ``create_helix`` tool.
+            revolutions (float | None): see the ``create_helix`` tool.
+            clockwise (bool): see the ``create_helix`` tool.
+            reverse (bool): see the ``create_helix`` tool.
+            start_angle_deg (float): see the ``create_helix`` tool.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``feature``, ``feature_type``,
+            ``new_surface_bodies``, ``surface_bodies`` and ``solid_bodies``.
+        """
+        return AdapterResult(
+            status=AdapterResultStatus.ERROR,
+            error="create_helix is not implemented by this adapter",
+        )
+
+    async def list_surface_bodies(
+        self,
+    ) -> AdapterResult[dict[str, Any]]:
+        """List the active part's surface bodies.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``surface_bodies`` (``name``,
+            ``face_count``, ``area_mm2``, ``edge_count``,
+            ``open_edge_count``, ``closed``), ``count``,
+            ``total_area_mm2`` and ``solid_bodies``.
+        """
+        return AdapterResult(
+            status=AdapterResultStatus.ERROR,
+            error="list_surface_bodies is not implemented by this adapter",
         )
 
     async def add_unfold(

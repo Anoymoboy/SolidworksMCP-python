@@ -33,6 +33,7 @@ _MODULES = [
     "sheet_metal",
     "weldments",
     "sketching",
+    "surfacing",
     "template_management",
     "vba_generation",
 ]

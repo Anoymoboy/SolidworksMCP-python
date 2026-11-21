@@ -1,0 +1,17 @@
+    def _sf_sheet_body(self, model: Any, name: str) -> Any:
+        """The surface body named ``name`` (or made by feature ``name``)."""
+        bodies = self._sf_bodies(model, 1)
+        for body in bodies:
+            if str(self._attempt(lambda b=body: b.Name) or "") == name:  # type: ignore[attr-defined]
+                return body
+        names = [str(self._attempt(lambda b=b: b.Name) or "") for b in bodies]  # type: ignore[attr-defined]
+        raise LookupError(
+            f"No surface body named {name!r}; surface bodies: {names or 'none'}"
+        )
+
+    def _sf_select_body(self, model: Any, body: Any, mark: int) -> None:
+        _flag(body, "Select2")
+        data = self._sf_select_data(model, mark)
+        if not self._attempt(lambda: body.Select2(True, data), False):  # type: ignore[attr-defined]
+            raise RuntimeError("Could not select the surface body")
+

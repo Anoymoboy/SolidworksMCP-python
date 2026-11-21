@@ -1072,7 +1072,9 @@ class ConnectionPoolAdapter(SolidWorksAdapter):
             ),
         )
 
-    async def add_spline(self, points: list[dict[str, float]]) -> AdapterResult[str]:
+    async def add_spline(
+        self, points: list[dict[str, float]], closed: bool = False
+    ) -> AdapterResult[str]:
         """Add spline using pool.
 
         Args:
@@ -1082,7 +1084,7 @@ class ConnectionPoolAdapter(SolidWorksAdapter):
             AdapterResult[str]: The result produced by the operation.
         """
         return await self._execute_with_pool(
-            "add_spline", lambda adapter: adapter.add_spline(points)
+            "add_spline", lambda adapter: adapter.add_spline(points, closed)
         )
 
     async def add_polygon(
@@ -2264,6 +2266,159 @@ class ConnectionPoolAdapter(SolidWorksAdapter):
         return await self._execute_with_pool(
             "get_body_mass_properties",
             lambda adapter: adapter.get_body_mass_properties(body_points_mm),
+        )
+
+    async def create_extruded_surface(
+        self,
+        sketch_name: str,
+        depth_mm: float,
+        end_condition: str = "blind",
+        reverse: bool = False,
+        depth2_mm: float | None = None,
+        cap_ends: bool = False,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Run create_extruded_surface using pool."""
+        return await self._execute_with_pool(
+            "create_extruded_surface",
+            lambda adapter: adapter.create_extruded_surface(
+                sketch_name, depth_mm, end_condition, reverse, depth2_mm, cap_ends
+            ),
+        )
+
+    async def create_revolved_surface(
+        self,
+        sketch_name: str,
+        angle_deg: float = 360.0,
+        reverse: bool = False,
+        mid_plane: bool = False,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Run create_revolved_surface using pool."""
+        return await self._execute_with_pool(
+            "create_revolved_surface",
+            lambda adapter: adapter.create_revolved_surface(
+                sketch_name, angle_deg, reverse, mid_plane
+            ),
+        )
+
+    async def create_planar_surface(
+        self,
+        sketch_name: str | None = None,
+        edge_points_mm: list[list[float]] | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Run create_planar_surface using pool."""
+        return await self._execute_with_pool(
+            "create_planar_surface",
+            lambda adapter: adapter.create_planar_surface(sketch_name, edge_points_mm),
+        )
+
+    async def create_swept_surface(
+        self,
+        profile: str,
+        path: str,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Run create_swept_surface using pool."""
+        return await self._execute_with_pool(
+            "create_swept_surface",
+            lambda adapter: adapter.create_swept_surface(profile, path),
+        )
+
+    async def create_lofted_surface(
+        self,
+        profiles: list[str],
+        guide_curves: list[str] | None = None,
+        closed: bool = False,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Run create_lofted_surface using pool."""
+        return await self._execute_with_pool(
+            "create_lofted_surface",
+            lambda adapter: adapter.create_lofted_surface(
+                profiles, guide_curves, closed
+            ),
+        )
+
+    async def create_boundary_surface(
+        self,
+        direction1: list[str],
+        direction2: list[str] | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Run create_boundary_surface using pool."""
+        return await self._execute_with_pool(
+            "create_boundary_surface",
+            lambda adapter: adapter.create_boundary_surface(direction1, direction2),
+        )
+
+    async def create_curve_through_points(
+        self,
+        points_mm: list[list[float]],
+        closed: bool = False,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Run create_curve_through_points using pool."""
+        return await self._execute_with_pool(
+            "create_curve_through_points",
+            lambda adapter: adapter.create_curve_through_points(points_mm, closed),
+        )
+
+    async def create_projected_curve(
+        self,
+        sketch_name: str,
+        onto_sketch: str | None = None,
+        face_points_mm: list[list[float]] | None = None,
+        reverse: bool = False,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Run create_projected_curve using pool."""
+        return await self._execute_with_pool(
+            "create_projected_curve",
+            lambda adapter: adapter.create_projected_curve(
+                sketch_name, onto_sketch, face_points_mm, reverse
+            ),
+        )
+
+    async def create_composite_curve(
+        self,
+        sketch_names: list[str] | None = None,
+        edge_points_mm: list[list[float]] | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Run create_composite_curve using pool."""
+        return await self._execute_with_pool(
+            "create_composite_curve",
+            lambda adapter: adapter.create_composite_curve(
+                sketch_names, edge_points_mm
+            ),
+        )
+
+    async def create_helix(
+        self,
+        sketch_name: str,
+        defined_by: str = "pitch_and_revolutions",
+        height_mm: float | None = None,
+        pitch_mm: float | None = None,
+        revolutions: float | None = None,
+        clockwise: bool = False,
+        reverse: bool = False,
+        start_angle_deg: float = 0.0,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Run create_helix using pool."""
+        return await self._execute_with_pool(
+            "create_helix",
+            lambda adapter: adapter.create_helix(
+                sketch_name,
+                defined_by,
+                height_mm,
+                pitch_mm,
+                revolutions,
+                clockwise,
+                reverse,
+                start_angle_deg,
+            ),
+        )
+
+    async def list_surface_bodies(
+        self,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Run list_surface_bodies using pool."""
+        return await self._execute_with_pool(
+            "list_surface_bodies",
+            lambda adapter: adapter.list_surface_bodies(),
         )
 
     async def add_unfold(

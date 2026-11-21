@@ -236,7 +236,7 @@ Extends `IModelDoc2` for parts: body operations, material assignment, sheet meta
 | `CreateSaveBodyFeature` (Save Bodies) | Implemented | `save_body_as_part` — extract one solid body to a standalone part file |
 | `GetMaterialPropertyName2` | Simulated | `get_material_properties` returns hard-coded data |
 | `SetMaterialPropertyName2` | **Missing** (High) | Assign material by name |
-| `GetSurfaceBodies` | **Missing** (Medium) | Surface model inspection |
+| `GetBodies2` (surface bodies) | Implemented | `list_surface_bodies`: each surface body's faces, area, open edges (`IEdge.GetTwoAdjacentFaces2`) and whether it is closed |
 | Sheet metal operations (`ISheetMetalFeatureData`) | Implemented | `get_sheet_metal_parameters` — thickness, bend radius, bend calculation, gauge, bend count |
 | Bend calculation (`ICustomBendAllowance`) and gauge tables | Implemented | `create_base_flange` (`bend_calculation`, `gauge_table_path`, `gauge`), `set_sheet_metal_bend_parameters` — K-factor, bend allowance, bend deduction, bend table |
 | Base flange / edge flange / miter flange / hem / closed corner | Implemented | `create_base_flange`, `add_edge_flange`, `add_miter_flange`, `add_hem` (insets through split lines, mitre gap), `edit_flange_profile` / `set_bend_radius` (`IEdgeFlangeFeatureData`, profile redrawn), `apply_gauge_table` (`IBaseFlangeFeatureData` on an existing part), `check_flat_pattern` (flat outline self-crossing), `add_closed_corner` (`IClosedCornerFeatureData`), `add_sketched_bend` (`InsertSheetMetal3dBend`), `add_jog` (two sketched bends; `InsertSheetMetalJog` builds nothing), `add_unfold` / `add_fold` (`InsertSheetMetalUnfold` / `InsertSheetMetalFold`), `convert_to_sheet_metal` (`InsertConvertToSheetMetal2`), `insert_forming_tool` / `pattern_forming_tool` (`InsertFormToolFeature`, `FeatureLinearPattern5`) (tab, curved-edge flange: still missing) |
@@ -339,7 +339,7 @@ Extends `IModelDoc2` for drawings: sheets, views, annotations, BOM tables, revis
 | Sketch text (`InsertSketchText`) | **Missing** (Medium) | Emboss/engrave text via sketch |
 | Convert entities (`SketchConvertEntities`) | **Missing** (High) | Project model edges into sketch |
 | Intersection curve | **Missing** (Medium) | Intersect surfaces/planes with sketch |
-| 3D sketch | **Missing** (Medium) | `Insert3DSketch` — curves in 3D space |
+| 3D sketch | Implemented | `create_3d_sketch`, `add_3d_line`, `add_3d_arc`; `add_spline` takes `z` in a 3D sketch and closes with `closed` (`CreateSpline2`) |
 | `ISketch::IsFullyDefined` | Implemented | `check_sketch_fully_defined` |
 | `SketchFillet` | **Missing** (Medium) | Sketch-level fillet (rounds corner) |
 | `SketchChamfer` | **Missing** (Low) | Sketch-level chamfer |
@@ -380,6 +380,8 @@ Extends `IModelDoc2` for drawings: sheets, views, annotations, BOM tables, revis
 | Cut-loft | **Missing** (Medium) | Loft cut |
 | `InsertProtrusionBlend2` cut-variant | **Missing** (Medium) | Loft cut |
 | `InsertBoundaryBoss` | **Missing** (Low) | Boundary feature |
+| Surfaces from sketches | Implemented | `create_extruded_surface` (`FeatureExtruRefSurface3`), `create_revolved_surface` (`InsertRevolvedRefSurface`), `create_planar_surface` (`InsertPlanarRefSurface`), `create_swept_surface` (`InsertSweepSurface3`), `create_lofted_surface` (`InsertLoftRefSurface2`), `create_boundary_surface` (`InsertNetBlend` type 2) |
+| Reference curves | Implemented | `create_curve_through_points` (`InsertCurveFileBegin` / `Point` / `End`), `create_projected_curve` (`InsertProjectedSketch2`), `create_composite_curve` (`InsertCompositeCurve`), `create_helix` (`InsertHelix`) |
 | `InsertDeformSurface` | **Missing** (Low) | Deform surface |
 | `InsertFreeform` | **Missing** (Low) | Freeform surface push/pull |
 | `InsertMoldCavity` | **Missing** (Low) | Mold cavity |
