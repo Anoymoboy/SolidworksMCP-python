@@ -43,6 +43,16 @@ def _area(data: dict[str, Any]) -> float:
     return body["area_mm2"]
 
 
+def _look(adapter: Any) -> None:
+    """Isometric, zoomed to fit, so a demo frame shows the whole part.
+
+    Staging for the recording, not a tool call: an agent does not need it.
+    """
+    model = adapter.currentModel
+    adapter._attempt(lambda: model.ShowNamedView2("", 7), default=None)
+    adapter._zoom_to_fit(model)
+
+
 async def _sketch(adapter: Any, plane: str, draw) -> None:  # noqa: ANN001
     assert (await adapter.create_sketch(plane)).is_success
     await draw()
@@ -73,6 +83,7 @@ async def test_extruded_surfaces_one_way_mid_plane_and_both_ways(scratch):
             {"sketch_name": "Sketch3", "depth_mm": 20, "depth2_mm": 10}
         )
     )
+    _look(adapter)
     evidence("extruded surfaces", [arc["new_surface_bodies"], _area(mid), _area(both)])
     assert arc["feature"] == "Surface-Extrude1"
     assert _area(arc) == pytest.approx(math.pi * 40 * 50, abs=0.1)
@@ -101,6 +112,7 @@ async def test_revolved_and_planar_surfaces(scratch):
     cylinder = _ok(await tools["create_revolved_surface"]({"sketch_name": "Sketch1"}))
     plate = _ok(await tools["create_planar_surface"]({"sketch_name": "Sketch2"}))
     cap = _ok(await tools["create_planar_surface"]({"edge_points_mm": [[20, 0, 0]]}))
+    _look(adapter)
     evidence("revolved, planar, cap", [_area(cylinder), _area(plate), _area(cap)])
     assert _area(cylinder) == pytest.approx(2 * math.pi * 20 * 30, abs=0.1)
     assert _area(plate) == pytest.approx(1200, abs=0.01)
@@ -123,6 +135,7 @@ async def test_swept_surface(scratch):
     swept = _ok(
         await tools["create_swept_surface"]({"profile": "Sketch2", "path": "Sketch1"})
     )
+    _look(adapter)
     evidence("swept surface", swept["new_surface_bodies"])
     assert _area(swept) == pytest.approx(math.pi * 10 * 60, abs=0.1)
 
@@ -154,6 +167,7 @@ async def test_3d_splines_boundary_and_lofted_surfaces(scratch):
     loft = _ok(
         await tools["create_lofted_surface"]({"profiles": ["3DSketch1", "3DSketch2"]})
     )
+    _look(adapter)
     evidence("boundary and loft", [boundary["new_surface_bodies"], _area(loft)])
     assert boundary["feature"] == "Boundary-Surface1"
     # Two splines 50 mm apart, each ~54 mm long: a ruled-like sheet.
@@ -197,6 +211,7 @@ async def test_3d_curves(scratch):
             {"sketch_name": "Sketch2", "onto_sketch": "Sketch3"}
         )
     )
+    _look(adapter)
     evidence(
         "curves",
         [
