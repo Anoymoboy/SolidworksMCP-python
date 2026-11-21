@@ -1,10 +1,10 @@
 # Surfacing Tools
 
-Build surface bodies and the curves they hang on: splines and 3D curves in space, then extruded, revolved, planar, swept, lofted and boundary surfaces. Each tool reports the feature it built and the new surface body's area, measured after the build, and `list_surface_bodies` shows every surface body's area and open edges.
+Build surface bodies and the curves they hang on: splines and 3D curves in space, then extruded, revolved, planar, swept, lofted and boundary surfaces; knit, fill, trim, untrim, extend and offset them, and thicken or knit them into solids. Each tool reports the feature it built and the new surface body's area, measured after the build, and `list_surface_bodies` shows every surface body's area and open edges.
 
 > **Prerequisite:** An active Part document. Inputs are in millimetres and degrees.
 
-**Total tools in this category: 11**
+**Total tools in this category: 18**
 
 A typical order: `create_sketch` or `create_3d_sketch` → `add_spline` / `add_line` / `add_arc` → `exit_sketch` → a surface tool → `list_surface_bodies`.
 
@@ -140,6 +140,98 @@ Build a helix on a sketch holding one circle. Give the two sizes `defined_by` na
 | `start_angle_deg` | number | | 0 | Where on the circle it starts |
 
 **Returns:** `feature`, `feature_type`, `height_mm`, `pitch_mm`, `revolutions`.
+
+---
+
+### `knit_surfaces`
+
+Knit surface bodies that share edges into one body, or into a solid when they close a volume.
+
+| Parameter | Type | Required | Default | Description |
+|-----------|------|----------|---------|-------------|
+| `surface_names` | list of strings | ✅ | | Two or more surface bodies |
+| `create_solid` | bool | | false | Make a solid (the set must close with no gaps) |
+| `merge_entities` | bool | | true | Merge faces on one surface |
+| `gap_tolerance_mm` | number | | 0.0025 | Largest gap knitted closed |
+
+A solid shows up in `solid_bodies` with its `volume_mm3`; the surfaces are absorbed.
+
+---
+
+### `create_filled_surface`
+
+Patch a closed loop of edges, picked by a point on each.
+
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| `edge_points_mm` | list of `[x, y, z]` | ✅ | A point on each edge of the loop |
+
+---
+
+### `thicken_surface`
+
+Thicken a surface body into a solid, or fill the volume a closed surface body encloses.
+
+| Parameter | Type | Required | Default | Description |
+|-----------|------|----------|---------|-------------|
+| `surface_name` | string | ✅ | | The surface body |
+| `thickness_mm` | number | unless `fill_volume` | 0 | Thickness |
+| `side` | `side1` \| `side2` \| `both` | | `side1` | Where the material goes |
+| `fill_volume` | bool | | false | Fill a closed body's volume |
+| `merge_result` | bool | | true | Merge with touching solids |
+
+---
+
+### `trim_surface`
+
+Trim surfaces where they cross, keeping (or removing) the pieces picked by a point on each.
+
+| Parameter | Type | Required | Default | Description |
+|-----------|------|----------|---------|-------------|
+| `pieces_mm` | list of `[x, y, z]` | ✅ | | A point on each piece |
+| `trim_tool` | string | one of | | Standard trim: a surface body, plane or sketch |
+| `mutual_surfaces` | list of strings | one of | | Mutual trim: two or more surface bodies |
+| `keep_pieces` | bool | | true | False removes the picked pieces |
+
+The server turns the view to face each piece before it picks it, as SolidWorks picks pieces on screen. A point off every face is an `invalid_input` error naming the nearest distance.
+
+---
+
+### `untrim_surface`
+
+Untrim a surface face: `internal` closes its holes; `external` or `all` grow its outer edges by `distance_pct` of its natural size (0 leaves them).
+
+| Parameter | Type | Required | Default | Description |
+|-----------|------|----------|---------|-------------|
+| `face_point_mm` | `[x, y, z]` | ✅ | | A point on the face |
+| `edges` | `all` \| `internal` \| `external` | | `all` | Which edges |
+| `distance_pct` | number 0-100 | | 0 | How far outer edges grow |
+| `merge_result` | bool | | true | Replace the original surface |
+
+---
+
+### `extend_surface`
+
+Extend edges of a surface by a distance: the edges picked by points, or every edge of a face.
+
+| Parameter | Type | Required | Default | Description |
+|-----------|------|----------|---------|-------------|
+| `distance_mm` | number | ✅ | | How far |
+| `edge_points_mm` | list of `[x, y, z]` | one of | | A point on each edge |
+| `face_point_mm` | `[x, y, z]` | one of | | A point on a face: all its edges |
+| `extend_type` | `same_surface` \| `linear` | | `same_surface` | Follow the surface, or go straight |
+
+---
+
+### `offset_surface`
+
+Offset faces of a solid or surface into a new surface body; 0 copies them.
+
+| Parameter | Type | Required | Default | Description |
+|-----------|------|----------|---------|-------------|
+| `face_points_mm` | list of `[x, y, z]` | ✅ | | A point on each face |
+| `distance_mm` | number | ✅ | | Offset (0 or more) |
+| `reverse` | bool | | false | The other side |
 
 ---
 

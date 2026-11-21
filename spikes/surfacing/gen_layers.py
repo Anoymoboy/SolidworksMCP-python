@@ -108,7 +108,68 @@ LIST_RETURNS = (
     "            ``total_area_mm2`` and ``solid_bodies``."
 )
 
-PHASES = {"1": PHASE1}
+PHASE2 = {
+    "knit_surfaces": (
+        [
+            ("surface_names", "list[str]", None),
+            ("create_solid", "bool", "False"),
+            ("merge_entities", "bool", "True"),
+            ("gap_tolerance_mm", "float", "0.0025"),
+        ],
+        "Knit surface bodies into one, or into a solid when they close a volume.",
+    ),
+    "create_filled_surface": (
+        [("edge_points_mm", "list[list[float]]", None)],
+        "Patch a closed loop of edges with a filled surface.",
+    ),
+    "thicken_surface": (
+        [
+            ("surface_name", "str", None),
+            ("thickness_mm", "float", None),
+            ("side", "str", '"side1"'),
+            ("fill_volume", "bool", "False"),
+            ("merge_result", "bool", "True"),
+        ],
+        "Thicken a surface body into a solid, or fill a closed one's volume.",
+    ),
+    "trim_surface": (
+        [
+            ("pieces_mm", "list[list[float]]", None),
+            ("trim_tool", "str | None", "None"),
+            ("mutual_surfaces", "list[str] | None", "None"),
+            ("keep_pieces", "bool", "True"),
+        ],
+        "Trim surfaces with a tool, or against each other, keeping or removing picked pieces.",
+    ),
+    "untrim_surface": (
+        [
+            ("face_point_mm", "list[float]", None),
+            ("edges", "str", '"all"'),
+            ("distance_pct", "float", "0.0"),
+            ("merge_result", "bool", "True"),
+        ],
+        "Untrim a surface face: close its holes and extend its outer edges.",
+    ),
+    "extend_surface": (
+        [
+            ("distance_mm", "float", None),
+            ("edge_points_mm", "list[list[float]] | None", "None"),
+            ("face_point_mm", "list[float] | None", "None"),
+            ("extend_type", "str", '"same_surface"'),
+        ],
+        "Extend a surface's edges, or every edge of a face, by a distance.",
+    ),
+    "offset_surface": (
+        [
+            ("face_points_mm", "list[list[float]]", None),
+            ("distance_mm", "float", None),
+            ("reverse", "bool", "False"),
+        ],
+        "Offset faces into a new surface body.",
+    ),
+}
+
+PHASES = {"1": PHASE1, "2": PHASE2}
 
 
 def _sig(params: list[tuple[str, str, str | None]]) -> str:

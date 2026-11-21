@@ -181,6 +181,128 @@ class CreateHelixInput(CompatInput):
     )
 
 
+_SURFACE = "Surface body name as list_surface_bodies shows it, e.g. 'Surface-Extrude1'."
+
+
+class KnitSurfacesInput(CompatInput):
+    """Input schema for knitting surfaces."""
+
+    surface_names: list[str] = Field(
+        min_length=2, description=f"Two or more surface bodies to knit. {_SURFACE}"
+    )
+    create_solid: bool = Field(
+        default=False,
+        description="Make a solid when the surfaces close a volume with no gaps.",
+    )
+    merge_entities: bool = Field(
+        default=True, description="Merge faces that share a surface into one."
+    )
+    gap_tolerance_mm: float = Field(
+        default=0.0025, gt=0, description="Largest gap (mm) knitted closed."
+    )
+
+
+class CreateFilledSurfaceInput(CompatInput):
+    """Input schema for a filled surface."""
+
+    edge_points_mm: list[list[float]] = Field(
+        min_length=1,
+        description=f"A point on each edge of the loop to patch, {_POINT}.",
+    )
+
+
+class ThickenSurfaceInput(CompatInput):
+    """Input schema for thickening a surface."""
+
+    surface_name: str = Field(description=f"The surface body. {_SURFACE}")
+    thickness_mm: float = Field(
+        default=0.0,
+        ge=0,
+        description="Thickness in mm (above 0 unless fill_volume).",
+    )
+    side: Literal["side1", "side2", "both"] = Field(
+        default="side1",
+        description="Which side of the surface to add material on, or both.",
+    )
+    fill_volume: bool = Field(
+        default=False,
+        description="Fill the volume a closed surface body encloses instead.",
+    )
+    merge_result: bool = Field(
+        default=True, description="Merge with solid bodies it touches."
+    )
+
+
+class TrimSurfaceInput(CompatInput):
+    """Input schema for trimming surfaces."""
+
+    pieces_mm: list[list[float]] = Field(
+        min_length=1,
+        description=f"A point on each piece to keep (or remove), {_POINT}.",
+    )
+    trim_tool: str | None = Field(
+        default=None,
+        description="Standard trim: the cutting surface body, plane or sketch.",
+    )
+    mutual_surfaces: list[str] | None = Field(
+        default=None,
+        description="Mutual trim: two or more surface bodies that trim each other.",
+    )
+    keep_pieces: bool = Field(
+        default=True,
+        description="True keeps the picked pieces; False removes them.",
+    )
+
+
+class UntrimSurfaceInput(CompatInput):
+    """Input schema for untrimming a surface face."""
+
+    face_point_mm: list[float] = Field(
+        min_length=3, max_length=3, description=f"A point on the face, {_POINT}."
+    )
+    edges: Literal["all", "internal", "external"] = Field(
+        default="all",
+        description="'internal' closes holes; 'external' grows the outer edges.",
+    )
+    distance_pct: float = Field(
+        default=0.0,
+        ge=0,
+        le=100,
+        description="How far outer edges grow, in % of the face's natural size.",
+    )
+    merge_result: bool = Field(
+        default=True, description="Replace the original surface with the result."
+    )
+
+
+class ExtendSurfaceInput(CompatInput):
+    """Input schema for extending a surface."""
+
+    distance_mm: float = Field(gt=0, description="How far to extend, in mm.")
+    edge_points_mm: list[list[float]] | None = Field(
+        default=None, description=f"A point on each edge to extend, {_POINT}."
+    )
+    face_point_mm: list[float] | None = Field(
+        default=None, description=f"Or a point on a face: all its edges, {_POINT}."
+    )
+    extend_type: Literal["same_surface", "linear"] = Field(
+        default="same_surface",
+        description="'same_surface' follows the surface's shape; 'linear' goes straight.",
+    )
+
+
+class OffsetSurfaceInput(CompatInput):
+    """Input schema for an offset surface."""
+
+    face_points_mm: list[list[float]] = Field(
+        min_length=1, description=f"A point on each face to offset, {_POINT}."
+    )
+    distance_mm: float = Field(
+        ge=0, description="Offset in mm; 0 copies the faces as a surface."
+    )
+    reverse: bool = Field(default=False, description="Offset to the other side.")
+
+
 class ListSurfaceBodiesInput(CompatInput):
     """Input schema for listing surface bodies (nothing to give)."""
 
@@ -472,6 +594,174 @@ async def register_surfacing_tools(
         return _success(result, _built(result))
 
     @mcp.tool()
+    async def knit_surfaces(input_data: KnitSurfacesInput) -> dict[str, Any]:
+        """Knit surface bodies that share edges into one, or into a solid (Insert > Surface > Knit).
+
+        With `create_solid` the surfaces must close a volume with no gaps:
+        check with `list_surface_bodies` that the knit has no open edges.
+        Needs: an active part with the surface bodies. Changes: adds a
+        Surface-Knit feature; the inputs are absorbed. Returns: `data` with `feature`, `feature_type`,
+        `new_surface_bodies` (each `name`, `face_count`, `area_mm2`,
+        `open_edge_count`, `closed`), `surface_bodies` and `solid_bodies`.
+
+        Args:
+            input_data: `surface_names` (2 or more) is required.
+        """
+        input_data = normalize_input(input_data, KnitSurfacesInput)
+        _supports("knit_surfaces")
+        result = await adapter.knit_surfaces(
+            input_data.surface_names,
+            input_data.create_solid,
+            input_data.merge_entities,
+            input_data.gap_tolerance_mm,
+        )
+        require_success(result, context="Failed to knit the surfaces")
+        return _success(result, _built(result))
+
+    @mcp.tool()
+    async def create_filled_surface(
+        input_data: CreateFilledSurfaceInput,
+    ) -> dict[str, Any]:
+        """Patch a closed loop of edges with a filled surface (Insert > Surface > Fill), e.g. an open end.
+
+        Pick each edge of the loop by a point on it. For a flat loop
+        `create_planar_surface` also works. Needs: an active part. Changes:
+        adds a Surface-Fill feature and a surface body. Returns: `data` with `feature`, `feature_type`,
+        `new_surface_bodies` (each `name`, `face_count`, `area_mm2`,
+        `open_edge_count`, `closed`), `surface_bodies` and `solid_bodies`.
+
+        Args:
+            input_data: `edge_points_mm` is required.
+        """
+        input_data = normalize_input(input_data, CreateFilledSurfaceInput)
+        _supports("create_filled_surface")
+        result = await adapter.create_filled_surface(input_data.edge_points_mm)
+        require_success(result, context="Failed to fill the surface")
+        return _success(result, _built(result))
+
+    @mcp.tool()
+    async def thicken_surface(input_data: ThickenSurfaceInput) -> dict[str, Any]:
+        """Thicken a surface body into a solid (Insert > Boss/Base > Thicken), or fill a closed one.
+
+        `side` picks the side material goes on; check the result's volume.
+        `fill_volume` turns a closed surface body into a solid of the volume
+        it encloses. Needs: an active part with the surface body. Changes:
+        adds a Thicken feature and a solid body. Returns: `data` with `feature`, `feature_type`,
+        `new_surface_bodies` (each `name`, `face_count`, `area_mm2`,
+        `open_edge_count`, `closed`), `surface_bodies` and `solid_bodies`.
+
+        Args:
+            input_data: `surface_name`, plus `thickness_mm` unless `fill_volume`.
+        """
+        input_data = normalize_input(input_data, ThickenSurfaceInput)
+        _supports("thicken_surface")
+        result = await adapter.thicken_surface(
+            input_data.surface_name,
+            input_data.thickness_mm,
+            input_data.side,
+            input_data.fill_volume,
+            input_data.merge_result,
+        )
+        require_success(result, context="Failed to thicken the surface")
+        return _success(result, _built(result))
+
+    @mcp.tool()
+    async def trim_surface(input_data: TrimSurfaceInput) -> dict[str, Any]:
+        """Trim surfaces where they cross (Insert > Surface > Trim), keeping or removing picked pieces.
+
+        Standard: `trim_tool` (a surface, plane or sketch) cuts the other
+        surfaces. Mutual: `mutual_surfaces` cut each other. Pick each piece
+        by a point on it (`list_faces` gives points). Needs: an active part.
+        Changes: adds a Surface-Trim feature. Returns: `data` with `feature`, `feature_type`,
+        `new_surface_bodies` (each `name`, `face_count`, `area_mm2`,
+        `open_edge_count`, `closed`), `surface_bodies` and `solid_bodies`.
+
+        Args:
+            input_data: `pieces_mm` plus `trim_tool` or `mutual_surfaces`.
+        """
+        input_data = normalize_input(input_data, TrimSurfaceInput)
+        _supports("trim_surface")
+        result = await adapter.trim_surface(
+            input_data.pieces_mm,
+            input_data.trim_tool,
+            input_data.mutual_surfaces,
+            input_data.keep_pieces,
+        )
+        require_success(result, context="Failed to trim the surface")
+        return _success(result, _built(result))
+
+    @mcp.tool()
+    async def untrim_surface(input_data: UntrimSurfaceInput) -> dict[str, Any]:
+        """Untrim a surface face (Insert > Surface > Untrim): close its holes and grow its outer edges.
+
+        `internal` closes holes; `external` or `all` also grow the outer
+        edges by `distance_pct` of the face's natural size (0 leaves them).
+        Needs: an active part with the surface. Changes: adds a
+        Surface-Untrim feature. Returns: `data` with `feature`, `feature_type`,
+        `new_surface_bodies` (each `name`, `face_count`, `area_mm2`,
+        `open_edge_count`, `closed`), `surface_bodies` and `solid_bodies`.
+
+        Args:
+            input_data: `face_point_mm` is required.
+        """
+        input_data = normalize_input(input_data, UntrimSurfaceInput)
+        _supports("untrim_surface")
+        result = await adapter.untrim_surface(
+            input_data.face_point_mm,
+            input_data.edges,
+            input_data.distance_pct,
+            input_data.merge_result,
+        )
+        require_success(result, context="Failed to untrim the surface")
+        return _success(result, _built(result))
+
+    @mcp.tool()
+    async def extend_surface(input_data: ExtendSurfaceInput) -> dict[str, Any]:
+        """Extend a surface's edges by a distance (Insert > Surface > Extend).
+
+        Pick edges by points on them, or a face to extend all its edges.
+        `same_surface` follows the surface's curvature; `linear` goes
+        straight out. Needs: an active part with the surface. Changes: adds
+        a Surface-Extend feature. Returns: `data` with `feature`, `feature_type`,
+        `new_surface_bodies` (each `name`, `face_count`, `area_mm2`,
+        `open_edge_count`, `closed`), `surface_bodies` and `solid_bodies`.
+
+        Args:
+            input_data: `distance_mm` plus `edge_points_mm` or `face_point_mm`.
+        """
+        input_data = normalize_input(input_data, ExtendSurfaceInput)
+        _supports("extend_surface")
+        result = await adapter.extend_surface(
+            input_data.distance_mm,
+            input_data.edge_points_mm,
+            input_data.face_point_mm,
+            input_data.extend_type,
+        )
+        require_success(result, context="Failed to extend the surface")
+        return _success(result, _built(result))
+
+    @mcp.tool()
+    async def offset_surface(input_data: OffsetSurfaceInput) -> dict[str, Any]:
+        """Offset faces of a solid or surface into a new surface body (Insert > Surface > Offset).
+
+        A distance of 0 copies the faces. Pick each face by a point on it.
+        Needs: an active part. Changes: adds a Surface-Offset feature and a
+        surface body. Returns: `data` with `feature`, `feature_type`,
+        `new_surface_bodies` (each `name`, `face_count`, `area_mm2`,
+        `open_edge_count`, `closed`), `surface_bodies` and `solid_bodies`.
+
+        Args:
+            input_data: `face_points_mm` and `distance_mm` are required.
+        """
+        input_data = normalize_input(input_data, OffsetSurfaceInput)
+        _supports("offset_surface")
+        result = await adapter.offset_surface(
+            input_data.face_points_mm, input_data.distance_mm, input_data.reverse
+        )
+        require_success(result, context="Failed to offset the surface")
+        return _success(result, _built(result))
+
+    @mcp.tool()
     async def list_surface_bodies(
         input_data: ListSurfaceBodiesInput | None = None,
     ) -> dict[str, Any]:
@@ -496,4 +786,4 @@ async def register_surfacing_tools(
             f"{data.get('count')} surface bodies, {data.get('total_area_mm2')} mm²",
         )
 
-    return 11
+    return 18

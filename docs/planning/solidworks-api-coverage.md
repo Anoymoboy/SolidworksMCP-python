@@ -371,7 +371,7 @@ Extends `IModelDoc2` for drawings: sheets, views, annotations, BOM tables, revis
 | `InsertDome` | **Missing** (Low) | Dome feature |
 | `InsertSplit` | **Missing** (Low) | Split body feature |
 | `InsertScale` | **Missing** (Low) | Scale body |
-| `InsertThicken` | **Missing** (Medium) | Thicken a surface |
+| Thicken (`FeatureBossThicken`) | Implemented | `thicken_surface` (side 1, side 2, both, fill volume) |
 | Wrap feature (`InsertWrap2`) | **Missing** (Low) | Wrap sketch onto surface |
 | Flex feature | **Missing** (Low) | Flex/deform a body |
 | `InsertCutSurface` | **Missing** (Low) | Surface cut |
@@ -381,6 +381,7 @@ Extends `IModelDoc2` for drawings: sheets, views, annotations, BOM tables, revis
 | `InsertProtrusionBlend2` cut-variant | **Missing** (Medium) | Loft cut |
 | `InsertBoundaryBoss` | **Missing** (Low) | Boundary feature |
 | Surfaces from sketches | Implemented | `create_extruded_surface` (`FeatureExtruRefSurface3`), `create_revolved_surface` (`InsertRevolvedRefSurface`), `create_planar_surface` (`InsertPlanarRefSurface`), `create_swept_surface` (`InsertSweepSurface3`), `create_lofted_surface` (`InsertLoftRefSurface2`), `create_boundary_surface` (`InsertNetBlend` type 2) |
+| Surface edits | Implemented | `knit_surfaces` (`InsertSewRefSurface`, solid via `ISurfaceKnitFeatureData.UseTryToFormSolid`), `create_filled_surface` (`InsertFillSurface2`), `trim_surface` (`PreTrimSurface` / `PostTrimSurface`, standard and mutual), `untrim_surface` (`InsertUntrimSurface2`), `extend_surface` (`InsertExtendSurface`), `offset_surface` (`InsertOffsetSurface`) |
 | Reference curves | Implemented | `create_curve_through_points` (`InsertCurveFileBegin` / `Point` / `End`), `create_projected_curve` (`InsertProjectedSketch2`), `create_composite_curve` (`InsertCompositeCurve`), `create_helix` (`InsertHelix`) |
 | `InsertDeformSurface` | **Missing** (Low) | Deform surface |
 | `InsertFreeform` | **Missing** (Low) | Freeform surface push/pull |

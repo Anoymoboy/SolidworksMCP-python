@@ -23,4 +23,11 @@ SURFACING_CALLS: dict[str, tuple] = {
         90.0,
     ),
     "list_surface_bodies": (),
+    "knit_surfaces": (["A", "B"], True, False, 0.01),
+    "create_filled_surface": ([[0, 0, 0]],),
+    "thicken_surface": ("A", 2.0, "both", False, True),
+    "trim_surface": ([[0, 0, 0]], "Right Plane", None, False),
+    "untrim_surface": ([0, 0, 0], "external", 50.0, False),
+    "extend_surface": (10.0, [[0, 0, 0]], None, "linear"),
+    "offset_surface": ([[0, 0, 0]], 5.0, True),
 }

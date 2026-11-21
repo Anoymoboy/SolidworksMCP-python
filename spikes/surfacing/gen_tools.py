@@ -204,6 +204,137 @@ TOOLS = [
         )""",
         "Failed to build the helix",
     ),
+    (
+        "knit_surfaces",
+        "KnitSurfacesInput",
+        f"""Knit surface bodies that share edges into one, or into a solid (Insert > Surface > Knit).
+
+        With `create_solid` the surfaces must close a volume with no gaps:
+        check with `list_surface_bodies` that the knit has no open edges.
+        Needs: an active part with the surface bodies. Changes: adds a
+        Surface-Knit feature; the inputs are absorbed. {BUILT}
+
+        Args:
+            input_data: `surface_names` (2 or more) is required.""",
+        """adapter.knit_surfaces(
+            input_data.surface_names,
+            input_data.create_solid,
+            input_data.merge_entities,
+            input_data.gap_tolerance_mm,
+        )""",
+        "Failed to knit the surfaces",
+    ),
+    (
+        "create_filled_surface",
+        "CreateFilledSurfaceInput",
+        f"""Patch a closed loop of edges with a filled surface (Insert > Surface > Fill), e.g. an open end.
+
+        Pick each edge of the loop by a point on it. For a flat loop
+        `create_planar_surface` also works. Needs: an active part. Changes:
+        adds a Surface-Fill feature and a surface body. {BUILT}
+
+        Args:
+            input_data: `edge_points_mm` is required.""",
+        "adapter.create_filled_surface(input_data.edge_points_mm)",
+        "Failed to fill the surface",
+    ),
+    (
+        "thicken_surface",
+        "ThickenSurfaceInput",
+        f"""Thicken a surface body into a solid (Insert > Boss/Base > Thicken), or fill a closed one.
+
+        `side` picks the side material goes on; check the result's volume.
+        `fill_volume` turns a closed surface body into a solid of the volume
+        it encloses. Needs: an active part with the surface body. Changes:
+        adds a Thicken feature and a solid body. {BUILT}
+
+        Args:
+            input_data: `surface_name`, plus `thickness_mm` unless `fill_volume`.""",
+        """adapter.thicken_surface(
+            input_data.surface_name,
+            input_data.thickness_mm,
+            input_data.side,
+            input_data.fill_volume,
+            input_data.merge_result,
+        )""",
+        "Failed to thicken the surface",
+    ),
+    (
+        "trim_surface",
+        "TrimSurfaceInput",
+        f"""Trim surfaces where they cross (Insert > Surface > Trim), keeping or removing picked pieces.
+
+        Standard: `trim_tool` (a surface, plane or sketch) cuts the other
+        surfaces. Mutual: `mutual_surfaces` cut each other. Pick each piece
+        by a point on it (`list_faces` gives points). Needs: an active part.
+        Changes: adds a Surface-Trim feature. {BUILT}
+
+        Args:
+            input_data: `pieces_mm` plus `trim_tool` or `mutual_surfaces`.""",
+        """adapter.trim_surface(
+            input_data.pieces_mm,
+            input_data.trim_tool,
+            input_data.mutual_surfaces,
+            input_data.keep_pieces,
+        )""",
+        "Failed to trim the surface",
+    ),
+    (
+        "untrim_surface",
+        "UntrimSurfaceInput",
+        f"""Untrim a surface face (Insert > Surface > Untrim): close its holes and grow its outer edges.
+
+        `internal` closes holes; `external` or `all` also grow the outer
+        edges by `distance_pct` of the face's natural size (0 leaves them).
+        Needs: an active part with the surface. Changes: adds a
+        Surface-Untrim feature. {BUILT}
+
+        Args:
+            input_data: `face_point_mm` is required.""",
+        """adapter.untrim_surface(
+            input_data.face_point_mm,
+            input_data.edges,
+            input_data.distance_pct,
+            input_data.merge_result,
+        )""",
+        "Failed to untrim the surface",
+    ),
+    (
+        "extend_surface",
+        "ExtendSurfaceInput",
+        f"""Extend a surface's edges by a distance (Insert > Surface > Extend).
+
+        Pick edges by points on them, or a face to extend all its edges.
+        `same_surface` follows the surface's curvature; `linear` goes
+        straight out. Needs: an active part with the surface. Changes: adds
+        a Surface-Extend feature. {BUILT}
+
+        Args:
+            input_data: `distance_mm` plus `edge_points_mm` or `face_point_mm`.""",
+        """adapter.extend_surface(
+            input_data.distance_mm,
+            input_data.edge_points_mm,
+            input_data.face_point_mm,
+            input_data.extend_type,
+        )""",
+        "Failed to extend the surface",
+    ),
+    (
+        "offset_surface",
+        "OffsetSurfaceInput",
+        f"""Offset faces of a solid or surface into a new surface body (Insert > Surface > Offset).
+
+        A distance of 0 copies the faces. Pick each face by a point on it.
+        Needs: an active part. Changes: adds a Surface-Offset feature and a
+        surface body. {BUILT}
+
+        Args:
+            input_data: `face_points_mm` and `distance_mm` are required.""",
+        """adapter.offset_surface(
+            input_data.face_points_mm, input_data.distance_mm, input_data.reverse
+        )""",
+        "Failed to offset the surface",
+    ),
 ]
 
 HEAD = '''async def register_surfacing_tools(

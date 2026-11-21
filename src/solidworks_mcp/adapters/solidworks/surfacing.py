@@ -36,6 +36,7 @@ HELIX_DEFINED_BY = {
     "height_and_pitch": 2,
 }
 
+
 def _error(message: str) -> AdapterResult[Any]:
     return AdapterResult(status=AdapterResultStatus.ERROR, error=message)
 
@@ -338,7 +339,8 @@ class SurfaceCoreMixin:
                 best, best_gap = entity, gap
         if best is None or best_gap is None or best_gap > PICK_TOLERANCE_MM:
             where = "" if best_gap is None else f" (nearest is {best_gap:.3f} mm away)"
-            raise ValueError(f"No {kind} passes through {list(point_mm)} mm{where}")
+            shown = ", ".join(f"{float(v):g}" for v in point_mm)
+            raise ValueError(f"No {kind} passes through [{shown}] mm{where}")
         return best
 
     def _sf_select_entity(self, model: Any, entity: Any, mark: int) -> None:

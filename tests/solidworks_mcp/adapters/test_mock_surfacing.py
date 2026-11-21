@@ -138,3 +138,108 @@ async def test_spline_closed_needs_three_points() -> None:
         in (await adapter.add_spline(two, closed=True)).error
     )
     assert (await adapter.add_spline([*two, {"x": 2, "y": 0}], closed=True)).is_success
+
+
+async def _two_surfaces() -> MockSolidWorksAdapter:
+    adapter = await _part()
+    await adapter.create_extruded_surface("Sketch1", 20)  # 2000 mm²
+    await adapter.create_planar_surface("Sketch2")  # 1000 mm²
+    return adapter
+
+
+@pytest.mark.asyncio
+async def test_knit_fill_thicken() -> None:
+    adapter = await _two_surfaces()
+    knit = await adapter.knit_surfaces(["Surface-Extrude1", "Surface-Plane1"])
+    assert knit.data["new_surface_bodies"][0] == {
+        "name": "Surface-Knit1",
+        "face_count": 2,
+        "area_mm2": 3000.0,
+        "edge_count": 4,
+        "open_edge_count": 4,
+        "closed": False,
+    }
+    fill = await adapter.create_filled_surface([[0, 0, 0]])
+    assert fill.data["feature"] == "Surface-Fill1"
+    solid = await adapter.knit_surfaces(
+        ["Surface-Knit1", "Surface-Fill1"], create_solid=True
+    )
+    assert solid.data["surface_bodies"] == []
+    assert solid.data["solid_bodies"] == [
+        {"name": "Surface-Knit2", "volume_mm3": 1000.0}
+    ]
+
+    adapter = await _two_surfaces()
+    thick = await adapter.thicken_surface("Surface-Extrude1", 2)
+    assert thick.data["solid_bodies"] == [{"name": "Thicken1", "volume_mm3": 4000.0}]
+    filled = await adapter.thicken_surface("Surface-Plane1", 0, fill_volume=True)
+    assert filled.data["solid_bodies"][-1]["volume_mm3"] == 1000.0
+    listed = await adapter.list_surface_bodies()
+    assert listed.data["count"] == 0 and len(listed.data["solid_bodies"]) == 2
+
+
+@pytest.mark.asyncio
+async def test_trim_untrim_extend_offset() -> None:
+    adapter = await _two_surfaces()
+    trim = await adapter.trim_surface([[1, 0, 0]], trim_tool="Surface-Extrude1")
+    assert trim.data["new_surface_bodies"][0]["area_mm2"] == 500.0
+    by_plane = await adapter.trim_surface([[1, 0, 0]], trim_tool="Sketch1")
+    assert by_plane.data["feature"] == "Surface-Trim2"
+
+    adapter = await _two_surfaces()
+    mutual = await adapter.trim_surface(
+        [[1, 0, 0], [0, 1, 0]], mutual_surfaces=["Surface-Extrude1", "Surface-Plane1"]
+    )
+    assert mutual.data["surface_bodies"][0]["area_mm2"] == 1500.0
+
+    untrim = await adapter.untrim_surface([0, 0, 0], "external", 50)
+    assert untrim.data["new_surface_bodies"][0]["area_mm2"] == 2250.0
+    kept = await adapter.untrim_surface([0, 0, 0], merge_result=False)
+    assert len(kept.data["surface_bodies"]) == 2
+    extend = await adapter.extend_surface(10, edge_points_mm=[[0, 0, 0]])
+    assert extend.data["new_surface_bodies"][0]["area_mm2"] == 2350.0
+    face = await adapter.extend_surface(1, face_point_mm=[0, 0, 0])
+    assert face.data["feature"] == "Surface-Extend2"
+    offset = await adapter.offset_surface([[0, 0, 0]], 0)
+    assert offset.data["new_surface_bodies"][0]["area_mm2"] == 1000.0
+
+
+@pytest.mark.asyncio
+async def test_phase_2_mock_errors() -> None:
+    adapter = await _part()
+    calls = [
+        (adapter.knit_surfaces(["A"]), "needs at least 2"),
+        (adapter.knit_surfaces(["A", "B"], gap_tolerance_mm=0), "gap_tolerance_mm"),
+        (adapter.knit_surfaces(["A", "B"]), "No surface body named 'A'"),
+        (adapter.create_filled_surface([]), "edge_points_mm"),
+        (adapter.thicken_surface("A", 1, "up"), "side must be one of"),
+        (adapter.thicken_surface("A", 0), "thickness_mm"),
+        (adapter.trim_surface([[0, 0, 0]]), "not both"),
+        (
+            adapter.trim_surface([[0, 0, 0]], trim_tool="Nope"),
+            "No feature named 'Nope'",
+        ),
+        (
+            adapter.trim_surface([[0, 0, 0]], trim_tool="Sketch1"),
+            "no surface for the tool",
+        ),
+        (adapter.untrim_surface([0, 0], "all"), "face_point_mm"),
+        (adapter.untrim_surface([0, 0, 0], "all", 500), "distance_pct"),
+        (adapter.untrim_surface([0, 0, 0]), "no surface to untrim"),
+        (adapter.extend_surface(5), "edge_points_mm (those edges)"),
+        (adapter.extend_surface(5, face_point_mm=[0, 0, 0]), "no surface to extend"),
+        (adapter.offset_surface([[0, 0, 0]], -1), "distance_mm"),
+    ]
+    for call, text in calls:
+        result = await call
+        assert not result.is_success
+        assert text in result.error, (text, result.error)
+
+    await adapter.create_sketch("Right")
+    assert (
+        "close it with exit_sketch"
+        in (await adapter.offset_surface([[0, 0, 0]], 1)).error
+    )
+    bare = MockSolidWorksAdapter({})
+    await bare.connect()
+    assert "needs an active part" in (await bare.offset_surface([[0, 0, 0]], 1)).error

@@ -2421,6 +2421,106 @@ class ConnectionPoolAdapter(SolidWorksAdapter):
             lambda adapter: adapter.list_surface_bodies(),
         )
 
+    async def knit_surfaces(
+        self,
+        surface_names: list[str],
+        create_solid: bool = False,
+        merge_entities: bool = True,
+        gap_tolerance_mm: float = 0.0025,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Run knit_surfaces using pool."""
+        return await self._execute_with_pool(
+            "knit_surfaces",
+            lambda adapter: adapter.knit_surfaces(
+                surface_names, create_solid, merge_entities, gap_tolerance_mm
+            ),
+        )
+
+    async def create_filled_surface(
+        self,
+        edge_points_mm: list[list[float]],
+    ) -> AdapterResult[dict[str, Any]]:
+        """Run create_filled_surface using pool."""
+        return await self._execute_with_pool(
+            "create_filled_surface",
+            lambda adapter: adapter.create_filled_surface(edge_points_mm),
+        )
+
+    async def thicken_surface(
+        self,
+        surface_name: str,
+        thickness_mm: float,
+        side: str = "side1",
+        fill_volume: bool = False,
+        merge_result: bool = True,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Run thicken_surface using pool."""
+        return await self._execute_with_pool(
+            "thicken_surface",
+            lambda adapter: adapter.thicken_surface(
+                surface_name, thickness_mm, side, fill_volume, merge_result
+            ),
+        )
+
+    async def trim_surface(
+        self,
+        pieces_mm: list[list[float]],
+        trim_tool: str | None = None,
+        mutual_surfaces: list[str] | None = None,
+        keep_pieces: bool = True,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Run trim_surface using pool."""
+        return await self._execute_with_pool(
+            "trim_surface",
+            lambda adapter: adapter.trim_surface(
+                pieces_mm, trim_tool, mutual_surfaces, keep_pieces
+            ),
+        )
+
+    async def untrim_surface(
+        self,
+        face_point_mm: list[float],
+        edges: str = "all",
+        distance_pct: float = 0.0,
+        merge_result: bool = True,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Run untrim_surface using pool."""
+        return await self._execute_with_pool(
+            "untrim_surface",
+            lambda adapter: adapter.untrim_surface(
+                face_point_mm, edges, distance_pct, merge_result
+            ),
+        )
+
+    async def extend_surface(
+        self,
+        distance_mm: float,
+        edge_points_mm: list[list[float]] | None = None,
+        face_point_mm: list[float] | None = None,
+        extend_type: str = "same_surface",
+    ) -> AdapterResult[dict[str, Any]]:
+        """Run extend_surface using pool."""
+        return await self._execute_with_pool(
+            "extend_surface",
+            lambda adapter: adapter.extend_surface(
+                distance_mm, edge_points_mm, face_point_mm, extend_type
+            ),
+        )
+
+    async def offset_surface(
+        self,
+        face_points_mm: list[list[float]],
+        distance_mm: float,
+        reverse: bool = False,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Run offset_surface using pool."""
+        return await self._execute_with_pool(
+            "offset_surface",
+            lambda adapter: adapter.offset_surface(
+                face_points_mm, distance_mm, reverse
+            ),
+        )
+
     async def add_unfold(
         self,
         fixed_face_point_mm: list[float],
