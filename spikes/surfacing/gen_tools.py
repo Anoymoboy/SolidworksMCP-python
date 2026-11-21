@@ -335,6 +335,79 @@ TOOLS = [
         )""",
         "Failed to offset the surface",
     ),
+    (
+        "move_face",
+        "MoveFaceInput",
+        f"""Move faces of a solid or surface (Insert > Face > Move Face): offset, translate or rotate.
+
+        Offset moves each face along its normal by `distance_mm`; translate
+        by `translate_mm`; rotate by `angles_deg` about `origin_mm`. Neighbour
+        faces stretch to follow. Needs: an active part. Changes: adds a Move
+        Face feature. {BUILT}
+
+        Args:
+            input_data: `face_points_mm` plus the values `move_type` needs.""",
+        """adapter.move_face(
+            input_data.face_points_mm,
+            input_data.move_type,
+            input_data.distance_mm,
+            input_data.translate_mm,
+            input_data.origin_mm,
+            input_data.angles_deg,
+        )""",
+        "Failed to move the faces",
+    ),
+    (
+        "delete_face",
+        "DeleteFaceInput",
+        f"""Delete faces (Insert > Face > Delete): leave a gap, patch it, or fill it.
+
+        Deleting a solid's face leaves a surface body; `delete_and_patch`
+        extends the neighbours to close the gap (it removes a fillet, giving
+        back the sharp corner). Needs: an active part. Changes: adds a
+        DeleteFace feature. {BUILT}
+
+        Args:
+            input_data: `face_points_mm` is required.""",
+        "adapter.delete_face(input_data.face_points_mm, input_data.mode)",
+        "Failed to delete the faces",
+    ),
+    (
+        "add_surface_fillet",
+        "AddSurfaceFilletInput",
+        f"""Fillet surfaces (Insert > Features > Fillet): edges of a surface body, or between two face sets.
+
+        Constant radius: `edge_points_mm` on edges of one (knitted) body. Face
+        fillet: `face1_points_mm` and `face2_points_mm` on two surfaces; it
+        trims and joins them. Give `side_point_mm` to pick the corner. For a
+        solid's edges use `add_fillet`. Needs: an active part. Changes: adds
+        a Fillet feature. {BUILT}
+
+        Args:
+            input_data: `radius_mm` plus edges or both face sets.""",
+        """adapter.add_surface_fillet(
+            input_data.radius_mm,
+            input_data.edge_points_mm,
+            input_data.face1_points_mm,
+            input_data.face2_points_mm,
+            input_data.side_point_mm,
+        )""",
+        "Failed to fillet the surfaces",
+    ),
+    (
+        "cut_with_surface",
+        "CutWithSurfaceInput",
+        f"""Cut the part's solid bodies with a surface or plane (Insert > Cut > With Surface).
+
+        The surface must cross the solid; `flip` keeps the other side. Check
+        the solid's new volume in the result. Needs: an active part with a
+        solid body. Changes: adds a SurfaceCut feature. {BUILT}
+
+        Args:
+            input_data: `surface_name` is required.""",
+        "adapter.cut_with_surface(input_data.surface_name, input_data.flip)",
+        "Failed to cut with the surface",
+    ),
 ]
 
 HEAD = '''async def register_surfacing_tools(

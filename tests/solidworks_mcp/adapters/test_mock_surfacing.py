@@ -243,3 +243,45 @@ async def test_phase_2_mock_errors() -> None:
     bare = MockSolidWorksAdapter({})
     await bare.connect()
     assert "needs an active part" in (await bare.offset_surface([[0, 0, 0]], 1)).error
+
+
+@pytest.mark.asyncio
+async def test_phase_3_mock() -> None:
+    adapter = await _two_surfaces()
+    fillet = await adapter.add_surface_fillet(
+        5, face1_points_mm=[[0, 0, 0]], face2_points_mm=[[1, 1, 1]]
+    )
+    assert fillet.data["surface_bodies"] == [
+        {
+            "name": "Fillet1",
+            "face_count": 3,
+            "area_mm2": 3000.0,
+            "edge_count": 4,
+            "open_edge_count": 4,
+            "closed": False,
+        }
+    ]
+    assert "no solid body to cut" in (await adapter.cut_with_surface("Fillet1")).error
+    await adapter.thicken_surface("Fillet1", 1)  # a 3000 mm³ solid
+    moved = await adapter.move_face([[0, 0, 0]], "offset", 2)
+    assert moved.data["solid_bodies"][0]["volume_mm3"] == 5000.0
+    await adapter.move_face([[0, 0, 0]], "translate", translate_mm=[1, 0, 0])
+    cut = await adapter.cut_with_surface("Sketch1", flip=True)
+    assert cut.data["solid_bodies"] == [{"name": "SurfaceCut1", "volume_mm3": 2500.0}]
+    deleted = await adapter.delete_face([[0, 0, 0]])
+    assert deleted.data["new_surface_bodies"][0]["face_count"] == 5
+    patched = await adapter.delete_face([[0, 0, 0]], "delete_and_patch")
+    assert patched.data["new_surface_bodies"] == []
+
+    for call, text in (
+        (adapter.move_face([[0, 0, 0]], "spin"), "move_type"),
+        (adapter.delete_face([[0, 0, 0]], "erase"), "mode"),
+        (adapter.add_surface_fillet(0, [[0, 0, 0]]), "radius_mm"),
+        (adapter.cut_with_surface(""), "surface_name"),
+        (adapter.cut_with_surface("Nope"), "No feature named 'Nope'"),
+    ):
+        assert text in (await call).error
+    empty = await _part()
+    assert (
+        "no surface to fillet" in (await empty.add_surface_fillet(5, [[0, 0, 0]])).error
+    )

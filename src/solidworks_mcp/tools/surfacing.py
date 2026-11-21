@@ -303,6 +303,81 @@ class OffsetSurfaceInput(CompatInput):
     reverse: bool = Field(default=False, description="Offset to the other side.")
 
 
+class MoveFaceInput(CompatInput):
+    """Input schema for moving faces."""
+
+    face_points_mm: list[list[float]] = Field(
+        min_length=1, description=f"A point on each face to move, {_POINT}."
+    )
+    move_type: Literal["offset", "translate", "rotate"] = Field(
+        default="offset",
+        description="'offset' along the face normal, 'translate' by a vector, 'rotate'.",
+    )
+    distance_mm: float | None = Field(
+        default=None,
+        description="Offset: how far, in mm; negative moves into the body.",
+    )
+    translate_mm: list[float] | None = Field(
+        default=None, description="Translate: [dx, dy, dz] in mm."
+    )
+    origin_mm: list[float] | None = Field(
+        default=None, description=f"Rotate: the point to turn about, {_POINT}."
+    )
+    angles_deg: list[float] | None = Field(
+        default=None,
+        description="Rotate: [about x, about y, about z] in degrees.",
+    )
+
+
+class DeleteFaceInput(CompatInput):
+    """Input schema for deleting faces."""
+
+    face_points_mm: list[list[float]] = Field(
+        min_length=1, description=f"A point on each face to delete, {_POINT}."
+    )
+    mode: Literal["delete", "delete_and_patch", "delete_and_fill"] = Field(
+        default="delete",
+        description=(
+            "'delete' leaves an open surface; 'delete_and_patch' extends the "
+            "neighbours to close it (e.g. remove a fillet); 'delete_and_fill' fills it."
+        ),
+    )
+
+
+class AddSurfaceFilletInput(CompatInput):
+    """Input schema for a fillet on surfaces."""
+
+    radius_mm: float = Field(gt=0, description="Fillet radius in mm.")
+    edge_points_mm: list[list[float]] | None = Field(
+        default=None,
+        description=f"Constant radius: a point on each edge of a surface body, {_POINT}.",
+    )
+    face1_points_mm: list[list[float]] | None = Field(
+        default=None,
+        description=f"Face fillet: a point on each face of set 1, {_POINT}.",
+    )
+    face2_points_mm: list[list[float]] | None = Field(
+        default=None,
+        description=f"Face fillet: a point on each face of set 2, {_POINT}.",
+    )
+    side_point_mm: list[float] | None = Field(
+        default=None,
+        description=(
+            "Face fillet: a point in the corner where the fillet goes; without "
+            "it SOLIDWORKS picks the side."
+        ),
+    )
+
+
+class CutWithSurfaceInput(CompatInput):
+    """Input schema for cutting with a surface."""
+
+    surface_name: str = Field(
+        description=f"The cutting surface body or plane. {_SURFACE}"
+    )
+    flip: bool = Field(default=False, description="Keep the other side of the cut.")
+
+
 class ListSurfaceBodiesInput(CompatInput):
     """Input schema for listing surface bodies (nothing to give)."""
 
@@ -762,6 +837,101 @@ async def register_surfacing_tools(
         return _success(result, _built(result))
 
     @mcp.tool()
+    async def move_face(input_data: MoveFaceInput) -> dict[str, Any]:
+        """Move faces of a solid or surface (Insert > Face > Move Face): offset, translate or rotate.
+
+        Offset moves each face along its normal by `distance_mm`; translate
+        by `translate_mm`; rotate by `angles_deg` about `origin_mm`. Neighbour
+        faces stretch to follow. Needs: an active part. Changes: adds a Move
+        Face feature. Returns: `data` with `feature`, `feature_type`,
+        `new_surface_bodies` (each `name`, `face_count`, `area_mm2`,
+        `open_edge_count`, `closed`), `surface_bodies` and `solid_bodies`.
+
+        Args:
+            input_data: `face_points_mm` plus the values `move_type` needs.
+        """
+        input_data = normalize_input(input_data, MoveFaceInput)
+        _supports("move_face")
+        result = await adapter.move_face(
+            input_data.face_points_mm,
+            input_data.move_type,
+            input_data.distance_mm,
+            input_data.translate_mm,
+            input_data.origin_mm,
+            input_data.angles_deg,
+        )
+        require_success(result, context="Failed to move the faces")
+        return _success(result, _built(result))
+
+    @mcp.tool()
+    async def delete_face(input_data: DeleteFaceInput) -> dict[str, Any]:
+        """Delete faces (Insert > Face > Delete): leave a gap, patch it, or fill it.
+
+        Deleting a solid's face leaves a surface body; `delete_and_patch`
+        extends the neighbours to close the gap (it removes a fillet, giving
+        back the sharp corner). Needs: an active part. Changes: adds a
+        DeleteFace feature. Returns: `data` with `feature`, `feature_type`,
+        `new_surface_bodies` (each `name`, `face_count`, `area_mm2`,
+        `open_edge_count`, `closed`), `surface_bodies` and `solid_bodies`.
+
+        Args:
+            input_data: `face_points_mm` is required.
+        """
+        input_data = normalize_input(input_data, DeleteFaceInput)
+        _supports("delete_face")
+        result = await adapter.delete_face(input_data.face_points_mm, input_data.mode)
+        require_success(result, context="Failed to delete the faces")
+        return _success(result, _built(result))
+
+    @mcp.tool()
+    async def add_surface_fillet(input_data: AddSurfaceFilletInput) -> dict[str, Any]:
+        """Fillet surfaces (Insert > Features > Fillet): edges of a surface body, or between two face sets.
+
+        Constant radius: `edge_points_mm` on edges of one (knitted) body. Face
+        fillet: `face1_points_mm` and `face2_points_mm` on two surfaces; it
+        trims and joins them. Give `side_point_mm` to pick the corner. For a
+        solid's edges use `add_fillet`. Needs: an active part. Changes: adds
+        a Fillet feature. Returns: `data` with `feature`, `feature_type`,
+        `new_surface_bodies` (each `name`, `face_count`, `area_mm2`,
+        `open_edge_count`, `closed`), `surface_bodies` and `solid_bodies`.
+
+        Args:
+            input_data: `radius_mm` plus edges or both face sets.
+        """
+        input_data = normalize_input(input_data, AddSurfaceFilletInput)
+        _supports("add_surface_fillet")
+        result = await adapter.add_surface_fillet(
+            input_data.radius_mm,
+            input_data.edge_points_mm,
+            input_data.face1_points_mm,
+            input_data.face2_points_mm,
+            input_data.side_point_mm,
+        )
+        require_success(result, context="Failed to fillet the surfaces")
+        return _success(result, _built(result))
+
+    @mcp.tool()
+    async def cut_with_surface(input_data: CutWithSurfaceInput) -> dict[str, Any]:
+        """Cut the part's solid bodies with a surface or plane (Insert > Cut > With Surface).
+
+        The surface must cross the solid; `flip` keeps the other side. Check
+        the solid's new volume in the result. Needs: an active part with a
+        solid body. Changes: adds a SurfaceCut feature. Returns: `data` with `feature`, `feature_type`,
+        `new_surface_bodies` (each `name`, `face_count`, `area_mm2`,
+        `open_edge_count`, `closed`), `surface_bodies` and `solid_bodies`.
+
+        Args:
+            input_data: `surface_name` is required.
+        """
+        input_data = normalize_input(input_data, CutWithSurfaceInput)
+        _supports("cut_with_surface")
+        result = await adapter.cut_with_surface(
+            input_data.surface_name, input_data.flip
+        )
+        require_success(result, context="Failed to cut with the surface")
+        return _success(result, _built(result))
+
+    @mcp.tool()
     async def list_surface_bodies(
         input_data: ListSurfaceBodiesInput | None = None,
     ) -> dict[str, Any]:
@@ -786,4 +956,4 @@ async def register_surfacing_tools(
             f"{data.get('count')} surface bodies, {data.get('total_area_mm2')} mm²",
         )
 
-    return 18
+    return 22

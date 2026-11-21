@@ -219,6 +219,10 @@ TOOL_HINTS: dict[str, ToolHints] = {
     "untrim_surface": _adds("Untrim Surface"),
     "extend_surface": _adds("Extend Surface"),
     "offset_surface": _adds("Offset Surface"),
+    "move_face": _adds("Move Face"),
+    "delete_face": _adds("Delete Face"),
+    "add_surface_fillet": _adds("Add Surface Fillet"),
+    "cut_with_surface": _adds("Cut With Surface"),
     # export
     "export_step": _overwrites("Export STEP"),
     "export_iges": _overwrites("Export IGES"),

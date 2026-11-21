@@ -421,3 +421,152 @@ async def test_untrim_extend_and_offset(scratch):
     assert _area(extend) == pytest.approx(1500, abs=0.01)
     assert _area(offset) == pytest.approx(1500, abs=0.01)
     assert _boxes(adapter)["Surface-Offset1"][1] == pytest.approx(5, abs=0.01)
+
+
+# ---- phase 3: move face, delete face, fillets, cut with surface ----------------------
+
+
+async def _block(adapter: Any) -> None:
+    """A 40 x 30 x 20 mm block: top face at y = 20."""
+    from solidworks_mcp.adapters.base import ExtrusionParameters
+
+    assert (await adapter.create_part()).is_success
+    await _sketch(adapter, "Top", lambda: adapter.add_rectangle(0, 0, 40, 30))
+    assert (await adapter.create_extrusion(ExtrusionParameters(depth=20))).is_success
+
+
+def _volume(data: dict[str, Any]) -> float:
+    (solid,) = data["solid_bodies"]
+    return solid["volume_mm3"]
+
+
+@pytest.mark.asyncio
+async def test_move_face_offset_translate_rotate(scratch):
+    adapter = scratch.adapter
+    tools = await _tools(adapter)
+
+    volumes = []
+    for args in (
+        {"move_type": "offset", "distance_mm": 5},
+        {"move_type": "translate", "translate_mm": [5, 0, 0]},
+        {"move_type": "rotate", "origin_mm": [40, 0, 0], "angles_deg": [0, 0, 10]},
+    ):
+        await _block(adapter)
+        face = [20, 20, -15] if args["move_type"] == "offset" else [40, 10, -15]
+        volumes.append(
+            _volume(_ok(await tools["move_face"]({"face_points_mm": [face], **args})))
+        )
+    _look(adapter)
+    evidence("top up 5 mm, end out 5 mm, end turned 10°", volumes)
+    assert volumes[0] == pytest.approx(40 * 30 * 25, abs=0.01)
+    assert volumes[1] == pytest.approx(45 * 30 * 20, abs=0.01)
+    # The end leans 10° about its bottom edge: the block loses a wedge.
+    assert volumes[2] == pytest.approx(
+        24000 - 0.5 * 20 * 20 * math.tan(math.radians(10)) * 30, abs=1
+    )
+
+
+@pytest.mark.asyncio
+async def test_delete_face_and_patch_a_fillet(scratch):
+    adapter = scratch.adapter
+    tools = await _tools(adapter)
+
+    await _block(adapter)
+    opened = _ok(await tools["delete_face"]({"face_points_mm": [[20, 20, -15]]}))
+    assert opened["solid_bodies"] == []
+    (shell,) = opened["new_surface_bodies"]
+    assert (shell["face_count"], shell["area_mm2"]) == (5, 4000)
+
+    await _block(adapter)
+    assert (await adapter.add_fillet(5, ["0.04,0.02,-0.015"])).is_success
+    corner = [35 + 5 * math.cos(math.pi / 4), 15 + 5 * math.sin(math.pi / 4), -15]
+    patched = _ok(
+        await tools["delete_face"](
+            {"face_points_mm": [corner], "mode": "delete_and_patch"}
+        )
+    )
+    _look(adapter)
+    evidence(
+        "open box from the block; fillet removed, sharp corner back",
+        [shell, _volume(patched)],
+    )
+    assert _volume(patched) == pytest.approx(24000, abs=0.01)
+
+
+@pytest.mark.asyncio
+async def test_surface_fillets_edge_and_face(scratch):
+    adapter = scratch.adapter
+    tools = await _tools(adapter)
+
+    assert (await adapter.create_part()).is_success
+
+    async def _l_shape() -> None:
+        await adapter.add_line(0, 0, 40, 0)
+        await adapter.add_line(40, 0, 40, 30)
+
+    await _sketch(adapter, "Front", _l_shape)
+    _ok(
+        await tools["create_extruded_surface"](
+            {"sketch_name": "Sketch1", "depth_mm": 30}
+        )
+    )
+    edge = _ok(
+        await tools["add_surface_fillet"](
+            {"radius_mm": 5, "edge_points_mm": [[40, 0, 15]]}
+        )
+    )
+    # 2100 mm², less 2 x 5 mm strips, plus a quarter round r5 x 30 mm.
+    assert _area(edge) == pytest.approx(2100 - 300 + math.pi / 2 * 5 * 30, abs=0.01)
+
+    areas = []
+    for side in ([35, 3, 0], [25, 3, 0]):
+        assert (await adapter.create_part()).is_success
+        await _sketch(adapter, "Top", lambda: adapter.add_rectangle(0, -20, 40, 20))
+        await _sketch(adapter, "Front", lambda: adapter.add_line(30, 0, 30, 30))
+        _ok(await tools["create_planar_surface"]({"sketch_name": "Sketch1"}))
+        _ok(
+            await tools["create_extruded_surface"](
+                {"sketch_name": "Sketch2", "depth_mm": 40, "end_condition": "mid_plane"}
+            )
+        )
+        face = _ok(
+            await tools["add_surface_fillet"](
+                {
+                    "radius_mm": 5,
+                    "face1_points_mm": [[10, 0, 10]],
+                    "face2_points_mm": [[30, 15, 10]],
+                    "side_point_mm": side,
+                }
+            )
+        )
+        areas.append(_area(face))
+        box = _boxes(adapter)["Fillet1"]
+        # The fillet sits on the side point's side of the wall (x = 30).
+        assert (box[0] >= 29.99) == (side[0] > 30), box
+    _look(adapter)
+    evidence(
+        "edge fillet; face fillet on the +x side, then the -x side",
+        [_area(edge), *areas],
+    )
+    # Wall 30 x 40 less 5 mm, the floor on that side less 5 mm, plus the round.
+    rounded = math.pi / 2 * 5 * 40
+    assert areas[0] == pytest.approx(25 * 40 + 5 * 40 + rounded, abs=0.01)
+    assert areas[1] == pytest.approx(25 * 40 + 25 * 40 + rounded, abs=0.01)
+
+
+@pytest.mark.asyncio
+async def test_cut_with_surface(scratch):
+    adapter = scratch.adapter
+    tools = await _tools(adapter)
+
+    await _block(adapter)
+    await _sketch(adapter, "Front", lambda: adapter.add_line(-10, 10, 50, 10))
+    _ok(
+        await tools["create_extruded_surface"](
+            {"sketch_name": "Sketch2", "depth_mm": 60, "end_condition": "mid_plane"}
+        )
+    )
+    cut = _ok(await tools["cut_with_surface"]({"surface_name": "Surface-Extrude1"}))
+    _look(adapter)
+    evidence("block cut at y = 10 by a surface", cut["solid_bodies"])
+    assert _volume(cut) == pytest.approx(12000, abs=0.01)

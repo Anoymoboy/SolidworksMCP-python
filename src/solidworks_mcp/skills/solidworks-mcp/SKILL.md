@@ -255,6 +255,11 @@ arc, a line, a spline). Name sketches and curves as the tree shows them.
   each piece to keep, or to remove with `keep_pieces` false),
   `untrim_surface` (`internal` closes holes; outer edges need a
   `distance_pct`), `extend_surface`, `offset_surface`.
+- **Faces and fillets:** `move_face` (offset, translate or rotate faces of
+  a solid or surface), `delete_face` (delete-and-patch removes a fillet),
+  `add_surface_fillet` (edges of one surface body, or a face fillet between
+  two face sets, with a side point in the corner you want),
+  `cut_with_surface` (a surface or plane cuts the solids).
 - Before knitting into a solid or filling a volume, check
   `list_surface_bodies`: the set must have no open edges.
 - Faces and edges are picked by a point **on** them in mm (within 0.01 mm);

@@ -1,8 +1,8 @@
 {
  "tools": {
-  "total": 222,
+  "total": 226,
   "by_level": {
-   "stable": 149,
+   "stable": 153,
    "beta": 23,
    "experimental": 10,
    "planned": 40
@@ -252,6 +252,13 @@
     "level": "stable",
     "reason": "",
     "summary": "Build weldment structural members (tube, pipe, angle, beam) along sketch segments."
+   },
+   {
+    "name": "add_surface_fillet",
+    "family": "surfacing",
+    "level": "stable",
+    "reason": "",
+    "summary": "Fillet surfaces (Insert > Features > Fillet): edges of a surface body, or between two face sets."
    },
    {
     "name": "add_unfold",
@@ -707,6 +714,20 @@
     "level": "stable",
     "reason": "",
     "summary": "Save a 2D sketch as a custom weldment profile in the library, so add_structural_member can build members with it."
+   },
+   {
+    "name": "cut_with_surface",
+    "family": "surfacing",
+    "level": "stable",
+    "reason": "",
+    "summary": "Cut the part's solid bodies with a surface or plane (Insert > Cut > With Surface)."
+   },
+   {
+    "name": "delete_face",
+    "family": "surfacing",
+    "level": "stable",
+    "reason": "",
+    "summary": "Delete faces (Insert > Face > Delete): leave a gap, patch it, or fill it."
    },
    {
     "name": "delete_feature",
@@ -1220,6 +1241,13 @@
     "summary": "Join two or more weldment members that meet at a sketch point in one mitred corner, e.g. a leg and two rails."
    },
    {
+    "name": "move_face",
+    "family": "surfacing",
+    "level": "stable",
+    "reason": "",
+    "summary": "Move faces of a solid or surface (Insert > Face > Move Face): offset, translate or rotate."
+   },
+   {
     "name": "offset_surface",
     "family": "surfacing",
     "level": "stable",
@@ -1567,11 +1595,11 @@
  "com": {
   "type_library": "83A33D31-27C5-11CE-BFD4-00400513BB57x0x34x0",
   "core": {
-   "covered": 299,
+   "covered": 300,
    "total": 2838
   },
   "api": {
-   "covered": 349,
+   "covered": 352,
    "total": 5985
   },
   "interfaces": [
@@ -1666,6 +1694,7 @@
      "InsertCurveFilePoint",
      "InsertCutSurface",
      "InsertDatumTag2",
+     "InsertDeleteFace2",
      "InsertExtendSurface",
      "InsertGtol",
      "InsertHelix",

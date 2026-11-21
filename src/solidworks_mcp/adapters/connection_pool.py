@@ -2521,6 +2521,70 @@ class ConnectionPoolAdapter(SolidWorksAdapter):
             ),
         )
 
+    async def move_face(
+        self,
+        face_points_mm: list[list[float]],
+        move_type: str = "offset",
+        distance_mm: float | None = None,
+        translate_mm: list[float] | None = None,
+        origin_mm: list[float] | None = None,
+        angles_deg: list[float] | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Run move_face using pool."""
+        return await self._execute_with_pool(
+            "move_face",
+            lambda adapter: adapter.move_face(
+                face_points_mm,
+                move_type,
+                distance_mm,
+                translate_mm,
+                origin_mm,
+                angles_deg,
+            ),
+        )
+
+    async def delete_face(
+        self,
+        face_points_mm: list[list[float]],
+        mode: str = "delete",
+    ) -> AdapterResult[dict[str, Any]]:
+        """Run delete_face using pool."""
+        return await self._execute_with_pool(
+            "delete_face",
+            lambda adapter: adapter.delete_face(face_points_mm, mode),
+        )
+
+    async def add_surface_fillet(
+        self,
+        radius_mm: float,
+        edge_points_mm: list[list[float]] | None = None,
+        face1_points_mm: list[list[float]] | None = None,
+        face2_points_mm: list[list[float]] | None = None,
+        side_point_mm: list[float] | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Run add_surface_fillet using pool."""
+        return await self._execute_with_pool(
+            "add_surface_fillet",
+            lambda adapter: adapter.add_surface_fillet(
+                radius_mm,
+                edge_points_mm,
+                face1_points_mm,
+                face2_points_mm,
+                side_point_mm,
+            ),
+        )
+
+    async def cut_with_surface(
+        self,
+        surface_name: str,
+        flip: bool = False,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Run cut_with_surface using pool."""
+        return await self._execute_with_pool(
+            "cut_with_surface",
+            lambda adapter: adapter.cut_with_surface(surface_name, flip),
+        )
+
     async def add_unfold(
         self,
         fixed_face_point_mm: list[float],

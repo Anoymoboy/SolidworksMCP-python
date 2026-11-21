@@ -102,8 +102,15 @@ mm²).
   fillets). Use `CreateDefinition(swFmFillet=1)`, `Initialize(2)`,
   `SetFaces(1, faces)`, `SetFaces(2, faces)`,
   `ConicTypeForCrossSectionProfile = 0`, `DefaultRadius`,
-  `TrimAndAttachSurfaces`, `CreateFeature`. Which side the fillet takes
-  is probed in phase 3.
+  `TrimAndAttachSurfaces`, `CreateFeature`. The side is set afterwards:
+  `ReverseFaceNormal(1|2)` through `ModifyDefinition` (ignored at
+  creation); with a side point every pair is tried and the round
+  nearest the point kept.
+- Move face without references: translate by `TranslationParams`,
+  rotate by `RotationParams` (origin + angles).
+- Cut with surface: `InsertCutSurface(flip, 0, True, False, bodies,
+  error)` with the surface or plane selected; a block cut at mid
+  height kept 12000 of 24000 mm³.
 
 ## D8. Curves
 

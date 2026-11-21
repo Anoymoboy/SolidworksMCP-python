@@ -22,10 +22,10 @@ user, then merges, before the next phase starts.
 
 ## 3. Faces and fillets
 
-- [ ] 3.1 Probe the face fillet's side control and `InsertCutSurface`
-- [ ] 3.2 `move_face`, `delete_face`, `add_surface_fillet`, `cut_with_surface` through every layer; unit tests
-- [ ] 3.3 Tools, docs, skill, pitfalls; live tests
-- [ ] 3.4 Demo and merge
+- [x] 3.1 Probe the face fillet's side control and `InsertCutSurface`
+- [x] 3.2 `move_face`, `delete_face`, `add_surface_fillet`, `cut_with_surface` through every layer; unit tests
+- [x] 3.3 Tools, docs, skill, pitfalls; live tests
+- [x] 3.4 Demo and merge
 
 ## 4. Close-out
 

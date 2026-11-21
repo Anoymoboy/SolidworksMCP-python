@@ -1,10 +1,10 @@
 # Surfacing Tools
 
-Build surface bodies and the curves they hang on: splines and 3D curves in space, then extruded, revolved, planar, swept, lofted and boundary surfaces; knit, fill, trim, untrim, extend and offset them, and thicken or knit them into solids. Each tool reports the feature it built and the new surface body's area, measured after the build, and `list_surface_bodies` shows every surface body's area and open edges.
+Build surface bodies and the curves they hang on: splines and 3D curves in space, then extruded, revolved, planar, swept, lofted and boundary surfaces; knit, fill, trim, untrim, extend and offset them, and thicken or knit them into solids; move, delete and fillet faces, and cut solids with a surface. Each tool reports the feature it built and the new surface body's area, measured after the build, and `list_surface_bodies` shows every surface body's area and open edges.
 
 > **Prerequisite:** An active Part document. Inputs are in millimetres and degrees.
 
-**Total tools in this category: 18**
+**Total tools in this category: 22**
 
 A typical order: `create_sketch` or `create_3d_sketch` → `add_spline` / `add_line` / `add_arc` → `exit_sketch` → a surface tool → `list_surface_bodies`.
 
@@ -232,6 +232,58 @@ Offset faces of a solid or surface into a new surface body; 0 copies them.
 | `face_points_mm` | list of `[x, y, z]` | ✅ | | A point on each face |
 | `distance_mm` | number | ✅ | | Offset (0 or more) |
 | `reverse` | bool | | false | The other side |
+
+---
+
+### `move_face`
+
+Offset, translate or rotate faces of a solid or surface; neighbour faces stretch to follow.
+
+| Parameter | Type | Required | Default | Description |
+|-----------|------|----------|---------|-------------|
+| `face_points_mm` | list of `[x, y, z]` | ✅ | | A point on each face |
+| `move_type` | `offset` \| `translate` \| `rotate` | | `offset` | How to move |
+| `distance_mm` | number | offset | | Along the normal; negative moves into the body |
+| `translate_mm` | `[dx, dy, dz]` | translate | | The move |
+| `origin_mm` | `[x, y, z]` | rotate | | The point to turn about |
+| `angles_deg` | `[about x, about y, about z]` | rotate | | The turn |
+
+---
+
+### `delete_face`
+
+Delete faces. `delete` leaves an open surface body; `delete_and_patch` extends the neighbouring faces to close the gap (it removes a fillet and gives back the sharp corner); `delete_and_fill` fills the gap.
+
+| Parameter | Type | Required | Default | Description |
+|-----------|------|----------|---------|-------------|
+| `face_points_mm` | list of `[x, y, z]` | ✅ | | A point on each face |
+| `mode` | `delete` \| `delete_and_patch` \| `delete_and_fill` | | `delete` | What happens to the gap |
+
+---
+
+### `add_surface_fillet`
+
+Fillet surfaces: a constant radius on edges of one surface body, or a face fillet between two face sets (it trims and joins them). For edges of a solid use [`add_fillet`](modeling.md).
+
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| `radius_mm` | number | ✅ | Radius |
+| `edge_points_mm` | list of `[x, y, z]` | one of | Edges of a surface body |
+| `face1_points_mm`, `face2_points_mm` | lists of `[x, y, z]` | one of | The two face sets |
+| `side_point_mm` | `[x, y, z]` | | A point in the corner where the fillet goes (face fillet) |
+
+Without `side_point_mm` SOLIDWORKS picks the corner. With it the server tries each side and keeps the one whose round passes nearest the point.
+
+---
+
+### `cut_with_surface`
+
+Cut the part's solid bodies with a surface body or plane that crosses them.
+
+| Parameter | Type | Required | Default | Description |
+|-----------|------|----------|---------|-------------|
+| `surface_name` | string | ✅ | | Surface body or plane |
+| `flip` | bool | | false | Keep the other side |
 
 ---
 
