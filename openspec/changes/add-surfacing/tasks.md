@@ -12,7 +12,7 @@ user, then merges, before the next phase starts.
 - [x] 1.5 Real adapter mixins (D1, D3, D8, D9), method-flagged, through `_handle_com_operation`; fake-COM unit tests
 - [x] 1.6 `tools/surfacing.py`, registration, support levels, hints, catalog page, coverage rows, pitfalls
 - [x] 1.7 Skill surfacing section
-- [ ] 1.8 Live tests `tests/live/test_live_sw_surfacing.py`; demo and merge
+- [x] 1.8 Live tests `tests/live/test_live_sw_surfacing.py`; demo and merge
 
 ## 2. Knit, fill, thicken, trim, untrim, extend, offset
 
