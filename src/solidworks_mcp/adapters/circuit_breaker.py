@@ -3043,6 +3043,87 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
             },
         )
 
+    async def move_face(
+        self,
+        face_points_mm: list[list[float]],
+        move_type: str = "offset",
+        distance_mm: float | None = None,
+        translate_mm: list[float] | None = None,
+        origin_mm: list[float] | None = None,
+        angles_deg: list[float] | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Run move_face through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "move_face",
+            lambda: self.adapter.move_face(
+                face_points_mm,
+                move_type,
+                distance_mm,
+                translate_mm,
+                origin_mm,
+                angles_deg,
+            ),
+            input_dict={
+                "face_points_mm": face_points_mm,
+                "move_type": move_type,
+                "distance_mm": distance_mm,
+                "translate_mm": translate_mm,
+                "origin_mm": origin_mm,
+                "angles_deg": angles_deg,
+            },
+        )
+
+    async def delete_face(
+        self,
+        face_points_mm: list[list[float]],
+        mode: str = "delete",
+    ) -> AdapterResult[dict[str, Any]]:
+        """Run delete_face through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "delete_face",
+            lambda: self.adapter.delete_face(face_points_mm, mode),
+            input_dict={"face_points_mm": face_points_mm, "mode": mode},
+        )
+
+    async def add_surface_fillet(
+        self,
+        radius_mm: float,
+        edge_points_mm: list[list[float]] | None = None,
+        face1_points_mm: list[list[float]] | None = None,
+        face2_points_mm: list[list[float]] | None = None,
+        side_point_mm: list[float] | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Run add_surface_fillet through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "add_surface_fillet",
+            lambda: self.adapter.add_surface_fillet(
+                radius_mm,
+                edge_points_mm,
+                face1_points_mm,
+                face2_points_mm,
+                side_point_mm,
+            ),
+            input_dict={
+                "radius_mm": radius_mm,
+                "edge_points_mm": edge_points_mm,
+                "face1_points_mm": face1_points_mm,
+                "face2_points_mm": face2_points_mm,
+                "side_point_mm": side_point_mm,
+            },
+        )
+
+    async def cut_with_surface(
+        self,
+        surface_name: str,
+        flip: bool = False,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Run cut_with_surface through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "cut_with_surface",
+            lambda: self.adapter.cut_with_surface(surface_name, flip),
+            input_dict={"surface_name": surface_name, "flip": flip},
+        )
+
     async def add_unfold(
         self,
         fixed_face_point_mm: list[float],

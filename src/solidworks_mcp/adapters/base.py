@@ -3273,6 +3273,100 @@ class SolidWorksAdapter(ABC):
             error="offset_surface is not implemented by this adapter",
         )
 
+    async def move_face(
+        self,
+        face_points_mm: list[list[float]],
+        move_type: str = "offset",
+        distance_mm: float | None = None,
+        translate_mm: list[float] | None = None,
+        origin_mm: list[float] | None = None,
+        angles_deg: list[float] | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Offset, translate or rotate faces of a solid or surface body.
+
+        Args:
+            face_points_mm (list[list[float]]): see the ``move_face`` tool.
+            move_type (str): see the ``move_face`` tool.
+            distance_mm (float | None): see the ``move_face`` tool.
+            translate_mm (list[float] | None): see the ``move_face`` tool.
+            origin_mm (list[float] | None): see the ``move_face`` tool.
+            angles_deg (list[float] | None): see the ``move_face`` tool.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``feature``, ``feature_type``,
+            ``new_surface_bodies``, ``surface_bodies`` and ``solid_bodies``.
+        """
+        return AdapterResult(
+            status=AdapterResultStatus.ERROR,
+            error="move_face is not implemented by this adapter",
+        )
+
+    async def delete_face(
+        self,
+        face_points_mm: list[list[float]],
+        mode: str = "delete",
+    ) -> AdapterResult[dict[str, Any]]:
+        """Delete faces, or delete and patch / fill the gap.
+
+        Args:
+            face_points_mm (list[list[float]]): see the ``delete_face`` tool.
+            mode (str): see the ``delete_face`` tool.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``feature``, ``feature_type``,
+            ``new_surface_bodies``, ``surface_bodies`` and ``solid_bodies``.
+        """
+        return AdapterResult(
+            status=AdapterResultStatus.ERROR,
+            error="delete_face is not implemented by this adapter",
+        )
+
+    async def add_surface_fillet(
+        self,
+        radius_mm: float,
+        edge_points_mm: list[list[float]] | None = None,
+        face1_points_mm: list[list[float]] | None = None,
+        face2_points_mm: list[list[float]] | None = None,
+        side_point_mm: list[float] | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Fillet edges of a surface body, or between two face sets.
+
+        Args:
+            radius_mm (float): see the ``add_surface_fillet`` tool.
+            edge_points_mm (list[list[float]] | None): see the ``add_surface_fillet`` tool.
+            face1_points_mm (list[list[float]] | None): see the ``add_surface_fillet`` tool.
+            face2_points_mm (list[list[float]] | None): see the ``add_surface_fillet`` tool.
+            side_point_mm (list[float] | None): see the ``add_surface_fillet`` tool.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``feature``, ``feature_type``,
+            ``new_surface_bodies``, ``surface_bodies`` and ``solid_bodies``.
+        """
+        return AdapterResult(
+            status=AdapterResultStatus.ERROR,
+            error="add_surface_fillet is not implemented by this adapter",
+        )
+
+    async def cut_with_surface(
+        self,
+        surface_name: str,
+        flip: bool = False,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Cut the solid bodies with a surface body or plane.
+
+        Args:
+            surface_name (str): see the ``cut_with_surface`` tool.
+            flip (bool): see the ``cut_with_surface`` tool.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``feature``, ``feature_type``,
+            ``new_surface_bodies``, ``surface_bodies`` and ``solid_bodies``.
+        """
+        return AdapterResult(
+            status=AdapterResultStatus.ERROR,
+            error="cut_with_surface is not implemented by this adapter",
+        )
+
     async def add_unfold(
         self,
         fixed_face_point_mm: list[float],

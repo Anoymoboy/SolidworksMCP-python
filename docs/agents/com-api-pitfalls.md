@@ -1696,6 +1696,18 @@ the `add-surfacing` change's design.md has every call).
   `AccessSelections(model, null)`) and `ModifyDefinition(data, model,
   null)`; a 20 mm box became an 8000 mm³ solid. Both nulls must be
   `VT_DISPATCH` nulls.
+- **Move Face without references.** `InsertMoveFace3` with
+  `TranslationParams` (dx, dy, dz in metres) or `RotationParams` (origin,
+  then angles about x, y, z in radians) needs no direction or axis
+  selection. A translate by `Distance` with no direction reference builds
+  nothing.
+- **A face fillet's side is set after it is built.**
+  `ISimpleFilletFeatureData2.ReverseFaceNormal(set)` is a property with an
+  index: set it with `InvokeTypes(53, 0, 4, (24, 0), ((3, 1), (11, 1)), set,
+  value)`. At creation it is ignored; through `GetDefinition`,
+  `AccessSelections` and `ModifyDefinition` it works, but which pair gives
+  which corner depends on the faces and some pairs fail. `add_surface_fillet`
+  tries every pair and keeps the round nearest a point the caller gives.
 - **Untrim needs a distance for outer edges.** `InsertUntrimSurface2` with
   `Distance` 0 closes holes (internal edges) but builds nothing for outer
   edges; `Distance` is a percentage of the face's natural size.

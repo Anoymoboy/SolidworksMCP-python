@@ -30,4 +30,8 @@ SURFACING_CALLS: dict[str, tuple] = {
     "untrim_surface": ([0, 0, 0], "external", 50.0, False),
     "extend_surface": (10.0, [[0, 0, 0]], None, "linear"),
     "offset_surface": ([[0, 0, 0]], 5.0, True),
+    "move_face": ([[0, 0, 0]], "rotate", None, None, [0, 0, 0], [0, 0, 10]),
+    "delete_face": ([[0, 0, 0]], "delete_and_patch"),
+    "add_surface_fillet": (5.0, None, [[0, 0, 0]], [[1, 1, 1]], [2, 2, 2]),
+    "cut_with_surface": ("Surface-Extrude1", True),
 }

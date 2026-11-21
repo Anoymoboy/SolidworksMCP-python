@@ -35,8 +35,10 @@ def test_inputs_validate() -> None:
 
 
 @pytest.mark.asyncio
-async def test_registers_eighteen_tools(mcp_server, mock_adapter, mock_config) -> None:  # noqa: ANN001
-    assert await register_surfacing_tools(mcp_server, mock_adapter, mock_config) == 18
+async def test_registers_twenty_two_tools(
+    mcp_server, mock_adapter, mock_config
+) -> None:  # noqa: ANN001
+    assert await register_surfacing_tools(mcp_server, mock_adapter, mock_config) == 22
 
 
 @pytest.mark.asyncio
@@ -133,4 +135,31 @@ async def test_phase_2_tools(mcp_server, mock_adapter, mock_config) -> None:  # 
     assert result["message"] == "Built Thicken1"
     assert result["data"]["solid_bodies"] == [
         {"name": "Thicken1", "volume_mm3": 2000.0}
+    ]
+
+
+@pytest.mark.asyncio
+async def test_phase_3_tools(mcp_server, mock_adapter, mock_config) -> None:  # noqa: ANN001
+    await register_surfacing_tools(mcp_server, mock_adapter, mock_config)
+    tools = await _tools(mcp_server)
+    await mock_adapter.create_part()
+    await mock_adapter.create_sketch("Front")
+    await mock_adapter.exit_sketch()
+    await tools["create_extruded_surface"]({"sketch_name": "Sketch1", "depth_mm": 20})
+    point = [0, 0, 0]
+    calls = [
+        (
+            "add_surface_fillet",
+            {"radius_mm": 5, "edge_points_mm": [point]},
+        ),
+        ("thicken_surface", {"surface_name": "Fillet1", "thickness_mm": 1}),
+        ("move_face", {"face_points_mm": [point], "distance_mm": 1}),
+        ("delete_face", {"face_points_mm": [point], "mode": "delete_and_fill"}),
+        ("cut_with_surface", {"surface_name": "Sketch1"}),
+    ]
+    for name, args in calls:
+        result = await tools[name](args)
+        assert result["status"] == "success", (name, result)
+    assert result["data"]["solid_bodies"] == [
+        {"name": "SurfaceCut1", "volume_mm3": 1500.0}
     ]
