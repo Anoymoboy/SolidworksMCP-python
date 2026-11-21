@@ -227,6 +227,30 @@ the drawing's cut list.
   restarts the server. If a tool the docs name is missing, the server is
   older than the install.
 
+## Surfacing
+
+Surface bodies have area but no volume. Their sketches may be **open** (an
+arc, a line, a spline). Name sketches and curves as the tree shows them.
+
+- **Curves in space:** `create_3d_sketch`, then `add_spline` with `x`, `y`,
+  `z` points (mm; `closed: true` joins the ends), `add_3d_line` or
+  `add_3d_arc`, then `exit_sketch`. Or build a feature curve:
+  `create_curve_through_points`, `create_projected_curve` (sketch on a
+  crossing sketch, or onto faces), `create_composite_curve` (pieces that meet
+  end to end), `create_helix` (a circle sketch; give two of height, pitch,
+  revolutions).
+- **Surfaces:** `create_extruded_surface`, `create_revolved_surface` (needs a
+  centerline), `create_planar_surface` (a closed flat sketch, or a loop of
+  edges picked by points), `create_swept_surface` (profile + path),
+  `create_lofted_surface` (profiles in order), `create_boundary_surface`
+  (curves in direction 1, optional crossing curves in direction 2).
+- Every surface tool returns the new surface body with its area (mm²) and
+  open-edge count. Check the area against a hand calculation (an arc of
+  radius r extruded d has area π·r·d). `list_surface_bodies` lists them all;
+  a body with no open edges is closed.
+- Faces and edges are picked by a point **on** them in mm (within 0.01 mm);
+  find points with `list_faces`.
+
 ## Check the result
 
 A tool returning `status: success` means SolidWorks accepted the call, not

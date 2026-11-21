@@ -23,6 +23,7 @@ from .server_admin import register_server_admin_tools
 from .sheet_metal import register_sheet_metal_tools
 from .simulation import register_simulation_tools
 from .sketching import register_sketching_tools
+from .surfacing import register_surfacing_tools
 from .template_management import register_template_management_tools
 from .vba_generation import register_vba_generation_tools
 from .weldments import register_weldment_tools
@@ -50,6 +51,7 @@ async def register_tools(mcp: FastMCP, adapter: Any, config: Any) -> int:
     await register_engineering_data_tools(mcp, adapter, config)
     await register_sheet_metal_tools(mcp, adapter, config)
     await register_weldment_tools(mcp, adapter, config)
+    await register_surfacing_tools(mcp, adapter, config)
     await register_analysis_tools(mcp, adapter, config)
     await register_export_tools(mcp, adapter, config)
     await register_automation_tools(mcp, adapter, config)

@@ -29,6 +29,7 @@ from .base import (
     SolidWorksModel,
     SweepParameters,
 )
+from .mock_surfacing import MockSurfacingMixin
 from .mock_weldments import MockWeldmentsMixin
 from .solidworks.drawing_standard import gtol_problem
 from .solidworks.features import _AXIS_PLANE_PAIRS
@@ -168,7 +169,7 @@ def ntpath_stem(path: str) -> str:
     return ntpath.splitext(ntpath.basename(path))[0] or "Form"
 
 
-class MockSolidWorksAdapter(MockWeldmentsMixin, SolidWorksAdapter):
+class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAdapter):
     """Mock adapter that simulates SolidWorks operations.
 
     Args:
@@ -2203,12 +2204,16 @@ class MockSolidWorksAdapter(MockWeldmentsMixin, SolidWorksAdapter):
             execution_time=self._delays["sketch_operation"] / 2,
         )
 
-    async def add_spline(self, points: list[dict[str, float]]) -> AdapterResult[str]:
+    async def add_spline(
+        self, points: list[dict[str, float]], closed: bool = False
+    ) -> AdapterResult[str]:
         """Mock adding a NURBS spline through the supplied points.
 
         Args:
             points (list[dict[str, float]]): Ordered control points with
-                ``"x"`` / ``"y"`` keys. Minimum 2 points.
+                ``"x"`` / ``"y"`` (and, in a 3D sketch, ``"z"``) keys.
+                Minimum 2 points.
+            closed (bool): Close the spline; needs at least 3 points.
 
         Returns:
             AdapterResult[str]: The result produced by the operation.
@@ -2221,6 +2226,11 @@ class MockSolidWorksAdapter(MockWeldmentsMixin, SolidWorksAdapter):
             return AdapterResult(
                 status=AdapterResultStatus.ERROR,
                 error="add_spline requires at least 2 points",
+            )
+        if closed and len(points) < 3:
+            return AdapterResult(
+                status=AdapterResultStatus.ERROR,
+                error="A closed spline needs at least 3 points",
             )
         # Match the real adapter's point contract: each dict must carry
         # both ``x`` and ``y`` keys, or the live impl raises KeyError on

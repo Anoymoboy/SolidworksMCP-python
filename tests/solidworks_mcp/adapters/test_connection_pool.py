@@ -1770,7 +1770,7 @@ async def test_connection_pool_forwards_explicit_templates() -> None:
 
 
 _SKETCH_PASSTHROUGHS = [
-    ("add_spline", ([{"x": 0.0, "y": 0.0}, {"x": 1.0, "y": 2.0}],)),
+    ("add_spline", ([{"x": 0.0, "y": 0.0}, {"x": 1.0, "y": 2.0}], False)),
     ("add_polygon", (0.0, 0.0, 5.0, 6)),
     ("add_ellipse", (0.0, 0.0, 10.0, 5.0)),
     ("sketch_linear_pattern", (["Arc1"], 1.0, 0.0, 20.0, 3)),

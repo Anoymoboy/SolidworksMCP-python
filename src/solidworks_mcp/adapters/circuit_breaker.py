@@ -1235,12 +1235,14 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
             },
         )
 
-    async def add_spline(self, points: list[dict[str, float]]) -> AdapterResult[str]:
+    async def add_spline(
+        self, points: list[dict[str, float]], closed: bool = False
+    ) -> AdapterResult[str]:
         """Add spline through circuit breaker."""
         return await self._execute_with_circuit_breaker(
             "add_spline",
-            lambda: self.adapter.add_spline(points),
-            input_dict={"points": points},
+            lambda: self.adapter.add_spline(points, closed),
+            input_dict={"points": points, "closed": closed},
         )
 
     async def add_polygon(
@@ -2714,6 +2716,196 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
             "get_body_mass_properties",
             lambda: self.adapter.get_body_mass_properties(body_points_mm),
             input_dict={"body_points_mm": body_points_mm},
+        )
+
+    async def create_extruded_surface(
+        self,
+        sketch_name: str,
+        depth_mm: float,
+        end_condition: str = "blind",
+        reverse: bool = False,
+        depth2_mm: float | None = None,
+        cap_ends: bool = False,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Run create_extruded_surface through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "create_extruded_surface",
+            lambda: self.adapter.create_extruded_surface(
+                sketch_name, depth_mm, end_condition, reverse, depth2_mm, cap_ends
+            ),
+            input_dict={
+                "sketch_name": sketch_name,
+                "depth_mm": depth_mm,
+                "end_condition": end_condition,
+                "reverse": reverse,
+                "depth2_mm": depth2_mm,
+                "cap_ends": cap_ends,
+            },
+        )
+
+    async def create_revolved_surface(
+        self,
+        sketch_name: str,
+        angle_deg: float = 360.0,
+        reverse: bool = False,
+        mid_plane: bool = False,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Run create_revolved_surface through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "create_revolved_surface",
+            lambda: self.adapter.create_revolved_surface(
+                sketch_name, angle_deg, reverse, mid_plane
+            ),
+            input_dict={
+                "sketch_name": sketch_name,
+                "angle_deg": angle_deg,
+                "reverse": reverse,
+                "mid_plane": mid_plane,
+            },
+        )
+
+    async def create_planar_surface(
+        self,
+        sketch_name: str | None = None,
+        edge_points_mm: list[list[float]] | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Run create_planar_surface through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "create_planar_surface",
+            lambda: self.adapter.create_planar_surface(sketch_name, edge_points_mm),
+            input_dict={"sketch_name": sketch_name, "edge_points_mm": edge_points_mm},
+        )
+
+    async def create_swept_surface(
+        self,
+        profile: str,
+        path: str,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Run create_swept_surface through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "create_swept_surface",
+            lambda: self.adapter.create_swept_surface(profile, path),
+            input_dict={"profile": profile, "path": path},
+        )
+
+    async def create_lofted_surface(
+        self,
+        profiles: list[str],
+        guide_curves: list[str] | None = None,
+        closed: bool = False,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Run create_lofted_surface through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "create_lofted_surface",
+            lambda: self.adapter.create_lofted_surface(profiles, guide_curves, closed),
+            input_dict={
+                "profiles": profiles,
+                "guide_curves": guide_curves,
+                "closed": closed,
+            },
+        )
+
+    async def create_boundary_surface(
+        self,
+        direction1: list[str],
+        direction2: list[str] | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Run create_boundary_surface through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "create_boundary_surface",
+            lambda: self.adapter.create_boundary_surface(direction1, direction2),
+            input_dict={"direction1": direction1, "direction2": direction2},
+        )
+
+    async def create_curve_through_points(
+        self,
+        points_mm: list[list[float]],
+        closed: bool = False,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Run create_curve_through_points through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "create_curve_through_points",
+            lambda: self.adapter.create_curve_through_points(points_mm, closed),
+            input_dict={"points_mm": points_mm, "closed": closed},
+        )
+
+    async def create_projected_curve(
+        self,
+        sketch_name: str,
+        onto_sketch: str | None = None,
+        face_points_mm: list[list[float]] | None = None,
+        reverse: bool = False,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Run create_projected_curve through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "create_projected_curve",
+            lambda: self.adapter.create_projected_curve(
+                sketch_name, onto_sketch, face_points_mm, reverse
+            ),
+            input_dict={
+                "sketch_name": sketch_name,
+                "onto_sketch": onto_sketch,
+                "face_points_mm": face_points_mm,
+                "reverse": reverse,
+            },
+        )
+
+    async def create_composite_curve(
+        self,
+        sketch_names: list[str] | None = None,
+        edge_points_mm: list[list[float]] | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Run create_composite_curve through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "create_composite_curve",
+            lambda: self.adapter.create_composite_curve(sketch_names, edge_points_mm),
+            input_dict={"sketch_names": sketch_names, "edge_points_mm": edge_points_mm},
+        )
+
+    async def create_helix(
+        self,
+        sketch_name: str,
+        defined_by: str = "pitch_and_revolutions",
+        height_mm: float | None = None,
+        pitch_mm: float | None = None,
+        revolutions: float | None = None,
+        clockwise: bool = False,
+        reverse: bool = False,
+        start_angle_deg: float = 0.0,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Run create_helix through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "create_helix",
+            lambda: self.adapter.create_helix(
+                sketch_name,
+                defined_by,
+                height_mm,
+                pitch_mm,
+                revolutions,
+                clockwise,
+                reverse,
+                start_angle_deg,
+            ),
+            input_dict={
+                "sketch_name": sketch_name,
+                "defined_by": defined_by,
+                "height_mm": height_mm,
+                "pitch_mm": pitch_mm,
+                "revolutions": revolutions,
+                "clockwise": clockwise,
+                "reverse": reverse,
+                "start_angle_deg": start_angle_deg,
+            },
+        )
+
+    async def list_surface_bodies(
+        self,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Run list_surface_bodies through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "list_surface_bodies",
+            lambda: self.adapter.list_surface_bodies(),
+            input_dict={},
         )
 
     async def add_unfold(

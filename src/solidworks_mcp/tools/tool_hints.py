@@ -200,6 +200,18 @@ TOOL_HINTS: dict[str, ToolHints] = {
     "trim_members_to_plane": _adds("Trim Members to Plane"),
     "miter_corner": _adds("Miter Corner"),
     "get_body_mass_properties": _reads("Get Body Mass Properties"),
+    # surfacing
+    "create_extruded_surface": _adds("Create Extruded Surface"),
+    "create_revolved_surface": _adds("Create Revolved Surface"),
+    "create_planar_surface": _adds("Create Planar Surface"),
+    "create_swept_surface": _adds("Create Swept Surface"),
+    "create_lofted_surface": _adds("Create Lofted Surface"),
+    "create_boundary_surface": _adds("Create Boundary Surface"),
+    "create_curve_through_points": _adds("Create Curve Through XYZ Points"),
+    "create_projected_curve": _adds("Create Projected Curve"),
+    "create_composite_curve": _adds("Create Composite Curve"),
+    "create_helix": _adds("Create Helix"),
+    "list_surface_bodies": _reads("List Surface Bodies"),
     # export
     "export_step": _overwrites("Export STEP"),
     "export_iges": _overwrites("Export IGES"),

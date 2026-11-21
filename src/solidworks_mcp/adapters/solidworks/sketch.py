@@ -9,6 +9,7 @@ from typing import Any, cast
 
 from .. import sw_type_info as _sw_type_info
 from ..base import AdapterResult, AdapterResultStatus
+from .surfacing import spline_points as spline_points_m
 
 # swConstraintType_e values per the official SolidWorks API enum docs
 # (SolidWorks.Interop.swconst). The legacy IModelDoc2.SketchAddConstraints
@@ -129,8 +130,10 @@ class SolidWorksSketchMixin:
     ) -> AdapterResult[str]:
         return _add_arc_impl(self, center_x, center_y, start_x, start_y, end_x, end_y)
 
-    async def add_spline(self, points: list[dict[str, float]]) -> AdapterResult[str]:
-        return _add_spline_impl(self, points)
+    async def add_spline(
+        self, points: list[dict[str, float]], closed: bool = False
+    ) -> AdapterResult[str]:
+        return _add_spline_impl(self, points, closed)
 
     async def add_centerline(
         self, x1: float, y1: float, x2: float, y2: float
@@ -641,8 +644,17 @@ def _add_arc_impl(
     )
 
 
+def _is_3d_sketch(adapter: Any) -> bool:
+    """True when the open sketch is a 3D sketch."""
+    sketch = adapter.currentSketch
+    if sketch is None:
+        return False
+    adapter._attempt(lambda: _sw_type_info.flag_members(sketch, "Is3D"), default=0)
+    return adapter._attempt(lambda: sketch.Is3D(), default=False) is True
+
+
 def _add_spline_impl(
-    adapter: Any, points: list[dict[str, float]]
+    adapter: Any, points: list[dict[str, float]], closed: bool = False
 ) -> AdapterResult[str]:
     """Add a NURBS spline through the supplied control points.
 
@@ -681,9 +693,11 @@ def _add_spline_impl(
         if len(points) < 2:
             raise Exception("add_spline requires at least 2 points")
 
-        spline_points: list[float] = []
-        for point in points:
-            spline_points.extend([point["x"] / 1000.0, point["y"] / 1000.0, 0.0])
+        # ``z`` counts only in a 3D sketch; a closed spline repeats its
+        # first point at the end, which is how CreateSpline2 closes it.
+        if closed and len(points) < 3:
+            raise Exception("A closed spline needs at least 3 points")
+        spline_points = spline_points_m(points, _is_3d_sketch(adapter), closed)
 
         # pywin32 late binding unpacks a bare list into N positional
         # VARIANTs, so SolidWorks sees 3*N+1 arguments instead of 2 and

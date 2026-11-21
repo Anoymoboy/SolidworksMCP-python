@@ -1659,6 +1659,36 @@ Measured live on SOLIDWORKS 2025 with the weldment sample benchmark parts,
   `IBodyFolder.SetAutomaticCutList(True)` and `UpdateCutList`. Turning it off
   again keeps them.
 
+## 53. Surfacing: features that return nothing, and marks that matter
+
+Measured live on SOLIDWORKS 2025, 2026-11-20/21 (`spikes/surfacing/probe_*.py`;
+the `add-surfacing` change's design.md has every call).
+
+- **The return value lies.** `FeatureExtruRefSurface3`, `InsertLoftRefSurface2`,
+  `InsertNetBlend`, `InsertExtendSurface` and `InsertOffsetSurface` built
+  their feature and returned `None` (the `IModelDoc2` ones are void). Compare
+  the feature tree before and after instead; the surfacing tools do.
+- **Some live on `IModelDoc2`, not the feature manager:** `InsertPlanarRefSurface`,
+  `InsertLoftRefSurface2`, `InsertExtendSurface`, `InsertOffsetSurface`,
+  `InsertDeleteFace2`, `InsertCompositeCurve`, `InsertHelix`,
+  `InsertProjectedSketch2`, `InsertCurveFileBegin/Point/End`. Asking the
+  feature manager raises `AttributeError: <unknown>.<method>`.
+- **Mark 1 or nothing.** Knit (`InsertSewRefSurface`) needs each surface body
+  on mark 1, fill (`InsertFillSurface2`) each boundary edge on mark 1, thicken
+  (`FeatureBossThicken`) the surface body on mark 1, and a composite curve
+  each sketch segment on mark 1. Mark 0 builds nothing and raises nothing.
+- **Boundary surface is `InsertNetBlend`** with type 2, direction-1 curves on
+  mark 1 and direction-2 on mark 2, after `SetNetBlendCurveData` per curve and
+  `SetNetBlendDirectionData` per direction. There is no
+  `InsertBoundarySurface`.
+- **Trim pieces are picked by point.** Select the tool, call
+  `PreTrimSurface`, then `SelectByID2("", "SURFACEBODY", x, y, z, True, 0,
+  null, 0)` on a point of each piece, then `PostTrimSurface`. The pick
+  returns False and still counts. `GetPreTrimmedBodies` returns nothing.
+- **Face fillets need `ISimpleFilletFeatureData2`.** `FeatureFillet3` refuses
+  face fillets since 2020 whatever the options. `SetFaces` takes
+  `swSimpleFilletWhichFaces_e` 1 and 2 (0 is the single-radius set).
+
 ## Adapter wiring traps — not COM, same silent-failure shape
 
 These are not SolidWorks issues, but they fail the same way: the code imports, the tests

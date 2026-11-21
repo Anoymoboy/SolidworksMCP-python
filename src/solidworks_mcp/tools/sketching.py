@@ -208,7 +208,14 @@ class AddSplineInput(BaseModel):
     """
 
     points: list[dict[str, float]] = Field(
-        description="List of spline control points with x, y coordinates"
+        description=(
+            "Points the spline passes through, each {'x', 'y'} in mm; in a 3D "
+            "sketch (create_3d_sketch) add 'z' too. 'z' is ignored in a 2D sketch."
+        )
+    )
+    closed: bool = Field(
+        default=False,
+        description="Close the spline back to its first point (needs 3+ points).",
     )
 
 
@@ -634,20 +641,22 @@ async def register_sketching_tools(
 
     @mcp.tool()
     async def add_spline(input_data: AddSplineInput) -> dict[str, Any]:
-        """Draw a smooth spline through a list of points in the open sketch, in mm.
+        """Draw a smooth spline through a list of points in the open 2D or 3D sketch, in mm.
 
-        Use it for free-form curves such as an aerofoil or a handle profile. Needs: an
-        open sketch (`create_sketch`). Changes: adds a spline. Returns: `spline` with
-        `id`, `control_points` and `point_count`.
+        Use it for free-form curves such as an aerofoil, a handle profile, or a
+        curve in space for a boundary or swept surface (open a 3D sketch with
+        `create_3d_sketch` and give each point a `z`). `closed` joins the end
+        back to the start. Needs: an open sketch. Changes: adds a spline.
+        Returns: `spline` with `id`, `control_points`, `point_count` and `closed`.
 
         Args:
-            input_data: The spline. `points` (a list of {"x", "y"} in mm) is
-                required.
+            input_data: The spline. `points` (a list of {"x", "y"} in mm, plus
+                "z" in a 3D sketch) is required; `closed` is optional.
 
         Returns:
             dict[str, Any]: The spline added.
         """
-        result = await adapter.add_spline(input_data.points)
+        result = await adapter.add_spline(input_data.points, input_data.closed)
 
         require_success(result, context="Failed to add spline")
         spline_id = result.data
@@ -658,6 +667,7 @@ async def register_sketching_tools(
                 "id": spline_id,
                 "control_points": input_data.points,
                 "point_count": len(input_data.points),
+                "closed": input_data.closed,
             },
             "execution_time": result.execution_time,
         }
