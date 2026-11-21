@@ -35,8 +35,8 @@ def test_inputs_validate() -> None:
 
 
 @pytest.mark.asyncio
-async def test_registers_eleven_tools(mcp_server, mock_adapter, mock_config) -> None:  # noqa: ANN001
-    assert await register_surfacing_tools(mcp_server, mock_adapter, mock_config) == 11
+async def test_registers_eighteen_tools(mcp_server, mock_adapter, mock_config) -> None:  # noqa: ANN001
+    assert await register_surfacing_tools(mcp_server, mock_adapter, mock_config) == 18
 
 
 @pytest.mark.asyncio
@@ -101,3 +101,36 @@ async def test_an_adapter_without_surfacing_says_so(mcp_server, mock_config) -> 
     result = await tools["list_surface_bodies"]()
     assert result["status"] == "error"
     assert "list_surface_bodies is not implemented" in result["message"]
+
+
+@pytest.mark.asyncio
+async def test_phase_2_tools(mcp_server, mock_adapter, mock_config) -> None:  # noqa: ANN001
+    await register_surfacing_tools(mcp_server, mock_adapter, mock_config)
+    tools = await _tools(mcp_server)
+    await mock_adapter.create_part()
+    for plane in ("Front", "Top"):
+        await mock_adapter.create_sketch(plane)
+        await mock_adapter.exit_sketch()
+    await tools["create_extruded_surface"]({"sketch_name": "Sketch1", "depth_mm": 20})
+    await tools["create_planar_surface"]({"sketch_name": "Sketch2"})
+    point = [0, 0, 0]
+
+    calls = [
+        ("trim_surface", {"pieces_mm": [point], "trim_tool": "Sketch1"}),
+        ("untrim_surface", {"face_point_mm": point, "distance_pct": 10}),
+        ("extend_surface", {"distance_mm": 5, "face_point_mm": point}),
+        ("offset_surface", {"face_points_mm": [point], "distance_mm": 2}),
+        ("create_filled_surface", {"edge_points_mm": [point]}),
+        (
+            "knit_surfaces",
+            {"surface_names": ["Surface-Offset1", "Surface-Fill1"]},
+        ),
+        ("thicken_surface", {"surface_name": "Surface-Knit1", "thickness_mm": 1}),
+    ]
+    for name, args in calls:
+        result = await tools[name](args)
+        assert result["status"] == "success", (name, result)
+    assert result["message"] == "Built Thicken1"
+    assert result["data"]["solid_bodies"] == [
+        {"name": "Thicken1", "volume_mm3": 2000.0}
+    ]

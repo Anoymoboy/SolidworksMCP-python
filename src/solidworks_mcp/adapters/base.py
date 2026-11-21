@@ -3111,6 +3111,168 @@ class SolidWorksAdapter(ABC):
             error="list_surface_bodies is not implemented by this adapter",
         )
 
+    async def knit_surfaces(
+        self,
+        surface_names: list[str],
+        create_solid: bool = False,
+        merge_entities: bool = True,
+        gap_tolerance_mm: float = 0.0025,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Knit surface bodies into one, or into a solid when they close a volume.
+
+        Args:
+            surface_names (list[str]): see the ``knit_surfaces`` tool.
+            create_solid (bool): see the ``knit_surfaces`` tool.
+            merge_entities (bool): see the ``knit_surfaces`` tool.
+            gap_tolerance_mm (float): see the ``knit_surfaces`` tool.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``feature``, ``feature_type``,
+            ``new_surface_bodies``, ``surface_bodies`` and ``solid_bodies``.
+        """
+        return AdapterResult(
+            status=AdapterResultStatus.ERROR,
+            error="knit_surfaces is not implemented by this adapter",
+        )
+
+    async def create_filled_surface(
+        self,
+        edge_points_mm: list[list[float]],
+    ) -> AdapterResult[dict[str, Any]]:
+        """Patch a closed loop of edges with a filled surface.
+
+        Args:
+            edge_points_mm (list[list[float]]): see the ``create_filled_surface`` tool.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``feature``, ``feature_type``,
+            ``new_surface_bodies``, ``surface_bodies`` and ``solid_bodies``.
+        """
+        return AdapterResult(
+            status=AdapterResultStatus.ERROR,
+            error="create_filled_surface is not implemented by this adapter",
+        )
+
+    async def thicken_surface(
+        self,
+        surface_name: str,
+        thickness_mm: float,
+        side: str = "side1",
+        fill_volume: bool = False,
+        merge_result: bool = True,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Thicken a surface body into a solid, or fill a closed one's volume.
+
+        Args:
+            surface_name (str): see the ``thicken_surface`` tool.
+            thickness_mm (float): see the ``thicken_surface`` tool.
+            side (str): see the ``thicken_surface`` tool.
+            fill_volume (bool): see the ``thicken_surface`` tool.
+            merge_result (bool): see the ``thicken_surface`` tool.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``feature``, ``feature_type``,
+            ``new_surface_bodies``, ``surface_bodies`` and ``solid_bodies``.
+        """
+        return AdapterResult(
+            status=AdapterResultStatus.ERROR,
+            error="thicken_surface is not implemented by this adapter",
+        )
+
+    async def trim_surface(
+        self,
+        pieces_mm: list[list[float]],
+        trim_tool: str | None = None,
+        mutual_surfaces: list[str] | None = None,
+        keep_pieces: bool = True,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Trim surfaces with a tool, or against each other, keeping or removing picked pieces.
+
+        Args:
+            pieces_mm (list[list[float]]): see the ``trim_surface`` tool.
+            trim_tool (str | None): see the ``trim_surface`` tool.
+            mutual_surfaces (list[str] | None): see the ``trim_surface`` tool.
+            keep_pieces (bool): see the ``trim_surface`` tool.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``feature``, ``feature_type``,
+            ``new_surface_bodies``, ``surface_bodies`` and ``solid_bodies``.
+        """
+        return AdapterResult(
+            status=AdapterResultStatus.ERROR,
+            error="trim_surface is not implemented by this adapter",
+        )
+
+    async def untrim_surface(
+        self,
+        face_point_mm: list[float],
+        edges: str = "all",
+        distance_pct: float = 0.0,
+        merge_result: bool = True,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Untrim a surface face: close its holes and extend its outer edges.
+
+        Args:
+            face_point_mm (list[float]): see the ``untrim_surface`` tool.
+            edges (str): see the ``untrim_surface`` tool.
+            distance_pct (float): see the ``untrim_surface`` tool.
+            merge_result (bool): see the ``untrim_surface`` tool.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``feature``, ``feature_type``,
+            ``new_surface_bodies``, ``surface_bodies`` and ``solid_bodies``.
+        """
+        return AdapterResult(
+            status=AdapterResultStatus.ERROR,
+            error="untrim_surface is not implemented by this adapter",
+        )
+
+    async def extend_surface(
+        self,
+        distance_mm: float,
+        edge_points_mm: list[list[float]] | None = None,
+        face_point_mm: list[float] | None = None,
+        extend_type: str = "same_surface",
+    ) -> AdapterResult[dict[str, Any]]:
+        """Extend a surface's edges, or every edge of a face, by a distance.
+
+        Args:
+            distance_mm (float): see the ``extend_surface`` tool.
+            edge_points_mm (list[list[float]] | None): see the ``extend_surface`` tool.
+            face_point_mm (list[float] | None): see the ``extend_surface`` tool.
+            extend_type (str): see the ``extend_surface`` tool.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``feature``, ``feature_type``,
+            ``new_surface_bodies``, ``surface_bodies`` and ``solid_bodies``.
+        """
+        return AdapterResult(
+            status=AdapterResultStatus.ERROR,
+            error="extend_surface is not implemented by this adapter",
+        )
+
+    async def offset_surface(
+        self,
+        face_points_mm: list[list[float]],
+        distance_mm: float,
+        reverse: bool = False,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Offset faces into a new surface body.
+
+        Args:
+            face_points_mm (list[list[float]]): see the ``offset_surface`` tool.
+            distance_mm (float): see the ``offset_surface`` tool.
+            reverse (bool): see the ``offset_surface`` tool.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``feature``, ``feature_type``,
+            ``new_surface_bodies``, ``surface_bodies`` and ``solid_bodies``.
+        """
+        return AdapterResult(
+            status=AdapterResultStatus.ERROR,
+            error="offset_surface is not implemented by this adapter",
+        )
+
     async def add_unfold(
         self,
         fixed_face_point_mm: list[float],

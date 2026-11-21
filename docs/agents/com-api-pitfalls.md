@@ -1681,10 +1681,24 @@ the `add-surfacing` change's design.md has every call).
   mark 1 and direction-2 on mark 2, after `SetNetBlendCurveData` per curve and
   `SetNetBlendDirectionData` per direction. There is no
   `InsertBoundarySurface`.
-- **Trim pieces are picked by point.** Select the tool, call
+- **Trim pieces are picked on screen.** Select the tool, call
   `PreTrimSurface`, then `SelectByID2("", "SURFACEBODY", x, y, z, True, 0,
-  null, 0)` on a point of each piece, then `PostTrimSurface`. The pick
-  returns False and still counts. `GetPreTrimmedBodies` returns nothing.
+  null, 0)` on a point of each piece, then `PostTrimSurface`. The pick is a
+  screen pick: in a view where the point is hidden or edge-on, SOLIDWORKS
+  keeps its default piece and builds nothing or the wrong half. Turn to the
+  standard view facing the piece's face first (`ISurface.EvaluateAtPoint`'s
+  first three values are the normal). The pick returns False and still
+  counts. Selecting the bodies `GetPreTrimmedBodies` returns is ignored, and
+  `SelectByRay` selects the original body, not the piece.
+- **Knit into a solid needs a second step.** `InsertSewRefSurface`'s
+  `TryToFormSolid` is ignored: the knit stays a closed surface. Set
+  `UseTryToFormSolid` on its `ISurfaceKnitFeatureData` (after
+  `AccessSelections(model, null)`) and `ModifyDefinition(data, model,
+  null)`; a 20 mm box became an 8000 mm³ solid. Both nulls must be
+  `VT_DISPATCH` nulls.
+- **Untrim needs a distance for outer edges.** `InsertUntrimSurface2` with
+  `Distance` 0 closes holes (internal edges) but builds nothing for outer
+  edges; `Distance` is a percentage of the face's natural size.
 - **Face fillets need `ISimpleFilletFeatureData2`.** `FeatureFillet3` refuses
   face fillets since 2020 whatever the options. `SetFaces` takes
   `swSimpleFilletWhichFaces_e` 1 and 2 (0 is the single-radius set).

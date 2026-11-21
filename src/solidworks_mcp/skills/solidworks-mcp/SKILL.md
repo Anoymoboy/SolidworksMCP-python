@@ -248,6 +248,15 @@ arc, a line, a spline). Name sketches and curves as the tree shows them.
   open-edge count. Check the area against a hand calculation (an arc of
   radius r extruded d has area π·r·d). `list_surface_bodies` lists them all;
   a body with no open edges is closed.
+- **Edit surfaces:** `knit_surfaces` (with `create_solid` when they close a
+  volume), `create_filled_surface` (patch a loop of edges),
+  `thicken_surface` (`side1`, `side2`, `both`, or `fill_volume` for a closed
+  body), `trim_surface` (`trim_tool` or `mutual_surfaces`, plus a point on
+  each piece to keep, or to remove with `keep_pieces` false),
+  `untrim_surface` (`internal` closes holes; outer edges need a
+  `distance_pct`), `extend_surface`, `offset_surface`.
+- Before knitting into a solid or filling a volume, check
+  `list_surface_bodies`: the set must have no open edges.
 - Faces and edges are picked by a point **on** them in mm (within 0.01 mm);
   find points with `list_faces`.
 

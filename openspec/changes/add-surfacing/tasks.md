@@ -16,9 +16,9 @@ user, then merges, before the next phase starts.
 
 ## 2. Knit, fill, thicken, trim, untrim, extend, offset
 
-- [ ] 2.1 `knit_surfaces`, `create_filled_surface`, `thicken_surface`, `trim_surface`, `untrim_surface`, `extend_surface`, `offset_surface` through every layer, mock included; unit tests
-- [ ] 2.2 Tools, docs, skill, pitfalls; live tests
-- [ ] 2.3 Demo and merge
+- [x] 2.1 `knit_surfaces`, `create_filled_surface`, `thicken_surface`, `trim_surface`, `untrim_surface`, `extend_surface`, `offset_surface` through every layer, mock included; unit tests
+- [x] 2.2 Tools, docs, skill, pitfalls; live tests
+- [x] 2.3 Demo and merge
 
 ## 3. Faces and fillets
 

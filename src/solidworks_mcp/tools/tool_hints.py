@@ -212,6 +212,13 @@ TOOL_HINTS: dict[str, ToolHints] = {
     "create_composite_curve": _adds("Create Composite Curve"),
     "create_helix": _adds("Create Helix"),
     "list_surface_bodies": _reads("List Surface Bodies"),
+    "knit_surfaces": _adds("Knit Surfaces"),
+    "create_filled_surface": _adds("Create Filled Surface"),
+    "thicken_surface": _adds("Thicken Surface"),
+    "trim_surface": _adds("Trim Surface"),
+    "untrim_surface": _adds("Untrim Surface"),
+    "extend_surface": _adds("Extend Surface"),
+    "offset_surface": _adds("Offset Surface"),
     # export
     "export_step": _overwrites("Export STEP"),
     "export_iges": _overwrites("Export IGES"),

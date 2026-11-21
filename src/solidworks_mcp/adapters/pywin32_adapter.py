@@ -37,6 +37,7 @@ from .solidworks import (
     SolidWorksSheetMetalGaugeMixin,
     SolidWorksSimulationMixin,
     SolidWorksSketchMixin,
+    SolidWorksSurfaceEditsMixin,
     SolidWorksSurfacingMixin,
     SolidWorksWeldmentCornerMixin,
     SolidWorksWeldmentCutListMixin,
@@ -1898,6 +1899,7 @@ class PyWin32Adapter(
     SolidWorksWeldmentsMixin,
     SolidWorksWeldmentCornerMixin,
     SolidWorksWeldmentCutListMixin,
+    SolidWorksSurfaceEditsMixin,
     SolidWorksSurfacingMixin,
     SolidWorksAdapter,
 ):

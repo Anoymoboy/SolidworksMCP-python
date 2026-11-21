@@ -228,3 +228,196 @@ async def test_3d_curves(scratch):
         {"sketch_name": "Sketch99", "depth_mm": 10}
     )
     assert "No feature named 'Sketch99'" in missing["message"]
+
+
+# ---- phase 2: knit, fill, thicken, trim, untrim, extend, offset ----------------------
+
+
+def _boxes(adapter: Any) -> dict[str, list[float]]:
+    """Each surface body's bounding box [x0, y0, z0, x1, y1, z1] in mm."""
+    from solidworks_mcp.adapters.solidworks.surfacing import _flag
+
+    def _read() -> dict[str, list[float]]:
+        bodies = _flag(adapter.currentModel, "GetBodies2").GetBodies2(1, False) or ()
+        return {
+            b.Name: [round(v * 1000, 2) for v in _flag(b, "GetBodyBox").GetBodyBox()]
+            for b in bodies
+        }
+
+    result = adapter._handle_com_operation("read_surface_boxes", _read)
+    assert result.is_success, result.error
+    return result.data
+
+
+async def _square_and_wall(adapter: Any, tools: dict[str, Any]) -> None:
+    """A 100 mm square on Top, crossed by a 60 x 60 wall at x = 0."""
+    assert (await adapter.create_part()).is_success
+    await _sketch(adapter, "Top", lambda: adapter.add_rectangle(-50, -50, 50, 50))
+    await _sketch(adapter, "Front", lambda: adapter.add_line(0, -30, 0, 30))
+    _ok(await tools["create_planar_surface"]({"sketch_name": "Sketch1"}))
+    _ok(
+        await tools["create_extruded_surface"](
+            {"sketch_name": "Sketch2", "depth_mm": 60, "end_condition": "mid_plane"}
+        )
+    )
+
+
+@pytest.mark.asyncio
+async def test_knit_fill_and_knit_into_a_solid(scratch):
+    adapter = scratch.adapter
+    tools = await _tools(adapter)
+    assert (await adapter.create_part()).is_success
+    await _sketch(adapter, "Top", lambda: adapter.add_rectangle(0, 0, 20, 20))
+    _ok(
+        await tools["create_extruded_surface"](
+            {"sketch_name": "Sketch1", "depth_mm": 20}
+        )
+    )
+    _ok(await tools["create_planar_surface"]({"sketch_name": "Sketch1"}))
+
+    knit = _ok(
+        await tools["knit_surfaces"](
+            {"surface_names": ["Surface-Extrude1", "Surface-Plane1"]}
+        )
+    )
+    fill = _ok(
+        await tools["create_filled_surface"](
+            {
+                "edge_points_mm": [
+                    [10, 20, 0],
+                    [20, 20, -10],
+                    [10, 20, -20],
+                    [0, 20, -10],
+                ]
+            }
+        )
+    )
+    solid = _ok(
+        await tools["knit_surfaces"](
+            {"surface_names": ["Surface-Knit1", "Surface-Fill1"], "create_solid": True}
+        )
+    )
+    _look(adapter)
+    evidence(
+        "open box, top patch, closed box",
+        [knit["new_surface_bodies"], _area(fill), solid["solid_bodies"]],
+    )
+    (box,) = knit["new_surface_bodies"]
+    assert (box["face_count"], box["area_mm2"], box["open_edge_count"]) == (5, 2000, 4)
+    assert _area(fill) == pytest.approx(400, abs=0.01)
+    assert solid["solid_bodies"] == [{"name": "Surface-Knit2", "volume_mm3": 8000.0}]
+    assert solid["surface_bodies"] == []
+
+
+@pytest.mark.asyncio
+async def test_thicken_a_surface(scratch):
+    adapter = scratch.adapter
+    tools = await _tools(adapter)
+    assert (await adapter.create_part()).is_success
+    await _sketch(adapter, "Front", lambda: adapter.add_arc(0, 0, -40, 0, 40, 0))
+    _ok(
+        await tools["create_extruded_surface"](
+            {"sketch_name": "Sketch1", "depth_mm": 50}
+        )
+    )
+
+    thick = _ok(
+        await tools["thicken_surface"](
+            {"surface_name": "Surface-Extrude1", "thickness_mm": 2}
+        )
+    )
+    _look(adapter)
+    evidence("2 mm thicken of the r40 arc surface", thick["solid_bodies"])
+    # Outward: half an annulus 40..42 mm, 50 mm long.
+    expected = math.pi / 2 * (42**2 - 40**2) * 50
+    assert thick["solid_bodies"][0]["volume_mm3"] == pytest.approx(expected, abs=0.1)
+
+
+@pytest.mark.asyncio
+async def test_trim_keep_remove_mutual_and_by_plane(scratch):
+    adapter = scratch.adapter
+    tools = await _tools(adapter)
+
+    await _square_and_wall(adapter, tools)
+    keep = _ok(
+        await tools["trim_surface"](
+            {"pieces_mm": [[25, 0, 10]], "trim_tool": "Surface-Extrude1"}
+        )
+    )
+    kept_box = _boxes(adapter)["Surface-Trim1"]
+    _look(adapter)
+    evidence("kept the half at x = 25", [_area(keep), kept_box])
+    assert _area(keep) == pytest.approx(5000, abs=0.01)
+    assert kept_box[0] == pytest.approx(0, abs=0.01) and kept_box[3] == 50
+
+    await _square_and_wall(adapter, tools)
+    _ok(
+        await tools["trim_surface"](
+            {
+                "pieces_mm": [[25, 0, 10]],
+                "trim_tool": "Surface-Extrude1",
+                "keep_pieces": False,
+            }
+        )
+    )
+    assert _boxes(adapter)["Surface-Trim1"][3] == pytest.approx(0, abs=0.01)
+
+    await _square_and_wall(adapter, tools)
+    mutual = _ok(
+        await tools["trim_surface"](
+            {
+                "pieces_mm": [[25, 0, 10], [0, 15, 10]],
+                "mutual_surfaces": ["Surface-Plane1", "Surface-Extrude1"],
+            }
+        )
+    )
+    _look(adapter)
+    evidence(
+        "mutual trim: half the square plus the wall above it",
+        mutual["new_surface_bodies"],
+    )
+    assert _area(mutual) == pytest.approx(5000 + 30 * 60, abs=0.01)
+
+    plane = await tools["trim_surface"](
+        {"pieces_mm": [[25, 5, 10]], "trim_tool": "Right Plane"}
+    )
+    assert plane["status"] == "error"
+    assert "No face passes through [25, 5, 10]" in plane["message"]
+
+
+@pytest.mark.asyncio
+async def test_untrim_extend_and_offset(scratch):
+    adapter = scratch.adapter
+    tools = await _tools(adapter)
+    assert (await adapter.create_part()).is_success
+
+    async def _plate() -> None:
+        await adapter.add_rectangle(0, 0, 40, 30)
+        await adapter.add_circle(20, 15, 5)
+
+    await _sketch(adapter, "Top", _plate)
+    _ok(await tools["create_planar_surface"]({"sketch_name": "Sketch1"}))
+    untrim = _ok(
+        await tools["untrim_surface"](
+            {"face_point_mm": [5, 0, -5], "edges": "internal"}
+        )
+    )
+    extend = _ok(
+        await tools["extend_surface"](
+            {"distance_mm": 10, "edge_points_mm": [[40, 0, -15]]}
+        )
+    )
+    offset = _ok(
+        await tools["offset_surface"](
+            {"face_points_mm": [[20, 0, -15]], "distance_mm": 5}
+        )
+    )
+    _look(adapter)
+    evidence(
+        "hole closed, one edge out 10 mm, offset 5 mm",
+        [_area(untrim), _area(extend), _area(offset)],
+    )
+    assert _area(untrim) == pytest.approx(1200, abs=0.01)
+    assert _area(extend) == pytest.approx(1500, abs=0.01)
+    assert _area(offset) == pytest.approx(1500, abs=0.01)
+    assert _boxes(adapter)["Surface-Offset1"][1] == pytest.approx(5, abs=0.01)
