@@ -2776,18 +2776,6 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
             input_dict={"sketch_name": sketch_name, "edge_points_mm": edge_points_mm},
         )
 
-    async def create_swept_surface(
-        self,
-        profile: str,
-        path: str,
-    ) -> AdapterResult[dict[str, Any]]:
-        """Run create_swept_surface through circuit breaker."""
-        return await self._execute_with_circuit_breaker(
-            "create_swept_surface",
-            lambda: self.adapter.create_swept_surface(profile, path),
-            input_dict={"profile": profile, "path": path},
-        )
-
     async def create_lofted_surface(
         self,
         profiles: list[str],
@@ -3085,33 +3073,6 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
             input_dict={"face_points_mm": face_points_mm, "mode": mode},
         )
 
-    async def add_surface_fillet(
-        self,
-        radius_mm: float,
-        edge_points_mm: list[list[float]] | None = None,
-        face1_points_mm: list[list[float]] | None = None,
-        face2_points_mm: list[list[float]] | None = None,
-        side_point_mm: list[float] | None = None,
-    ) -> AdapterResult[dict[str, Any]]:
-        """Run add_surface_fillet through circuit breaker."""
-        return await self._execute_with_circuit_breaker(
-            "add_surface_fillet",
-            lambda: self.adapter.add_surface_fillet(
-                radius_mm,
-                edge_points_mm,
-                face1_points_mm,
-                face2_points_mm,
-                side_point_mm,
-            ),
-            input_dict={
-                "radius_mm": radius_mm,
-                "edge_points_mm": edge_points_mm,
-                "face1_points_mm": face1_points_mm,
-                "face2_points_mm": face2_points_mm,
-                "side_point_mm": side_point_mm,
-            },
-        )
-
     async def cut_with_surface(
         self,
         surface_name: str,
@@ -3122,6 +3083,123 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
             "cut_with_surface",
             lambda: self.adapter.cut_with_surface(surface_name, flip),
             input_dict={"surface_name": surface_name, "flip": flip},
+        )
+
+    async def create_swept_surface(
+        self,
+        profile: str,
+        path: str,
+        guide_curves: list[str] | None = None,
+        guide_edge_points_mm: list[list[float]] | None = None,
+        orientation: str = "follow_path",
+    ) -> AdapterResult[dict[str, Any]]:
+        """Run create_swept_surface through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "create_swept_surface",
+            lambda: self.adapter.create_swept_surface(
+                profile, path, guide_curves, guide_edge_points_mm, orientation
+            ),
+            input_dict={
+                "profile": profile,
+                "path": path,
+                "guide_curves": guide_curves,
+                "guide_edge_points_mm": guide_edge_points_mm,
+                "orientation": orientation,
+            },
+        )
+
+    async def add_surface_fillet(
+        self,
+        radius_mm: float,
+        edge_points_mm: list[list[float]] | None = None,
+        face1_points_mm: list[list[float]] | None = None,
+        face2_points_mm: list[list[float]] | None = None,
+        side_point_mm: list[float] | None = None,
+        profile: str = "circular",
+        rho: float | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Run add_surface_fillet through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "add_surface_fillet",
+            lambda: self.adapter.add_surface_fillet(
+                radius_mm,
+                edge_points_mm,
+                face1_points_mm,
+                face2_points_mm,
+                side_point_mm,
+                profile,
+                rho,
+            ),
+            input_dict={
+                "radius_mm": radius_mm,
+                "edge_points_mm": edge_points_mm,
+                "face1_points_mm": face1_points_mm,
+                "face2_points_mm": face2_points_mm,
+                "side_point_mm": side_point_mm,
+                "profile": profile,
+                "rho": rho,
+            },
+        )
+
+    async def list_edges(
+        self,
+        body: str | None = None,
+        open_only: bool = False,
+        samples: int = 0,
+        limit: int = 200,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Run list_edges through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "list_edges",
+            lambda: self.adapter.list_edges(body, open_only, samples, limit),
+            input_dict={
+                "body": body,
+                "open_only": open_only,
+                "samples": samples,
+                "limit": limit,
+            },
+        )
+
+    async def mirror_surface(
+        self,
+        surface_names: list[str],
+        mirror_plane: str,
+        knit: bool = True,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Run mirror_surface through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "mirror_surface",
+            lambda: self.adapter.mirror_surface(surface_names, mirror_plane, knit),
+            input_dict={
+                "surface_names": surface_names,
+                "mirror_plane": mirror_plane,
+                "knit": knit,
+            },
+        )
+
+    async def trace_sketch_picture(
+        self,
+        sketch_name: str,
+        side: str = "bottom",
+        threshold: int = 600,
+        pixel_box: list[int] | None = None,
+        max_points: int = 60,
+        picture_index: int = 0,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Run trace_sketch_picture through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "trace_sketch_picture",
+            lambda: self.adapter.trace_sketch_picture(
+                sketch_name, side, threshold, pixel_box, max_points, picture_index
+            ),
+            input_dict={
+                "sketch_name": sketch_name,
+                "side": side,
+                "threshold": threshold,
+                "pixel_box": pixel_box,
+                "max_points": max_points,
+                "picture_index": picture_index,
+            },
         )
 
     async def add_unfold(

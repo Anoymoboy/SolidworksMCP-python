@@ -18,6 +18,7 @@ from solidworks_mcp.adapters.solidworks.surfacing import (
     check_points,
     check_positive,
     check_revolve,
+    check_sweep,
     helix_values,
     spline_points,
 )
@@ -509,6 +510,49 @@ async def test_sweep_marks() -> None:
     assert result.is_success
     assert model.selected == [("Sketch2", 1, False), ("Sketch1", 4, True)]
     assert len(_calls(model, "InsertSweepSurface3")[0]) == 14
+
+
+@pytest.mark.asyncio
+async def test_sweep_guides_and_orientation() -> None:
+    model = _Model()
+    edge = _Edge(1, near=[5, 7, 28])
+    model.sheets.append(_Body("Surface-Imported1", [], [edge]))
+    result = await _Harness(model).create_swept_surface(
+        "3DSketch1",
+        "Sketch1",
+        guide_curves=["3DSketch2"],
+        guide_edge_points_mm=[[5, 7, 28]],
+        orientation="keep_normal_constant",
+    )
+    assert result.is_success, result.error
+    assert model.selected == [
+        ("3DSketch1", 1, False),
+        ("Sketch1", 4, True),
+        ("3DSketch2", 2, True),
+    ]
+    assert edge.selected == 2
+    assert _calls(model, "InsertSweepSurface3")[0][1] == 1
+
+    model.builds = False
+    failed = await _Harness(model).create_swept_surface(
+        "3DSketch1", "Sketch1", guide_curves=["3DSketch2"]
+    )
+    assert "with guides ['3DSketch2'] (follow_path)" in failed.error
+
+
+@pytest.mark.parametrize(
+    ("guides", "edges", "orientation", "problem"),
+    [
+        (None, None, "twist", "orientation must be one of"),
+        ([""], None, "follow_path", "guide_curves"),
+        (None, [[0, 0]], "follow_path", "guide_edge_points_mm"),
+        (None, None, "follow_path_and_first_guide", "needs at least 1 guide"),
+        (["G"], None, "follow_first_and_second_guide", "needs at least 2 guide"),
+    ],
+)
+def test_sweep_inputs(guides, edges, orientation, problem) -> None:
+    assert problem in check_sweep(guides, edges, orientation)
+    assert check_sweep(["G"], [[0, 0, 0]], "follow_first_and_second_guide") is None
 
 
 @pytest.mark.asyncio

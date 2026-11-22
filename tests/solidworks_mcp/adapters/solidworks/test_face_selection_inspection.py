@@ -245,12 +245,18 @@ class _Ext:
 
 
 class _Model:
-    def __init__(self, bodies: list[_Body], ext: _Ext | None) -> None:
+    def __init__(
+        self,
+        bodies: list[_Body],
+        ext: _Ext | None,
+        surfaces: list[_Body] | None = None,
+    ) -> None:
         self.bodies = bodies
+        self.surfaces = surfaces or []
         self.Extension = ext
 
     def GetBodies2(self, body_type: int, visible_only: bool) -> list[_Body]:  # noqa: N802
-        return self.bodies
+        return self.bodies if body_type == 0 else self.surfaces
 
 
 class _Adapter:
@@ -625,8 +631,22 @@ def test_convexity_is_null_without_a_point() -> None:
 
 def test_no_body_is_an_error() -> None:
     inspector = fs.FaceInspector(_Adapter(_Model([], None)))
-    with pytest.raises(LookupError, match="no solid body"):
+    with pytest.raises(LookupError, match="no solid or surface body"):
         inspector.list_faces()
+
+
+def test_surface_bodies_come_after_the_solids_with_their_kind() -> None:
+    solid, sheet = _plate(), _plate()
+    named = _Body(sheet)
+    named.Name = "Surface-Plane1"
+    inspector = fs.FaceInspector(
+        _Adapter(_Model([_Body(solid)], _Ext(solid + sheet), [named]))
+    )
+    faces = inspector.list_faces()["faces"]
+    kinds = [(f["body_index"], f["body_kind"], f["body"]) for f in faces]
+    assert kinds[0] == (0, "solid", "")
+    assert kinds[-1] == (1, "surface", "Surface-Plane1")
+    assert len(faces) == len(solid) + len(sheet)
 
 
 def test_face_id_is_null_when_no_reference_can_be_read() -> None:

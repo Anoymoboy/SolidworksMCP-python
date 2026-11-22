@@ -830,17 +830,27 @@ class FaceInspector:
         return _attempt(self._adapter, fn, default)
 
     def _faces(self) -> list[tuple[int, Any]]:
+        """Every face of the solid bodies, then of the surface bodies.
+
+        Fills ``self._bodies`` (``body_index`` -> ``(name, kind)``).
+        """
         model = self._adapter.currentModel
         _flag(self._adapter, model, "GetBodies2")
-        bodies = as_list(self._try(lambda: model.GetBodies2(0, False)))
+        self._bodies: dict[int, tuple[str, str]] = {}
         out: list[tuple[int, Any]] = []
-        for body_index, body in enumerate(bodies):
-            _flag(self._adapter, body, "GetFaces")
-            for face in as_list(self._try(lambda b=body: b.GetFaces())):
-                _flag(self._adapter, face, *_INSPECT_FACE_MEMBERS)
-                out.append((body_index, face))
+        body_index = 0
+        for code, kind in ((0, "solid"), (1, "surface")):
+            bodies = as_list(self._try(lambda c=code: model.GetBodies2(c, False)))
+            for body in bodies:
+                name = str(self._try(lambda b=body: b.Name) or "")
+                self._bodies[body_index] = (name, kind)
+                _flag(self._adapter, body, "GetFaces")
+                for face in as_list(self._try(lambda b=body: b.GetFaces())):
+                    _flag(self._adapter, face, *_INSPECT_FACE_MEMBERS)
+                    out.append((body_index, face))
+                body_index += 1
         if not out:
-            raise LookupError("The active part has no solid body.")
+            raise LookupError("The active part has no solid or surface body.")
         return out
 
     def _surface(self, face: Any) -> tuple[Any, str]:
@@ -881,7 +891,14 @@ class FaceInspector:
         faces = []
         for index, (body_index, face, surface, kind, area_mm2) in enumerate(returned):
             entry = self._describe(face, surface, kind, area_mm2)
-            entry = {"index": index, "body_index": body_index, **entry}
+            body, body_kind = self._bodies.get(body_index, ("", "solid"))
+            entry = {
+                "index": index,
+                "body_index": body_index,
+                "body": body,
+                "body_kind": body_kind,
+                **entry,
+            }
             entry["adjacent_faces"] = self._adjacent(face, index, handles)
             faces.append(entry)
         return {

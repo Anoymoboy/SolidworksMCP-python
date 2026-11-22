@@ -16,6 +16,10 @@ Built on :class:`SurfaceCoreMixin` (``surfacing.py``). Findings from
   pair is tried and the one whose fillet face passes nearest the point kept.
 - ``InsertCutSurface(flip, 0, True, False, bodies, error)`` cuts solids
   with a selected surface or plane.
+- A non-circular profile (``surfacing-benchmark-gaps`` D2) needs
+  ``ISimpleFilletFeatureData2`` for edges too: ``Initialize(0)``, ``Edges``
+  as a ``VT_DISPATCH`` array, then ``CurvatureContinuous`` or
+  ``ConicTypeForCrossSectionProfile = 1`` with ``DefaultConicRhoOrRadius``.
 """
 
 from __future__ import annotations
@@ -56,6 +60,13 @@ EDGE_FILLET_OPTIONS = 195
 #: ``ISimpleFilletFeatureData2.ReverseFaceNormal``'s DISPID (a property that
 #: takes the face set as an index, so late binding cannot set it by name).
 REVERSE_FACE_NORMAL_DISPID = 53
+
+#: Fillet cross-section profiles; ``conic_rho`` is
+#: ``swFeatureFilletProfileType_e.swFeatureFilletConicRho``.
+FILLET_PROFILES = {"circular": 0, "curvature_continuous": 0, "conic_rho": 1}
+
+#: ``swSimpleFilletType_e.swConstRadiusFillet``.
+SW_CONST_RADIUS_FILLET = 0
 
 #: The reverse-normal pairs tried for a face fillet's side.
 FILLET_SIDES = ((True, True), (True, False), (False, True), (False, False))
@@ -104,9 +115,11 @@ def check_fillet(
     face1_points_mm: Any,
     face2_points_mm: Any,
     side_point_mm: Any,
+    profile: Any = "circular",
+    rho: Any = None,
 ) -> str | None:
-    """A problem with a surface fillet's radius and what it rounds."""
-    problem = check_positive(radius_mm, "radius_mm")
+    """A problem with a surface fillet's radius, profile and what it rounds."""
+    problem = check_positive(radius_mm, "radius_mm") or check_profile(profile, rho)
     if problem:
         return problem
     faces = bool(face1_points_mm) or bool(face2_points_mm)
@@ -128,6 +141,23 @@ def check_fillet(
             else check_point(side_point_mm, "side_point_mm")
         )
     )
+
+
+def check_profile(profile: Any, rho: Any) -> str | None:
+    """A problem with a fillet ``profile`` and its ``rho``."""
+    problem = check_choice(profile, FILLET_PROFILES, "profile")
+    if problem:
+        return problem
+    if profile == "conic_rho":
+        if (
+            not isinstance(rho, (int, float))
+            or isinstance(rho, bool)
+            or not (0 < rho < 1)
+        ):
+            return "A conic_rho profile needs rho between 0 and 1 (exclusive)"
+    elif rho is not None:
+        return "rho is for profile conic_rho only"
+    return None
 
 
 # ----------------------------------------------------------------------
@@ -231,15 +261,39 @@ class SolidWorksSurfaceFacesMixin(SolidWorksSurfaceEditsMixin):
         face1_points_mm: list[list[float]] | None = None,
         face2_points_mm: list[list[float]] | None = None,
         side_point_mm: list[float] | None = None,
+        profile: str = "circular",
+        rho: float | None = None,
     ) -> AdapterResult[dict[str, Any]]:
         """Fillet edges of a surface body, or between two face sets; see base."""
         problem = check_fillet(
-            radius_mm, edge_points_mm, face1_points_mm, face2_points_mm, side_point_mm
+            radius_mm,
+            edge_points_mm,
+            face1_points_mm,
+            face2_points_mm,
+            side_point_mm,
+            profile,
+            rho,
         )
         if problem:
             return _error(problem)
+        shape = "" if profile == "circular" else f", {profile}"
 
         def _edges(model: Any) -> str:
+            used = f"edges at {edge_points_mm} (r {radius_mm} mm{shape})"
+            if profile != "circular":
+                edges = [self._sf_pick(model, "edge", p) for p in edge_points_mm or []]
+                manager = _flag(
+                    model.FeatureManager, "CreateDefinition", "CreateFeature"
+                )
+                data = _flag(manager.CreateDefinition(SW_FM_FILLET), "Initialize")
+                data.Initialize(SW_CONST_RADIUS_FILLET)
+                data.Edges = _faces_array(edges)
+                data.DefaultRadius = radius_mm / 1000.0
+                data.PropagateToTangentFaces = True
+                data.TrimAndAttachSurfaces = True
+                self._sf_fillet_profile(data, profile, rho)
+                manager.CreateFeature(data)
+                return used
             self._sf_select_edges(model, edge_points_mm or [], 1)
             _flag(model.FeatureManager, "FeatureFillet3").FeatureFillet3(
                 EDGE_FILLET_OPTIONS,
@@ -257,7 +311,7 @@ class SolidWorksSurfaceFacesMixin(SolidWorksSurfaceEditsMixin):
                 None,
                 None,  # fmt: skip
             )
-            return f"edges at {edge_points_mm} (r {radius_mm} mm)"
+            return used
 
         def _faces(model: Any) -> str:
             manager = _flag(model.FeatureManager, "CreateDefinition", "CreateFeature")
@@ -265,22 +319,59 @@ class SolidWorksSurfaceFacesMixin(SolidWorksSurfaceEditsMixin):
                 manager.CreateDefinition(SW_FM_FILLET), "Initialize", "SetFaces"
             )
             data.Initialize(SW_FACE_FILLET)
+            sets = []
             for which, points in ((1, face1_points_mm), (2, face2_points_mm)):
                 faces = [self._sf_pick(model, "face", p) for p in points or []]
+                sets.append(faces)
                 data.SetFaces(which, _faces_array(faces))
             data.ConicTypeForCrossSectionProfile = 0
+            self._sf_fillet_profile(data, profile, rho)
             data.DefaultRadius = radius_mm / 1000.0
             data.TrimAndAttachSurfaces = True
             feature = manager.CreateFeature(data)
             used = (
-                f"faces at {face1_points_mm} and {face2_points_mm} (r {radius_mm} mm)"
+                f"faces at {face1_points_mm} and {face2_points_mm} "
+                f"(r {radius_mm} mm{shape})"
             )
+            if feature is None and self._sf_apart(sets[0], sets[1]):
+                used += (
+                    ". The two face sets are on different bodies: knit them "
+                    "with knit_surfaces, then fillet the shared edge with "
+                    "edge_points_mm"
+                )
             if feature is not None and side_point_mm is not None:
                 self._sf_fillet_side(model, feature, side_point_mm)
             return used
 
         return self._sf_build(
             "add_surface_fillet", "fillet", _edges if edge_points_mm else _faces
+        )
+
+    @staticmethod
+    def _sf_fillet_profile(data: Any, profile: str, rho: float | None) -> None:
+        """Set a fillet definition's cross-section profile."""
+        if profile == "curvature_continuous":
+            data.CurvatureContinuous = True
+        elif profile == "conic_rho":
+            data.ConicTypeForCrossSectionProfile = FILLET_PROFILES["conic_rho"]
+            data.DefaultConicRhoOrRadius = rho
+
+    def _sf_apart(self, faces1: list[Any], faces2: list[Any]) -> bool:
+        """Whether no face of set 1 shares a body with a face of set 2."""
+        from .face_selection import same_com_object
+
+        def bodies(faces: list[Any]) -> list[Any]:
+            out = []
+            for face in faces:
+                _flag(face, "GetBody")
+                body = self._attempt(lambda f=face: f.GetBody())  # type: ignore[attr-defined]
+                if body is not None:
+                    out.append(body)
+            return out
+
+        first, second = bodies(faces1), bodies(faces2)
+        return bool(first and second) and not any(
+            same_com_object(a, b) for a in first for b in second
         )
 
     def _sf_fillet_side(self, model: Any, feature: Any, point_mm: list[float]) -> None:

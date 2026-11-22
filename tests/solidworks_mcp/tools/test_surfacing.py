@@ -35,10 +35,10 @@ def test_inputs_validate() -> None:
 
 
 @pytest.mark.asyncio
-async def test_registers_twenty_two_tools(
+async def test_registers_twenty_five_tools(
     mcp_server, mock_adapter, mock_config
 ) -> None:  # noqa: ANN001
-    assert await register_surfacing_tools(mcp_server, mock_adapter, mock_config) == 22
+    assert await register_surfacing_tools(mcp_server, mock_adapter, mock_config) == 25
 
 
 @pytest.mark.asyncio
@@ -163,3 +163,57 @@ async def test_phase_3_tools(mcp_server, mock_adapter, mock_config) -> None:  # 
     assert result["data"]["solid_bodies"] == [
         {"name": "SurfaceCut1", "volume_mm3": 1500.0}
     ]
+
+
+@pytest.mark.asyncio
+async def test_benchmark_gap_tools(mcp_server, mock_adapter, mock_config) -> None:  # noqa: ANN001
+    await register_surfacing_tools(mcp_server, mock_adapter, mock_config)
+    tools = await _tools(mcp_server)
+    await mock_adapter.create_part()
+    for plane in ("Front", "Top"):
+        await mock_adapter.create_sketch(plane)
+        await mock_adapter.exit_sketch()
+    swept = await tools["create_swept_surface"](
+        {
+            "profile": "Sketch1",
+            "path": "Sketch2",
+            "guide_edge_points_mm": [[0, 0, 0]],
+            "orientation": "keep_normal_constant",
+        }
+    )
+    assert swept["status"] == "success", swept
+    fillet = await tools["add_surface_fillet"](
+        {
+            "radius_mm": 3,
+            "edge_points_mm": [[0, 0, 0]],
+            "profile": "curvature_continuous",
+        }
+    )
+    assert fillet["status"] == "success", fillet
+    edges = await tools["list_edges"]({"open_only": True, "samples": 2})
+    assert edges["message"] == "4 of 4 edges"
+    assert (await tools["list_edges"]())["status"] == "success"
+    mirrored = await tools["mirror_surface"](
+        {"surface_names": ["Fillet1"], "mirror_plane": "Front Plane"}
+    )
+    assert mirrored["message"].startswith("Built Mirror1")
+    traced = await tools["trace_sketch_picture"]({"sketch_name": "Sketch1"})
+    assert traced["status"] == "error" and "holds 0 picture" in traced["message"]
+
+
+@pytest.mark.asyncio
+async def test_trace_tool_reports_the_count(
+    mcp_server, mock_adapter, mock_config
+) -> None:  # noqa: ANN001
+    from solidworks_mcp.adapters.base import AdapterResult, AdapterResultStatus
+
+    async def traced(*args):  # noqa: ANN002, ANN202
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS, data={"count": 7, "side": "bottom"}
+        )
+
+    mock_adapter.trace_sketch_picture = traced
+    await register_surfacing_tools(mcp_server, mock_adapter, mock_config)
+    tools = await _tools(mcp_server)
+    result = await tools["trace_sketch_picture"]({"sketch_name": "Sketch1"})
+    assert result["message"] == "Traced 7 points along the picture's bottom"

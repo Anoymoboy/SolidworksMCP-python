@@ -1094,7 +1094,8 @@ class SolidWorksAdapter(ABC):
 
         Returns:
             AdapterResult[dict[str, Any]]: ``faces`` (one dict per face:
-            ``index``, ``face_id``, ``body_index``, ``surface``, ``area_mm2``,
+            ``index``, ``face_id``, ``body_index``, ``body`` (name),
+            ``body_kind`` (``solid`` or ``surface``), ``surface``, ``area_mm2``,
             ``box_mm`` (``min``/``max``), ``point_on_face_mm`` and
             ``point_source`` (``tessellation`` or ``box_center``),
             ``loop_count``, ``edge_count``, ``adjacent_faces``, plus the
@@ -1106,8 +1107,9 @@ class SolidWorksAdapter(ABC):
             ``minor_radius_mm`` for a torus - ``None`` when unreadable),
             ``groups`` (``surface``, ``count``, ``faces``, ``description``),
             ``face_count`` (matches before ``limit``), ``returned`` and
-            ``truncated``. ERROR when no part is active, it has no solid
-            body, or an input is invalid.
+            ``truncated``. Solid bodies come first, then surface bodies.
+            ERROR when no part is active, it has no solid or surface body,
+            or an input is invalid.
         """
         return AdapterResult(
             status=AdapterResultStatus.ERROR,
@@ -2937,26 +2939,6 @@ class SolidWorksAdapter(ABC):
             error="create_planar_surface is not implemented by this adapter",
         )
 
-    async def create_swept_surface(
-        self,
-        profile: str,
-        path: str,
-    ) -> AdapterResult[dict[str, Any]]:
-        """Sweep a profile sketch along a path as a surface.
-
-        Args:
-            profile (str): see the ``create_swept_surface`` tool.
-            path (str): see the ``create_swept_surface`` tool.
-
-        Returns:
-            AdapterResult[dict[str, Any]]: ``feature``, ``feature_type``,
-            ``new_surface_bodies``, ``surface_bodies`` and ``solid_bodies``.
-        """
-        return AdapterResult(
-            status=AdapterResultStatus.ERROR,
-            error="create_swept_surface is not implemented by this adapter",
-        )
-
     async def create_lofted_surface(
         self,
         profiles: list[str],
@@ -3321,32 +3303,6 @@ class SolidWorksAdapter(ABC):
             error="delete_face is not implemented by this adapter",
         )
 
-    async def add_surface_fillet(
-        self,
-        radius_mm: float,
-        edge_points_mm: list[list[float]] | None = None,
-        face1_points_mm: list[list[float]] | None = None,
-        face2_points_mm: list[list[float]] | None = None,
-        side_point_mm: list[float] | None = None,
-    ) -> AdapterResult[dict[str, Any]]:
-        """Fillet edges of a surface body, or between two face sets.
-
-        Args:
-            radius_mm (float): see the ``add_surface_fillet`` tool.
-            edge_points_mm (list[list[float]] | None): see the ``add_surface_fillet`` tool.
-            face1_points_mm (list[list[float]] | None): see the ``add_surface_fillet`` tool.
-            face2_points_mm (list[list[float]] | None): see the ``add_surface_fillet`` tool.
-            side_point_mm (list[float] | None): see the ``add_surface_fillet`` tool.
-
-        Returns:
-            AdapterResult[dict[str, Any]]: ``feature``, ``feature_type``,
-            ``new_surface_bodies``, ``surface_bodies`` and ``solid_bodies``.
-        """
-        return AdapterResult(
-            status=AdapterResultStatus.ERROR,
-            error="add_surface_fillet is not implemented by this adapter",
-        )
-
     async def cut_with_surface(
         self,
         surface_name: str,
@@ -3365,6 +3321,139 @@ class SolidWorksAdapter(ABC):
         return AdapterResult(
             status=AdapterResultStatus.ERROR,
             error="cut_with_surface is not implemented by this adapter",
+        )
+
+    async def create_swept_surface(
+        self,
+        profile: str,
+        path: str,
+        guide_curves: list[str] | None = None,
+        guide_edge_points_mm: list[list[float]] | None = None,
+        orientation: str = "follow_path",
+    ) -> AdapterResult[dict[str, Any]]:
+        """Sweep a profile sketch along a path as a surface, optionally along guides.
+
+        Args:
+            profile (str): see the ``create_swept_surface`` tool.
+            path (str): see the ``create_swept_surface`` tool.
+            guide_curves (list[str] | None): see the ``create_swept_surface`` tool.
+            guide_edge_points_mm (list[list[float]] | None): see the ``create_swept_surface`` tool.
+            orientation (str): see the ``create_swept_surface`` tool.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``feature``, ``feature_type``,
+            ``new_surface_bodies``, ``surface_bodies`` and ``solid_bodies``.
+        """
+        return AdapterResult(
+            status=AdapterResultStatus.ERROR,
+            error="create_swept_surface is not implemented by this adapter",
+        )
+
+    async def add_surface_fillet(
+        self,
+        radius_mm: float,
+        edge_points_mm: list[list[float]] | None = None,
+        face1_points_mm: list[list[float]] | None = None,
+        face2_points_mm: list[list[float]] | None = None,
+        side_point_mm: list[float] | None = None,
+        profile: str = "circular",
+        rho: float | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Fillet edges of a surface body, or between two face sets.
+
+        Args:
+            radius_mm (float): see the ``add_surface_fillet`` tool.
+            edge_points_mm (list[list[float]] | None): see the ``add_surface_fillet`` tool.
+            face1_points_mm (list[list[float]] | None): see the ``add_surface_fillet`` tool.
+            face2_points_mm (list[list[float]] | None): see the ``add_surface_fillet`` tool.
+            side_point_mm (list[float] | None): see the ``add_surface_fillet`` tool.
+            profile (str): see the ``add_surface_fillet`` tool.
+            rho (float | None): see the ``add_surface_fillet`` tool.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``feature``, ``feature_type``,
+            ``new_surface_bodies``, ``surface_bodies`` and ``solid_bodies``.
+        """
+        return AdapterResult(
+            status=AdapterResultStatus.ERROR,
+            error="add_surface_fillet is not implemented by this adapter",
+        )
+
+    async def list_edges(
+        self,
+        body: str | None = None,
+        open_only: bool = False,
+        samples: int = 0,
+        limit: int = 200,
+    ) -> AdapterResult[dict[str, Any]]:
+        """List the edges of the part's solid and surface bodies with their geometry.
+
+        Args:
+            body (str | None): see the ``list_edges`` tool.
+            open_only (bool): see the ``list_edges`` tool.
+            samples (int): see the ``list_edges`` tool.
+            limit (int): see the ``list_edges`` tool.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``edges`` (each ``index``,
+            ``body``, ``body_kind``, ``curve``, ``start_mm``, ``mid_mm``,
+            ``end_mm``, ``length_mm``, ``open`` and, with ``samples``,
+            ``samples_mm``), ``edge_count``, ``returned`` and ``truncated``.
+        """
+        return AdapterResult(
+            status=AdapterResultStatus.ERROR,
+            error="list_edges is not implemented by this adapter",
+        )
+
+    async def mirror_surface(
+        self,
+        surface_names: list[str],
+        mirror_plane: str,
+        knit: bool = True,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mirror surface bodies about a plane, knitting the copy on by default.
+
+        Args:
+            surface_names (list[str]): see the ``mirror_surface`` tool.
+            mirror_plane (str): see the ``mirror_surface`` tool.
+            knit (bool): see the ``mirror_surface`` tool.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``feature``, ``feature_type``,
+            ``new_surface_bodies``, ``surface_bodies`` and ``solid_bodies``.
+        """
+        return AdapterResult(
+            status=AdapterResultStatus.ERROR,
+            error="mirror_surface is not implemented by this adapter",
+        )
+
+    async def trace_sketch_picture(
+        self,
+        sketch_name: str,
+        side: str = "bottom",
+        threshold: int = 600,
+        pixel_box: list[int] | None = None,
+        max_points: int = 60,
+        picture_index: int = 0,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Trace the outline of a sketch picture's ink into points in mm.
+
+        Args:
+            sketch_name (str): see the ``trace_sketch_picture`` tool.
+            side (str): see the ``trace_sketch_picture`` tool.
+            threshold (int): see the ``trace_sketch_picture`` tool.
+            pixel_box (list[int] | None): see the ``trace_sketch_picture`` tool.
+            max_points (int): see the ``trace_sketch_picture`` tool.
+            picture_index (int): see the ``trace_sketch_picture`` tool.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``sketch``, ``side``, ``pixels``,
+            ``size_mm``, ``mm_per_pixel``, ``pixel_points``,
+            ``points_sketch_mm``, ``points_mm`` and ``count``.
+        """
+        return AdapterResult(
+            status=AdapterResultStatus.ERROR,
+            error="trace_sketch_picture is not implemented by this adapter",
         )
 
     async def add_unfold(

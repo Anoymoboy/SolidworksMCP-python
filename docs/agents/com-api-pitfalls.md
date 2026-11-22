@@ -1714,6 +1714,39 @@ the `add-surfacing` change's design.md has every call).
 - **Face fillets need `ISimpleFilletFeatureData2`.** `FeatureFillet3` refuses
   face fillets since 2020 whatever the options. `SetFaces` takes
   `swSimpleFilletWhichFaces_e` 1 and 2 (0 is the single-radius set).
+- **Fillet profiles need the definition for edges too.** `FeatureFillet3`
+  makes circular fillets only. For a curvature-continuous or conic edge
+  fillet use `ISimpleFilletFeatureData2`: `Initialize(0)`, `Edges` as a
+  `VT_ARRAY | VT_DISPATCH` VARIANT, `DefaultRadius`, then
+  `CurvatureContinuous = True`, or `ConicTypeForCrossSectionProfile = 1`
+  with `DefaultConicRhoOrRadius = rho`. Probed on the surfacing benchmark sample Q2.
+- **Sweep guides go on mark 2.** `InsertSweepSurface3` reads the profile on
+  mark 1, the path on mark 4 and guides (sketches or model edges) on mark 2.
+  `TwistCtrlOption` is `swTwistControlType_e`: 1 keeps the profile's normal
+  constant. A test with profile, path and guide all in one plane built a
+  degenerate triangle; test guides out of the path's plane. A profile that
+  is one line in a 3D sketch has no plane of its own: with a guide the
+  sweep stopped after 2 mm of an 80 mm path (166 mm² for 1520). The same
+  line in a Right-plane sketch built the full wall.
+- **Mirror surface bodies as bodies.** `InsertMirrorFeature2(True, False,
+  False, knit, 0)` with each surface body selected on mark 256 and the plane
+  on mark 2; `knit` joins the copy to the original.
+- **Edge points: use `CurveParamData`, not `Evaluate2`.** On a straight
+  edge, `ICurve.Evaluate2` over `GetCurveParams3().UMinValue..UMaxValue`
+  read a 0-10 mm line as -5..5 mm. `CurveParamData.StartPoint` and
+  `EndPoint` are right; take the length from `ICurve.GetLength3` and points
+  along the edge from `ICurve.GetTessPts`.
+- **No planar surface from edges plus a sketch line.**
+  `InsertPlanarRefSurface` built nothing from model edges plus a sketch line
+  that closes their loop (feature or segment selected, either order, mark
+  0), nor from a composite curve of them. Close such openings with
+  oversized caps and a mutual trim.
+- **Sketch pictures.** `ISketch.GetSketchPictures`; `ISketchPicture`
+  `GetPixelmapSize`, `GetSize` and `GetOrigin` fill byref VARIANTs;
+  `GetPixelmap` returns 4 ints per pixel, row by row from the top;
+  `GetPointOnSketchFromPixel(col, row).ArrayData` is sketch metres. Map to
+  the part with the inverse of `ISketch.ModelToSketchTransform` (on the Top
+  plane sketch y is part -z).
 
 ## Adapter wiring traps — not COM, same silent-failure shape
 

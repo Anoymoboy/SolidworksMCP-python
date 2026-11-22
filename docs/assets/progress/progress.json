@@ -1,8 +1,8 @@
 {
  "tools": {
-  "total": 226,
+  "total": 229,
   "by_level": {
-   "stable": 153,
+   "stable": 156,
    "beta": 23,
    "experimental": 10,
    "planned": 40
@@ -1108,6 +1108,13 @@
     "summary": "List the views on the active drawing, by name."
    },
    {
+    "name": "list_edges",
+    "family": "surfacing",
+    "level": "stable",
+    "reason": "",
+    "summary": "List the edges of the active part's solid and surface bodies, with their geometry."
+   },
+   {
     "name": "list_faces",
     "family": "modeling",
     "level": "stable",
@@ -1232,6 +1239,13 @@
     "level": "beta",
     "reason": "mirroring a cut is reported as an error.",
     "summary": "Mirror solid bodies or features of the active part about a plane."
+   },
+   {
+    "name": "mirror_surface",
+    "family": "surfacing",
+    "level": "stable",
+    "reason": "",
+    "summary": "Mirror surface bodies about a plane (Insert > Pattern/Mirror > Mirror, bodies)."
    },
    {
     "name": "miter_corner",
@@ -1521,6 +1535,13 @@
     "summary": "Thicken a surface body into a solid (Insert > Boss/Base > Thicken), or fill a closed one."
    },
    {
+    "name": "trace_sketch_picture",
+    "family": "surfacing",
+    "level": "stable",
+    "reason": "",
+    "summary": "Trace the outline of a sketch picture's dark pixels into points in mm."
+   },
+   {
     "name": "trim_extend_members",
     "family": "weldments",
     "level": "stable",
@@ -1595,11 +1616,11 @@
  "com": {
   "type_library": "83A33D31-27C5-11CE-BFD4-00400513BB57x0x34x0",
   "core": {
-   "covered": 300,
+   "covered": 302,
    "total": 2838
   },
   "api": {
-   "covered": 352,
+   "covered": 361,
    "total": 5985
   },
   "interfaces": [
@@ -1856,6 +1877,7 @@
      "InsertFormToolFeature",
      "InsertGussetFeature2",
      "InsertMirrorFeature",
+     "InsertMirrorFeature2",
      "InsertMoveFace3",
      "InsertNetBlend",
      "InsertProtrusionBlend2",
@@ -1969,6 +1991,7 @@
      "AutoDimension",
      "GetLineCount",
      "GetSketchContours",
+     "GetSketchPictures",
      "GetSketchPoints2",
      "GetSketchSegments",
      "Is3D"

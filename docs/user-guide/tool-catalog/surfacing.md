@@ -1,10 +1,10 @@
 # Surfacing Tools
 
-Build surface bodies and the curves they hang on: splines and 3D curves in space, then extruded, revolved, planar, swept, lofted and boundary surfaces; knit, fill, trim, untrim, extend and offset them, and thicken or knit them into solids; move, delete and fillet faces, and cut solids with a surface. Each tool reports the feature it built and the new surface body's area, measured after the build, and `list_surface_bodies` shows every surface body's area and open edges.
+Build surface bodies and the curves they hang on: splines and 3D curves in space, then extruded, revolved, planar, swept, lofted and boundary surfaces; knit, fill, trim, untrim, extend and offset them, and thicken or knit them into solids; move, delete and fillet faces, cut solids with a surface, and mirror surface bodies. `list_edges` reads every edge's ends and length, and `trace_sketch_picture` turns a sketch picture's outline into points. Each tool reports the feature it built and the new surface body's area, measured after the build, and `list_surface_bodies` shows every surface body's area and open edges.
 
 > **Prerequisite:** An active Part document. Inputs are in millimetres and degrees.
 
-**Total tools in this category: 22**
+**Total tools in this category: 25**
 
 A typical order: `create_sketch` or `create_3d_sketch` → `add_spline` / `add_line` / `add_arc` → `exit_sketch` → a surface tool → `list_surface_bodies`.
 
@@ -57,12 +57,17 @@ Fill a closed flat sketch, or a closed flat loop of model edges, with a planar s
 
 ### `create_swept_surface`
 
-Sweep a profile along a path as a surface. The profile may be open; the path is a sketch, a helix or a curve, and the profile must meet it at its start.
+Sweep a profile along a path as a surface. The profile may be open; the path is a sketch, a helix or a curve, and the profile must meet it at its start. Guides steer the profile's ends: sketches or curves, or model edges picked by a point.
 
-| Parameter | Type | Required | Description |
-|-----------|------|----------|-------------|
-| `profile` | string | ✅ | The profile sketch |
-| `path` | string | ✅ | The path |
+| Parameter | Type | Required | Default | Description |
+|-----------|------|----------|---------|-------------|
+| `profile` | string | ✅ | | The profile sketch |
+| `path` | string | ✅ | | The path |
+| `guide_curves` | list of strings | | | Guide sketches or curves |
+| `guide_edge_points_mm` | list of `[x, y, z]` | | | A point on each model edge used as a guide |
+| `orientation` | `follow_path` \| `keep_normal_constant` \| `follow_path_and_first_guide` \| `follow_first_and_second_guide` | | `follow_path` | How the profile turns; `keep_normal_constant` keeps it parallel to its own plane |
+
+A side wall hanging from a surface's edge: profile a line from the edge's end down to the floor, path along the floor, the edge as a guide, `keep_normal_constant`. Draw a one-line profile in a 2D sketch on a plane (a reference plane if needed): in a 3D sketch a lone line leaves the profile's plane undefined and the sweep can stop short.
 
 ---
 
@@ -271,8 +276,10 @@ Fillet surfaces: a constant radius on edges of one surface body, or a face fille
 | `edge_points_mm` | list of `[x, y, z]` | one of | Edges of a surface body |
 | `face1_points_mm`, `face2_points_mm` | lists of `[x, y, z]` | one of | The two face sets |
 | `side_point_mm` | `[x, y, z]` | | A point in the corner where the fillet goes (face fillet) |
+| `profile` | `circular` \| `curvature_continuous` \| `conic_rho` | | Cross-section; default `circular` |
+| `rho` | number | | Conic rho, 0 to 1 exclusive (`conic_rho` only) |
 
-Without `side_point_mm` SOLIDWORKS picks the corner. With it the server tries each side and keeps the one whose round passes nearest the point.
+Without `side_point_mm` SOLIDWORKS picks the corner. With it the server tries each side and keeps the one whose round passes nearest the point. If a face fillet between two separate surfaces builds nothing, knit them with `knit_surfaces` and fillet the shared edge with `edge_points_mm`.
 
 ---
 
@@ -292,3 +299,47 @@ Cut the part's solid bodies with a surface body or plane that crosses them.
 List the active part's surface bodies. Read-only.
 
 **Returns:** `surface_bodies` (each `name`, `face_count`, `area_mm2`, `edge_count`, `open_edge_count`, `closed`), `count`, `total_area_mm2`, `solid_bodies` (each `name`, `volume_mm3`). A body with no open edges is closed and can be knit or thickened into a solid.
+
+---
+
+### `list_edges`
+
+List the edges of the part's solid and surface bodies with their geometry. Read-only.
+
+| Parameter | Type | Required | Default | Description |
+|-----------|------|----------|---------|-------------|
+| `body` | string | | | Only this body |
+| `open_only` | bool | | false | Only edges used by one face |
+| `samples` | integer | | 0 | Points along each edge (up to 200) |
+| `limit` | integer | | 200 | Most edges returned |
+
+**Returns:** `edges` (each `index`, `body`, `body_kind` (`solid` or `surface`), `curve` (`line`, `circle`, `other`), `start_mm`, `mid_mm`, `end_mm`, `length_mm` (the true length), `open`, and `samples_mm` with `samples`), `edge_count`, `returned`, `truncated`.
+
+---
+
+### `mirror_surface`
+
+Mirror surface bodies about a plane. With `knit` the copy joins the original into one body, so a half shell mirrored on its open seam becomes whole.
+
+| Parameter | Type | Required | Default | Description |
+|-----------|------|----------|---------|-------------|
+| `surface_names` | list of strings | ✅ | | Surface bodies to mirror |
+| `mirror_plane` | string | ✅ | | Plane, e.g. `Front Plane` |
+| `knit` | bool | | true | Knit the copy to the original |
+
+---
+
+### `trace_sketch_picture`
+
+Trace the outline of a sketch picture's dark pixels into points, in the sketch's mm and in part mm. Read-only. Pass `points_sketch_mm` to `add_spline` in a sketch on the same plane.
+
+| Parameter | Type | Required | Default | Description |
+|-----------|------|----------|---------|-------------|
+| `sketch_name` | string | ✅ | | The sketch holding the picture |
+| `side` | `bottom` \| `top` \| `left` \| `right` | | `bottom` | Which outline: `bottom` is each pixel column's lowest dark pixel |
+| `threshold` | integer | | 600 | A pixel is ink when R+G+B is below this (of 765) |
+| `pixel_box` | `[col0, row0, col1, row1]` | | | Only look here (row 0 at the top) |
+| `max_points` | integer | | 60 | Most points returned |
+| `picture_index` | integer | | 0 | Which picture in the sketch |
+
+**Returns:** `pixels`, `size_mm`, `mm_per_pixel`, `pixel_points`, `points_sketch_mm`, `points_mm`, `count`. Check the ends against known geometry: a trace is accurate to about one pixel (`mm_per_pixel`).

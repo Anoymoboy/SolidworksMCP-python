@@ -223,6 +223,9 @@ TOOL_HINTS: dict[str, ToolHints] = {
     "delete_face": _adds("Delete Face"),
     "add_surface_fillet": _adds("Add Surface Fillet"),
     "cut_with_surface": _adds("Cut With Surface"),
+    "list_edges": _reads("List Edges"),
+    "mirror_surface": _adds("Mirror Surface"),
+    "trace_sketch_picture": _reads("Trace Sketch Picture"),
     # export
     "export_step": _overwrites("Export STEP"),
     "export_iges": _overwrites("Export IGES"),
