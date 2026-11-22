@@ -241,7 +241,8 @@ arc, a line, a spline). Name sketches and curves as the tree shows them.
   revolutions).
 - **Surfaces:** `create_extruded_surface`, `create_revolved_surface` (needs a
   centerline), `create_planar_surface` (a closed flat sketch, or a loop of
-  edges picked by points), `create_swept_surface` (profile + path),
+  edges picked by points), `create_swept_surface` (profile + path; guide
+  curves or model edges as guides, and `orientation`),
   `create_lofted_surface` (profiles in order), `create_boundary_surface`
   (curves in direction 1, optional crossing curves in direction 2).
 - Every surface tool returns the new surface body with its area (mm²) and
@@ -258,8 +259,26 @@ arc, a line, a spline). Name sketches and curves as the tree shows them.
 - **Faces and fillets:** `move_face` (offset, translate or rotate faces of
   a solid or surface), `delete_face` (delete-and-patch removes a fillet),
   `add_surface_fillet` (edges of one surface body, or a face fillet between
-  two face sets, with a side point in the corner you want),
-  `cut_with_surface` (a surface or plane cuts the solids).
+  two face sets, with a side point in the corner you want; a profile:
+  curvature continuous or conic), `cut_with_surface` (a surface or
+  plane cuts the solids), `mirror_surface` (with `knit` a half shell
+  mirrored on its seam becomes one body).
+- **Read the geometry:** `list_faces` covers surface bodies too (each face
+  names its body, solid or surface, and has its own area);
+  `list_edges` gives each edge's ends, midpoint, true length and whether it
+  is open. A shape given only as a picture in a sketch:
+  `trace_sketch_picture`, then `add_spline` through its sketch points in a
+  sketch on the same plane; check the traced ends against known edges.
+- A swept wall with a one-line profile: draw the line in a 2D sketch on a
+  plane, not in a 3D sketch, or the sweep can stop short. Check the new
+  area against a hand calculation.
+- A face fillet between two separate surfaces may build nothing: knit them,
+  then fillet the shared edge by a point on it.
+- `create_planar_surface` can't close a loop of edges with a sketch line.
+  When openings share a missing edge (a bottom and a back), make oversized
+  planar or extruded caps, then `trim_surface` with `mutual_surfaces` and a
+  point inside each piece to keep; the result is one closed body for
+  `thicken_surface` with `fill_volume`.
 - Before knitting into a solid or filling a volume, check
   `list_surface_bodies`: the set must have no open edges.
 - Faces and edges are picked by a point **on** them in mm (within 0.01 mm);

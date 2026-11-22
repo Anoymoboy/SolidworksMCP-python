@@ -16,6 +16,7 @@ from .sheet_metal_gauge import SolidWorksSheetMetalGaugeMixin
 from .simulation import SolidWorksSimulationMixin
 from .sketch import SolidWorksSketchMixin
 from .surface_edits import SolidWorksSurfaceEditsMixin
+from .surface_extras import SolidWorksSurfaceExtrasMixin
 from .surface_faces import SolidWorksSurfaceFacesMixin
 from .surfacing import SolidWorksSurfacingMixin
 from .weldment_corners import SolidWorksWeldmentCornerMixin
@@ -40,6 +41,7 @@ __all__ = [
     "SolidWorksSketchMixin",
     "SolidWorksWeldmentCornerMixin",
     "SolidWorksSurfaceEditsMixin",
+    "SolidWorksSurfaceExtrasMixin",
     "SolidWorksSurfaceFacesMixin",
     "SolidWorksSurfacingMixin",
     "SolidWorksWeldmentCutListMixin",

@@ -1009,6 +1009,8 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
                 "index": index,
                 "face_id": f"mock:{face['id']}",
                 "body_index": 0,
+                "body": "Boss-Extrude1",
+                "body_kind": "solid",
                 **entry,
                 "adjacent_faces": [
                     i

@@ -220,6 +220,46 @@ def spline_points(
 # ----------------------------------------------------------------------
 
 
+#: ``swTwistControlType_e`` values for ``create_swept_surface``'s
+#: ``orientation``, and how many guides each one needs.
+SWEEP_ORIENTATIONS = {
+    "follow_path": 0,
+    "keep_normal_constant": 1,
+    "follow_path_and_first_guide": 2,
+    "follow_first_and_second_guide": 3,
+}
+SWEEP_GUIDES_NEEDED = {
+    "follow_path_and_first_guide": 1,
+    "follow_first_and_second_guide": 2,
+}
+
+
+def check_sweep(
+    guide_curves: Any, guide_edge_points_mm: Any, orientation: Any
+) -> str | None:
+    """A problem with a sweep's guides and orientation."""
+    if orientation not in SWEEP_ORIENTATIONS:
+        return (
+            f"orientation must be one of {sorted(SWEEP_ORIENTATIONS)}, "
+            f"got {orientation!r}"
+        )
+    problem = None
+    if guide_curves:
+        problem = check_names(guide_curves, "guide_curves")
+    if not problem and guide_edge_points_mm:
+        problem = check_points(guide_edge_points_mm, 1, "guide_edge_points_mm")
+    if problem:
+        return problem
+    count = len(guide_curves or []) + len(guide_edge_points_mm or [])
+    needed = SWEEP_GUIDES_NEEDED.get(orientation, 0)
+    if count < needed:
+        return (
+            f"orientation {orientation} needs at least {needed} guide "
+            f"curve(s); got {count}"
+        )
+    return None
+
+
 class SurfaceCoreMixin:
     """Shared plumbing for the surfacing mixins: guards, picks, measuring."""
 
@@ -501,9 +541,14 @@ class SolidWorksSurfacingMixin(SurfaceCoreMixin):
         self,
         profile: str,
         path: str,
+        guide_curves: list[str] | None = None,
+        guide_edge_points_mm: list[list[float]] | None = None,
+        orientation: str = "follow_path",
     ) -> AdapterResult[dict[str, Any]]:
         """Sweep a profile sketch along a path as a surface; see base."""
-        problem = check_names([profile, path], "profile and path", 2)
+        problem = check_names([profile, path], "profile and path", 2) or check_sweep(
+            guide_curves, guide_edge_points_mm, orientation
+        )
         if problem:
             return _error(problem)
         if profile == path:
@@ -512,10 +557,14 @@ class SolidWorksSurfacingMixin(SurfaceCoreMixin):
         def _act(model: Any) -> str:
             self._sf_select_feature(model, profile, 1, append=False)
             self._sf_select_feature(model, path, 4)
+            for name in guide_curves or []:
+                self._sf_select_feature(model, name, 2)
+            for point in guide_edge_points_mm or []:
+                self._sf_select_entity(model, self._sf_pick(model, "edge", point), 2)
             manager = _flag(model.FeatureManager, "InsertSweepSurface3")
             manager.InsertSweepSurface3(
                 False,  # Propagate
-                0,  # TwistCtrlOption: follow path
+                SWEEP_ORIENTATIONS[orientation],  # TwistCtrlOption
                 False,  # KeepTangency
                 False,  # BAdvancedSmoothing
                 0,  # StartMatchingType
@@ -529,7 +578,10 @@ class SolidWorksSurfacingMixin(SurfaceCoreMixin):
                 0.0,  # CircularProfileDiameter
                 0,  # Direction
             )
-            return f"profile {profile!r} along path {path!r}"
+            guides = [*(guide_curves or []), *(guide_edge_points_mm or [])]
+            return f"profile {profile!r} along path {path!r}" + (
+                f" with guides {guides} ({orientation})" if guides else ""
+            )
 
         return self._sf_build("create_swept_surface", "swept surface", _act)
 

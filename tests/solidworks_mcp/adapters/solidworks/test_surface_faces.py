@@ -60,6 +60,20 @@ def test_fillet_inputs(args, problem) -> None:
     assert problem in check_fillet(*args)
 
 
+@pytest.mark.parametrize(
+    ("profile", "rho", "problem"),
+    [
+        ("round", None, "profile must be one of"),
+        ("conic_rho", None, "needs rho between 0 and 1"),
+        ("conic_rho", 1.0, "needs rho between 0 and 1"),
+        ("circular", 0.5, "rho is for profile conic_rho only"),
+    ],
+)
+def test_fillet_profiles(profile, rho, problem) -> None:
+    assert problem in check_fillet(5, [[0, 0, 0]], None, None, None, profile, rho)
+    assert check_fillet(5, [[0, 0, 0]], None, None, None, "conic_rho", 0.5) is None
+
+
 def test_good_fillets() -> None:
     assert check_fillet(5, [[0, 0, 0]], None, None, None) is None
     assert check_fillet(5, None, [[0, 0, 0]], [[1, 1, 1]], [2, 2, 2]) is None
@@ -324,6 +338,78 @@ async def test_face_fillet_that_builds_nothing() -> None:
     )
     assert "built no fillet from faces at" in result.error
     assert "radius_mm" in (await _Harness(model).add_surface_fillet(0)).error
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("profile", "rho", "expect"),
+    [
+        ("curvature_continuous", None, {"CurvatureContinuous": True}),
+        (
+            "conic_rho",
+            0.4,
+            {"ConicTypeForCrossSectionProfile": 1, "DefaultConicRhoOrRadius": 0.4},
+        ),
+    ],
+)
+async def test_edge_fillet_with_a_profile_uses_the_definition(
+    profile, rho, expect
+) -> None:
+    model = _FaceModel()
+    edge = _Edge(2, near=[40, 0, 15])
+    model.sheets.append(_Sheet(model, "Surface-Knit1", [], [edge]))
+    result = await _Harness(model).add_surface_fillet(
+        3, edge_points_mm=[[40, 0, 15]], profile=profile, rho=rho
+    )
+    assert result.is_success, result.error
+    data = model.data
+    assert data.kind == 0 and data.Edges == [edge]
+    assert data.DefaultRadius == 0.003 and data.TrimAndAttachSurfaces is True
+    for name, value in expect.items():
+        assert getattr(data, name) == value
+    assert _calls(model, "FeatureFillet3") == []
+
+    model.builds = False
+    failed = await _Harness(model).add_surface_fillet(
+        3, edge_points_mm=[[40, 0, 15]], profile=profile, rho=rho
+    )
+    assert f"(r 3 mm, {profile})" in failed.error
+
+
+class _Owned(_Flat):
+    def __init__(self, area: float, near: list[float], body: Any) -> None:
+        super().__init__(area, near)
+        self.body = body
+
+    def GetBody(self) -> Any:
+        return self.body
+
+
+@pytest.mark.asyncio
+async def test_face_fillet_on_separate_bodies_suggests_knitting(monkeypatch) -> None:
+    from solidworks_mcp.adapters.solidworks import face_selection
+
+    monkeypatch.setattr(face_selection, "same_com_object", lambda a, b: a is b)
+    top, side = object(), object()
+    model = _FaceModel()
+    model.sheet("Top", _Owned(1600, [10, 0, 10], top))
+    model.sheet("Side", _Owned(1200, [30, 15, 10], side))
+    model.builds = False
+    harness = _Harness(model)
+    result = await harness.add_surface_fillet(
+        3,
+        face1_points_mm=[[10, 0, 10]],
+        face2_points_mm=[[30, 15, 10]],
+        profile="curvature_continuous",
+    )
+    assert "different bodies: knit them" in result.error
+    assert model.data.CurvatureContinuous is True
+
+    model.sheets[1].faces[0].body = top  # one body: no hint
+    result = await harness.add_surface_fillet(
+        3, face1_points_mm=[[10, 0, 10]], face2_points_mm=[[30, 15, 10]]
+    )
+    assert "different bodies" not in result.error
 
 
 # ---- cut ---------------------------------------------------------------------------

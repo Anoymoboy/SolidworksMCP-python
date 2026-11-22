@@ -29,4 +29,4 @@ user, then merges, before the next phase starts.
 
 ## 4. Close-out
 
-- [ ] 4.1 Benchmark-style end-to-end live test; archive the change and sync specs
+- [x] 4.1 Benchmark-style end-to-end live test (the surfacing benchmark replay in `tests/live/test_live_sw_surfacing_benchmark_gaps.py`, from `surfacing-benchmark-gaps`); archive the change and sync specs

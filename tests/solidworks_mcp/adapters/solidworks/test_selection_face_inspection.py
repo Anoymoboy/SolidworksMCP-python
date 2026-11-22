@@ -21,7 +21,7 @@ class _Model:
         self._doc_type = doc_type
 
     def GetBodies2(self, body_type: int, visible_only: bool) -> list[_Body]:  # noqa: N802
-        return self._bodies
+        return self._bodies if body_type == 0 else []
 
     def GetType(self) -> int:  # noqa: N802
         return self._doc_type
@@ -78,7 +78,7 @@ async def test_list_faces_errors_read_as_plain_sentences() -> None:
     bad = await _Harness(_Model()).list_faces(["blob"])
     assert "Unknown surface_type" in (bad.error or "")
     empty = await _Harness(_Model(bodies=False)).list_faces()
-    assert empty.error == "The active part has no solid body."
+    assert empty.error == "The active part has no solid or surface body."
 
 
 @pytest.mark.asyncio

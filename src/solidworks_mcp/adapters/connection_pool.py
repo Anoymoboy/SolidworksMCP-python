@@ -2311,17 +2311,6 @@ class ConnectionPoolAdapter(SolidWorksAdapter):
             lambda adapter: adapter.create_planar_surface(sketch_name, edge_points_mm),
         )
 
-    async def create_swept_surface(
-        self,
-        profile: str,
-        path: str,
-    ) -> AdapterResult[dict[str, Any]]:
-        """Run create_swept_surface using pool."""
-        return await self._execute_with_pool(
-            "create_swept_surface",
-            lambda adapter: adapter.create_swept_surface(profile, path),
-        )
-
     async def create_lofted_surface(
         self,
         profiles: list[str],
@@ -2554,6 +2543,33 @@ class ConnectionPoolAdapter(SolidWorksAdapter):
             lambda adapter: adapter.delete_face(face_points_mm, mode),
         )
 
+    async def cut_with_surface(
+        self,
+        surface_name: str,
+        flip: bool = False,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Run cut_with_surface using pool."""
+        return await self._execute_with_pool(
+            "cut_with_surface",
+            lambda adapter: adapter.cut_with_surface(surface_name, flip),
+        )
+
+    async def create_swept_surface(
+        self,
+        profile: str,
+        path: str,
+        guide_curves: list[str] | None = None,
+        guide_edge_points_mm: list[list[float]] | None = None,
+        orientation: str = "follow_path",
+    ) -> AdapterResult[dict[str, Any]]:
+        """Run create_swept_surface using pool."""
+        return await self._execute_with_pool(
+            "create_swept_surface",
+            lambda adapter: adapter.create_swept_surface(
+                profile, path, guide_curves, guide_edge_points_mm, orientation
+            ),
+        )
+
     async def add_surface_fillet(
         self,
         radius_mm: float,
@@ -2561,6 +2577,8 @@ class ConnectionPoolAdapter(SolidWorksAdapter):
         face1_points_mm: list[list[float]] | None = None,
         face2_points_mm: list[list[float]] | None = None,
         side_point_mm: list[float] | None = None,
+        profile: str = "circular",
+        rho: float | None = None,
     ) -> AdapterResult[dict[str, Any]]:
         """Run add_surface_fillet using pool."""
         return await self._execute_with_pool(
@@ -2571,18 +2589,51 @@ class ConnectionPoolAdapter(SolidWorksAdapter):
                 face1_points_mm,
                 face2_points_mm,
                 side_point_mm,
+                profile,
+                rho,
             ),
         )
 
-    async def cut_with_surface(
+    async def list_edges(
         self,
-        surface_name: str,
-        flip: bool = False,
+        body: str | None = None,
+        open_only: bool = False,
+        samples: int = 0,
+        limit: int = 200,
     ) -> AdapterResult[dict[str, Any]]:
-        """Run cut_with_surface using pool."""
+        """Run list_edges using pool."""
         return await self._execute_with_pool(
-            "cut_with_surface",
-            lambda adapter: adapter.cut_with_surface(surface_name, flip),
+            "list_edges",
+            lambda adapter: adapter.list_edges(body, open_only, samples, limit),
+        )
+
+    async def mirror_surface(
+        self,
+        surface_names: list[str],
+        mirror_plane: str,
+        knit: bool = True,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Run mirror_surface using pool."""
+        return await self._execute_with_pool(
+            "mirror_surface",
+            lambda adapter: adapter.mirror_surface(surface_names, mirror_plane, knit),
+        )
+
+    async def trace_sketch_picture(
+        self,
+        sketch_name: str,
+        side: str = "bottom",
+        threshold: int = 600,
+        pixel_box: list[int] | None = None,
+        max_points: int = 60,
+        picture_index: int = 0,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Run trace_sketch_picture using pool."""
+        return await self._execute_with_pool(
+            "trace_sketch_picture",
+            lambda adapter: adapter.trace_sketch_picture(
+                sketch_name, side, threshold, pixel_box, max_points, picture_index
+            ),
         )
 
     async def add_unfold(

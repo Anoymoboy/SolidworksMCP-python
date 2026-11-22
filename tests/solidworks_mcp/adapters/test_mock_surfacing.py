@@ -285,3 +285,56 @@ async def test_phase_3_mock() -> None:
     assert (
         "no surface to fillet" in (await empty.add_surface_fillet(5, [[0, 0, 0]])).error
     )
+
+
+@pytest.mark.asyncio
+async def test_benchmark_gap_mock() -> None:
+    adapter = await _two_surfaces()  # Surface-Extrude1 2000 mm², Surface-Plane1
+    edges = await adapter.list_edges(body="Surface-Extrude1", samples=3)
+    assert edges.data["edge_count"] == 4 and edges.data["truncated"] is False
+    first = edges.data["edges"][0]
+    assert first["open"] is True and first["length_mm"] == 10.0
+    assert first["samples_mm"] == [[0.0, 0.0, 0.0], [5.0, 0.0, 0.0], [10.0, 0.0, 0.0]]
+    one = await adapter.list_edges(samples=1, limit=1, open_only=True)
+    assert one.data["edges"][0]["samples_mm"] == [[5.0, 0.0, 0.0]]
+    assert one.data["truncated"] is True
+    adapter._sf_mock()[0]["open_edge_count"] = 1  # three closed edges
+    opened = await adapter.list_edges(body="Surface-Extrude1", open_only=True)
+    assert opened.data["edge_count"] == 1
+    assert "No body named 'X'" in (await adapter.list_edges(body="X")).error
+    assert "samples" in (await adapter.list_edges(samples=999)).error
+
+    copy = await adapter.mirror_surface(["Surface-Plane1"], "Front Plane", knit=False)
+    assert copy.data["new_surface_bodies"][0]["name"] == "Mirror1[Surface-Plane1]"
+    knitted = await adapter.mirror_surface(["Surface-Extrude1"], "Front Plane")
+    assert knitted.data["new_surface_bodies"][0]["area_mm2"] == 4000.0
+    assert "mirror_plane" in (await adapter.mirror_surface(["A"], "")).error
+    assert (
+        "No surface body named 'A'"
+        in (await adapter.mirror_surface(["A"], "Front Plane")).error
+    )
+
+    traced = await adapter.trace_sketch_picture("Sketch1")
+    assert "holds 0 picture(s)" in traced.error
+    assert (
+        "No sketch named 'Nope'" in (await adapter.trace_sketch_picture("Nope")).error
+    )
+    assert (
+        "side must be"
+        in (await adapter.trace_sketch_picture("Sketch1", side="up")).error
+    )
+
+    swept = await adapter.create_swept_surface(
+        "Sketch1", "Sketch2", orientation="follow_first_and_second_guide"
+    )
+    assert "needs at least 2 guide" in swept.error
+    fillet = await adapter.add_surface_fillet(3, [[0, 0, 0]], profile="conic_rho")
+    assert "needs rho" in fillet.error
+
+
+@pytest.mark.asyncio
+async def test_benchmark_gap_reads_need_a_part() -> None:
+    adapter = MockSolidWorksAdapter({})
+    await adapter.connect()
+    assert not (await adapter.list_edges()).is_success
+    assert not (await adapter.trace_sketch_picture("Sketch1")).is_success
