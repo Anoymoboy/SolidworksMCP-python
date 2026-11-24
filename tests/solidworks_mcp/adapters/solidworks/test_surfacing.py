@@ -734,3 +734,41 @@ async def test_a_body_without_mass_data() -> None:
     model.solids.append(body)
     result = await _Harness(model).list_surface_bodies()
     assert result.data["solid_bodies"] == [{"name": "Odd", "volume_mm3": None}]
+
+
+@pytest.mark.asyncio
+async def test_boundary_takes_model_edges_by_point() -> None:
+    model = _Model()
+    harness = _Harness(model)
+    picked: list[tuple[list[float], int]] = []
+    harness._sf_pick = lambda m, kind, point: ("edge", point)  # type: ignore[method-assign]
+    harness._sf_select_entity = lambda m, entity, mark: picked.append(  # type: ignore[method-assign]
+        (entity[1], mark)
+    )
+    result = await harness.create_boundary_surface([[28.4, 244.0, 16.9], "Sketch1"])
+    assert result.is_success, result.error
+    assert picked == [([28.4, 244.0, 16.9], 1)]
+    assert model.selected == [("Sketch1", 1, True)]
+
+
+@pytest.mark.parametrize(
+    ("args", "problem"),
+    [
+        (([], None, None), "direction1 needs at least one curve"),
+        ((["A"], None, None), "at least two curves"),
+        ((["A", " "], None, None), "empty curve name"),
+        ((["A", [1, 2]], None, None), "names or [x, y, z] edge points"),
+        ((["A", "B"], None, ["sideways"]), "end_conditions must be among"),
+        ((["A", "B"], None, ["none", "curvature_to_face"]), "cannot be set through"),
+    ],
+)
+def test_check_boundary(args, problem) -> None:
+    from solidworks_mcp.adapters.solidworks.surfacing import check_boundary
+
+    assert problem in check_boundary(*args)
+
+
+def test_check_boundary_accepts_none_conditions() -> None:
+    from solidworks_mcp.adapters.solidworks.surfacing import check_boundary
+
+    assert check_boundary(["A", [0, 0, 0]], ["C"], ["none", "none"]) is None

@@ -94,6 +94,45 @@ def check_positive(value: Any, name: str) -> str | None:
     return None
 
 
+#: End conditions a boundary surface curve can name. Only ``none`` can be
+#: built through the API (design.md D1); the rest need the SOLIDWORKS GUI.
+BOUNDARY_END_CONDITIONS = (
+    "none",
+    "direction_vector",
+    "normal_to_profile",
+    "tangency_to_face",
+    "curvature_to_face",
+)
+
+
+def check_boundary(direction1: Any, direction2: Any, end_conditions: Any) -> str | None:
+    """A problem with ``create_boundary_surface``'s curves or end conditions."""
+    curves = []
+    for what, given in (("direction1", direction1), ("direction2", direction2 or [])):
+        if what == "direction1" and not given:
+            return "direction1 needs at least one curve"
+        for curve in given:
+            if isinstance(curve, str):
+                if not curve.strip():
+                    return f"{what} has an empty curve name"
+            elif check_points([curve], 1, what):
+                return f"{what} curves are names or [x, y, z] edge points in mm"
+            curves.append(curve)
+    if len(curves) < 2:
+        return "A boundary surface needs at least two curves in all"
+    for condition in end_conditions or []:
+        if condition not in BOUNDARY_END_CONDITIONS:
+            return f"end_conditions must be among {list(BOUNDARY_END_CONDITIONS)}"
+        if condition != "none":
+            return (
+                f"End condition {condition!r} cannot be set through the SOLIDWORKS "
+                "API (it is ignored or refused); build the surface with 'none', "
+                "then set the condition in SOLIDWORKS (edit the Boundary-Surface "
+                "feature)"
+            )
+    return None
+
+
 def check_names(names: Any, what: str, minimum: int = 1) -> str | None:
     """A problem unless ``names`` holds at least ``minimum`` non-empty names."""
     if (
@@ -614,23 +653,28 @@ class SolidWorksSurfacingMixin(SurfaceCoreMixin):
 
     async def create_boundary_surface(
         self,
-        direction1: list[str],
-        direction2: list[str] | None = None,
+        direction1: list[str | list[float]],
+        direction2: list[str | list[float]] | None = None,
+        end_conditions: list[str] | None = None,
     ) -> AdapterResult[dict[str, Any]]:
         """Build a boundary surface between curves in one or two directions; see base."""
-        problem = check_names(direction1, "direction1")
-        if not problem and direction2:
-            problem = check_names(direction2, "direction2")
-        if not problem and len(direction1) + len(direction2 or []) < 2:
-            problem = "A boundary surface needs at least two curves in all"
+        problem = check_boundary(direction1, direction2, end_conditions)
         if problem:
             return _error(problem)
 
+        def _select(
+            model: Any, curve: str | list[float], mark: int, append: bool
+        ) -> None:
+            if isinstance(curve, str):
+                self._sf_select_feature(model, curve, mark, append=append)
+            else:
+                self._sf_select_entity(model, self._sf_pick(model, "edge", curve), mark)
+
         def _act(model: Any) -> str:
-            for index, name in enumerate(direction1):
-                self._sf_select_feature(model, name, 1, append=index > 0)
-            for name in direction2 or []:
-                self._sf_select_feature(model, name, 2)
+            for index, curve in enumerate(direction1):
+                _select(model, curve, 1, index > 0)
+            for curve in direction2 or []:
+                _select(model, curve, 2, True)
             manager = _flag(
                 model.FeatureManager,
                 "SetNetBlendCurveData",

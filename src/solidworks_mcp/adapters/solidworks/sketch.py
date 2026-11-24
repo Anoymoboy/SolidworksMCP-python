@@ -127,8 +127,11 @@ class SolidWorksSketchMixin:
         start_y: float,
         end_x: float,
         end_y: float,
+        direction: str = "counterclockwise",
     ) -> AdapterResult[str]:
-        return _add_arc_impl(self, center_x, center_y, start_x, start_y, end_x, end_y)
+        return _add_arc_impl(
+            self, center_x, center_y, start_x, start_y, end_x, end_y, direction
+        )
 
     async def add_spline(
         self, points: list[dict[str, float]], closed: bool = False
@@ -146,9 +149,16 @@ class SolidWorksSketchMixin:
         return _add_polygon_impl(self, center_x, center_y, radius, sides)
 
     async def add_ellipse(
-        self, center_x: float, center_y: float, major_axis: float, minor_axis: float
+        self,
+        center_x: float,
+        center_y: float,
+        major_axis: float,
+        minor_axis: float,
+        angle_deg: float = 0.0,
     ) -> AdapterResult[str]:
-        return _add_ellipse_impl(self, center_x, center_y, major_axis, minor_axis)
+        return _add_ellipse_impl(
+            self, center_x, center_y, major_axis, minor_axis, angle_deg
+        )
 
     async def add_sketch_constraint(
         self,
@@ -577,12 +587,13 @@ def _add_arc_impl(
     start_y: float,
     end_x: float,
     end_y: float,
+    direction: str = "counterclockwise",
 ) -> AdapterResult[str]:
     """Add a circular arc to the active sketch.
 
-    Calls ``SketchManager.CreateArc`` with a counter-clockwise direction
-    flag (``1``).  All coordinates must lie in the sketch plane; the Z
-    component is always forced to ``0``.
+    Calls ``SketchManager.CreateArc`` with direction ``1``
+    (counter-clockwise, the default) or ``-1`` (clockwise).  All coordinates
+    must lie in the sketch plane; the Z component is always forced to ``0``.
 
     Args:
         adapter: A ``PyWin32Adapter`` with an open sketch.
@@ -592,6 +603,7 @@ def _add_arc_impl(
         start_y: Arc start point Y in **millimetres**.
         end_x: Arc end point X in **millimetres**.
         end_y: Arc end point Y in **millimetres**.
+        direction: ``counterclockwise`` or ``clockwise`` from start to end.
 
     Returns:
         AdapterResult[str]: On success, ``data`` is the registered entity ID
@@ -611,6 +623,11 @@ def _add_arc_impl(
         )
         print(result.data)  # "Arc_4"
     """
+    if direction not in ARC_DIRECTIONS:
+        return AdapterResult(
+            status=AdapterResultStatus.ERROR,
+            error=f"direction must be one of {sorted(ARC_DIRECTIONS)}",
+        )
     if not adapter.currentSketchManager:
         return AdapterResult(status=AdapterResultStatus.ERROR, error="No active sketch")
 
@@ -633,7 +650,7 @@ def _add_arc_impl(
             end_x / 1000.0,
             end_y / 1000.0,
             0,
-            1,
+            ARC_DIRECTIONS[direction],
         )
         if not arc:
             raise Exception("Failed to create arc")
@@ -642,6 +659,24 @@ def _add_arc_impl(
     return cast(
         AdapterResult[str], adapter._handle_com_operation("add_arc", _arc_operation)
     )
+
+
+ARC_DIRECTIONS = {"counterclockwise": 1, "clockwise": -1}
+
+
+def ellipse_axis_points(
+    center_x: float,
+    center_y: float,
+    major_axis: float,
+    minor_axis: float,
+    angle_deg: float,
+) -> tuple[tuple[float, float], tuple[float, float]]:
+    """The major- and minor-axis end points (mm) of an ellipse at ``angle_deg``."""
+    angle = math.radians(angle_deg)
+    cos, sin = math.cos(angle), math.sin(angle)
+    major = (center_x + cos * major_axis / 2, center_y + sin * major_axis / 2)
+    minor = (center_x - sin * minor_axis / 2, center_y + cos * minor_axis / 2)
+    return major, minor
 
 
 def _is_3d_sketch(adapter: Any) -> bool:
@@ -899,13 +934,13 @@ def _add_ellipse_impl(
     center_y: float,
     major_axis: float,
     minor_axis: float,
+    angle_deg: float = 0.0,
 ) -> AdapterResult[str]:
-    """Add an axis-aligned ellipse to the active sketch.
+    """Add an ellipse to the active sketch.
 
-    Calls ``SketchManager.CreateEllipse`` with the major-axis endpoint on the
-    positive X direction from the centre and the minor-axis endpoint on the
-    positive Y direction.  The ellipse is therefore axis-aligned and cannot
-    be rotated via this function.
+    Calls ``SketchManager.CreateEllipse`` with the major-axis endpoint at
+    ``angle_deg`` from the sketch X axis (0 = along +X) and the minor-axis
+    endpoint 90 degrees further round.
 
     The created ellipse is registered in the adapter's sketch-entity
     registry so subsequent constraint and dimension calls can reference it
@@ -920,6 +955,7 @@ def _add_ellipse_impl(
             as the offset from centre).
         minor_axis: Full minor-axis length in **millimetres** (half is used
             as the offset from centre).
+        angle_deg: Major axis angle from the sketch X axis, in degrees.
 
     Returns:
         AdapterResult[str]: On success, ``data`` is the registered entity ID
@@ -948,15 +984,18 @@ def _add_ellipse_impl(
         Raises:
             Exception: If ``CreateEllipse`` returns ``None``.
         """
+        (mx, my), (nx, ny) = ellipse_axis_points(
+            center_x, center_y, major_axis, minor_axis, angle_deg
+        )
         ellipse = adapter.currentSketchManager.CreateEllipse(
             center_x / 1000.0,
             center_y / 1000.0,
             0,
-            (center_x + major_axis / 2) / 1000.0,
-            center_y / 1000.0,
+            mx / 1000.0,
+            my / 1000.0,
             0,
-            center_x / 1000.0,
-            (center_y + minor_axis / 2) / 1000.0,
+            nx / 1000.0,
+            ny / 1000.0,
             0,
         )
         if not ellipse:

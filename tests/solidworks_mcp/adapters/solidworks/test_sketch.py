@@ -2467,3 +2467,45 @@ def test_a_closed_spline_repeats_its_first_point() -> None:
     adapter.currentSketchManager = SimpleNamespace(CreateSpline2=lambda *a: object())
     result = sketch._add_spline_impl(adapter, points[:2], True)
     assert "closed spline needs at least 3 points" in (result.error or "")
+
+
+def test_arc_direction_reaches_create_arc() -> None:
+    adapter = _FakeSketchAdapter()
+    calls: list[tuple[object, ...]] = []
+    adapter.currentSketchManager = SimpleNamespace(
+        CreateArc=lambda *args: calls.append(args) or SimpleNamespace(Name="A")
+    )
+
+    assert sketch._add_arc_impl(adapter, 0, 0, 10, 0, 0, 10).is_success
+    assert sketch._add_arc_impl(adapter, 0, 0, 10, 0, 0, 10, "clockwise").is_success
+
+    assert [c[-1] for c in calls] == [1, -1]
+
+
+def test_arc_rejects_an_unknown_direction() -> None:
+    adapter = _FakeSketchAdapter()
+    adapter.currentSketchManager = SimpleNamespace(CreateArc=lambda *args: object())
+
+    result = sketch._add_arc_impl(adapter, 0, 0, 10, 0, 0, 10, "sideways")
+
+    assert not result.is_success
+    assert "direction must be one of" in result.error
+
+
+def test_ellipse_angle_rotates_both_axis_points() -> None:
+    adapter = _FakeSketchAdapter()
+    calls: list[tuple[float, ...]] = []
+    adapter.currentSketchManager = SimpleNamespace(
+        CreateEllipse=lambda *args: calls.append(args) or object()
+    )
+
+    assert sketch._add_ellipse_impl(adapter, -100, 0, 15, 10, 90).is_success
+
+    centre, major, minor = calls[0][0:3], calls[0][3:6], calls[0][6:9]
+    assert centre == (-0.1, 0.0, 0)
+    assert major == pytest.approx((-0.1, 0.0075, 0))
+    assert minor == pytest.approx((-0.105, 0.0, 0))
+
+
+def test_ellipse_axis_points_at_zero_degrees() -> None:
+    assert sketch.ellipse_axis_points(1, 2, 20, 10, 0) == ((11, 2), (1, 7))

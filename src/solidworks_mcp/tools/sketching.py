@@ -4,7 +4,7 @@ Provides tools for creating and editing sketches, including geometric entities l
 lines, circles, rectangles, arcs, and constraints.
 """
 
-from typing import Any, TypeVar
+from typing import Any, Literal, TypeVar
 
 from fastmcp import FastMCP
 from pydantic import BaseModel, Field
@@ -190,6 +190,7 @@ class AddArcInput(BaseModel):
         end_y (float): The end y value.
         start_x (float): The start x value.
         start_y (float): The start y value.
+        direction (str): Which way the arc runs from start to end.
     """
 
     center_x: float = Field(description="Arc center X coordinate in mm")
@@ -198,6 +199,13 @@ class AddArcInput(BaseModel):
     start_y: float = Field(description="Arc start point Y coordinate in mm")
     end_x: float = Field(description="Arc end point X coordinate in mm")
     end_y: float = Field(description="Arc end point Y coordinate in mm")
+    direction: Literal["counterclockwise", "clockwise"] = Field(
+        default="counterclockwise",
+        description=(
+            "Which way the arc runs from start to end around its centre; "
+            "'clockwise' takes the other way round (e.g. the 270 degree side)."
+        ),
+    )
 
 
 class AddSplineInput(BaseModel):
@@ -607,7 +615,8 @@ async def register_sketching_tools(
 
         Args:
             input_data: The arc. `center_x`, `center_y`, `start_x`, `start_y`,
-                `end_x` and `end_y` (mm) are all required.
+                `end_x` and `end_y` (mm) are all required; `direction`
+                (counterclockwise) picks which way round it runs.
 
         Returns:
             dict[str, Any]: The arc added.
@@ -620,6 +629,7 @@ async def register_sketching_tools(
             input_data.start_y,
             input_data.end_x,
             input_data.end_y,
+            input_data.direction,
         )
 
         require_success(result, context="Failed to add arc")
@@ -635,6 +645,7 @@ async def register_sketching_tools(
                     "y": input_data.start_y,
                 },
                 "end_point": {"x": input_data.end_x, "y": input_data.end_y},
+                "direction": input_data.direction,
             },
             "execution_time": result.execution_time,
         }
@@ -757,7 +768,9 @@ async def register_sketching_tools(
 
         Args:
             input_data: A mapping: `center_x`, `center_y` (mm, default 0),
-                `major_axis` (default 20) and `minor_axis` (default 10), in mm.
+                `major_axis` (default 20) and `minor_axis` (default 10), in mm,
+                and `angle_deg` (default 0), the major axis's angle from the
+                sketch x axis (90 puts it along y).
 
         Returns:
             dict[str, Any]: The ellipse added.
@@ -766,8 +779,11 @@ async def register_sketching_tools(
         center_y = input_data.get("center_y", 0.0)
         major_axis = input_data.get("major_axis", 20.0)
         minor_axis = input_data.get("minor_axis", 10.0)
+        angle_deg = input_data.get("angle_deg", 0.0)
 
-        result = await adapter.add_ellipse(center_x, center_y, major_axis, minor_axis)
+        result = await adapter.add_ellipse(
+            center_x, center_y, major_axis, minor_axis, angle_deg
+        )
 
         require_success(result, context="Failed to add ellipse")
         ellipse_id = result.data
@@ -779,6 +795,7 @@ async def register_sketching_tools(
                 "center": {"x": center_x, "y": center_y},
                 "major_axis": major_axis,
                 "minor_axis": minor_axis,
+                "angle_deg": angle_deg,
             },
             "execution_time": result.execution_time,
         }

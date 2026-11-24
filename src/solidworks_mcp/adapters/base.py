@@ -264,12 +264,24 @@ class SweepParameters(BaseModel):
         path (str): The path value.
         twist_along_path (bool): The twist along path value.
         twist_angle (float): The twist angle value.
+        profile (str | None): The profile sketch; the last sketch drawn
+            that is not the path when omitted.
+        guide_curves (list[str] | None): Guide sketches or curves.
+        guide_edge_points_mm (list[list[float]] | None): A point on each
+            model edge used as a guide, in mm.
+        orientation (str): How the profile turns (``follow_path``,
+            ``keep_normal_constant``, ``follow_path_and_first_guide``,
+            ``follow_first_and_second_guide``); ignored with a twist.
     """
 
     path: str
     twist_along_path: bool = False
     twist_angle: float = 0.0
     merge_result: bool = True
+    profile: str | None = None
+    guide_curves: list[str] | None = None
+    guide_edge_points_mm: list[list[float]] | None = None
+    orientation: str = "follow_path"
 
 
 class LoftParameters(BaseModel):
@@ -657,6 +669,7 @@ class SolidWorksAdapter(ABC):
         start_y: float,
         end_x: float,
         end_y: float,
+        direction: str = "counterclockwise",
     ) -> AdapterResult[str]:
         """Add an arc to the current sketch.
 
@@ -667,6 +680,8 @@ class SolidWorksAdapter(ABC):
             start_y (float): The start y value.
             end_x (float): The end x value.
             end_y (float): The end y value.
+            direction (str): ``counterclockwise`` (default) or ``clockwise``,
+                the way the arc runs from start to end around its centre.
 
         Returns:
             AdapterResult[str]: The result produced by the operation.
@@ -738,6 +753,7 @@ class SolidWorksAdapter(ABC):
         center_y: float,
         major_axis: float,
         minor_axis: float,
+        angle_deg: float = 0.0,
     ) -> AdapterResult[str]:
         """Add an ellipse to the current sketch.
 
@@ -746,6 +762,7 @@ class SolidWorksAdapter(ABC):
             center_y (float): The center y value.
             major_axis (float): The major axis value.
             minor_axis (float): The minor axis value.
+            angle_deg (float): The major axis's angle from the sketch x axis.
 
         Returns:
             AdapterResult[str]: The result produced by the operation.
@@ -2963,14 +2980,16 @@ class SolidWorksAdapter(ABC):
 
     async def create_boundary_surface(
         self,
-        direction1: list[str],
-        direction2: list[str] | None = None,
+        direction1: list[str | list[float]],
+        direction2: list[str | list[float]] | None = None,
+        end_conditions: list[str] | None = None,
     ) -> AdapterResult[dict[str, Any]]:
         """Build a boundary surface between curves in one or two directions.
 
         Args:
-            direction1 (list[str]): see the ``create_boundary_surface`` tool.
-            direction2 (list[str] | None): see the ``create_boundary_surface`` tool.
+            direction1 (list[str | list[float]]): see the ``create_boundary_surface`` tool.
+            direction2 (list[str | list[float]] | None): see the ``create_boundary_surface`` tool.
+            end_conditions (list[str] | None): see the ``create_boundary_surface`` tool.
 
         Returns:
             AdapterResult[dict[str, Any]]: ``feature``, ``feature_type``,
@@ -3120,11 +3139,15 @@ class SolidWorksAdapter(ABC):
     async def create_filled_surface(
         self,
         edge_points_mm: list[list[float]],
+        curvature_control: str = "contact",
+        optimize_surface: bool = False,
     ) -> AdapterResult[dict[str, Any]]:
         """Patch a closed loop of edges with a filled surface.
 
         Args:
             edge_points_mm (list[list[float]]): see the ``create_filled_surface`` tool.
+            curvature_control (str): see the ``create_filled_surface`` tool.
+            optimize_surface (bool): see the ``create_filled_surface`` tool.
 
         Returns:
             AdapterResult[dict[str, Any]]: ``feature``, ``feature_type``,
@@ -3454,6 +3477,91 @@ class SolidWorksAdapter(ABC):
         return AdapterResult(
             status=AdapterResultStatus.ERROR,
             error="trace_sketch_picture is not implemented by this adapter",
+        )
+
+    async def get_sketch_geometry(
+        self,
+        sketch_name: str,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Read a sketch's plane and segments, in sketch mm and part mm.
+
+        Args:
+            sketch_name (str): see the ``get_sketch_geometry`` tool.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``sketch``, ``is_3d``,
+            ``fully_defined``, ``plane`` (``origin_mm``, ``x_axis``,
+            ``y_axis``), ``segments`` and ``count``.
+        """
+        return AdapterResult(
+            status=AdapterResultStatus.ERROR,
+            error="get_sketch_geometry is not implemented by this adapter",
+        )
+
+    async def create_ruled_surface(
+        self,
+        edge_points_mm: list[list[float]],
+        ruled_type: str,
+        distance_mm: float,
+        reference_plane: str | None = None,
+        angle_deg: float = 0.0,
+        flip: bool = False,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Build a ruled surface from model edges.
+
+        Args:
+            edge_points_mm (list[list[float]]): see the ``create_ruled_surface`` tool.
+            ruled_type (str): see the ``create_ruled_surface`` tool.
+            distance_mm (float): see the ``create_ruled_surface`` tool.
+            reference_plane (str | None): see the ``create_ruled_surface`` tool.
+            angle_deg (float): see the ``create_ruled_surface`` tool.
+            flip (bool): see the ``create_ruled_surface`` tool.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``feature``, ``feature_type``,
+            ``new_surface_bodies``, ``surface_bodies`` and ``solid_bodies``.
+        """
+        return AdapterResult(
+            status=AdapterResultStatus.ERROR,
+            error="create_ruled_surface is not implemented by this adapter",
+        )
+
+    async def delete_hole(
+        self,
+        edge_points_mm: list[list[float]],
+    ) -> AdapterResult[dict[str, Any]]:
+        """Close holes in a surface body, picked by an edge of each hole.
+
+        Args:
+            edge_points_mm (list[list[float]]): see the ``delete_hole`` tool.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``feature``, ``feature_type``,
+            ``new_surface_bodies``, ``surface_bodies`` and ``solid_bodies``.
+        """
+        return AdapterResult(
+            status=AdapterResultStatus.ERROR,
+            error="delete_hole is not implemented by this adapter",
+        )
+
+    async def measure_cavity_volume(
+        self,
+        level_mm: float,
+        axis: str = "y",
+    ) -> AdapterResult[dict[str, Any]]:
+        """Measure the inside of a shelled part below and above a level.
+
+        Args:
+            level_mm (float): see the ``measure_cavity_volume`` tool.
+            axis (str): see the ``measure_cavity_volume`` tool.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``below_mm3``, ``above_mm3``,
+            ``total_mm3``, ``level_mm``, ``axis`` and ``shell_feature``.
+        """
+        return AdapterResult(
+            status=AdapterResultStatus.ERROR,
+            error="measure_cavity_volume is not implemented by this adapter",
         )
 
     async def add_unfold(

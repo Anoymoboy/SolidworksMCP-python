@@ -35,10 +35,10 @@ def test_inputs_validate() -> None:
 
 
 @pytest.mark.asyncio
-async def test_registers_twenty_five_tools(
+async def test_registers_twenty_nine_tools(
     mcp_server, mock_adapter, mock_config
 ) -> None:  # noqa: ANN001
-    assert await register_surfacing_tools(mcp_server, mock_adapter, mock_config) == 25
+    assert await register_surfacing_tools(mcp_server, mock_adapter, mock_config) == 29
 
 
 @pytest.mark.asyncio
@@ -217,3 +217,83 @@ async def test_trace_tool_reports_the_count(
     tools = await _tools(mcp_server)
     result = await tools["trace_sketch_picture"]({"sketch_name": "Sketch1"})
     assert result["message"] == "Traced 7 points along the picture's bottom"
+
+
+@pytest.mark.asyncio
+async def test_full_benchmark_tools_on_the_mock(
+    mcp_server, mock_adapter, mock_config
+) -> None:  # noqa: ANN001
+    await register_surfacing_tools(mcp_server, mock_adapter, mock_config)
+    tools = await _tools(mcp_server)
+    await mock_adapter.create_part()
+    await mock_adapter.create_sketch("Front")
+    await mock_adapter.exit_sketch()
+
+    sketch = await tools["get_sketch_geometry"]({"sketch_name": "Sketch1"})
+    assert sketch["message"] == "0 segments in Sketch1"
+    ruled = await tools["create_ruled_surface"](
+        {
+            "edge_points_mm": [[0, 0, 0]],
+            "ruled_type": "tapered_to_vector",
+            "distance_mm": 70,
+            "reference_plane": "Front Plane",
+            "angle_deg": 30,
+            "flip": True,
+        }
+    )
+    assert ruled["message"] == "Built Ruled Surface1, 700.0 mm²", ruled
+    hole = await tools["delete_hole"]({"edge_points_mm": [[0, 0, 0]]})
+    assert hole["message"].startswith("Built DeleteHole1"), hole
+    cavity = await tools["measure_cavity_volume"]({"level_mm": 100})
+    assert cavity["status"] == "error" and "Shell feature" in cavity["message"]
+
+
+@pytest.mark.asyncio
+async def test_cavity_tool_reports_both_volumes(
+    mcp_server, mock_adapter, mock_config
+) -> None:  # noqa: ANN001
+    from solidworks_mcp.adapters.base import AdapterResult, AdapterResultStatus
+
+    async def measured(*args):  # noqa: ANN002, ANN202
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data={"below_mm3": 567914.93, "above_mm3": 85499.85},
+        )
+
+    mock_adapter.measure_cavity_volume = measured
+    await register_surfacing_tools(mcp_server, mock_adapter, mock_config)
+    tools = await _tools(mcp_server)
+    result = await tools["measure_cavity_volume"]({"level_mm": 119.2058})
+    assert result["message"] == ("567914.93 mm³ below 119.2058 mm, 85499.85 mm³ above")
+
+
+@pytest.mark.asyncio
+async def test_fill_options_and_boundary_refusal_through_the_tools(
+    mcp_server, mock_adapter, mock_config
+) -> None:  # noqa: ANN001
+    await register_surfacing_tools(mcp_server, mock_adapter, mock_config)
+    tools = await _tools(mcp_server)
+    await mock_adapter.create_part()
+    for plane in ("Front", "Top"):
+        await mock_adapter.create_sketch(plane)
+        await mock_adapter.exit_sketch()
+    await mock_adapter.create_extruded_surface("Sketch1", 20)
+
+    filled = await tools["create_filled_surface"](
+        {
+            "edge_points_mm": [[0, 0, 0]],
+            "curvature_control": "tangent",
+            "optimize_surface": True,
+        }
+    )
+    assert filled["status"] == "error"
+    assert "cannot be set through the SOLIDWORKS API" in filled["message"]
+    blended = await tools["create_boundary_surface"](
+        {"direction1": [[0, 0, 0], "Sketch1"]}
+    )
+    assert blended["status"] == "success", blended
+    refused = await tools["create_boundary_surface"](
+        {"direction1": ["Sketch1", "Sketch2"], "end_conditions": ["curvature_to_face"]}
+    )
+    assert refused["status"] == "error"
+    assert "cannot be set through the SOLIDWORKS API" in refused["message"]

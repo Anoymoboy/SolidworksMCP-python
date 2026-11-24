@@ -289,6 +289,21 @@ async def test_fill_selects_edges_on_mark_1() -> None:
 
 
 @pytest.mark.asyncio
+async def test_fill_refuses_options_the_api_cannot_set() -> None:
+    model = _EditModel()
+    harness = _Harness(model)
+    tangent = await harness.create_filled_surface([[10, 20, 0]], "tangent")
+    optimized = await harness.create_filled_surface(
+        [[10, 20, 0]], optimize_surface=True
+    )
+    bad = await harness.create_filled_surface([[10, 20, 0]], "smooth")
+    assert "cannot be set through the SOLIDWORKS API" in tangent.error
+    assert "cannot be set through the SOLIDWORKS API" in optimized.error
+    assert "curvature_control must be one of" in bad.error
+    assert _calls(model, "InsertFillSurface2") == []
+
+
+@pytest.mark.asyncio
 async def test_thicken() -> None:
     model = _EditModel()
     model.sheet("Surface-Extrude1")

@@ -1,8 +1,8 @@
 {
  "tools": {
-  "total": 229,
+  "total": 233,
   "by_level": {
-   "stable": 156,
+   "stable": 160,
    "beta": 23,
    "experimental": 10,
    "planned": 40
@@ -653,6 +653,13 @@
     "summary": "Revolve a sketch about its centerline as a surface (Insert > Surface > Revolve)."
    },
    {
+    "name": "create_ruled_surface",
+    "family": "surfacing",
+    "level": "stable",
+    "reason": "",
+    "summary": "Build a ruled surface from model edges (Insert > Surface > Ruled Surface)."
+   },
+   {
     "name": "create_section_view",
     "family": "drawing",
     "level": "planned",
@@ -735,6 +742,13 @@
     "level": "beta",
     "reason": "on SolidWorks its message doesn't name the dependent features it removed.",
     "summary": "Delete a feature or sketch from the active model, along with the features that depend on it."
+   },
+   {
+    "name": "delete_hole",
+    "family": "surfacing",
+    "level": "stable",
+    "reason": "",
+    "summary": "Close holes in a surface body so no trace of them is left (select a hole's edge, Delete Hole)."
    },
    {
     "name": "discover_solidworks_docs",
@@ -1017,6 +1031,13 @@
     "summary": "Report the active sheet metal part's thickness, bend radius and bend calculation."
    },
    {
+    "name": "get_sketch_geometry",
+    "family": "surfacing",
+    "level": "stable",
+    "reason": "",
+    "summary": "Read a sketch's plane and every segment's geometry, in sketch mm and part mm."
+   },
+   {
     "name": "get_sketch_lengths",
     "family": "weldments",
     "level": "stable",
@@ -1218,6 +1239,13 @@
     "level": "planned",
     "reason": "no adapter implements it yet.",
     "summary": "Read or change the file-level properties of a SolidWorks file on disk."
+   },
+   {
+    "name": "measure_cavity_volume",
+    "family": "surfacing",
+    "level": "stable",
+    "reason": "",
+    "summary": "Measure the inside of a shelled part below and above a level, e.g. fluid up to a fill line."
    },
    {
     "name": "measure_entities",
@@ -1616,11 +1644,11 @@
  "com": {
   "type_library": "83A33D31-27C5-11CE-BFD4-00400513BB57x0x34x0",
   "core": {
-   "covered": 302,
+   "covered": 307,
    "total": 2838
   },
   "api": {
-   "covered": 361,
+   "covered": 371,
    "total": 5985
   },
   "interfaces": [
@@ -1640,6 +1668,7 @@
      "GetImportFileData",
      "GetMassProperties",
      "GetMathUtility",
+     "GetModeler",
      "GetOpenDocumentByName",
      "GetUserPreferenceStringValue",
      "GetUserPreferenceToggle",
@@ -1716,6 +1745,7 @@
      "InsertCutSurface",
      "InsertDatumTag2",
      "InsertDeleteFace2",
+     "InsertDeleteHole",
      "InsertExtendSurface",
      "InsertGtol",
      "InsertHelix",
@@ -1885,6 +1915,7 @@
      "InsertRefPlane",
      "InsertReferencePoint",
      "InsertRevolvedRefSurface",
+     "InsertRuledSurfaceFromEdge2",
      "InsertSewRefSurface",
      "InsertSheetMetal3dBend",
      "InsertSheetMetalEdgeFlange2",
@@ -1943,6 +1974,7 @@
      "GetBody",
      "GetBox",
      "GetConfigurationNames",
+     "GetConstrainedStatus",
      "GetID",
      "GetModelDoc2",
      "GetPathName",
@@ -1989,6 +2021,7 @@
     "name": "ISketch",
     "covered": [
      "AutoDimension",
+     "GetConstrainedStatus",
      "GetLineCount",
      "GetSketchContours",
      "GetSketchPictures",

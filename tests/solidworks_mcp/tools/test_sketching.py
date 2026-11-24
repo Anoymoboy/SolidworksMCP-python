@@ -1359,3 +1359,38 @@ async def test_add_sketch_constraint_accepts_plain_arguments():
 
     assert result["status"] == "success", result
     assert result["constraint"]["type"] == "equal"
+
+
+@pytest.mark.asyncio
+async def test_arc_direction_and_ellipse_angle_reach_the_adapter(
+    mcp_server, mock_config
+):
+    stub = _SketchAdapterStub()
+    stub.add_arc = AsyncMock(return_value=_ok("Arc9"))
+    stub.add_ellipse = AsyncMock(return_value=_ok("Ellipse9"))
+    await register_sketching_tools(mcp_server, stub, mock_config)
+
+    arc = await (await _tool(mcp_server, "add_arc"))(
+        input_data=AddArcInput(
+            center_x=0,
+            center_y=0,
+            start_x=10,
+            start_y=0,
+            end_x=0,
+            end_y=10,
+            direction="clockwise",
+        )
+    )
+    ellipse = await (await _tool(mcp_server, "add_ellipse"))(
+        input_data={
+            "center_x": -100,
+            "major_axis": 15,
+            "minor_axis": 10,
+            "angle_deg": 90,
+        }
+    )
+
+    stub.add_arc.assert_awaited_once_with(0, 0, 10, 0, 0, 10, "clockwise")
+    stub.add_ellipse.assert_awaited_once_with(-100, 0.0, 15, 10, 90)
+    assert arc["arc"]["direction"] == "clockwise"
+    assert ellipse["ellipse"]["angle_deg"] == 90

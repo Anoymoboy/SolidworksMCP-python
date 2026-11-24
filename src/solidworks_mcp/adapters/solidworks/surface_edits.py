@@ -142,6 +142,26 @@ def facing_view(normal: Any) -> int:
 # ----------------------------------------------------------------------
 
 
+#: ``swContactType_e`` names for a fill's boundary edges. Only ``contact``
+#: (with no optimize) can be built: through the API ``InsertFillSurface2``
+#: ignores its options and curvature controls, and changing them with
+#: ``ModifyDefinition`` loses the fill's body (design.md D5).
+FILL_CONTROLS = {"contact": 0, "tangent": 1, "curvature": 2}
+
+
+def check_fill_options(curvature_control: Any, optimize_surface: Any) -> str | None:
+    """A problem with a fill's curvature control or optimize option."""
+    if curvature_control not in FILL_CONTROLS:
+        return f"curvature_control must be one of {sorted(FILL_CONTROLS)}"
+    if curvature_control != "contact" or optimize_surface:
+        return (
+            "Curvature control other than 'contact', and optimize surface, cannot "
+            "be set through the SOLIDWORKS API; build the fill with 'contact', "
+            "then edit the Surface-Fill feature in SOLIDWORKS"
+        )
+    return None
+
+
 class SolidWorksSurfaceEditsMixin(SurfaceCoreMixin):
     """Phase 2 tools: knit, fill, thicken, trim, untrim, extend, offset."""
 
@@ -232,9 +252,13 @@ class SolidWorksSurfaceEditsMixin(SurfaceCoreMixin):
     async def create_filled_surface(
         self,
         edge_points_mm: list[list[float]],
+        curvature_control: str = "contact",
+        optimize_surface: bool = False,
     ) -> AdapterResult[dict[str, Any]]:
         """Patch a boundary of edges with a filled surface; see base."""
-        problem = check_points(edge_points_mm, 1, "edge_points_mm")
+        problem = check_points(
+            edge_points_mm, 1, "edge_points_mm"
+        ) or check_fill_options(curvature_control, optimize_surface)
         if problem:
             return _error(problem)
 
@@ -244,7 +268,7 @@ class SolidWorksSurfaceEditsMixin(SurfaceCoreMixin):
                 1,  # Resolutions
                 0,  # Options
                 None,  # VPatchBoundaries
-                None,  # VCurvatureControlType
+                None,  # VCurvatureControlType (contact)
                 None,  # VFaces
                 None,  # VConstraintCurves
             )

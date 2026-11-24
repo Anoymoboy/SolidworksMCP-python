@@ -316,6 +316,30 @@ class CreateSweepInput(BaseModel):
     twist_along_path: bool = Field(default=False, description="Twist along path")
     twist_angle: float = Field(default=0.0, description="Twist angle in degrees")
     merge_result: bool = Field(default=True, description="Merge with existing geometry")
+    profile: str | None = Field(
+        default=None,
+        description=(
+            "The closed profile sketch; by default the last sketch drawn "
+            "that is not the path."
+        ),
+    )
+    guide_curves: list[str] | None = Field(
+        default=None,
+        description="Guide sketches or curves the profile follows (they must touch it).",
+    )
+    guide_edge_points_mm: list[list[float]] | None = Field(
+        default=None,
+        description="Model edges used as guides: a point on each, [x, y, z] in mm.",
+    )
+    orientation: Literal[
+        "follow_path",
+        "keep_normal_constant",
+        "follow_path_and_first_guide",
+        "follow_first_and_second_guide",
+    ] = Field(
+        default="follow_path",
+        description="How the profile turns along the path; ignored with a twist.",
+    )
 
 
 class CreateLoftInput(BaseModel):
@@ -1686,7 +1710,10 @@ async def register_modeling_tools(
         """Sweep a closed profile sketch along a path sketch to make a solid (Insert > Boss/Base > Sweep).
 
         Draw the closed profile and the open path as two sketches first. The profile is
-        the sketch you closed last that isn't the path. Needs: an open part with both
+        the sketch you closed last that isn't the path, or `profile`. Guides
+        (`guide_curves`, or model edges by `guide_edge_points_mm`) stretch the
+        profile where they touch it, e.g. a handle that widens to the middle.
+        Needs: an open part with both
         sketches. Changes: adds a Sweep feature. Returns: `sweep` with `name`, `path`,
         `twist_along_path` and `twist_angle`.
 
@@ -1704,6 +1731,10 @@ async def register_modeling_tools(
             twist_along_path=input_data.twist_along_path,
             twist_angle=input_data.twist_angle,
             merge_result=input_data.merge_result,
+            profile=input_data.profile,
+            guide_curves=input_data.guide_curves,
+            guide_edge_points_mm=input_data.guide_edge_points_mm,
+            orientation=input_data.orientation,
         )
         result = await adapter.create_sweep(params)
         require_success(result, context="Failed to create sweep")

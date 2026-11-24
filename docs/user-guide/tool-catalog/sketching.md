@@ -154,6 +154,7 @@ Draw a circular arc in the open sketch from its centre, start point and end poin
 | `start_y` | `float` | ✅ | `` | Arc start point Y coordinate in mm |
 | `end_x` | `float` | ✅ | `` | Arc end point X coordinate in mm |
 | `end_y` | `float` | ✅ | `` | Arc end point Y coordinate in mm |
+| `direction` | `str` | | `counterclockwise` | `counterclockwise` or `clockwise`: which way the arc runs from start to end |
 
 **Sample call:**
 
@@ -258,6 +259,8 @@ Draw a regular polygon (e.g. a hexagon) in the open sketch from its centre, radi
 Draw an ellipse in the open sketch from its centre and axis lengths, in mm.
 
 **Prerequisite:** Active sketch edit mode
+
+**Parameters:** `center_x`, `center_y` (mm, default 0), `major_axis` (default 20), `minor_axis` (default 10), and `angle_deg` (default 0), the major axis's angle from the sketch x axis; 90 puts the long axis along y.
 
 **Sample call:**
 
