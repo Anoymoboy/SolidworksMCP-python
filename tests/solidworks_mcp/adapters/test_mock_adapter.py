@@ -2080,3 +2080,30 @@ def test_mock_orientations_match_the_com_layer() -> None:
     assert set(_NAMED_VIEWS) == set(_MOCK_NAMED_VIEWS), (
         "orientation lists have drifted between io.py and mock_adapter.py"
     )
+
+
+@pytest.mark.asyncio
+async def test_mock_add_arc_rejects_an_unknown_direction(mock_adapter):
+    await mock_adapter.connect()
+    await mock_adapter.create_part()
+    await mock_adapter.create_sketch("Front")
+    result = await mock_adapter.add_arc(0, 0, 10, 0, 0, 10, "sideways")
+    assert not result.is_success
+    assert "direction must be one of" in result.error
+    assert (await mock_adapter.add_arc(0, 0, 10, 0, 0, 10, "clockwise")).is_success
+
+
+@pytest.mark.asyncio
+async def test_mock_sweep_checks_guides_and_orientation(mock_adapter):
+    from solidworks_mcp.adapters.base import SweepParameters
+
+    await mock_adapter.connect()
+    await mock_adapter.create_part()
+    bad = await mock_adapter.create_sweep(
+        SweepParameters(path="Sketch2", orientation="sideways")
+    )
+    assert "orientation must be one of" in bad.error
+    ok = await mock_adapter.create_sweep(
+        SweepParameters(path="Sketch2", guide_curves=["Curve1"])
+    )
+    assert ok.is_success

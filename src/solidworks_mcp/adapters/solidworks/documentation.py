@@ -565,6 +565,7 @@ class SolidWorksDocumentationMixin:
         def _list() -> list[dict[str, Any]]:
             model = self.currentModel
             dims: list[dict[str, Any]] = []
+            seen: set[str] = set()
             feature = self._attempt(lambda: model.FirstFeature(), default=None)
             guard_count = 0
             while feature is not None and guard_count < 20000:
@@ -582,13 +583,23 @@ class SolidWorksDocumentationMixin:
                         )
                         if dim is not None:
                             dim = _sw_type_info.flagged(dim, "IDimension")
+                            full_name = _strip_document_suffix(
+                                self._attempt(lambda d=dim: d.FullName, default=None)
+                            )
+                            # A feature repeats its sketch's dimensions
+                            # (Revolve1 lists D1@Sketch1); keep the first.
+                            if full_name in seen:
+                                display = self._attempt(
+                                    lambda f=feat, d=display: f.GetNextDisplayDimension(
+                                        d
+                                    ),
+                                    default=None,
+                                )
+                                continue
+                            seen.add(full_name)
                             dims.append(
                                 {
-                                    "full_name": _strip_document_suffix(
-                                        self._attempt(
-                                            lambda d=dim: d.FullName, default=None
-                                        )
-                                    ),
+                                    "full_name": full_name,
                                     "feature": name,
                                     "value": self._attempt(
                                         lambda d=dim: d.Value, default=None

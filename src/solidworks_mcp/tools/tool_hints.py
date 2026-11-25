@@ -226,6 +226,10 @@ TOOL_HINTS: dict[str, ToolHints] = {
     "list_edges": _reads("List Edges"),
     "mirror_surface": _adds("Mirror Surface"),
     "trace_sketch_picture": _reads("Trace Sketch Picture"),
+    "get_sketch_geometry": _reads("Get Sketch Geometry"),
+    "create_ruled_surface": _adds("Create Ruled Surface"),
+    "delete_hole": _adds("Delete Hole"),
+    "measure_cavity_volume": _reads("Measure Cavity Volume"),
     # export
     "export_step": _overwrites("Export STEP"),
     "export_iges": _overwrites("Export IGES"),

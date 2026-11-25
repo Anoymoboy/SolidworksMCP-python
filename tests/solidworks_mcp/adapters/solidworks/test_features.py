@@ -2053,6 +2053,71 @@ class TestPyWin32AdapterBranches:
         assert swept_args[15] == pytest.approx(math.radians(90.0))
 
     @pytest.mark.asyncio
+    async def test_create_sweep_guides_profile_and_orientation(
+        self, monkeypatch
+    ) -> None:
+        """Guides go on mark 2 (curves by name, edges by point) and the
+        orientation becomes the twist control; an explicit profile wins."""
+        adapter = self._build_adapter(monkeypatch)
+        selected: list[tuple] = []
+        swept = Mock(return_value=SimpleNamespace(Name="Sweep1", GetID=lambda: 7))
+        adapter.currentModel = SimpleNamespace(
+            FirstFeature=self._sketch_tree("Sketch1", "Sketch2", "Sketch3", "Curve1"),
+            FeatureByName=self._feature_by_name(selected),
+            ClearSelection2=Mock(return_value=True),
+            FeatureManager=SimpleNamespace(InsertProtrusionSwept4=swept),
+        )
+        edges: list[tuple] = []
+        monkeypatch.setattr(
+            "solidworks_mcp.adapters.solidworks.features._select_edge_by_coord",
+            lambda a, x, y, z, append, mark=0: (
+                edges.append((round(x, 4), mark)) or True
+            ),
+        )
+
+        result = await adapter.create_sweep(
+            SimpleNamespace(
+                path="Sketch2",
+                twist_along_path=False,
+                twist_angle=0.0,
+                merge_result=True,
+                profile="Sketch1",
+                guide_curves=["Curve1"],
+                guide_edge_points_mm=[[100.0, 7.5, 4.0]],
+                orientation="keep_normal_constant",
+            )
+        )
+
+        assert result.is_success, result.error
+        assert ("Sketch1", False, 1) in selected
+        assert ("Curve1", True, 2) in selected
+        assert edges == [(0.1, 2)]
+        assert swept.call_args.args[2] == 1
+        assert result.data.parameters["guide_curves"] == ["Curve1"]
+
+    @pytest.mark.asyncio
+    async def test_create_sweep_guide_errors(self, monkeypatch) -> None:
+        adapter = self._build_adapter(monkeypatch)
+        adapter.currentModel = SimpleNamespace(
+            FirstFeature=self._sketch_tree("Sketch1", "Sketch2"),
+            FeatureByName=self._feature_by_name([]),
+            ClearSelection2=Mock(return_value=True),
+            FeatureManager=SimpleNamespace(InsertProtrusionSwept4=Mock()),
+        )
+        bad = await adapter.create_sweep(
+            SimpleNamespace(path="Sketch2", orientation="sideways")
+        )
+        assert "orientation must be one of" in bad.error
+        monkeypatch.setattr(
+            "solidworks_mcp.adapters.solidworks.features._select_edge_by_coord",
+            lambda *a, **k: False,
+        )
+        missing = await adapter.create_sweep(
+            SimpleNamespace(path="Sketch2", guide_edge_points_mm=[[1.0, 2.0, 3.0]])
+        )
+        assert "No model edge at [1.0, 2.0, 3.0]" in missing.error
+
+    @pytest.mark.asyncio
     async def test_create_sweep_no_profile_distinct_from_path(
         self, monkeypatch
     ) -> None:

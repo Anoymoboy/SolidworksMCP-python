@@ -4,7 +4,7 @@ Build surface bodies and the curves they hang on: splines and 3D curves in space
 
 > **Prerequisite:** An active Part document. Inputs are in millimetres and degrees.
 
-**Total tools in this category: 25**
+**Total tools in this category: 29**
 
 A typical order: `create_sketch` or `create_3d_sketch` → `add_spline` / `add_line` / `add_arc` → `exit_sketch` → a surface tool → `list_surface_bodies`.
 
@@ -85,12 +85,15 @@ Loft a surface through profiles in order.
 
 ### `create_boundary_surface`
 
-Build a boundary surface between curves in one or two directions (two curves in all, at least).
+Build a boundary surface between curves in one or two directions (two curves in all, at least). A curve is a sketch or curve name, or a model edge given as a point on it. Put a lone sketch curve in a sketch of its own.
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
-| `direction1` | list of strings | ✅ | Curves in direction 1, in order |
-| `direction2` | list of strings | | Curves that cross them, in order |
+| `direction1` | list of names or `[x, y, z]` | ✅ | Curves in direction 1, in order |
+| `direction2` | list of names or `[x, y, z]` | | Curves that cross them, in order |
+| `end_conditions` | list of `none`, `direction_vector`, `normal_to_profile`, `tangency_to_face`, `curvature_to_face` | | Only `none` is built |
+
+End conditions (tangency or curvature to a face, a draft from a direction vector, tangent lengths) cannot be set through the SOLIDWORKS API: it ignores them on features it did not build in its own window. Asking for one is an error. Build the surface, then edit the Boundary-Surface feature in SOLIDWORKS to set them.
 
 ---
 
@@ -167,9 +170,13 @@ A solid shows up in `solid_bodies` with its `volume_mm3`; the surfaces are absor
 
 Patch a closed loop of edges, picked by a point on each.
 
-| Parameter | Type | Required | Description |
-|-----------|------|----------|-------------|
-| `edge_points_mm` | list of `[x, y, z]` | ✅ | A point on each edge of the loop |
+| Parameter | Type | Required | Default | Description |
+|-----------|------|----------|---------|-------------|
+| `edge_points_mm` | list of `[x, y, z]` | ✅ | | A point on each edge of the loop |
+| `curvature_control` | `contact` \| `tangent` \| `curvature` | | `contact` | Only `contact` is built |
+| `optimize_surface` | bool | | false | Must stay false |
+
+Tangent or curvature control and optimize surface cannot be set through the SOLIDWORKS API: `InsertFillSurface2` ignores them, and changing them on the feature afterwards loses its body. Asking for one is an error; set them by editing the Surface-Fill feature in SOLIDWORKS.
 
 ---
 
@@ -343,3 +350,55 @@ Trace the outline of a sketch picture's dark pixels into points, in the sketch's
 | `picture_index` | integer | | 0 | Which picture in the sketch |
 
 **Returns:** `pixels`, `size_mm`, `mm_per_pixel`, `pixel_points`, `points_sketch_mm`, `points_mm`, `count`. Check the ends against known geometry: a trace is accurate to about one pixel (`mm_per_pixel`).
+
+---
+
+### `get_sketch_geometry`
+
+Read a sketch's plane and every segment. Read-only.
+
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| `sketch_name` | string | ✅ | The sketch to read |
+
+**Returns:** `plane` (`origin_mm`, `x_axis`, `y_axis`), `is_3d`, `fully_defined`, `segments` (each `index`, `kind` (`line`, `arc`, `ellipse`, `spline`, `other`), `construction`, `length_mm`, `start`/`end`; arcs add `center` and `radius_mm`, ellipses `center`, `major_point` and `minor_point`, splines `fit_points`; every point has `sketch_mm` and `part_mm`) and `count`.
+
+---
+
+### `create_ruled_surface`
+
+A ruled surface from model edges (Insert > Surface > Ruled Surface), e.g. a flange tapered from a rim.
+
+| Parameter | Type | Required | Default | Description |
+|-----------|------|----------|---------|-------------|
+| `edge_points_mm` | list of `[x, y, z]` | ✅ | | A point on each edge |
+| `ruled_type` | `tangent_to_surface` \| `normal_to_surface` \| `tapered_to_vector` \| `perpendicular_to_vector` \| `sweep` | ✅ | | How the surface leaves the edges |
+| `distance_mm` | number | ✅ | | How far it runs |
+| `reference_plane` | string | | | The vector's plane (tapered and perpendicular) |
+| `angle_deg` | number | | 0 | Tapered: angle to the plane's normal (0 to 180) |
+| `flip` | bool | | false | The other side of the edge |
+
+Check which way it went with `list_edges` on the new body: the far edge should lie where you expect.
+
+---
+
+### `delete_hole`
+
+Close holes in a surface body so no trace is left; the body's faces grow across each hole, also across a seam between faces (`untrim_surface` cannot).
+
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| `edge_points_mm` | list of `[x, y, z]` | ✅ | A point on one edge of each hole |
+
+---
+
+### `measure_cavity_volume`
+
+The inside of a shelled part below and above a level, e.g. fluid up to a fill line. Read-only; the Shell is suppressed for the measurement and restored.
+
+| Parameter | Type | Required | Default | Description |
+|-----------|------|----------|---------|-------------|
+| `level_mm` | number | ✅ | | The level, along `axis` |
+| `axis` | `x` \| `y` \| `z` | | `y` | The part axis that points up |
+
+**Returns:** `below_mm3`, `above_mm3`, `total_mm3`, `level_mm`, `axis`, `shell_feature`. The part needs exactly one Shell feature. For mass, multiply `below_mm3` by the density (water: 0.001 g/mm³).

@@ -338,3 +338,50 @@ async def test_benchmark_gap_reads_need_a_part() -> None:
     await adapter.connect()
     assert not (await adapter.list_edges()).is_success
     assert not (await adapter.trace_sketch_picture("Sketch1")).is_success
+
+
+@pytest.mark.asyncio
+async def test_full_benchmark_mock() -> None:
+    adapter = await _part()
+    sketch = await adapter.get_sketch_geometry("Sketch1")
+    assert sketch.data["segments"] == [] and sketch.data["count"] == 0
+    assert "No sketch named 'X'" in (await adapter.get_sketch_geometry("X")).error
+    assert "sketch_name" in (await adapter.get_sketch_geometry("")).error
+
+    assert "no surface body" in (await adapter.delete_hole([[0, 0, 0]])).error
+    ruled = await adapter.create_ruled_surface([[0, 0, 0], [1, 0, 0]], "sweep", 5)
+    assert ruled.data["new_surface_bodies"][0]["area_mm2"] == 100.0
+    bad = await adapter.create_ruled_surface([[0, 0, 0]], "tapered_to_vector", 5)
+    assert "needs a reference_plane" in bad.error
+    hole = await adapter.delete_hole([[0, 0, 0]])
+    assert hole.data["feature"] == "DeleteHole1"
+    assert [b["name"] for b in hole.data["surface_bodies"]] == ["DeleteHole1"]
+    assert "edge_points_mm" in (await adapter.delete_hole([])).error
+
+    assert "Shell feature" in (await adapter.measure_cavity_volume(10)).error
+    assert "axis" in (await adapter.measure_cavity_volume(10, "w")).error
+
+
+@pytest.mark.asyncio
+async def test_mock_fill_checks_curvature_control() -> None:
+    adapter = await _two_surfaces()
+    refused = await adapter.create_filled_surface([[0, 0, 0]], "curvature", True)
+    assert "cannot be set through the SOLIDWORKS API" in refused.error
+    assert (
+        "curvature_control"
+        in (await adapter.create_filled_surface([[0, 0, 0]], "smooth")).error
+    )
+    edged = await adapter.create_boundary_surface([[0, 0, 0], "Sketch1"])
+    assert edged.data["feature"].startswith("Boundary-Surface")
+    refused = await adapter.create_boundary_surface(
+        ["Sketch1", "Sketch2"], end_conditions=["curvature_to_face"]
+    )
+    assert "set the condition in SOLIDWORKS" in refused.error
+
+
+@pytest.mark.asyncio
+async def test_full_benchmark_mock_reads_need_a_part() -> None:
+    adapter = MockSolidWorksAdapter({})
+    await adapter.connect()
+    assert not (await adapter.get_sketch_geometry("Sketch1")).is_success
+    assert not (await adapter.measure_cavity_volume(10)).is_success

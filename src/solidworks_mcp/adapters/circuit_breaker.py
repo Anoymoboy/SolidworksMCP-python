@@ -1201,6 +1201,7 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
         start_y: float,
         end_x: float,
         end_y: float,
+        direction: str = "counterclockwise",
     ) -> AdapterResult[str]:
         """Add arc through circuit breaker.
 
@@ -1211,6 +1212,7 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
             start_y (float): Arc start Y coordinate.
             end_x (float): Arc end X coordinate.
             end_y (float): Arc end Y coordinate.
+            direction (str): ``counterclockwise`` or ``clockwise``.
 
         Returns:
             AdapterResult[str]: The result produced by the operation.
@@ -1224,6 +1226,7 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
                 start_y,
                 end_x,
                 end_y,
+                direction,
             ),
             input_dict={
                 "center_x": center_x,
@@ -1266,18 +1269,20 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
         center_y: float,
         major_axis: float,
         minor_axis: float,
+        angle_deg: float = 0.0,
     ) -> AdapterResult[str]:
         """Add ellipse through circuit breaker."""
         return await self._execute_with_circuit_breaker(
             "add_ellipse",
             lambda: self.adapter.add_ellipse(
-                center_x, center_y, major_axis, minor_axis
+                center_x, center_y, major_axis, minor_axis, angle_deg
             ),
             input_dict={
                 "center_x": center_x,
                 "center_y": center_y,
                 "major_axis": major_axis,
                 "minor_axis": minor_axis,
+                "angle_deg": angle_deg,
             },
         )
 
@@ -2795,14 +2800,21 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
 
     async def create_boundary_surface(
         self,
-        direction1: list[str],
-        direction2: list[str] | None = None,
+        direction1: list[str | list[float]],
+        direction2: list[str | list[float]] | None = None,
+        end_conditions: list[str] | None = None,
     ) -> AdapterResult[dict[str, Any]]:
         """Run create_boundary_surface through circuit breaker."""
         return await self._execute_with_circuit_breaker(
             "create_boundary_surface",
-            lambda: self.adapter.create_boundary_surface(direction1, direction2),
-            input_dict={"direction1": direction1, "direction2": direction2},
+            lambda: self.adapter.create_boundary_surface(
+                direction1, direction2, end_conditions
+            ),
+            input_dict={
+                "direction1": direction1,
+                "direction2": direction2,
+                "end_conditions": end_conditions,
+            },
         )
 
     async def create_curve_through_points(
@@ -2920,12 +2932,20 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
     async def create_filled_surface(
         self,
         edge_points_mm: list[list[float]],
+        curvature_control: str = "contact",
+        optimize_surface: bool = False,
     ) -> AdapterResult[dict[str, Any]]:
         """Run create_filled_surface through circuit breaker."""
         return await self._execute_with_circuit_breaker(
             "create_filled_surface",
-            lambda: self.adapter.create_filled_surface(edge_points_mm),
-            input_dict={"edge_points_mm": edge_points_mm},
+            lambda: self.adapter.create_filled_surface(
+                edge_points_mm, curvature_control, optimize_surface
+            ),
+            input_dict={
+                "edge_points_mm": edge_points_mm,
+                "curvature_control": curvature_control,
+                "optimize_surface": optimize_surface,
+            },
         )
 
     async def thicken_surface(
@@ -3200,6 +3220,70 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
                 "max_points": max_points,
                 "picture_index": picture_index,
             },
+        )
+
+    async def get_sketch_geometry(
+        self,
+        sketch_name: str,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Run get_sketch_geometry through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "get_sketch_geometry",
+            lambda: self.adapter.get_sketch_geometry(sketch_name),
+            input_dict={"sketch_name": sketch_name},
+        )
+
+    async def create_ruled_surface(
+        self,
+        edge_points_mm: list[list[float]],
+        ruled_type: str,
+        distance_mm: float,
+        reference_plane: str | None = None,
+        angle_deg: float = 0.0,
+        flip: bool = False,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Run create_ruled_surface through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "create_ruled_surface",
+            lambda: self.adapter.create_ruled_surface(
+                edge_points_mm,
+                ruled_type,
+                distance_mm,
+                reference_plane,
+                angle_deg,
+                flip,
+            ),
+            input_dict={
+                "edge_points_mm": edge_points_mm,
+                "ruled_type": ruled_type,
+                "distance_mm": distance_mm,
+                "reference_plane": reference_plane,
+                "angle_deg": angle_deg,
+                "flip": flip,
+            },
+        )
+
+    async def delete_hole(
+        self,
+        edge_points_mm: list[list[float]],
+    ) -> AdapterResult[dict[str, Any]]:
+        """Run delete_hole through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "delete_hole",
+            lambda: self.adapter.delete_hole(edge_points_mm),
+            input_dict={"edge_points_mm": edge_points_mm},
+        )
+
+    async def measure_cavity_volume(
+        self,
+        level_mm: float,
+        axis: str = "y",
+    ) -> AdapterResult[dict[str, Any]]:
+        """Run measure_cavity_volume through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "measure_cavity_volume",
+            lambda: self.adapter.measure_cavity_volume(level_mm, axis),
+            input_dict={"level_mm": level_mm, "axis": axis},
         )
 
     async def add_unfold(

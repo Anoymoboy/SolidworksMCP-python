@@ -272,6 +272,24 @@ async def test_list_model_dimensions_walks_every_feature() -> None:
 
 
 @pytest.mark.asyncio
+async def test_list_model_dimensions_lists_a_sketch_dimension_once() -> None:
+    # A revolve repeats its sketch's dimensions; each is listed once.
+    revolve = _Feature(
+        "Revolve1",
+        [_dim("D1@Sketch1@Part1.Part", 40.0), _dim("D1@Revolve1@Part1.Part", 360.0)],
+    )
+    sketch = _Feature("Sketch1", [_dim("D1@Sketch1@Part1.Part", 40.0)], revolve)
+    model = SimpleNamespace(GetType=lambda: 1, FirstFeature=lambda: sketch)
+
+    result = await _Harness(model).list_model_dimensions()
+
+    assert [(d["full_name"], d["feature"]) for d in result.data] == [
+        ("D1@Sketch1", "Sketch1"),
+        ("D1@Revolve1", "Revolve1"),
+    ]
+
+
+@pytest.mark.asyncio
 async def test_list_model_dimensions_filters_by_feature_case_insensitively() -> None:
     result = await _Harness(_part_with_dims()).list_model_dimensions("boss-extrude1")
     assert [d["full_name"] for d in result.data] == ["D1@Boss-Extrude1"]

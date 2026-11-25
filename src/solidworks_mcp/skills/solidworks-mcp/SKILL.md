@@ -244,13 +244,23 @@ arc, a line, a spline). Name sketches and curves as the tree shows them.
   edges picked by points), `create_swept_surface` (profile + path; guide
   curves or model edges as guides, and `orientation`),
   `create_lofted_surface` (profiles in order), `create_boundary_surface`
-  (curves in direction 1, optional crossing curves in direction 2).
+  (curves in direction 1, optional crossing curves in direction 2; a curve
+  is a sketch name or a model edge by a point), `create_ruled_surface`
+  (a band from model edges; tapered to a vector, with a plane and an angle,
+  makes a draft flange, `flip` sends it the other way).
+- Boundary-surface end conditions (tangency or curvature to a face, a draft
+  from a plane, tangent lengths) cannot be set through the API. When a task
+  needs them, build the surface with none, then say the condition has to be
+  set in SOLIDWORKS; do not report the unconditioned area as the answer.
 - Every surface tool returns the new surface body with its area (mm²) and
   open-edge count. Check the area against a hand calculation (an arc of
   radius r extruded d has area π·r·d). `list_surface_bodies` lists them all;
   a body with no open edges is closed.
 - **Edit surfaces:** `knit_surfaces` (with `create_solid` when they close a
-  volume), `create_filled_surface` (patch a loop of edges),
+  volume), `create_filled_surface` (patch a loop of edges with contact;
+  tangent or curvature control and optimize surface cannot be set through
+  the API and must be set in SOLIDWORKS), `delete_hole` (close a hole so no trace is left, even
+  across a face seam, where `untrim_surface` fails),
   `thicken_surface` (`side1`, `side2`, `both`, or `fill_volume` for a closed
   body), `trim_surface` (`trim_tool` or `mutual_surfaces`, plus a point on
   each piece to keep, or to remove with `keep_pieces` false),
@@ -266,7 +276,10 @@ arc, a line, a spline). Name sketches and curves as the tree shows them.
 - **Read the geometry:** `list_faces` covers surface bodies too (each face
   names its body, solid or surface, and has its own area);
   `list_edges` gives each edge's ends, midpoint, true length and whether it
-  is open. A shape given only as a picture in a sketch:
+  is open. `get_sketch_geometry` reads a given sketch (spline fit points,
+  arc centres, ellipse axes, which lines are construction lines) so curves
+  can be rebuilt from it. `measure_cavity_volume` gives the volume inside a
+  shelled part below a fill level (and the air above it). A shape given only as a picture in a sketch:
   `trace_sketch_picture`, then `add_spline` through its sketch points in a
   sketch on the same plane; check the traced ends against known edges.
 - A swept wall with a one-line profile: draw the line in a 2D sketch on a

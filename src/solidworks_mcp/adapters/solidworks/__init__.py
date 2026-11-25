@@ -18,6 +18,7 @@ from .sketch import SolidWorksSketchMixin
 from .surface_edits import SolidWorksSurfaceEditsMixin
 from .surface_extras import SolidWorksSurfaceExtrasMixin
 from .surface_faces import SolidWorksSurfaceFacesMixin
+from .surface_full import SolidWorksSurfaceFullMixin
 from .surfacing import SolidWorksSurfacingMixin
 from .weldment_corners import SolidWorksWeldmentCornerMixin
 from .weldment_cut_lists import SolidWorksWeldmentCutListMixin
@@ -42,6 +43,7 @@ __all__ = [
     "SolidWorksWeldmentCornerMixin",
     "SolidWorksSurfaceEditsMixin",
     "SolidWorksSurfaceExtrasMixin",
+    "SolidWorksSurfaceFullMixin",
     "SolidWorksSurfaceFacesMixin",
     "SolidWorksSurfacingMixin",
     "SolidWorksWeldmentCutListMixin",

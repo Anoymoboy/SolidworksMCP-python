@@ -62,7 +62,7 @@ from .solidworks.sheet_metal_forming import (
 )
 from .solidworks.sheet_metal_gauge import check_gauge_inputs
 from .solidworks.sheet_metal_hems import check_hem_width_inputs
-from .solidworks.sketch import RELATION_NAME_MAP
+from .solidworks.sketch import ARC_DIRECTIONS, RELATION_NAME_MAP
 
 #: Orientations the mock accepts for a drawing view. Kept in step with
 #: ``_NAMED_VIEWS`` in ``adapters/solidworks/io.py`` by a test — the two lists
@@ -1982,6 +1982,15 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
             return AdapterResult(
                 status=AdapterResultStatus.ERROR, error="No active model"
             )
+        from .solidworks.surfacing import check_sweep
+
+        problem = check_sweep(
+            getattr(params, "guide_curves", None),
+            getattr(params, "guide_edge_points_mm", None),
+            getattr(params, "orientation", "follow_path"),
+        )
+        if problem:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=problem)
 
         await asyncio.sleep(self._delays["feature_operation"])
         self._operation_count += 1
@@ -2298,8 +2307,9 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
         start_y: float,
         end_x: float,
         end_y: float,
+        direction: str = "counterclockwise",
     ) -> AdapterResult[str]:
-        """Mock adding a circular arc to sketch.
+        """Mock adding a circular arc to sketch (direction checked only).
 
         Args:
             center_x (float): Arc centre X.
@@ -2308,10 +2318,16 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
             start_y (float): Arc start point Y.
             end_x (float): Arc end point X.
             end_y (float): Arc end point Y.
+            direction (str): ``counterclockwise`` or ``clockwise``.
 
         Returns:
             AdapterResult[str]: The result produced by the operation.
         """
+        if direction not in ARC_DIRECTIONS:
+            return AdapterResult(
+                status=AdapterResultStatus.ERROR,
+                error=f"direction must be one of {sorted(ARC_DIRECTIONS)}",
+            )
         if not self._current_sketch:
             return AdapterResult(
                 status=AdapterResultStatus.ERROR, error="No active sketch"
@@ -2366,14 +2382,16 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
         center_y: float,
         major_axis: float,
         minor_axis: float,
+        angle_deg: float = 0.0,
     ) -> AdapterResult[str]:
-        """Mock adding an axis-aligned ellipse to sketch.
+        """Mock adding an ellipse to sketch.
 
         Args:
             center_x (float): Ellipse centre X in millimetres.
             center_y (float): Ellipse centre Y in millimetres.
             major_axis (float): Full major-axis length in millimetres.
             minor_axis (float): Full minor-axis length in millimetres.
+            angle_deg (float): Major axis angle from the sketch x axis.
 
         Returns:
             AdapterResult[str]: The result produced by the operation.

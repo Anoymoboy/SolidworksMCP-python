@@ -1748,6 +1748,53 @@ the `add-surfacing` change's design.md has every call).
   the part with the inverse of `ISketch.ModelToSketchTransform` (on the Top
   plane sketch y is part -z).
 
+From the full surfacing benchmark (2026-11-23, `surfacing-full-benchmark-gaps`):
+
+- **Ruled surface: edges on mark 4, plane on mark 1, then fix it by
+  definition.** `InsertRuledSurfaceFromEdge2` builds nothing with the edges
+  on marks 0-2 or with vector input. It ignores its angle, length and flip
+  arguments and takes the type 0-based (2 = tapered) while
+  `IRuledSurfaceFeatureData.Type` is 1-based (`swRuledSurfaceType_e`). Set
+  `Type`, `Distance` and `Angle` afterwards with `AccessSelections` +
+  `ModifyDefinition` (it works here); `180 + angle` sends the band to the
+  other side of the edge.
+- **Delete Hole closes holes that cross a face seam.**
+  `IModelDoc2.InsertDeleteHole()` with an edge of each hole selected (mark 0)
+  grows the body's own faces across the hole; it returns None but builds.
+  `untrim_surface` cannot, because a hole cut across a seam is a notch in
+  each face, not a hole.
+- **Boundary-surface end conditions cannot be set through the API.**
+  The recorder shows how SOLIDWORKS stores them: curve i of direction d is
+  selected with mark `d_bit | (i + 1) << 13`, its tangency face with
+  `| 256`, its direction-vector plane with `| 128`, then
+  `SetNetBlendCurveData(dir, i, swBoundaryBossTangencyType_e, signed draft,
+  length, apply_all)` (a negative draft is reversed), `SetNetBlendDirectionData`
+  for both directions and `InsertNetBlend2`. Alignment is not recorded.
+  From an out-of-process client every variant (late bound, typed wrapper,
+  VT_I2 integers) builds the surface without the conditions. Run inside
+  SOLIDWORKS (`RunMacro2`) the edge's curvature to face applies but the
+  direction vector's draft and length do not. `IBoundaryBossFeatureData`
+  getters read real values only after `AccessSelections`, and
+  `ModifyDefinition` succeeds only on a surface built in the GUI. Selecting a
+  single sketch segment for `InsertNetBlend` crashed SOLIDWORKS 2025 once;
+  select whole sketches.
+- **Fill options cannot be set either.** `InsertFillSurface2`'s `Options`
+  (bit 1 optimize) and `VCurvatureControlType` (`swContactType_e` per edge)
+  changed nothing on a clean loop: every combination gave the same patch.
+  An apparent difference only appeared when earlier fills shared the loop's
+  edges, so test each option on a clean model. `IFillSurfaceFeatureData`
+  reads after `AccessSelections` (`GetPatchBoundary`, `GetCurvatureControl`
+  takes the edge), and `ModifyDefinition` accepts `SetCurvatureControl` and
+  `OptimizeSurface`, but the fill then loses its body.
+- **Cavity volume.** `IModeler.CreateBodyFromBox3`'s first point is the
+  centre of the box's **base** face; the box rises `height` along the axis.
+  Intersect with `IBody2.Operations2(15901, box, byref int)`. Suppressing the
+  Shell (to get the unshelled solid) silently does nothing while a feature
+  editor is open in SOLIDWORKS; check `IsSuppressed` afterwards.
+- **`ISketchSegment.ConstructionGeometry` is a property** (read it without
+  calling). A revolve's `GetFirstDisplayDimension` chain repeats its
+  sketch's dimensions.
+
 ## Adapter wiring traps — not COM, same silent-failure shape
 
 These are not SolidWorks issues, but they fail the same way: the code imports, the tests
@@ -1851,7 +1898,10 @@ Found 2026-09-05 doing per-part STL export from an assembly (issue #91 follow-up
   rejected with a modal **`Cannot open <path>`** dialog — which *blocks the COM STA
   thread with no timeout* (a 2+ minute hang was observed). To get a runnable `.swp` you
   currently have to author it inside SolidWorks (`Tools -> Macro -> New`, or Edit + Save
-  in the VBA IDE). Generating one from source text is an open gap.
+  in the VBA IDE). A text macro does run when it is saved as **`.swb`** (legacy
+  SolidWorks Basic: `Sub main()` with `Application.SldWorks`, no `Attribute`
+  lines), passing `""` as `ModuleName` (2026-11-23, SW 2025).
+  `spikes/surfacing/benchmark/read_swp.py` prints the VBA source of a recorded `.swp`.
 
 Found 2026-09-05 wiring `execute_macro` end-to-end against live SW 2026 (issue #91).
 

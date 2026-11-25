@@ -972,6 +972,14 @@ def _create_sweep_impl(
             status=AdapterResultStatus.ERROR,
             error="Sweep requires a 'path' sketch name",
         )
+    from .surfacing import SWEEP_ORIENTATIONS, check_sweep
+
+    guides = list(getattr(params, "guide_curves", None) or [])
+    guide_points = list(getattr(params, "guide_edge_points_mm", None) or [])
+    orientation = getattr(params, "orientation", "follow_path")
+    problem = check_sweep(guides, guide_points, orientation)
+    if problem:
+        return AdapterResult(status=AdapterResultStatus.ERROR, error=problem)
 
     def _sweep_operation() -> SolidWorksFeature:
         """Inner COM closure that selects profile + path and runs the sweep.
@@ -1002,9 +1010,9 @@ def _create_sweep_impl(
         # drawn first, so it's the only non-path sketch) and a helix/curve
         # path (the helix's base-circle sketch precedes the profile in the
         # tree, so "first non-path" would wrongly pick the base circle).
-        profile_name = None
+        profile_name = getattr(params, "profile", None)
         last = getattr(adapter, "_last_sketch_name", None)
-        if last and last != path_name and last in sketch_names:
+        if profile_name is None and last and last != path_name and last in sketch_names:
             profile_name = last
         if profile_name is None:
             profile_name = next(
@@ -1024,11 +1032,19 @@ def _create_sweep_impl(
             raise Exception(f"Failed to select sweep profile sketch: {profile_name}")
         if not _select_named_feature(adapter, path_name, 4, True):
             raise Exception(f"Failed to select sweep path: {path_name}")
+        for guide in guides:
+            if not _select_named_feature(adapter, guide, 2, True):
+                raise Exception(f"Failed to select guide curve: {guide}")
+        for point in guide_points:
+            x, y, z = (v / 1000.0 for v in point)
+            if not _select_edge_by_coord(adapter, x, y, z, True, 2):
+                raise Exception(f"No model edge at {point} mm to use as a guide")
 
         twist = bool(getattr(params, "twist_along_path", False))
         twist_angle_deg = float(getattr(params, "twist_angle", 0.0))
-        # swTwistControlType_e: 0 = follow path, 8 = constant twist along path.
-        twist_ctrl = 8 if twist else 0
+        # swTwistControlType_e: 8 = constant twist along path; otherwise the
+        # orientation (0 follow path, 1 keep normal constant, 2-3 guides).
+        twist_ctrl = 8 if twist else SWEEP_ORIENTATIONS[orientation]
         twist_angle_rad = math.radians(twist_angle_deg) if twist else 0.0
 
         feature = feature_manager.InsertProtrusionSwept4(
@@ -1067,6 +1083,9 @@ def _create_sweep_impl(
                 "twist_along_path": twist,
                 "twist_angle": twist_angle_deg,
                 "merge_result": bool(getattr(params, "merge_result", True)),
+                "guide_curves": guides,
+                "guide_edges": len(guide_points),
+                "orientation": orientation,
             },
             properties={"created": datetime.now().isoformat()},
         )

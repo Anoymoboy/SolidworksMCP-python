@@ -35,13 +35,16 @@ from .solidworks.surface_edits import (
     UNTRIM_EDGES,
     check_choice,
     check_extend,
+    check_fill_options,
     check_offset,
     check_percent,
     check_trim,
 )
 from .solidworks.surface_extras import check_edge_query, check_trace
 from .solidworks.surface_faces import DELETE_MODES, check_fillet, check_move
+from .solidworks.surface_full import check_cavity, check_ruled
 from .solidworks.surfacing import (
+    check_boundary,
     check_extrude,
     check_names,
     check_point,
@@ -313,20 +316,18 @@ class MockSurfacingMixin:
 
     async def create_boundary_surface(
         self,
-        direction1: list[str],
-        direction2: list[str] | None = None,
+        direction1: list[str | list[float]],
+        direction2: list[str | list[float]] | None = None,
+        end_conditions: list[str] | None = None,
     ) -> AdapterResult[dict[str, Any]]:
-        """Mock: a boundary surface between curves."""
-        problem = check_names(direction1, "direction1")
-        if not problem and direction2:
-            problem = check_names(direction2, "direction2")
-        if not problem and len(direction1) + len(direction2 or []) < 2:
-            problem = "A boundary surface needs at least two curves in all"
+        """Mock: a boundary surface between curves (edge points are not checked)."""
+        problem = check_boundary(direction1, direction2, end_conditions)
         if problem:
             return _error(problem)
+        names = [c for c in [*direction1, *(direction2 or [])] if isinstance(c, str)]
         return self._sf_mock_build(
             "create_boundary_surface",
-            [*direction1, *(direction2 or [])],
+            names,
             "Boundary-Surface",
             "NetBlend",
             MOCK_SURFACE_MM2,
@@ -465,10 +466,15 @@ class MockSurfacingMixin:
         )
 
     async def create_filled_surface(
-        self, edge_points_mm: list[list[float]]
+        self,
+        edge_points_mm: list[list[float]],
+        curvature_control: str = "contact",
+        optimize_surface: bool = False,
     ) -> AdapterResult[dict[str, Any]]:
-        """Mock: a filled patch."""
-        problem = check_points(edge_points_mm, 1, "edge_points_mm")
+        """Mock: a filled patch (curvature control is checked, not modelled)."""
+        problem = check_points(
+            edge_points_mm, 1, "edge_points_mm"
+        ) or check_fill_options(curvature_control, optimize_surface)
         if problem:
             return _error(problem)
         return self._sf_mock_edit(
@@ -824,3 +830,86 @@ class MockSurfacingMixin:
             f"Sketch {sketch_name!r} holds 0 picture(s); no picture_index "
             f"{picture_index}"
         )
+
+    # -- full benchmark gaps ------------------------------------------------------
+
+    async def get_sketch_geometry(
+        self, sketch_name: str
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mock: the mock keeps no sketch geometry, so a known sketch reads empty."""
+        problem = check_names([sketch_name], "sketch_name")
+        if problem:
+            return _error(problem)
+        guard = self._mock_doc_error({"Part"}, "get_sketch_geometry")  # type: ignore[attr-defined]
+        if guard is not None:
+            return guard
+        if not self._sf_mock_known(sketch_name):
+            return _error(f"No sketch named {sketch_name!r} in the part")
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data={
+                "sketch": sketch_name,
+                "is_3d": False,
+                "fully_defined": None,
+                "plane": {
+                    "origin_mm": [0.0, 0.0, 0.0],
+                    "x_axis": [1.0, 0.0, 0.0],
+                    "y_axis": [0.0, 1.0, 0.0],
+                },
+                "segments": [],
+                "count": 0,
+            },
+        )
+
+    async def create_ruled_surface(
+        self,
+        edge_points_mm: list[list[float]],
+        ruled_type: str,
+        distance_mm: float,
+        reference_plane: str | None = None,
+        angle_deg: float = 0.0,
+        flip: bool = False,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mock: a ruled band, 10 mm of edge per point times the distance."""
+        problem = check_ruled(
+            edge_points_mm, ruled_type, distance_mm, reference_plane, angle_deg
+        )
+        if problem:
+            return _error(problem)
+        area = 10.0 * len(edge_points_mm) * distance_mm
+        return self._sf_mock_build(
+            "create_ruled_surface",
+            [],  # planes are not mock features (as in mirror_surface)
+            "Ruled Surface",
+            "RuledSrfFromEdge",
+            area,
+        )
+
+    async def delete_hole(
+        self, edge_points_mm: list[list[float]]
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mock: needs a surface body; closes nothing it can measure."""
+        problem = check_points(edge_points_mm, 1, "edge_points_mm")
+        if problem:
+            return _error(problem)
+        if not self._sf_mock():
+            return _error("The part has no surface body with holes to delete")
+        first = self._sf_mock()[0]["name"]
+
+        def _change(feature: str) -> None:
+            body = self._sf_mock_take([first])[0]
+            self._sf_mock_add(feature, body["area_mm2"], body["face_count"])
+
+        return self._sf_mock_edit("delete_hole", [], "DeleteHole", "DelHole", _change)
+
+    async def measure_cavity_volume(
+        self, level_mm: float, axis: str = "y"
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mock: the mock part has no Shell feature."""
+        problem = check_cavity(level_mm, axis)
+        if problem:
+            return _error(problem)
+        guard = self._mock_doc_error({"Part"}, "measure_cavity_volume")  # type: ignore[attr-defined]
+        if guard is not None:
+            return guard
+        return _error("measure_cavity_volume needs exactly one Shell feature; found 0")
