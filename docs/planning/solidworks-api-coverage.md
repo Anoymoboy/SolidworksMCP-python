@@ -715,7 +715,7 @@ These are the most impactful gaps — operations that a typical modeling workflo
 
 **Done (2026-11-14).** 19 sheet metal tools cover 17 of the 18 sheet metal benchmark
 topics, each backed by a live test; see the
-[sheet metal catalog](../user-guide/tool-catalog/sheet-metal.md#sheet-metal-topic-coverage).
+[sheet metal catalog](../user-guide/tool-catalog/sheet-metal.md#sheet-metal-benchmark-topic-coverage).
 The one gap is a flange along a curved edge: no edge, miter or swept flange
 along one builds through the API (COM pitfall #46), so `add_edge_flange`
 refuses curved edges with the reason. `export_flat_pattern` writes the DXF.

@@ -1,4 +1,4 @@
-"""surfacing benchmark D1001: sample a reference curve's segments (model mm)."""
+"""Surfacing benchmark D1001: sample a reference curve's segments (model mm)."""
 import asyncio, sys
 from solidworks_mcp.adapters.pywin32_adapter import PyWin32Adapter
 from solidworks_mcp.adapters.solidworks.com_utils import as_list

@@ -1,4 +1,4 @@
-"""surfacing benchmark B1001: spline fit points / ellipse points of AAA/BBB/CCC in model mm."""
+"""Surfacing benchmark B1001: spline fit points / ellipse points of AAA/BBB/CCC in model mm."""
 import asyncio
 from solidworks_mcp.adapters.pywin32_adapter import PyWin32Adapter
 from solidworks_mcp.adapters.solidworks.com_utils import as_list

@@ -1,4 +1,4 @@
-"""surfacing benchmark A1001 Q3: Delete Hole on the pad's two slots (IModelDoc2.InsertDeleteHole)."""
+"""Surfacing benchmark A1001 Q3: Delete Hole on the pad's two slots (IModelDoc2.InsertDeleteHole)."""
 import asyncio
 from solidworks_mcp.adapters.pywin32_adapter import PyWin32Adapter
 from solidworks_mcp.adapters.solidworks.com_utils import as_list

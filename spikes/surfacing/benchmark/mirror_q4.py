@@ -1,4 +1,4 @@
-"""surfacing benchmark Q4: mirror the trimmed surface body about the Front plane, knitting
+"""Surfacing benchmark Q4: mirror the trimmed surface body about the Front plane, knitting
 the copy to the original (InsertMirrorFeature2 body mirror, knit on)."""
 import asyncio
 import pythoncom, win32com.client as w

@@ -1,4 +1,4 @@
-# sheet metal benchmark scripts (2026-11-11)
+# Sheet metal benchmark scripts (2026-11-11)
 
 Standalone COM scripts written while solving the sheet metal benchmark
 through the MCP server, for operations no tool covered yet. Each one drove a

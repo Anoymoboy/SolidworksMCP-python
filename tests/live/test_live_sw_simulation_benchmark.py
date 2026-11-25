@@ -1,4 +1,4 @@
-"""simulation benchmark style simulation setups (hinge, remote load, H-adaptive, solid copy) on real SolidWorks.
+"""Simulation benchmark setups (hinge, remote load, H-adaptive, solid copy) on real SolidWorks.
 
 Two checks, through the MCP tools as an agent would call them:
 

@@ -1,4 +1,4 @@
-"""surfacing benchmark C1001: read/modify the ruled surface's definition.
+"""Surfacing benchmark C1001: read/modify the ruled surface's definition.
 
 usage: c1001_def.py FEATURE [ANGLE_DEG DIST_MM USE_VECTOR VX VY VZ]
 """

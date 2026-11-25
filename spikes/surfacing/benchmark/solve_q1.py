@@ -1,4 +1,4 @@
-"""surfacing benchmark sample Q1: side surface swept under the imported surface's edge, 3° from vertical.
+"""Surfacing benchmark sample Q1: side surface swept under the imported surface's edge, 3° from vertical.
 
 Path: the footprint on the Top plane, traced from Sketch123's picture (outermost
 outline pixels, mapped with GetPointOnSketchFromPixel). Profile: a line in a

@@ -1,4 +1,4 @@
-"""surfacing benchmark A1001: open edges of every surface body (via the adapter's list_edges)."""
+"""Surfacing benchmark A1001: open edges of every surface body (via the adapter's list_edges)."""
 import asyncio, json
 from solidworks_mcp.adapters.pywin32_adapter import PyWin32Adapter
 

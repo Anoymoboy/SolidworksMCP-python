@@ -1,6 +1,6 @@
 """Probe: close a channel end with one Miter Flange (rip gap, trim side bends).
 
-sheet metal benchmark Q1 gives a 0.50 mm gap and "Trim side bends = ON": both are Miter
+Sheet metal benchmark Q1 gives a 0.50 mm gap and "Trim side bends = ON": both are Miter
 Flange options (``IMiterFlangeFeatureData.GapDistance`` /
 ``UsePositionTrimSideBends``). Mitred edge flanges come out about 1 g heavier
 than the answer key. This probe builds the 50 x 100 x 50 channel (1.2 mm, R1,

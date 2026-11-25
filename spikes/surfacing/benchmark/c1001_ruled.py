@@ -1,4 +1,4 @@
-"""surfacing benchmark C1001 Q9: tapered-to-vector ruled surface on the cockpit rim edge.
+"""Surfacing benchmark C1001 Q9: tapered-to-vector ruled surface on the cockpit rim edge.
 
 usage: c1001_ruled.py EDGE_MARK PLANE_MARK FLIP_PULL FLIP_DIR  (PLANE_MARK -1 = vector input)
 """

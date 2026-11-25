@@ -1,4 +1,4 @@
-"""surfacing benchmark H1001 Q11: set B, find the MAX level, measure the cavity below/above it.
+"""Surfacing benchmark H1001 Q11: set B, find the MAX level, measure the cavity below/above it.
 
 usage: h1001_fill.py B_MM
 cavity = (revolve+fillets, Shell1 suppressed) - (shelled bottle); split at MAX with a temp box.

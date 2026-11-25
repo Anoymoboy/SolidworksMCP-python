@@ -1,4 +1,4 @@
-"""surfacing benchmark D1001: every segment of the given sketches, in model mm, plus body boxes."""
+"""Surfacing benchmark D1001: every segment of the given sketches, in model mm, plus body boxes."""
 import asyncio, sys
 from solidworks_mcp.adapters.pywin32_adapter import PyWin32Adapter
 from solidworks_mcp.adapters.solidworks.com_utils import as_list

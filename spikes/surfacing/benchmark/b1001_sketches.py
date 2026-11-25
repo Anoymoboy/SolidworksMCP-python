@@ -1,4 +1,4 @@
-"""surfacing benchmark B1001: what each sketch holds (segments, points, pictures) and its plane."""
+"""Surfacing benchmark B1001: what each sketch holds (segments, points, pictures) and its plane."""
 import asyncio
 from solidworks_mcp.adapters.pywin32_adapter import PyWin32Adapter
 from solidworks_mcp.adapters.solidworks.com_utils import as_list

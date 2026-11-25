@@ -1,4 +1,4 @@
-"""surfacing benchmark Q2: interior points on the top and side faces (face UV midpoints)."""
+"""Surfacing benchmark Q2: interior points on the top and side faces (face UV midpoints)."""
 import asyncio
 from solidworks_mcp.adapters.pywin32_adapter import PyWin32Adapter
 from solidworks_mcp.adapters.solidworks.com_utils import as_list

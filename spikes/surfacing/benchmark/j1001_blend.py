@@ -1,4 +1,4 @@
-"""surfacing benchmark J1001 Q14: boundary surface Edge 1 (hole top edge) -> Edge 2 (R65 arc alone in Sketch18).
+"""Surfacing benchmark J1001 Q14: boundary surface Edge 1 (hole top edge) -> Edge 2 (R65 arc alone in Sketch18).
 
 usage: j1001_blend.py [REV1 REV2 DRAFTREV2]   (0/1 flags to flip tangent / draft directions)
 Edge 1: curvature to face, align with other geometry, draft 0, tangent length 2.

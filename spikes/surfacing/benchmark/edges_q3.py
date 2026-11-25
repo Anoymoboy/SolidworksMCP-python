@@ -1,4 +1,4 @@
-"""surfacing benchmark Q3: list each face's area and every edge's ends + midpoint (mm)."""
+"""Surfacing benchmark Q3: list each face's area and every edge's ends + midpoint (mm)."""
 import asyncio
 from solidworks_mcp.adapters.pywin32_adapter import PyWin32Adapter
 from solidworks_mcp.adapters.solidworks.com_utils import as_list

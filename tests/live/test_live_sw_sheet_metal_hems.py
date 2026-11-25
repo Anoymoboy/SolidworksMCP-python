@@ -1,6 +1,6 @@
 """Real-SolidWorks checks for hem width (insets) and the hem mitre gap.
 
-sheet metal benchmark Q6: Q4's channel (200 long, 110 wide, 40 deep, 1.2 thick, R1, K
+Sheet metal benchmark Q6: Q4's channel (200 long, 110 wide, 40 deep, 1.2 thick, R1, K
 0.32, mitre-flanged ends 18 deep, the octagon cut, no holes), two 10 mm open
 hems (gap 1) inside on the end frames' middle strips, stopping 2 mm short of
 each end ("Edit hem width"); 1060 Alloy. The answer key is 138.13 g; the hems

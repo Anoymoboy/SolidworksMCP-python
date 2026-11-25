@@ -1,4 +1,4 @@
-"""surfacing benchmark J1001 Q13: draw the handle-hole profile on the Front Plane.
+"""Surfacing benchmark J1001 Q13: draw the handle-hole profile on the Front Plane.
 
 R74 centre on the centreline (x=31) at y=170; R25 lobe 38 left, R26 lobe 35 right, both
 tangent inside the R74; R120 bottom arc tangent outside both lobes, centre below.

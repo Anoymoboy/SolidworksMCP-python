@@ -8,7 +8,7 @@ Build sheet metal parts: a base flange from a sketch or a solid part converted, 
 
 A typical order: sketch a closed rectangle (or an open L/U profile) → `create_base_flange` → `add_edge_flange` / `add_hem` → `get_sheet_metal_parameters` → `set_sheet_metal_flat` or `export_flat_pattern`.
 
-## sheet metal benchmark topic coverage
+## Sheet metal benchmark topic coverage
 
 The 18 topics of the sheet metal benchmark, the tools that cover them and the
 live test (in `tests/live/`, run on SOLIDWORKS 2025) that proves each one.

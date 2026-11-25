@@ -4,7 +4,7 @@
 
 The weldment tools were built in `add-weldments` and extended in
 `weldment-benchmark-gaps` (both archived 2026-11-13). Running the full 26-question
-weldment benchmark on 2026-11-14 found the gaps listed in the proposal. Every
+Weldment benchmark on 2026-11-14 found the gaps listed in the proposal. Every
 benchmark answer is known and was confirmed in SOLIDWORKS 2025, so each fix has a
 measured target. The working files are in
 `C:\Users\user\Documents\SolidWorks\weldment benchmark` (B_Q11, C_frame, D3_Q17 to

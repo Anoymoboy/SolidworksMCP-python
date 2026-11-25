@@ -1,4 +1,4 @@
-"""surfacing benchmark Q2: 3 mm curvature-continuous fillet on the shared edge of the knitted
+"""Surfacing benchmark Q2: 3 mm curvature-continuous fillet on the shared edge of the knitted
 top + side surface (Surface-Knit1). Prints the fillet face area. Nothing is saved."""
 import asyncio
 import pythoncom, win32com.client as w

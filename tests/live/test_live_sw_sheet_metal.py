@@ -293,7 +293,7 @@ async def test_channel_ends_closed_by_miter_flanges(scratch):
 
 @pytest.mark.asyncio
 async def test_sheet_metal_benchmark_q1_mass_through_the_tools(scratch):
-    """sheet metal benchmark Q1: A 180, B 100, C 50, D 15, 1.2 mm 1060 Alloy -> 125.60 g."""
+    """Sheet metal benchmark Q1: A 180, B 100, C 50, D 15, 1.2 mm 1060 Alloy -> 125.60 g."""
     adapter = scratch.adapter
     tools = await _tools(adapter)
     from fastmcp import FastMCP
@@ -432,7 +432,7 @@ async def _benchmark_part(
 
 @pytest.mark.asyncio
 async def test_sheet_metal_benchmark_q2_mass(scratch):
-    """sheet metal benchmark Q2: A 200, B 110, C 40, D 18 -> 133.37 g (the key's answer)."""
+    """Sheet metal benchmark Q2: A 200, B 110, C 40, D 18 -> 133.37 g (the key's answer)."""
     t = await _benchmark_part(scratch.adapter, 200, 110, 40, 18)
     mass = await t["get_mass_properties"]()
     grams = mass["mass_properties"]["mass"]["value"] * 1000
@@ -449,7 +449,7 @@ async def test_sheet_metal_benchmark_q2_mass(scratch):
     ],
 )
 async def test_sheet_metal_benchmark_flat_width(scratch, label, dims, k_factor, x_mm):
-    """sheet metal benchmark Q3/Q4: the flat pattern across the unfolded channel, X."""
+    """Sheet metal benchmark Q3/Q4: the flat pattern across the unfolded channel, X."""
     t = await _benchmark_part(scratch.adapter, *dims, k_factor=k_factor)
     flat = await t["set_sheet_metal_flat"]({"flat": True})
     assert flat["status"] == "success", flat
@@ -460,7 +460,7 @@ async def test_sheet_metal_benchmark_flat_width(scratch, label, dims, k_factor, 
 
 @pytest.mark.asyncio
 async def test_sheet_metal_benchmark_q5_bounding_box_area(scratch):
-    """sheet metal benchmark Q5: Q4's flat pattern Bounding Box Area, from the cut list."""
+    """Sheet metal benchmark Q5: Q4's flat pattern Bounding Box Area, from the cut list."""
     t = await _benchmark_part(scratch.adapter, 200, 110, 40, 18, k_factor=0.32)
     assert (await t["set_sheet_metal_flat"]({"flat": True}))["status"] == "success"
     cut_list = await t["get_cut_list_properties"]()

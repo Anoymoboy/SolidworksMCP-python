@@ -1563,7 +1563,7 @@ Measured live on SOLIDWORKS 2025, 2026-11-14 (`spikes/sheet_metal/probe_hem_widt
   **mark 1**, then `IModelDoc2.InsertSplitLineProject(False, False)`. The edge
   becomes three edges; hem the middle one. With the sketch and the face both
   on mark 0 the call builds nothing and reports nothing.
-- sheet metal benchmark Q6 (2 mm insets on 73.29 mm edges): 836.14 mm3 per hem against
+- Sheet metal benchmark Q6 (2 mm insets on 73.29 mm edges): 836.14 mm3 per hem against
   888.19 full width; 138.129 g against the key's 138.13 (full width 138.41).
   The part still flattens.
 - **Mitre gap.** `InsertSheetMetalHem2`'s 8th argument, `DMiterGap` (metres),
