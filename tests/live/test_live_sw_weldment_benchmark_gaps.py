@@ -17,7 +17,7 @@ change, on a copy of the benchmark's part file, with only the new options:
   table shows 533.4.
 
 The benchmark files are not in the repository. They are read from
-``SOLIDWORKS_MCP_WELDMENT_BENCHMARK_DIR`` (default ``~/Documents/SolidWorks/weldment benchmark``);
+``SOLIDWORKS_MCP_WELDMENT_BENCHMARK_DIR`` (default ``~/Documents/SolidWorks/WeldmentBenchmark``);
 a test whose file is missing is skipped.
 """
 
@@ -34,7 +34,7 @@ import pytest
 _BENCHMARK_DIR = Path(
     os.environ.get(
         "SOLIDWORKS_MCP_WELDMENT_BENCHMARK_DIR",
-        os.path.expanduser(r"~/Documents/SolidWorks/weldment benchmark"),
+        os.path.expanduser(r"~/Documents/SolidWorks/WeldmentBenchmark"),
     )
 )
 

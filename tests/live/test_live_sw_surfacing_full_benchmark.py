@@ -6,7 +6,7 @@ the answers found on 2026-11-23 (Q3 333.78 mm², Q9 102,330-102,340 mm²,
 Q10 458.00 g, Q11 V1 85,499.85 mm³ at B = 67, Q13 14,988 mm²); Q14 checks
 that end conditions are refused. It needs the benchmark's parts: set
 ``SOLIDWORKS_MCP_SURFACING_BENCHMARK_DIR`` to the folder holding ``Part-A1001.SLDPRT``
-and the others (default ``~/Documents/SolidWorks/surfacing benchmark``); each question
+and the others (default ``~/Documents/SolidWorks/SurfacingBenchmark``); each question
 is skipped without its part. Parts are copied, never opened in place.
 
 Collected only with ``SOLIDWORKS_MCP_RUN_REAL_INTEGRATION=1`` on Windows (see
@@ -207,7 +207,7 @@ async def test_boundary_edge_curve_and_refused_conditions(scratch):
 BENCHMARK_DIR = Path(
     os.environ.get(
         "SOLIDWORKS_MCP_SURFACING_BENCHMARK_DIR",
-        Path.home() / "Documents" / "SolidWorks" / "surfacing benchmark",
+        Path.home() / "Documents" / "SolidWorks" / "SurfacingBenchmark",
     )
 )
 
