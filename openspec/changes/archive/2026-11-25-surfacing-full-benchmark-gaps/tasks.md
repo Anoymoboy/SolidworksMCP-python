@@ -18,6 +18,6 @@
 ## 3. Docs and live
 
 - [x] 3.1 Tool catalogs, the skill's surfacing section, API coverage, progress files
-- [ ] 3.2 Live tests for each new tool and option
-- [ ] 3.3 Full-benchmark replay with MCP tools only (skipped without the benchmark parts), checking Q2-Q14 against the known answers and reporting Q15-Q17 and the likely-wrong questions; verified by `tests/live/test_live_sw_surfacing_full_benchmark.py`
-- [ ] 3.4 Fast suite, coverage, strict docs; PR to the fork, CI green, merge; archive and sync specs
+- [x] 3.2 Live tests for each new tool and option
+- [x] 3.3 Full-benchmark replay with MCP tools only (skipped without the benchmark parts), checking Q2-Q14 against the known answers and reporting Q15-Q17 and the likely-wrong questions; verified by `tests/live/test_live_sw_surfacing_full_benchmark.py`
+- [x] 3.4 Fast suite, coverage, strict docs; PR to the fork, CI green, merge; archive and sync specs
