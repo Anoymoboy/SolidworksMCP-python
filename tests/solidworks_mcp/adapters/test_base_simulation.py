@@ -15,6 +15,7 @@ _CALLS = {
     "mesh_study": (),
     "run_study": (),
     "get_study_results": (),
+    "set_study_beams": (),
     "list_studies": (),
 }
 

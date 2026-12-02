@@ -24,6 +24,7 @@ _CALLS: dict[str, tuple[Any, ...]] = {
     "mesh_study": ("draft", 2.0, "S", "standard"),
     "run_study": ("S",),
     "get_study_results": ("S",),
+    "set_study_beams": (["pipe[1]"], "truss", 27800.0, 1.0, 1.0, "S"),
     "list_studies": (),
     "create_solid_copy": ("C:/parts/p_solid.sldprt",),
 }

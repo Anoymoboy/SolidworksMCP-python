@@ -17,6 +17,7 @@ from pydantic import Field
 
 from ..adapters.base import AdapterResult, SolidWorksAdapter
 from ..adapters.solidworks import simulation as _sim
+from ..adapters.solidworks import simulation_beams as _beams
 from .input_compat import CompatInput
 from .tool_boundary import (
     normalize_input,
@@ -222,6 +223,55 @@ class CreateSolidCopyInput(CompatInput):
         description="Full path of the new .sldprt; '<name>_solid.sldprt' beside "
         "the active part when omitted. The Parasolid file (.x_t) goes beside it",
     )
+
+
+class SetStudyBeamsInput(CompatInput):
+    """Input schema for treating bodies as beams, trusses or solids.
+
+    Attributes:
+        bodies (str | list[str | list[float]]): 'all', or body names and points.
+        element (str): beam, truss or solid.
+        torsional_constant_mm4 (float | None): Torsional constant (mm4).
+        shear_factor_y (float | None): Shear factor in local y.
+        shear_factor_z (float | None): Shear factor in local z.
+        study (str | None): Study name.
+    """
+
+    bodies: str | list[str | list[float]] = Field(
+        default="all",
+        description="'all' (default): every structural member (weldment) and any "
+        "body already a beam - support blocks stay solid. Or a list of body names "
+        "(as the reply lists them, e.g. 'pipe 1.5 sch 40(1)[2]') and points "
+        "[x, y, z] in mm on a body. All must resolve, or nothing changes",
+    )
+    element: str = Field(
+        default="beam",
+        description="'beam' (default: bending, axial and torsion), 'truss' (axial "
+        "only: cables, pin-ended links) or 'solid' (mesh the body as a solid)",
+    )
+    torsional_constant_mm4: float | None = Field(
+        default=None,
+        gt=0,
+        description="Torsional constant J in mm^4 for beams/trusses; SOLIDWORKS' "
+        "value from the profile when omitted",
+    )
+    shear_factor_y: float | None = Field(
+        default=None, gt=0, description="Shear factor in the section's local y"
+    )
+    shear_factor_z: float | None = Field(
+        default=None, gt=0, description="Shear factor in the section's local z"
+    )
+    study: str | None = _STUDY_FIELD
+
+    def model_post_init(self, __context: Any) -> None:
+        self.bodies = _beams.validate_bodies(self.bodies)
+        self.element = _beams.normalize_element(self.element)
+        _beams.validate_section(
+            self.element,
+            self.torsional_constant_mm4,
+            self.shear_factor_y,
+            self.shear_factor_z,
+        )
 
 
 class StudyInput(CompatInput):
@@ -547,6 +597,56 @@ async def register_simulation_tools(
         )
 
     @mcp.tool()
+    async def set_study_beams(input_data: SetStudyBeamsInput) -> dict[str, Any]:
+        """Treat bodies of a static simulation study as beams, trusses or solids, for frames such as weldments.
+
+        A new study already meshes weldment members as beams and every other body
+        as a solid; call this after `create_study` (and `set_study_material`) to
+        make a member a truss ('truss': cables, pin-ended links), turn a body back
+        into a solid, give section values, or confirm what the study holds. It
+        recalculates the study's joints, which connects each beam end to a solid
+        body it touches. Beam ends cannot be fixed or loaded directly: extrude a
+        small separate block (`merge_result` false) where a member ends, then
+        `add_fixture` / `add_load` on the block's faces. Needs: an open part with
+        a static study. Changes: the study's body treatment and joints. Returns:
+        `data` with `bodies` (`name`, `study_body`, `element` and, for beams and
+        trusses, `torsional_constant_mm4`, `shear_factor_y`, `shear_factor_z`),
+        `changed`, `beam_count`, `body_treatment` ('beam', 'mixed' or 'solid')
+        and `joints_recalculated`.
+
+        Args:
+            input_data: Optional: `bodies` ('all'), `element` ('beam'), section
+                values and `study` (the active one).
+
+        Returns:
+            dict[str, Any]: Every body of the study and how it is treated.
+        """
+        input_data = normalize_input(input_data, SetStudyBeamsInput)
+        _supports("set_study_beams")
+        result = await adapter.set_study_beams(
+            input_data.bodies,
+            input_data.element,
+            input_data.torsional_constant_mm4,
+            input_data.shear_factor_y,
+            input_data.shear_factor_z,
+            input_data.study,
+        )
+        require_success(result, context="Failed to set the study's beams")
+        data = result.data or {}
+        rows = data.get("bodies") or []
+        counts = {
+            kind: sum(1 for row in rows if row.get("element") == kind)
+            for kind in ("beam", "truss", "solid")
+        }
+        held = ", ".join(f"{n} {k}" for k, n in counts.items() if n)
+        changed = len(data.get("changed") or [])
+        return _success(
+            result,
+            f"Study {data.get('study')!r} holds {held or 'no bodies'} "
+            f"({changed} changed)",
+        )
+
+    @mcp.tool()
     async def list_studies() -> dict[str, Any]:
         """List the active part's simulation studies and how far each is set up.
 
@@ -605,4 +705,4 @@ async def register_simulation_tools(
             f"{data.get('material')})",
         )
 
-    return 10
+    return 11

@@ -1827,6 +1827,17 @@ pipe cantilever with solid support blocks
   worst case (matched both bending and P/A); 0 matched P/A under axial load
   but also read ±192 MPa under pure bending, so do not label it as axial
   stress alone. Beam axial area is the profile's, not volume / length.
+- **Keep the solid component alive while converting.** A
+  `CWSolidBody` whose `ICWSolidComponent` (from
+  `SolidManager.GetComponentAt`) has been released throws
+  RPC_E_SERVERFAULT on `ConvertToBeamBody`. A helper that returns only the
+  bodies and drops the components (as `SimulationSession.solid_bodies`
+  does) breaks it; hold the components until the conversion is done.
+- **Name a beam by its body.** `BeamManager.GetBeamBodyByName(<CWSolidBody.SolidBodyName>)`
+  returns the beam for a body that is one and None otherwise; the study's
+  SolidManager lists every body whatever its treatment. Defaults on a
+  1.5 sch 40 pipe: torsional constant 257 976 mm⁴ (2I), shear factors
+  0.505629.
 - **Conversions.** `CWBeamBody.ConvertToSolidBody()` returns None and works;
   `CWSolidBody.ConvertToBeamBody()` returns 0. `DeleteStudy` on a study with
   fixtures hangs: close the scratch part without saving instead.

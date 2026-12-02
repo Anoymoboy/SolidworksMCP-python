@@ -249,10 +249,25 @@ The reply lists the part's bodies by their SOLIDWORKS names
 lookup (`resolve_faces`) and then `IFace2.GetBody()`, which is the route the
 spike proved.
 
-Each `CWBeamBody` is matched to its body by order: `BeamBodyName` is in the
-type library but raised when read live. The adapter records the order of the
-solid bodies that became beams, and the live test checks each beam's length
-against its body.
+Each body is matched to its beam by name, not order (probe,
+`spikes/simulation/probe_beam_mapping.py`, 2026-12-02):
+`BeamManager.GetBeamBodyByName(<CWSolidBody.SolidBodyName>)` returns the
+beam for a body that is a beam and None for a solid one, without changing
+anything. (`CWBeamBody.BeamBodyName` still raises when read.) The study
+lists every body in `SolidManager` whatever its treatment, so the reply
+reads each body's treatment that way. A body converted back to a beam is
+appended to the beam list; the plate can be converted too
+(`ConvertToBeamBody` 0, back with `ConvertToSolidBody`).
+
+A study body's name wraps the part body's: `SolidBody 1(pipe 1.5 sch
+40(1)[2])` for the part body `pipe 1.5 sch 40(1)[2]`. The tools name bodies
+by the part body's name (what `IFace2.GetBody().Name` gives for a point)
+and accept either form.
+
+`bodies: "all"` means the structural members (part bodies with a
+`WeldMemberFeat` feature) plus any body already treated as a beam, so a
+support block stays solid unless it is named. An imported frame, whose
+bodies have no weldment feature, names its bodies.
 
 ### D3. Supports and point loads through solid blocks
 

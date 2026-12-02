@@ -46,6 +46,23 @@ def classifier() -> ErrorClassifier:
         ("SolidWorks application is not connected", "solidworks_unavailable"),
         ("SolidWorks is not running in this session", "solidworks_unavailable"),
         ("Circuit breaker is open for select_feature", "circuit_open"),
+        (
+            "Body 'gone' is not a body of the study (use a body name from "
+            "set_study_beams' reply or a point on the body, mm).",
+            "invalid_input",
+        ),
+        ("Point [1.0, 2.0, 3.0] is on no body of the study", "invalid_input"),
+        (
+            "Body 'no such body' is not a body of the study (use a body name).",
+            "invalid_input",
+        ),
+        ("element must be 'beam', 'truss' or 'solid', not 'shell'.", "invalid_input"),
+        (
+            "shear_factor_y applies to beams and trusses, not to element 'solid'.",
+            "invalid_input",
+        ),
+        ("set_study_beams needs a static study; 'F' is frequency.", "invalid_input"),
+        ("The study has no bodies to treat as beams.", "invalid_input"),
         ("Circuit breaker is half_open for add_line", "circuit_open"),
         (
             f"COM error in x: ({DISP_E_MEMBERNOTFOUND}, 'Member not found.', None, None)",

@@ -104,7 +104,7 @@ def test_inputs_validate() -> None:
 async def test_the_workflow_through_the_tools(
     mcp_server, mock_adapter, mock_config
 ) -> None:  # noqa: ANN001
-    assert await register_simulation_tools(mcp_server, mock_adapter, mock_config) == 10
+    assert await register_simulation_tools(mcp_server, mock_adapter, mock_config) == 11
     tools = await _tools(mcp_server)
     await _block(mock_adapter)
 
@@ -232,3 +232,54 @@ async def test_hints_and_levels(mcp_server, mock_adapter, mock_config) -> None: 
     assert by_name["add_load"].annotations.readOnlyHint is False
     for tool in by_name.values():
         assert "family:simulation" in tool.tags or "simulation" in str(tool.tags)
+
+
+def test_set_study_beams_input_validates() -> None:
+    from solidworks_mcp.tools.simulation import SetStudyBeamsInput
+
+    assert SetStudyBeamsInput().bodies == "all"
+    given = SetStudyBeamsInput(bodies=["pipe[1]", [1, 2, 3]], element="Truss")
+    assert (given.bodies, given.element) == (["pipe[1]", [1.0, 2.0, 3.0]], "truss")
+    for kwargs in (
+        {"element": "shell"},
+        {"bodies": []},
+        {"element": "solid", "shear_factor_y": 1.0},
+        {"torsional_constant_mm4": 0},
+    ):
+        with pytest.raises(ValueError):
+            SetStudyBeamsInput(**kwargs)
+
+
+@pytest.mark.asyncio
+async def test_set_study_beams_through_the_tool(
+    mcp_server, mock_adapter, mock_config
+) -> None:  # noqa: ANN001
+    await register_simulation_tools(mcp_server, mock_adapter, mock_config)
+    tools = await _tools(mcp_server)
+    await mock_adapter.create_part()
+    await mock_adapter.create_3d_sketch()
+    await mock_adapter.add_3d_line([0, 0, 0], [1000, 0, 0])
+    await mock_adapter.exit_sketch()
+    member = await mock_adapter.add_structural_member(
+        "3DSketch1",
+        "ansi inch",
+        "square tube",
+        "2 x 2 x 0.25",
+        [{"segments": ["Line1"]}],
+    )
+    assert member.is_success, member.error
+    await tools["create_study"]({"name": "Frame"})
+
+    held = await tools["set_study_beams"]({})
+    assert held["status"] == "success"
+    assert held["message"] == "Study 'Frame' holds 1 beam, 1 solid (0 changed)"
+    truss = await tools["set_study_beams"](
+        {"bodies": [[500, 0, 0]], "element": "truss"}
+    )
+    assert truss["message"] == "Study 'Frame' holds 1 truss, 1 solid (1 changed)"
+    assert "Experimental:" in str(truss)
+
+    missing = await tools["set_study_beams"]({"bodies": ["gone"]})
+    assert missing["status"] == "error"
+    assert missing["error_type"] == "invalid_input"
+    assert "'gone' is not a body of the study" in missing["message"]

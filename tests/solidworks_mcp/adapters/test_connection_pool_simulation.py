@@ -24,6 +24,7 @@ _CALLS: dict[str, tuple[Any, ...]] = {
     "mesh_study": ("high", None, None, None),
     "run_study": (None,),
     "get_study_results": (None,),
+    "set_study_beams": ("all", "beam", None, None, None, None),
     "list_studies": (),
     "create_solid_copy": (None,),
 }

@@ -1527,6 +1527,126 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
             status=AdapterResultStatus.SUCCESS, data={"study": entry["name"], **payload}
         )
 
+    #: SOLIDWORKS' defaults for a new beam, as read live on a 1.5 sch 40 pipe.
+    _MOCK_BEAM_DEFAULTS = {
+        "torsional_constant_mm4": 257975.586,
+        "shear_factor_y": 0.505629,
+        "shear_factor_z": 0.505629,
+    }
+
+    def _mock_study_bodies(self, entry: dict[str, Any]) -> dict[str, dict[str, Any]]:
+        """The study's bodies by part name: members start as beams, the block solid."""
+        bodies = entry.setdefault("bodies", {})
+        members = self._wm_mock_members() or []
+        for i, member in enumerate(members):
+            name = f"{member['feature']}[{i + 1}]"
+            if name not in bodies:
+                bodies[name] = {"element": "beam", **self._MOCK_BEAM_DEFAULTS}
+        bodies.setdefault("Boss-Extrude1", {"element": "solid"})
+        return bodies
+
+    def _mock_body_at(self, point: list[float]) -> str | None:
+        """The block if the point is on its face, else the member within 30 mm."""
+        _faces, error = self._mock_resolve_faces([point])
+        if error is None:
+            return "Boss-Extrude1"
+        best, gap = None, 30.0
+        for i, member in enumerate(self._wm_mock_members() or []):
+            start, end = member["ends"]
+            along = [end[k] - start[k] for k in range(3)]
+            length2 = sum(v * v for v in along) or 1.0
+            t = sum((point[k] - start[k]) * along[k] for k in range(3)) / length2
+            t = max(0.0, min(1.0, t))
+            near = [start[k] + t * along[k] for k in range(3)]
+            if math.dist(point, near) <= gap:
+                best, gap = f"{member['feature']}[{i + 1}]", math.dist(point, near)
+        return best
+
+    async def set_study_beams(
+        self,
+        bodies: Any = "all",
+        element: str = "beam",
+        torsional_constant_mm4: float | None = None,
+        shear_factor_y: float | None = None,
+        shear_factor_z: float | None = None,
+        study: str | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mock treating bodies as beams, trusses or solids (no geometry)."""
+        from .solidworks.simulation_beams import (
+            beams_payload,
+            find_body,
+            no_body_message,
+            normalize_element,
+            validate_bodies,
+            validate_section,
+        )
+
+        try:
+            items = validate_bodies(bodies)
+            kind = normalize_element(element)
+            section = validate_section(
+                kind, torsional_constant_mm4, shear_factor_y, shear_factor_z
+            )
+        except ValueError as exc:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
+        failure = self._mock_part_check("set_study_beams")
+        if failure:
+            return failure
+        entry, problem = self._mock_study(study)
+        if problem:
+            return problem
+        assert entry is not None
+        state = self._mock_study_bodies(entry)
+        names = list(state)
+        study_names = [f"SolidBody {i + 1}({n})" for i, n in enumerate(names)]
+        if items == "all":
+            members = {
+                f"{m['feature']}[{i + 1}]"
+                for i, m in enumerate(self._wm_mock_members() or [])
+            }
+            chosen = [
+                n for n in names if n in members or state[n]["element"] != "solid"
+            ]
+        else:
+            chosen = []
+            for item in items:
+                if isinstance(item, str):
+                    index = find_body(item, study_names)
+                    name = names[index] if index is not None else None
+                else:
+                    name = self._mock_body_at(item)
+                if name is None:
+                    return AdapterResult(
+                        status=AdapterResultStatus.ERROR, error=no_body_message(item)
+                    )
+                if name not in chosen:
+                    chosen.append(name)
+        changed = []
+        for name in chosen:
+            body = state[name]
+            if kind == "solid":
+                if body["element"] != "solid":
+                    state[name] = {"element": "solid"}
+                    changed.append(name)
+                continue
+            was = body["element"]
+            if was == "solid":
+                body.update(self._MOCK_BEAM_DEFAULTS)
+            body["element"] = kind
+            body.update(section)
+            if was != kind or section:
+                changed.append(name)
+        entry["results"] = None
+        rows = []
+        for i, name in enumerate(names):
+            row = {"name": name, "study_body": study_names[i], **state[name]}
+            rows.append(row)
+        beams = any(row["element"] != "solid" for row in rows)
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data=beams_payload(entry["name"], rows, changed, 0 if beams else None),
+        )
+
     async def list_studies(self) -> AdapterResult[dict[str, Any]]:
         """Mock listing this part's studies."""
         from .solidworks.simulation import study_summary

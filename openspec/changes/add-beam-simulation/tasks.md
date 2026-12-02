@@ -63,23 +63,23 @@ scratch part without saving instead. Never select a simulation element
 
 ## 2. Phase A: beams in a study
 
-- [ ] 2.1 Pure helpers in `adapters/solidworks/simulation_beams.py`:
+- [x] 2.1 Pure helpers in `adapters/solidworks/simulation_beams.py`:
   - validation (`bodies`, `element`, section values);
   - unit conversion (m⁴ ↔ mm⁴);
   - the body-treatment payload builder.
 
   Verify: unit tests at 100 %.
-- [ ] 2.2 `base.py`: `set_study_beams`, with a documented payload and a "not
+- [x] 2.2 `base.py`: `set_study_beams`, with a documented payload and a "not
   implemented" default. Pass-throughs in `circuit_breaker.py` and
   `connection_pool.py`. Verify: base and wrapper tests.
-- [ ] 2.2m Mock adapter: body treatments per study, with the same validation
+- [x] 2.2m Mock adapter: body treatments per study, with the same validation
   and errors. Verify: mock tests.
-- [ ] 2.3 `SolidWorksSimulationBeamMixin.set_study_beams`: convert to beam
+- [x] 2.3 `SolidWorksSimulationBeamMixin.set_study_beams`: convert to beam
   or solid, edit type and section values, record the conversion order;
   composed into `PyWin32Adapter`. Verify: fake-COM unit tests, including a
   repeated call that converts nothing again, a solid plate left solid, and
   an unknown body that changes nothing.
-- [ ] 2.4 Tool `set_study_beams` in `tools/simulation.py`, plus hints,
+- [x] 2.4 Tool `set_study_beams` in `tools/simulation.py`, plus hints,
   support level (experimental) and the description suite. Verify: tool
   tests on the mock.
 - [ ] 2.5 Live test `tests/live/test_live_sw_beam_simulation.py`:
@@ -88,6 +88,18 @@ scratch part without saving instead. Never select a simulation element
   - the section values read back.
 
   Demo GIF and merge.
+
+  Done 2026-12-02 (live test passes; demo GIF and merge pending the user's
+  sign-off). Found on the way:
+  - bodies are matched by name, not order: `GetBeamBodyByName(<study body
+    name>)` reads a body's treatment without changing it (D2 updated);
+  - `ConvertToBeamBody` throws RPC_E_SERVERFAULT once the body's
+    `ICWSolidComponent` is released, so the adapter keeps the components
+    alive (pitfall #54);
+  - pipe defaults: J 257 976 mm⁴, shear factors 0.505629 (the mock uses
+    them);
+  - the default `bodies: "all"` takes the weldment members (part bodies
+    with a `WeldMemberFeat` feature) plus any body already a beam.
 
 ## 3. Phase B: solid supports, beam loads, gravity
 
