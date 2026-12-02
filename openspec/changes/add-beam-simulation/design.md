@@ -113,6 +113,57 @@ imported bodies (no weldment feature) that the study treats as solids until
 `ConvertToBeamBody` returns 0. A weldment member that a study treats as a beam
 from the start hangs on every pick tried (3 of 3).
 
+Live, 2026-12-02, solid-support probe (`probe_beam_benchmarks.py solid*`,
+task 1.2): the 1.5 sch 40 pipe cantilever (ro 24.13, ri 20.447 mm,
+I = 128 988 mm⁴, Plain Carbon Steel) on a 100 × 100 × 10 mm plate at x = 0,
+with a 60 × 60 × 10 mm block on the tip, both separate bodies. Plate's far
+face fixed through `add_fixture`; tip loads through `add_load` on the
+block's face. Every study meshed as mixed (mesh type 3), one beam and two
+solids, and solved in about 2 s.
+
+- **Without a joint step the beam is not connected.** `create_study` alone:
+  the summed reaction was 0 N, displacements about 3 × 10¹¹ mm, and the
+  solver opened a modal "Excessive displacements detected" box (Yes / No /
+  Cancel) that blocked `RunAnalysis` until a person clicked No (30 min).
+- **With the joint step it is.** `GetJointGroup` → `JointsBeginEdit`,
+  `IncludeAllSelectedBeam = True`,
+  `IncludeTreatAsJointForClearanceLessThan = True` (put-only), then
+  `CalculateJoints` (returns None) and `JointsEndEdit` (0). Results against
+  hand values:
+
+  | Case (L) | Reaction | Deflection | Beam stress |
+  |---|---|---|---|
+  | 1000 N on the tip block (1.0 m) | 1000.004 N | 12.86 vs 12.31 mm (+4.5 %) | 188.94 vs 187.07 MPa (+1.0 %) |
+  | 1000 N on the tip block (1.5 m) | 999.99 N | 42.74 vs 41.53 mm (+2.9 %) | 282.48 vs 280.6 MPa (+0.7 %) |
+  | 2000 N total along the beam (1.5 m) | 2000.006 N | 31.80 vs 31.15 mm (+2.1 %) | 280.61 vs 280.6 MPa |
+  | 1000 N axial on the tip block (1.5 m) | 1000.0 N | 0.0141 vs 0.0138 mm | 1.9388 vs 1.9388 MPa (P/A) |
+  | Gravity only (1.5 m) | 69.606 N = 7.0954 kg × 9.81 | — | — |
+
+  The deflection excess is the plate's give plus the block past the tip;
+  every case is inside D3's 5 %. Whether `CalculateJoints` alone (without
+  the clearance flag) is enough was not tried: the adapter sets both.
+- **Per-length.** `AddForce3` with the per-length flag applies the value as
+  a total: 2000 with the flag gave 2000 N on a 1.5 m beam, identical to the
+  flag off (on the 1 m beam the two cannot be told apart). A value / 1000
+  gave 2 N. The non-uniform flags kept the 2000 N total with a different
+  distribution (8.75 mm against 9.53 mm on 1 m). D4's fallback is taken.
+- **Beam stress components.** Component 1 and component 3 matched M·c/I
+  under bending (1 and 3 equal: bending 1 and worst case); under a pure
+  axial load components 0 and 3 matched P/A, with P/A computed on the
+  profile's own circular area (515.78 mm²), not volume / length. Component
+  0 also read ±192 MPa under pure bending, so it is not a clean axial
+  stress there; the tools report component 3 as the worst case and label
+  0-2 as SOLIDWORKS names them, without hand claims.
+- **Gravity vector.** `SetGravitationalAcclerationValues(x, y, z)` is in the
+  reference plane's axes, the third value along its normal: (0, 0, -9.81) on
+  Top Plane pulled down Y; (0, -9.81, 0) pulled along model +Z. The reaction
+  counts every body, solids included.
+- **Conversion.** `CWBeamBody.ConvertToSolidBody()` (returns None) took the
+  study to 0 beams and 3 solids; `ConvertToBeamBody()` on the pipe's solid
+  (returns 0) brought 1 beam back, and the study then solved as before.
+  Solid body names carry the feature: `SolidBody 1(pipe 1.5 sch 40(1))`,
+  `SolidBody 2(Boss-Extrude1)`.
+
 Open questions:
 
 1. **Per-length force.** With `per_length = True`, a value of -500 gave a
@@ -120,11 +171,12 @@ Open questions:
    the reaction came out 4689.7 N against 6189.7 N for the file's own study.
    The gap of 1500 N is exactly that shortfall. The variants that would tell
    why were never run: the units flag, a value of 0.5, and the non-uniform
-   flags. The spike was stopped.
+   flags. The spike was stopped. Settled 2026-12-02: the flag gives a
+   total; see the solid-support probe.
 2. **Joint picking.** Settled 2026-11-14: ruled out. See the probe above;
    D3 replaces joints with solid supports.
 3. **The beam stress components.** Named by `swsBeamStressComponent_e`
-   (above). Still to confirm live against M·c/I and a pure axial load.
+   (above). Settled 2026-12-02 for components 1 and 3; see the probe.
 4. **Beam frame 2's expected answer.**
    - The file's own study gives 75.35 mm.
    - A 2D hand calculation of the measured geometry gives 35.8 mm.
@@ -136,7 +188,9 @@ Open questions:
 5. **Beam-to-solid connection.** Whether a beam end touching a solid body's
    face is connected to it in a mixed study, with or without
    `IncludeTreatAsJointForClearanceLessThan`, and how much give the
-   connection adds to a cantilever's tip deflection.
+   connection adds to a cantilever's tip deflection. Settled 2026-12-02:
+   connected once joints are recalculated with the clearance flag; +2 to
+   +4.5 % deflection.
 
 Hazards found:
 - `DeleteStudy` hangs on a study with fixtures. Tests close the scratch part
@@ -147,6 +201,10 @@ Hazards found:
 - `SelectByID2(..., "SIMELEMENT", ...)` on a weldment member's joint hangs
   SOLIDWORKS even in process (3 of 3). No code path in this change selects a
   simulation element.
+- An unstable study (nothing connected) opens a modal "Excessive
+  displacements detected" box from the solver (`star.exe`) and `RunAnalysis`
+  waits on it indefinitely. The joint step prevents the common cause; the
+  tools must still not leave an unconnected frame to the solver.
 
 ## Goals / Non-Goals
 
@@ -206,10 +264,13 @@ not through joints:
   study is mixed;
 - `add_fixture` and `add_load` on the block's faces work as today.
 
-The probe (task 1.2) must show that SOLIDWORKS connects a beam end to the
-solid face it touches, and how far a plate-fixed cantilever's tip
-deflection is from P·L³/(3EI). The spec allows 5 %; the probe confirms that
-or the spec is amended.
+Settled by the probe (2026-12-02): a beam end touching a solid face is
+connected once the study's joints are recalculated with
+`IncludeTreatAsJointForClearanceLessThan`; without that step nothing is
+connected. `set_study_beams`, `add_fixture` and `add_load` on a study with
+beams therefore recalculate joints (with the flag) before they return, and
+`run_study` does so too if the study has beams. Tip deflection came within
++2.1 to +4.5 % of beam theory; the 5 % target stands.
 
 `add_fixture` / `add_load` on `faces` of a body that is a beam fails with
 `invalid_input` and says to use a solid block or `beams`.
@@ -233,8 +294,8 @@ summed reaction equals `value` × the beam's length. Probe first:
 - the non-uniform flags (`NULoadingOnBeam` with `NonUniformLoadDistDef` 0,
   total load).
 
-If none of them makes SOLIDWORKS apply the load per length, the adapter
-applies the total: `value` × the beam length measured from the body. It sets
+Settled (2026-12-02): none does; the flag applies the value as a total.
+The adapter applies the total: `value` × the beam length measured from the body. It sets
 `per_length = False` and says so in the reply. Distributing a total force
 uniformly along a straight beam is the same load.
 
@@ -253,7 +314,9 @@ are read as today.
 ### D6. Gravity as its own tool
 
 `add_gravity` takes `direction` (a plane name), `reverse` and
-`acceleration_m_s2`, and reads the vector back. It is not limited to beams;
+`acceleration_m_s2`, and reads the vector back. The vector is in the
+plane's axes: the adapter sets (0, 0, ∓g), the third value along the
+plane's normal (probe, 2026-12-02). It is not limited to beams;
 solid studies gain gravity too.
 
 A study holds one gravity load. A second call edits the existing one, so it
@@ -273,8 +336,9 @@ without fakes.
 
 ## Risks / Trade-offs
 
-- **Beams may not connect to solids.** Task 1.2 settles it before any tool
-  is built; D3's fallback re-plans the change.
+- **Beams may not connect to solids.** Settled: they do, after the joint
+  step. If a frame is left unconnected anyway, the solver's modal box
+  blocks `run_study`; the joint step runs before every solve to prevent it.
 - **The block adds give.** A plate is not a perfect clamp, so the cantilever
   targets allow 5 % rather than 2 %. Reactions, which do not depend on
   stiffness, keep 0.5 %.

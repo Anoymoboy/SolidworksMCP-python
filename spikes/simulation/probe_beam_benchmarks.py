@@ -298,8 +298,13 @@ async def build_blocks(a):
     p("bodies volume mm3", m.data.volume if m.is_success else m.error)
 
 
+JOINTS = "none"  # --joints=none|calc|treat, solid cases only
 SOLID_HAND_P = 1000.0  # N on the tip block
 SOLID_W = 2.0  # N/mm along the beam
+
+
+GRAV = (0.0, -9.81, 0.0)
+CONVERT = False
 
 
 def beam_reads(a, name, beam_load=None, gravity=False):
@@ -313,6 +318,16 @@ def beam_reads(a, name, beam_load=None, gravity=False):
         model = sess.flag(a.currentModel, "FeatureByName")
         top = model.FeatureByName("Top Plane")
         out = {"beams": int(bm.BeamCount)}
+        if JOINTS != "none":
+            # --joints=calc: recalculate joints; --joints=treat: also treat near-touching ends as joints
+            jg = sess.flag(sess.flag(st.BeamManager, "GetJointGroup").GetJointGroup(S._out_int()),
+                           "JointsBeginEdit", "JointsEndEdit", "CalculateJoints")
+            jg.JointsBeginEdit()
+            jg.IncludeAllSelectedBeam = True
+            if JOINTS == "treat":
+                out["treat_set"] = sess._try(lambda: setattr(jg, "IncludeTreatAsJointForClearanceLessThan", True) or True, "X")
+            out["calc"] = sess._try(lambda: jg.CalculateJoints(), "X")
+            out["joints_end"] = jg.JointsEndEdit()
         if beam_load is not None:
             value, per_len, nu, scale = beam_load
             face = sess.resolve_faces([[L_MM / 2, 24.13, 0.0]])[0][0]
@@ -324,12 +339,29 @@ def beam_reads(a, name, beam_load=None, gravity=False):
                 v("dispatch", top), per_len, e,
             )
             out["force"] = (f is not None, S._code(e))
+        if CONVERT:
+            sm = sess.flag(st.SolidManager, "GetComponentAt")
+            comp = sess.flag(sm.GetComponentAt(0, S._out_int()), "GetSolidBodyAt")
+            b0 = sess.flag(bm.GetBeamBodyAt(0, S._out_int()), "ConvertToSolidBody")
+            out["to_solid"] = sess._try(lambda: b0.ConvertToSolidBody(), "X")
+            out["after_to_solid"] = {"beams": int(bm.BeamCount), "solids": int(comp.SolidBodyCount)}
+            names = []
+            for k in range(int(comp.SolidBodyCount)):
+                sb = sess.flag(comp.GetSolidBodyAt(k, S._out_int()), "ConvertToBeamBody")
+                names.append(str(sb.SolidBodyName))
+            out["solid_names"] = names
+            for k in range(int(comp.SolidBodyCount)):
+                sb = sess.flag(comp.GetSolidBodyAt(k, S._out_int()), "ConvertToBeamBody")
+                if "pipe" in str(sb.SolidBodyName).lower():
+                    out["to_beam"] = sess._try(lambda: sb.ConvertToBeamBody(), "X")
+                    break
+            out["after_to_beam"] = {"beams": int(bm.BeamCount), "solids": int(comp.SolidBodyCount)}
         if gravity:
             e = S._out_int()
             g = sess.flag(lbc.AddGravity(v("dispatch", top), e), "GravityBeginEdit", "GravityEndEdit", "SetGravitationalAcclerationValues")
             g.GravityBeginEdit()
             g.Unit = 0
-            g.SetGravitationalAcclerationValues(0.0, -9.81, 0.0)
+            g.SetGravitationalAcclerationValues(*GRAV)
             out["gravity"] = (S._code(e), g.GravityEndEdit())
         return out
 
@@ -367,7 +399,22 @@ async def solid_case(a, case, frame):
         p(f"[{case}] tip-block load", ld.status, ld.error)
         p(f"[{case}] setup", beam_reads(a, name))
         hand = {"reaction_n": SOLID_HAND_P, "defl_mm": SOLID_HAND_P * L_MM**3 / (3 * ei), "stress_mpa": SOLID_HAND_P * L_MM * frame.ro / frame.inertia}
-    elif case == "solid-grav":
+    elif case == "solid-axial":
+        ld = await a.add_load([[L_MM + 10.0, 0.0, 0.0]], "force", SOLID_HAND_P, direction="Right Plane", study=name)
+        p(f"[{case}] tip-block load", ld.status, ld.error)
+        p(f"[{case}] setup", beam_reads(a, name))
+        hand = {"reaction_n": SOLID_HAND_P, "axial_mpa (circle A)": SOLID_HAND_P / frame.area_circle,
+                "defl_mm": SOLID_HAND_P * L_MM / (E_MPA * frame.area_circle)}
+    elif case == "solid-conv":
+        global CONVERT
+        CONVERT = True
+        ld = await a.add_load([[L_MM + 10.0, 0.0, 0.0]], "force", SOLID_HAND_P, direction="Top Plane", reverse=True, study=name)
+        p(f"[{case}] setup", beam_reads(a, name))
+        CONVERT = False
+        hand = {"reaction_n": SOLID_HAND_P, "defl_mm": SOLID_HAND_P * L_MM**3 / (3 * ei)}
+    elif case in ("solid-grav", "solid-gravn"):
+        global GRAV
+        GRAV = (0.0, 0.0, -9.81) if case == "solid-gravn" else (0.0, -9.81, 0.0)
         p(f"[{case}] setup", beam_reads(a, name, gravity=True))
         hand = {"reaction_n": "mass x 9.81 (mass printed above)"}
     else:
@@ -472,5 +519,9 @@ if __name__ == "__main__":
     for a in sys.argv[1:]:
         if a.startswith("--joint="):
             ROUTE = a.split("=", 1)[1]
+        if a.startswith("--length="):
+            L_MM = float(a.split("=", 1)[1])
+        if a.startswith("--joints="):
+            JOINTS = a.split("=", 1)[1]
     STAGES = set(args)
     asyncio.run(main(args or ["members"]))

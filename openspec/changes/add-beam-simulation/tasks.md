@@ -8,7 +8,7 @@ same steps:
 4. Run the live tests.
 5. Record demo GIFs.
 6. Get the user's approval.
-7. Push, open a PR on the fork, wait for CI, merge.
+7. Push, open a PR, wait for CI, merge.
 
 Probes run in process through `PyWin32Adapter._sim`, never as separate COM
 clients. Never delete a study with fixtures (`DeleteStudy` hangs); close the
@@ -31,7 +31,7 @@ scratch part without saving instead. Never select a simulation element
 
   Verify: recorded in `design.md`; D3 rescoped to solid supports and the
   spec amended.
-- [ ] 1.2 Solid-support probe, in the same script, with no selection:
+- [x] 1.2 Solid-support probe, in the same script, with no selection:
   - Setup: the cantilever plus a 100 × 100 × 10 mm plate under x = 0 and a
     small block on the tip, each extruded with `merge_result: false`.
   - The plate's far face fixed and 1000 N on the tip block's face (both
@@ -48,8 +48,18 @@ scratch part without saving instead. Never select a simulation element
   - `ConvertToSolidBody` on a member, then `ConvertToBeamBody` back.
 
   Verify: findings in `design.md` and `docs/agents/com-api-pitfalls.md`
-  (#52); D3's 5 % target and D4's route settled, or the change re-planned by
+  (#54); D3's 5 % target and D4's route settled, or the change re-planned by
   D3's fallback, before group 2.
+
+  Found (2026-12-02, `solid*` cases, `--joints=treat`, `--length=1500`):
+  - connected only after the joint step (`CalculateJoints` with
+    `IncludeTreatAsJointForClearanceLessThan`); without it, 0 N reaction and
+    the solver's modal "Excessive displacements" box blocked the run;
+  - reactions within 0.001 %, deflections +2.1 to +4.5 %, bending stress
+    within 1 %, axial P/A exact; D3's 5 % holds;
+  - the per-length flag applies a total: D4's fallback (N/m × length);
+  - gravity is in the plane's axes, third value along the normal;
+  - `ConvertToSolidBody` / `ConvertToBeamBody` round trip works.
 
 ## 2. Phase A: beams in a study
 
