@@ -115,7 +115,7 @@ scratch part without saving instead. Never select a simulation element
 - [x] 3.2m Mock adapter `add_gravity`. Verify: mock tests.
 - [x] 3.3 `error_classifier.py` patterns for the beam misuse errors
   (`invalid_input`). Verify: classifier tests.
-- [ ] 3.4 Live tests on the plate-supported cantilever (1500 mm: the
+- [x] 3.4 Live tests on the plate-supported cantilever (1500 mm: the
   plate's give is +4.5 % of the tip deflection at 1000 mm, +2.9 % at
   1500 mm, against the 5 % limit):
   - 1000 N on the tip block: reaction 1000 N within 0.5 %, deflection
@@ -127,7 +127,8 @@ scratch part without saving instead. Never select a simulation element
 
   Demo GIFs and merge.
 
-  Live 2026-12-02, all passing (sign-off and merge pending):
+  Live 2026-12-02, all passing; the user signed off the live demos (no GIFs
+  recorded):
   - tip load: reaction 1000.016 N, sag 42.74 mm vs 41.53 mm (+2.9 %);
   - 2000 N/m: length read 1500.0 mm, 3000 N applied, reaction 3000.013 N,
     sag 47.69 mm vs 46.72 mm (+2.1 %);
