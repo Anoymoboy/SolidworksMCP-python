@@ -1309,6 +1309,33 @@ class SolidWorksAdapter(ABC):
         """
         return self._not_implemented("get_study_results")
 
+    async def set_study_beams(
+        self,
+        bodies: Any = "all",
+        element: str = "beam",
+        torsional_constant_mm4: float | None = None,
+        shear_factor_y: float | None = None,
+        shear_factor_z: float | None = None,
+        study: str | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Treat bodies of a static study as beams, trusses or solids.
+
+        ``bodies`` is ``"all"`` (the structural members and any body already a
+        beam) or a list of body names (part or study names) and [x, y, z] mm
+        points on bodies. ``element`` is ``beam``, ``truss`` or ``solid``;
+        the section values (mm4 and factors) apply to beams and trusses. The
+        study's joints are recalculated afterwards, which connects beam ends
+        to solid bodies they touch.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``study``, ``bodies`` (``name``,
+            ``study_body``, ``element`` and, for beams and trusses,
+            ``torsional_constant_mm4``, ``shear_factor_y``,
+            ``shear_factor_z``), ``changed``, ``beam_count``,
+            ``body_treatment`` and ``joints_recalculated``.
+        """
+        return self._not_implemented("set_study_beams")
+
     async def list_studies(self) -> AdapterResult[dict[str, Any]]:
         """Every study of the active part (never loads the add-in).
 

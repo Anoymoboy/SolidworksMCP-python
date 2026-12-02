@@ -1,10 +1,10 @@
 {
  "tools": {
-  "total": 233,
+  "total": 234,
   "by_level": {
    "stable": 160,
    "beta": 23,
-   "experimental": 10,
+   "experimental": 11,
    "planned": 40
   },
   "list": [
@@ -1486,6 +1486,13 @@
     "summary": "Set the active drawing sheet's scale, e.g. 1:2; views that use the sheet scale follow it."
    },
    {
+    "name": "set_study_beams",
+    "family": "simulation",
+    "level": "experimental",
+    "reason": "beam studies are new: beam loads, gravity and beam stresses are not available yet; support and load a frame through solid blocks it touches.",
+    "summary": "Treat bodies of a static simulation study as beams, trusses or solids, for frames such as weldments."
+   },
+   {
     "name": "set_study_material",
     "family": "simulation",
     "level": "stable",
@@ -1644,11 +1651,11 @@
  "com": {
   "type_library": "83A33D31-27C5-11CE-BFD4-00400513BB57x0x34x0",
   "core": {
-   "covered": 307,
+   "covered": 308,
    "total": 2838
   },
   "api": {
-   "covered": 371,
+   "covered": 372,
    "total": 5985
   },
   "interfaces": [
@@ -1899,6 +1906,7 @@
      "FeatureLinearPattern5",
      "FeatureRevolve2",
      "GetFeatureCount",
+     "GetFeatures",
      "InsertConvertToSheetMetal2",
      "InsertCutSurface",
      "InsertEndCapFeature3",

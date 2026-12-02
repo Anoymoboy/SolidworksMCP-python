@@ -1795,6 +1795,53 @@ From the full surfacing benchmark (2026-11-23, `surfacing-full-benchmark-gaps`):
   calling). A revolve's `GetFirstDisplayDimension` chain repeats its
   sketch's dimensions.
 
+## 54. Beam studies: joints, per-length loads, gravity axes and the solver's modal box
+
+Measured live on SOLIDWORKS 2025, 2026-11-14 and 2026-12-02, on a weldment
+pipe cantilever with solid support blocks
+(`spikes/simulation/probe_beam_benchmarks.py`).
+
+- **Never select a simulation element.** `SelectByID2(..., "SIMELEMENT", ...)`
+  on a weldment member's joint hangs SOLIDWORKS in process (3 of 3), with or
+  without a redraw, on a new or saved part. No API call lists or returns
+  joints, and `AddRestraint` refuses a beam's end edges (err 16) and its
+  sketch end point (err 17). Support and point-load a frame through solid
+  blocks it touches instead.
+- **Recalculate joints, or nothing is connected.** A new static study
+  treats a weldment member as a beam, but a beam end touching a solid face
+  is not connected until `BeamManager.GetJointGroup` → `JointsBeginEdit`,
+  `IncludeAllSelectedBeam = True`,
+  `IncludeTreatAsJointForClearanceLessThan = True` (put-only),
+  `CalculateJoints()`, `JointsEndEdit()`.
+- **An unconnected study blocks `RunAnalysis`.** The solver (`star.exe`)
+  opens a modal "Excessive displacements detected" Yes / No / Cancel box and
+  `RunAnalysis` waits on it until someone answers. Clicking No finishes the
+  solve with ~10¹¹ mm displacements and 0 N reactions.
+- **The per-length flag of `AddForce3` applies a total.** 2000 with the flag
+  set gave 2000 N on a 1.5 m beam. Multiply N/m by the beam length and apply
+  the total.
+- **Gravity values are in the reference plane's axes.**
+  `SetGravitationalAcclerationValues(0, 0, -9.81)` with Top Plane pulls down
+  model Y; `(0, -9.81, 0)` pulls along model +Z.
+- **`GetBeamMinMaxStress` components.** 1 is bending (M·c/I exact), 3 the
+  worst case (matched both bending and P/A); 0 matched P/A under axial load
+  but also read ±192 MPa under pure bending, so do not label it as axial
+  stress alone. Beam axial area is the profile's, not volume / length.
+- **Keep the solid component alive while converting.** A
+  `CWSolidBody` whose `ICWSolidComponent` (from
+  `SolidManager.GetComponentAt`) has been released throws
+  RPC_E_SERVERFAULT on `ConvertToBeamBody`. A helper that returns only the
+  bodies and drops the components (as `SimulationSession.solid_bodies`
+  does) breaks it; hold the components until the conversion is done.
+- **Name a beam by its body.** `BeamManager.GetBeamBodyByName(<CWSolidBody.SolidBodyName>)`
+  returns the beam for a body that is one and None otherwise; the study's
+  SolidManager lists every body whatever its treatment. Defaults on a
+  1.5 sch 40 pipe: torsional constant 257 976 mm⁴ (2I), shear factors
+  0.505629.
+- **Conversions.** `CWBeamBody.ConvertToSolidBody()` returns None and works;
+  `CWSolidBody.ConvertToBeamBody()` returns 0. `DeleteStudy` on a study with
+  fixtures hangs: close the scratch part without saving instead.
+
 ## Adapter wiring traps — not COM, same silent-failure shape
 
 These are not SolidWorks issues, but they fail the same way: the code imports, the tests

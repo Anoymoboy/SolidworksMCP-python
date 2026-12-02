@@ -913,6 +913,37 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
             error_results_are_failures=False,
         )
 
+    async def set_study_beams(
+        self,
+        bodies: Any = "all",
+        element: str = "beam",
+        torsional_constant_mm4: float | None = None,
+        shear_factor_y: float | None = None,
+        shear_factor_z: float | None = None,
+        study: str | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Set a study's beam treatment through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "set_study_beams",
+            lambda: self.adapter.set_study_beams(
+                bodies,
+                element,
+                torsional_constant_mm4,
+                shear_factor_y,
+                shear_factor_z,
+                study,
+            ),
+            input_dict={
+                "bodies": bodies,
+                "element": element,
+                "torsional_constant_mm4": torsional_constant_mm4,
+                "shear_factor_y": shear_factor_y,
+                "shear_factor_z": shear_factor_z,
+                "study": study,
+            },
+            error_results_are_failures=False,
+        )
+
     async def list_studies(self) -> AdapterResult[dict[str, Any]]:
         """List simulation studies through circuit breaker."""
         return await self._execute_with_circuit_breaker(

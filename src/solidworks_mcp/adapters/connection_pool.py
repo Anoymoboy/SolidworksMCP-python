@@ -813,6 +813,28 @@ class ConnectionPoolAdapter(SolidWorksAdapter):
             "get_study_results", lambda adapter: adapter.get_study_results(study)
         )
 
+    async def set_study_beams(
+        self,
+        bodies: Any = "all",
+        element: str = "beam",
+        torsional_constant_mm4: float | None = None,
+        shear_factor_y: float | None = None,
+        shear_factor_z: float | None = None,
+        study: str | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Set a study's beam treatment using pool."""
+        return await self._execute_with_pool(
+            "set_study_beams",
+            lambda adapter: adapter.set_study_beams(
+                bodies,
+                element,
+                torsional_constant_mm4,
+                shear_factor_y,
+                shear_factor_z,
+                study,
+            ),
+        )
+
     async def list_studies(self) -> AdapterResult[dict[str, Any]]:
         """List simulation studies using pool."""
         return await self._execute_with_pool(
