@@ -753,18 +753,20 @@ class ConnectionPoolAdapter(SolidWorksAdapter):
 
     async def add_load(
         self,
-        faces: list[Any],
+        faces: list[Any] | None,
         load_type: str,
         value: float,
         direction: str = "normal",
         reverse: bool = False,
         study: str | None = None,
+        beams: Any = None,
+        per_length: bool = False,
     ) -> AdapterResult[dict[str, Any]]:
         """Add a simulation load using pool."""
         return await self._execute_with_pool(
             "add_load",
             lambda adapter: adapter.add_load(
-                faces, load_type, value, direction, reverse, study
+                faces, load_type, value, direction, reverse, study, beams, per_length
             ),
         )
 
@@ -832,6 +834,21 @@ class ConnectionPoolAdapter(SolidWorksAdapter):
                 shear_factor_y,
                 shear_factor_z,
                 study,
+            ),
+        )
+
+    async def add_gravity(
+        self,
+        direction: str = "Top Plane",
+        reverse: bool = False,
+        acceleration_m_s2: float | None = None,
+        study: str | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Add gravity to a study using pool."""
+        return await self._execute_with_pool(
+            "add_gravity",
+            lambda adapter: adapter.add_gravity(
+                direction, reverse, acceleration_m_s2, study
             ),
         )
 

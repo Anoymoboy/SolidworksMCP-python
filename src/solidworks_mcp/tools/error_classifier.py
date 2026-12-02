@@ -192,6 +192,31 @@ DEFAULT_RULES: tuple[ErrorRule, ...] = (
             r"the study has no bodies to treat as beams",
         ),
     ),
+    # Before not_found: "has no beams" would match its "has no" patterns.
+    ErrorRule(
+        error_type=INVALID_INPUT,
+        hint=(
+            "Beam ends cannot take a fixture or a face load: support and "
+            "point-load a frame through a solid block its beams touch. For a "
+            "force along beams give `beams` (not `faces`), load_type 'force' "
+            "and direction a plane's name; per_length makes value N/m. Call "
+            "set_study_beams first if the study has no beams. Gravity needs a "
+            "plane's name and a positive acceleration."
+        ),
+        patterns=(
+            r"which the study treats as a beam",
+            r"has no beams; call set_study_beams",
+            r"is not a beam in study",
+            r"per_length applies to a force along beams",
+            r"add_load needs faces .* or beams",
+            r"give faces or beams, not both",
+            r"a load on beams must be a force",
+            r"a force on beams acts along a reference plane's normal",
+            r"beams must be 'all' or a list",
+            r"acceleration_m_s2 must be a positive number",
+            r"gravity acts along its normal",
+        ),
+    ),
     # Before not_found: its "has no ... body" pattern would also match.
     ErrorRule(
         error_type="no_solid_body",

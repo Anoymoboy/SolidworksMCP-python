@@ -1841,6 +1841,24 @@ pipe cantilever with solid support blocks
 - **Conversions.** `CWBeamBody.ConvertToSolidBody()` returns None and works;
   `CWSolidBody.ConvertToBeamBody()` returns 0. `DeleteStudy` on a study with
   fixtures hangs: close the scratch part without saving instead.
+- **Recalculating joints discards the mesh.** Run the joint step before
+  `CreateMesh`, never between it and `RunAnalysis`: in that order
+  `RunAnalysis` returns 23 (MeshNotFound).
+- **A force on beams.** `AddForce3` with SelectionType 2, RefDirType 2 (a
+  plane), Ucode 4 and Comps `[0, 0, F, 0, 0, 0]` on the beam's part body
+  (`IBody2`) puts F newtons along the plane's normal on the whole beam
+  (3000 N on a 1.5 m cantilever reacted 3000.01 N).
+- **Do not edit a gravity load you listed.** On the `ICWGravity` that
+  `GetLoadsAndRestraints` returns (`Type` 4), `GravityBeginEdit` works but
+  `SetReferenceEntity` throws RPC_E_SERVERFAULT, bare or as a VARIANT.
+  Replace it: `DeleteLoadsAndRestraints(<Name>)`, then `AddGravity`.
+  `GetGravitationalAcclerationValues(x, y, z)` reads the stored vector back
+  as a tuple.
+- **A straight member's length.** `IBody2.GetMassProperties(1.0)` gives the
+  moments at the centre of mass (6-11: XX, YY, ZZ, XY, ZX, YZ); the long
+  axis has the smallest moment. Its extent between two `GetExtremePoint`
+  calls along ±axis read 1500.0 mm on a 1500 mm pipe. The sign of the
+  products is undocumented: try both and keep the longer extent.
 
 ## Adapter wiring traps — not COM, same silent-failure shape
 

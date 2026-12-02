@@ -1268,6 +1268,7 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
         assert entry is not None
         resolved, error = self._mock_resolve_faces(faces)
         if error:
+            error = self._mock_beam_face(entry, faces) or error
             return AdapterResult(status=AdapterResultStatus.ERROR, error=error)
         try:
             check_fixture_surfaces(kind, resolved)
@@ -1287,18 +1288,22 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
 
     async def add_load(
         self,
-        faces: list[Any],
+        faces: list[Any] | None,
         load_type: str,
         value: float,
         direction: str = "normal",
         reverse: bool = False,
         study: str | None = None,
+        beams: Any = None,
+        per_length: bool = False,
     ) -> AdapterResult[dict[str, Any]]:
-        """Mock adding a force (N) or a pressure (MPa)."""
+        """Mock adding a force (N) or a pressure (MPa) on faces, or a force on beams."""
         from .solidworks.simulation import normalize_load
+        from .solidworks.simulation_beams import validate_beam_load
 
         try:
             kind, amount, where = normalize_load(load_type, value, direction)
+            on_beams = validate_beam_load(faces, beams, kind, where, bool(per_length))
         except ValueError as exc:
             return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
         failure = self._mock_part_check("add_load")
@@ -1317,8 +1322,14 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
                 status=AdapterResultStatus.ERROR,
                 error=f"No reference plane named {where!r}.",
             )
+        if on_beams is not None:
+            return self._mock_beam_load(
+                entry, on_beams, amount, where, bool(reverse), bool(per_length)
+            )
+        assert faces is not None
         resolved, error = self._mock_resolve_faces(faces)
         if error:
+            error = self._mock_beam_face(entry, faces) or error
             return AdapterResult(status=AdapterResultStatus.ERROR, error=error)
         total = (
             amount if kind == "force" else amount * sum(f["area_mm2"] for f in resolved)
@@ -1645,6 +1656,152 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
         return AdapterResult(
             status=AdapterResultStatus.SUCCESS,
             data=beams_payload(entry["name"], rows, changed, 0 if beams else None),
+        )
+
+    def _mock_beam_face(self, entry: dict[str, Any], faces: list[Any]) -> str | None:
+        """The refusal for a point on a member the study treats as a beam."""
+        from .solidworks.simulation_beams import beam_face_message
+
+        state = self._mock_study_bodies(entry)
+        for item in faces if isinstance(faces, list) else []:
+            if isinstance(item, str):
+                continue
+            name = self._mock_body_at(list(item))
+            if name and state[name]["element"] != "solid":
+                return beam_face_message(item, name)
+        return None
+
+    def _mock_member_lengths(self) -> dict[str, float]:
+        """Each member body's length (mm), from its sketch segment's ends."""
+        return {
+            f"{m['feature']}[{i + 1}]": math.dist(*m["ends"])
+            for i, m in enumerate(self._wm_mock_members() or [])
+        }
+
+    def _mock_beam_load(
+        self,
+        entry: dict[str, Any],
+        items: Any,
+        amount: float,
+        where: str,
+        reverse: bool,
+        per_length: bool,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mock ``add_load`` with ``beams``: N, or N/m times each length."""
+        from .solidworks.simulation_beams import (
+            beam_load_payload,
+            beam_total_n,
+            find_body,
+            no_beams_message,
+            no_body_message,
+            not_beam_message,
+        )
+
+        state = self._mock_study_bodies(entry)
+        names = list(state)
+        beams = [n for n in names if state[n]["element"] != "solid"]
+        if not beams:
+            return AdapterResult(
+                status=AdapterResultStatus.ERROR,
+                error=no_beams_message(entry["name"]),
+            )
+        if items == "all":
+            chosen = beams
+        else:
+            study_names = [f"SolidBody {i + 1}({n})" for i, n in enumerate(names)]
+            chosen = []
+            for item in items:
+                if isinstance(item, str):
+                    index = find_body(item, study_names)
+                    name = names[index] if index is not None else None
+                else:
+                    name = self._mock_body_at(item)
+                if name is None:
+                    return AdapterResult(
+                        status=AdapterResultStatus.ERROR, error=no_body_message(item)
+                    )
+                if name not in beams:
+                    return AdapterResult(
+                        status=AdapterResultStatus.ERROR,
+                        error=not_beam_message(name, entry["name"]),
+                    )
+                if name not in chosen:
+                    chosen.append(name)
+        lengths = self._mock_member_lengths()
+        rows = []
+        for name in chosen:
+            length = lengths.get(name, 100.0)
+            total = beam_total_n(amount, length, per_length)
+            entry["loads"].append({"kind": "force", "force_n": total})
+            rows.append(
+                {
+                    "name": name,
+                    "length_mm": round(length, 4),
+                    "applied_total_n": round(total, 6),
+                    "load": f"Force-{len(entry['loads'])}",
+                }
+            )
+        entry["results"] = None
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data=beam_load_payload(
+                entry["name"],
+                [row["load"] for row in rows],
+                rows,
+                amount,
+                where,
+                reverse,
+                per_length,
+            ),
+        )
+
+    async def add_gravity(
+        self,
+        direction: str = "Top Plane",
+        reverse: bool = False,
+        acceleration_m_s2: float | None = None,
+        study: str | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mock adding (or editing) a study's gravity."""
+        from .solidworks.simulation_beams import (
+            gravity_payload,
+            gravity_values,
+            normalize_gravity,
+        )
+
+        try:
+            size = normalize_gravity(acceleration_m_s2)
+        except ValueError as exc:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
+        where = str(direction or "").strip()
+        if not where or where.lower() == "normal":
+            return AdapterResult(
+                status=AdapterResultStatus.ERROR,
+                error="direction must be a reference plane's name (e.g. 'Top "
+                "Plane'); gravity acts along its normal.",
+            )
+        failure = self._mock_part_check("add_gravity")
+        if failure:
+            return failure
+        entry, problem = self._mock_study(study)
+        if problem:
+            return problem
+        assert entry is not None
+        if where not in ("Front Plane", "Top Plane", "Right Plane"):
+            return AdapterResult(
+                status=AdapterResultStatus.ERROR,
+                error=f"No reference plane named {where!r}.",
+            )
+        replaced = any(load["kind"] == "gravity" for load in entry["loads"])
+        entry["loads"] = [load for load in entry["loads"] if load["kind"] != "gravity"]
+        entry["loads"].append({"kind": "gravity", "force_n": 0.0})
+        entry["results"] = None
+        vector = gravity_values(size, bool(reverse))
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data=gravity_payload(
+                entry["name"], "Gravity-1", where, bool(reverse), size, vector, replaced
+            ),
         )
 
     async def list_studies(self) -> AdapterResult[dict[str, Any]]:

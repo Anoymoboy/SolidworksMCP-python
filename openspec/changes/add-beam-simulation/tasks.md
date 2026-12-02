@@ -103,27 +103,40 @@ scratch part without saving instead. Never select a simulation element
 
 ## 3. Phase B: solid supports, beam loads, gravity
 
-- [ ] 3.1 `add_load` with `beams` and `per_length` (the D4 route the probe
+- [x] 3.1 `add_load` with `beams` and `per_length` (the D4 route the probe
   chose), `applied_total_n` in the reply. `add_fixture` / `add_load` on
   `faces` of a beam refused. Validation of `faces` vs `beams`. Verify:
   pure-helper and fake-COM tests, including the exact `AddForce3` arguments
   and nothing added on a bad beam.
-- [ ] 3.1m Mock adapter: the same arguments, errors and `applied_total_n`.
+- [x] 3.1m Mock adapter: the same arguments, errors and `applied_total_n`.
   Verify: mock tests.
-- [ ] 3.2 `add_gravity` in base, wrappers and the real adapter (one per
+- [x] 3.2 `add_gravity` in base, wrappers and the real adapter (one per
   study; a second call edits it). Verify: fake-COM and wrapper tests.
-- [ ] 3.2m Mock adapter `add_gravity`. Verify: mock tests.
-- [ ] 3.3 `error_classifier.py` patterns for the beam misuse errors
+- [x] 3.2m Mock adapter `add_gravity`. Verify: mock tests.
+- [x] 3.3 `error_classifier.py` patterns for the beam misuse errors
   (`invalid_input`). Verify: classifier tests.
-- [ ] 3.4 Live tests on the plate-supported cantilever:
+- [ ] 3.4 Live tests on the plate-supported cantilever (1500 mm: the
+  plate's give is +4.5 % of the tip deflection at 1000 mm, +2.9 % at
+  1500 mm, against the 5 % limit):
   - 1000 N on the tip block: reaction 1000 N within 0.5 %, deflection
     within 5 % of P·L³/(3EI);
-  - 2000 N/m along the beam: reaction 2000 N within 0.5 %, deflection
+  - 2000 N/m along the beam: reaction 3000 N within 0.5 %, deflection
     within 5 % of w·L⁴/(8EI);
   - a fixture on a beam's face is refused;
   - gravity alone gives a reaction of m·g, with m the members and blocks.
 
   Demo GIFs and merge.
+
+  Live 2026-12-02, all passing (sign-off and merge pending):
+  - tip load: reaction 1000.016 N, sag 42.74 mm vs 41.53 mm (+2.9 %);
+  - 2000 N/m: length read 1500.0 mm, 3000 N applied, reaction 3000.013 N,
+    sag 47.69 mm vs 46.72 mm (+2.1 %);
+  - a fixture on the beam's face: refused, `invalid_input`;
+  - gravity: reaction 69.606 N vs 7.0954 kg × 9.81 = 69.606 N; a second
+    call replaced it (one load).
+  Found on the way (pitfall #54): editing a listed gravity throws, so it is
+  deleted and re-added; recalculating joints discards the mesh, so
+  `mesh_study` and `run_study` do it before meshing.
 
 ## 4. Phase C: beam results and listing
 

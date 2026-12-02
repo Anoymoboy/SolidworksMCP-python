@@ -13,6 +13,11 @@ on them (mm). ``BeamManager.GetBeamBodyByName(<study name>)`` returns the beam
 of a body that is a beam and None otherwise, which is how a body's treatment
 is read without changing it. No simulation element is ever selected (that
 hangs SOLIDWORKS on weldment members).
+
+``add_load`` with ``beams`` puts a force along a reference plane's normal on
+whole beams; a per-length value (N/m) is multiplied by each beam's length,
+because ``AddForce3``'s per-length flag applies the value as a total
+(pitfall #54). ``add_gravity`` adds or edits the study's one gravity load.
 """
 
 from __future__ import annotations
@@ -41,7 +46,9 @@ def normalize_element(value: Any) -> str:
     return text
 
 
-def validate_bodies(bodies: Any) -> str | list[str | list[float]]:
+def validate_bodies(
+    bodies: Any, label: str = "bodies"
+) -> str | list[str | list[float]]:
     """``"all"`` or a non-empty list of body names and [x, y, z] mm points.
 
     Raises:
@@ -51,7 +58,7 @@ def validate_bodies(bodies: Any) -> str | list[str | list[float]]:
         return "all"
     if isinstance(bodies, str) or not isinstance(bodies, list) or not bodies:
         raise ValueError(
-            "bodies must be 'all' or a list of body names and [x, y, z] mm points."
+            f"{label} must be 'all' or a list of body names and [x, y, z] mm points."
         )
     items: list[str | list[float]] = []
     for item in bodies:
@@ -201,13 +208,209 @@ def no_body_message(item: Any) -> str:
     return f"Point {item!r} is on no body of the study (give a point on a body's face, mm)."
 
 
+# ---- beam loads and gravity -------------------------------------------------------
+
+#: Standard gravity, m/s2.
+STANDARD_GRAVITY = 9.81
+_POWER_STEPS = 200
+
+
+def validate_beam_load(
+    faces: Any, beams: Any, kind: str, where: str, per_length: bool
+) -> str | list[str | list[float]] | None:
+    """Check where an ``add_load`` goes; the ``beams`` items, or None for faces.
+
+    Raises:
+        ValueError: For both or neither of ``faces`` and ``beams``,
+            ``per_length`` without ``beams``, a pressure on beams, or a force
+            on beams without a reference plane.
+    """
+    if beams is None:
+        if per_length:
+            raise ValueError(
+                "per_length applies to a force along beams (N/m); give beams, "
+                "or leave per_length off for a force on faces."
+            )
+        if faces is None:
+            raise ValueError(
+                "add_load needs faces (face_ids or mm points) or beams (beam "
+                "names or mm points on them)."
+            )
+        return None
+    if faces is not None:
+        raise ValueError("Give faces or beams, not both.")
+    if kind != "force":
+        raise ValueError(
+            "A load on beams must be a force (load_type 'force'), not a pressure."
+        )
+    if where == "normal":
+        raise ValueError(
+            "A force on beams acts along a reference plane's normal; give "
+            "direction as a plane name (e.g. 'Top Plane')."
+        )
+    return validate_bodies(beams, "beams")
+
+
+def normalize_gravity(acceleration_m_s2: Any) -> float:
+    """The gravity's size in m/s2: a positive number (9.81 when None).
+
+    Raises:
+        ValueError: For anything else.
+    """
+    if acceleration_m_s2 is None:
+        return STANDARD_GRAVITY
+    try:
+        value = float(acceleration_m_s2)
+    except (TypeError, ValueError):
+        value = float("nan")
+    if isinstance(acceleration_m_s2, bool) or not math.isfinite(value) or value <= 0:
+        raise ValueError(
+            f"acceleration_m_s2 must be a positive number (got "
+            f"{acceleration_m_s2!r}); use reverse to flip the direction."
+        )
+    return value
+
+
+def gravity_values(acceleration: float, reverse: bool) -> tuple[float, float, float]:
+    """``SetGravitationalAcclerationValues`` arguments, in the plane's axes.
+
+    The third value is along the plane's normal (live, pitfall #54): gravity
+    pulls against the normal (down for Top Plane) unless ``reverse``.
+    """
+    return (0.0, 0.0, acceleration if reverse else -acceleration)
+
+
+def beam_total_n(value: float, length_mm: float, per_length: bool) -> float:
+    """The force applied to one beam: ``value`` N, or N/m times its length."""
+    return value * length_mm / 1000.0 if per_length else value
+
+
+def principal_axes(props: Any) -> list[tuple[float, float, float]]:
+    """The long axis of a slender body from ``IBody2.GetMassProperties``.
+
+    ``props`` holds the moments about the centre of mass at 6-11 (XX, YY, ZZ,
+    XY, ZX, YZ). The long axis has the smallest moment; it is found by power
+    iteration on ``trace - I``. SOLIDWORKS' sign of the products is not
+    documented, so the axis for both signs is returned; the caller keeps the
+    one along which the body is longer.
+
+    Returns:
+        list: Unit vectors; empty when the moments are unreadable.
+    """
+    try:
+        ixx, iyy, izz, ixy, izx, iyz = (float(v) for v in list(props)[6:12])
+    except (TypeError, ValueError):
+        return []
+    axes = []
+    for sign in (1.0, -1.0):
+        tensor = (
+            (ixx, sign * ixy, sign * izx),
+            (sign * ixy, iyy, sign * iyz),
+            (sign * izx, sign * iyz, izz),
+        )
+        trace = ixx + iyy + izz
+        shifted = [
+            [(trace if r == c else 0.0) - tensor[r][c] for c in range(3)]
+            for r in range(3)
+        ]
+        vector = [1.0, 0.7, 0.4]
+        for _ in range(_POWER_STEPS):
+            nxt = [sum(shifted[r][c] * vector[c] for c in range(3)) for r in range(3)]
+            size = math.sqrt(sum(v * v for v in nxt))
+            if size == 0:
+                break
+            vector = [v / size for v in nxt]
+        axis = (vector[0], vector[1], vector[2])
+        if axis not in axes:
+            axes.append(axis)
+    return axes
+
+
+def beam_face_message(item: Any, body: str) -> str:
+    """The refusal for a face on a body the study treats as a beam."""
+    return (
+        f"Face {item!r} is on {body!r}, which the study treats as a beam: "
+        "support a frame through a solid body its beams touch, and load beams "
+        "through add_load's beams."
+    )
+
+
+def no_beams_message(study: str) -> str:
+    return (
+        f"Study {study!r} has no beams; call set_study_beams first, or give "
+        "faces of a solid body."
+    )
+
+
+def not_beam_message(name: str, study: str) -> str:
+    return (
+        f"Body {name!r} is not a beam in study {study!r}; call set_study_beams "
+        "to make it one, or load its faces."
+    )
+
+
+def beam_load_payload(
+    study: str,
+    names: list[str],
+    rows: list[dict[str, Any]],
+    value: float,
+    where: str,
+    reverse: bool,
+    per_length: bool,
+) -> dict[str, Any]:
+    """``add_load`` reply for a force on beams."""
+    return {
+        "study": study,
+        "name": names[0] if len(names) == 1 else names,
+        "load_type": "force",
+        "value": value,
+        "units": "N/m" if per_length else "N",
+        "per_length": per_length,
+        "direction": where,
+        "reverse": reverse,
+        "beams": rows,
+        "applied_total_n": round(sum(row["applied_total_n"] for row in rows), 6),
+    }
+
+
+def gravity_payload(
+    study: str,
+    name: str,
+    plane: str,
+    reverse: bool,
+    acceleration: float,
+    stored: Any,
+    replaced: bool,
+) -> dict[str, Any]:
+    """``add_gravity`` reply; ``stored`` is the vector SOLIDWORKS read back."""
+    try:
+        vector = [round(float(v), 6) + 0.0 for v in list(stored)[:3]]
+    except (TypeError, ValueError):
+        vector = None
+    if vector is not None and len(vector) != 3:
+        vector = None
+    return {
+        "study": study,
+        "name": name,
+        "direction": plane,
+        "reverse": reverse,
+        "acceleration_m_s2": acceleration,
+        "vector_m_s2": vector,
+        "vector_axes": f"{plane} (third value along its normal)",
+        "replaced": replaced,
+    }
+
+
 # ---- COM side ---------------------------------------------------------------------
 
 _STATIC = 0  # swsAnalysisStudyType_e.swsAnalysisStudyTypeStatic
+_SELECT_BEAMS = 2  # AddForce3 SelectionType: beams
+_GRAVITY_TYPE = 4  # swsLoadsAndRestraintsType_e.swsLoadsAndRestraintsTypeGravity
+_GRAVITY_SI = 0  # ICWGravity.Unit: m/s2
 
 
 class SolidWorksSimulationBeamMixin:
-    """``set_study_beams`` on the active part (see the module docstring)."""
+    """Beam treatment, beam loads and gravity (see the module docstring)."""
 
     currentModel: Any
 
@@ -323,6 +526,292 @@ class SolidWorksSimulationBeamMixin:
             return beams_payload(str(target.Name), rows, changed, joints)
 
         return self._sim("set_study_beams", _set)  # type: ignore[attr-defined]
+
+    def _add_beam_load(
+        self,
+        items: Any,
+        amount: float,
+        where: str,
+        reverse: bool,
+        per_length: bool,
+        study: str | None,
+    ) -> Any:
+        """``add_load`` with ``beams``: one force per beam along a plane's normal.
+
+        Called by ``SolidWorksSimulationMixin.add_load`` after validation.
+        """
+        from .simulation import (
+            _FORCE_DIRECTIONAL,
+            _REF_PLANE,
+            _UCODE_NORMAL_TO_PLANE,
+            SimulationSession,
+            _code,
+            _out_int,
+            _variant,
+            reference_plane,
+            signed,
+        )
+
+        def _load(sess: SimulationSession) -> dict[str, Any]:
+            target = sess.study(study)
+            plane = reference_plane(sess, self.currentModel, where)
+            solids, _owners = _study_solids(sess, target)  # keep _owners alive
+            names = [str(sess._try(lambda s=s: s.SolidBodyName, "")) for s in solids]
+            manager = sess.flag(
+                target.BeamManager, "GetBeamBodyByName", "GetJointGroup"
+            )
+            study_name = str(target.Name)
+            if not int(sess._try(lambda: manager.BeamCount, 0) or 0):
+                raise ValueError(no_beams_message(study_name))
+
+            def is_beam(index: int) -> bool:
+                return (
+                    sess._try(
+                        lambda: manager.GetBeamBodyByName(names[index], _out_int())
+                    )
+                    is not None
+                )
+
+            if items == "all":
+                chosen = [i for i in range(len(names)) if is_beam(i)]
+            else:
+                chosen = []
+                for item in items:
+                    index = (
+                        find_body(item, names)
+                        if isinstance(item, str)
+                        else _body_at(sess, item, names)
+                    )
+                    if index is None:
+                        raise LookupError(no_body_message(item))
+                    if not is_beam(index):
+                        raise ValueError(
+                            not_beam_message(part_body_name(names[index]), study_name)
+                        )
+                    if index not in chosen:
+                        chosen.append(index)
+            bodies = _part_bodies(sess, self.currentModel)
+            lbc = sess.flag(target.LoadsAndRestraintsManager, "AddForce3")
+            rows = []
+            for index in chosen:
+                name = part_body_name(names[index])
+                body = bodies.get(name)
+                length = _body_length_mm(sess, body) if body is not None else None
+                if length is None:
+                    raise RuntimeError(
+                        f"Could not measure the length of beam {name!r}."
+                    )
+                total = beam_total_n(amount, length, per_length)
+                err = _out_int()
+                load = lbc.AddForce3(
+                    _FORCE_DIRECTIONAL, _SELECT_BEAMS, _REF_PLANE, 0, 0, 0,
+                    _variant("doubles", []), _variant("doubles", []),
+                    False, False, 0, 0, _UCODE_NORMAL_TO_PLANE, 0.0,
+                    _variant("doubles", [0.0, 0.0, signed(total, reverse), 0.0, 0.0, 0.0]),
+                    False, False, _variant("entities", [body]),
+                    _variant("dispatch", plane), False, err,
+                )  # fmt: skip
+                if load is None or _code(err) not in (0, None):
+                    raise RuntimeError(
+                        f"SOLIDWORKS did not add the force on beam {name!r} "
+                        f"(error {_code(err)})."
+                    )
+                rows.append(
+                    {
+                        "name": name,
+                        "length_mm": round(length, 4),
+                        "applied_total_n": round(total, 6),
+                        "load": str(sess._try(lambda o=load: o.Name, "") or "") or None,
+                    }
+                )
+            _recalculate_joints(sess, manager)
+            return beam_load_payload(
+                study_name,
+                [row["load"] or f"Force on {row['name']}" for row in rows],
+                rows,
+                amount,
+                where,
+                reverse,
+                per_length,
+            )
+
+        return self._sim("add_load", _load)  # type: ignore[attr-defined]
+
+    async def add_gravity(
+        self,
+        direction: str = "Top Plane",
+        reverse: bool = False,
+        acceleration_m_s2: float | None = None,
+        study: str | None = None,
+    ) -> Any:
+        """See ``SolidWorksAdapter.add_gravity``."""
+        from .simulation import (
+            SimulationSession,
+            _code,
+            _invalid,
+            _out_double,
+            _out_int,
+            _part_problem,
+            _variant,
+            reference_plane,
+        )
+
+        try:
+            size = normalize_gravity(acceleration_m_s2)
+        except ValueError as exc:
+            return _invalid(str(exc))
+        where = str(direction or "").strip()
+        if not where or where.lower() == "normal":
+            return _invalid(
+                "direction must be a reference plane's name (e.g. 'Top Plane'); "
+                "gravity acts along its normal."
+            )
+        failure = _part_problem(self, "add_gravity")
+        if failure:
+            return failure
+        values = gravity_values(size, bool(reverse))
+
+        def _gravity(sess: SimulationSession) -> dict[str, Any]:
+            target = sess.study(study)
+            plane = reference_plane(sess, self.currentModel, where)
+            lbc = sess.flag(
+                target.LoadsAndRestraintsManager,
+                "GetLoadsAndRestraints",
+                "AddGravity",
+                "DeleteLoadsAndRestraints",
+            )
+            # Live (2026-12-02): editing the gravity GetLoadsAndRestraints
+            # returns throws RPC_E_SERVERFAULT (SetReferenceEntity), so a
+            # second call deletes it and adds a new one.
+            old = None
+            for i in range(int(sess._try(lambda: lbc.Count, 0) or 0)):
+                item = sess._try(lambda i=i: lbc.GetLoadsAndRestraints(i, _out_int()))
+                if (
+                    item is not None
+                    and sess._try(lambda o=item: o.Type) == _GRAVITY_TYPE
+                ):
+                    old = str(sess._try(lambda o=item: o.Name, "") or "")
+                    break
+            replaced = old is not None
+            if old:
+                lbc.DeleteLoadsAndRestraints(old)
+            err = _out_int()
+            gravity = lbc.AddGravity(_variant("dispatch", plane), err)
+            if gravity is None or _code(err) not in (0, None):
+                raise RuntimeError(
+                    f"SOLIDWORKS did not add gravity (error {_code(err)})."
+                )
+            sess.flag(
+                gravity,
+                "GravityBeginEdit",
+                "GravityEndEdit",
+                "SetGravitationalAcclerationValues",
+                "GetGravitationalAcclerationValues",
+            )
+            gravity.GravityBeginEdit()
+            gravity.Unit = _GRAVITY_SI
+            gravity.SetGravitationalAcclerationValues(*values)
+            code = gravity.GravityEndEdit()
+            if code not in (0, None):
+                raise RuntimeError(
+                    f"SOLIDWORKS refused the gravity settings (error {code})."
+                )
+            outs = (_out_double(), _out_double(), _out_double())
+            got = sess._try(lambda: gravity.GetGravitationalAcclerationValues(*outs))
+            stored = (
+                got
+                if isinstance(got, (list, tuple)) and len(got) >= 3
+                else [_code(o) for o in outs]
+            )
+            return gravity_payload(
+                str(target.Name),
+                str(sess._try(lambda: gravity.Name, "") or "Gravity-1"),
+                where,
+                bool(reverse),
+                size,
+                stored,
+                replaced,
+            )
+
+        return self._sim("add_gravity", _gravity)  # type: ignore[attr-defined]
+
+
+def _part_bodies(sess: Any, model: Any) -> dict[str, Any]:
+    """The part's solid bodies (``IBody2``) by name."""
+    part = sess.flag(model, "GetBodies2")
+    out = {}
+    for body in sess._try(lambda: part.GetBodies2(0, False), None) or ():
+        out[str(sess._try(lambda b=body: b.Name, ""))] = sess.flag(
+            body, "GetMassProperties", "GetExtremePoint"
+        )
+    return out
+
+
+def _body_length_mm(sess: Any, body: Any) -> float | None:
+    """A straight member's length: its extent along its long axis, mm."""
+    from .io import _byref_double
+
+    props = sess._try(lambda: body.GetMassProperties(1.0))
+    best = None
+    for axis in principal_axes(props or ()):
+        ends = []
+        for sign in (1.0, -1.0):
+            out = (_byref_double(), _byref_double(), _byref_double())
+            found = sess._try(
+                lambda s=sign, o=out, a=axis: body.GetExtremePoint(
+                    s * a[0], s * a[1], s * a[2], *o
+                )
+            )
+            point = [getattr(o, "value", None) for o in out]
+            if not found or not all(isinstance(v, (int, float)) for v in point):
+                return None
+            ends.append(point)
+        extent = sum((ends[0][k] - ends[1][k]) * axis[k] for k in range(3)) * 1000.0
+        best = extent if best is None else max(best, extent)
+    return best
+
+
+def beam_face_problem(
+    sess: Any, study: Any, items: list[Any], handles: list[Any]
+) -> None:
+    """Refuse faces that lie on a body the study treats as a beam.
+
+    Raises:
+        ValueError: Naming the first such face and its body.
+    """
+    from .simulation import _out_int
+
+    manager = _beam_manager(sess, study)
+    if manager is None:
+        return
+    solids, _owners = _study_solids(sess, study)  # keep _owners alive
+    names = [str(sess._try(lambda s=s: s.SolidBodyName, "")) for s in solids]
+    for item, face in zip(items, handles, strict=True):
+        sess.flag(face, "GetBody")
+        body = sess._try(lambda f=face: f.GetBody())
+        name = sess._try(lambda b=body: b.Name) if body is not None else None
+        index = find_body(str(name), names) if name else None
+        if index is None:
+            continue
+        beam = sess._try(
+            lambda i=index: manager.GetBeamBodyByName(names[i], _out_int())
+        )
+        if beam is not None:
+            raise ValueError(beam_face_message(item, part_body_name(names[index])))
+
+
+def recalculate_joints_if_beams(sess: Any, study: Any) -> bool:
+    """Recalculate the joints of a study that has beams; True when done."""
+    manager = _beam_manager(sess, study)
+    return manager is not None and _recalculate_joints(sess, manager) == 0
+
+
+def _beam_manager(sess: Any, study: Any) -> Any:
+    """The study's beam manager when it holds beams, else None."""
+    manager = sess._try(lambda: study.BeamManager)
+    if manager is None or not int(sess._try(lambda: manager.BeamCount, 0) or 0):
+        return None
+    return sess.flag(manager, "GetBeamBodyByName", "GetJointGroup")
 
 
 def _study_solids(sess: Any, study: Any) -> tuple[list[Any], list[Any]]:

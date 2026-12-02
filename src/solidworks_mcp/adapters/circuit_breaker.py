@@ -823,18 +823,20 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
 
     async def add_load(
         self,
-        faces: list[Any],
+        faces: list[Any] | None,
         load_type: str,
         value: float,
         direction: str = "normal",
         reverse: bool = False,
         study: str | None = None,
+        beams: Any = None,
+        per_length: bool = False,
     ) -> AdapterResult[dict[str, Any]]:
         """Add a simulation load through circuit breaker."""
         return await self._execute_with_circuit_breaker(
             "add_load",
             lambda: self.adapter.add_load(
-                faces, load_type, value, direction, reverse, study
+                faces, load_type, value, direction, reverse, study, beams, per_length
             ),
             input_dict={
                 "faces": faces,
@@ -843,6 +845,8 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
                 "direction": direction,
                 "reverse": reverse,
                 "study": study,
+                "beams": beams,
+                "per_length": per_length,
             },
             error_results_are_failures=False,
         )
@@ -939,6 +943,28 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
                 "torsional_constant_mm4": torsional_constant_mm4,
                 "shear_factor_y": shear_factor_y,
                 "shear_factor_z": shear_factor_z,
+                "study": study,
+            },
+            error_results_are_failures=False,
+        )
+
+    async def add_gravity(
+        self,
+        direction: str = "Top Plane",
+        reverse: bool = False,
+        acceleration_m_s2: float | None = None,
+        study: str | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Add gravity to a study through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "add_gravity",
+            lambda: self.adapter.add_gravity(
+                direction, reverse, acceleration_m_s2, study
+            ),
+            input_dict={
+                "direction": direction,
+                "reverse": reverse,
+                "acceleration_m_s2": acceleration_m_s2,
                 "study": study,
             },
             error_results_are_failures=False,

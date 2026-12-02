@@ -13,7 +13,7 @@ _CALLS: dict[str, tuple[Any, ...]] = {
     "create_study": ("S", "static", "h"),
     "set_study_material": ("AISI 1020", None, "S"),
     "add_fixture": (["pr1:a"], "fixed", "S"),
-    "add_load": (["pr1:a"], "force", 10.0, "Top Plane", True, "S"),
+    "add_load": (None, "force", 10.0, "Top Plane", True, "S", ["pipe[1]"], True),
     "add_remote_load": (
         ["pr1:a"],
         [10.0, 10.0, 10.0],
@@ -25,6 +25,7 @@ _CALLS: dict[str, tuple[Any, ...]] = {
     "run_study": ("S",),
     "get_study_results": ("S",),
     "set_study_beams": (["pipe[1]"], "truss", 27800.0, 1.0, 1.0, "S"),
+    "add_gravity": ("Front Plane", True, 9.8, "S"),
     "list_studies": (),
     "create_solid_copy": ("C:/parts/p_solid.sldprt",),
 }

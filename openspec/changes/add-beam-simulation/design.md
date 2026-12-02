@@ -284,7 +284,9 @@ connected once the study's joints are recalculated with
 `IncludeTreatAsJointForClearanceLessThan`; without that step nothing is
 connected. `set_study_beams`, `add_fixture` and `add_load` on a study with
 beams therefore recalculate joints (with the flag) before they return, and
-`run_study` does so too if the study has beams. Tip deflection came within
+`mesh_study` and `run_study` (when it meshes) do so before meshing:
+recalculating joints discards the mesh (live, 2026-12-02: `RunAnalysis` then
+returns 23, MeshNotFound). Tip deflection came within
 +2.1 to +4.5 % of beam theory; the 5 % target stands.
 
 `add_fixture` / `add_load` on `faces` of a body that is a beam fails with
@@ -316,6 +318,13 @@ uniformly along a straight beam is the same load.
 
 The reply always gives `applied_total_n` per beam.
 
+The length is measured from the part body: its long axis from
+`GetMassProperties` (the smallest principal moment) and its extent along
+that axis from two `GetExtremePoint` calls. On a straight member with square
+ends this is its length (1500.0 mm live, 2026-12-02); on a mitred member it
+is the longest fibre, slightly more than the centreline. Curved members are
+out of scope.
+
 ### D5. Results: beam stresses replace von Mises on beam elements
 
 `get_study_results` reads the study's mesh type and body treatments. For
@@ -334,8 +343,10 @@ plane's axes: the adapter sets (0, 0, ∓g), the third value along the
 plane's normal (probe, 2026-12-02). It is not limited to beams;
 solid studies gain gravity too.
 
-A study holds one gravity load. A second call edits the existing one, so it
-never adds a duplicate.
+A study holds one gravity load. A second call replaces the existing one, so
+it never adds a duplicate. Settled live (2026-12-02): editing the listed
+gravity throws (`SetReferenceEntity`, RPC_E_SERVERFAULT), so the adapter
+deletes it by name and adds a new one; `replaced` says so.
 
 ### D7. Code layout
 

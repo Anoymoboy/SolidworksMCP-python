@@ -72,8 +72,8 @@ through a solid body they touch and loaded through `beams`.
 
 #### Scenario: A cantilever fixed through an end plate
 
-- **WHEN** a 1000 mm straight member stands on a solid plate at x = 0, the
-  plate's far face is fixed, and a small solid block at x = 1000 takes 1000
+- **WHEN** a 1500 mm straight member stands on a solid plate at x = 0, the
+  plate's far face is fixed, and a small solid block at x = 1500 takes 1000
   N downward on its face
 - **THEN** the summed reaction is 1000 N within 0.5 %
 - **AND** the tip deflection is within 5 % of P·L³ / (3·E·I) for the
@@ -100,10 +100,10 @@ total force applied to each beam in N as `applied_total_n`.
 
 #### Scenario: A uniform load on a cantilever
 
-- **WHEN** the plate-supported 1000 mm cantilever takes 2000 N/m downward
+- **WHEN** the plate-supported 1500 mm cantilever takes 2000 N/m downward
   with `per_length: true`
-- **THEN** the reply says 2000 N was applied, the summed vertical reaction
-  is 2000 N within 0.5 %, and the tip deflection is within 5 % of
+- **THEN** the reply says 3000 N was applied, the summed vertical reaction
+  is 3000 N within 0.5 %, and the tip deflection is within 5 % of
   w·L⁴ / (8·E·I)
 
 #### Scenario: A total force on a beam
@@ -114,8 +114,9 @@ total force applied to each beam in N as `applied_total_n`.
 ### Requirement: add_gravity adds gravity
 
 `add_gravity` SHALL add gravity to a study:
-- `direction` is a reference plane's name; gravity acts along its normal;
-- `reverse` flips it;
+- `direction` is a reference plane's name (default Top Plane); gravity
+  pulls against its normal, down for Top Plane;
+- `reverse` makes it pull along the normal;
 - `acceleration_m_s2` is the size (default 9.81).
 
 The reply SHALL read back the acceleration vector SOLIDWORKS stored, in
@@ -147,7 +148,7 @@ the stresses are beam stresses. A mixed study SHALL report both sets, with
 
 - **WHEN** the plate-supported cantilever with 1000 N at its tip is solved
 - **THEN** the maximum worst-case beam stress is within 3 % of M·c / I, with
-  M = 1000 N × 1000 mm and c the section's extreme fibre distance
+  M = 1000 N × 1500 mm and c the section's extreme fibre distance
 
 #### Scenario: A two-bar truss
 

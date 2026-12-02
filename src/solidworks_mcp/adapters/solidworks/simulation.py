@@ -25,6 +25,12 @@ from __future__ import annotations
 import math
 from typing import Any
 
+from .simulation_beams import (
+    beam_face_problem,
+    recalculate_joints_if_beams,
+    validate_beam_load,
+)
+
 #: Study types this change supports (more join later).
 STUDY_TYPES = ("static",)
 #: Fixture types, with their ``swsRestraintType_e`` values. ``fixed`` locks
@@ -862,6 +868,19 @@ def _invalid(message: str) -> Any:
     return AdapterResult(status=AdapterResultStatus.ERROR, error=message)
 
 
+def reference_plane(sess: SimulationSession, model: Any, name: str) -> Any:
+    """The reference plane feature named ``name``.
+
+    Raises:
+        LookupError: When the part has no feature of that name.
+    """
+    doc = sess.flag(model, "FeatureByName")
+    plane = sess._try(lambda: doc.FeatureByName(name))
+    if plane is None:
+        raise LookupError(f"No reference plane named {name!r}.")
+    return plane
+
+
 def _mesh(
     sess: SimulationSession,
     target: Any,
@@ -1057,6 +1076,7 @@ class SolidWorksSimulationMixin:
             target = sess.study(study)
             handles, summaries = sess.resolve_faces(items)
             check_fixture_surfaces(kind, summaries)
+            beam_face_problem(sess, target, items, handles)
             lbc = sess.flag(target.LoadsAndRestraintsManager, "AddRestraint")
             err = _out_int()
             restraint = lbc.AddRestraint(
@@ -1069,6 +1089,7 @@ class SolidWorksSimulationMixin:
                 raise RuntimeError(
                     f"SOLIDWORKS did not add the fixture (error {_code(err)})."
                 )
+            recalculate_joints_if_beams(sess, target)
             fixtures, _loads = sess.counts(target)
             return {
                 "study": target.Name,
@@ -1148,33 +1169,38 @@ class SolidWorksSimulationMixin:
 
     async def add_load(
         self,
-        faces: list[Any],
+        faces: list[Any] | None,
         load_type: str,
         value: float,
         direction: str = "normal",
         reverse: bool = False,
         study: str | None = None,
+        beams: Any = None,
+        per_length: bool = False,
     ) -> Any:
         """See ``SolidWorksAdapter.add_load``."""
         try:
-            items = validate_faces(faces)
             kind, amount, where = normalize_load(load_type, value, direction)
+            on_beams = validate_beam_load(faces, beams, kind, where, bool(per_length))
+            items = validate_faces(faces) if on_beams is None else []
         except ValueError as exc:
             return _invalid(str(exc))
         failure = _part_problem(self, "add_load")
         if failure:
             return failure
+        if on_beams is not None:
+            return self._add_beam_load(  # type: ignore[attr-defined]
+                on_beams, amount, where, bool(reverse), bool(per_length), study
+            )
         sent = signed(amount, bool(reverse))
 
         def _load(sess: SimulationSession) -> dict[str, Any]:
             target = sess.study(study)
             plane = None
             if where != "normal":
-                model = sess.flag(self.currentModel, "FeatureByName")
-                plane = sess._try(lambda: model.FeatureByName(where))
-                if plane is None:
-                    raise LookupError(f"No reference plane named {where!r}.")
+                plane = reference_plane(sess, self.currentModel, where)
             handles, summaries = sess.resolve_faces(items)
+            beam_face_problem(sess, target, items, handles)
             lbc = sess.flag(
                 target.LoadsAndRestraintsManager, "AddForce3", "AddPressure"
             )
@@ -1210,6 +1236,7 @@ class SolidWorksSimulationMixin:
                 raise RuntimeError(
                     f"SOLIDWORKS did not add the {kind} (error {_code(err)})."
                 )
+            recalculate_joints_if_beams(sess, target)
             _fixtures, loads = sess.counts(target)
             return {
                 "study": target.Name,
@@ -1249,6 +1276,7 @@ class SolidWorksSimulationMixin:
                     f"Study {target.Name!r} is H-adaptive, which needs the "
                     "standard mesher (omit mesher or pass 'standard')."
                 )
+            recalculate_joints_if_beams(sess, target)  # discards a mesh: before it
             return {"study": target.Name, **_mesh(sess, target, level, size, kind)}
 
         return self._sim("mesh_study", _do)
@@ -1273,6 +1301,9 @@ class SolidWorksSimulationMixin:
             state = sess._try(lambda: target.Mesh.MeshState)
             defaulted = state != _MESH_CURRENT
             if defaulted:
+                # Joints before the mesh: recalculating them discards it, and
+                # an unconnected beam opens a modal solver box (pitfall #54).
+                recalculate_joints_if_beams(sess, target)
                 _mesh(sess, target, "high", None)
             adaptive = sess.adaptive(target)  # live: unreadable right after a run
             started = time.perf_counter()

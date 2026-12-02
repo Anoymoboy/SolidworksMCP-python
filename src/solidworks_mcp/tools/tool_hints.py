@@ -304,6 +304,7 @@ TOOL_HINTS: dict[str, ToolHints] = {
     "get_study_results": _reads("Get Simulation Results"),
     "list_studies": _reads("List Simulation Studies"),
     "set_study_beams": _sets("Set Simulation Beams"),
+    "add_gravity": _adds("Add Simulation Gravity"),
     "rebuild_model": _sets("Rebuild Model"),
     "undo": _discards("Undo"),
     "create_reference_plane": _adds("Create Reference Plane"),

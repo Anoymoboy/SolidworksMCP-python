@@ -309,9 +309,10 @@ SUPPORT_LEVELS: dict[str, Support] = {
     "list_studies": _STABLE,
     "set_study_beams": Support(
         SupportLevel.EXPERIMENTAL,
-        "beam studies are new: beam loads, gravity and beam stresses are not "
-        "available yet; support and load a frame through solid blocks it touches.",
+        "beam studies are new: beam stresses are not reported yet (von Mises is "
+        "the solid bodies' only); support a frame through solid blocks it touches.",
     ),
+    "add_gravity": _STABLE,
     "select_feature": _STABLE,
     "set_component_state": _STABLE,
     "set_dimension": _STABLE,

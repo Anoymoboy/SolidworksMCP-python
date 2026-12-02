@@ -113,15 +113,20 @@ class AddLoadInput(CompatInput):
     """Input schema for a load.
 
     Attributes:
-        faces (list[str | list[float]]): Face ids or mm points.
+        faces (list[str | list[float]] | None): Face ids or mm points.
         load_type (str): force or pressure.
-        value (float): N (force, total) or MPa (pressure).
+        value (float): N (force, total), N/m (per_length) or MPa (pressure).
         direction (str): normal, or a reference plane's name (force only).
         reverse (bool): Flip the direction.
         study (str | None): Study name.
+        beams (str | list[str | list[float]] | None): Beams instead of faces.
+        per_length (bool): value in N/m along each beam.
     """
 
-    faces: list[str | list[float]] = Field(description=_FACES_DESCRIPTION)
+    faces: list[str | list[float]] | None = Field(
+        default=None,
+        description=_FACES_DESCRIPTION + " Give faces or beams, not both.",
+    )
     load_type: str = Field(
         description="'force' (total newtons over all the faces) or 'pressure' "
         "(MPa = N/mm2 on each face)"
@@ -138,12 +143,29 @@ class AddLoadInput(CompatInput):
         default=False, description="Flip the direction (pull instead of push)"
     )
     study: str | None = _STUDY_FIELD
+    beams: str | list[str | list[float]] | None = Field(
+        default=None,
+        description="Frames: a force on whole beams instead of faces - 'all' (every "
+        "beam of the study) or beam names (from set_study_beams) and points [x, y, "
+        "z] in mm on them. Needs a force with direction a plane's name",
+    )
+    per_length: bool = Field(
+        default=False,
+        description="With beams: value is N/m along each beam (each beam carries "
+        "value x its length); off: value is N on each beam",
+    )
 
     def model_post_init(self, __context: Any) -> None:
-        self.faces = _sim.validate_faces(self.faces)
         self.load_type, self.value, self.direction = _sim.normalize_load(
             self.load_type, self.value, self.direction
         )
+        on_beams = _beams.validate_beam_load(
+            self.faces, self.beams, self.load_type, self.direction, self.per_length
+        )
+        if on_beams is None:
+            self.faces = _sim.validate_faces(self.faces)
+        else:
+            self.beams = on_beams
 
 
 class AddRemoteLoadInput(CompatInput):
@@ -272,6 +294,33 @@ class SetStudyBeamsInput(CompatInput):
             self.shear_factor_y,
             self.shear_factor_z,
         )
+
+
+class AddGravityInput(CompatInput):
+    """Input schema for gravity.
+
+    Attributes:
+        direction (str): A reference plane's name.
+        reverse (bool): Pull along the plane's normal instead of against it.
+        acceleration_m_s2 (float | None): Size, m/s2 (9.81).
+        study (str | None): Study name.
+    """
+
+    direction: str = Field(
+        default="Top Plane",
+        description="A reference plane's name; gravity pulls against its normal "
+        "('Top Plane' = down, -Y)",
+    )
+    reverse: bool = Field(
+        default=False, description="Pull along the plane's normal instead (up)"
+    )
+    acceleration_m_s2: float | None = Field(
+        default=None, gt=0, description="Size in m/s^2; 9.81 when omitted"
+    )
+    study: str | None = _STUDY_FIELD
+
+    def model_post_init(self, __context: Any) -> None:
+        self.acceleration_m_s2 = _beams.normalize_gravity(self.acceleration_m_s2)
 
 
 class StudyInput(CompatInput):
@@ -428,18 +477,24 @@ async def register_simulation_tools(
 
     @mcp.tool()
     async def add_load(input_data: AddLoadInput) -> dict[str, Any]:
-        """Add a force (N) or a pressure (MPa) on faces of the active part in a simulation study.
+        """Add a force (N) or a pressure (MPa) on faces of the active part in a simulation study, or a force along beams.
 
         A force is the total over all the faces, pushing into each (`direction`
         'normal') or along a reference plane's normal (e.g. 'Top Plane' = +Y); a
         pressure pushes into each face. `reverse` pulls instead. Pick faces with
-        `list_faces`. Needs: an open part with a study. Changes: adds a load.
-        Returns: `data` with `name`, `load_type`, `value`, `units`, `direction`,
-        `reverse` and `faces` (`face_id`, `surface`, `area_mm2`).
+        `list_faces`. Frames (after `set_study_beams`): faces on a beam are
+        refused - load a beam end through a solid block it touches, or give
+        `beams` for a force spread along whole beams (`per_length` for N/m; the
+        reply says the newtons each beam got). Needs: an open part with a study.
+        Changes: adds a load. Returns: `data` with `name`, `load_type`, `value`,
+        `units`, `direction`, `reverse` and `faces` (`face_id`, `surface`,
+        `area_mm2`), or with beams `beams` (`name`, `length_mm`,
+        `applied_total_n`) and `applied_total_n`.
 
         Args:
-            input_data: The load. `faces`, `load_type` and `value` are required;
-                `direction` ('normal'), `reverse` (off) and `study` are optional.
+            input_data: The load. `load_type`, `value` and `faces` or `beams` are
+                required; `direction` ('normal'), `reverse` (off), `per_length`
+                (off) and `study` are optional.
 
         Returns:
             dict[str, Any]: The load added.
@@ -453,9 +508,18 @@ async def register_simulation_tools(
             input_data.direction,
             input_data.reverse,
             input_data.study,
+            input_data.beams,
+            input_data.per_length,
         )
         require_success(result, context="Failed to add the load")
         data = result.data or {}
+        if "beams" in data:
+            rows = data.get("beams") or []
+            return _success(
+                result,
+                f"Added {data.get('applied_total_n')} N along {len(rows)} beam(s) "
+                f"({data.get('value')} {data.get('units')})",
+            )
         return _success(
             result,
             f"Added a {data.get('value')} {data.get('units')} {data.get('load_type')} "
@@ -647,6 +711,46 @@ async def register_simulation_tools(
         )
 
     @mcp.tool()
+    async def add_gravity(
+        input_data: AddGravityInput | None = None,
+    ) -> dict[str, Any]:
+        """Add gravity (self-weight) to a simulation study, or change the one it has.
+
+        Gravity pulls against a reference plane's normal: the default 'Top Plane'
+        pulls down (-Y) at 9.81 m/s^2; `reverse` pulls along the normal. A study
+        holds one gravity: a second call edits it (`replaced` true). Every body
+        counts, solids and beams alike, so the summed reaction is the part's mass
+        times g. Needs: an open part with a study and a material. Changes: the
+        study's gravity. Returns: `data` with `name`, `direction`, `reverse`,
+        `acceleration_m_s2`, `vector_m_s2` (as SOLIDWORKS stored it, in the
+        plane's axes: the third value is along its normal) and `replaced`.
+
+        Args:
+            input_data: Optional: `direction` ('Top Plane'), `reverse` (off),
+                `acceleration_m_s2` (9.81) and `study` (the active one).
+
+        Returns:
+            dict[str, Any]: The gravity.
+        """
+        input_data = normalize_input(input_data or AddGravityInput(), AddGravityInput)
+        _supports("add_gravity")
+        result = await adapter.add_gravity(
+            input_data.direction,
+            input_data.reverse,
+            input_data.acceleration_m_s2,
+            input_data.study,
+        )
+        require_success(result, context="Failed to add gravity")
+        data = result.data or {}
+        verb = "Changed" if data.get("replaced") else "Added"
+        side = "along" if data.get("reverse") else "against"
+        return _success(
+            result,
+            f"{verb} gravity of {data.get('acceleration_m_s2')} m/s^2 {side} "
+            f"{data.get('direction')}'s normal in {data.get('study')!r}",
+        )
+
+    @mcp.tool()
     async def list_studies() -> dict[str, Any]:
         """List the active part's simulation studies and how far each is set up.
 
@@ -705,4 +809,4 @@ async def register_simulation_tools(
             f"{data.get('material')})",
         )
 
-    return 11
+    return 12
