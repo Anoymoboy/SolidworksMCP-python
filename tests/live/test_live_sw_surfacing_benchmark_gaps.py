@@ -205,7 +205,7 @@ async def test_sweep_with_a_sketch_guide_and_an_edge_guide(scratch):
             {
                 "profile": profile,
                 "path": path,
-                "guide_edge_points_mm": [guide(80)],
+                "guide_edge_points_mm": [guide(40)],
                 "orientation": "keep_normal_constant",
             }
         )

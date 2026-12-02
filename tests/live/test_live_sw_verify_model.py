@@ -94,7 +94,9 @@ async def test_verify_model_passes_a_block_and_names_what_is_wrong(scratch):
     )
     assert change["volume_delta_mm3"] == pytest.approx(_BLOCK_MM3, rel=1e-6)
     assert change["bounding_box_after_mm"] == pytest.approx([100, 10, 50], abs=1e-3)
-    assert "warning" not in boss
+    # create_extrusion is a beta tool, so its reply carries that note; it must
+    # not also say the feature changed no volume.
+    assert "changed no volume" not in boss.get("warning", "")
 
     assert (await adapter.set_material("AISI 1020")).is_success
     expected = {
