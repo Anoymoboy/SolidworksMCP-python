@@ -1534,6 +1534,23 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
                 "element_count": entry["mesh"]["element_count"],
             },
         )
+        treatment, beams = self._mock_beam_treatment(entry)
+        if beams:
+            from .solidworks.simulation_beams import (
+                beam_stress_payload,
+                with_beam_results,
+            )
+
+            top = raw["von_mises"][3]
+            stress = {
+                "axial": (1, -top, 2, top),
+                "bending_dir1": (3, -top / 2, 4, top / 2),
+                "bending_dir2": (5, -top / 2, 6, top / 2),
+                "worst_case": (1, -top, 2, top),
+            }
+            payload = with_beam_results(
+                payload, treatment, beams, beam_stress_payload(stress)
+            )
         return AdapterResult(
             status=AdapterResultStatus.SUCCESS, data={"study": entry["name"], **payload}
         )
@@ -1657,6 +1674,16 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
             status=AdapterResultStatus.SUCCESS,
             data=beams_payload(entry["name"], rows, changed, 0 if beams else None),
         )
+
+    def _mock_beam_treatment(self, entry: dict[str, Any]) -> tuple[str | None, int]:
+        """``(beam|mixed, beam_count)`` of a study on a weldment, else (None, 0)."""
+        if not self._wm_mock_members():
+            return None, 0
+        elements = [b["element"] for b in self._mock_study_bodies(entry).values()]
+        beams = sum(1 for e in elements if e != "solid")
+        if not beams:
+            return None, 0
+        return ("beam" if beams == len(elements) else "mixed"), beams
 
     def _mock_beam_face(self, entry: dict[str, Any], faces: list[Any]) -> str | None:
         """The refusal for a point on a member the study treats as a beam."""
@@ -1825,7 +1852,8 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
                 element_count=(s["mesh"] or {}).get("element_count"),
                 has_results=s["results"] is not None,
                 adaptive=s.get("adaptive", "none"),
-                treatment="solid",
+                treatment=self._mock_beam_treatment(s)[0] or "solid",
+                beam_count=self._mock_beam_treatment(s)[1],
             )
             for i, s in enumerate(sim["studies"])
         ]

@@ -333,7 +333,9 @@ bending 2, worst case). A study of beams and trusses only reports
 `beam_stress_mpa` and leaves out `von_mises_mpa` and the factor of safety,
 which are not meaningful for beam elements. A mixed study reports both, with
 von Mises labelled as the solid bodies' stress. Displacement and reactions
-are read as today.
+are read as today. Settled 2026-12-02: component 0 ("axial") is the normal stress
+along the axis at the fibre it reports - P/A under an axial load, M·c/I
+under bending - and is labelled so.
 
 ### D6. Gravity as its own tool
 

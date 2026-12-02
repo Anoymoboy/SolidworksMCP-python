@@ -141,18 +141,25 @@ scratch part without saving instead. Never select a simulation element
 
 ## 4. Phase C: beam results and listing
 
-- [ ] 4.1 `get_study_results` with beams: `beam_stress_mpa` (components 0-3
+- [x] 4.1 `get_study_results` with beams: `beam_stress_mpa` (components 0-3
   as the probe confirmed); no `von_mises_mpa` or factor of safety on a beams-
   only study; both on a mixed study, von Mises labelled as the solids'.
   `list_studies`: `beam`/`mixed` and `beam_count`. Verify: fake-COM tests;
   the solid-study payload unchanged (existing tests pass untouched).
-- [ ] 4.1m Mock adapter: beam results and listing. Verify: mock tests.
+- [x] 4.1m Mock adapter: beam results and listing. Verify: mock tests.
 - [ ] 4.2 Live tests:
   - the tip-loaded cantilever's worst-case stress, away from the plate,
     within 3 % of M·c/I;
-  - a two-bar truss on fixed plates: axial stresses within 1 % of statics.
+  - an axial load on the tip block: axial stress within 1 % of P / A.
+    (Replaces a two-bar truss: pinned truss ends make it a mechanism out of
+    plane, and a block on the apex spins about its pin, so the solver would
+    stop on the modal "Excessive displacements" box.)
 
   Demo GIF and merge.
+
+  Live 2026-12-02, both passing (sign-off and merge pending): worst-case
+  stress 282.48 MPa vs M·c/I 280.61 MPa (+0.7 %), listed as mixed with one
+  beam; axial stress 1.9388 MPa vs P/A 1.9388 MPa.
 
 ## 5. Phase D: docs, benchmark frame and close-out
 

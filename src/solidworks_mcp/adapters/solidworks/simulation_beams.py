@@ -401,6 +401,66 @@ def gravity_payload(
     }
 
 
+# ---- beam results -----------------------------------------------------------------
+
+#: ``swsBeamStressComponent_e``, as the reply names them. "axial" is the normal
+#: stress along the beam's axis at the fibre SOLIDWORKS reports: P/A under an
+#: axial load, M c / I under bending (live, 2026-12-02).
+BEAM_STRESS_COMPONENTS = (
+    ("axial", 0),
+    ("bending_dir1", 1),
+    ("bending_dir2", 2),
+    ("worst_case", 3),
+)
+
+
+def beam_stress_payload(raw: dict[str, Any]) -> dict[str, Any] | None:
+    """``beam_stress_mpa`` from the raw ``GetBeamMinMaxStress`` returns.
+
+    Each component is ``{"min": {value, element}, "max": {value, element}}``;
+    None when no component is readable.
+    """
+    from .simulation import min_max
+
+    out: dict[str, Any] = {}
+    for key, _code in BEAM_STRESS_COMPONENTS:
+        pair = min_max(raw.get(key), digits=4)
+        if pair is None:
+            out[key] = None
+            continue
+        out[key] = {
+            side: {"value": entry["value"], "element": entry["node"]}
+            for side, entry in pair.items()
+        }
+    return out if any(v is not None for v in out.values()) else None
+
+
+def with_beam_results(
+    payload: dict[str, Any],
+    treatment: str | None,
+    beam_count: int,
+    beam_stress: dict[str, Any] | None,
+) -> dict[str, Any]:
+    """Add beam results to a ``get_study_results`` payload.
+
+    A study without beams is returned unchanged. A study of beams only loses
+    ``von_mises_mpa`` and ``factor_of_safety`` (meaningless on beam
+    elements); a mixed study keeps them, scoped to its solid bodies.
+    """
+    if not beam_count:
+        return payload
+    out = dict(payload)
+    out["body_treatment"] = treatment
+    out["beam_count"] = beam_count
+    out["beam_stress_mpa"] = beam_stress
+    if treatment == "beam":
+        out.pop("von_mises_mpa", None)
+        out.pop("factor_of_safety", None)
+    else:
+        out["von_mises_scope"] = "solid bodies"
+    return out
+
+
 # ---- COM side ---------------------------------------------------------------------
 
 _STATIC = 0  # swsAnalysisStudyType_e.swsAnalysisStudyTypeStatic
@@ -917,3 +977,30 @@ def _recalculate_joints(sess: Any, manager: Any) -> Any:
     group.IncludeTreatAsJointForClearanceLessThan = True
     group.CalculateJoints()
     return group.JointsEndEdit()
+
+
+def study_beam_treatment(sess: Any, study: Any) -> tuple[str | None, int]:
+    """``(body_treatment, beam_count)``: ``beam`` or ``mixed`` with beams.
+
+    ``(None, 0)`` for a study without beams (its treatment is read as
+    before: solid or shell).
+    """
+    manager = _beam_manager(sess, study)
+    if manager is None:
+        return None, 0
+    beams = int(sess._try(lambda: manager.BeamCount, 0) or 0)
+    solids, _owners = _study_solids(sess, study)  # keep _owners alive
+    return ("beam" if beams >= len(solids) else "mixed"), beams
+
+
+def read_beam_stress(sess: Any, results: Any) -> dict[str, Any]:
+    """Raw ``GetBeamMinMaxStress`` returns by component name (N/mm2)."""
+    from .simulation import _N_PER_MM2, _out_int
+
+    sess.flag(results, "GetBeamMinMaxStress")
+    return {
+        key: sess._try(
+            lambda c=code: results.GetBeamMinMaxStress(c, 1, _N_PER_MM2, _out_int())
+        )
+        for key, code in BEAM_STRESS_COMPONENTS
+    }

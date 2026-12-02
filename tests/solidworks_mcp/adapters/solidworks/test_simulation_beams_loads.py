@@ -433,3 +433,99 @@ async def test_gravity_failures() -> None:
     assert "plane's name" in (await adapter.add_gravity("normal")).error
     assert "plane's name" in (await adapter.add_gravity("")).error
     assert (await _Adapter(None, None).add_gravity()).error == "No active model"
+
+
+# ---- beam results and listing ---------------------------------------------
+
+
+def test_beam_stress_payload() -> None:
+    raw = {"axial": (4, -1.5, 9, 2.25), "worst_case": (4, -3.0, 9, 3.0)}
+    out = beams.beam_stress_payload(raw)
+    assert out is not None
+    assert out["axial"] == {
+        "min": {"value": -1.5, "element": 4},
+        "max": {"value": 2.25, "element": 9},
+    }
+    assert out["bending_dir1"] is None
+    assert beams.beam_stress_payload({}) is None
+
+
+def test_with_beam_results() -> None:
+    payload = {"von_mises_mpa": {"max": 1}, "factor_of_safety": {"min": 2}}
+    assert beams.with_beam_results(payload, None, 0, None) is payload
+    only = beams.with_beam_results(payload, "beam", 2, {"worst_case": None})
+    assert "von_mises_mpa" not in only and "factor_of_safety" not in only
+    assert (only["beam_count"], only["body_treatment"]) == (2, "beam")
+    mixed = beams.with_beam_results(payload, "mixed", 1, None)
+    assert mixed["von_mises_scope"] == "solid bodies"
+    assert mixed["von_mises_mpa"] == {"max": 1}
+
+
+class _Results:
+    def __init__(self) -> None:
+        self.beam_calls: list[tuple[Any, ...]] = []
+
+    def GetMinMaxDisplacement(self, c, step, ref, units, err):  # noqa: ANN001, ANN201, N802
+        return (1, 0.0, 2, 1.5)
+
+    def GetMinMaxStress(self, *args: Any) -> Any:  # noqa: N802
+        return (1, 0.1, 2, 7.0)
+
+    def GetMinMaxFactorOfSafety(self, *args: Any) -> Any:  # noqa: N802
+        return [3.0, 9.0]
+
+    def GetReactionForcesAndMoments(self, *args: Any) -> Any:  # noqa: N802
+        return [1, 0.0, 1000.0, 0.0, 0, 0, 0]
+
+    def GetBeamMinMaxStress(self, c: int, step: int, units: int, err: Any) -> Any:  # noqa: N802
+        self.beam_calls.append((c, step, units))
+        if c == 2:
+            raise RuntimeError("unreadable")
+        return (10 + c, -100.0 * (c + 1), 20 + c, 100.0 * (c + 1))
+
+
+def _solved(members: int) -> tuple[_Adapter, _Study]:
+    adapter, study, _lbc, _model = _setup(members)
+    study.Results = _Results()
+    study.Mesh = SimpleNamespace(NodeCount=10, ElementCount=5, MeshState=1)
+    return adapter, study
+
+
+@pytest.mark.asyncio
+async def test_a_mixed_study_reports_beam_stress_and_solid_von_mises() -> None:
+    adapter, study = _solved(2)
+    data = (await adapter.get_study_results()).data
+    assert (data["body_treatment"], data["beam_count"]) == ("mixed", 2)
+    assert data["von_mises_scope"] == "solid bodies"
+    assert data["von_mises_mpa"]["max"]["value"] == 7.0
+    stress = data["beam_stress_mpa"]
+    assert stress["worst_case"]["max"] == {"value": 400.0, "element": 23}
+    assert stress["bending_dir2"] is None
+    assert study.Results.beam_calls[0] == (0, 1, sim._N_PER_MM2)
+
+
+@pytest.mark.asyncio
+async def test_a_beams_only_study_drops_von_mises_and_a_solid_study_is_unchanged() -> (
+    None
+):
+    adapter, study = _solved(2)
+    study.solids = study.solids[:2]  # no plate: every body a beam
+    data = (await adapter.get_study_results()).data
+    assert data["body_treatment"] == "beam"
+    assert "von_mises_mpa" not in data and "factor_of_safety" not in data
+    solid, _study = _solved(0)
+    plain = (await solid.get_study_results()).data
+    assert "beam_stress_mpa" not in plain and "body_treatment" not in plain
+    assert plain["von_mises_mpa"]["max"]["value"] == 7.0
+
+
+@pytest.mark.asyncio
+async def test_list_studies_shows_beams() -> None:
+    adapter, study = _solved(2)
+    study.ShellManager = SimpleNamespace(ShellCount=0)
+    entry = (await adapter.list_studies()).data["studies"][0]
+    assert (entry["body_treatment"], entry["beam_count"]) == ("mixed", 2)
+    solid, solid_study = _solved(0)
+    solid_study.ShellManager = SimpleNamespace(ShellCount=0)
+    plain = (await solid.list_studies()).data["studies"][0]
+    assert plain["body_treatment"] == "solid" and "beam_count" not in plain

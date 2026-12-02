@@ -135,9 +135,10 @@ studies alike.
 On a solved study with beams, `get_study_results` SHALL report:
 - the displacement range, as today;
 - the summed reactions;
-- `beam_stress_mpa`: axial, bending in direction 1, bending in direction 2,
-  and worst case (axial + bending), each with its minimum and maximum and
-  the element where each occurs.
+- `beam_stress_mpa`: axial (the normal stress along the beam's axis at the
+  fibre SOLIDWORKS reports, so it includes bending), bending in direction 1,
+  bending in direction 2, and worst case, each with its minimum and maximum
+  and the element where each occurs.
 
 For a study whose bodies are all beams or trusses, it SHALL leave
 `von_mises_mpa` and the factor of safety out, and say in the message that
@@ -150,11 +151,12 @@ the stresses are beam stresses. A mixed study SHALL report both sets, with
 - **THEN** the maximum worst-case beam stress is within 3 % of M·c / I, with
   M = 1000 N × 1500 mm and c the section's extreme fibre distance
 
-#### Scenario: A two-bar truss
+#### Scenario: An axial member
 
-- **WHEN** two truss members meet at a loaded block and stand on fixed
-  plates
-- **THEN** each member's axial stress is within 1 % of the statics value
+- **WHEN** the plate-supported cantilever takes 1000 N along its axis on the
+  tip block
+- **THEN** the beam's axial stress is within 1 % of P / A, with A the
+  profile's area
 
 #### Scenario: A solid study is unchanged
 
