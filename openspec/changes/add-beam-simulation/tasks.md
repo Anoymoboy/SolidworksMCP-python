@@ -82,15 +82,15 @@ scratch part without saving instead. Never select a simulation element
 - [x] 2.4 Tool `set_study_beams` in `tools/simulation.py`, plus hints,
   support level (experimental) and the description suite. Verify: tool
   tests on the mock.
-- [ ] 2.5 Live test `tests/live/test_live_sw_beam_simulation.py`:
+- [x] 2.5 Live test `tests/live/test_live_sw_beam_simulation.py`:
   - a three-member frame with a plate reads back three beams and one solid;
   - a member set as a truss reads back as truss;
   - the section values read back.
 
   Demo GIF and merge.
 
-  Done 2026-12-02 (live test passes; demo GIF and merge pending the user's
-  sign-off). Found on the way:
+  Done 2026-12-02: live test passes and the user signed off the live demo
+  (demo GIF not recorded). Found on the way:
   - bodies are matched by name, not order: `GetBeamBodyByName(<study body
     name>)` reads a body's treatment without changing it (D2 updated);
   - `ConvertToBeamBody` throws RPC_E_SERVERFAULT once the body's
