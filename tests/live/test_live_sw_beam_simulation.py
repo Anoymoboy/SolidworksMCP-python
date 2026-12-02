@@ -1,4 +1,4 @@
-"""Beam studies on real SolidWorks (add-beam-simulation, phase A).
+"""Beam studies on real SolidWorks (add-beam-simulation, phases A and B).
 
 ``test_a_frame_reads_back_as_beams_with_a_solid_plate`` builds a three-member
 pipe frame (1000 mm along X, 800 mm up Y from its end, 600 mm along Z from
@@ -12,6 +12,18 @@ origin as its own body, then through the simulation tools:
 - the plate, named by its body name, becomes a beam and goes back to solid;
 - an unknown body is refused with ``invalid_input``, changing nothing.
 
+The phase B tests solve a 1500 mm pipe cantilever standing on a fixed
+100 x 100 x 10 mm plate at x = 0, with a 60 x 60 x 10 mm block on its tip
+(each its own body), against beam theory. 1500 mm, not 1000: the plate's give
+adds a fixed amount to the tip deflection, +4.5 % at 1000 mm and +2.9 % at
+1500 mm in the probe (design.md), against a 5 % limit.
+
+- ``test_a_tip_load_through_a_block_bends_the_cantilever``: 1000 N down on
+  the block, and a fixture on a beam's face is refused;
+- ``test_a_per_length_load_along_the_beam``: 2000 N/m down along the beam;
+- ``test_gravity_alone_reacts_the_weight``: ``add_gravity`` (then edited)
+  gives a reaction of m x 9.81.
+
 Run it with::
 
     powershell -ExecutionPolicy Bypass -File tests\\scripts\\live_demo.ps1 `
@@ -23,6 +35,7 @@ Collected only with ``SOLIDWORKS_MCP_RUN_REAL_INTEGRATION=1`` on Windows (see
 
 from __future__ import annotations
 
+import math
 from typing import Any
 
 import pytest
@@ -32,6 +45,11 @@ from tests.live.test_live_sw_static_simulation import _ok, _part_template
 
 _PIPE = {"standard": "ansi inch", "profile_type": "pipe", "size": "1.5 sch 40"}
 _OD_RADIUS_MM = 24.13
+_ID_RADIUS_MM = 20.447
+#: Second moment of area of 1.5 sch 40 pipe, mm4 (pi/64 (D^4 - d^4)).
+_I_MM4 = math.pi * ((2 * _OD_RADIUS_MM) ** 4 - (2 * _ID_RADIUS_MM) ** 4) / 64
+_E_MPA = 210000.0  # Plain Carbon Steel
+_L_MM = 1500.0
 
 
 async def _tools(adapter: Any) -> dict[str, Any]:
@@ -137,3 +155,144 @@ async def test_a_frame_reads_back_as_beams_with_a_solid_plate(scratch):
         tools["set_study_beams"], {"bodies": [changed[0]], "element": "truss"}
     )
     assert after["changed"] == []  # the refusal changed nothing
+
+
+async def _cantilever(adapter: Any, tools: dict[str, Any]) -> None:
+    """The pipe cantilever, its plate at x = 0, its tip block and a study."""
+    from solidworks_mcp.adapters.base import ExtrusionParameters
+
+    assert (await adapter.create_part(template=_part_template())).is_success
+    await _ok(tools["create_3d_sketch"], {})
+    line = await _ok(
+        tools["add_3d_line"], {"start_mm": [0, 0, 0], "end_mm": [_L_MM, 0, 0]}
+    )
+    assert (await adapter.exit_sketch()).is_success
+    await _ok(
+        tools["add_structural_member"],
+        {
+            "sketch_name": "3DSketch1",
+            **_PIPE,
+            "groups": [{"segments": [line["segment_name"]]}],
+        },
+    )
+    assert (await adapter.create_sketch("Right Plane")).is_success
+    assert (await adapter.add_rectangle(-50, -50, 50, 50)).is_success
+    assert (await adapter.exit_sketch()).is_success
+    plate = await adapter.create_extrusion(
+        ExtrusionParameters(depth=10, reverse_direction=True, merge_result=False)
+    )
+    assert plate.is_success, plate.error
+    tip = await adapter.create_reference_plane("Right Plane", offset=_L_MM)
+    assert tip.is_success, tip.error
+    assert (await adapter.create_sketch(tip.data["name"])).is_success
+    assert (await adapter.add_rectangle(-30, -30, 30, 30)).is_success
+    assert (await adapter.exit_sketch()).is_success
+    block = await adapter.create_extrusion(
+        ExtrusionParameters(depth=10, merge_result=False)
+    )
+    assert block.is_success, block.error
+    assert (await adapter.set_material("Plain Carbon Steel")).is_success
+    await _ok(tools["create_study"], {"name": "Cantilever"})
+    held = await _ok(tools["set_study_beams"], {}, "set_study_beams")
+    assert held["beam_count"] == 1 and held["body_treatment"] == "mixed"
+    await _ok(tools["add_fixture"], {"faces": [[-10, 0, 0]]}, "fixture on the plate")
+
+
+async def _solve(tools: dict[str, Any]) -> dict[str, Any]:
+    await _ok(tools["run_study"], {}, "run_study")
+    return await _ok(tools["get_study_results"], {}, "get_study_results")
+
+
+def _down(results: dict[str, Any]) -> tuple[float, float]:
+    """(summed vertical reaction N, largest downward displacement mm)."""
+    reaction = results["reaction_force_n"]["y"]
+    sag = -results["displacement_mm"]["uy"]["min"]["value"]
+    return reaction, sag
+
+
+@pytest.mark.asyncio
+async def test_a_tip_load_through_a_block_bends_the_cantilever(scratch):
+    adapter = scratch.adapter
+    tools = await _tools(adapter)
+    await _cantilever(adapter, tools)
+
+    refused = await tools["add_fixture"]({"faces": [[_L_MM / 2, _OD_RADIUS_MM, 0]]})
+    evidence("add_fixture on the beam's face (refused)", refused)
+    assert refused["status"] == "error"
+    assert refused["error_type"] == "invalid_input"
+    assert "treats as a beam" in refused["message"]
+
+    await _ok(
+        tools["add_load"],
+        {
+            "faces": [[_L_MM + 10, 0, 0]],
+            "load_type": "force",
+            "value": 1000,
+            "direction": "Top Plane",
+            "reverse": True,
+        },
+        "1000 N on the tip block",
+    )
+    reaction, sag = _down(await _solve(tools))
+    hand = 1000 * _L_MM**3 / (3 * _E_MPA * _I_MM4)
+    evidence(
+        "tip load vs P L^3 / 3EI",
+        {"reaction_n": reaction, "sag_mm": sag, "hand_mm": hand},
+    )
+    assert reaction == pytest.approx(1000, rel=5e-3)
+    assert sag == pytest.approx(hand, rel=0.05)
+
+
+@pytest.mark.asyncio
+async def test_a_per_length_load_along_the_beam(scratch):
+    adapter = scratch.adapter
+    tools = await _tools(adapter)
+    await _cantilever(adapter, tools)
+
+    load = await _ok(
+        tools["add_load"],
+        {
+            "beams": "all",
+            "load_type": "force",
+            "value": 2000,
+            "per_length": True,
+            "direction": "Top Plane",
+            "reverse": True,
+        },
+        "2000 N/m along the beam",
+    )
+    total = 2000 * _L_MM / 1000
+    assert load["beams"][0]["length_mm"] == pytest.approx(_L_MM, rel=1e-3)
+    assert load["applied_total_n"] == pytest.approx(total, rel=1e-3)
+    reaction, sag = _down(await _solve(tools))
+    hand = 2.0 * _L_MM**4 / (8 * _E_MPA * _I_MM4)  # w in N/mm
+    evidence(
+        "uniform load vs w L^4 / 8EI",
+        {"reaction_n": reaction, "sag_mm": sag, "hand_mm": hand},
+    )
+    assert reaction == pytest.approx(total, rel=5e-3)
+    assert sag == pytest.approx(hand, rel=0.05)
+
+
+@pytest.mark.asyncio
+async def test_gravity_alone_reacts_the_weight(scratch):
+    adapter = scratch.adapter
+    tools = await _tools(adapter)
+    await _cantilever(adapter, tools)
+    mass = await adapter.get_mass_properties()
+    assert mass.is_success, mass.error
+    weight = mass.data.mass * 9.81
+
+    first = await _ok(tools["add_gravity"], {"acceleration_m_s2": 5}, "add_gravity (5)")
+    assert first["replaced"] is False
+    again = await _ok(tools["add_gravity"], {}, "add_gravity (edited to 9.81)")
+    assert again["replaced"] is True
+    assert again["vector_m_s2"] == pytest.approx([0, 0, -9.81])
+    studies = await _ok(tools["list_studies"], None, "list_studies")
+    assert studies["studies"][0]["load_count"] == 1  # edited, not added twice
+    reaction, _sag = _down(await _solve(tools))
+    evidence(
+        "gravity vs m g",
+        {"reaction_n": reaction, "mass_kg": mass.data.mass, "m_g_n": weight},
+    )
+    assert reaction == pytest.approx(weight, rel=5e-3)

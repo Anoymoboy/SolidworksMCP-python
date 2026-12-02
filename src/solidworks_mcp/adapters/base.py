@@ -1221,22 +1221,30 @@ class SolidWorksAdapter(ABC):
 
     async def add_load(
         self,
-        faces: list[Any],
+        faces: list[Any] | None,
         load_type: str,
         value: float,
         direction: str = "normal",
         reverse: bool = False,
         study: str | None = None,
+        beams: Any = None,
+        per_length: bool = False,
     ) -> AdapterResult[dict[str, Any]]:
-        """Add a force (N, total) or a pressure (MPa) on the faces.
+        """Add a force (N, total) or a pressure (MPa) on faces, or a force on beams.
 
         ``direction`` is ``normal`` (into each face) or, for a force, a
         reference plane's name (along its normal); ``reverse`` flips it.
+        ``beams`` (``"all"``, beam names or mm points on them) replaces
+        ``faces`` for a force along a plane's normal: ``value`` is N on each
+        beam, or N/m with ``per_length``, applied as N/m times each beam's
+        length. Faces on a body the study treats as a beam are refused.
 
         Returns:
             AdapterResult[dict[str, Any]]: ``study``, ``name``,
             ``load_type``, ``value``, ``units``, ``direction``, ``reverse``
-            and ``faces``.
+            and ``faces``; on beams, ``beams`` (``name``, ``length_mm``,
+            ``applied_total_n``, ``load``), ``per_length`` and
+            ``applied_total_n`` instead of ``faces``.
         """
         return self._not_implemented("add_load")
 
@@ -1335,6 +1343,26 @@ class SolidWorksAdapter(ABC):
             ``body_treatment`` and ``joints_recalculated``.
         """
         return self._not_implemented("set_study_beams")
+
+    async def add_gravity(
+        self,
+        direction: str = "Top Plane",
+        reverse: bool = False,
+        acceleration_m_s2: float | None = None,
+        study: str | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Add gravity to a study, or edit the one it has.
+
+        Gravity pulls against ``direction``'s normal (a reference plane; down
+        for Top Plane), along it with ``reverse``; ``acceleration_m_s2``
+        defaults to 9.81.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``study``, ``name``, ``direction``,
+            ``reverse``, ``acceleration_m_s2``, ``vector_m_s2`` (read back,
+            in the plane's axes), ``vector_axes`` and ``replaced``.
+        """
+        return self._not_implemented("add_gravity")
 
     async def list_studies(self) -> AdapterResult[dict[str, Any]]:
         """Every study of the active part (never loads the add-in).

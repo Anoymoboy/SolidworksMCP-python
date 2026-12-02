@@ -1,8 +1,8 @@
 {
  "tools": {
-  "total": 234,
+  "total": 235,
   "by_level": {
-   "stable": 160,
+   "stable": 161,
    "beta": 23,
    "experimental": 11,
    "planned": 40
@@ -135,6 +135,13 @@
     "summary": "Fold bends unfolded by `add_unfold` back as a Fold feature; cuts made while flat follow the bend."
    },
    {
+    "name": "add_gravity",
+    "family": "simulation",
+    "level": "stable",
+    "reason": "",
+    "summary": "Add gravity (self-weight) to a simulation study, or change the one it has."
+   },
+   {
     "name": "add_gtol",
     "family": "drawing_automation",
     "level": "stable",
@@ -174,7 +181,7 @@
     "family": "simulation",
     "level": "stable",
     "reason": "",
-    "summary": "Add a force (N) or a pressure (MPa) on faces of the active part in a simulation study."
+    "summary": "Add a force (N) or a pressure (MPa) on faces of the active part in a simulation study, or a force along beams."
    },
    {
     "name": "add_mate",
@@ -1489,7 +1496,7 @@
     "name": "set_study_beams",
     "family": "simulation",
     "level": "experimental",
-    "reason": "beam studies are new: beam loads, gravity and beam stresses are not available yet; support and load a frame through solid blocks it touches.",
+    "reason": "beam studies are new: beam stresses are not reported yet (von Mises is the solid bodies' only); support a frame through solid blocks it touches.",
     "summary": "Treat bodies of a static simulation study as beams, trusses or solids, for frames such as weldments."
    },
    {

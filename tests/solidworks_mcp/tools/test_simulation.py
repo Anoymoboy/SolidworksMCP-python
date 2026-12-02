@@ -104,7 +104,7 @@ def test_inputs_validate() -> None:
 async def test_the_workflow_through_the_tools(
     mcp_server, mock_adapter, mock_config
 ) -> None:  # noqa: ANN001
-    assert await register_simulation_tools(mcp_server, mock_adapter, mock_config) == 11
+    assert await register_simulation_tools(mcp_server, mock_adapter, mock_config) == 12
     tools = await _tools(mcp_server)
     await _block(mock_adapter)
 
@@ -283,3 +283,77 @@ async def test_set_study_beams_through_the_tool(
     assert missing["status"] == "error"
     assert missing["error_type"] == "invalid_input"
     assert "'gone' is not a body of the study" in missing["message"]
+
+
+def test_add_load_and_gravity_inputs_validate() -> None:
+    from solidworks_mcp.tools.simulation import AddGravityInput, AddLoadInput
+
+    faces = AddLoadInput(faces=[[1, 2, 3]], load_type="force", value=5)
+    assert (faces.faces, faces.beams) == ([[1.0, 2.0, 3.0]], None)
+    on_beams = AddLoadInput(
+        beams="all", load_type="force", value=2000, direction="Top Plane"
+    )
+    assert on_beams.beams == "all" and on_beams.faces is None
+    for kwargs in (
+        {"load_type": "force", "value": 5},
+        {"faces": ["a"], "beams": "all", "load_type": "force", "value": 5},
+        {"faces": ["a"], "load_type": "force", "value": 5, "per_length": True},
+        {"beams": "all", "load_type": "force", "value": 5},
+        {"beams": "all", "load_type": "pressure", "value": 5},
+    ):
+        with pytest.raises(ValueError):
+            AddLoadInput(**kwargs)
+    assert AddGravityInput().acceleration_m_s2 == 9.81
+    assert AddGravityInput(acceleration_m_s2=1.62).acceleration_m_s2 == 1.62
+    with pytest.raises(ValueError):
+        AddGravityInput(acceleration_m_s2=0)
+
+
+@pytest.mark.asyncio
+async def test_beam_loads_and_gravity_through_the_tools(
+    mcp_server, mock_adapter, mock_config
+) -> None:  # noqa: ANN001
+    await register_simulation_tools(mcp_server, mock_adapter, mock_config)
+    tools = await _tools(mcp_server)
+    await mock_adapter.create_part()
+    await mock_adapter.create_3d_sketch()
+    await mock_adapter.add_3d_line([0, 0, 0], [1500, 0, 0])
+    await mock_adapter.exit_sketch()
+    member = await mock_adapter.add_structural_member(
+        "3DSketch1",
+        "ansi inch",
+        "square tube",
+        "2 x 2 x 0.25",
+        [{"segments": ["Line1"]}],
+    )
+    assert member.is_success, member.error
+    await tools["create_study"]({"name": "Frame"})
+
+    load = await tools["add_load"](
+        {
+            "beams": "all",
+            "load_type": "force",
+            "value": 2000,
+            "direction": "Top Plane",
+            "reverse": True,
+            "per_length": True,
+        }
+    )
+    assert load["status"] == "success", load
+    assert load["message"] == "Added 3000.0 N along 1 beam(s) (2000.0 N/m)"
+    assert load["data"]["beams"][0]["length_mm"] == 1500.0
+
+    face = await tools["add_fixture"]({"faces": [[700, 0, 0]]})
+    assert face["status"] == "error"
+    assert face["error_type"] == "invalid_input"
+    assert "treats as a beam" in face["message"]
+
+    gravity = await tools["add_gravity"]({})
+    assert gravity["message"] == (
+        "Added gravity of 9.81 m/s^2 against Top Plane's normal in 'Frame'"
+    )
+    assert gravity["data"]["vector_m_s2"] == [0.0, 0.0, -9.81]
+    again = await tools["add_gravity"]({"reverse": True, "acceleration_m_s2": 1.62})
+    assert again["message"] == (
+        "Changed gravity of 1.62 m/s^2 along Top Plane's normal in 'Frame'"
+    )

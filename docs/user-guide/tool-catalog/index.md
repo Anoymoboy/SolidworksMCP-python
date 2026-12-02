@@ -1,6 +1,6 @@
-# Tool Catalog — All 234 Tools
+# Tool Catalog — All 235 Tools
 
-This reference documents all **234 MCP tools** registered by the SolidWorks MCP server.
+This reference documents all **235 MCP tools** registered by the SolidWorks MCP server.
 Each section covers one functional category with parameter tables and copy-paste sample calls.
 
 ![Tool categories overview — 109 tools across 12 functional areas](../../assets/images/tool-categories-overview.svg)

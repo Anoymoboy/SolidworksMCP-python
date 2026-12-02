@@ -110,3 +110,102 @@ async def test_needs_a_part_and_a_study() -> None:
     assert "call create_study first" in (await adapter.set_study_beams()).error
     await adapter.create_assembly()
     assert "requires an active part" in (await adapter.set_study_beams()).error
+
+
+# ---- beam loads, beam faces and gravity --------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_a_per_length_load_is_newtons_per_metre_times_each_length() -> None:
+    adapter = await _frame()
+    result = await adapter.add_load(
+        None, "force", 2000, "Top Plane", True, None, "all", True
+    )
+    assert result.is_success, result.error
+    rows = result.data["beams"]
+    assert [(r["name"], r["length_mm"]) for r in rows] == [
+        (f"{_MEMBER}[1]", 1000.0),
+        (f"{_MEMBER}[2]", 800.0),
+    ]
+    assert result.data["applied_total_n"] == 3600.0
+    total = await adapter.add_load(
+        None, "force", 50, "Top Plane", False, None, [[500, 0, 0], f"{_MEMBER}[1]"]
+    )
+    assert total.data["applied_total_n"] == 50.0
+    assert total.data["name"] == "Force-3"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("beams", "fragment"),
+    [
+        (["gone"], "'gone' is not a body of the study"),
+        ([[5000, 5000, 5000]], "is on no body"),
+        (["Boss-Extrude1"], "is not a beam in study 'Frame'"),
+    ],
+)
+async def test_beam_load_errors(beams: list, fragment: str) -> None:
+    adapter = await _frame()
+    result = await adapter.add_load(None, "force", 1, "Top Plane", False, None, beams)
+    assert fragment in (result.error or "")
+
+
+@pytest.mark.asyncio
+async def test_beam_loads_need_beams_and_valid_targets() -> None:
+    adapter = await _frame()
+    await adapter.set_study_beams("all", "solid")
+    result = await adapter.add_load(None, "force", 1, "Top Plane", False, None, "all")
+    assert "has no beams; call set_study_beams" in result.error
+    both = await adapter.add_load(
+        ["mock:0"], "force", 1, "Top Plane", False, None, "all"
+    )
+    assert "not both" in both.error
+
+
+@pytest.mark.asyncio
+async def test_faces_on_a_beam_are_refused_and_the_block_still_works() -> None:
+    adapter = await _frame()
+    refused = await adapter.add_fixture([[500, 0, 0]])
+    assert "which the study treats as a beam" in refused.error
+    load = await adapter.add_load([[500, 0, 0], "mock:0"], "force", 5, "Top Plane")
+    assert "which the study treats as a beam" in load.error
+    far = await adapter.add_fixture([[5000, 5000, 5000]])
+    assert "is not a face of the active part" in far.error
+    face = adapter._mock_block_faces()[0]["point_on_face_mm"]
+    assert (await adapter.add_fixture([face])).is_success
+    await adapter.set_study_beams([[500, 0, 0]], "solid")
+    solid = await adapter.add_fixture([[500, 0, 0]])
+    assert "is not a face of the active part" in solid.error
+
+
+@pytest.mark.asyncio
+async def test_gravity_is_added_then_replaced() -> None:
+    adapter = await _frame()
+    first = await adapter.add_gravity()
+    assert first.data["vector_m_s2"] == [0.0, 0.0, -9.81]
+    assert first.data["replaced"] is False
+    second = await adapter.add_gravity("Front Plane", True, 1.62)
+    assert second.data["vector_m_s2"] == [0.0, 0.0, 1.62]
+    assert second.data["replaced"] is True
+    entry, _ = adapter._mock_study(None)
+    assert [load["kind"] for load in entry["loads"]] == ["gravity"]
+    face = adapter._mock_block_faces()[0]["point_on_face_mm"]
+    await adapter.add_fixture([face])
+    assert (await adapter.set_material("AISI 1020")).is_success
+    assert (await adapter.run_study()).is_success  # gravity counts as a load
+
+
+@pytest.mark.asyncio
+async def test_gravity_errors() -> None:
+    adapter = await _frame()
+    assert (
+        "acceleration_m_s2 must be"
+        in (await adapter.add_gravity(acceleration_m_s2=-1)).error
+    )
+    assert "plane's name" in (await adapter.add_gravity("normal")).error
+    assert "No reference plane named 'X'" in (await adapter.add_gravity("X")).error
+    bare = MockSolidWorksAdapter({})
+    await bare.connect()
+    assert (await bare.add_gravity()).error == "No active model"
+    await bare.create_part()
+    assert "call create_study first" in (await bare.add_gravity()).error

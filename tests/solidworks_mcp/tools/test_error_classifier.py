@@ -63,6 +63,51 @@ def classifier() -> ErrorClassifier:
         ),
         ("set_study_beams needs a static study; 'F' is frequency.", "invalid_input"),
         ("The study has no bodies to treat as beams.", "invalid_input"),
+        (
+            "Face [1.0, 2.0, 3.0] is on 'pipe(1)[1]', which the study treats as a beam: support a frame through a solid body its beams touch, and load beams through add_load's beams.",
+            "invalid_input",
+        ),
+        (
+            "Study 'Frame' has no beams; call set_study_beams first, or give faces of a solid body.",
+            "invalid_input",
+        ),
+        (
+            "Body 'Boss-Extrude1' is not a beam in study 'Frame'; call set_study_beams to make it one, or load its faces.",
+            "invalid_input",
+        ),
+        (
+            "per_length applies to a force along beams (N/m); give beams, or leave per_length off for a force on faces.",
+            "invalid_input",
+        ),
+        (
+            "add_load needs faces (face_ids or mm points) or beams (beam names or mm points on them).",
+            "invalid_input",
+        ),
+        ("Give faces or beams, not both.", "invalid_input"),
+        (
+            "A load on beams must be a force (load_type 'force'), not a pressure.",
+            "invalid_input",
+        ),
+        (
+            "A force on beams acts along a reference plane's normal; give direction as a plane name (e.g. 'Top Plane').",
+            "invalid_input",
+        ),
+        (
+            "beams must be 'all' or a list of body names and [x, y, z] mm points.",
+            "invalid_input",
+        ),
+        (
+            "acceleration_m_s2 must be a positive number (got 0); use reverse to flip the direction.",
+            "invalid_input",
+        ),
+        (
+            "acceleration_m_s2 must be a positive number (got -1); use reverse to flip the direction.",
+            "invalid_input",
+        ),
+        (
+            "direction must be a reference plane's name (e.g. 'Top Plane'); gravity acts along its normal.",
+            "invalid_input",
+        ),
         ("Circuit breaker is half_open for add_line", "circuit_open"),
         (
             f"COM error in x: ({DISP_E_MEMBERNOTFOUND}, 'Member not found.', None, None)",
