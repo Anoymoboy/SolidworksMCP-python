@@ -20,6 +20,7 @@ from ..adapters.base import AdapterResult, SolidWorksAdapter
 from ..adapters.solidworks import simulation as _sim
 from ..adapters.solidworks import simulation_assembly as _asm
 from ..adapters.solidworks import simulation_beams as _beams
+from ..adapters.solidworks import simulation_connectors as _conn
 from ..adapters.solidworks import simulation_modes as _modes
 from .input_compat import CompatInput
 from .tool_boundary import (
@@ -164,6 +165,86 @@ class AddContactSetInput(CompatInput):
         self.faces_a = _sim.validate_faces(self.faces_a)
         self.faces_b = _sim.validate_faces(self.faces_b)
         self.contact_type = _asm.normalize_contact_type(self.contact_type)
+
+
+_RIM_DESCRIPTION = (
+    '{"component": "<instance name>", "point_mm": [x, y, z]}: a point on the '
+    "circular rim of the hole where the bolt's {end} sits, in that part's own "
+    "coordinates"
+)
+
+
+class AddBoltConnectorInput(CompatInput):
+    """Input schema for a bolt connector.
+
+    Attributes:
+        head_edge (dict[str, Any]): A point on the head's hole rim.
+        nut_edge (dict[str, Any]): A point on the nut's hole rim.
+        shank_diameter_mm (float): Shank diameter.
+        head_diameter_mm (float | None): Head diameter.
+        preload_n (float): Axial preload.
+        material (str): Bolt material.
+        study (str | None): Study name.
+    """
+
+    head_edge: dict[str, Any] = Field(description=_RIM_DESCRIPTION.replace("{end}", "head"))
+    nut_edge: dict[str, Any] = Field(
+        description=_RIM_DESCRIPTION.replace("{end}", "nut") + ", on another component"
+    )
+    shank_diameter_mm: float = Field(description="Bolt shank diameter in mm, e.g. 10")
+    head_diameter_mm: float | None = Field(
+        default=None,
+        description="Head (and nut) diameter in mm; omit to let SOLIDWORKS size it",
+    )
+    preload_n: float = Field(
+        default=1.0,
+        description="Axial preload in N, more than 0 (a zero preload stops the "
+        "solve in a SOLIDWORKS dialog; the default 1 N is negligible)",
+    )
+    material: str = Field(
+        default="Alloy Steel",
+        description="Bolt material from the SOLIDWORKS library",
+    )
+    study: str | None = _STUDY_FIELD
+
+    def model_post_init(self, __context: Any) -> None:
+        _conn.validate_bolt(
+            self.head_edge,
+            self.nut_edge,
+            self.shank_diameter_mm,
+            self.head_diameter_mm,
+            self.preload_n,
+            self.material,
+        )
+
+
+class AddPinConnectorInput(CompatInput):
+    """Input schema for a pin connector.
+
+    Attributes:
+        faces_a (list[_FaceItem]): The hole cylinder(s) of one component.
+        faces_b (list[_FaceItem]): The coaxial hole cylinder(s) of another.
+        keyed (bool): Stop rotation about the pin.
+        study (str | None): Study name.
+    """
+
+    faces_a: list[_FaceItem] = Field(
+        description='The hole cylinder of one component: {"component": '
+        '"<instance name>", "point_mm": [x, y, z]} on the hole\'s wall'
+    )
+    faces_b: list[_FaceItem] = Field(
+        description="The coaxial hole cylinder of another component, same form"
+    )
+    keyed: bool = Field(
+        default=False,
+        description="True: the pin is keyed (no rotation about its axis); false: "
+        "the parts turn freely about it",
+    )
+    study: str | None = _STUDY_FIELD
+
+    def model_post_init(self, __context: Any) -> None:
+        self.faces_a = _sim.validate_faces(self.faces_a)
+        self.faces_b = _sim.validate_faces(self.faces_b)
 
 
 class AddLoadInput(CompatInput):
@@ -591,6 +672,84 @@ async def register_simulation_tools(
         )
 
     @mcp.tool()
+    async def add_bolt_connector(input_data: AddBoltConnectorInput) -> dict[str, Any]:
+        """Join two components of an assembly in a simulation study with a bolt and nut through coaxial holes.
+
+        Give a point on the circular rim of each hole: `head_edge` where the
+        head sits and `nut_edge` where the nut sits, each `{"component",
+        "point_mm"}` in that part's own coordinates. The study needs a contact
+        set between the two components first (`add_contact_set`, usually
+        'no_penetration'), and `preload_n` must be positive: SOLIDWORKS stops the
+        solve in a dialog otherwise, so both are refused here. Needs: an open
+        assembly with a study. Changes: adds a bolt. Returns: `data` with
+        `name`, the read-back `shank_diameter_mm`, `head_diameter_mm` and
+        `preload_n`, and both rims' `radius_mm`. After `run_study`,
+        `get_study_results` reports the bolt's forces in `connector_forces`.
+
+        Args:
+            input_data: The bolt. `head_edge`, `nut_edge` and `shank_diameter_mm`
+                are required; `preload_n` defaults to 1 N, `material` to Alloy
+                Steel and `study` to the active one.
+
+        Returns:
+            dict[str, Any]: The bolt added.
+        """
+        input_data = normalize_input(input_data, AddBoltConnectorInput)
+        _supports("add_bolt_connector")
+        result = await adapter.add_bolt_connector(
+            input_data.head_edge,
+            input_data.nut_edge,
+            input_data.shank_diameter_mm,
+            input_data.head_diameter_mm,
+            input_data.preload_n,
+            input_data.material,
+            input_data.study,
+        )
+        require_success(result, context="Failed to add the bolt")
+        data = result.data or {}
+        head = (data.get("head_edge") or {}).get("component")
+        nut = (data.get("nut_edge") or {}).get("component")
+        return _success(
+            result,
+            f"Added {data.get('name')}: a {data.get('shank_diameter_mm')} mm bolt, "
+            f"head on {head}, nut on {nut}",
+        )
+
+    @mcp.tool()
+    async def add_pin_connector(input_data: AddPinConnectorInput) -> dict[str, Any]:
+        """Join two components of an assembly in a simulation study with a pin through coaxial holes.
+
+        Name each hole's cylindrical wall as `{"component": "<instance name>",
+        "point_mm": [x, y, z]}` in that part's own coordinates: `faces_a` on one
+        component, `faces_b` on another, coaxial and of equal radius. `keyed`
+        stops rotation about the pin. Touching components stay bonded unless a
+        contact set says otherwise, so add a 'free' or 'no_penetration' contact
+        set (`add_contact_set`) for the pin to carry the load. Needs: an open
+        assembly with a study. Changes: adds a pin. Returns: `data` with `name`,
+        `keyed`, `faces_a` and `faces_b`. After `run_study`,
+        `get_study_results` reports its forces in `connector_forces`.
+
+        Args:
+            input_data: The pin. `faces_a` and `faces_b` are required; `keyed`
+                defaults to false and `study` to the active one.
+
+        Returns:
+            dict[str, Any]: The pin added.
+        """
+        input_data = normalize_input(input_data, AddPinConnectorInput)
+        _supports("add_pin_connector")
+        result = await adapter.add_pin_connector(
+            input_data.faces_a,
+            input_data.faces_b,
+            input_data.keyed,
+            input_data.study,
+        )
+        require_success(result, context="Failed to add the pin")
+        data = result.data or {}
+        kind = "keyed pin" if data.get("keyed") else "pin"
+        return _success(result, f"Added {data.get('name')}: a {kind}")
+
+    @mcp.tool()
     async def add_load(input_data: AddLoadInput) -> dict[str, Any]:
         """Add a force (N) or a pressure (MPa) on faces of the active part in a simulation study, or a force along beams.
 
@@ -807,7 +966,10 @@ async def register_simulation_tools(
             if "von_mises_mpa" in data:
                 message += f"; max von Mises (solid bodies) {stress} MPa"
             return _success(result, message)
-        return _success(result, f"{message}; max von Mises {stress} MPa")
+        message += f"; max von Mises {stress} MPa"
+        if data.get("connector_forces"):
+            message += f"; forces in {len(data['connector_forces'])} connector(s)"
+        return _success(result, message)
 
     @mcp.tool()
     async def set_study_beams(input_data: SetStudyBeamsInput) -> dict[str, Any]:
@@ -959,4 +1121,4 @@ async def register_simulation_tools(
             f"{data.get('material')})",
         )
 
-    return 13
+    return 15

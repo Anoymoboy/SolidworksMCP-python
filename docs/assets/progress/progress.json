@@ -1,8 +1,8 @@
 {
  "tools": {
-  "total": 236,
+  "total": 238,
   "by_level": {
-   "stable": 162,
+   "stable": 164,
    "beta": 23,
    "experimental": 11,
    "planned": 40
@@ -42,6 +42,13 @@
     "level": "stable",
     "reason": "",
     "summary": "Draw a circular arc in the open sketch from its centre, start point and end point, in mm."
+   },
+   {
+    "name": "add_bolt_connector",
+    "family": "simulation",
+    "level": "stable",
+    "reason": "",
+    "summary": "Join two components of an assembly in a simulation study with a bolt and nut through coaxial holes."
    },
    {
     "name": "add_centerline",
@@ -210,6 +217,13 @@
     "level": "stable",
     "reason": "",
     "summary": "Place a text note on the active drawing sheet at a position in millimetres."
+   },
+   {
+    "name": "add_pin_connector",
+    "family": "simulation",
+    "level": "stable",
+    "reason": "",
+    "summary": "Join two components of an assembly in a simulation study with a pin through coaxial holes."
    },
    {
     "name": "add_polygon",
@@ -1669,7 +1683,7 @@
    "total": 2838
   },
   "api": {
-   "covered": 372,
+   "covered": 374,
    "total": 5985
   },
   "interfaces": [

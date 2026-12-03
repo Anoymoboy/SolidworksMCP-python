@@ -16,6 +16,7 @@ from .sheet_metal_gauge import SolidWorksSheetMetalGaugeMixin
 from .simulation import SolidWorksSimulationMixin
 from .simulation_assembly import SolidWorksSimulationAssemblyMixin
 from .simulation_beams import SolidWorksSimulationBeamMixin
+from .simulation_connectors import SolidWorksSimulationConnectorMixin
 from .sketch import SolidWorksSketchMixin
 from .surface_edits import SolidWorksSurfaceEditsMixin
 from .surface_extras import SolidWorksSurfaceExtrasMixin
@@ -34,6 +35,7 @@ __all__ = [
     "SolidWorksSelectionMixin",
     "SolidWorksSimulationMixin",
     "SolidWorksSimulationAssemblyMixin",
+    "SolidWorksSimulationConnectorMixin",
     "SolidWorksSimulationBeamMixin",
     "SolidWorksSheetMetalConvertMixin",
     "SolidWorksSheetMetalFeaturesMixin",

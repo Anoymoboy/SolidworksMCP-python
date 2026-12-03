@@ -18,6 +18,8 @@ _CALLS = {
     "set_study_beams": (),
     "add_gravity": (),
     "add_contact_set": ([], []),
+    "add_bolt_connector": ({}, {}, 10.0),
+    "add_pin_connector": ([], []),
     "list_studies": (),
 }
 

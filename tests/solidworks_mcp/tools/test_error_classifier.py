@@ -87,6 +87,45 @@ def classifier() -> ErrorClassifier:
             "free as bonded there.",
             "invalid_input",
         ),
+        ("shank_diameter_mm must be a positive number (got 0).", "invalid_input"),
+        (
+            "preload_n (a zero preload stops the solve in a SOLIDWORKS dialog; 1 N "
+            "is negligible) must be a positive number (got 0).",
+            "invalid_input",
+        ),
+        (
+            "head_diameter_mm (8) must be larger than shank_diameter_mm (10).",
+            "invalid_input",
+        ),
+        ("head_edge must be {'component': ...} (got [0, 0, 0]).", "invalid_input"),
+        (
+            "head_edge and nut_edge are both on A-1: a bolt joins two components, "
+            "so put the head on one and the nut on the other.",
+            "invalid_input",
+        ),
+        (
+            "The study has no contact set between B-1 and A-1: SOLIDWORKS stops "
+            "the solve of a bolt without one.",
+            "invalid_input",
+        ),
+        ("SOLIDWORKS refused the pin: FaceNotCylindrical (6).", "invalid_input"),
+        (
+            "Edge {...}: [0, 0, 0] mm is on a face of A-1 but on none of its "
+            "edges; give a point on the rim of the hole.",
+            "invalid_input",
+        ),
+        (
+            "Edge {...}: the edge of A-1 there is linear, not a hole's circular rim.",
+            "invalid_input",
+        ),
+        (
+            "SOLIDWORKS did not apply the bolt material 'Nope'; give a material.",
+            "invalid_input",
+        ),
+        (
+            "material must be a library material name, e.g. 'Alloy Steel'.",
+            "invalid_input",
+        ),
         (
             "adaptive applies to static studies only; a buckling study takes adaptive 'none'.",
             "invalid_input",
