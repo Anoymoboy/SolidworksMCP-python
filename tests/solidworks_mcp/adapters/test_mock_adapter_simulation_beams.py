@@ -209,3 +209,44 @@ async def test_gravity_errors() -> None:
     assert (await bare.add_gravity()).error == "No active model"
     await bare.create_part()
     assert "call create_study first" in (await bare.add_gravity()).error
+
+
+# ---- beam results and listing -------------------------------------------------
+
+
+async def _solved_frame() -> MockSolidWorksAdapter:
+    adapter = await _frame()
+    face = adapter._mock_block_faces()[0]["point_on_face_mm"]
+    assert (await adapter.add_fixture([face])).is_success
+    assert (await adapter.add_load([face], "force", 100, "Top Plane")).is_success
+    assert (await adapter.set_material("AISI 1020")).is_success
+    assert (await adapter.run_study()).is_success
+    return adapter
+
+
+@pytest.mark.asyncio
+async def test_results_and_listing_of_a_mixed_frame() -> None:
+    adapter = await _solved_frame()
+    data = (await adapter.get_study_results()).data
+    assert (data["body_treatment"], data["beam_count"]) == ("mixed", 2)
+    assert data["von_mises_scope"] == "solid bodies"
+    assert data["beam_stress_mpa"]["worst_case"]["max"]["value"] == 1.0
+    listed = (await adapter.list_studies()).data["studies"][0]
+    assert (listed["body_treatment"], listed["beam_count"]) == ("mixed", 2)
+
+
+@pytest.mark.asyncio
+async def test_a_frame_of_beams_only_and_one_of_solids_only() -> None:
+    adapter = await _solved_frame()
+    face = adapter._mock_block_faces()[0]["point_on_face_mm"]
+    await adapter.set_study_beams([face])  # the block a beam too
+    await adapter.run_study()
+    data = (await adapter.get_study_results()).data
+    assert data["body_treatment"] == "beam"
+    assert "von_mises_mpa" not in data
+    await adapter.set_study_beams("all", "solid")
+    await adapter.run_study()
+    plain = (await adapter.get_study_results()).data
+    assert "beam_stress_mpa" not in plain
+    listed = (await adapter.list_studies()).data["studies"][0]
+    assert listed["body_treatment"] == "solid" and "beam_count" not in listed

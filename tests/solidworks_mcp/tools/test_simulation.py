@@ -357,3 +357,47 @@ async def test_beam_loads_and_gravity_through_the_tools(
     assert again["message"] == (
         "Changed gravity of 1.62 m/s^2 along Top Plane's normal in 'Frame'"
     )
+
+
+@pytest.mark.asyncio
+async def test_beam_results_message(mcp_server, mock_adapter, mock_config) -> None:  # noqa: ANN001
+    await register_simulation_tools(mcp_server, mock_adapter, mock_config)
+    tools = await _tools(mcp_server)
+    await mock_adapter.create_part()
+    await mock_adapter.create_3d_sketch()
+    await mock_adapter.add_3d_line([0, 0, 0], [1000, 0, 0])
+    await mock_adapter.exit_sketch()
+    await mock_adapter.add_structural_member(
+        "3DSketch1",
+        "ansi inch",
+        "square tube",
+        "2 x 2 x 0.25",
+        [{"segments": ["Line1"]}],
+    )
+    await tools["create_study"]({"name": "Frame"})
+    face = mock_adapter._mock_block_faces()[0]["point_on_face_mm"]
+    await tools["add_fixture"]({"faces": [face]})
+    await tools["add_load"](
+        {"faces": [face], "load_type": "force", "value": 100, "direction": "Top Plane"}
+    )
+    await mock_adapter.set_material("AISI 1020")
+    await tools["run_study"]({})
+    mixed = await tools["get_study_results"]({})
+    assert mixed["message"].endswith(
+        "max beam stress (worst case) 1.0 MPa; max von Mises (solid bodies) 1.0 MPa"
+    )
+    await tools["set_study_beams"]({"bodies": [face]})
+    await tools["run_study"]({})
+    only = await tools["get_study_results"]({})
+    assert only["message"].endswith("max beam stress (worst case) 1.0 MPa")
+    from solidworks_mcp.adapters.base import AdapterResult, AdapterResultStatus
+
+    async def unread(study: Any = None) -> AdapterResult:
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data={"study": "Frame", "beam_stress_mpa": {"worst_case": None}},
+        )
+
+    mock_adapter.get_study_results = unread
+    unreadable = await tools["get_study_results"]({})
+    assert unreadable["message"].endswith("max beam stress (worst case) None MPa")

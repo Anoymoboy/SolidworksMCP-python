@@ -27,8 +27,12 @@ from typing import Any
 
 from .simulation_beams import (
     beam_face_problem,
+    beam_stress_payload,
+    read_beam_stress,
     recalculate_joints_if_beams,
+    study_beam_treatment,
     validate_beam_load,
+    with_beam_results,
 )
 
 #: Study types this change supports (more join later).
@@ -507,14 +511,16 @@ def study_summary(
     has_results: bool,
     adaptive: str | None = "none",
     treatment: str | None = "solid",
+    beam_count: int = 0,
 ) -> dict[str, Any]:
     """One ``list_studies`` entry (mesh counts only when meshed).
 
     ``treatment`` is how the part is meshed (``solid``, ``shell`` - sheet
-    metal always is - or ``mixed``; None when unreadable).
+    metal always is - ``beam`` or ``mixed``; None when unreadable).
+    ``beam_count`` is given only for a study with beams.
     """
     meshed = mesh_state == 1
-    return {
+    entry = {
         "name": name,
         "study_type": study_type_name(analysis_type),
         "active": active,
@@ -530,6 +536,9 @@ def study_summary(
         "adaptive": adaptive,
         "body_treatment": treatment,
     }
+    if beam_count:
+        entry["beam_count"] = beam_count
+    return entry
 
 
 # ---- COM side ---------------------------------------------------------------------
@@ -1388,6 +1397,14 @@ class SolidWorksSimulationMixin:
             payload = results_payload(
                 displacement, von_mises, fos, reactions=reactions, mesh=solved_mesh
             )
+            treatment, beams = study_beam_treatment(sess, target)
+            if beams:
+                payload = with_beam_results(
+                    payload,
+                    treatment,
+                    beams,
+                    beam_stress_payload(read_beam_stress(sess, results)),
+                )
             return {"study": target.Name, **payload}
 
         return self._sim("get_study_results", _read)
@@ -1411,6 +1428,7 @@ class SolidWorksSimulationMixin:
                 name = str(study.Name)
                 if index == active:
                     active_name = name
+                beam_treatment, beams = study_beam_treatment(sess, study)
                 entries.append(
                     study_summary(
                         name,
@@ -1424,7 +1442,8 @@ class SolidWorksSimulationMixin:
                         element_count=sess._try(lambda m=mesh: m.ElementCount),
                         has_results=sess._try(lambda s=study: s.Results) is not None,
                         adaptive=sess.adaptive(study),
-                        treatment=sess.treatment(study)[0],
+                        treatment=beam_treatment or sess.treatment(study)[0],
+                        beam_count=beams,
                     )
                 )
             return {

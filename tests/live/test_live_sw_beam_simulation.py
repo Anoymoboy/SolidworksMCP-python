@@ -22,7 +22,10 @@ adds a fixed amount to the tip deflection, +4.5 % at 1000 mm and +2.9 % at
   the block, and a fixture on a beam's face is refused;
 - ``test_a_per_length_load_along_the_beam``: 2000 N/m down along the beam;
 - ``test_gravity_alone_reacts_the_weight``: ``add_gravity`` (then edited)
-  gives a reaction of m x 9.81.
+  gives a reaction of m x 9.81;
+- ``test_an_axial_load_gives_p_over_a`` (phase C): the beam's axial stress
+  under 1000 N along it is P / A on the profile's area. The tip-load test
+  also checks the worst-case beam stress against M c / I and the listing.
 
 Run it with::
 
@@ -233,7 +236,8 @@ async def test_a_tip_load_through_a_block_bends_the_cantilever(scratch):
         },
         "1000 N on the tip block",
     )
-    reaction, sag = _down(await _solve(tools))
+    results = await _solve(tools)
+    reaction, sag = _down(results)
     hand = 1000 * _L_MM**3 / (3 * _E_MPA * _I_MM4)
     evidence(
         "tip load vs P L^3 / 3EI",
@@ -241,6 +245,17 @@ async def test_a_tip_load_through_a_block_bends_the_cantilever(scratch):
     )
     assert reaction == pytest.approx(1000, rel=5e-3)
     assert sag == pytest.approx(hand, rel=0.05)
+    # Phase C: beam stresses, and von Mises scoped to the plate and block.
+    assert results["body_treatment"] == "mixed" and results["beam_count"] == 1
+    assert results["von_mises_scope"] == "solid bodies"
+    worst = results["beam_stress_mpa"]["worst_case"]
+    peak = max(abs(worst["min"]["value"]), abs(worst["max"]["value"]))
+    mc_i = 1000 * _L_MM * _OD_RADIUS_MM / _I_MM4
+    evidence("worst-case beam stress vs M c / I", {"peak_mpa": peak, "hand_mpa": mc_i})
+    assert peak == pytest.approx(mc_i, rel=0.03)
+    listed = await _ok(tools["list_studies"], None, "list_studies")
+    entry = listed["studies"][0]
+    assert (entry["body_treatment"], entry["beam_count"]) == ("mixed", 1)
 
 
 @pytest.mark.asyncio
@@ -296,3 +311,26 @@ async def test_gravity_alone_reacts_the_weight(scratch):
         {"reaction_n": reaction, "mass_kg": mass.data.mass, "m_g_n": weight},
     )
     assert reaction == pytest.approx(weight, rel=5e-3)
+
+
+@pytest.mark.asyncio
+async def test_an_axial_load_gives_p_over_a(scratch):
+    adapter = scratch.adapter
+    tools = await _tools(adapter)
+    await _cantilever(adapter, tools)
+    await _ok(
+        tools["add_load"],
+        {
+            "faces": [[_L_MM + 10, 0, 0]],
+            "load_type": "force",
+            "value": 1000,
+            "direction": "Right Plane",
+        },
+        "1000 N along the member",
+    )
+    results = await _solve(tools)
+    area = math.pi * (_OD_RADIUS_MM**2 - _ID_RADIUS_MM**2)
+    axial = results["beam_stress_mpa"]["axial"]
+    peak = max(abs(axial["min"]["value"]), abs(axial["max"]["value"]))
+    evidence("axial beam stress vs P / A", {"peak_mpa": peak, "hand_mpa": 1000 / area})
+    assert peak == pytest.approx(1000 / area, rel=0.01)

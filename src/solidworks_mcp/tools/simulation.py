@@ -640,7 +640,12 @@ async def register_simulation_tools(
         (`min`, `criterion`), `reaction_force_n` (summed reactions `{x, y, z}`;
         they balance the applied loads) and `mesh` (`adaptive`, `node_count`,
         `element_count` of the solved mesh - after an H-adaptive run, the final
-        loop's).
+        loop's). A study with beams adds `beam_stress_mpa` (`axial` - the normal
+        stress along the axis, so it includes bending - `bending_dir1`,
+        `bending_dir2`, `worst_case`; each min/max with its element),
+        `beam_count` and `body_treatment`; with beams only, von Mises and the
+        factor of safety are left out (meaningless on beams), and on a mixed
+        study they are the solid bodies' (`von_mises_scope`).
 
         Args:
             input_data: Optional: `study` (the active one).
@@ -655,10 +660,17 @@ async def register_simulation_tools(
         data = result.data or {}
         top = (data.get("displacement_mm") or {}).get("max_resultant") or {}
         stress = ((data.get("von_mises_mpa") or {}).get("max") or {}).get("value")
-        return _success(
-            result,
-            f"Max displacement {top.get('value')} mm; max von Mises {stress} MPa",
-        )
+        message = f"Max displacement {top.get('value')} mm"
+        if "beam_stress_mpa" in data:
+            worst = (data.get("beam_stress_mpa") or {}).get("worst_case") or {}
+            values = [abs(v["value"]) for v in worst.values() if v]
+            message += (
+                f"; max beam stress (worst case) {max(values) if values else None} MPa"
+            )
+            if "von_mises_mpa" in data:
+                message += f"; max von Mises (solid bodies) {stress} MPa"
+            return _success(result, message)
+        return _success(result, f"{message}; max von Mises {stress} MPa")
 
     @mcp.tool()
     async def set_study_beams(input_data: SetStudyBeamsInput) -> dict[str, Any]:
@@ -760,7 +772,8 @@ async def register_simulation_tools(
         Read-only. Returns: `data` with `studies` (`name`, `study_type`, `active`,
         `material`, `fixture_count`, `load_count`, `meshed`, `node_count`,
         `element_count`, `has_results`, `adaptive`, `body_treatment` - 'shell' for
-        sheet metal), `active_study` and `simulation_loaded`.
+        sheet metal, 'beam' or 'mixed' for frames, with `beam_count`),
+        `active_study` and `simulation_loaded`.
         """
         _supports("list_studies")
         result = await adapter.list_studies()

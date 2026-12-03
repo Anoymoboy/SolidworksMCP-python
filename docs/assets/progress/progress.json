@@ -1496,7 +1496,7 @@
     "name": "set_study_beams",
     "family": "simulation",
     "level": "experimental",
-    "reason": "beam studies are new: beam stresses are not reported yet (von Mises is the solid bodies' only); support a frame through solid blocks it touches.",
+    "reason": "beam studies are new: support and point-load a frame through solid blocks its beams touch; curved members are not measured for per-length loads.",
     "summary": "Treat bodies of a static simulation study as beams, trusses or solids, for frames such as weldments."
    },
    {
