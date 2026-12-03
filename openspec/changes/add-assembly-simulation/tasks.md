@@ -80,7 +80,7 @@ few minutes: stop, and ask the user to answer or cancel it in SOLIDWORKS.
   and the listing. Verify: fake-COM unit tests.
 - [x] 3.4 Tools: `add_contact_set`, support levels, hints, classifier rules,
   tool counts. Verify: tool tests.
-- [ ] 3.5 Live tests: two steel cantilevers side by side, the upper one
+- [x] 3.5 Live tests: two steel cantilevers side by side, the upper one
   pressed onto the lower: no contact set (bonded, one deep beam), a
   no-penetration set (the bars share the load: F L^3 / (8 E (2 I)), 3 %)
   and a free set (the upper bar alone: F L^3 / (8 E I), 3 %);
