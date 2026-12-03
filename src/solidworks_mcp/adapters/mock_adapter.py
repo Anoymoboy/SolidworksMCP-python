@@ -1160,19 +1160,26 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
         return resolved, None
 
     async def create_study(
-        self, name: str, study_type: str = "static", adaptive: str = "none"
+        self,
+        name: str,
+        study_type: str = "static",
+        adaptive: str = "none",
+        modes: int | None = None,
     ) -> AdapterResult[dict[str, Any]]:
-        """Mock creating a static study on the active part."""
+        """Mock creating a static, frequency or buckling study on the active part."""
         from .solidworks.simulation import (
             normalize_adaptive,
             normalize_study_type,
             validate_study_name,
         )
+        from .solidworks.simulation_modes import check_adaptive, normalize_modes
 
         try:
             name = validate_study_name(name)
             kind = normalize_study_type(study_type)
             method = normalize_adaptive(adaptive)
+            check_adaptive(kind, method)
+            count = normalize_modes(kind, modes)
         except ValueError as exc:
             return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
         failure = self._mock_part_check("create_study")
@@ -1192,23 +1199,32 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
                 "mesh": None,
                 "results": None,
                 "adaptive": method,
+                "study_type": kind,
+                "modes": count,
             }
         )
         sim["active"] = len(sim["studies"]) - 1
         settings: dict[str, Any] = {"method": method}
         if method == "h":  # SOLIDWORKS' defaults, as read back live
             settings.update(target_accuracy=2, accuracy_bias=0.5, max_loops=3)
-        return AdapterResult(
-            status=AdapterResultStatus.SUCCESS,
-            data={
-                "name": name,
-                "study_type": kind,
-                "material": self._mock_part_material(),
-                "adaptive": settings,
-                "body_treatment": "solid",
-                "shell_count": 0,
-            },
-        )
+        created: dict[str, Any] = {
+            "name": name,
+            "study_type": kind,
+            "material": self._mock_part_material(),
+            "adaptive": settings,
+            "body_treatment": "solid",
+            "shell_count": 0,
+        }
+        if count is not None:
+            created["modes"] = count
+        return AdapterResult(status=AdapterResultStatus.SUCCESS, data=created)
+
+    @staticmethod
+    def _mock_noted(entry: dict[str, Any], data: dict[str, Any]) -> dict[str, Any]:
+        """A load reply, with the pre-stress note on a frequency study."""
+        from .solidworks.simulation_modes import with_prestress_note
+
+        return with_prestress_note(data, entry.get("study_type", "static"))
 
     async def set_study_material(
         self,
@@ -1339,16 +1355,19 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
         label = "Force" if kind == "force" else "Pressure"
         return AdapterResult(
             status=AdapterResultStatus.SUCCESS,
-            data={
-                "study": entry["name"],
-                "name": f"{label}-{len(entry['loads'])}",
-                "load_type": kind,
-                "value": amount,
-                "units": "N" if kind == "force" else "MPa",
-                "direction": where,
-                "reverse": bool(reverse),
-                "faces": resolved,
-            },
+            data=self._mock_noted(
+                entry,
+                {
+                    "study": entry["name"],
+                    "name": f"{label}-{len(entry['loads'])}",
+                    "load_type": kind,
+                    "value": amount,
+                    "units": "N" if kind == "force" else "MPa",
+                    "direction": where,
+                    "reverse": bool(reverse),
+                    "faces": resolved,
+                },
+            ),
         )
 
     async def add_remote_load(
@@ -1382,15 +1401,18 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
         entry["results"] = None
         return AdapterResult(
             status=AdapterResultStatus.SUCCESS,
-            data={
-                "study": entry["name"],
-                "name": f"Remote Load-{len(entry['loads'])}",
-                "force_n": force,
-                "location_mm": where,
-                "connection": kind,
-                "coordinate_system": "global",
-                "faces": resolved,
-            },
+            data=self._mock_noted(
+                entry,
+                {
+                    "study": entry["name"],
+                    "name": f"Remote Load-{len(entry['loads'])}",
+                    "force_n": force,
+                    "location_mm": where,
+                    "connection": kind,
+                    "coordinate_system": "global",
+                    "faces": resolved,
+                },
+            ),
         )
 
     async def mesh_study(
@@ -1461,7 +1483,12 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
             return problem
         assert entry is not None
         material = self._mock_part_material()
-        missing = missing_for_run(material, len(entry["fixtures"]), len(entry["loads"]))
+        missing = missing_for_run(
+            material,
+            len(entry["fixtures"]),
+            len(entry["loads"]),
+            entry.get("study_type", "static"),
+        )
         if missing:
             return AdapterResult(
                 status=AdapterResultStatus.ERROR,
@@ -1771,14 +1798,17 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
         entry["results"] = None
         return AdapterResult(
             status=AdapterResultStatus.SUCCESS,
-            data=beam_load_payload(
-                entry["name"],
-                [row["load"] for row in rows],
-                rows,
-                amount,
-                where,
-                reverse,
-                per_length,
+            data=self._mock_noted(
+                entry,
+                beam_load_payload(
+                    entry["name"],
+                    [row["load"] for row in rows],
+                    rows,
+                    amount,
+                    where,
+                    reverse,
+                    per_length,
+                ),
             ),
         )
 
@@ -1826,14 +1856,24 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
         vector = gravity_values(size, bool(reverse))
         return AdapterResult(
             status=AdapterResultStatus.SUCCESS,
-            data=gravity_payload(
-                entry["name"], "Gravity-1", where, bool(reverse), size, vector, replaced
+            data=self._mock_noted(
+                entry,
+                gravity_payload(
+                    entry["name"],
+                    "Gravity-1",
+                    where,
+                    bool(reverse),
+                    size,
+                    vector,
+                    replaced,
+                ),
             ),
         )
 
     async def list_studies(self) -> AdapterResult[dict[str, Any]]:
         """Mock listing this part's studies."""
         from .solidworks.simulation import study_summary
+        from .solidworks.simulation_modes import ANALYSIS_TYPE_CODES
 
         failure = self._mock_part_check("list_studies")
         if failure:
@@ -1843,6 +1883,7 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
         studies = [
             study_summary(
                 s["name"],
+                analysis_type=ANALYSIS_TYPE_CODES[s.get("study_type", "static")],
                 active=i == sim["active"],
                 material=material,
                 fixture_count=len(s["fixtures"]),
@@ -1854,6 +1895,7 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
                 adaptive=s.get("adaptive", "none"),
                 treatment=self._mock_beam_treatment(s)[0] or "solid",
                 beam_count=self._mock_beam_treatment(s)[1],
+                modes=s.get("modes"),
             )
             for i, s in enumerate(sim["studies"])
         ]

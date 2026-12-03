@@ -26,6 +26,8 @@ import math
 import re
 from typing import Any
 
+from .simulation_modes import study_kind, with_prestress_note
+
 #: ``CWBeamBody.BeamType`` for each element; ``solid`` is not a beam.
 ELEMENTS: dict[str, int | None] = {"beam": 0, "truss": 1, "solid": None}
 _ELEMENT_NAMES = {0: "beam", 1: "truss"}
@@ -463,7 +465,8 @@ def with_beam_results(
 
 # ---- COM side ---------------------------------------------------------------------
 
-_STATIC = 0  # swsAnalysisStudyType_e.swsAnalysisStudyTypeStatic
+#: Study types whose bodies can be beams.
+BEAM_STUDY_TYPES = ("static", "frequency", "buckling")
 _SELECT_BEAMS = 2  # AddForce3 SelectionType: beams
 _GRAVITY_TYPE = 4  # swsLoadsAndRestraintsType_e.swsLoadsAndRestraintsTypeGravity
 _GRAVITY_SI = 0  # ICWGravity.Unit: m/s2
@@ -489,7 +492,6 @@ class SolidWorksSimulationBeamMixin:
             _invalid,
             _out_int,
             _part_problem,
-            study_type_name,
         )
 
         try:
@@ -506,11 +508,11 @@ class SolidWorksSimulationBeamMixin:
 
         def _set(sess: SimulationSession) -> dict[str, Any]:
             target = sess.study(study)
-            kind_name = study_type_name(sess._try(lambda: target.AnalysisType, _STATIC))
-            if kind_name != "static":
+            kind_name = study_kind(sess, target)
+            if kind_name not in BEAM_STUDY_TYPES:
                 raise ValueError(
-                    f"set_study_beams needs a static study; {target.Name!r} is "
-                    f"{kind_name}."
+                    "set_study_beams needs a static, frequency or buckling study; "
+                    f"{target.Name!r} is {kind_name}."
                 )
             solids, _owners = _study_solids(sess, target)  # keep _owners alive
             if not solids:
@@ -685,7 +687,7 @@ class SolidWorksSimulationBeamMixin:
                     }
                 )
             _recalculate_joints(sess, manager)
-            return beam_load_payload(
+            payload = beam_load_payload(
                 study_name,
                 [row["load"] or f"Force on {row['name']}" for row in rows],
                 rows,
@@ -694,6 +696,7 @@ class SolidWorksSimulationBeamMixin:
                 reverse,
                 per_length,
             )
+            return with_prestress_note(payload, study_kind(sess, target))
 
         return self._sim("add_load", _load)  # type: ignore[attr-defined]
 
@@ -783,7 +786,7 @@ class SolidWorksSimulationBeamMixin:
                 if isinstance(got, (list, tuple)) and len(got) >= 3
                 else [_code(o) for o in outs]
             )
-            return gravity_payload(
+            payload = gravity_payload(
                 str(target.Name),
                 str(sess._try(lambda: gravity.Name, "") or "Gravity-1"),
                 where,
@@ -792,6 +795,7 @@ class SolidWorksSimulationBeamMixin:
                 stored,
                 replaced,
             )
+            return with_prestress_note(payload, study_kind(sess, target))
 
         return self._sim("add_gravity", _gravity)  # type: ignore[attr-defined]
 

@@ -1852,19 +1852,49 @@ pipe cantilever with solid support blocks
   `GetLoadsAndRestraints` returns (`Type` 4), `GravityBeginEdit` works but
   `SetReferenceEntity` throws RPC_E_SERVERFAULT, bare or as a VARIANT.
   Replace it: `DeleteLoadsAndRestraints(<Name>)`, then `AddGravity`.
+  `GetGravitationalAcclerationValues(x, y, z)` reads the stored vector back
+  as a tuple.
 - **A truss end does not bond to a solid face.** A beam end touching a solid
   block connects once joints are recalculated; a truss end does not. A cable
   (truss) hung from a fixed block was a mechanism, and the iterative solver
   ran for 2.5 hours at an empty progress bar without the modal box. Make
   such a member a slender beam (its bending stiffness is negligible); keep
   trusses for members whose both ends meet other beams.
-  `GetGravitationalAcclerationValues(x, y, z)` reads the stored vector back
-  as a tuple.
 - **A straight member's length.** `IBody2.GetMassProperties(1.0)` gives the
   moments at the centre of mass (6-11: XX, YY, ZZ, XY, ZX, YZ); the long
   axis has the smallest moment. Its extent between two `GetExtremePoint`
   calls along ±axis read 1500.0 mm on a 1500 mm pipe. The sign of the
   products is undocumented: try both and keep the longer extent.
+
+## 55. Frequency and buckling studies: creation, result tuples, pre-stress
+
+Measured live on SOLIDWORKS 2025, 2026-12-02
+(`spikes/simulation/probe_frequency_buckling.py`), on a 20 x 20 x 400 mm
+steel bar and a 1500 mm pipe beam on solid blocks.
+
+- **Create by type.** `CreateNewStudy3(name, 1 frequency | 2 buckling, 0,
+  err)`. Options: `FrequencyStudyOptions.NoOfFrequencies` (default 5,
+  `Options` 0 = by count) and `BucklingStudyOptions.BucklingModes`
+  (default 1); both read back once set.
+- **Re-creating a study loses its type.** A helper that deletes and
+  re-creates a study with `CreateNewStudy3(name, 0, 0)` (to make an empty
+  study inherit the part's material) turns a frequency study into a static
+  one, silently: the next "frequency" solve is a static solve. Pass the old
+  `AnalysisType` and re-apply the options.
+- **Result tuples are flat.** `GetResonantFrequencies(err)`: (mode, rad/s,
+  Hz, period s) per mode. `GetMassParticipation(err)`: (mode, x, y, z) per
+  mode. `GetBucklingLoadFactors(err)`: (mode, factor) per mode. Each
+  returns None on the other study type. `GetMaximumAvailableSteps()` is
+  the mode count.
+- **Loads pre-stress a frequency study.** They are not ignored: 1000 N of
+  compression lowered the bar's f₁ from 104.80 to 103.67 Hz, against
+  f₁ √(1 − P/P꜀ᵣ) = 103.58 Hz.
+- **No modal box in the cases tried.** Buckling under tension solves with
+  negative factors; buckling without a load returns 30 (InvalidLBC) at
+  once.
+- **Accuracy with the default high-quality mesh:** bar f₁ +0.03 % and Euler
+  factor +0.02 %; pipe beam on solid blocks: column factor -1.8 %,
+  cantilever f₁ -0.5 %.
 
 ## Adapter wiring traps — not COM, same silent-failure shape
 

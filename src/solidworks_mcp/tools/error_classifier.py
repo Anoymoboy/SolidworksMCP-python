@@ -174,6 +174,20 @@ DEFAULT_RULES: tuple[ErrorRule, ...] = (
         ),
         patterns=(r"built no feature",),
     ),
+    ErrorRule(
+        error_type=INVALID_INPUT,
+        hint=(
+            "study_type is 'static', 'frequency' or 'buckling'. modes (1 to 50) "
+            "is for frequency and buckling studies only (default 5 and 1); "
+            "adaptive 'h' is for static studies only."
+        ),
+        patterns=(
+            r"modes applies to frequency and buckling studies",
+            r"modes must be a whole number",
+            r"adaptive applies to static studies only",
+            r"study_type must be one of",
+        ),
+    ),
     # Before not_found: a body name such as 'no such body' would match it.
     ErrorRule(
         error_type=INVALID_INPUT,
@@ -181,14 +195,15 @@ DEFAULT_RULES: tuple[ErrorRule, ...] = (
             "Name the bodies as set_study_beams lists them (e.g. "
             "'pipe 1.5 sch 40(1)[2]') or give a point on a body's face (mm); "
             "element is 'beam', 'truss' or 'solid', and section values apply "
-            "to beams and trusses only. Beam studies need a static study."
+            "to beams and trusses only. Beam studies need a static, frequency or "
+            "buckling study."
         ),
         patterns=(
             r"is not a body of the study",
             r"is on no body of the study",
             r"element must be 'beam', 'truss' or 'solid'",
             r"applies to beams and trusses, not to element 'solid'",
-            r"set_study_beams needs a static study",
+            r"set_study_beams needs a static",
             r"the study has no bodies to treat as beams",
         ),
     ),

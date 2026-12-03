@@ -414,9 +414,14 @@ async def test_refusals() -> None:
     ):
         result = await adapter.set_study_beams(*args)
         assert message in result.error
-    frequency, _ = _frame(analysis=1)
-    result = await frequency.set_study_beams()
-    assert "needs a static study; 'Frame' is frequency" in result.error
+    thermal, _ = _frame(analysis=3)
+    result = await thermal.set_study_beams()
+    assert "needs a static, frequency or buckling study; 'Frame' is other" in (
+        result.error
+    )
+    for modal in (1, 2):  # frequency and buckling studies take beams
+        study, _ = _frame(analysis=modal)
+        assert (await study.set_study_beams()).is_success
     empty = _Adapter(_Study([], 0), _Model([]))
     assert "no bodies" in (await empty.set_study_beams()).error
     no_part = _Adapter(None, None)
