@@ -48,6 +48,13 @@ _RESPONSE_KEYS = {
     # create_study / list_studies / get_study_results
     "body_treatment",
     "reaction_force_n",
+    # set_study_beams / add_load on beams / add_gravity / beam results
+    "applied_total_n",
+    "beam_stress_mpa",
+    "joints_recalculated",
+    "von_mises_mpa",
+    "von_mises_scope",
+    "worst_case",
     # other tools
     "area_m2",
     "center_mm",
@@ -202,3 +209,12 @@ def test_the_surfacing_section_names_its_tools() -> None:
         "list_surface_bodies",
     ):
         assert f"`{tool}`" in text, tool
+
+
+def test_the_simulation_section_teaches_the_frame_workflow() -> None:
+    """The usage-skill spec: frames as beams, trusses, blocks, per length, gravity."""
+    text = (SKILL_DIR / "SKILL.md").read_text(encoding="utf-8")
+    for tool in ("set_study_beams", "add_gravity", "add_load", "get_study_results"):
+        assert f"`{tool}`" in text, tool
+    for phrase in ("truss", "merge_result: false", "per_length", "beam_stress_mpa"):
+        assert phrase in text, phrase

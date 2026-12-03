@@ -84,10 +84,51 @@ Peak von Mises stress sits at a fixed edge or a sharp corner and grows as the
 mesh is refined (a singularity); displacement is the reliable number to
 compare.
 
+## Frames: beams and trusses
+
+Weldment members are analysed as beams (bending, axial, torsion) or trusses
+(axial only). SOLIDWORKS connects a beam end to a solid body it touches once
+the study's joints are recalculated, which `set_study_beams`, `add_fixture`,
+`add_load`, `mesh_study` and `run_study` do. Joints themselves cannot be
+picked, so:
+
+1. Support and point-load blocks: for each member end that is fixed or takes
+   a point load, sketch a rectangle on a plane through the end (a reference
+   plane at the end's offset) and `create_extrusion` with
+   `merge_result: false` (its own body), 10 mm or so thick, touching the
+   end.
+2. `set_material` on the part, `create_study`, `set_study_beams` with no
+   arguments: check `bodies` - members `beam`, blocks `solid`,
+   `body_treatment: "mixed"`, `joints_recalculated: true`.
+3. Trusses: `set_study_beams` with the member's name (from the reply) or a
+   point on it, `element: "truss"`. Section values (`torsional_constant_mm4`,
+   shear factors) only when the problem gives them. A truss end does not
+   connect to a solid block: a cable whose end is fixed or loaded through a
+   block must stay a beam (slender, it bends negligibly), or the study is a
+   mechanism and the solver runs without end. Say so when reporting.
+4. `add_fixture` on each support block's outer face; point loads with
+   `add_load` on a load block's face, `direction` a plane's name.
+5. Distributed loads: `add_load` with `beams` (names, points or `"all"`),
+   `load_type: "force"`, `direction` a plane's name and `per_length: true`
+   for N/m. Check `applied_total_n` = N/m x length (mm) / 1000.
+6. `add_gravity` (default Top Plane, down) for self-weight; the reaction is
+   then the part's total mass x 9.81, blocks included.
+7. `run_study`; `get_study_results`: `beam_stress_mpa.worst_case` is the
+   beams' stress, `axial` the normal stress along the member (P/A under
+   tension or compression alone). On a mixed study `von_mises_mpa` is the
+   blocks' only (`von_mises_scope`).
+
+Checks: reactions equal the applied loads; a cantilever's tip deflection
+F L^3 / (3 E I) or w L^4 / (8 E I), a few percent more from the block's give;
+stress M c / I. Blocks add stiffness and mass a real joint would not: keep
+them small, and say so when reporting.
+
 ## Limits
 
 - Parts only; static studies only; fixed, immovable, roller and hinge
-  fixtures (no symmetry); force, pressure and remote force loads, uniform.
+  fixtures (no symmetry); force, pressure, remote force and gravity loads,
+  uniform. Beams: no joint picks or end releases; per-length loads measure
+  straight members only.
   Adaptive: H-adaptive with default settings only. No mesh controls, plots
   or reports.
 - A study's fixtures and loads cannot be edited or removed by these tools; to

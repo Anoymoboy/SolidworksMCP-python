@@ -24,7 +24,8 @@ cover:
   estimate before reporting it;
 - the frame workflow: solid blocks (`merge_result: false`) where the frame
   is supported or takes a point load, `create_study`, `set_study_beams`
-  (trusses for cables and rods), `add_fixture` and point `add_load` on the
+  (trusses for cables and rods whose ends meet other members; a truss end
+  does not connect to a block), `add_fixture` and point `add_load` on the
   blocks' faces, `add_load` on `beams` (N, or N/m with `per_length`),
   `add_gravity` when the problem includes it, then `run_study` and the beam
   stresses from `get_study_results`, checked against a beam-theory
@@ -62,6 +63,7 @@ cover:
 - **WHEN** an agent is asked for the deflection of a weldment frame with a
   cable, a distributed load and gravity
 - **THEN** the skill leads it through the frame workflow: the members as
-  beams, the cable as a truss, solid blocks for the supports and point
+  beams, the cable a truss only where both its ends meet other members
+  (otherwise a slender beam), solid blocks for the supports and point
   loads, the distributed load per length on its beam, and gravity
 - **AND** tells it to report beam stresses, not von Mises

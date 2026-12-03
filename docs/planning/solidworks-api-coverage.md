@@ -572,9 +572,11 @@ Extends `IModelDoc2` for drawings: sheets, views, annotations, BOM tables, revis
 
 | Operation | Status | Tool / Notes |
 |---|---|---|
-| FEA study creation | **Missing** (Low) | COSMOSWORKS/SW Simulation add-in |
-| FEA mesh generation | **Missing** (Low) | SW Simulation |
-| FEA result extraction | **Missing** (Low) | Stress, displacement results |
+| FEA study creation | **Covered** | `create_study` (linear static, H-adaptive), `set_study_material`, `list_studies` |
+| FEA loads and fixtures | **Covered** | `add_fixture`, `add_load` (faces or beams, per length), `add_remote_load`, `add_gravity` |
+| Beam and truss studies (frames) | **Covered** | `set_study_beams`; supports and point loads through solid blocks (no joint picks) |
+| FEA mesh generation | **Covered** | `mesh_study`, or meshed by `run_study` |
+| FEA result extraction | **Covered** | `get_study_results`: displacement, von Mises, factor of safety, reactions, beam stresses |
 | Flow simulation | **Missing** (Low) | SW Flow Simulation add-in |
 | Motion study | **Missing** (Low) | SW Motion add-in |
 | Fatigue / design study | **Missing** (Low) | SW Simulation Premium |

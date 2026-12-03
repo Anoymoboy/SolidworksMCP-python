@@ -1852,6 +1852,12 @@ pipe cantilever with solid support blocks
   `GetLoadsAndRestraints` returns (`Type` 4), `GravityBeginEdit` works but
   `SetReferenceEntity` throws RPC_E_SERVERFAULT, bare or as a VARIANT.
   Replace it: `DeleteLoadsAndRestraints(<Name>)`, then `AddGravity`.
+- **A truss end does not bond to a solid face.** A beam end touching a solid
+  block connects once joints are recalculated; a truss end does not. A cable
+  (truss) hung from a fixed block was a mechanism, and the iterative solver
+  ran for 2.5 hours at an empty progress bar without the modal box. Make
+  such a member a slender beam (its bending stiffness is negligible); keep
+  trusses for members whose both ends meet other beams.
   `GetGravitationalAcclerationValues(x, y, z)` reads the stored vector back
   as a tuple.
 - **A straight member's length.** `IBody2.GetMassProperties(1.0)` gives the
