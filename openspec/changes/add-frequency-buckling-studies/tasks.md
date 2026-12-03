@@ -92,7 +92,7 @@ in SOLIDWORKS.
 
 ## 4. Phase C: beams
 
-- [ ] 4.1 Live tests: the beam column's Euler factor (29.7, 5 %) and the
+- [x] 4.1 Live tests: the beam column's Euler factor (29.7, 5 %) and the
   beam cantilever's first frequency (20.4 Hz, 5 %), through the tools only.
   Fix what they show (joints, beam treatment on the new types). Verify:
   passing live, then the user's demo sign-off.
