@@ -104,7 +104,7 @@ few minutes: stop, and ask the user to answer or cancel it in SOLIDWORKS.
   components) and the connector-force reader in `get_study_results`. Verify: fake-COM unit tests.
 - [x] 4.4 Tools: both tools, the results message, support levels, hints,
   classifier rules, tool counts. Verify: tool tests.
-- [ ] 4.5 Live tests: the bolted lap joint (prying force 2000 N, 1 %; the
+- [x] 4.5 Live tests: the bolted lap joint (prying force 2000 N, 1 %; the
   reaction 0.5 %), the keyed pin joint (shear 1000 N and bending 10 N·m,
   1 %), a bolt refused without a contact set; the bonded bars' frequency
   (104.8 Hz, 3 %). Verify: passing live, then the user's
