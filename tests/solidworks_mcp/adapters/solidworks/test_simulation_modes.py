@@ -128,7 +128,11 @@ class _FlagSess(_Sess):
         return obj
 
 
-def test_read_mode_results() -> None:
+def test_read_mode_results(monkeypatch: pytest.MonkeyPatch) -> None:
+    from solidworks_mcp.adapters.solidworks import simulation as sim
+
+    # No pywin32 VARIANT off Windows (CI): a plain stand-in, as elsewhere.
+    monkeypatch.setattr(sim, "_variant", lambda kind, value: value)
     sess = _FlagSess()
     freq = modes.read_mode_results(sess, _Res(), "frequency")
     assert freq["modes"][0]["frequency_hz"] == 1.0
