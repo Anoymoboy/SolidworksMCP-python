@@ -334,3 +334,115 @@ async def test_an_axial_load_gives_p_over_a(scratch):
     peak = max(abs(axial["min"]["value"]), abs(axial["max"]["value"]))
     evidence("axial beam stress vs P / A", {"peak_mpa": peak, "hand_mpa": 1000 / area})
     assert peak == pytest.approx(1000 / area, rel=0.01)
+
+
+#: The frame benchmark part (cable, main beam, cross beam as imported bodies);
+#: the test works on a copy. Unset: the test is skipped.
+_FRAME_PART_ENV = "SOLIDWORKS_MCP_BEAM_FRAME_PART"
+#: Its own study's answer and a 2D hand estimate (design.md, open question 4).
+_FILE_STUDY_MM, _HAND_2D_MM = 75.35, 35.8
+
+
+async def _block(
+    adapter: Any, plane: str, offset: float, rect: tuple, reverse: bool
+) -> None:
+    """A 10 mm block on ``plane`` (offset mm), its own body."""
+    from solidworks_mcp.adapters.base import ExtrusionParameters
+
+    name = plane
+    if offset:
+        made = await adapter.create_reference_plane(plane, offset=offset)
+        assert made.is_success, made.error
+        name = made.data["name"]
+    assert (await adapter.create_sketch(name)).is_success
+    assert (await adapter.add_rectangle(*rect)).is_success
+    assert (await adapter.exit_sketch()).is_success
+    block = await adapter.create_extrusion(
+        ExtrusionParameters(depth=10, reverse_direction=reverse, merge_result=False)
+    )
+    assert block.is_success, block.error
+
+
+@pytest.mark.asyncio
+async def test_the_frame_benchmark_part_through_the_tools(scratch, tmp_path):
+    """Task 5.2: the frame benchmark approximation; recorded, not a pass mark.
+
+    Joints A (0, 2000, 0) and B (0, 0, 0) are fixed and C (4000, 0, 300) takes
+    250 N; here each is a small solid block the member end touches. The cable
+    is a slender beam (a truss end does not bond to block A), 3400 N goes on
+    the cross beam and 500 N/m on the main beam, and gravity acts on
+    everything.
+    """
+    import os
+    import shutil
+
+    source = os.environ.get(_FRAME_PART_ENV)
+    if not source or not os.path.isfile(source):
+        pytest.skip(f"set {_FRAME_PART_ENV} to the frame benchmark part")
+    copy = str(tmp_path / "frame_copy.SLDPRT")
+    shutil.copyfile(source, copy)
+    scratch.written_files.append(copy)
+    adapter = scratch.adapter
+    tools = await _tools(adapter)
+    opened = await adapter.open_model(copy)
+    assert opened.is_success, opened.error
+
+    await _block(adapter, "Top Plane", 2000, (-15, -15, 15, 15), False)  # A
+    await _block(adapter, "Right Plane", 0, (-70, -70, 70, 70), True)  # B
+    await _block(adapter, "Front Plane", 300, (3960, -70, 4040, 70), False)  # C
+    await _ok(tools["create_study"], {"name": "Frame tools"})
+    held = await _ok(
+        tools["set_study_beams"],
+        {"bodies": ["Imported2", "Imported3"], "torsional_constant_mm4": 27800},
+        "members as beams",
+    )
+    assert held["beam_count"] == 2
+    # The cable is a slender beam, not a truss: its top end only touches
+    # block A, and a truss end does not bond to a solid face (the study is
+    # then a mechanism and the solver never finishes). A 12 mm rod's bending
+    # stiffness is negligible, so it still behaves as a cable.
+    await _ok(
+        tools["set_study_beams"],
+        {"bodies": ["Imported1"], "torsional_constant_mm4": math.pi * 6**4 / 2},
+        "cable as a slender beam",
+    )
+    for point in ([0, 2010, 0], [-10, 0, 0]):
+        await _ok(tools["add_fixture"], {"faces": [point]}, f"fixture at {point}")
+    down = {"load_type": "force", "direction": "Top Plane", "reverse": True}
+    await _ok(
+        tools["add_load"],
+        {"faces": [[4000, 0, 310]], "value": 250, **down},
+        "250 N at C",
+    )
+    await _ok(
+        tools["add_load"],
+        {"beams": ["Imported3"], "value": 3400, **down},
+        "3400 N on the cross beam",
+    )
+    spread = await _ok(
+        tools["add_load"],
+        {"beams": ["Imported2"], "value": 500, "per_length": True, **down},
+        "500 N/m on the main beam",
+    )
+    await _ok(tools["add_gravity"], {}, "gravity")
+    listed = await _ok(tools["list_studies"], None, "list_studies")
+    entry = next(s for s in listed["studies"] if s["name"] == "Frame tools")
+    assert (entry["body_treatment"], entry["beam_count"]) == ("mixed", 3)
+
+    results = await _solve(tools)
+    mass = await adapter.get_mass_properties()
+    assert mass.is_success, mass.error
+    applied = 250 + 3400 + spread["applied_total_n"] + mass.data.mass * 9.81
+    top = results["displacement_mm"]["max_resultant"]["value"]
+    evidence(
+        "frame benchmark approximation",
+        {
+            "max_displacement_mm": top,
+            "file_study_mm": _FILE_STUDY_MM,
+            "hand_2d_mm": _HAND_2D_MM,
+            "reaction_y_n": results["reaction_force_n"]["y"],
+            "applied_n": applied,
+            "worst_case_mpa": results["beam_stress_mpa"]["worst_case"],
+        },
+    )
+    assert results["reaction_force_n"]["y"] == pytest.approx(applied, rel=5e-3)

@@ -184,7 +184,16 @@ Open questions:
      short by 1500 N.
 
    Hand-checked benchmarks, not that file, are therefore the acceptance
-   test.
+   test. Recorded 2026-12-02 (task 5.2, through the tools only): 78.2 mm,
+   reaction 6212.8 N against 6210.7 N of loads and weight. The +3.8 % over
+   the file's study is the blocks' give, as on the cantilevers (+2 to
+   +4.5 %); the file fixes and loads its joints directly. The 2D estimate
+   leaves out the out-of-plane cross beam's twist on the main beam, the
+   likeliest reason it is about half; both 3D results agree with each
+   other. The cable is a slender beam,
+   not a truss: a truss end does not connect to block A, the study was a
+   mechanism and the iterative solver ran 2.5 hours without finishing or
+   showing the modal box.
 5. **Beam-to-solid connection.** Whether a beam end touching a solid body's
    face is connected to it in a mixed study, with or without
    `IncludeTreatAsJointForClearanceLessThan`, and how much give the

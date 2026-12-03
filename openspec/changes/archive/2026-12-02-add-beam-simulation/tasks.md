@@ -164,7 +164,7 @@ scratch part without saving instead. Never select a simulation element
 
 ## 5. Phase D: docs, benchmark frame and close-out
 
-- [ ] 5.1 Docs:
+- [x] 5.1 Docs:
   - `docs/user-guide/tool-catalog/simulation.md` (new tools and fields, a
     frame example with blocks);
   - tool counts (`check_tool_docs_consistency.py --fix`);
@@ -173,9 +173,10 @@ scratch part without saving instead. Never select a simulation element
   - `SKILL.md` and its simulation reference (the frame workflow).
 
   Verify: `mkdocs build --strict` and the skill tests.
-- [ ] 5.2 Benchmark approximation: "Beam frame 2" (simulation benchmark) on a copy of the part,
+- [x] 5.2 Benchmark approximation: "Beam frame 2" (simulation benchmark) on a copy of the part,
   through the tools only, with:
-  - the cable as a truss;
+  - the cable as a slender beam (a truss end does not connect to block A;
+    as a truss the solve never finished);
   - solid blocks at A and B, fixed, and at C, taking 250 N;
   - 3400 N on beam 3 and 500 N/m on beam 2;
   - gravity.
@@ -183,7 +184,11 @@ scratch part without saving instead. Never select a simulation element
   Record the result next to the file's own study (75.35 mm) and the 2D
   estimate (35.8 mm), and explain the gap. It is not the pass mark. Verify:
   a live test gated on `SOLIDWORKS_MCP_BEAM_FRAME_PART`.
-- [ ] 5.3 Commit the useful spikes (the probe, `spike_beam_adapter.py`) and
+
+  Live 2026-12-02, passing: 78.2 mm (+3.8 % over 75.35 mm, the blocks'
+  give), reaction 6212.8 N against 6210.7 N applied; see design.md, open
+  question 4.
+- [x] 5.3 Commit the useful spikes (the probe, `spike_beam_adapter.py`) and
   delete the throwaway ones. Archive the change and sync the specs. Verify:
   `openspec/specs/tools/beam-simulation/spec.md` exists and the usage-skill
   spec carries the frame workflow.

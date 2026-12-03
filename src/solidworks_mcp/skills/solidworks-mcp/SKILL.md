@@ -342,6 +342,25 @@ To answer "how far does it move / will it hold" on a part:
    F L / E A; cantilever: F L^3 / 3 E I): a wrong face gives a plausible,
    wrong number.
 
+### Frames (weldments): beams and trusses
+
+For the deflection or stress of a frame built with `add_structural_member`:
+
+1. Beam ends cannot be fixed or point-loaded. Extrude a small block where
+   each support or point load is (sketch on a plane through the member end,
+   `create_extrusion` with `merge_result: false`), touching the end.
+2. `create_study`, then `set_study_beams`: members become beams, blocks stay
+   solid. Cables and pin-ended rods: `element: "truss"` on those members,
+   only if both ends meet other members; a truss end does not connect to a
+   block (the solve never finishes), so keep such a member a beam.
+3. `add_fixture` / point `add_load` on the blocks' faces (a face on a beam is
+   refused). A distributed load: `add_load` with `beams` and `per_length:
+   true` (N/m; the reply gives the newtons applied). Self-weight:
+   `add_gravity`.
+4. `run_study`, then `get_study_results`: report `beam_stress_mpa`
+   (`worst_case`), not von Mises (which covers only the blocks). Check against
+   beam theory (cantilever: F L^3 / 3 E I, stress M c / I).
+
 Details, units and limits: [references/simulation.md](references/simulation.md).
 
 ## What doesn't work yet
