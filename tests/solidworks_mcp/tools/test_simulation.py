@@ -182,6 +182,51 @@ async def test_frequency_and_buckling_setup_through_the_tools(
 
 
 @pytest.mark.asyncio
+async def test_frequency_and_buckling_results_through_the_tools(
+    mcp_server, mock_adapter, mock_config, monkeypatch
+) -> None:  # noqa: ANN001
+    from solidworks_mcp.adapters.base import AdapterResult, AdapterResultStatus
+
+    await register_simulation_tools(mcp_server, mock_adapter, mock_config)
+    tools = await _tools(mcp_server)
+    await _block(mock_adapter)
+    await tools["create_study"]({"name": "F", "study_type": "frequency", "modes": 2})
+    await tools["add_fixture"]({"faces": ["mock:1"]})
+    await tools["set_study_material"]({"material_name": "AISI 1020"})
+    await tools["run_study"]()
+    freq = await tools["get_study_results"]()
+    assert freq["message"] == "First natural frequency 100.0 Hz (2 mode(s) found)"
+
+    await tools["create_study"]({"name": "B", "study_type": "buckling"})
+    await tools["add_fixture"]({"faces": ["mock:1"]})
+    await tools["add_load"]({"faces": ["mock:0"], "load_type": "force", "value": 1000})
+    await tools["run_study"]()
+    buck = await tools["get_study_results"]()
+    assert buck["message"] == (
+        "Critical buckling load factor 40.0: the part buckles at 40.0 x the "
+        "applied loads"
+    )
+
+    async def tension(study: Any = None) -> AdapterResult:
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data={
+                "study": "B",
+                "study_type": "buckling",
+                "modes": [{"mode": 1, "load_factor": -43.19}],
+                "critical_load_factor": None,
+            },
+        )
+
+    monkeypatch.setattr(mock_adapter, "get_study_results", tension)
+    negative = await tools["get_study_results"]()
+    assert negative["message"] == (
+        "No positive buckling load factor (lowest -43.19): the part buckles only "
+        "under the reversed loads"
+    )
+
+
+@pytest.mark.asyncio
 async def test_c049_through_the_tools(
     mcp_server, mock_adapter, mock_config, tmp_path
 ) -> None:  # noqa: ANN001
