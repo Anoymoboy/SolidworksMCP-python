@@ -112,11 +112,11 @@ few minutes: stop, and ask the user to answer or cancel it in SOLIDWORKS.
 
 ## 5. Phase D: docs and close-out
 
-- [ ] 5.1 Docs: the simulation catalog page (assemblies, contacts,
+- [x] 5.1 Docs: the simulation catalog page (assemblies, contacts,
   connectors, examples, limits), tool counts, API coverage 2.19, pitfalls,
   `SKILL.md` and its simulation reference. Verify: `mkdocs build --strict`,
   the tool-count check and the skill tests.
-- [ ] 5.2 Commit the useful probe and delete throwaway spikes. Archive the
+- [x] 5.2 Commit the useful probe and delete throwaway spikes. Archive the
   change and sync the specs. Verify:
   `openspec/specs/tools/assembly-simulation/spec.md` exists, and the
   static, face-inspection and usage-skill specs carry the changes.

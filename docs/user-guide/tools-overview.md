@@ -1,6 +1,6 @@
 # Tools Overview
 
-The SolidWorks MCP Server provides 235 specialized tools for CAD automation. This page is a navigation map, not a tutorial.
+The SolidWorks MCP Server provides 238 specialized tools for CAD automation. This page is a navigation map, not a tutorial.
 
 ## Read this first
 
@@ -61,7 +61,7 @@ The SolidWorks MCP Server provides 235 specialized tools for CAD automation. Thi
 
     Dynamic VBA code generation for complex operations exceeding COM parameter limits.
 
-    [**10 tools available** :octicons-arrow-right-24:](#vba-generation)
+    [**15 tools available** :octicons-arrow-right-24:](#vba-generation)
 
 - :material-file-document:{ .lg .middle } **Template Management**
 
@@ -131,9 +131,9 @@ The SolidWorks MCP Server provides 235 specialized tools for CAD automation. Thi
 
     ---
 
-    SOLIDWORKS Simulation linear static studies: material, fixtures, loads and remote loads, H-adaptive, mesh, solve and results in N, MPa and mm.
+    SOLIDWORKS Simulation linear static, frequency and buckling studies on parts and assemblies: material, fixtures, loads, gravity, frames as beams, contacts, bolts and pins, mesh, solve and results in N, MPa, mm and Hz.
 
-    [**10 tools available** :octicons-arrow-right-24:](tool-catalog/simulation.md)
+    [**15 tools available** :octicons-arrow-right-24:](tool-catalog/simulation.md)
 
 </div>
 
@@ -155,9 +155,9 @@ The SolidWorks MCP Server provides 235 specialized tools for CAD automation. Thi
 | **Template Management** | 6 | Medium | Standardization and reuse |
 | **Macro Recording** | 7 | High | Workflow capture and optimization |
 | **Docs Discovery** | 2 | Medium | API and COM discovery workflows |
-| **Simulation** | 10 | High | Linear static stress and displacement studies, remote loads, H-adaptive |
+| **Simulation** | 15 | High | Static, frequency and buckling studies on parts and assemblies, frames, contacts, bolts and pins |
 
-**Total: 235 Tools**
+**Total: 238 Tools**
 
 ## Tool Design Principles
 

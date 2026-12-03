@@ -38,6 +38,14 @@ cover:
   then `run_study` and the modes from `get_study_results`; the buckling load
   is the applied loads times `critical_load_factor`; both checked against a
   hand estimate (a cantilever's first frequency, a column's Euler load);
+- the assembly workflow: `create_study` on the assembly, faces named by
+  `component` and a point in that part's coordinates (`list_faces` with
+  `component`), `set_study_material` per component, `add_contact_set` for
+  parts that touch without being bonded (touching parts are bonded
+  otherwise), `add_bolt_connector` (after a no-penetration contact set
+  between the bolted parts) and `add_pin_connector` for fasteners,
+  then `connector_forces` from `get_study_results`, checked against
+  equilibrium;
 - reading back after every change, and what a success does and does not
   prove;
 - recovering from a failure (`rebuild_model`, `undo`, `get_model_info`);
@@ -84,6 +92,14 @@ cover:
   loading the frequency study only when the problem pre-stresses the part
 - **AND** tells it to report the buckling load as the applied load times
   `critical_load_factor`, checked against a hand estimate
+
+#### Scenario: An agent is asked about a bolted joint
+
+- **WHEN** an agent is asked for the force in a bolt joining two plates
+- **THEN** the skill leads it through the assembly workflow: component
+  faces, a no-penetration contact between the plates, the bolt connector,
+  and the bolt's axial force from `connector_forces`
+- **AND** tells it to check that force against the applied load
 
 ### Requirement: The skill names only real tools, correctly
 

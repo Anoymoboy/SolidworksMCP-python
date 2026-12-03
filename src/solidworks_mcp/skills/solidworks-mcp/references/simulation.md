@@ -1,6 +1,7 @@
 # Simulation (linear static, frequency and buckling studies)
 
-The simulation tools drive SOLIDWORKS Simulation on the active part. They
+The simulation tools drive SOLIDWORKS Simulation on the active part or
+assembly. They
 need a licence that includes Simulation; `create_study` loads the add-in
 (a few seconds the first time). If a tool answers
 `error_type: simulation_unavailable`, tell the user to enable SOLIDWORKS
@@ -17,6 +18,7 @@ Simulation under Tools > Add-ins.
 | Stress, elastic modulus, yield strength | MPa |
 | Natural frequency | Hz (also rad/s and period in s) |
 | Buckling load factor | none: buckling load = applied loads x factor |
+| Connector forces | N (shear, axial), N·m (bending, torque) |
 
 ## The workflow
 
@@ -159,13 +161,52 @@ Checks:
 Live, the default mesh was within 0.1 % of these on a slender solid bar, and
 within 2 % on a pipe beam standing on a fixed plate (the plate's give).
 
+## Assemblies: contacts, bolts and pins
+
+`create_study`, `set_study_material`, `add_fixture`, `add_load`,
+`run_study`, `get_study_results` and `list_studies` all work on an active
+assembly. A face is `{"component": "<instance>", "point_mm": [x, y, z]}`,
+the point in **that part's** coordinates, as `add_mate` takes it;
+`list_faces` with `component` reports such points. `insert_component`
+places a part's centre (bounding box) at the given point, not its origin.
+
+- **Materials:** `set_study_material` with `component` sets one part; without
+  it, every part.
+- **Contacts:** touching components are bonded. `add_contact_set` with
+  `faces_a` on one component and `faces_b` on another: `no_penetration`
+  (they may separate and slide), `bonded` or `free`. Frequency and buckling
+  studies solve every contact as bonded, so the tool refuses a
+  no-penetration set on them.
+- **Bolts:** `add_bolt_connector` with `head_edge` and `nut_edge`, a point
+  on the rim of each hole where the head and nut sit, and
+  `shank_diameter_mm` (optional `head_diameter_mm`, `preload_n` default 1 N,
+  `material` default Alloy Steel). It refuses a bolt with no contact set
+  between the two parts, and a zero preload: each would stop the solve on a
+  SOLIDWORKS dialog.
+- **Pins:** `add_pin_connector` with the two coaxial hole cylinders;
+  `keyed: true` stops it turning, so it carries torque.
+- **Results:** `connector_forces`, one entry per connector: `name`, `type`,
+  `shear_n`, `axial_n` (positive in tension), `bending_n_m`, `torque_n_m`.
+  `list_studies` adds `contact_set_count` and `connector_count`.
+
+Checks: a bolt that holds a lapped plate against prying carries the load
+times the lever ratio (live: 1996.7 N for 2000 N); a pin in single shear
+carries the load, with bending = load x the offset to the shear plane (live:
+1000.0 N, 10.009 N·m for 10 N·m); two bonded bars vibrate as one bar (live:
+104.80 Hz for 104.77 Hz).
+
+If a solve fails right after an earlier failed solve (a "Surface-to-surface
+bond" message, or no results), run the study again: the same setup solves.
+
 ## Limits
 
-- Parts only; static, frequency and buckling studies only (frequency needs a
+- Parts and assemblies; static, frequency and buckling studies only (frequency needs a
   fixture: no free-free modes or soft springs; modes by count only); fixed, immovable, roller and hinge
   fixtures (no symmetry); force, pressure, remote force and gravity loads,
   uniform. Beams: no joint picks or end releases; per-length loads measure
-  straight members only.
+  straight members only. Assemblies: bonded, no-penetration and free
+  contacts (no friction or shrink fit); bolt and pin connectors only (no
+  springs, bearings or welds); no contact pressure or per-component stress.
   Adaptive: H-adaptive with default settings only. No mesh controls, plots
   or reports.
 - A study's fixtures and loads cannot be edited or removed by these tools; to

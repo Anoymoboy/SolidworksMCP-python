@@ -56,6 +56,15 @@ _RESPONSE_KEYS = {
     "load_factor",
     "mass_participation",
     "period_s",
+    # assembly studies: contacts and connectors (and a contact_type value)
+    "axial_n",
+    "bending_n_m",
+    "connector_count",
+    "connector_forces",
+    "contact_set_count",
+    "no_penetration",
+    "shear_n",
+    "torque_n_m",
     # set_study_beams / add_load on beams / add_gravity / beam results
     "applied_total_n",
     "beam_stress_mpa",
@@ -240,4 +249,19 @@ def test_the_simulation_section_teaches_frequency_and_buckling() -> None:
         "frequency_hz",
         "P_cr",
     ):
+        assert phrase in text, phrase
+
+
+def test_the_simulation_section_teaches_assemblies() -> None:
+    """The usage-skill spec: component faces, contacts, bolts, pins, forces."""
+    text = (SKILL_DIR / "SKILL.md").read_text(encoding="utf-8")
+    for tool in (
+        "add_contact_set",
+        "add_bolt_connector",
+        "add_pin_connector",
+        "list_faces",
+        "set_study_material",
+    ):
+        assert f"`{tool}`" in text, tool
+    for phrase in ('"component"', "no_penetration", "connector_forces", "axial_n"):
         assert phrase in text, phrase

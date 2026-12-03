@@ -1923,6 +1923,11 @@ saved parts inserted at offsets.
 - **`GetConnectorForces2(1, name, 0, err)`**: 16 values per location -
   shear x, y, z, resultant; axial x, y, z, signed; bending x, y, z,
   resultant; torque x, y, z, signed; units 0 = N and N·m (1 = lbf).
+- **Pins take the hole cylinders.** `AddPinConnector(faces_a, faces_b,
+  err)`; `IncludeTypeWithKey = True` keys it (it then carries torque).
+- **Connectors live among the loads.** The loads-and-restraints manager lists
+  bolts (`Type` 36) and pins (`Type` 34) beside fixtures and loads; skip them
+  when counting loads.
 - **Materials per component:** `SetLibraryMaterialToAllBodiesByCompName(
   comp, "SOLIDWORKS Materials", name)` returns 0 and sticks.
 - **Reactions** keep the part layout (nine values per node); summed, they
