@@ -1,4 +1,4 @@
-# Simulation (linear static studies)
+# Simulation (linear static, frequency and buckling studies)
 
 The simulation tools drive SOLIDWORKS Simulation on the active part. They
 need a licence that includes Simulation; `create_study` loads the add-in
@@ -15,6 +15,8 @@ Simulation under Tools > Add-ins.
 | Remote load (`add_remote_load`) | `force_n` in N, `location_mm` in mm, global axes |
 | Element size, displacement | mm |
 | Stress, elastic modulus, yield strength | MPa |
+| Natural frequency | Hz (also rad/s and period in s) |
+| Buckling load factor | none: buckling load = applied loads x factor |
 
 ## The workflow
 
@@ -123,9 +125,44 @@ F L^3 / (3 E I) or w L^4 / (8 E I), a few percent more from the block's give;
 stress M c / I. Blocks add stiffness and mass a real joint would not: keep
 them small, and say so when reporting.
 
+## Natural frequencies and buckling
+
+`create_study` with `study_type: "frequency"` or `"buckling"`; `modes` is how
+many modes to find (1-50; default 5 and 1). Everything else is set up as for
+a static study, including frames (beams on solid blocks).
+
+- **Frequency.** Material and a fixture; `run_study` needs no load. A load
+  is optional and pre-stresses the part: compression lowers the frequencies,
+  tension raises them (the load tools' reply says so). Add one only when the
+  problem says the part is loaded while it vibrates.
+  `get_study_results`: `modes` (`mode`, `frequency_hz`, `angular_rad_s`,
+  `period_s`, `mass_participation` `{x, y, z}`) and
+  `cumulative_mass_participation`. Square or round sections have two modes
+  at the same frequency (bending both ways): report the first.
+- **Buckling.** Material, a fixture and the load. `get_study_results`:
+  `modes` (`mode`, `load_factor`) and `critical_load_factor`, the lowest
+  positive factor. The buckling load is the applied loads times it; with a
+  1000 N load and a factor of 43.2 the part buckles at 43 200 N. If every
+  factor is negative (`critical_load_factor` null), the part buckles only
+  under the reversed load: say so rather than reporting a negative load.
+- No displacements, stresses or reactions are reported for these types:
+  mode shapes are normalized, so their size means nothing.
+
+Checks:
+
+- cantilever, first frequency: f1 = (1.875^2 / (2 pi)) sqrt(E I / (rho A L^4))
+  (L in m, E in Pa, rho in kg/m3; mode 2 of a fixed-free beam is 6.27 x f1);
+- a pre-stressed frequency: f1 sqrt(1 - P / P_cr) under compression P;
+- fixed-free column: P_cr = pi^2 E I / (4 L^2); pinned-pinned: pi^2 E I / L^2;
+  the expected factor is P_cr / P.
+
+Live, the default mesh was within 0.1 % of these on a slender solid bar, and
+within 2 % on a pipe beam standing on a fixed plate (the plate's give).
+
 ## Limits
 
-- Parts only; static studies only; fixed, immovable, roller and hinge
+- Parts only; static, frequency and buckling studies only (frequency needs a
+  fixture: no free-free modes or soft springs; modes by count only); fixed, immovable, roller and hinge
   fixtures (no symmetry); force, pressure, remote force and gravity loads,
   uniform. Beams: no joint picks or end releases; per-length loads measure
   straight members only.

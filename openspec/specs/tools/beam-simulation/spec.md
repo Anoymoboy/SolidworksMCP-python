@@ -10,8 +10,8 @@ results are beam stresses. Units are N, N/m, MPa and mm throughout.
 ## Requirements
 ### Requirement: set_study_beams sets how bodies are treated
 
-`set_study_beams` SHALL set how bodies of a static study are treated,
-through the adapter method `set_study_beams`:
+`set_study_beams` SHALL set how bodies of a static, frequency or buckling
+study are treated, through the adapter method `set_study_beams`:
 - `bodies` is `"all"` (the default), or a list of body names or mm points
   on a body;
 - `element` is `beam` (the default), `truss` or `solid`;
@@ -56,6 +56,12 @@ select any simulation element.
   on no body
 - **THEN** the call fails with `invalid_input` naming it, and no body is
   changed
+
+#### Scenario: Beams in a buckling study
+
+- **WHEN** an agent creates a buckling study on a part with one structural
+  member and two solid blocks and calls `set_study_beams` with no arguments
+- **THEN** the reply lists the member as `beam` and the blocks as `solid`
 
 ### Requirement: Frames are supported through solid bodies
 
@@ -176,7 +182,8 @@ the stresses are beam stresses. A mixed study SHALL report both sets, with
 
 The beam behaviour SHALL fail with a named `error_type` and add nothing in
 each of these cases:
-- a study that is not static, or a part with no bodies: `invalid_input`;
+- a study that is not static, frequency or buckling, or a part with no
+  bodies: `invalid_input`;
 - `beams` on a study with no beams: `invalid_input`, with a hint to call
   `set_study_beams`;
 - `per_length` without `beams`: `invalid_input`;
