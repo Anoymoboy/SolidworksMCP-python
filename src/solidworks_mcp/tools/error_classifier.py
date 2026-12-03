@@ -188,6 +188,28 @@ DEFAULT_RULES: tuple[ErrorRule, ...] = (
             r"study_type must be one of",
         ),
     ),
+    # Before not_found: "is not in the study" would match its patterns.
+    ErrorRule(
+        error_type=INVALID_INPUT,
+        hint=(
+            'On an assembly, name each face as {"component": <instance name>, '
+            '"point_mm": [x, y, z]} with the point in that part\'s own '
+            "coordinates (list_faces with component lists them); on a part, give "
+            "a face_id or an [x, y, z] point. component applies to assemblies "
+            "only."
+        ),
+        patterns=(
+            r"has no component\. On an assembly",
+            r"names a component, but the active document is a part",
+            r"needs a component: the instance name",
+            r"needs point_mm",
+            r"component applies to an assembly",
+            r"On an assembly, give component",
+            r"component must be a component instance name",
+            r": no face of .+ \(its own part coordinates\)",
+            r"is not in the study \(it holds",
+        ),
+    ),
     # Before not_found: a body name such as 'no such body' would match it.
     ErrorRule(
         error_type=INVALID_INPUT,

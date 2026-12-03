@@ -47,20 +47,20 @@ few minutes: stop, and ask the user to answer or cancel it in SOLIDWORKS.
 
 ## 2. Phase A: studies on assemblies
 
-- [ ] 2.1 Pure helpers in `adapters/solidworks/simulation_assembly.py`:
+- [x] 2.1 Pure helpers in `adapters/solidworks/simulation_assembly.py`:
   face-item validation (component and point on an assembly), the
   part-or-assembly gate, and messages. Verify: unit tests at 100 %.
-- [ ] 2.2 `base.py`: `component` on `set_study_material` and `list_faces`,
+- [x] 2.2 `base.py`: `component` on `set_study_material` and `list_faces`,
   documented. Pass-throughs in `circuit_breaker.py` and
   `connection_pool.py`. Verify: base and wrapper tests.
-- [ ] 2.2m Mock adapter: assembly studies, component faces on a canned
+- [x] 2.2m Mock adapter: assembly studies, component faces on a canned
   block per component, `component` on `set_study_material` and
   `list_faces`, the same validation and errors. Verify: mock tests.
-- [ ] 2.3 Real adapter: the gate on every simulation method (part-only kept
+- [x] 2.3 Real adapter: the gate on every simulation method (part-only kept
   for `set_study_beams` and `create_solid_copy`); assembly faces in
   `resolve_faces`; per-component materials; `list_faces` with `component`.
   Verify: fake-COM unit tests.
-- [ ] 2.4 Tools: the face-item shape in every simulation tool that takes
+- [x] 2.4 Tools: the face-item shape in every simulation tool that takes
   faces, `component` on `set_study_material` and `list_faces`, messages,
   hints and classifier rules. Verify: tool and classifier tests.
 - [ ] 2.5 Live tests: the steel and aluminium bar against the series

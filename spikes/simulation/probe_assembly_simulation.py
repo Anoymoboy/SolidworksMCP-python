@@ -218,10 +218,23 @@ async def case_bar(a):
                 p("SetLibraryMaterialToAllBodiesByCompName", lib, sm.SetLibraryMaterialToAllBodiesByCompName(names[1], lib, "6061 Alloy"))
             except Exception as exc:  # noqa: BLE001
                 p("SetLibraryMaterial... raised", lib, repr(exc)[:200])
-        global_contact(sess, st, "default")
+        p("steel material", sm.SetLibraryMaterialToAllBodiesByCompName(names[0], "SOLIDWORKS Materials", "Plain Carbon Steel"))
+        if os.environ.get("PROBE_BOND"):
+            # An explicit bonded set (code 1) between the touching ends.
+            cm = sess.flag(st.ContactManager, "CreateContactSet")
+            err = S._out_int()
+            cs = cm.CreateContactSet(
+                1,
+                S._variant("entities", [comp_face(a, names[0], [50, 0, 0])]),
+                S._variant("entities", [comp_face(a, names[1], [0, 0, 0])]),
+                err,
+            )
+            p("bonded set", cs is not None, S._code(err))
         fix(sess, st, [comp_face(a, names[0], [0, 0, 0])])
         push(sess, st, [comp_face(a, names[1], [50, 0, 0])], 1000.0)
-        if solve(sess, st) == 0:
+        code = solve(sess, st)
+        p("results present", sess._try(lambda: st.Results) is not None)
+        if code == 0 and sess._try(lambda: st.Results) is not None:
             static_results(sess, st)
         p("HAND series 0.009627 mm (steel+alu), all steel 0.004762 mm")
         return "ok"

@@ -821,26 +821,39 @@ class FaceInspector:
     Args:
         adapter: A connected ``PyWin32Adapter`` (needs ``currentModel`` and
             ``_attempt``).
+        component: An assembly's ``IComponent2`` and its instance name, to
+            describe that component's faces instead (positions in its own
+            part coordinates; ``face_id`` is None, as part ids do not
+            resolve on an assembly).
     """
 
-    def __init__(self, adapter: Any) -> None:
+    def __init__(self, adapter: Any, component: tuple[Any, str] | None = None) -> None:
         self._adapter = adapter
+        self._component = component
 
     def _try(self, fn: Any, default: Any = None) -> Any:
         return _attempt(self._adapter, fn, default)
+
+    def _bodies_of(self, code: int) -> list[Any]:
+        """The solid (0) or surface (1) bodies of the part or the component."""
+        if self._component is not None:
+            owner = self._component[0]
+            _flag(self._adapter, owner, "GetBodies2")
+            return as_list(self._try(lambda: owner.GetBodies2(code)))
+        model = self._adapter.currentModel
+        _flag(self._adapter, model, "GetBodies2")
+        return as_list(self._try(lambda: model.GetBodies2(code, False)))
 
     def _faces(self) -> list[tuple[int, Any]]:
         """Every face of the solid bodies, then of the surface bodies.
 
         Fills ``self._bodies`` (``body_index`` -> ``(name, kind)``).
         """
-        model = self._adapter.currentModel
-        _flag(self._adapter, model, "GetBodies2")
         self._bodies: dict[int, tuple[str, str]] = {}
         out: list[tuple[int, Any]] = []
         body_index = 0
         for code, kind in ((0, "solid"), (1, "surface")):
-            bodies = as_list(self._try(lambda c=code: model.GetBodies2(c, False)))
+            bodies = self._bodies_of(code)
             for body in bodies:
                 name = str(self._try(lambda b=body: b.Name) or "")
                 self._bodies[body_index] = (name, kind)
@@ -899,6 +912,8 @@ class FaceInspector:
                 "body_kind": body_kind,
                 **entry,
             }
+            if self._component is not None:
+                entry = {"component": self._component[1], **entry, "face_id": None}
             entry["adjacent_faces"] = self._adjacent(face, index, handles)
             faces.append(entry)
         return {

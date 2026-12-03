@@ -163,6 +163,11 @@ pin (shear), so the equilibrium shape is testable. Not engineering results.
 - **Solver dialogs.** Two more dialogs stop `RunAnalysis` on bolts (D5);
   the tool refuses the setups that raise them. Others may exist for setups
   the probe did not try.
+- **A failed solve after a failed solve.** In phase A's live runs, the first
+  solve after a failed one twice stopped on a bond error dialog and then
+  returned 0 with no results; ten further solves of the same bars (five
+  with an explicit bonded set) all passed. `run_study` now refuses to report
+  success without results, so the agent sees the failure and runs again.
 - **Mesh size.** Assemblies mesh slower than single parts; the live tests
   use small plates and the default mesh.
 - **Material read-back.** Simulation cannot report a study's material name

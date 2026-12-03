@@ -174,7 +174,7 @@ async def test_needs_a_part() -> None:
     adapter = MockSolidWorksAdapter({})
     await adapter.connect()
     assert (await adapter.create_study("S")).error == "No active model"
-    await adapter.create_assembly()
+    await adapter.create_drawing()
     for method, args in (
         ("create_study", ("S",)),
         ("list_studies", ()),
@@ -185,10 +185,14 @@ async def test_needs_a_part() -> None:
         ("mesh_study", ()),
         ("get_study_results", ()),
         ("add_remote_load", (["mock:0"], [1, 0, 0], [0, 0, 0], "rigid")),
-        ("create_solid_copy", ()),
+        ("add_gravity", ()),
     ):
         result = await getattr(adapter, method)(*args)
-        assert "requires an active part" in (result.error or ""), method
+        assert "requires an active part or assembly" in (result.error or ""), method
+    await adapter.create_assembly()  # beams and the solid copy stay part-only
+    for method in ("create_solid_copy", "set_study_beams"):
+        result = await getattr(adapter, method)()
+        assert "requires an active part document" in (result.error or ""), method
 
 
 @pytest.mark.asyncio
@@ -337,3 +341,70 @@ async def test_mock_frequency_and_buckling_results() -> None:
     await adapter.run_study()
     static = (await adapter.get_study_results()).data
     assert static["study_type"] == "static" and "modes" not in static
+
+
+async def _assembly() -> MockSolidWorksAdapter:
+    adapter = MockSolidWorksAdapter({})
+    await adapter.connect()
+    await adapter.create_assembly()
+    await adapter.insert_component("C:/parts/a.sldprt")
+    await adapter.insert_component("C:/parts/b.sldprt", 50, 0, 0)
+    return adapter
+
+
+@pytest.mark.asyncio
+async def test_an_assembly_study_names_faces_by_component() -> None:
+    adapter = await _assembly()
+    listed = await adapter.list_faces(component="component-1")
+    face = listed.data["faces"][0]
+    assert face["component"] == "component-1" and face["face_id"] is None
+    point = face["point_on_face_mm"]
+
+    created = await adapter.create_study("Joint")
+    assert created.data["material"] == "per component"
+    every = await adapter.set_study_material("AISI 1020")
+    assert every.data["components"] == ["component-1", "component-2"]
+    one = await adapter.set_study_material("6061-T6 (SS)", component="component-2")
+    assert one.data["components"] == ["component-2"]
+    fixed = await adapter.add_fixture([{"component": "component-1", "point_mm": point}])
+    assert fixed.is_success, fixed.error
+    assert fixed.data["faces"][0]["component"] == "component-1"
+    assert "face_id" not in fixed.data["faces"][0]
+    load = await adapter.add_load(
+        [{"component": "component-2", "point_mm": point}], "force", 100.0
+    )
+    assert load.is_success, load.error
+    assert (await adapter.run_study()).is_success
+    entry = (await adapter.list_studies()).data["studies"][0]
+    assert entry["material"] == "per component"
+
+
+@pytest.mark.asyncio
+async def test_assembly_study_errors() -> None:
+    adapter = await _assembly()
+    await adapter.create_study("Joint")
+    for faces, fragment in (
+        ([[0.0, 0.0, 0.0]], "has no component"),
+        ([{"component": "nope-1", "point_mm": [0, 0, 0]}], "Component(s) not found"),
+        ([{"component": "component-1", "point_mm": [500, 500, 500]}], "no face of"),
+    ):
+        result = await adapter.add_fixture(faces)
+        assert fragment in (result.error or ""), fragment
+    assert "Component(s) not found" in (
+        (await adapter.list_faces(component="nope-1")).error or ""
+    )
+    for args, kwargs, fragment in (
+        (("Unobtainium",), {}, "not found"),
+        (("AISI 1020",), {"component": "nope-1"}, "Component(s) not found"),
+    ):
+        result = await adapter.set_study_material(*args, **kwargs)
+        assert fragment in (result.error or ""), fragment
+
+    part = await _block()
+    await part.create_study("S")
+    on_part = await part.set_study_material("AISI 1020", component="component-1")
+    assert "component applies to an assembly" in (on_part.error or "")
+    listed = await part.list_faces(component="component-1")
+    assert "component applies to an assembly" in (listed.error or "")
+    comp = await part.add_fixture([{"component": "component-1", "point_mm": [0, 0, 0]}])
+    assert "names a component" in (comp.error or "")

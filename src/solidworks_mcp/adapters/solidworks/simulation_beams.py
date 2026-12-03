@@ -26,6 +26,7 @@ import math
 import re
 from typing import Any
 
+from .simulation_assembly import study_doc_problem
 from .simulation_modes import study_kind, with_prestress_note
 
 #: ``CWBeamBody.BeamType`` for each element; ``solid`` is not a beam.
@@ -714,7 +715,6 @@ class SolidWorksSimulationBeamMixin:
             _invalid,
             _out_double,
             _out_int,
-            _part_problem,
             _variant,
             reference_plane,
         )
@@ -729,7 +729,7 @@ class SolidWorksSimulationBeamMixin:
                 "direction must be a reference plane's name (e.g. 'Top Plane'); "
                 "gravity acts along its normal."
             )
-        failure = _part_problem(self, "add_gravity")
+        failure = study_doc_problem(self, "add_gravity")
         if failure:
             return failure
         values = gravity_values(size, bool(reverse))

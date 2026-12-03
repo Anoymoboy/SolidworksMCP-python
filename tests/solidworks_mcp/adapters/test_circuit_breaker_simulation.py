@@ -11,7 +11,7 @@ from solidworks_mcp.adapters.circuit_breaker import CircuitBreakerAdapter
 
 _CALLS: dict[str, tuple[Any, ...]] = {
     "create_study": ("S", "static", "h", None),
-    "set_study_material": ("AISI 1020", None, "S"),
+    "set_study_material": ("AISI 1020", None, "S", "Plate-1"),
     "add_fixture": (["pr1:a"], "fixed", "S"),
     "add_load": (None, "force", 10.0, "Top Plane", True, "S", ["pipe[1]"], True),
     "add_remote_load": (

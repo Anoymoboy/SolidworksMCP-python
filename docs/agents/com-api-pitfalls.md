@@ -1927,6 +1927,14 @@ saved parts inserted at offsets.
   comp, "SOLIDWORKS Materials", name)` returns 0 and sticks.
 - **Reactions** keep the part layout (nine values per node); summed, they
   balance the load on an assembly too.
+- **A solve can fail once after an earlier failed solve.** Twice, the first
+  solve after a failed one stopped on "Surface-to-surface bond: Source
+  surface/edge is not defined properly", then "<study> : Failed"; once the
+  dialogs were dismissed `RunAnalysis` still returned 0, with no results.
+  The same setup then solved in 1.5 s, nine times in a row. Check
+  `Results` after `RunAnalysis`, and run the study again.
+- **`insert_component` places the part's centre** (bounding box) at the given
+  point, not its origin: a 50 mm bar inserted at x = 0 spans -25 to 25.
 
 ## Adapter wiring traps — not COM, same silent-failure shape
 

@@ -19,9 +19,10 @@ that component's part coordinates (as `add_mate` takes it). Only that
 component's faces are searched. The reply SHALL list each resolved face
 with its `component`, `surface` and `area_mm2`.
 
-An item without `component` on an assembly, a component the assembly does
-not have, or a point on no face of the component SHALL fail with
-`invalid_input` naming the item, and add nothing.
+An item without `component` on an assembly, or a point on no face of the
+component, SHALL fail with `invalid_input` naming the item; a component the
+assembly does not have SHALL fail with `not_found` listing the components,
+as `add_mate` does. Nothing is added.
 
 #### Scenario: A fixture on a component face
 
@@ -38,7 +39,7 @@ not have, or a point on no face of the component SHALL fail with
 #### Scenario: An unknown component
 
 - **WHEN** an item names `Nope-1`
-- **THEN** the call fails with `invalid_input` and lists the assembly's
+- **THEN** the call fails with `not_found` and lists the assembly's
   components
 
 ### Requirement: Components have their own materials
@@ -167,7 +168,7 @@ study SHALL fail with `invalid_input`: SOLIDWORKS solves it as bonded
 `add_contact_set`, `add_bolt_connector` and `add_pin_connector` SHALL fail
 with `invalid_input` on a part ("contacts and connectors join components of
 an assembly"). `set_study_beams` and `create_solid_copy` SHALL fail with
-`invalid_input` on an assembly. The Simulation add-in missing SHALL give
+`wrong_document_type` on an assembly, as for any other wrong document. The Simulation add-in missing SHALL give
 `simulation_unavailable`.
 
 #### Scenario: A contact set on a part

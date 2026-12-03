@@ -757,6 +757,7 @@ class ListFacesInput(CompatInput):
             (normalised to a lower-case list).
         min_area_mm2 (float | None): Keep only faces at least this large.
         limit (int): Return at most this many faces.
+        component (str | None): On an assembly, the component to describe.
     """
 
     surface_type: list[str] | str | None = Field(
@@ -774,6 +775,13 @@ class ListFacesInput(CompatInput):
         default=200,
         description="Return at most this many faces (filters apply first; "
         "`truncated` says when more matched)",
+    )
+    component: str | None = Field(
+        default=None,
+        description="Assembly only (required there): the component instance "
+        "name (e.g. 'Plate-1') whose faces to list; positions are in its own "
+        "part coordinates, ready for a simulation tool's "
+        '{"component", "point_mm"} faces',
     )
 
     def model_post_init(self, __context: Any) -> None:
@@ -2133,6 +2141,7 @@ async def register_modeling_tools(
             None if surface_types is None else list(surface_types),
             input_data.min_area_mm2,
             input_data.limit,
+            input_data.component,
         )
         require_success(result)
         data = result.data if isinstance(result.data, dict) else {}

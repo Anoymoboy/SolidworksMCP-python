@@ -227,24 +227,48 @@ class SolidWorksSelectionMixin:
         surface_type: list[str] | None = None,
         min_area_mm2: float | None = None,
         limit: int = DEFAULT_FACE_LIMIT,
+        component: str | None = None,
     ) -> AdapterResult[dict[str, Any]]:
         """Describe the faces of the active part's solid bodies (read-only).
 
-        See ``SolidWorksAdapter.list_faces`` for the contract; the reads live
-        in ``face_selection.FaceInspector``.
+        On an assembly, ``component`` names the component whose faces to
+        describe, in its own part coordinates. See
+        ``SolidWorksAdapter.list_faces`` for the contract; the reads live in
+        ``face_selection.FaceInspector``.
         """
+        from .simulation_assembly import find_components, is_assembly, study_doc_problem
+
         types = normalize_surface_types(surface_type)
         problem = validate_face_list_query(types, min_area_mm2, limit)
         if problem:
             return AdapterResult(status=AdapterResultStatus.ERROR, error=problem)
-        failure = self._part_problem("list_faces")
+        name = str(component).strip() if component is not None else None
+        failure = study_doc_problem(self, "list_faces")
         if failure:
             return failure
-        return run_clean(
-            self,
-            "list_faces",
-            lambda: FaceInspector(self).list_faces(types, min_area_mm2, limit),
-        )
+        assembly = is_assembly(self)
+        if name is not None and not assembly:
+            return AdapterResult(
+                status=AdapterResultStatus.ERROR,
+                error="component applies to an assembly; the active document is a "
+                "part, so leave it out.",
+            )
+        if assembly and not name:
+            listed = await self.list_components()
+            held = ", ".join(listed.data or []) if listed.is_success else "unknown"
+            return AdapterResult(
+                status=AdapterResultStatus.ERROR,
+                error="On an assembly, give component: the instance name of the "
+                f"component whose faces to list (the assembly holds: {held}).",
+            )
+
+        def _list() -> dict[str, Any]:
+            owner = None
+            if name is not None:
+                owner = (find_components(self, [name])[name], name)
+            return FaceInspector(self, owner).list_faces(types, min_area_mm2, limit)
+
+        return run_clean(self, "list_faces", _list)
 
     async def resolve_face_id(self, face_id: str) -> AdapterResult[dict[str, Any]]:
         """Resolve a ``list_faces`` ``face_id`` to that face's description.
