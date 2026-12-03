@@ -572,9 +572,10 @@ Extends `IModelDoc2` for drawings: sheets, views, annotations, BOM tables, revis
 
 | Operation | Status | Tool / Notes |
 |---|---|---|
-| FEA study creation | **Covered** | `create_study` (linear static, H-adaptive), `set_study_material`, `list_studies` |
+| FEA study creation | **Covered** | `create_study` (linear static with H-adaptive, frequency, buckling), `set_study_material`, `list_studies` |
 | FEA loads and fixtures | **Covered** | `add_fixture`, `add_load` (faces or beams, per length), `add_remote_load`, `add_gravity` |
 | Beam and truss studies (frames) | **Covered** | `set_study_beams`; supports and point loads through solid blocks (no joint picks) |
+| Frequency (modal) and buckling studies | **Covered** | `create_study` with `study_type` and `modes`; `get_study_results` gives frequencies and mass participation, or load factors |
 | FEA mesh generation | **Covered** | `mesh_study`, or meshed by `run_study` |
 | FEA result extraction | **Covered** | `get_study_results`: displacement, von Mises, factor of safety, reactions, beam stresses |
 | Flow simulation | **Missing** (Low) | SW Flow Simulation add-in |
@@ -786,7 +787,7 @@ refuses curved edges with the reason. `export_flat_pattern` writes the DXF.
 | Sketch picture | `ISketchManager::InsertSketchPicture` | Image reference |
 | Print drawing | `IModelDoc2::Print3` | Paper/plotter output |
 | Add-in management | `ISldWorks::GetAddInObject` | Add-in integration |
-| ~~FEA stub~~ | SW Simulation COM API | Done for linear static studies: the `simulation` tools (`create_study` ... `get_study_results`); other study types remain |
+| ~~FEA stub~~ | SW Simulation COM API | Done for linear static, frequency and buckling studies: the `simulation` tools (`create_study` ... `get_study_results`); thermal, nonlinear and dynamic remain |
 | Motion study | SW Motion COM API | Requires Motion license |
 | Flow simulation | SW Flow COM API | Requires Flow license |
 | Material library management | Filesystem scan + DB | List available materials |
@@ -819,8 +820,8 @@ refuses curved edges with the reason. `export_flat_pattern` writes the DXF.
 | Import formats | 10 | 0 | 0 | 10 | 0% |
 | Pack and Go / References | 10 | 5 | 0 | 5 | 50% |
 | Macros / VBA | 8 | 0 | 3 | 5 | 0% |
-| Simulation / FEA / Flow | 20 | 8 | 0 | 12 | 40% |
-| **TOTAL** | **~433** | **~84** | **~31** | **~318** | **~19%** |
+| Simulation / FEA / Flow | 20 | 9 | 0 | 11 | 45% |
+| **TOTAL** | **~433** | **~85** | **~31** | **~317** | **~20%** |
 
 > **Note on "simulated":** Tools marked simulated accept parameters and return plausible-looking responses but do not make any COM calls to SolidWorks. They will not modify a real document. These are stubs awaiting a real implementation.
 

@@ -319,7 +319,7 @@ Every error carries `error_type` and a `hint`; follow the hint. The common
 ones, and `rebuild_model`, `undo` and what to tell the user:
 [references/errors-and-limits.md](references/errors-and-limits.md).
 
-## Simulation (linear static)
+## Simulation (linear static, frequency, buckling)
 
 To answer "how far does it move / will it hold" on a part:
 
@@ -360,6 +360,22 @@ For the deflection or stress of a frame built with `add_structural_member`:
 4. `run_study`, then `get_study_results`: report `beam_stress_mpa`
    (`worst_case`), not von Mises (which covers only the blocks). Check against
    beam theory (cantilever: F L^3 / 3 E I, stress M c / I).
+
+### Natural frequencies and buckling
+
+1. `create_study` with `study_type: "frequency"` (natural frequencies) or
+   `"buckling"` (the load at which it buckles), and `modes` if asked for a
+   number of modes. Material and fixtures as for a static study; frames as
+   above.
+2. Frequency: no load needed. A load is optional and pre-stresses the part
+   (compression lowers the frequencies) - add one only when the problem says
+   the part is loaded. Buckling: add the load the problem gives.
+3. `run_study`, then `get_study_results`: frequency `modes[].frequency_hz`
+   (mode 1 first); buckling `critical_load_factor` - the buckling load is the
+   applied load times it. A null factor with negative ones means it buckles
+   only if the load is reversed.
+4. Check by hand: cantilever f1 = 1.875^2 / (2 pi) sqrt(E I / (rho A L^4));
+   fixed-free column P_cr = pi^2 E I / (4 L^2), so factor = P_cr / P.
 
 Details, units and limits: [references/simulation.md](references/simulation.md).
 

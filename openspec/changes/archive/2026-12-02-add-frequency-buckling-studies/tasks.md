@@ -64,7 +64,7 @@ in SOLIDWORKS.
 - [x] 2.4 Tools: `CreateStudyInput.modes` and its description; messages;
   `tool_hints.py`; `error_classifier.py` rules for the new invalid-input
   messages. Verify: tool and classifier tests.
-- [ ] 2.5 Live test `tests/live/test_live_sw_frequency_buckling.py`: both
+- [x] 2.5 Live test `tests/live/test_live_sw_frequency_buckling.py`: both
   types created with a mode count that reads back, and still so after
   `set_study_material`; a load on a frequency study noted as pre-stress; a
   buckling study without a load refused by `run_study`.
@@ -99,7 +99,7 @@ in SOLIDWORKS.
 
 ## 5. Phase D: docs and close-out
 
-- [ ] 5.1 Docs:
+- [x] 5.1 Docs:
   - `docs/user-guide/tool-catalog/simulation.md` (study types, `modes`, the
     results, a frequency and a buckling example, the limits);
   - API coverage 2.19;
@@ -109,7 +109,7 @@ in SOLIDWORKS.
 
   Verify: `mkdocs build --strict`, the tool-count check and the skill
   tests.
-- [ ] 5.2 Commit the useful probe and delete throwaway spikes. Archive the
+- [x] 5.2 Commit the useful probe and delete throwaway spikes. Archive the
   change and sync the specs. Verify:
   `openspec/specs/tools/frequency-buckling-simulation/spec.md` exists, and
   the static, beam and usage-skill specs carry the changes.

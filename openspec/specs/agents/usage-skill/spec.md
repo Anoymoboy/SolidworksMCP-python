@@ -31,6 +31,13 @@ cover:
   `add_gravity` when the problem includes it, then `run_study` and the beam
   stresses from `get_study_results`, checked against a beam-theory
   estimate;
+- the frequency and buckling workflows: `create_study` with `study_type`
+  `frequency` or `buckling` and `modes`, material and fixtures as for a
+  static study, a load on a frequency study only to pre-stress it (it
+  shifts the frequencies), a load on a buckling study,
+  then `run_study` and the modes from `get_study_results`; the buckling load
+  is the applied loads times `critical_load_factor`; both checked against a
+  hand estimate (a cantilever's first frequency, a column's Euler load);
 - reading back after every change, and what a success does and does not
   prove;
 - recovering from a failure (`rebuild_model`, `undo`, `get_model_info`);
@@ -68,6 +75,15 @@ cover:
   (otherwise a slender beam), solid blocks for the supports and point
   loads, the distributed load per length on its beam, and gravity
 - **AND** tells it to report beam stresses, not von Mises
+
+#### Scenario: An agent is asked for a natural frequency or a buckling load
+
+- **WHEN** an agent is asked for a bracket's first natural frequency, or the
+  load at which a column buckles
+- **THEN** the skill leads it through the frequency or buckling workflow,
+  loading the frequency study only when the problem pre-stresses the part
+- **AND** tells it to report the buckling load as the applied load times
+  `critical_load_factor`, checked against a hand estimate
 
 ### Requirement: The skill names only real tools, correctly
 

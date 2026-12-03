@@ -48,6 +48,14 @@ _RESPONSE_KEYS = {
     # create_study / list_studies / get_study_results
     "body_treatment",
     "reaction_force_n",
+    # frequency and buckling results
+    "angular_rad_s",
+    "critical_load_factor",
+    "cumulative_mass_participation",
+    "frequency_hz",
+    "load_factor",
+    "mass_participation",
+    "period_s",
     # set_study_beams / add_load on beams / add_gravity / beam results
     "applied_total_n",
     "beam_stress_mpa",
@@ -217,4 +225,19 @@ def test_the_simulation_section_teaches_the_frame_workflow() -> None:
     for tool in ("set_study_beams", "add_gravity", "add_load", "get_study_results"):
         assert f"`{tool}`" in text, tool
     for phrase in ("truss", "merge_result: false", "per_length", "beam_stress_mpa"):
+        assert phrase in text, phrase
+
+
+def test_the_simulation_section_teaches_frequency_and_buckling() -> None:
+    """The usage-skill spec: both study types, the pre-stress load, the checks."""
+    text = (SKILL_DIR / "SKILL.md").read_text(encoding="utf-8")
+    for phrase in (
+        'study_type: "frequency"',
+        '"buckling"',
+        "`modes`",
+        "pre-stresses",
+        "`critical_load_factor`",
+        "frequency_hz",
+        "P_cr",
+    ):
         assert phrase in text, phrase

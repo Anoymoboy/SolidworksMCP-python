@@ -1,9 +1,10 @@
 # Simulation Tools
 
-Set up, run and read SOLIDWORKS Simulation **linear static** studies on the active
-part: material, fixtures, loads and remote loads, gravity, H-adaptive, mesh,
-solve and results, and frames (weldments) analysed as beams and trusses. Units
-are **N, N/m, MPa (N/mm²) and mm** throughout.
+Set up, run and read SOLIDWORKS Simulation **linear static**, **frequency** and
+**buckling** studies on the active part: material, fixtures, loads and remote
+loads, gravity, H-adaptive, mesh, solve and results, and frames (weldments)
+analysed as beams and trusses. Units are **N, N/m, MPa (N/mm²), mm and Hz**
+throughout.
 
 > **Prerequisite:** An active part, and a SOLIDWORKS licence that includes
 > Simulation (SOLIDWORKS Premium, Simulation Standard or higher, or the Student
@@ -74,10 +75,50 @@ weight within 0.03 %, and the peak displacement was 78.2 mm against 75.35 mm
 from the file's own study, which fixes and loads its joints directly
 (+3.8 %, the blocks' give).
 
+## Natural frequencies and buckling
+
+`create_study` with `study_type: "frequency"` or `"buckling"` makes the other
+two linear study types. Set them up with the same tools as a static study;
+`modes` says how many modes to find (default 5 for frequency, 1 for buckling).
+
+- **Frequency:** material and a fixture are enough. `get_study_results` gives
+  each mode's `frequency_hz`, `angular_rad_s`, `period_s` and
+  `mass_participation` (`x`, `y`, `z`), and the cumulative participation. A
+  load is optional and **pre-stresses** the part: compression lowers the
+  frequencies and tension raises them (the load tools' reply says so).
+- **Buckling:** material, a fixture and a load. `get_study_results` gives each
+  mode's `load_factor` and `critical_load_factor`, the lowest positive one:
+  the part buckles at the applied loads times it. A negative factor means
+  buckling only under the reversed loads (`critical_load_factor` is then
+  `null`).
+
+```json
+[
+  {"tool": "create_study", "input": {"name": "Modes", "study_type": "frequency", "modes": 4}},
+  {"tool": "add_fixture", "input": {"faces": [[0, 0, 0]]}},
+  {"tool": "run_study", "input": {}},
+  {"tool": "get_study_results", "input": {}}
+]
+```
+
+Check the answer with a hand formula. For a cantilever of length L, section
+I and A, density ρ: f₁ = (1.875² / 2π) √(E·I / (ρ·A·L⁴)). For a fixed-free
+column: P꜀ᵣ = π²·E·I / (4·L²), so the expected factor is P꜀ᵣ / P.
+
+Checked live with the default mesh on a 20 × 20 × 400 mm steel bar fixed at
+one end: f₁ 104.80 Hz against 104.77 Hz, f₁ under 1000 N of compression
+103.67 Hz against f₁ √(1 − P/P꜀ᵣ) = 103.55 Hz, and a buckling factor of 43.19
+against 43.18. On a 1500 mm pipe as a beam on a fixed plate: a buckling factor
+of 29.17 against 29.70, and f₁ 20.30 Hz against 20.41 Hz (the plate's give).
+Frames work as in a static study: members as beams, supported and loaded
+through solid blocks.
+
 ## Known limits
 
-- Linear static studies on parts only: no frequency, buckling, thermal or
-  nonlinear studies, no assemblies. Shells are reported
+- Linear static, frequency and buckling studies on parts only: no thermal,
+  nonlinear or dynamic studies, no assemblies. Frequency studies need a fixture
+  (no free-free modes or soft springs) and find modes by count, not up to a
+  frequency; mode shapes are not reported. Shells are reported
   (`body_treatment: "shell"`) but there is no shell thickness or offset control.
 - Loads are force, pressure, remote force and gravity only (no torque, bearing
   or remote moments), uniform. Remote loads are in the global coordinate system.
@@ -100,18 +141,20 @@ from the file's own study, which fixes and loads its joints directly
 
 ### `create_study`
 
-Create a linear static study on the active part and make it the active study.
-The reply has `adaptive` (the method and, for H-adaptive, the target accuracy,
-accuracy bias and maximum loops read back), `body_treatment` (`solid` or
-`shell`) and `shell_count`.
+Create a linear static, frequency or buckling study on the active part and
+make it the active study. The reply has `adaptive` (the method and, for
+H-adaptive, the target accuracy, accuracy bias and maximum loops read back),
+`body_treatment` (`solid` or `shell`), `shell_count`, and `modes` (read back)
+on a frequency or buckling study.
 
 **Parameters:**
 
 | Parameter | Type | Required | Default | Description |
 |-----------|------|----------|---------|-------------|
 | `name` | `str` | ✅ | — | Name for the new study |
-| `study_type` | `str` | ❌ | `static` | Analysis type: `static` |
-| `adaptive` | `str` | ❌ | `none` | `none` or `h` (H-adaptive, default settings; meshes with the standard mesher) |
+| `study_type` | `str` | ❌ | `static` | `static`, `frequency` or `buckling` |
+| `adaptive` | `str` | ❌ | `none` | `none` or `h` (H-adaptive, default settings; meshes with the standard mesher). Static studies only |
+| `modes` | `int` | ❌ | 5 (frequency), 1 (buckling) | Modes to find, 1 to 50. Frequency and buckling studies only |
 
 **Sample call:**
 
@@ -245,8 +288,8 @@ mesher, node and element counts.
 
 ### `run_study`
 
-Solve the study. It refuses a study without a material, a fixture or a load,
-and meshes with the defaults first when there is no mesh
+Solve the study. It refuses a study without a material or a fixture, and a
+static or buckling study without a load (a frequency study needs none). It meshes with the defaults first when there is no mesh
 (`meshed_with_defaults: true`). The reply also has `adaptive`.
 
 | Parameter | Type | Required | Default | Description |
@@ -257,7 +300,8 @@ and meshes with the defaults first when there is no mesh
 
 ### `get_study_results`
 
-Read-only. `displacement_mm` (`max_resultant`, and min/max of `ux`, `uy`, `uz`),
+Read-only. Every result has `study_type`. For a static study:
+`displacement_mm` (`max_resultant`, and min/max of `ux`, `uy`, `uz`),
 `von_mises_mpa` (nodal min/max), `factor_of_safety` (`min`, SOLIDWORKS'
 automatic criterion; `null` when the material has no yield strength),
 `reaction_force_n` (the summed reactions `{x, y, z}`, which balance the applied
@@ -273,6 +317,12 @@ SOLIDWORKS reports: P/A under an axial load, M·c/I under bending),
 `factor_of_safety` are left out (they mean nothing on beam elements); on a mixed
 study they are the solid bodies' (`von_mises_scope: "solid bodies"`).
 
+A frequency study gives instead `modes` (`mode`, `frequency_hz`,
+`angular_rad_s`, `period_s`, `mass_participation` `{x, y, z}`),
+`cumulative_mass_participation` and `mesh`. A buckling study gives `modes`
+(`mode`, `load_factor`), `critical_load_factor` (the lowest positive factor, or
+`null`) and `mesh`. Neither reports displacements, stresses or reactions.
+
 | Parameter | Type | Required | Default | Description |
 |-----------|------|----------|---------|-------------|
 | `study` | `str` | ❌ | active study | Study name |
@@ -281,7 +331,8 @@ study they are the solid bodies' (`von_mises_scope: "solid bodies"`).
 
 ### `set_study_beams`
 
-Treat bodies of a static study as beams, trusses or solids. A new study already
+Treat bodies of a static, frequency or buckling study as beams, trusses or
+solids. A new study already
 makes weldment members beams and every other body a solid, so the call with no
 arguments mostly confirms what the study holds; it also recalculates the
 study's joints, which is what connects a beam end to a solid block it touches.
@@ -329,8 +380,8 @@ stored it, in the plane's axes (the third value is along the normal).
 Read-only. Every study of the active part with its `study_type`, `active`,
 `material`, `fixture_count`, `load_count`, `meshed`, `node_count`,
 `element_count`, `has_results`, `adaptive` and `body_treatment` (`solid`,
-`shell`, `beam` or `mixed`, with `beam_count` when there are beams), plus
-`active_study`. It never loads the Simulation add-in: without it the list is
+`shell`, `beam` or `mixed`, with `beam_count` when there are beams), and
+`modes` on a frequency or buckling study, plus `active_study`. It never loads the Simulation add-in: without it the list is
 empty and `simulation_loaded` is `false`.
 
 ---
