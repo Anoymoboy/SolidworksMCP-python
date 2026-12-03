@@ -1521,6 +1521,7 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
             "von_mises": (8, stress * 0.5, 9, stress),
             "fos": [yld / stress, yld / (stress * 0.5)] if yld and stress else None,
         }
+        entry["results"].update(self._mock_mode_results(entry, force))
         return AdapterResult(
             status=AdapterResultStatus.SUCCESS,
             data={
@@ -1531,11 +1532,34 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
             },
         )
 
+    #: The mock's first natural frequency (Hz) and its Euler load (N); mode n
+    #: is n^2 times them. Deterministic stand-ins, not engineering results.
+    _MOCK_BASE_HZ, _MOCK_EULER_N = 100.0, 40000.0
+
+    def _mock_mode_results(self, entry: dict[str, Any], force: float) -> dict[str, Any]:
+        """Raw frequency or buckling tuples, flat as SOLIDWORKS returns them."""
+        kind, count = entry.get("study_type", "static"), entry.get("modes") or 0
+        if kind == "frequency":
+            frequencies: list[float] = []
+            shares: list[float] = []
+            for n in range(1, count + 1):
+                hz = self._MOCK_BASE_HZ * n * n
+                frequencies += [n, 2 * math.pi * hz, hz, 1 / hz]
+                shares += [n, 0.0, 0.6 / (n * n), 0.1 / (n * n)]
+            return {"frequencies": tuple(frequencies), "participation": tuple(shares)}
+        if kind == "buckling":
+            factors: list[float] = []
+            for n in range(1, count + 1):
+                factors += [n, self._MOCK_EULER_N * n * n / max(force, 1.0)]
+            return {"buckling": tuple(factors)}
+        return {}
+
     async def get_study_results(
         self, study: str | None = None
     ) -> AdapterResult[dict[str, Any]]:
         """Mock results of a solved study."""
         from .solidworks.simulation import results_payload
+        from .solidworks.simulation_modes import buckling_payload, frequency_payload
 
         failure = self._mock_part_check("get_study_results")
         if failure:
@@ -1549,6 +1573,26 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
             return AdapterResult(
                 status=AdapterResultStatus.ERROR,
                 error=f"Study {entry['name']!r} has no results; call run_study first.",
+            )
+        kind = entry.get("study_type", "static")
+        if kind != "static":
+            modal = (
+                frequency_payload(raw["frequencies"], raw["participation"])
+                if kind == "frequency"
+                else buckling_payload(raw["buckling"])
+            )
+            return AdapterResult(
+                status=AdapterResultStatus.SUCCESS,
+                data={
+                    "study": entry["name"],
+                    "study_type": kind,
+                    **modal,
+                    "mesh": {
+                        "adaptive": "none",
+                        "node_count": entry["mesh"]["node_count"],
+                        "element_count": entry["mesh"]["element_count"],
+                    },
+                },
             )
         payload = results_payload(
             {k: raw[k] for k in ("ux", "uy", "uz", "ures")},
@@ -1579,7 +1623,8 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
                 payload, treatment, beams, beam_stress_payload(stress)
             )
         return AdapterResult(
-            status=AdapterResultStatus.SUCCESS, data={"study": entry["name"], **payload}
+            status=AdapterResultStatus.SUCCESS,
+            data={"study": entry["name"], "study_type": "static", **payload},
         )
 
     #: SOLIDWORKS' defaults for a new beam, as read live on a 1.5 sch 40 pipe.

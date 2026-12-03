@@ -36,8 +36,10 @@ from .simulation_beams import (
 )
 from .simulation_modes import (
     ANALYSIS_TYPE_CODES,
+    MODAL_TYPES,
     check_adaptive,
     normalize_modes,
+    read_mode_results,
     set_study_modes,
     study_kind,
     study_modes,
@@ -1387,6 +1389,25 @@ class SolidWorksSimulationMixin:
         def _read(sess: SimulationSession) -> dict[str, Any]:
             target = sess.study(study)
             results = sess._try(lambda: target.Results)
+            kind = study_kind(sess, target)
+            if kind in MODAL_TYPES:
+                try:
+                    modal = read_mode_results(sess, results, kind)
+                except LookupError:
+                    raise LookupError(
+                        f"Study {target.Name!r} has no results; call run_study first."
+                    ) from None
+                mesh = sess._try(lambda: target.Mesh)
+                return {
+                    "study": target.Name,
+                    "study_type": kind,
+                    **modal,
+                    "mesh": {
+                        "adaptive": "none",
+                        "node_count": sess._try(lambda: int(mesh.NodeCount)),
+                        "element_count": sess._try(lambda: int(mesh.ElementCount)),
+                    },
+                }
             if results is not None:
                 sess.flag(
                     results,
@@ -1444,7 +1465,7 @@ class SolidWorksSimulationMixin:
                     beams,
                     beam_stress_payload(read_beam_stress(sess, results)),
                 )
-            return {"study": target.Name, **payload}
+            return {"study": target.Name, "study_type": "static", **payload}
 
         return self._sim("get_study_results", _read)
 

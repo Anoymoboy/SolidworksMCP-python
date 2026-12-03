@@ -656,22 +656,22 @@ async def register_simulation_tools(
 
     @mcp.tool()
     async def get_study_results(input_data: StudyInput | None = None) -> dict[str, Any]:
-        """Read a solved simulation study's key results: displacement (mm), von Mises stress (MPa), factor of safety.
+        """Read a solved simulation study's key results: displacement and stress, natural frequencies, or buckling load factors.
 
-        Use it after `run_study`. Compare the numbers with a quick hand estimate
-        before reporting them: a wrong face gives a plausible but wrong answer.
-        Needs: an open part with a solved study. Read-only. Returns: `data` with
-        `displacement_mm` (`max_resultant` and min/max of `ux`, `uy`, `uz`, each
-        `{value, node}`), `von_mises_mpa` (`min`, `max`, nodal), `factor_of_safety`
-        (`min`, `criterion`), `reaction_force_n` (summed reactions `{x, y, z}`;
-        they balance the applied loads) and `mesh` (`adaptive`, `node_count`,
-        `element_count` of the solved mesh - after an H-adaptive run, the final
-        loop's). A study with beams adds `beam_stress_mpa` (`axial` - the normal
-        stress along the axis, so it includes bending - `bending_dir1`,
-        `bending_dir2`, `worst_case`; each min/max with its element),
-        `beam_count` and `body_treatment`; with beams only, von Mises and the
-        factor of safety are left out (meaningless on beams), and on a mixed
-        study they are the solid bodies' (`von_mises_scope`).
+        Use it after `run_study`; check the numbers against a hand estimate before
+        reporting them. Needs: a solved study. Read-only. Returns: `data` with
+        `study_type`, `mesh` and, for a static study, `displacement_mm`
+        (`max_resultant`, min/max of `ux`, `uy`, `uz`), `von_mises_mpa`,
+        `factor_of_safety` (`min`) and `reaction_force_n` (summed `{x, y, z}`).
+        Beams add `beam_stress_mpa` (`axial`, `bending_dir1`, `bending_dir2`,
+        `worst_case`), `beam_count` and `body_treatment`; with beams only von
+        Mises and the factor of safety are left out, and on a mixed study they
+        are the solids' (`von_mises_scope`). A frequency study gives `modes`
+        (`frequency_hz`, `angular_rad_s`, `period_s`, `mass_participation`) and
+        `cumulative_mass_participation`. A buckling study gives `modes`
+        (`load_factor`) and `critical_load_factor`, the lowest positive one: the
+        buckling load is the applied loads times it; a negative factor means
+        buckling only under the reversed loads.
 
         Args:
             input_data: Optional: `study` (the active one).
@@ -684,6 +684,28 @@ async def register_simulation_tools(
         result = await adapter.get_study_results(input_data.study)
         require_success(result, context="Failed to read the study results")
         data = result.data or {}
+        if data.get("study_type") == "frequency":
+            rows = data.get("modes") or []
+            return _success(
+                result,
+                f"First natural frequency {rows[0]['frequency_hz']} Hz "
+                f"({len(rows)} mode(s) found)",
+            )
+        if data.get("study_type") == "buckling":
+            rows = data.get("modes") or []
+            factor = data.get("critical_load_factor")
+            if factor is None:
+                lowest = min(r["load_factor"] for r in rows)
+                return _success(
+                    result,
+                    f"No positive buckling load factor (lowest {lowest}): the part "
+                    "buckles only under the reversed loads",
+                )
+            return _success(
+                result,
+                f"Critical buckling load factor {factor}: the part buckles at "
+                f"{factor} x the applied loads",
+            )
         top = (data.get("displacement_mm") or {}).get("max_resultant") or {}
         stress = ((data.get("von_mises_mpa") or {}).get("max") or {}).get("value")
         message = f"Max displacement {top.get('value')} mm"

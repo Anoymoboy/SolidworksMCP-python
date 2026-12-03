@@ -72,20 +72,20 @@ in SOLIDWORKS.
 
 ## 3. Phase B: results
 
-- [ ] 3.1 Pure payload builders in `simulation_modes.py`:
+- [x] 3.1 Pure payload builders in `simulation_modes.py`:
   `frequency_payload` (Hz, rad/s, period, mass participation and its
   cumulative sum) and `buckling_payload` (`critical_load_factor`, negative
   factors). Verify: unit tests at 100 %.
-- [ ] 3.1m Mock adapter: deterministic frequency and buckling results (D7)
+- [x] 3.1m Mock adapter: deterministic frequency and buckling results (D7)
   in those shapes. Verify: mock tests, including the spec's mock workflow
   scenario.
-- [ ] 3.2 Real adapter: `get_study_results` branches on `AnalysisType` and
+- [x] 3.2 Real adapter: `get_study_results` branches on `AnalysisType` and
   reads `GetResonantFrequencies`, `GetMassParticipation` and
   `GetBucklingLoadFactors`; every payload carries `study_type`. Verify:
   fake-COM unit tests.
-- [ ] 3.3 Tools: result messages (first frequency in Hz; buckling load =
+- [x] 3.3 Tools: result messages (first frequency in Hz; buckling load =
   applied loads × factor; the negative-factor note). Verify: tool tests.
-- [ ] 3.4 Live tests against hand formulas: the solid bar's first two
+- [x] 3.4 Live tests against hand formulas: the solid bar's first two
   frequencies (104.8 Hz, 3 %), its Euler factor (43.18, 3 %), the tension
   case (negative factors), and the pre-stressed frequency (103.6 Hz, 1 %). Verify: passing live, then the user's
   demo sign-off.

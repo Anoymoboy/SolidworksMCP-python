@@ -143,6 +143,16 @@ class _Results:
         assert args[2] == sim.FOS_CRITERION_AUTOMATIC
         return [15.5398, 40.9557]
 
+    # Frequency and buckling results, flat as measured live (pitfall #55).
+    def GetResonantFrequencies(self, err: Any) -> Any:  # noqa: N802
+        return (1, 658.496, 104.8029, 0.0095417, 2, 4079.57, 649.2832, 0.0015402)
+
+    def GetMassParticipation(self, err: Any) -> Any:  # noqa: N802
+        return (1, 0.0, 0.4769, 0.1355, 2, 0.0, 0.1347, 0.0545)
+
+    def GetBucklingLoadFactors(self, err: Any) -> Any:  # noqa: N802
+        return (1, 43.1899, 2, 382.5224)
+
 
 class _Body:
     def __init__(self, ok: bool = True) -> None:
@@ -564,6 +574,53 @@ async def test_a_frequency_study_runs_without_a_load_and_notes_one() -> None:
     assert "needs a load (add_load)" in (refused.error or "")
     plain = await adapter.add_load(["pr1:b"], "force", 1000)
     assert "note" not in plain.data
+
+
+@pytest.mark.asyncio
+async def test_frequency_and_buckling_results() -> None:
+    adapter = _Adapter()
+    await adapter.create_study("F", "frequency", modes=2)
+    await adapter.set_study_material("Plain Carbon Steel")
+    await adapter.add_fixture(["pr1:a"])
+    assert "has no results" in ((await adapter.get_study_results()).error or "")
+    await adapter.run_study()
+
+    freq = (await adapter.get_study_results()).data
+
+    assert freq["study_type"] == "frequency"
+    assert freq["modes"][0] == {
+        "mode": 1,
+        "frequency_hz": 104.8029,
+        "angular_rad_s": 658.496,
+        "period_s": 0.00954172,
+        "mass_participation": {"x": 0.0, "y": 0.4769, "z": 0.1355},
+    }
+    assert freq["cumulative_mass_participation"] == {"x": 0.0, "y": 0.6116, "z": 0.19}
+    assert freq["mesh"] == {
+        "adaptive": "none",
+        "node_count": 11769,
+        "element_count": 7294,
+    }
+    assert "displacement_mm" not in freq and "von_mises_mpa" not in freq
+
+    await adapter.create_study("B", "buckling", modes=2)
+    await adapter.set_study_material("Plain Carbon Steel")
+    await adapter.add_fixture(["pr1:a"])
+    await adapter.add_load(["pr1:b"], "force", 1000)
+    await adapter.run_study()
+    buck = (await adapter.get_study_results()).data
+    assert buck["modes"] == [
+        {"mode": 1, "load_factor": 43.1899},
+        {"mode": 2, "load_factor": 382.5224},
+    ]
+    assert buck["critical_load_factor"] == 43.1899 and buck["study_type"] == "buckling"
+
+    await adapter.create_study("S")
+    await adapter.set_study_material("Plain Carbon Steel")
+    await adapter.add_fixture(["pr1:a"])
+    await adapter.add_load(["pr1:b"], "force", 1000)
+    await adapter.run_study()
+    assert (await adapter.get_study_results()).data["study_type"] == "static"
 
 
 # ---- material, fixtures, loads -------------------------------------------------

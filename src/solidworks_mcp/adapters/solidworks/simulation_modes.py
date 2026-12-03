@@ -15,6 +15,7 @@ Pure helpers first (no COM, unit-tested directly), then the COM side.
 
 from __future__ import annotations
 
+import math
 from typing import Any
 
 #: ``swsAnalysisStudyType_e`` values of the study types the tools create.
@@ -80,6 +81,78 @@ def check_adaptive(study_type: str, adaptive: str) -> None:
         )
 
 
+def _rows(raw: Any, width: int) -> list[list[float]]:
+    """A flat result tuple cut into rows of ``width`` (a short tail is dropped)."""
+    try:
+        values = [float(v) for v in raw or ()]
+    except (TypeError, ValueError):
+        return []
+    return [values[i : i + width] for i in range(0, len(values) - width + 1, width)]
+
+
+def frequency_payload(frequencies: Any, participation: Any) -> dict[str, Any]:
+    """``modes`` and the cumulative mass participation of a frequency study.
+
+    Args:
+        frequencies: ``GetResonantFrequencies``: (mode, rad/s, Hz, period s)
+            per mode, flat.
+        participation: ``GetMassParticipation``: (mode, x, y, z) per mode,
+            flat; None when unreadable.
+
+    Returns:
+        dict[str, Any]: ``modes`` (``mode``, ``frequency_hz``,
+        ``angular_rad_s``, ``period_s``, ``mass_participation``) and
+        ``cumulative_mass_participation``. The units derive from the Hz value,
+        so they always agree.
+    """
+    shares = {int(row[0]): row[1:] for row in _rows(participation, 4)}
+    rows = []
+    total = [0.0, 0.0, 0.0]
+    for mode, _rad, hz, _period in _rows(frequencies, 4):
+        share = shares.get(int(mode))
+        entry: dict[str, Any] = {
+            "mode": int(mode),
+            "frequency_hz": round(hz, 4),
+            "angular_rad_s": round(2 * math.pi * hz, 4),
+            "period_s": round(1 / hz, 8) if hz else None,
+            "mass_participation": None,
+        }
+        if share is not None:
+            entry["mass_participation"] = dict(
+                zip(("x", "y", "z"), (round(v, 6) for v in share), strict=True)
+            )
+            total = [t + v for t, v in zip(total, share, strict=True)]
+        rows.append(entry)
+    cumulative = (
+        dict(zip(("x", "y", "z"), (round(v, 6) for v in total), strict=True))
+        if shares
+        else None
+    )
+    return {"modes": rows, "cumulative_mass_participation": cumulative}
+
+
+def critical_load_factor(factors: list[float]) -> float | None:
+    """The lowest positive buckling load factor, or None when none is positive."""
+    positive = [f for f in factors if f > 0]
+    return min(positive) if positive else None
+
+
+def buckling_payload(raw: Any) -> dict[str, Any]:
+    """``modes`` and ``critical_load_factor`` of a buckling study.
+
+    Args:
+        raw: ``GetBucklingLoadFactors``: (mode, factor) per mode, flat.
+    """
+    rows = [
+        {"mode": int(mode), "load_factor": round(factor, 4)}
+        for mode, factor in _rows(raw, 2)
+    ]
+    return {
+        "modes": rows,
+        "critical_load_factor": critical_load_factor([r["load_factor"] for r in rows]),
+    }
+
+
 def with_prestress_note(data: dict[str, Any], study_type: str) -> dict[str, Any]:
     """``data`` with the pre-stress ``note`` when the study is a frequency study."""
     if study_type != "frequency":
@@ -99,6 +172,34 @@ def study_kind(sess: Any, study: Any) -> str:
         return _TYPE_NAMES.get(int(code), "other")
     except (TypeError, ValueError):
         return "other"
+
+
+def read_mode_results(sess: Any, results: Any, study_type: str) -> dict[str, Any]:
+    """The frequency or buckling payload of a solved study's ``ICWResults``.
+
+    Raises:
+        LookupError: When the study has no results of its type.
+    """
+    from .simulation import _out_int
+
+    if results is not None:
+        sess.flag(
+            results,
+            "GetResonantFrequencies",
+            "GetMassParticipation",
+            "GetBucklingLoadFactors",
+        )
+    if study_type == "frequency":
+        raw = sess._try(lambda: results.GetResonantFrequencies(_out_int()))
+        payload = frequency_payload(
+            raw, sess._try(lambda: results.GetMassParticipation(_out_int()))
+        )
+    else:
+        raw = sess._try(lambda: results.GetBucklingLoadFactors(_out_int()))
+        payload = buckling_payload(raw)
+    if not payload["modes"]:
+        raise LookupError("no results")
+    return payload
 
 
 def set_study_modes(

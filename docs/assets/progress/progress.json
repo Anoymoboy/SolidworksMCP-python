@@ -1063,7 +1063,7 @@
     "family": "simulation",
     "level": "stable",
     "reason": "",
-    "summary": "Read a solved simulation study's key results: displacement (mm), von Mises stress (MPa), factor of safety."
+    "summary": "Read a solved simulation study's key results: displacement and stress, natural frequencies, or buckling load factors."
    },
    {
     "name": "insert_bom_table",

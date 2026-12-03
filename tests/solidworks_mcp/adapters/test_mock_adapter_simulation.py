@@ -307,3 +307,33 @@ async def test_remote_load_needs_a_study_and_a_face() -> None:
     assert "No study named 'Nope'" in (unknown.error or "")
     off = await adapter.add_remote_load([[500.0, 500.0, 500.0]], *args)
     assert "is not a face of the active part" in (off.error or "")
+
+
+@pytest.mark.asyncio
+async def test_mock_frequency_and_buckling_results() -> None:
+    adapter = await _block()
+    await adapter.create_study("F", "frequency", modes=3)
+    await adapter.set_study_material("AISI 1020")
+    await adapter.add_fixture(["mock:1"])
+    await adapter.run_study()
+
+    freq = (await adapter.get_study_results()).data
+    assert freq["study_type"] == "frequency"
+    assert [m["frequency_hz"] for m in freq["modes"]] == [100.0, 400.0, 900.0]
+    assert freq["cumulative_mass_participation"]["y"] > 0.6
+    assert freq["mesh"]["adaptive"] == "none"
+
+    await adapter.create_study("B", "buckling", modes=2)
+    await adapter.add_fixture(["mock:1"])
+    await adapter.add_load([[10.0, 5.0, 5.0]], "force", 1000.0)
+    await adapter.run_study()
+    buck = (await adapter.get_study_results()).data
+    assert buck["critical_load_factor"] == 40.0
+    assert [m["load_factor"] for m in buck["modes"]] == [40.0, 160.0]
+
+    await adapter.create_study("S")
+    await adapter.add_fixture(["mock:1"])
+    await adapter.add_load([[10.0, 5.0, 5.0]], "force", 1000.0)
+    await adapter.run_study()
+    static = (await adapter.get_study_results()).data
+    assert static["study_type"] == "static" and "modes" not in static
