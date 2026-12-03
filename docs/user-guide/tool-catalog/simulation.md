@@ -1,16 +1,17 @@
 # Simulation Tools
 
 Set up, run and read SOLIDWORKS Simulation **linear static**, **frequency** and
-**buckling** studies on the active part: material, fixtures, loads and remote
-loads, gravity, H-adaptive, mesh, solve and results, and frames (weldments)
-analysed as beams and trusses. Units are **N, N/m, MPa (N/mm²), mm and Hz**
+**buckling** studies on the active part or assembly: material, fixtures, loads
+and remote loads, gravity, H-adaptive, mesh, solve and results, frames
+(weldments) analysed as beams and trusses, and contacts, bolts and pins between
+an assembly's components. Units are **N, N/m, N·m, MPa (N/mm²), mm and Hz**
 throughout.
 
-> **Prerequisite:** An active part, and a SOLIDWORKS licence that includes
+> **Prerequisite:** An active part or assembly, and a SOLIDWORKS licence that includes
 > Simulation (SOLIDWORKS Premium, Simulation Standard or higher, or the Student
 > Edition). `create_study` loads the Simulation add-in when it is not loaded.
 
-**Total tools in this category: 12**
+**Total tools in this category: 15**
 
 ## Recommended order
 
@@ -113,10 +114,67 @@ of 29.17 against 29.70, and f₁ 20.30 Hz against 20.41 Hz (the plate's give).
 Frames work as in a static study: members as beams, supported and loaded
 through solid blocks.
 
+## Assemblies: contacts, bolts and pins
+
+`create_study` works on an assembly as on a part. Every face is then named by
+its component and a point in **that part's own coordinates**:
+`{"component": "Plate-1", "point_mm": [x, y, z]}`, as `add_mate` takes it.
+`list_faces` with `component` lists a component's faces with such points.
+
+1. `create_study` on the active assembly
+2. `set_study_material`, with `component` for each part that differs (every
+   component when omitted)
+3. `add_contact_set` where parts touch but are not glued: touching components
+   are **bonded** unless a contact set says otherwise. `no_penetration` lets
+   them separate and slide without passing through each other; `free` ignores
+   the contact. Frequency and buckling studies solve every contact as bonded.
+4. `add_bolt_connector` and `add_pin_connector` for fasteners through holes.
+   A bolt needs a contact set between the parts it joins (usually
+   `no_penetration`) and a preload above zero; the tool refuses it otherwise,
+   since either stops the solve on a SOLIDWORKS dialog.
+5. `add_fixture`, `add_load` with component faces, then `run_study`
+6. `get_study_results`: `connector_forces` gives each bolt and pin's shear,
+   axial force, bending moment and torque, to check against equilibrium.
+
+```json
+[
+  {"tool": "create_study", "input": {"name": "Lap joint"}},
+  {"tool": "add_contact_set", "input": {
+    "faces_a": [{"component": "plate_a-1", "point_mm": [90, 25, 10]}],
+    "faces_b": [{"component": "plate_b-1", "point_mm": [10, 25, 0]}]}},
+  {"tool": "add_bolt_connector", "input": {
+    "head_edge": {"component": "plate_b-1", "point_mm": [80, 25, 10]},
+    "nut_edge": {"component": "plate_a-1", "point_mm": [30, 25, 0]},
+    "shank_diameter_mm": 10}},
+  {"tool": "add_fixture", "input": {"faces": [{"component": "plate_a-1", "point_mm": [100, 25, 5]}]}},
+  {"tool": "add_load", "input": {"faces": [{"component": "plate_b-1", "point_mm": [20, 25, 10]}],
+    "load_type": "force", "value": 1000, "reverse": true}},
+  {"tool": "run_study", "input": {}},
+  {"tool": "get_study_results", "input": {}}
+]
+```
+
+Two 100 × 50 × 10 mm plates (material set on the parts) lapped 50 mm, a
+10 mm hole in each. Checked live: this lap joint, its load pulling at twice the
+bolt's distance from the plates' pivot, gave a bolt axial force of 1996.7 N against
+2000 N; a keyed pin carried 1000.0 N of shear and 10.009 N·m of bending against
+1000 N and 10 N·m; two bonded 20 × 20 × 200 mm bars gave f₁ 104.80 Hz against
+104.77 Hz for one 400 mm bar. A no-penetration contact on two side-by-side
+cantilevers loaded on one shared the deflection to within 0.4 % of beam theory.
+
+If a solve fails right after an earlier failed solve (a "Surface-to-surface
+bond" message, or `run_study` succeeding with no results), run the study again:
+the same setup then solves.
+
 ## Known limits
 
-- Linear static, frequency and buckling studies on parts only: no thermal,
-  nonlinear or dynamic studies, no assemblies. Frequency studies need a fixture
+- Linear static, frequency and buckling studies on parts and assemblies: no
+  thermal, nonlinear or dynamic studies. Assemblies: contacts are bonded, no
+  penetration or free only (no friction, shrink fit or virtual wall), connectors
+  are bolts and pins only (no springs, bearings, rigid, link or weld
+  connectors), and results are for the whole assembly (no contact pressure or
+  per-component stress). `set_study_beams` and `create_solid_copy` work on
+  parts only. Frequency studies need a fixture
   (no free-free modes or soft springs) and find modes by count, not up to a
   frequency; mode shapes are not reported. Shells are reported
   (`body_treatment: "shell"`) but there is no shell thickness or offset control.
@@ -176,6 +234,7 @@ Apply a library material to the study's bodies and to the part. The reply gives
 |-----------|------|----------|---------|-------------|
 | `material_name` | `str` | ✅ | — | Exact library name (see `list_available_materials`) |
 | `database` | `str` | ❌ | every library | Material library |
+| `component` | `str` | ❌ | every component | Assembly only: the component instance to give this material |
 | `study` | `str` | ❌ | active study | Study name |
 
 ```json
@@ -201,7 +260,7 @@ the right surface) before anything is added; the reply lists each face's
 
 | Parameter | Type | Required | Default | Description |
 |-----------|------|----------|---------|-------------|
-| `faces` | `list` | ✅ | — | `face_id`s from `list_faces`, or `[x, y, z]` points (mm) on the faces |
+| `faces` | `list` | ✅ | — | `face_id`s from `list_faces`, or `[x, y, z]` points (mm) on the faces; on an assembly `{"component", "point_mm"}` items |
 | `fixture_type` | `str` | ❌ | `fixed` | `fixed`, `immovable`, `roller` or `hinge` |
 | `study` | `str` | ❌ | active study | Study name |
 
@@ -228,7 +287,7 @@ study treats as a beam are refused.
 
 | Parameter | Type | Required | Default | Description |
 |-----------|------|----------|---------|-------------|
-| `faces` | `list` | one of `faces`, `beams` | — | `face_id`s or `[x, y, z]` points (mm) |
+| `faces` | `list` | one of `faces`, `beams` | — | `face_id`s or `[x, y, z]` points (mm); on an assembly `{"component", "point_mm"}` items |
 | `load_type` | `str` | ✅ | — | `force` or `pressure` |
 | `value` | `float` | ✅ | — | Positive: N for a force (N/m with `per_length`), MPa for a pressure |
 | `direction` | `str` | ❌ | `normal` | `normal`, or a reference plane's name (force only; required with `beams`) |
@@ -323,6 +382,10 @@ A frequency study gives instead `modes` (`mode`, `frequency_hz`,
 (`mode`, `load_factor`), `critical_load_factor` (the lowest positive factor, or
 `null`) and `mesh`. Neither reports displacements, stresses or reactions.
 
+A study with bolts or pins adds `connector_forces`: for each connector its
+`name`, `type` (`bolt` or `pin`), `shear_n`, `axial_n` (signed: positive is
+tension), `bending_n_m` and `torque_n_m`.
+
 | Parameter | Type | Required | Default | Description |
 |-----------|------|----------|---------|-------------|
 | `study` | `str` | ❌ | active study | Study name |
@@ -381,8 +444,61 @@ Read-only. Every study of the active part with its `study_type`, `active`,
 `material`, `fixture_count`, `load_count`, `meshed`, `node_count`,
 `element_count`, `has_results`, `adaptive` and `body_treatment` (`solid`,
 `shell`, `beam` or `mixed`, with `beam_count` when there are beams), and
-`modes` on a frequency or buckling study, plus `active_study`. It never loads the Simulation add-in: without it the list is
+`modes` on a frequency or buckling study, and on an assembly `contact_set_count`
+and `connector_count` (bolts and pins are not counted as loads), plus
+`active_study`. It never loads the Simulation add-in: without it the list is
 empty and `simulation_loaded` is `false`.
+
+---
+
+### `add_contact_set`
+
+Set how two touching components of an assembly interact. The reply gives the
+set's `name`, `contact_type` as SOLIDWORKS reads it back, `faces_a`, `faces_b`
+and the study's `contact_set_count`.
+
+| Parameter | Type | Required | Default | Description |
+|-----------|------|----------|---------|-------------|
+| `faces_a` | `list` | ✅ | — | Faces of one component, `{"component", "point_mm"}` items |
+| `faces_b` | `list` | ✅ | — | Faces of another component that touch them, same form |
+| `contact_type` | `str` | ❌ | `no_penetration` | `no_penetration`, `bonded` or `free` |
+| `study` | `str` | ❌ | active study | Study name |
+
+---
+
+### `add_bolt_connector`
+
+A bolt and nut through coaxial holes in two components. Give a point on the
+circular rim of each hole: where the head sits and where the nut sits. It
+refuses a bolt without a contact set between the two components, a preload of
+0 and a head no wider than the shank. The reply gives the bolt's `name`, the
+read-back sizes, preload and material, each rim's component and radius, and
+the study's `connector_count`.
+
+| Parameter | Type | Required | Default | Description |
+|-----------|------|----------|---------|-------------|
+| `head_edge` | `dict` | ✅ | — | `{"component", "point_mm"}`: a point on the hole rim under the head |
+| `nut_edge` | `dict` | ✅ | — | The same on the other component, under the nut |
+| `shank_diameter_mm` | `float` | ✅ | — | Shank diameter |
+| `head_diameter_mm` | `float` | ❌ | SOLIDWORKS sizes it | Head (and nut) diameter |
+| `preload_n` | `float` | ❌ | `1` | Axial preload in N, more than 0 |
+| `material` | `str` | ❌ | `Alloy Steel` | Bolt material from the SOLIDWORKS Materials library |
+| `study` | `str` | ❌ | active study | Study name |
+
+---
+
+### `add_pin_connector`
+
+A pin through coaxial holes in two components, given the hole walls. A keyed
+pin also stops rotation about its axis, so it carries torque. The reply gives
+the pin's `name`, `keyed`, the faces and the study's `connector_count`.
+
+| Parameter | Type | Required | Default | Description |
+|-----------|------|----------|---------|-------------|
+| `faces_a` | `list` | ✅ | — | The hole cylinder of one component, `{"component", "point_mm"}` items |
+| `faces_b` | `list` | ✅ | — | The coaxial hole cylinder of another component |
+| `keyed` | `bool` | ❌ | `false` | No rotation about the pin's axis |
+| `study` | `str` | ❌ | active study | Study name |
 
 ---
 

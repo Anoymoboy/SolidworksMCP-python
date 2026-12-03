@@ -377,6 +377,24 @@ For the deflection or stress of a frame built with `add_structural_member`:
 4. Check by hand: cantilever f1 = 1.875^2 / (2 pi) sqrt(E I / (rho A L^4));
    fixed-free column P_cr = pi^2 E I / (4 L^2), so factor = P_cr / P.
 
+### Assemblies: contacts, bolts and pins
+
+1. `create_study` with the assembly active. Every face is then
+   `{"component": "Plate-1", "point_mm": [x, y, z]}`, the point in that
+   part's own coordinates: `list_faces` with `component` lists them.
+   `set_study_material` with `component` for each part that differs.
+2. Touching parts are bonded. Where they may separate or slide, add
+   `add_contact_set` (`no_penetration`; `free` ignores the contact).
+3. Fasteners: `add_bolt_connector` with a point on each hole's rim (head
+   side, nut side) and `shank_diameter_mm`; it needs a no-penetration
+   contact set between the two plates first. `add_pin_connector` takes the
+   two hole walls (`keyed: true` if it cannot turn).
+4. `add_fixture`, `add_load`, `run_study`, then `get_study_results`:
+   `connector_forces` gives each bolt's or pin's `axial_n`, `shear_n`,
+   `bending_n_m` and `torque_n_m`. Check them against equilibrium (moments
+   about the pivot for a prying bolt; the load itself for a pin in shear).
+5. If a solve fails right after an earlier failed one, run the study again.
+
 Details, units and limits: [references/simulation.md](references/simulation.md).
 
 ## What doesn't work yet
