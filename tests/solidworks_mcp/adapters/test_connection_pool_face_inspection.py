@@ -24,9 +24,11 @@ class _FacesStub:
         return True
 
     async def list_faces(
-        self, surface_type: Any, min_area_mm2: Any, limit: Any
+        self, surface_type: Any, min_area_mm2: Any, limit: Any, component: Any = None
     ) -> AdapterResult[dict]:
-        self.calls.append(("list_faces", (surface_type, min_area_mm2, limit)))
+        self.calls.append(
+            ("list_faces", (surface_type, min_area_mm2, limit, component))
+        )
         return AdapterResult(status=AdapterResultStatus.SUCCESS, data={"returned": 1})
 
     async def resolve_face_id(self, face_id: str) -> AdapterResult[dict]:
@@ -55,6 +57,6 @@ async def test_both_are_forwarded() -> None:
     assert listed.data == {"returned": 1}
     assert resolved.data == {"face_id": "mock:3"}
     assert stub.calls == [
-        ("list_faces", (None, None, 200)),
+        ("list_faces", (None, None, 200, None)),
         ("resolve_face_id", ("mock:3",)),
     ]

@@ -126,7 +126,10 @@ async def test_no_document_and_assembly_are_errors() -> None:
 
     await adapter.create_assembly()
     result = await adapter.list_faces()
-    assert not result.is_success and "requires an active part" in (result.error or "")
+    assert "On an assembly, give component" in (result.error or "")
+    await adapter.create_drawing()
+    drawing = await adapter.list_faces()
+    assert "requires an active part or assembly" in (drawing.error or "")
 
 
 @pytest.mark.asyncio

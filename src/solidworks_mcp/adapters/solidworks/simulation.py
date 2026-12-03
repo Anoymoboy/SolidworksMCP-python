@@ -25,6 +25,15 @@ from __future__ import annotations
 import math
 from typing import Any
 
+from .simulation_assembly import (
+    DEFAULT_LIBRARY,
+    check_items_for_document,
+    component_item,
+    is_assembly,
+    resolve_component_items,
+    set_component_materials,
+    study_doc_problem,
+)
 from .simulation_beams import (
     beam_face_problem,
     beam_stress_payload,
@@ -278,8 +287,9 @@ def validate_study_name(name: Any) -> str:
     return text
 
 
-def validate_faces(faces: Any) -> list[str | list[float]]:
-    """Check a ``faces`` list: each item a ``face_id`` or an ``[x, y, z]`` mm point.
+def validate_faces(faces: Any) -> list[Any]:
+    """Check a ``faces`` list: each item a ``face_id``, an ``[x, y, z]`` mm
+    point, or (on an assembly) ``{"component", "point_mm"}``.
 
     Returns:
         list: The items, points as lists of floats.
@@ -292,8 +302,11 @@ def validate_faces(faces: Any) -> list[str | list[float]]:
             "faces must be a non-empty list of face_ids (from list_faces) or "
             "[x, y, z] points in mm."
         )
-    items: list[str | list[float]] = []
+    items: list[Any] = []
     for item in faces:
+        if isinstance(item, dict):
+            items.append(component_item(item))
+            continue
         if isinstance(item, str) and item.strip():
             items.append(item.strip())
             continue
@@ -807,9 +820,15 @@ class SimulationSession:
         return body_treatment(shells), shells
 
     def part_material(self) -> str | None:
-        """The part's material name (what the studies report), or None."""
+        """The part's material name (what the studies report), or None.
+
+        On an assembly each component has its own: ``"per component"``.
+        """
         from .documentation import _read_material
         from .io import _sw_type_info
+
+        if is_assembly(self._adapter):
+            return "per component"
 
         part = _sw_type_info.flagged(self._adapter.currentModel, "IPartDoc")
         name, _library = self._try(lambda: _read_material(part, None), ("", ""))
@@ -852,6 +871,10 @@ class SimulationSession:
         """
         from .face_selection import FaceEdgeSelector, FaceInspector
 
+        assembly = is_assembly(self._adapter)
+        check_items_for_document(items, assembly)
+        if assembly:
+            return resolve_component_items(self._adapter, items)
         inspector = FaceInspector(self._adapter)
         selector = FaceEdgeSelector(self._adapter)
         listed = None
@@ -983,7 +1006,7 @@ class SolidWorksSimulationMixin:
             count = normalize_modes(kind, modes)
         except ValueError as exc:
             return _invalid(str(exc))
-        failure = _part_problem(self, "create_study")
+        failure = study_doc_problem(self, "create_study")
         if failure:
             return failure
 
@@ -1031,14 +1054,23 @@ class SolidWorksSimulationMixin:
         material_name: str,
         database: str | None = None,
         study: str | None = None,
+        component: str | None = None,
     ) -> Any:
         """See ``SolidWorksAdapter.set_study_material``."""
         name = str(material_name or "").strip()
         if not name:
             return _invalid("material_name is required.")
-        failure = _part_problem(self, "set_study_material")
+        part_name = str(component).strip() if component is not None else None
+        if part_name == "":
+            return _invalid("component must be a component instance name.")
+        failure = study_doc_problem(self, "set_study_material")
         if failure:
             return failure
+        assembly = is_assembly(self)
+        if part_name is not None and not assembly:
+            return _invalid(
+                "component applies to an assembly; the active document is a part."
+            )
 
         def _apply(sess: SimulationSession) -> dict[str, Any]:
             from .documentation import (
@@ -1060,6 +1092,21 @@ class SolidWorksSimulationMixin:
                 )
             path, library = found
             study_name = str(target.Name)
+            props = material_properties(path, name) or {}
+            if assembly:
+                # Each component in the study; the part files are left alone.
+                changed = set_component_materials(
+                    sess, target, part_name, database or DEFAULT_LIBRARY, name
+                )
+                return {
+                    "study": study_name,
+                    "material": name,
+                    "database": database or DEFAULT_LIBRARY,
+                    "components": changed,
+                    "elastic_modulus_mpa": props.get("elastic_modulus_mpa"),
+                    "poisson_ratio": props.get("poisson_ratio"),
+                    "yield_strength_mpa": props.get("yield_strength_mpa"),
+                }
             # 1. The part's material - reliable, and what new studies take.
             part = _sw_type_info.flagged(self.currentModel, "IPartDoc")
             db_name = database or (
@@ -1091,7 +1138,6 @@ class SolidWorksSimulationMixin:
                         "or loads. Create a new study with create_study (it takes "
                         "the part's material) and add them again."
                     )
-            props = material_properties(path, name) or {}
             return {
                 "study": study_name,
                 "material": name,
@@ -1115,7 +1161,7 @@ class SolidWorksSimulationMixin:
             kind = normalize_fixture_type(fixture_type)
         except ValueError as exc:
             return _invalid(str(exc))
-        failure = _part_problem(self, "add_fixture")
+        failure = study_doc_problem(self, "add_fixture")
         if failure:
             return failure
 
@@ -1161,7 +1207,7 @@ class SolidWorksSimulationMixin:
             force, where, kind = normalize_remote_load(force_n, location_mm, connection)
         except ValueError as exc:
             return _invalid(str(exc))
-        failure = _part_problem(self, "add_remote_load")
+        failure = study_doc_problem(self, "add_remote_load")
         if failure:
             return failure
 
@@ -1233,7 +1279,7 @@ class SolidWorksSimulationMixin:
             items = validate_faces(faces) if on_beams is None else []
         except ValueError as exc:
             return _invalid(str(exc))
-        failure = _part_problem(self, "add_load")
+        failure = study_doc_problem(self, "add_load")
         if failure:
             return failure
         if on_beams is not None:
@@ -1314,7 +1360,7 @@ class SolidWorksSimulationMixin:
             kind = normalize_mesher(mesher)
         except ValueError as exc:
             return _invalid(str(exc))
-        failure = _part_problem(self, "mesh_study")
+        failure = study_doc_problem(self, "mesh_study")
         if failure:
             return failure
 
@@ -1334,7 +1380,7 @@ class SolidWorksSimulationMixin:
         """See ``SolidWorksAdapter.run_study``."""
         import time
 
-        failure = _part_problem(self, "run_study")
+        failure = study_doc_problem(self, "run_study")
         if failure:
             return failure
 
@@ -1371,6 +1417,14 @@ class SolidWorksSimulationMixin:
                 )
             if code not in (0, None):
                 raise RuntimeError(f"The solve failed: {error_name(RUN_ERRORS, code)}.")
+            if sess._try(lambda: target.Results) is None:
+                # Live (2026-12-03): after a solver error dialog is dismissed,
+                # RunAnalysis can still return 0 with no results.
+                raise RuntimeError(
+                    "SOLIDWORKS finished the solve without results: a solver "
+                    "message in SOLIDWORKS stopped it. Read that message, fix the "
+                    "setup and run the study again."
+                )
             return {
                 "study": target.Name,
                 "solve_seconds": round(elapsed, 2),
@@ -1382,7 +1436,7 @@ class SolidWorksSimulationMixin:
 
     async def get_study_results(self, study: str | None = None) -> Any:
         """See ``SolidWorksAdapter.get_study_results``."""
-        failure = _part_problem(self, "get_study_results")
+        failure = study_doc_problem(self, "get_study_results")
         if failure:
             return failure
 
@@ -1471,7 +1525,7 @@ class SolidWorksSimulationMixin:
 
     async def list_studies(self) -> Any:
         """See ``SolidWorksAdapter.list_studies`` (never loads the add-in)."""
-        failure = _part_problem(self, "list_studies")
+        failure = study_doc_problem(self, "list_studies")
         if failure:
             return failure
 

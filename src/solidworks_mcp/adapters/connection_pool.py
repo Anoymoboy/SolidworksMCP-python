@@ -705,11 +705,14 @@ class ConnectionPoolAdapter(SolidWorksAdapter):
         surface_type: list[str] | None = None,
         min_area_mm2: float | None = None,
         limit: int = 200,
+        component: str | None = None,
     ) -> AdapterResult[dict[str, Any]]:
         """Describe the active part's faces using pool."""
         return await self._execute_with_pool(
             "list_faces",
-            lambda adapter: adapter.list_faces(surface_type, min_area_mm2, limit),
+            lambda adapter: adapter.list_faces(
+                surface_type, min_area_mm2, limit, component
+            ),
         )
 
     async def resolve_face_id(self, face_id: str) -> AdapterResult[dict[str, Any]]:
@@ -736,11 +739,14 @@ class ConnectionPoolAdapter(SolidWorksAdapter):
         material_name: str,
         database: str | None = None,
         study: str | None = None,
+        component: str | None = None,
     ) -> AdapterResult[dict[str, Any]]:
         """Set a study's material using pool."""
         return await self._execute_with_pool(
             "set_study_material",
-            lambda adapter: adapter.set_study_material(material_name, database, study),
+            lambda adapter: adapter.set_study_material(
+                material_name, database, study, component
+            ),
         )
 
     async def add_fixture(

@@ -1096,6 +1096,7 @@ class SolidWorksAdapter(ABC):
         surface_type: list[str] | None = None,
         min_area_mm2: float | None = None,
         limit: int = 200,
+        component: str | None = None,
     ) -> AdapterResult[dict[str, Any]]:
         """Describe the faces of the active part's solid bodies (read-only).
 
@@ -1108,6 +1109,10 @@ class SolidWorksAdapter(ABC):
             min_area_mm2 (float | None): Keep only faces at least this large.
             limit (int): Return at most this many faces (filters apply
                 first). Defaults to 200.
+            component (str | None): On an assembly, the component whose
+                faces to describe (required there); positions are in its own
+                part coordinates, each entry carries ``component`` and
+                ``face_id`` is None. Refused on a part.
 
         Returns:
             AdapterResult[dict[str, Any]]: ``faces`` (one dict per face:
@@ -1197,13 +1202,19 @@ class SolidWorksAdapter(ABC):
         material_name: str,
         database: str | None = None,
         study: str | None = None,
+        component: str | None = None,
     ) -> AdapterResult[dict[str, Any]]:
         """Apply a library material to the study's bodies and to the part.
+
+        On an assembly, to ``component``'s bodies in the study, or to every
+        component when it is None (the part files are not changed);
+        ``component`` is refused on a part.
 
         Returns:
             AdapterResult[dict[str, Any]]: ``study``, ``material``,
             ``database``, ``elastic_modulus_mpa``, ``poisson_ratio`` and
-            ``yield_strength_mpa`` (None when the library has no value).
+            ``yield_strength_mpa`` (None when the library has no value),
+            plus ``components`` (the components changed) on an assembly.
         """
         return self._not_implemented("set_study_material")
 

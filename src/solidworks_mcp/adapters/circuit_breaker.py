@@ -753,15 +753,19 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
         surface_type: list[str] | None = None,
         min_area_mm2: float | None = None,
         limit: int = 200,
+        component: str | None = None,
     ) -> AdapterResult[dict[str, Any]]:
         """Describe the active part's faces through circuit breaker."""
         return await self._execute_with_circuit_breaker(
             "list_faces",
-            lambda: self.adapter.list_faces(surface_type, min_area_mm2, limit),
+            lambda: self.adapter.list_faces(
+                surface_type, min_area_mm2, limit, component
+            ),
             input_dict={
                 "surface_type": surface_type,
                 "min_area_mm2": min_area_mm2,
                 "limit": limit,
+                "component": component,
             },
             error_results_are_failures=False,
         )
@@ -803,15 +807,19 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
         material_name: str,
         database: str | None = None,
         study: str | None = None,
+        component: str | None = None,
     ) -> AdapterResult[dict[str, Any]]:
         """Set a study's material through circuit breaker."""
         return await self._execute_with_circuit_breaker(
             "set_study_material",
-            lambda: self.adapter.set_study_material(material_name, database, study),
+            lambda: self.adapter.set_study_material(
+                material_name, database, study, component
+            ),
             input_dict={
                 "material_name": material_name,
                 "database": database,
                 "study": study,
+                "component": component,
             },
             error_results_are_failures=False,
         )

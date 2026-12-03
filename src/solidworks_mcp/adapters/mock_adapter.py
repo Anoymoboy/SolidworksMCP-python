@@ -968,11 +968,38 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
             )
         return None
 
+    def _mock_is_assembly(self) -> bool:
+        return getattr(self._current_model, "type", "Part") == "Assembly"
+
+    def _mock_study_doc_check(
+        self, operation: str
+    ) -> AdapterResult[dict[str, Any]] | None:
+        """The no-document / not-a-part-or-assembly errors of the simulation tools."""
+        if not self._current_model:
+            return AdapterResult(
+                status=AdapterResultStatus.ERROR, error="No active model"
+            )
+        if getattr(self._current_model, "type", "Part") not in ("Part", "Assembly"):
+            return AdapterResult(
+                status=AdapterResultStatus.ERROR,
+                error=f"{operation} requires an active part or assembly document.",
+            )
+        return None
+
+    def _mock_component_problem(self, name: str) -> str | None:
+        if name in self._components:
+            return None
+        return (
+            f"Component(s) not found: {name}. The assembly holds: "
+            f"{', '.join(self._components) or 'nothing'}."
+        )
+
     async def list_faces(
         self,
         surface_type: list[str] | None = None,
         min_area_mm2: float | None = None,
         limit: int = 200,
+        component: str | None = None,
     ) -> AdapterResult[dict[str, Any]]:
         """Mock face listing for the canned block (see :meth:`_mock_block_faces`).
 
@@ -990,9 +1017,26 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
         problem = validate_face_list_query(types, min_area_mm2, limit)
         if problem:
             return AdapterResult(status=AdapterResultStatus.ERROR, error=problem)
-        failure = self._mock_part_check("list_faces")
+        failure = self._mock_study_doc_check("list_faces")
         if failure:
             return failure
+        assembly = self._mock_is_assembly()
+        name = str(component).strip() if component is not None else None
+        if name is not None and not assembly:
+            return AdapterResult(
+                status=AdapterResultStatus.ERROR,
+                error="component applies to an assembly; the active document is a "
+                "part, so leave it out.",
+            )
+        if assembly and not name:
+            return AdapterResult(
+                status=AdapterResultStatus.ERROR,
+                error="On an assembly, give component: the instance name of the "
+                "component whose faces to list (the assembly holds: "
+                f"{', '.join(self._components) or 'nothing'}).",
+            )
+        if name is not None and (missing := self._mock_component_problem(name)):
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=missing)
         await asyncio.sleep(self._delays["feature_operation"] / 4)
 
         matched = [
@@ -1018,6 +1062,8 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
                     if i != index and self._mock_faces_touch(face, other)
                 ],
             }
+            if name is not None:
+                entry = {"component": name, **entry, "face_id": None}
             faces.append(entry)
         return AdapterResult(
             status=AdapterResultStatus.SUCCESS,
@@ -1108,19 +1154,52 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
         )
 
     def _mock_part_material(self) -> str | None:
+        if self._mock_is_assembly():
+            return "per component"
         assigned = getattr(self, "_materials", {}).get(self._mock_doc_key())
         return assigned["name"] if assigned else None
 
     def _mock_resolve_faces(
         self, faces: list[Any]
     ) -> tuple[list[dict[str, Any]], str | None]:
-        """Resolve face ids / mm points on the canned block, all or nothing."""
+        """Resolve face ids / mm points on the canned block, all or nothing.
+
+        On an assembly each item is ``{"component", "point_mm"}`` and resolves
+        on that component's canned block.
+        """
         from .solidworks.simulation import validate_faces
+        from .solidworks.simulation_assembly import check_items_for_document
 
         try:
             items = validate_faces(faces)
+            check_items_for_document(items, self._mock_is_assembly())
         except ValueError as exc:
             return [], str(exc)
+        if self._mock_is_assembly():
+            out = []
+            for item in items:
+                missing = self._mock_component_problem(item["component"])
+                if missing:
+                    return [], missing
+                found, error = self._mock_resolve_part_items([item["point_mm"]])
+                if error:
+                    return [], (
+                        f"Face {item!r}: no face of {item['component']} at "
+                        f"{item['point_mm']} mm (its own part coordinates)."
+                    )
+                out.append(
+                    {
+                        "component": item["component"],
+                        **{k: v for k, v in found[0].items() if k != "face_id"},
+                    }
+                )
+            return out, None
+        return self._mock_resolve_part_items(items)
+
+    def _mock_resolve_part_items(
+        self, items: list[Any]
+    ) -> tuple[list[dict[str, Any]], str | None]:
+        """Resolve validated part items on the canned block."""
         block = self._mock_block_faces()
         resolved = []
         for item in items:
@@ -1182,7 +1261,7 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
             count = normalize_modes(kind, modes)
         except ValueError as exc:
             return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
-        failure = self._mock_part_check("create_study")
+        failure = self._mock_study_doc_check("create_study")
         if failure:
             return failure
         sim = self._mock_sim()
@@ -1231,15 +1310,27 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
         material_name: str,
         database: str | None = None,
         study: str | None = None,
+        component: str | None = None,
     ) -> AdapterResult[dict[str, Any]]:
         """Mock applying a library material to the study and the part."""
-        failure = self._mock_part_check("set_study_material")
+        failure = self._mock_study_doc_check("set_study_material")
         if failure:
             return failure
+        assembly = self._mock_is_assembly()
+        if component is not None and not assembly:
+            return AdapterResult(
+                status=AdapterResultStatus.ERROR,
+                error="component applies to an assembly; the active document is a "
+                "part.",
+            )
         entry, problem = self._mock_study(study)
         if problem:
             return problem
         assert entry is not None
+        if assembly:
+            return self._mock_component_material(
+                entry, material_name, database, component
+            )
         applied = await self.set_material(material_name, database)
         if not applied.is_success:
             return AdapterResult(status=AdapterResultStatus.ERROR, error=applied.error)
@@ -1252,6 +1343,43 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
                 "study": entry["name"],
                 "material": name,
                 "database": applied.data["database"],
+                "elastic_modulus_mpa": e,
+                "poisson_ratio": nu,
+                "yield_strength_mpa": yld,
+            },
+        )
+
+    def _mock_component_material(
+        self,
+        entry: dict[str, Any],
+        material_name: str,
+        database: str | None,
+        component: str | None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mock a material on one component of an assembly study, or on all."""
+        name = str(material_name or "").strip()
+        if name not in self._MOCK_MATERIAL_PROPERTIES:
+            return AdapterResult(
+                status=AdapterResultStatus.ERROR,
+                error=f"Material {name!r} not found; use list_available_materials.",
+            )
+        if component is not None and (
+            missing := self._mock_component_problem(component)
+        ):
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=missing)
+        targets = [component] if component is not None else list(self._components)
+        materials = entry.setdefault("materials", {})
+        for target in targets:
+            materials[target] = name
+        entry["results"] = None
+        e, nu, yld = self._MOCK_MATERIAL_PROPERTIES[name]
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data={
+                "study": entry["name"],
+                "material": name,
+                "database": database or "SOLIDWORKS Materials",
+                "components": targets,
                 "elastic_modulus_mpa": e,
                 "poisson_ratio": nu,
                 "yield_strength_mpa": yld,
@@ -1275,7 +1403,7 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
             kind = normalize_fixture_type(fixture_type)
         except ValueError as exc:
             return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
-        failure = self._mock_part_check("add_fixture")
+        failure = self._mock_study_doc_check("add_fixture")
         if failure:
             return failure
         entry, problem = self._mock_study(study)
@@ -1322,7 +1450,7 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
             on_beams = validate_beam_load(faces, beams, kind, where, bool(per_length))
         except ValueError as exc:
             return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
-        failure = self._mock_part_check("add_load")
+        failure = self._mock_study_doc_check("add_load")
         if failure:
             return failure
         entry, problem = self._mock_study(study)
@@ -1385,7 +1513,7 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
             force, where, kind = normalize_remote_load(force_n, location_mm, connection)
         except ValueError as exc:
             return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
-        failure = self._mock_part_check("add_remote_load")
+        failure = self._mock_study_doc_check("add_remote_load")
         if failure:
             return failure
         entry, problem = self._mock_study(study)
@@ -1435,7 +1563,7 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
             kind = normalize_mesher(mesher)
         except ValueError as exc:
             return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
-        failure = self._mock_part_check("mesh_study")
+        failure = self._mock_study_doc_check("mesh_study")
         if failure:
             return failure
         entry, problem = self._mock_study(study)
@@ -1475,7 +1603,7 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
         """Mock solving: refuses an incomplete study, meshes if needed."""
         from .solidworks.simulation import missing_for_run
 
-        failure = self._mock_part_check("run_study")
+        failure = self._mock_study_doc_check("run_study")
         if failure:
             return failure
         entry, problem = self._mock_study(study)
@@ -1561,7 +1689,7 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
         from .solidworks.simulation import results_payload
         from .solidworks.simulation_modes import buckling_payload, frequency_payload
 
-        failure = self._mock_part_check("get_study_results")
+        failure = self._mock_study_doc_check("get_study_results")
         if failure:
             return failure
         entry, problem = self._mock_study(study)
@@ -1882,7 +2010,7 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
                 error="direction must be a reference plane's name (e.g. 'Top "
                 "Plane'); gravity acts along its normal.",
             )
-        failure = self._mock_part_check("add_gravity")
+        failure = self._mock_study_doc_check("add_gravity")
         if failure:
             return failure
         entry, problem = self._mock_study(study)
@@ -1920,7 +2048,7 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
         from .solidworks.simulation import study_summary
         from .solidworks.simulation_modes import ANALYSIS_TYPE_CODES
 
-        failure = self._mock_part_check("list_studies")
+        failure = self._mock_study_doc_check("list_studies")
         if failure:
             return failure
         sim = self._mock_sim()

@@ -225,7 +225,7 @@ class _Study:
         return self.mesh_code
 
     def RunAnalysis(self) -> int:  # noqa: N802
-        if self.run_code == 0:
+        if self.run_code == 0 and not getattr(self, "no_results", False):
             self.Results = _Results()
             if self.StaticStudyOptions.AdaptiveMethodType == 1:  # refined
                 self.Mesh.NodeCount, self.Mesh.ElementCount = 39807, 23084
@@ -447,7 +447,7 @@ async def test_simulation_unavailable() -> None:
 @pytest.mark.asyncio
 async def test_needs_a_part() -> None:
     assert (await _Adapter(model=None).create_study("S")).error == "No active model"
-    assembly = _Adapter(model=_Model(doc_type=2))
+    drawing = _Adapter(model=_Model(doc_type=3))
     for method, args in (
         ("create_study", ("S",)),
         ("set_study_material", ("AISI 1020",)),
@@ -458,8 +458,10 @@ async def test_needs_a_part() -> None:
         ("get_study_results", ()),
         ("list_studies", ()),
     ):
-        result = await getattr(assembly, method)(*args)
-        assert "requires an active part document" in (result.error or ""), method
+        result = await getattr(drawing, method)(*args)
+        assert "requires an active part or assembly document" in (result.error or ""), (
+            method
+        )
 
 
 @pytest.mark.asyncio
@@ -621,6 +623,59 @@ async def test_frequency_and_buckling_results() -> None:
     await adapter.add_load(["pr1:b"], "force", 1000)
     await adapter.run_study()
     assert (await adapter.get_study_results()).data["study_type"] == "static"
+
+
+# ---- assemblies (add-assembly-simulation) ---------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_set_study_material_on_an_assembly(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    calls: list[tuple[Any, ...]] = []
+
+    def components(sess: Any, study: Any, component: Any, lib: str, name: str) -> Any:
+        calls.append((component, lib, name))
+        return [component] if component else ["A-1", "B-1"]
+
+    monkeypatch.setattr(sim, "set_component_materials", components)
+    assembly = _Adapter(model=_Model(doc_type=2))
+    assert (await assembly.create_study("S")).data["material"] == "per component"
+
+    every = await assembly.set_study_material("AISI 1020")
+    one = await assembly.set_study_material("6061 Alloy", component="B-1")
+
+    assert every.data["components"] == ["A-1", "B-1"]
+    assert one.data["components"] == ["B-1"]
+    assert calls == [
+        (None, "SOLIDWORKS Materials", "AISI 1020"),
+        ("B-1", "SOLIDWORKS Materials", "6061 Alloy"),
+    ]
+    assert assembly.currentModel.set_calls == []  # the part files are left alone
+    blank = await assembly.set_study_material("AISI 1020", component=" ")
+    assert "component must be a component instance name" in (blank.error or "")
+    part = _Adapter()
+    await part.create_study("S")
+    on_part = await part.set_study_material("AISI 1020", component="A-1")
+    assert "component applies to an assembly" in (on_part.error or "")
+
+
+@pytest.mark.asyncio
+async def test_a_solve_without_results_is_an_error() -> None:
+    adapter = _Adapter()
+    study = await _ready(adapter)
+    study.no_results = True  # a dismissed solver dialog, RunAnalysis still 0
+
+    result = await adapter.run_study()
+
+    assert "finished the solve without results" in (result.error or "")
+
+
+@pytest.mark.asyncio
+async def test_add_remote_load_refuses_a_drawing() -> None:
+    drawing = _Adapter(model=_Model(doc_type=3))
+    refused = await drawing.add_remote_load(["pr1:a"], [1, 0, 0], [0, 0, 0], "rigid")
+    assert "requires an active part or assembly document" in (refused.error or "")
 
 
 # ---- material, fixtures, loads -------------------------------------------------
@@ -1053,9 +1108,6 @@ async def test_add_remote_load_errors() -> None:
     assert "refused the remote load settings (error 16)" in (ended.error or "")
     gone = await adapter.add_remote_load(["pr1:gone"], [1, 0, 0], [0, 0, 0], "rigid")
     assert "no longer exists" in (gone.error or "")
-    assembly = _Adapter(model=_Model(doc_type=2))
-    other = await assembly.add_remote_load(["pr1:a"], [1, 0, 0], [0, 0, 0], "rigid")
-    assert "requires an active part document" in (other.error or "")
 
 
 @pytest.mark.asyncio

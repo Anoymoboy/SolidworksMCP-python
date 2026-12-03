@@ -35,8 +35,13 @@ _STUDY_FIELD = Field(
 )
 _FACES_DESCRIPTION = (
     "Faces to act on: each a face_id from list_faces (e.g. 'pr1:...') or a "
-    "point [x, y, z] in mm on the face. All must resolve, or nothing is added."
+    "point [x, y, z] in mm on the face. On an assembly, each is "
+    '{"component": "<instance name>", "point_mm": [x, y, z]}, the point in that '
+    "part's own coordinates (list_faces with component). All must resolve, or "
+    "nothing is added."
 )
+#: A ``faces`` item: a face_id, an [x, y, z] point, or a component face.
+_FaceItem = str | list[float] | dict[str, Any]
 
 
 class CreateStudyInput(CompatInput):
@@ -84,6 +89,7 @@ class SetStudyMaterialInput(CompatInput):
         material_name (str): Exact library material name.
         database (str | None): Material library.
         study (str | None): Study name.
+        component (str | None): An assembly's component.
     """
 
     material_name: str = Field(
@@ -96,18 +102,23 @@ class SetStudyMaterialInput(CompatInput):
         description="Material library; every library is searched when omitted",
     )
     study: str | None = _STUDY_FIELD
+    component: str | None = Field(
+        default=None,
+        description="Assembly only: the component instance name to give this "
+        "material (e.g. 'Bracket-1'); every component when omitted",
+    )
 
 
 class AddFixtureInput(CompatInput):
     """Input schema for a fixture.
 
     Attributes:
-        faces (list[str | list[float]]): Face ids or mm points.
+        faces (list[_FaceItem]): Face ids or mm points.
         fixture_type (str): Fixture type (fixed, immovable, roller or hinge).
         study (str | None): Study name.
     """
 
-    faces: list[str | list[float]] = Field(description=_FACES_DESCRIPTION)
+    faces: list[_FaceItem] = Field(description=_FACES_DESCRIPTION)
     fixture_type: str = Field(
         default="fixed",
         description="'fixed' (default): no translation or rotation; 'immovable': "
@@ -127,7 +138,7 @@ class AddLoadInput(CompatInput):
     """Input schema for a load.
 
     Attributes:
-        faces (list[str | list[float]] | None): Face ids or mm points.
+        faces (list[_FaceItem] | None): Face ids or mm points.
         load_type (str): force or pressure.
         value (float): N (force, total), N/m (per_length) or MPa (pressure).
         direction (str): normal, or a reference plane's name (force only).
@@ -137,7 +148,7 @@ class AddLoadInput(CompatInput):
         per_length (bool): value in N/m along each beam.
     """
 
-    faces: list[str | list[float]] | None = Field(
+    faces: list[_FaceItem] | None = Field(
         default=None,
         description=_FACES_DESCRIPTION + " Give faces or beams, not both.",
     )
@@ -186,14 +197,14 @@ class AddRemoteLoadInput(CompatInput):
     """Input schema for a remote load.
 
     Attributes:
-        faces (list[str | list[float]]): Face ids or mm points.
+        faces (list[_FaceItem]): Face ids or mm points.
         force_n (list[float]): Force components (N) along global X, Y, Z.
         location_mm (list[float]): Point the force acts at (mm, global).
         connection (str): rigid or distributed.
         study (str | None): Study name.
     """
 
-    faces: list[str | list[float]] = Field(
+    faces: list[_FaceItem] = Field(
         description=_FACES_DESCRIPTION + " The load reaches the part through these."
     )
     force_n: list[float] = Field(
@@ -455,7 +466,10 @@ async def register_simulation_tools(
         input_data = normalize_input(input_data, SetStudyMaterialInput)
         _supports("set_study_material")
         result = await adapter.set_study_material(
-            input_data.material_name, input_data.database, input_data.study
+            input_data.material_name,
+            input_data.database,
+            input_data.study,
+            input_data.component,
         )
         require_success(result, context="Failed to set the study material")
         data = result.data or {}
