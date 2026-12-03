@@ -1,8 +1,8 @@
 {
  "tools": {
-  "total": 235,
+  "total": 236,
   "by_level": {
-   "stable": 161,
+   "stable": 162,
    "beta": 23,
    "experimental": 11,
    "planned": 40
@@ -70,6 +70,13 @@
     "level": "stable",
     "reason": "",
     "summary": "Close the open corners of a sheet metal box or tray by extending flange end faces."
+   },
+   {
+    "name": "add_contact_set",
+    "family": "simulation",
+    "level": "stable",
+    "reason": "",
+    "summary": "Set how two touching components of an assembly interact in a simulation study (no penetration, bonded or free)."
    },
    {
     "name": "add_datum_tag",

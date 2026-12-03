@@ -69,20 +69,23 @@ few minutes: stop, and ask the user to answer or cancel it in SOLIDWORKS.
 
 ## 3. Phase B: contacts
 
-- [ ] 3.1 Pure helpers: contact types (input codes 0 no penetration, 1
+- [x] 3.1 Pure helpers: contact types (input codes 0 no penetration, 1
   bonded, 2 free; read back 0, 1, 3), input checks, payloads. Verify: unit
   tests at 100 %.
-- [ ] 3.2 `base.py` and wrappers: `add_contact_set`. Verify: base and
+- [x] 3.2 `base.py` and wrappers: `add_contact_set`. Verify: base and
   wrapper tests.
-- [ ] 3.2m Mock adapter: contact sets per study, the same errors;
+- [x] 3.2m Mock adapter: contact sets per study, the same errors;
   `list_studies` with `contact_set_count`. Verify: mock tests.
-- [ ] 3.3 Real adapter: `add_contact_set`, the frequency and buckling rule,
+- [x] 3.3 Real adapter: `add_contact_set`, the frequency and buckling rule,
   and the listing. Verify: fake-COM unit tests.
-- [ ] 3.4 Tools: `add_contact_set`, support levels, hints, classifier rules,
+- [x] 3.4 Tools: `add_contact_set`, support levels, hints, classifier rules,
   tool counts. Verify: tool tests.
-- [ ] 3.5 Live tests: a no-penetration and a free contact set between two
-  plates (the free set lets a pinned plate's load reach the pin); a refused
-  same-component set; a refused non-bonded set on a frequency study.
+- [x] 3.5 Live tests: two steel cantilevers side by side, the upper one
+  pressed onto the lower: no contact set (bonded, one deep beam), a
+  no-penetration set (the bars share the load: F L^3 / (8 E (2 I)), 3 %)
+  and a free set (the upper bar alone: F L^3 / (8 E I), 3 %);
+  `list_studies` counts; a refused same-component set; a refused
+  non-bonded set on a frequency study. (A pin case moves to phase C.)
   Verify: passing live, then the user's demo sign-off.
 
 ## 4. Phase C: connectors

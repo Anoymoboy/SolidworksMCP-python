@@ -72,6 +72,22 @@ def classifier() -> ErrorClassifier:
         ),
         ("modes must be a whole number from 1 to 50 (got 0).", "invalid_input"),
         (
+            "add_contact_set: contacts and connectors join components of an "
+            "assembly, and the active document is a part.",
+            "invalid_input",
+        ),
+        ("contact_type must be one of bonded, free (got 'glued').", "invalid_input"),
+        (
+            "faces_a and faces_b are both on Plate-1: a contact set joins two "
+            "components, so put each group on a different one.",
+            "invalid_input",
+        ),
+        (
+            "A frequency study takes bonded contact sets only: SOLIDWORKS solves "
+            "free as bonded there.",
+            "invalid_input",
+        ),
+        (
             "adaptive applies to static studies only; a buckling study takes adaptive 'none'.",
             "invalid_input",
         ),

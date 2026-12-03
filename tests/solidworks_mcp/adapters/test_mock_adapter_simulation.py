@@ -408,3 +408,57 @@ async def test_assembly_study_errors() -> None:
     assert "component applies to an assembly" in (listed.error or "")
     comp = await part.add_fixture([{"component": "component-1", "point_mm": [0, 0, 0]}])
     assert "names a component" in (comp.error or "")
+
+
+@pytest.mark.asyncio
+async def test_contact_sets_on_an_assembly() -> None:
+    adapter = await _assembly()
+    point = (await adapter.list_faces(component="component-1")).data["faces"][0][
+        "point_on_face_mm"
+    ]
+    a = [{"component": "component-1", "point_mm": point}]
+    b = [{"component": "component-2", "point_mm": point}]
+    await adapter.create_study("Joint")
+
+    added = await adapter.add_contact_set(a, b)
+    free = await adapter.add_contact_set(a, b, "free", study="Joint")
+
+    assert added.is_success, added.error
+    assert (added.data["name"], added.data["contact_type"]) == (
+        "Contact Set-1",
+        "no_penetration",
+    )
+    assert added.data["faces_a"][0]["component"] == "component-1"
+    assert (free.data["contact_type"], free.data["contact_set_count"]) == ("free", 2)
+    assert (await adapter.list_studies()).data["studies"][0]["contact_set_count"] == 2
+
+    for args, fragment in (
+        ((a, b, "glued"), "contact_type must be one of"),
+        (([], b), "faces"),
+        ((a, a), "a contact set joins two components"),
+        (([[0, 0, 0]], b), "has no component"),
+        (([{"component": "nope-1", "point_mm": point}], b), "Component(s) not found"),
+        ((a, [{"component": "component-2", "point_mm": [500, 500, 500]}]), "no face"),
+    ):
+        result = await adapter.add_contact_set(*args)
+        assert fragment in (result.error or ""), fragment
+    missing = await adapter.add_contact_set(a, b, study="Nope")
+    assert "No study named" in (missing.error or "")
+
+    await adapter.create_study("Freq", "frequency")
+    refused = await adapter.add_contact_set(a, b)
+    assert "takes bonded contact sets only" in (refused.error or "")
+    assert (await adapter.add_contact_set(a, b, "bonded")).is_success
+
+
+@pytest.mark.asyncio
+async def test_contact_sets_need_an_assembly() -> None:
+    part = await _block()
+    await part.create_study("S")
+    face = {"component": "component-1", "point_mm": [0, 0, 0]}
+    on_part = await part.add_contact_set([face], [face])
+    assert "contacts and connectors join components" in (on_part.error or "")
+    assert "contact_set_count" not in (await part.list_studies()).data["studies"][0]
+    empty = MockSolidWorksAdapter({})
+    await empty.connect()
+    assert (await empty.add_contact_set([face], [face])).error == "No active model"

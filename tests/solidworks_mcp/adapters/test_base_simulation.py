@@ -17,6 +17,7 @@ _CALLS = {
     "get_study_results": (),
     "set_study_beams": (),
     "add_gravity": (),
+    "add_contact_set": ([], []),
     "list_studies": (),
 }
 

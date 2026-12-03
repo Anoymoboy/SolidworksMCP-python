@@ -18,6 +18,7 @@ from pydantic import Field
 
 from ..adapters.base import AdapterResult, SolidWorksAdapter
 from ..adapters.solidworks import simulation as _sim
+from ..adapters.solidworks import simulation_assembly as _asm
 from ..adapters.solidworks import simulation_beams as _beams
 from ..adapters.solidworks import simulation_modes as _modes
 from .input_compat import CompatInput
@@ -132,6 +133,37 @@ class AddFixtureInput(CompatInput):
     def model_post_init(self, __context: Any) -> None:
         self.faces = _sim.validate_faces(self.faces)
         self.fixture_type = _sim.normalize_fixture_type(self.fixture_type)
+
+
+class AddContactSetInput(CompatInput):
+    """Input schema for a contact set.
+
+    Attributes:
+        faces_a (list[_FaceItem]): Component faces on one side.
+        faces_b (list[_FaceItem]): Component faces on the other side.
+        contact_type (str): no_penetration, bonded or free.
+        study (str | None): Study name.
+    """
+
+    faces_a: list[_FaceItem] = Field(
+        description='Faces of one component, each {"component": "<instance name>", '
+        '"point_mm": [x, y, z]} with the point in that part\'s own coordinates'
+    )
+    faces_b: list[_FaceItem] = Field(
+        description="Faces of another component that touch faces_a, in the same form"
+    )
+    contact_type: str = Field(
+        default="no_penetration",
+        description="'no_penetration' (default): the faces may separate but not "
+        "pass through each other; 'bonded': glued; 'free': no interaction (the "
+        "parts may pass through each other)",
+    )
+    study: str | None = _STUDY_FIELD
+
+    def model_post_init(self, __context: Any) -> None:
+        self.faces_a = _sim.validate_faces(self.faces_a)
+        self.faces_b = _sim.validate_faces(self.faces_b)
+        self.contact_type = _asm.normalize_contact_type(self.contact_type)
 
 
 class AddLoadInput(CompatInput):
@@ -516,6 +548,49 @@ async def register_simulation_tools(
         return _success(result, f"{verb} {_faces_text(data)}")
 
     @mcp.tool()
+    async def add_contact_set(input_data: AddContactSetInput) -> dict[str, Any]:
+        """Set how two touching components of an assembly interact in a simulation study (no penetration, bonded or free).
+
+        Touching components are bonded unless a contact set says otherwise. Name
+        each face as `{"component": "<instance name>", "point_mm": [x, y, z]}`, the
+        point in that part's own coordinates (`list_faces` with `component` lists
+        them); `faces_a` and `faces_b` must be on different components.
+        'no_penetration' lets parts separate and slide (a lap joint, parts
+        resting on each other); 'free' ignores the contact. Frequency and
+        buckling studies take 'bonded' only. Needs: an open assembly with a
+        study. Changes: adds a contact set. Returns: `data` with `name`,
+        `contact_type` as SOLIDWORKS reads it back, `faces_a`, `faces_b` and
+        `contact_set_count`.
+
+        Args:
+            input_data: The contact set. `faces_a` and `faces_b` are required;
+                `contact_type` defaults to 'no_penetration' and `study` to the
+                active one.
+
+        Returns:
+            dict[str, Any]: The contact set added.
+        """
+        input_data = normalize_input(input_data, AddContactSetInput)
+        _supports("add_contact_set")
+        result = await adapter.add_contact_set(
+            input_data.faces_a,
+            input_data.faces_b,
+            input_data.contact_type,
+            input_data.study,
+        )
+        require_success(result, context="Failed to add the contact set")
+        data = result.data or {}
+        sides = [
+            sorted({str(f.get("component")) for f in data.get(key) or []})
+            for key in ("faces_a", "faces_b")
+        ]
+        return _success(
+            result,
+            f"Added a {str(data.get('contact_type')).replace('_', ' ')} contact "
+            f"set between {', '.join(sides[0])} and {', '.join(sides[1])}",
+        )
+
+    @mcp.tool()
     async def add_load(input_data: AddLoadInput) -> dict[str, Any]:
         """Add a force (N) or a pressure (MPa) on faces of the active part in a simulation study, or a force along beams.
 
@@ -884,4 +959,4 @@ async def register_simulation_tools(
             f"{data.get('material')})",
         )
 
-    return 12
+    return 13

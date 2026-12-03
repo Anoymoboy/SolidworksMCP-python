@@ -26,6 +26,7 @@ _CALLS: dict[str, tuple[Any, ...]] = {
     "get_study_results": (None,),
     "set_study_beams": ("all", "beam", None, None, None, None),
     "add_gravity": ("Top Plane", False, None, None),
+    "add_contact_set": (["a"], ["b"], "no_penetration", None),
     "list_studies": (),
     "create_solid_copy": (None,),
 }

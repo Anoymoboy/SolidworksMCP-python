@@ -838,6 +838,26 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
             error_results_are_failures=False,
         )
 
+    async def add_contact_set(
+        self,
+        faces_a: list[Any],
+        faces_b: list[Any],
+        contact_type: str = "no_penetration",
+        study: str | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Add a simulation contact set through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "add_contact_set",
+            lambda: self.adapter.add_contact_set(faces_a, faces_b, contact_type, study),
+            input_dict={
+                "faces_a": faces_a,
+                "faces_b": faces_b,
+                "contact_type": contact_type,
+                "study": study,
+            },
+            error_results_are_failures=False,
+        )
+
     async def add_load(
         self,
         faces: list[Any] | None,
