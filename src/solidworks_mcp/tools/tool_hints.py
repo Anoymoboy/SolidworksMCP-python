@@ -295,7 +295,9 @@ TOOL_HINTS: dict[str, ToolHints] = {
     # simulation
     "create_study": _adds("Create Simulation Study"),
     "set_study_material": _sets("Set Study Material"),
+    "add_bolt_connector": _adds("Add Simulation Bolt Connector"),
     "add_contact_set": _adds("Add Simulation Contact Set"),
+    "add_pin_connector": _adds("Add Simulation Pin Connector"),
     "add_fixture": _adds("Add Simulation Fixture"),
     "add_load": _adds("Add Simulation Load"),
     "add_remote_load": _adds("Add Simulation Remote Load"),

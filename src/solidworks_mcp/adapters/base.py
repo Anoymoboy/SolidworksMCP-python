@@ -1261,6 +1261,51 @@ class SolidWorksAdapter(ABC):
         """
         return self._not_implemented("add_contact_set")
 
+    async def add_bolt_connector(
+        self,
+        head_edge: Any,
+        nut_edge: Any,
+        shank_diameter_mm: float,
+        head_diameter_mm: float | None = None,
+        preload_n: float = 1.0,
+        material: str = "Alloy Steel",
+        study: str | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Join two components of an assembly study with a bolt and nut.
+
+        ``head_edge`` and ``nut_edge`` are ``{"component", "point_mm"}``
+        points on the rims of the holes where the head and the nut sit, on
+        different components. ``preload_n`` must be positive (a zero preload
+        stops the solve in a SOLIDWORKS dialog), and the study needs a
+        contact set between the two components (else another dialog).
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``study``, ``name``, the read-back
+            ``shank_diameter_mm``, ``head_diameter_mm`` and ``preload_n``,
+            ``material``, ``head_edge`` and ``nut_edge`` (``component``,
+            ``radius_mm``) and ``connector_count``.
+        """
+        return self._not_implemented("add_bolt_connector")
+
+    async def add_pin_connector(
+        self,
+        faces_a: list[Any],
+        faces_b: list[Any],
+        keyed: bool = False,
+        study: str | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Join two components of an assembly study with a pin.
+
+        ``faces_a`` and ``faces_b`` are the coaxial hole cylinders, as
+        ``{"component", "point_mm"}`` items on two components. ``keyed``
+        stops rotation about the pin.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``study``, ``name``, ``keyed``,
+            ``faces_a``, ``faces_b`` and ``connector_count``.
+        """
+        return self._not_implemented("add_pin_connector")
+
     async def add_load(
         self,
         faces: list[Any] | None,

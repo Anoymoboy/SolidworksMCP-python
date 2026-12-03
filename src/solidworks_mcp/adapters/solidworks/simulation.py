@@ -44,6 +44,12 @@ from .simulation_beams import (
     validate_beam_load,
     with_beam_results,
 )
+from .simulation_connectors import (
+    connector_count,
+    is_connector,
+    read_connector_forces,
+    with_connector_forces,
+)
 from .simulation_modes import (
     ANALYSIS_TYPE_CODES,
     MODAL_TYPES,
@@ -545,14 +551,15 @@ def study_summary(
     beam_count: int = 0,
     modes: int | None = None,
     contact_set_count: int | None = None,
+    connector_count: int | None = None,
 ) -> dict[str, Any]:
     """One ``list_studies`` entry (mesh counts only when meshed).
 
     ``treatment`` is how the part is meshed (``solid``, ``shell`` - sheet
     metal always is - ``beam`` or ``mixed``; None when unreadable).
     ``beam_count`` is given only for a study with beams, ``modes`` only for
-    a frequency or buckling study, ``contact_set_count`` only on an
-    assembly.
+    a frequency or buckling study, ``contact_set_count`` and
+    ``connector_count`` only on an assembly.
     """
     meshed = mesh_state == 1
     entry = {
@@ -577,6 +584,8 @@ def study_summary(
         entry["modes"] = modes
     if contact_set_count is not None:
         entry["contact_set_count"] = contact_set_count
+    if connector_count is not None:
+        entry["connector_count"] = connector_count
     return entry
 
 
@@ -855,12 +864,15 @@ class SimulationSession:
         return bodies
 
     def counts(self, study: Any) -> tuple[int, int]:
-        """``(fixtures, loads)`` of a study (live: a fixture has RestraintType)."""
+        """``(fixtures, loads)`` of a study (live: a fixture has RestraintType).
+
+        Bolts and pins are neither (``connector_count`` counts them).
+        """
         lbc = self.flag(study.LoadsAndRestraintsManager, "GetLoadsAndRestraints")
         fixtures = loads = 0
         for i in range(int(self._try(lambda: lbc.Count, 0) or 0)):
             item = self._try(lambda i=i: lbc.GetLoadsAndRestraints(i, _out_int()))
-            if item is None:
+            if item is None or is_connector(self, item):
                 continue
             if self._try(lambda o=item: o.RestraintType) is not None:
                 fixtures += 1
@@ -1524,6 +1536,9 @@ class SolidWorksSimulationMixin:
                     beams,
                     beam_stress_payload(read_beam_stress(sess, results)),
                 )
+            payload = with_connector_forces(
+                payload, read_connector_forces(sess, target, results)
+            )
             return {"study": target.Name, "study_type": "static", **payload}
 
         return self._sim("get_study_results", _read)
@@ -1569,6 +1584,9 @@ class SolidWorksSimulationMixin:
                         modes=study_modes(sess, study, kind),
                         contact_set_count=(
                             contact_set_count(sess, study) if assembly else None
+                        ),
+                        connector_count=(
+                            connector_count(sess, study) if assembly else None
                         ),
                     )
                 )

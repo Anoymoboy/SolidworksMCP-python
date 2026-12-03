@@ -15,10 +15,37 @@ assembly. Through the MCP tools as an agent would call them:
 - a part-style point refused with ``invalid_input``, an unknown component
   with ``not_found``, and ``set_study_beams`` refused on an assembly.
 
-Run it with::
+Phase B, ``test_b_contact_sets``: two 10 x 10 x 100 mm steel bars side by
+side in Y, each a cantilever fixed at x = 0, with 1000 N pressing the upper
+bar onto the lower one. Three static studies:
+
+- ``Bonded`` (no contact set): the bars act as one 20 mm deep beam;
+- ``NoPen``, a ``no_penetration`` set on the touching faces: the bars bend
+  together and share the load, tip deflection F L^3 / (8 E (2 I)), 3 %;
+- ``Free``, a ``free`` set: the upper bar alone carries it, F L^3 / (8 E I);
+- ``list_studies`` counts the contact sets; a set within one component and a
+  no-penetration set on a frequency study are refused with ``invalid_input``.
+
+Phase C, connectors, on two 100 x 50 x 10 mm steel plates with a 10 mm hole
+each, lapped 50 mm so the holes line up; plate A is fixed at its far end:
+
+- ``test_c_bolted_lap_joint``: a bolt refused while the plates have no
+  contact set; then a no-penetration set and a 10 mm bolt; 1000 N pulls
+  plate B's top face away from A. B pivots on the overlap's edge, so the
+  bolt's axial force is within 1 % of the lever value 1000 N x 50 / 25 =
+  2000 N, and the summed reaction is 1000 N;
+- ``test_c_keyed_pin``: a free contact set and a keyed pin; 1000 N pulls B
+  along its length. The pin's shear is within 1 % of 1000 N and its bending
+  within 1 % of 1000 N x 10 mm = 10 N·m (the plates' mid-planes are 10 mm
+  apart);
+- ``test_c_bonded_bars_frequency``: two 20 x 20 x 200 mm steel bars bonded
+  end to end and fixed at x = 0; the first frequency within 3 % of the
+  one-piece 400 mm cantilever's 104.8 Hz.
+
+Run each with ``tests\\scripts\\live_demo.ps1``, e.g.::
 
     powershell -ExecutionPolicy Bypass -File tests\\scripts\\live_demo.ps1 `
-        -Test tests/live/test_live_sw_assembly_simulation.py::test_a_steel_and_aluminium_bar
+        -Test tests/live/test_live_sw_assembly_simulation.py::test_c_bolted_lap_joint
 
 Collected only with ``SOLIDWORKS_MCP_RUN_REAL_INTEGRATION=1`` on Windows (see
 ``tests/live/conftest.py``); needs a licence that includes Simulation.
@@ -247,3 +274,196 @@ async def test_b_contact_sets(scratch, tmp_path):
     )
     evidence("no penetration on a frequency study", freq)
     assert freq["status"] == "error" and freq["error_type"] == "invalid_input"
+
+
+#: Plate A's hole is at part (25, 25), B's at (75, 25); both r 5 mm, 10 mm thick.
+_PLATE, _HOLE_R = (100.0, 50.0, 10.0), 5.0
+
+
+async def _plate(adapter: Any, path: str, hole_x: float) -> None:
+    """A 100 x 50 x 10 mm steel plate with a 10 mm hole at (hole_x, 25)."""
+    from solidworks_mcp.adapters.base import ExtrusionParameters
+
+    length, width, thick = _PLATE
+    assert (await adapter.create_part(template=_part_template())).is_success
+    assert (await adapter.create_sketch("Front Plane")).is_success
+    assert (await adapter.add_rectangle(0.0, 0.0, length, width)).is_success
+    assert (await adapter.add_circle(hole_x, width / 2, _HOLE_R)).is_success
+    assert (await adapter.exit_sketch()).is_success
+    made = await adapter.create_extrusion(ExtrusionParameters(depth=thick))
+    assert made.is_success, made.error
+    assert (await adapter.set_material("Plain Carbon Steel")).is_success
+    saved = await adapter.save_file(path)
+    assert saved.is_success, saved.error
+
+
+async def _lap_joint(scratch: Any, tmp_path: Any) -> tuple[dict[str, Any], str, str]:
+    """Plates A and B lapped 50 mm, holes in line; returns (tools, A, B)."""
+    adapter = scratch.adapter
+    tools = await _tools(adapter)
+    paths = [str(tmp_path / "plate_a.SLDPRT"), str(tmp_path / "plate_b.SLDPRT")]
+    scratch.written_files.extend(paths)
+    await _plate(adapter, paths[0], 25.0)
+    await _plate(adapter, paths[1], 75.0)
+    made = await adapter.create_assembly(template=_assembly_template())
+    assert made.is_success, made.error
+    names = []
+    # insert_component centres the part on the point: A where its part
+    # coordinates are the assembly's, B 50 mm back and on top, holes in line.
+    for path, centre in zip(paths, ((50.0, 25.0, 5.0), (0.0, 25.0, 15.0)), strict=True):
+        inserted = await adapter.insert_component(path, *centre)
+        assert inserted.is_success, inserted.error
+        names.append(inserted.data["component"])
+    return tools, names[0], names[1]
+
+
+async def _contact(tools: dict[str, Any], a: str, b: str, kind: str) -> None:
+    await _ok(
+        tools["add_contact_set"],
+        {
+            "faces_a": [{"component": a, "point_mm": [90.0, 25.0, 10.0]}],
+            "faces_b": [{"component": b, "point_mm": [10.0, 25.0, 0.0]}],
+            "contact_type": kind,
+        },
+        f"{kind} contact between the plates",
+    )
+
+
+async def _hold_a(tools: dict[str, Any], a: str) -> None:
+    await _ok(
+        tools["add_fixture"],
+        {"faces": [{"component": a, "point_mm": [100.0, 25.0, 5.0]}]},
+        "plate A fixed at its far end",
+    )
+
+
+@pytest.mark.asyncio
+async def test_c_bolted_lap_joint(scratch, tmp_path):
+    tools, a, b = await _lap_joint(scratch, tmp_path)
+    await _ok(tools["create_study"], {"name": "Bolted"}, "static study")
+    bolt = {
+        "head_edge": {"component": b, "point_mm": [80.0, 25.0, 10.0]},
+        "nut_edge": {"component": a, "point_mm": [30.0, 25.0, 0.0]},
+        "shank_diameter_mm": 10.0,
+    }
+    loose = await tools["add_bolt_connector"](bolt)
+    evidence("a bolt with no contact set", loose)
+    assert loose["status"] == "error" and loose["error_type"] == "invalid_input"
+
+    await _contact(tools, a, b, "no_penetration")
+    added = await _ok(tools["add_bolt_connector"], bolt, "a 10 mm bolt")
+    assert added["shank_diameter_mm"] == pytest.approx(10.0)
+    await _hold_a(tools, a)
+    await _ok(
+        tools["add_load"],
+        {
+            "faces": [{"component": b, "point_mm": [20.0, 25.0, 10.0]}],
+            "load_type": "force",
+            "value": _FORCE,
+            "reverse": True,
+        },
+        "1000 N pulling plate B's top away",
+    )
+    await _ok(tools["run_study"], None, "run_study")
+    results = await _ok(tools["get_study_results"], None, "get_study_results")
+
+    (force,) = results["connector_forces"]
+    lever = _FORCE * 50.0 / 25.0
+    evidence(
+        "bolt axial force vs lever",
+        {
+            "axial_n": force["axial_n"],
+            "hand_n": lever,
+            "reaction_n": results["reaction_force_n"],
+        },
+    )
+    assert force["type"] == "bolt"
+    assert abs(force["axial_n"]) == pytest.approx(lever, rel=0.01)
+    assert abs(results["reaction_force_n"]["z"]) == pytest.approx(_FORCE, rel=5e-3)
+
+
+@pytest.mark.asyncio
+async def test_c_keyed_pin(scratch, tmp_path):
+    tools, a, b = await _lap_joint(scratch, tmp_path)
+    await _ok(tools["create_study"], {"name": "Pinned"}, "static study")
+    await _contact(tools, a, b, "free")
+    await _ok(
+        tools["add_pin_connector"],
+        {
+            "faces_a": [{"component": a, "point_mm": [30.0, 25.0, 5.0]}],
+            "faces_b": [{"component": b, "point_mm": [80.0, 25.0, 5.0]}],
+            "keyed": True,
+        },
+        "a keyed pin through both holes",
+    )
+    await _hold_a(tools, a)
+    await _ok(
+        tools["add_load"],
+        {
+            "faces": [{"component": b, "point_mm": [0.0, 25.0, 5.0]}],
+            "load_type": "force",
+            "value": _FORCE,
+            "reverse": True,
+        },
+        "1000 N pulling plate B along its length",
+    )
+    await _ok(tools["run_study"], None, "run_study")
+    results = await _ok(tools["get_study_results"], None, "get_study_results")
+
+    (force,) = results["connector_forces"]
+    moment = _FORCE * _PLATE[2] / 1000.0
+    evidence(
+        "pin forces vs hand",
+        {
+            "shear_n": force["shear_n"],
+            "bending_n_m": force["bending_n_m"],
+            "hand": {"shear_n": _FORCE, "bending_n_m": moment},
+        },
+    )
+    assert force["type"] == "pin"
+    assert abs(force["shear_n"]) == pytest.approx(_FORCE, rel=0.01)
+    assert abs(force["bending_n_m"]) == pytest.approx(moment, rel=0.01)
+
+
+@pytest.mark.asyncio
+async def test_c_bonded_bars_frequency(scratch, tmp_path):
+    from solidworks_mcp.adapters.base import ExtrusionParameters
+    from tests.live.test_live_sw_frequency_buckling import _F1_HZ
+
+    adapter = scratch.adapter
+    tools = await _tools(adapter)
+    paths = [str(tmp_path / "long_1.SLDPRT"), str(tmp_path / "long_2.SLDPRT")]
+    scratch.written_files.extend(paths)
+    for path in paths:
+        assert (await adapter.create_part(template=_part_template())).is_success
+        assert (await adapter.create_sketch("Right Plane")).is_success
+        assert (await adapter.add_rectangle(-10.0, -10.0, 10.0, 10.0)).is_success
+        assert (await adapter.exit_sketch()).is_success
+        made = await adapter.create_extrusion(ExtrusionParameters(depth=200.0))
+        assert made.is_success, made.error
+        assert (await adapter.set_material("Plain Carbon Steel")).is_success
+        assert (await adapter.save_file(path)).is_success
+    made = await adapter.create_assembly(template=_assembly_template())
+    assert made.is_success, made.error
+    names = []
+    for path, x in zip(paths, (0.0, 200.0), strict=True):
+        inserted = await adapter.insert_component(path, x, 0.0, 0.0)
+        assert inserted.is_success, inserted.error
+        names.append(inserted.data["component"])
+
+    await _ok(
+        tools["create_study"],
+        {"name": "Modes", "study_type": "frequency", "modes": 2},
+        "frequency study on the bonded bars",
+    )
+    await _ok(
+        tools["add_fixture"],
+        {"faces": [{"component": names[0], "point_mm": [0.0, 0.0, 0.0]}]},
+        "fixed at x = 0",
+    )
+    await _ok(tools["run_study"], None, "run_study")
+    results = await _ok(tools["get_study_results"], None, "get_study_results")
+
+    first = results["modes"][0]["frequency_hz"]
+    evidence("bonded bars f1 vs one-piece bar", {"f1_hz": first, "hand_hz": _F1_HZ})
+    assert first == pytest.approx(_F1_HZ, rel=0.03)

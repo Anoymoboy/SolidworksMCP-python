@@ -776,6 +776,43 @@ class ConnectionPoolAdapter(SolidWorksAdapter):
             ),
         )
 
+    async def add_bolt_connector(
+        self,
+        head_edge: Any,
+        nut_edge: Any,
+        shank_diameter_mm: float,
+        head_diameter_mm: float | None = None,
+        preload_n: float = 1.0,
+        material: str = "Alloy Steel",
+        study: str | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Add a simulation bolt connector using pool."""
+        return await self._execute_with_pool(
+            "add_bolt_connector",
+            lambda adapter: adapter.add_bolt_connector(
+                head_edge,
+                nut_edge,
+                shank_diameter_mm,
+                head_diameter_mm,
+                preload_n,
+                material,
+                study,
+            ),
+        )
+
+    async def add_pin_connector(
+        self,
+        faces_a: list[Any],
+        faces_b: list[Any],
+        keyed: bool = False,
+        study: str | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Add a simulation pin connector using pool."""
+        return await self._execute_with_pool(
+            "add_pin_connector",
+            lambda adapter: adapter.add_pin_connector(faces_a, faces_b, keyed, study),
+        )
+
     async def add_load(
         self,
         faces: list[Any] | None,

@@ -1492,6 +1492,146 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
             },
         )
 
+    def _mock_connector_gate(
+        self, operation: str, study: str | None
+    ) -> tuple[dict[str, Any] | None, AdapterResult[dict[str, Any]] | None]:
+        """The document, assembly and study checks of the connector tools."""
+        from .solidworks.simulation_assembly import ASSEMBLY_ONLY
+
+        failure = self._mock_study_doc_check(operation)
+        if failure:
+            return None, failure
+        if not self._mock_is_assembly():
+            return None, AdapterResult(
+                status=AdapterResultStatus.ERROR,
+                error=ASSEMBLY_ONLY.format(operation=operation),
+            )
+        return self._mock_study(study)
+
+    def _mock_add_connector(
+        self, entry: dict[str, Any], kind: str, data: dict[str, Any]
+    ) -> AdapterResult[dict[str, Any]]:
+        found = entry.setdefault("connectors", [])
+        number = sum(1 for c in found if c["type"] == kind) + 1
+        name = f"{'Bolt' if kind == 'bolt' else 'Pin'} Connector-{number}"
+        found.append({"name": name, "type": kind})
+        entry["results"] = None
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data={
+                "study": entry["name"],
+                "name": name,
+                **data,
+                "connector_count": len(found),
+            },
+        )
+
+    async def add_bolt_connector(
+        self,
+        head_edge: Any,
+        nut_edge: Any,
+        shank_diameter_mm: float,
+        head_diameter_mm: float | None = None,
+        preload_n: float = 1.0,
+        material: str = "Alloy Steel",
+        study: str | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mock a bolt between two components (rim points on the canned blocks)."""
+        from .solidworks.simulation_connectors import (
+            joins,
+            no_contact_message,
+            validate_bolt,
+        )
+
+        def _error(message: str) -> AdapterResult[dict[str, Any]]:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=message)
+
+        try:
+            bolt = validate_bolt(
+                head_edge,
+                nut_edge,
+                shank_diameter_mm,
+                head_diameter_mm,
+                preload_n,
+                material,
+            )
+        except ValueError as exc:
+            return _error(str(exc))
+        entry, problem = self._mock_connector_gate("add_bolt_connector", study)
+        if problem:
+            return problem
+        assert entry is not None
+        head, nut = bolt["head"]["component"], bolt["nut"]["component"]
+        sides = [
+            (
+                {f["component"] for f in c["faces_a"]},
+                {f["component"] for f in c["faces_b"]},
+            )
+            for c in entry.get("contacts", [])
+        ]
+        if not joins(sides, head, nut):
+            return _error(no_contact_message(head, nut))
+        for item in (bolt["head"], bolt["nut"]):
+            _found, error = self._mock_resolve_faces([item])
+            if error:
+                return _error(error)
+        shank = bolt["shank_diameter_mm"]
+        return self._mock_add_connector(
+            entry,
+            "bolt",
+            {
+                "shank_diameter_mm": shank,
+                "head_diameter_mm": bolt["head_diameter_mm"] or 1.5 * shank,
+                "preload_n": bolt["preload_n"],
+                "material": bolt["material"],
+                "head_edge": {"component": head, "radius_mm": shank / 2},
+                "nut_edge": {"component": nut, "radius_mm": shank / 2},
+            },
+        )
+
+    async def add_pin_connector(
+        self,
+        faces_a: list[Any],
+        faces_b: list[Any],
+        keyed: bool = False,
+        study: str | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mock a pin between two components."""
+        from .solidworks.simulation import validate_faces
+        from .solidworks.simulation_assembly import (
+            check_contact_components,
+            check_items_for_document,
+        )
+
+        def _error(message: str) -> AdapterResult[dict[str, Any]]:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=message)
+
+        try:
+            items_a = validate_faces(faces_a)
+            items_b = validate_faces(faces_b)
+        except ValueError as exc:
+            return _error(str(exc))
+        entry, problem = self._mock_connector_gate("add_pin_connector", study)
+        if problem:
+            return problem
+        assert entry is not None
+        try:
+            check_items_for_document(items_a + items_b, True)
+            check_contact_components(items_a, items_b)
+        except ValueError as exc:
+            return _error(str(exc).replace("a contact set", "a pin"))
+        resolved_a, error = self._mock_resolve_faces(items_a)
+        if error:
+            return _error(error)
+        resolved_b, error = self._mock_resolve_faces(items_b)
+        if error:
+            return _error(error)
+        return self._mock_add_connector(
+            entry,
+            "pin",
+            {"keyed": bool(keyed), "faces_a": resolved_a, "faces_b": resolved_b},
+        )
+
     async def add_load(
         self,
         faces: list[Any] | None,
@@ -1812,6 +1952,28 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
             payload = with_beam_results(
                 payload, treatment, beams, beam_stress_payload(stress)
             )
+        if entry.get("connectors"):
+            # Not engineering: each connector reports the applied load, axial
+            # for a bolt and shear for a pin, so the shape is testable.
+            from .solidworks.simulation_connectors import (
+                connector_force_entry,
+                with_connector_forces,
+            )
+
+            total = sum(load["force_n"] for load in entry["loads"])
+            forces = [
+                connector_force_entry(
+                    c["name"],
+                    c["type"],
+                    [0.0] * 3
+                    + [0.0 if c["type"] == "bolt" else total]
+                    + [0.0] * 3
+                    + [total if c["type"] == "bolt" else 0.0]
+                    + [0.0] * 8,
+                )
+                for c in entry["connectors"]
+            ]
+            payload = with_connector_forces(payload, forces)
         return AdapterResult(
             status=AdapterResultStatus.SUCCESS,
             data={"study": entry["name"], "study_type": "static", **payload},
@@ -2133,6 +2295,9 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
                 modes=s.get("modes"),
                 contact_set_count=(
                     len(s.get("contacts", [])) if self._mock_is_assembly() else None
+                ),
+                connector_count=(
+                    len(s.get("connectors", [])) if self._mock_is_assembly() else None
                 ),
             )
             for i, s in enumerate(sim["studies"])

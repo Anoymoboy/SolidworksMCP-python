@@ -27,6 +27,8 @@ _CALLS: dict[str, tuple[Any, ...]] = {
     "set_study_beams": (["pipe[1]"], "truss", 27800.0, 1.0, 1.0, "S"),
     "add_gravity": ("Front Plane", True, 9.8, "S"),
     "add_contact_set": (["a"], ["b"], "free", "S"),
+    "add_bolt_connector": ({"h": 1}, {"n": 1}, 10.0, 15.0, 2.0, "Alloy Steel", "S"),
+    "add_pin_connector": (["a"], ["b"], True, "S"),
     "list_studies": (),
     "create_solid_copy": ("C:/parts/p_solid.sldprt",),
 }

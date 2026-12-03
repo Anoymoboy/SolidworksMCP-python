@@ -90,19 +90,19 @@ few minutes: stop, and ask the user to answer or cancel it in SOLIDWORKS.
 
 ## 4. Phase C: connectors
 
-- [ ] 4.1 Pure helpers: bolt and pin inputs (positive preload), error-name
+- [x] 4.1 Pure helpers: bolt and pin inputs (positive preload), error-name
   maps, the `connector_forces` payload (16 values per location: shear x, y,
   z, resultant; axial x, y, z, signed; bending x, y, z, resultant; torque
   x, y, z, signed). Verify: unit tests at 100 %.
-- [ ] 4.2 `base.py` and wrappers: `add_bolt_connector`,
+- [x] 4.2 `base.py` and wrappers: `add_bolt_connector`,
   `add_pin_connector`. Verify: base and wrapper tests.
-- [ ] 4.2m Mock adapter: connectors per study and deterministic
+- [x] 4.2m Mock adapter: connectors per study and deterministic
   `connector_forces` (D8). Verify: mock tests, including the spec's mock
   scenario.
-- [ ] 4.3 Real adapter: both methods (the bolt's rim edges found from the
+- [x] 4.3 Real adapter: both methods (the bolt's rim edges found from the
   hole face at the point; the contact-set check between the bolted
   components) and the connector-force reader in `get_study_results`. Verify: fake-COM unit tests.
-- [ ] 4.4 Tools: both tools, the results message, support levels, hints,
+- [x] 4.4 Tools: both tools, the results message, support levels, hints,
   classifier rules, tool counts. Verify: tool tests.
 - [ ] 4.5 Live tests: the bolted lap joint (prying force 2000 N, 1 %; the
   reaction 0.5 %), the keyed pin joint (shear 1000 N and bending 10 N·m,

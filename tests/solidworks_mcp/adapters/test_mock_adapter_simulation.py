@@ -462,3 +462,68 @@ async def test_contact_sets_need_an_assembly() -> None:
     empty = MockSolidWorksAdapter({})
     await empty.connect()
     assert (await empty.add_contact_set([face], [face])).error == "No active model"
+
+
+@pytest.mark.asyncio
+async def test_the_mock_runs_the_bolted_joint() -> None:
+    adapter = await _assembly()
+    point = (await adapter.list_faces(component="component-1")).data["faces"][0][
+        "point_on_face_mm"
+    ]
+    a = {"component": "component-1", "point_mm": point}
+    b = {"component": "component-2", "point_mm": point}
+    await adapter.create_study("Joint")
+    refused = await adapter.add_bolt_connector(b, a, 10)
+    assert "no contact set between component-2 and component-1" in (refused.error or "")
+    assert (await adapter.add_contact_set([a], [b])).is_success
+
+    bolt = await adapter.add_bolt_connector(b, a, 10, preload_n=5)
+    pin = await adapter.add_pin_connector([a], [b], keyed=True)
+    await adapter.add_fixture([a])
+    await adapter.add_load([b], "force", 1000.0)
+    assert (await adapter.run_study()).is_success
+    data = (await adapter.get_study_results()).data
+
+    assert bolt.is_success, bolt.error
+    assert (bolt.data["name"], bolt.data["head_diameter_mm"]) == (
+        "Bolt Connector-1",
+        15.0,
+    )
+    assert (pin.data["name"], pin.data["keyed"]) == ("Pin Connector-1", True)
+    forces = {f["type"]: f for f in data["connector_forces"]}
+    assert (forces["bolt"]["axial_n"], forces["pin"]["shear_n"]) == (1000.0, 1000.0)
+    entry = (await adapter.list_studies()).data["studies"][0]
+    assert (entry["connector_count"], entry["load_count"]) == (2, 1)
+
+
+@pytest.mark.asyncio
+async def test_mock_connector_errors() -> None:
+    adapter = await _assembly()
+    point = (await adapter.list_faces(component="component-1")).data["faces"][0][
+        "point_on_face_mm"
+    ]
+    a = {"component": "component-1", "point_mm": point}
+    b = {"component": "component-2", "point_mm": point}
+    far = {"component": "component-2", "point_mm": [500, 500, 500]}
+    await adapter.create_study("Joint")
+    await adapter.add_contact_set([a], [b])
+    for call, fragment in (
+        (adapter.add_bolt_connector(a, a, 10), "a bolt joins two components"),
+        (adapter.add_bolt_connector(a, far, 10), "no face of"),
+        (adapter.add_bolt_connector(a, b, 10, study="Nope"), "No study named"),
+        (adapter.add_pin_connector([], [b]), "faces"),
+        (adapter.add_pin_connector([a], [a]), "a pin joins two components"),
+        (adapter.add_pin_connector([far], [a]), "no face of"),
+        (adapter.add_pin_connector([a], [far]), "no face of"),
+        (adapter.add_pin_connector([a], [b], study="Nope"), "No study named"),
+    ):
+        result = await call
+        assert fragment in (result.error or ""), fragment
+    part = await _block()
+    await part.create_study("S")
+    on_part = await part.add_pin_connector([a], [b])
+    assert "contacts and connectors join components" in (on_part.error or "")
+    assert "connector_count" not in (await part.list_studies()).data["studies"][0]
+    empty = MockSolidWorksAdapter({})
+    await empty.connect()
+    assert (await empty.add_bolt_connector(a, b, 10)).error == "No active model"

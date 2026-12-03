@@ -299,7 +299,9 @@ SUPPORT_LEVELS: dict[str, Support] = {
     # simulation
     "create_study": _STABLE,
     "set_study_material": _STABLE,
+    "add_bolt_connector": _STABLE,
     "add_contact_set": _STABLE,
+    "add_pin_connector": _STABLE,
     "add_fixture": _STABLE,
     "add_load": _STABLE,
     "add_remote_load": _STABLE,

@@ -8,9 +8,11 @@ import pytest
 
 from solidworks_mcp.adapters.base import ExtrusionParameters
 from solidworks_mcp.tools.simulation import (
+    AddBoltConnectorInput,
     AddContactSetInput,
     AddFixtureInput,
     AddLoadInput,
+    AddPinConnectorInput,
     AddRemoteLoadInput,
     CreateSolidCopyInput,
     CreateStudyInput,
@@ -119,7 +121,7 @@ def test_inputs_validate() -> None:
 async def test_the_workflow_through_the_tools(
     mcp_server, mock_adapter, mock_config
 ) -> None:  # noqa: ANN001
-    assert await register_simulation_tools(mcp_server, mock_adapter, mock_config) == 13
+    assert await register_simulation_tools(mcp_server, mock_adapter, mock_config) == 15
     tools = await _tools(mcp_server)
     await _block(mock_adapter)
 
@@ -530,3 +532,47 @@ async def test_a_contact_set_through_the_tools(
     assert same["status"] == "error" and same["error_type"] == "invalid_input"
     with pytest.raises(ValueError, match="contact_type must be one of"):
         AddContactSetInput(faces_a=["a"], faces_b=["b"], contact_type="glued")
+
+
+@pytest.mark.asyncio
+async def test_connectors_through_the_tools(
+    mcp_server, mock_adapter, mock_config
+) -> None:  # noqa: ANN001
+    await register_simulation_tools(mcp_server, mock_adapter, mock_config)
+    tools = await _tools(mcp_server)
+    await mock_adapter.create_assembly()
+    await mock_adapter.insert_component("C:/parts/a.sldprt")
+    await mock_adapter.insert_component("C:/parts/b.sldprt", 50, 0, 0)
+    point = (await mock_adapter.list_faces(component="component-1")).data["faces"][0][
+        "point_on_face_mm"
+    ]
+    a = {"component": "component-1", "point_mm": point}
+    b = {"component": "component-2", "point_mm": point}
+    await tools["create_study"]({"name": "Joint"})
+    await tools["add_contact_set"]({"faces_a": [a], "faces_b": [b]})
+
+    bolt = await tools["add_bolt_connector"](
+        {"head_edge": b, "nut_edge": a, "shank_diameter_mm": 10}
+    )
+    pin = await tools["add_pin_connector"]({"faces_a": [a], "faces_b": [b]})
+    keyed = await tools["add_pin_connector"](
+        {"faces_a": [a], "faces_b": [b], "keyed": True}
+    )
+    await tools["add_fixture"]({"faces": [a]})
+    await tools["add_load"]({"faces": [b], "load_type": "force", "value": 1000})
+    await tools["run_study"]()
+    results = await tools["get_study_results"]()
+
+    assert bolt["message"] == (
+        "Added Bolt Connector-1: a 10.0 mm bolt, head on component-2, nut on "
+        "component-1"
+    )
+    assert pin["message"] == "Added Pin Connector-1: a pin"
+    assert keyed["message"] == "Added Pin Connector-2: a keyed pin"
+    assert results["message"].endswith("; forces in 3 connector(s)")
+    with pytest.raises(ValueError, match="a zero preload"):
+        AddBoltConnectorInput(
+            head_edge=b, nut_edge=a, shank_diameter_mm=10, preload_n=0
+        )
+    with pytest.raises(ValueError, match="needs point_mm"):
+        AddPinConnectorInput(faces_a=[{"component": "x"}], faces_b=[b])

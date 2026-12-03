@@ -225,6 +225,29 @@ DEFAULT_RULES: tuple[ErrorRule, ...] = (
             r"takes bonded contact sets only",
         ),
     ),
+    ErrorRule(
+        error_type=INVALID_INPUT,
+        hint=(
+            "A bolt takes a point on the circular rim of each hole (head_edge, "
+            "nut_edge) on two components, a positive shank diameter and preload, "
+            "and a contact set between the two components first (add_contact_set "
+            "'no_penetration'). A pin takes the coaxial hole cylinders of two "
+            "components, of equal radius."
+        ),
+        patterns=(
+            r"(shank_diameter_mm|head_diameter_mm|preload_n)\b.*must be a "
+            r"positive number",
+            r"must be larger than shank_diameter_mm",
+            r"(head_edge|nut_edge) must be \{",
+            r"a (bolt|pin) joins two components",
+            r"stops the solve of a bolt without one",
+            r"SOLIDWORKS refused the (bolt|pin)",
+            r"on none of its edges; give a point on the rim",
+            r"not a hole's circular rim",
+            r"did not apply the bolt material",
+            r"material must be a library material name",
+        ),
+    ),
     # Before not_found: a body name such as 'no such body' would match it.
     ErrorRule(
         error_type=INVALID_INPUT,
