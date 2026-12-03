@@ -24,6 +24,16 @@ Phase B, against hand formulas (E = 210 GPa, rho = 7800 kg/m3):
   under 1000 N of compression within 3 % of Pcr / P = pi^2 E I / (4 L^2) / P =
   43.18; under tension no factor is positive.
 
+Phase C, a 1500 mm 1.5 sch 40 pipe built by ``add_structural_member``,
+standing on a fixed 100 x 100 x 10 mm plate at x = 0 (beams on solid blocks,
+as in the static frame tests; the plate's give allows 5 %):
+
+- ``test_beam_column_buckling``: a 60 x 60 x 10 mm block on the tip takes
+  1000 N down the axis; the critical factor within 5 % of
+  pi^2 E I / (4 L^2) / P = 29.7;
+- ``test_beam_cantilever_frequency``: no tip block; f1 within 5 % of the
+  cantilever formula on the pipe section, 20.4 Hz.
+
 Run it with::
 
     powershell -ExecutionPolicy Bypass -File tests\\scripts\\live_demo.ps1 `
@@ -61,9 +71,11 @@ async def _tools(adapter: Any) -> dict[str, Any]:
     from fastmcp import FastMCP
 
     from solidworks_mcp.tools.simulation import register_simulation_tools
+    from solidworks_mcp.tools.weldments import register_weldment_tools
 
     mcp = FastMCP("frequency-buckling-live")
     await register_simulation_tools(mcp, adapter, {})
+    await register_weldment_tools(mcp, adapter, {})
     return {t.name: t.fn for t in await mcp.list_tools()}
 
 
@@ -200,3 +212,102 @@ async def test_bar_buckling_compression_and_tension(scratch):
             evidence("tension factors", results["modes"])
             assert results["critical_load_factor"] is None
             assert all(m["load_factor"] < 0 for m in results["modes"])
+
+
+_PIPE = {"standard": "ansi inch", "profile_type": "pipe", "size": "1.5 sch 40"}
+_OD_M, _ID_M = 48.26e-3, 40.894e-3
+_PIPE_I_M4 = math.pi * (_OD_M**4 - _ID_M**4) / 64
+_PIPE_A_M2 = math.pi * (_OD_M**2 - _ID_M**2) / 4
+_PIPE_L_MM = 1500.0
+_PIPE_L_M = _PIPE_L_MM / 1000
+
+
+async def _pipe(adapter: Any, tools: dict[str, Any], tip_block: bool) -> None:
+    """The pipe along +X on a plate behind x = 0; optionally a block on its tip."""
+    from solidworks_mcp.adapters.base import ExtrusionParameters
+
+    assert (await adapter.create_part(template=_part_template())).is_success
+    await _ok(tools["create_3d_sketch"], {})
+    line = await _ok(
+        tools["add_3d_line"], {"start_mm": [0, 0, 0], "end_mm": [_PIPE_L_MM, 0, 0]}
+    )
+    assert (await adapter.exit_sketch()).is_success
+    await _ok(
+        tools["add_structural_member"],
+        {
+            "sketch_name": "3DSketch1",
+            **_PIPE,
+            "groups": [{"segments": [line["segment_name"]]}],
+        },
+        "pipe member",
+    )
+    assert (await adapter.create_sketch("Right Plane")).is_success
+    assert (await adapter.add_rectangle(-50, -50, 50, 50)).is_success
+    assert (await adapter.exit_sketch()).is_success
+    plate = await adapter.create_extrusion(
+        ExtrusionParameters(depth=10, reverse_direction=True, merge_result=False)
+    )
+    assert plate.is_success, plate.error
+    if tip_block:
+        tip = await adapter.create_reference_plane("Right Plane", offset=_PIPE_L_MM)
+        assert tip.is_success, tip.error
+        assert (await adapter.create_sketch(tip.data["name"])).is_success
+        assert (await adapter.add_rectangle(-30, -30, 30, 30)).is_success
+        assert (await adapter.exit_sketch()).is_success
+        block = await adapter.create_extrusion(
+            ExtrusionParameters(depth=10, merge_result=False)
+        )
+        assert block.is_success, block.error
+    assert (await adapter.set_material("Plain Carbon Steel")).is_success
+
+
+async def _beam_study(tools: dict[str, Any], name: str, kind: str) -> None:
+    await _ok(
+        tools["create_study"], {"name": name, "study_type": kind}, f"{kind} study"
+    )
+    held = await _ok(tools["set_study_beams"], {}, "set_study_beams")
+    assert held["beam_count"] == 1 and held["body_treatment"] == "mixed"
+    await _ok(tools["add_fixture"], {"faces": [[-10, 0, 0]]}, "fixture on the plate")
+
+
+@pytest.mark.asyncio
+async def test_beam_column_buckling(scratch):
+    adapter = scratch.adapter
+    tools = await _tools(adapter)
+    await _pipe(adapter, tools, tip_block=True)
+    await _beam_study(tools, "Column", "buckling")
+    # Along Right Plane, reversed (-X, down the axis): a normal force on the
+    # tip block was refused with err 16 in the probe.
+    await _ok(
+        tools["add_load"],
+        {
+            "faces": [[_PIPE_L_MM + 10, 0, 0]],
+            "load_type": "force",
+            "value": _P_N,
+            "direction": "Right Plane",
+            "reverse": True,
+        },
+        "1000 N down the axis",
+    )
+    results = await _solved(tools, "beam column")
+    hand = math.pi**2 * _E_PA * _PIPE_I_M4 / (4 * _PIPE_L_M**2) / _P_N
+    factor = results["critical_load_factor"]
+    evidence("beam column factor vs hand", {"factor": factor, "hand": hand})
+    assert factor == pytest.approx(hand, rel=0.05)
+
+
+@pytest.mark.asyncio
+async def test_beam_cantilever_frequency(scratch):
+    adapter = scratch.adapter
+    tools = await _tools(adapter)
+    await _pipe(adapter, tools, tip_block=False)
+    await _beam_study(tools, "Pipe modes", "frequency")
+    results = await _solved(tools, "beam cantilever")
+    hand = (
+        1.875104**2
+        / (2 * math.pi)
+        * math.sqrt(_E_PA * _PIPE_I_M4 / (_RHO * _PIPE_A_M2 * _PIPE_L_M**4))
+    )
+    first = results["modes"][0]["frequency_hz"]
+    evidence("beam cantilever f1 vs hand", {"f1_hz": first, "hand_hz": hand})
+    assert first == pytest.approx(hand, rel=0.05)
