@@ -1896,6 +1896,38 @@ steel bar and a 1500 mm pipe beam on solid blocks.
   factor +0.02 %; pipe beam on solid blocks: column factor -1.8 %,
   cantilever f₁ -0.5 %.
 
+## 56. Assembly studies: component faces, contacts, bolts and pins
+
+Measured live on SOLIDWORKS 2025, 2026-12-03
+(`spikes/simulation/probe_assembly_simulation.py`), on small assemblies of
+saved parts inserted at offsets.
+
+- **Component faces work.** Faces from `FaceEdgeSelector.component_faces`
+  (geometry in the part's own coordinates) are accepted by `AddRestraint`,
+  `AddForce3`, `CreateContactSet` and `AddPinConnector`.
+- **`SetGlobalContact` does not change the solve.** `GetGlobalContact`
+  (two out-parameters) reads the new type back, but the components stay
+  bonded: a pin carried 3 N of 1000 N and a bolt 11 N until local contact
+  sets were added. Use `CreateContactSet`.
+- **Contact-set codes.** `CreateContactSet` takes 0 no penetration, 1
+  bonded, 2 free (3: err 11); `ContactSetType` reads them back as 0, 1, 3.
+  In frequency and buckling studies a no-penetration set solves as bonded.
+- **Bolts take hole rim edges.** `AddBoltConnector(0, head, nut, err)` with
+  the hole cylinders gives err 11 (select edge); the circular edges of the
+  holes where head and nut sit work. Set `BoltShankDiameterValue` and
+  `PreLoadForceValue` inside `BoltConnectorBeginEdit` / `EndEdit`.
+- **Two bolt dialogs block `RunAnalysis`.** A zero preload ("Pre-load in at
+  least one bolt connector is zero") and no local contact between the
+  bolted parts ("Contact is not defined for bolt connectors"), each a
+  Yes / No box. A positive preload and a contact set avoid both.
+- **`GetConnectorForces2(1, name, 0, err)`**: 16 values per location -
+  shear x, y, z, resultant; axial x, y, z, signed; bending x, y, z,
+  resultant; torque x, y, z, signed; units 0 = N and N·m (1 = lbf).
+- **Materials per component:** `SetLibraryMaterialToAllBodiesByCompName(
+  comp, "SOLIDWORKS Materials", name)` returns 0 and sticks.
+- **Reactions** keep the part layout (nine values per node); summed, they
+  balance the load on an assembly too.
+
 ## Adapter wiring traps — not COM, same silent-failure shape
 
 These are not SolidWorks issues, but they fail the same way: the code imports, the tests
