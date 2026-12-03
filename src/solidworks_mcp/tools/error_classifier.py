@@ -210,6 +210,21 @@ DEFAULT_RULES: tuple[ErrorRule, ...] = (
             r"is not in the study \(it holds",
         ),
     ),
+    ErrorRule(
+        error_type=INVALID_INPUT,
+        hint=(
+            "Contact sets join two components of an assembly: give faces_a and "
+            "faces_b on different components, and contact_type 'no_penetration', "
+            "'bonded' or 'free'. Frequency and buckling studies take 'bonded' "
+            "only; use a static study for other contact."
+        ),
+        patterns=(
+            r"contacts and connectors join components of an assembly",
+            r"contact_type must be one of",
+            r"a contact set joins two components",
+            r"takes bonded contact sets only",
+        ),
+    ),
     # Before not_found: a body name such as 'no such body' would match it.
     ErrorRule(
         error_type=INVALID_INPUT,

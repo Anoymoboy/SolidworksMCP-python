@@ -8,6 +8,7 @@ import pytest
 
 from solidworks_mcp.adapters.base import ExtrusionParameters
 from solidworks_mcp.tools.simulation import (
+    AddContactSetInput,
     AddFixtureInput,
     AddLoadInput,
     AddRemoteLoadInput,
@@ -118,7 +119,7 @@ def test_inputs_validate() -> None:
 async def test_the_workflow_through_the_tools(
     mcp_server, mock_adapter, mock_config
 ) -> None:  # noqa: ANN001
-    assert await register_simulation_tools(mcp_server, mock_adapter, mock_config) == 12
+    assert await register_simulation_tools(mcp_server, mock_adapter, mock_config) == 13
     tools = await _tools(mcp_server)
     await _block(mock_adapter)
 
@@ -492,3 +493,40 @@ async def test_beam_results_message(mcp_server, mock_adapter, mock_config) -> No
     mock_adapter.get_study_results = unread
     unreadable = await tools["get_study_results"]({})
     assert unreadable["message"].endswith("max beam stress (worst case) None MPa")
+
+
+@pytest.mark.asyncio
+async def test_a_contact_set_through_the_tools(
+    mcp_server, mock_adapter, mock_config
+) -> None:  # noqa: ANN001
+    await register_simulation_tools(mcp_server, mock_adapter, mock_config)
+    tools = await _tools(mcp_server)
+    await mock_adapter.create_assembly()
+    await mock_adapter.insert_component("C:/parts/a.sldprt")
+    await mock_adapter.insert_component("C:/parts/b.sldprt", 50, 0, 0)
+    point = (await mock_adapter.list_faces(component="component-1")).data["faces"][0][
+        "point_on_face_mm"
+    ]
+    await tools["create_study"]({"name": "Joint"})
+
+    added = await tools["add_contact_set"](
+        {
+            "faces_a": [{"component": "component-1", "point_mm": point}],
+            "faces_b": [{"component": "component-2", "point_mm": point}],
+            "contact_type": "No Penetration",
+        }
+    )
+
+    assert added["message"] == (
+        "Added a no penetration contact set between component-1 and component-2"
+    )
+    assert added["data"]["contact_set_count"] == 1
+    same = await tools["add_contact_set"](
+        {
+            "faces_a": [{"component": "component-1", "point_mm": point}],
+            "faces_b": [{"component": "component-1", "point_mm": point}],
+        }
+    )
+    assert same["status"] == "error" and same["error_type"] == "invalid_input"
+    with pytest.raises(ValueError, match="contact_type must be one of"):
+        AddContactSetInput(faces_a=["a"], faces_b=["b"], contact_type="glued")

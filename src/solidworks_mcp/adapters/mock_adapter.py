@@ -1430,6 +1430,68 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
             },
         )
 
+    async def add_contact_set(
+        self,
+        faces_a: list[Any],
+        faces_b: list[Any],
+        contact_type: str = "no_penetration",
+        study: str | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mock adding a contact set between two components of an assembly."""
+        from .solidworks.simulation import validate_faces
+        from .solidworks.simulation_assembly import (
+            ASSEMBLY_ONLY,
+            check_contact_components,
+            check_contact_for_study,
+            check_items_for_document,
+            normalize_contact_type,
+        )
+
+        def _error(message: str) -> AdapterResult[dict[str, Any]]:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=message)
+
+        try:
+            kind = normalize_contact_type(contact_type)
+            items_a = validate_faces(faces_a)
+            items_b = validate_faces(faces_b)
+        except ValueError as exc:
+            return _error(str(exc))
+        failure = self._mock_study_doc_check("add_contact_set")
+        if failure:
+            return failure
+        if not self._mock_is_assembly():
+            return _error(ASSEMBLY_ONLY.format(operation="add_contact_set"))
+        entry, problem = self._mock_study(study)
+        if problem:
+            return problem
+        assert entry is not None
+        try:
+            check_items_for_document(items_a + items_b, True)
+            check_contact_components(items_a, items_b)
+            check_contact_for_study(kind, entry.get("study_type", "static"))
+        except ValueError as exc:
+            return _error(str(exc))
+        resolved_a, error = self._mock_resolve_faces(items_a)
+        if error:
+            return _error(error)
+        resolved_b, error = self._mock_resolve_faces(items_b)
+        if error:
+            return _error(error)
+        contacts = entry.setdefault("contacts", [])
+        contacts.append({"type": kind, "faces_a": resolved_a, "faces_b": resolved_b})
+        entry["results"] = None
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data={
+                "study": entry["name"],
+                "name": f"Contact Set-{len(contacts)}",
+                "contact_type": kind,
+                "faces_a": resolved_a,
+                "faces_b": resolved_b,
+                "contact_set_count": len(contacts),
+            },
+        )
+
     async def add_load(
         self,
         faces: list[Any] | None,
@@ -2069,6 +2131,9 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
                 treatment=self._mock_beam_treatment(s)[0] or "solid",
                 beam_count=self._mock_beam_treatment(s)[1],
                 modes=s.get("modes"),
+                contact_set_count=(
+                    len(s.get("contacts", [])) if self._mock_is_assembly() else None
+                ),
             )
             for i, s in enumerate(sim["studies"])
         ]

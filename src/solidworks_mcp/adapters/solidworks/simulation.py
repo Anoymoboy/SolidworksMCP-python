@@ -29,6 +29,7 @@ from .simulation_assembly import (
     DEFAULT_LIBRARY,
     check_items_for_document,
     component_item,
+    contact_set_count,
     is_assembly,
     resolve_component_items,
     set_component_materials,
@@ -543,13 +544,15 @@ def study_summary(
     treatment: str | None = "solid",
     beam_count: int = 0,
     modes: int | None = None,
+    contact_set_count: int | None = None,
 ) -> dict[str, Any]:
     """One ``list_studies`` entry (mesh counts only when meshed).
 
     ``treatment`` is how the part is meshed (``solid``, ``shell`` - sheet
     metal always is - ``beam`` or ``mixed``; None when unreadable).
     ``beam_count`` is given only for a study with beams, ``modes`` only for
-    a frequency or buckling study.
+    a frequency or buckling study, ``contact_set_count`` only on an
+    assembly.
     """
     meshed = mesh_state == 1
     entry = {
@@ -572,6 +575,8 @@ def study_summary(
         entry["beam_count"] = beam_count
     if modes is not None:
         entry["modes"] = modes
+    if contact_set_count is not None:
+        entry["contact_set_count"] = contact_set_count
     return entry
 
 
@@ -1534,6 +1539,7 @@ class SolidWorksSimulationMixin:
                 return {"studies": [], "active_study": None, "simulation_loaded": False}
             active = sess.active_index()
             material = sess.part_material()
+            assembly = is_assembly(self)
             entries = []
             active_name = None
             for index, study in sess.studies():
@@ -1561,6 +1567,9 @@ class SolidWorksSimulationMixin:
                         treatment=beam_treatment or sess.treatment(study)[0],
                         beam_count=beams,
                         modes=study_modes(sess, study, kind),
+                        contact_set_count=(
+                            contact_set_count(sess, study) if assembly else None
+                        ),
                     )
                 )
             return {

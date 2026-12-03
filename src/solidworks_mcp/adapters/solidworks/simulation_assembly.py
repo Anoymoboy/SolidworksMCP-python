@@ -8,6 +8,11 @@ Measured live on SOLIDWORKS 2025 (``spikes/simulation/probe_assembly_simulation.
   ``FaceEdgeSelector.component_faces`` returns work as Simulation entities.
 * ``ICWSolidManager.SetLibraryMaterialToAllBodiesByCompName`` sets one
   component's material in a study.
+* ``ICWContactManager.CreateContactSet(code, faces_a, faces_b, err)`` adds a
+  contact set: code 0 no penetration, 1 bonded, 2 free (3 gives err 11);
+  ``ContactSetType`` reads them back as 0, 1 and 3. ``SetGlobalContact``
+  reads back but does not change the solve, so there is no tool for it.
+  Frequency and buckling studies solve a no-penetration set as bonded.
 
 Pure helpers first (no COM, unit-tested directly), then the COM side.
 """
@@ -21,6 +26,17 @@ _PART, _ASSEMBLY = 1, 2  # swDocumentTypes_e
 _STUDY_DOCS = {_PART: "part", _ASSEMBLY: "assembly"}
 #: The library ``set_study_material`` uses when none is given.
 DEFAULT_LIBRARY = "SOLIDWORKS Materials"
+#: ``add_contact_set`` types and their ``CreateContactSet`` codes.
+CONTACT_TYPES = {"no_penetration": 0, "bonded": 1, "free": 2}
+#: ``ICWContactSet.ContactSetType`` read-back codes.
+CONTACT_READ_BACK = {0: "no_penetration", 1: "bonded", 3: "free"}
+#: Study types that solve every contact set as bonded.
+BONDED_ONLY_STUDIES = ("frequency", "buckling")
+#: The error for a contact or connector tool on a part.
+ASSEMBLY_ONLY = (
+    "{operation}: contacts and connectors join components of an assembly, "
+    "and the active document is a part."
+)
 
 
 def component_item(item: Any) -> dict[str, Any]:
@@ -80,6 +96,61 @@ def check_items_for_document(items: list[Any], assembly: bool) -> None:
             raise ValueError(needs_component_message(item))
         if not assembly and isinstance(item, dict):
             raise ValueError(component_on_part_message(item))
+
+
+def normalize_contact_type(value: Any) -> str:
+    """``bonded``, ``no_penetration`` or ``free``.
+
+    Raises:
+        ValueError: For any other value.
+    """
+    text = str(value).strip().lower().replace(" ", "_").replace("-", "_")
+    if text not in CONTACT_TYPES:
+        raise ValueError(
+            f"contact_type must be one of {', '.join(CONTACT_TYPES)} (got {value!r})."
+        )
+    return text
+
+
+def contact_type_name(code: Any) -> str | None:
+    """The type name for a ``ContactSetType`` read-back, None when unknown."""
+    try:
+        return CONTACT_READ_BACK.get(int(code))
+    except (TypeError, ValueError):
+        return None
+
+
+def check_contact_components(
+    items_a: list[dict[str, Any]], items_b: list[dict[str, Any]]
+) -> None:
+    """Refuse contact groups that share a component.
+
+    Raises:
+        ValueError: Naming the components in both groups.
+    """
+    shared = sorted(
+        {item["component"] for item in items_a}
+        & {item["component"] for item in items_b}
+    )
+    if shared:
+        raise ValueError(
+            f"faces_a and faces_b are both on {', '.join(shared)}: a contact set "
+            "joins two components, so put each group on a different one."
+        )
+
+
+def check_contact_for_study(contact_type: str, study_type: str) -> None:
+    """Refuse a non-bonded contact set on a frequency or buckling study.
+
+    Raises:
+        ValueError: When SOLIDWORKS would solve the set as bonded.
+    """
+    if study_type in BONDED_ONLY_STUDIES and contact_type != "bonded":
+        raise ValueError(
+            f"A {study_type} study takes bonded contact sets only: SOLIDWORKS "
+            f"solves {contact_type} as bonded there. Use a static study for "
+            f"{contact_type} contact."
+        )
 
 
 # ---- COM side ---------------------------------------------------------------------
@@ -200,3 +271,83 @@ def set_component_materials(
                 f"SOLIDWORKS did not apply {material!r} to {name} (error {code})."
             )
     return targets
+
+
+def contact_set_count(sess: Any, study: Any) -> int:
+    """The study's number of contact sets (0 when unreadable)."""
+    manager = sess._try(lambda: study.ContactManager)
+    if manager is None:
+        return 0
+    return int(sess._try(lambda: manager.ContactSetCount, 0) or 0)
+
+
+class SolidWorksSimulationAssemblyMixin:
+    """Contact sets between the components of an assembly study."""
+
+    currentModel: Any
+
+    async def add_contact_set(
+        self,
+        faces_a: list[Any],
+        faces_b: list[Any],
+        contact_type: str = "no_penetration",
+        study: str | None = None,
+    ) -> Any:
+        """See ``SolidWorksAdapter.add_contact_set``."""
+        from .simulation import (
+            _code,
+            _invalid,
+            _out_int,
+            _variant,
+            study_type_name,
+            validate_faces,
+        )
+
+        try:
+            kind = normalize_contact_type(contact_type)
+            items_a = validate_faces(faces_a)
+            items_b = validate_faces(faces_b)
+        except ValueError as exc:
+            return _invalid(str(exc))
+        failure = study_doc_problem(self, "add_contact_set")
+        if failure:
+            return failure
+        if not is_assembly(self):
+            return _invalid(ASSEMBLY_ONLY.format(operation="add_contact_set"))
+        try:
+            check_items_for_document(items_a + items_b, True)
+            check_contact_components(items_a, items_b)
+        except ValueError as exc:
+            return _invalid(str(exc))
+
+        def _add(sess: Any) -> dict[str, Any]:
+            target = sess.study(study)
+            check_contact_for_study(
+                kind, study_type_name(sess._try(lambda: target.AnalysisType, 0))
+            )
+            handles_a, summaries_a = resolve_component_items(self, items_a)
+            handles_b, summaries_b = resolve_component_items(self, items_b)
+            manager = sess.flag(target.ContactManager, "CreateContactSet")
+            err = _out_int()
+            contact = manager.CreateContactSet(
+                CONTACT_TYPES[kind],
+                _variant("entities", handles_a),
+                _variant("entities", handles_b),
+                err,
+            )
+            if contact is None or _code(err) not in (0, None):
+                raise RuntimeError(
+                    f"SOLIDWORKS did not add the contact set (error {_code(err)})."
+                )
+            name = sess._try(lambda: contact.ContactName)
+            read_back = contact_type_name(sess._try(lambda: contact.ContactSetType))
+            return {
+                "study": target.Name,
+                "name": str(name) if name else None,
+                "contact_type": read_back or kind,
+                "faces_a": summaries_a,
+                "faces_b": summaries_b,
+                "contact_set_count": contact_set_count(sess, target),
+            }
+
+        return self._sim("add_contact_set", _add)  # type: ignore[attr-defined]

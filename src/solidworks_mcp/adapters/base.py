@@ -1238,6 +1238,29 @@ class SolidWorksAdapter(ABC):
         """
         return self._not_implemented("add_fixture")
 
+    async def add_contact_set(
+        self,
+        faces_a: list[Any],
+        faces_b: list[Any],
+        contact_type: str = "no_penetration",
+        study: str | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Add a contact set between two components of an assembly study.
+
+        ``faces_a`` and ``faces_b`` are ``{"component", "point_mm"}`` items on
+        different components. ``contact_type`` is ``no_penetration``,
+        ``bonded`` or ``free``. Touching components are bonded unless a
+        contact set says otherwise; frequency and buckling studies take
+        bonded sets only.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``study``, ``name``,
+            ``contact_type`` (as SOLIDWORKS reads it back), ``faces_a``,
+            ``faces_b`` (``component``, ``surface``, ``area_mm2`` each) and
+            ``contact_set_count``.
+        """
+        return self._not_implemented("add_contact_set")
+
     async def add_load(
         self,
         faces: list[Any] | None,

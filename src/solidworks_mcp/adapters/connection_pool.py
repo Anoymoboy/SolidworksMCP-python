@@ -761,6 +761,21 @@ class ConnectionPoolAdapter(SolidWorksAdapter):
             lambda adapter: adapter.add_fixture(faces, fixture_type, study),
         )
 
+    async def add_contact_set(
+        self,
+        faces_a: list[Any],
+        faces_b: list[Any],
+        contact_type: str = "no_penetration",
+        study: str | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Add a simulation contact set using pool."""
+        return await self._execute_with_pool(
+            "add_contact_set",
+            lambda adapter: adapter.add_contact_set(
+                faces_a, faces_b, contact_type, study
+            ),
+        )
+
     async def add_load(
         self,
         faces: list[Any] | None,

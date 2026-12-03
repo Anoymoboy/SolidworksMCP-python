@@ -57,8 +57,8 @@ async def _tools(adapter: Any) -> dict[str, Any]:
     return {t.name: t.fn for t in await mcp.list_tools()}
 
 
-async def _bar(adapter: Any, path: str) -> None:
-    """A 10 x 10 x 50 mm Plain Carbon Steel bar along +X, saved at ``path``."""
+async def _bar(adapter: Any, path: str, length: float = _LENGTH) -> None:
+    """A 10 x 10 mm Plain Carbon Steel bar along +X, saved at ``path``."""
     from solidworks_mcp.adapters.base import ExtrusionParameters
 
     assert (await adapter.create_part(template=_part_template())).is_success
@@ -66,7 +66,7 @@ async def _bar(adapter: Any, path: str) -> None:
     h = _SIDE / 2
     assert (await adapter.add_rectangle(-h, -h, h, h)).is_success
     assert (await adapter.exit_sketch()).is_success
-    made = await adapter.create_extrusion(ExtrusionParameters(depth=_LENGTH))
+    made = await adapter.create_extrusion(ExtrusionParameters(depth=length))
     assert made.is_success, made.error
     assert (await adapter.set_material("Plain Carbon Steel")).is_success
     saved = await adapter.save_file(path)
@@ -146,3 +146,104 @@ async def test_a_steel_and_aluminium_bar(scratch, tmp_path):
     assert beams["status"] == "error"
     assert "requires an active part document" in beams["message"]
     assert os.path.isfile(paths[0])
+
+
+_CANTILEVER = 100.0
+
+
+async def _solve_tip(tools: dict[str, Any], name: str, setup: Any) -> float:
+    """Tip deflection (mm) of the pressed bar in a new study ``name``."""
+    await _ok(tools["create_study"], {"name": name}, f"study {name}")
+    await setup()
+    await _ok(tools["run_study"], None, f"run {name}")
+    results = await _ok(tools["get_study_results"], None, f"results {name}")
+    assert abs(results["reaction_force_n"]["y"]) == pytest.approx(_FORCE, rel=5e-3)
+    return results["displacement_mm"]["max_resultant"]["value"]
+
+
+@pytest.mark.asyncio
+async def test_b_contact_sets(scratch, tmp_path):
+    adapter = scratch.adapter
+    tools = await _tools(adapter)
+    paths = [str(tmp_path / "lower_bar.SLDPRT"), str(tmp_path / "upper_bar.SLDPRT")]
+    scratch.written_files.extend(paths)
+    for path in paths:
+        await _bar(adapter, path, _CANTILEVER)
+    made = await adapter.create_assembly(template=_assembly_template())
+    assert made.is_success, made.error
+    names = []
+    for path, y in zip(paths, (0.0, _SIDE), strict=True):
+        inserted = await adapter.insert_component(path, 0.0, y, 0.0)
+        assert inserted.is_success, inserted.error
+        names.append(inserted.data["component"])
+    lower, upper = names
+    h, mid = _SIDE / 2, _CANTILEVER / 2
+    lower_top = [{"component": lower, "point_mm": [mid, h, 0.0]}]
+    upper_bottom = [{"component": upper, "point_mm": [mid, -h, 0.0]}]
+    props: dict[str, Any] = {}
+
+    async def common(contact: str | None) -> None:
+        props.update(
+            await _ok(
+                tools["set_study_material"],
+                {"material_name": "Plain Carbon Steel"},
+                "both bars: Plain Carbon Steel",
+            )
+        )
+        ends = [{"component": n, "point_mm": [0.0, 0.0, 0.0]} for n in names]
+        await _ok(tools["add_fixture"], {"faces": ends}, "both bars fixed at x = 0")
+        await _ok(
+            tools["add_load"],
+            {
+                "faces": [{"component": upper, "point_mm": [mid, h, 0.0]}],
+                "load_type": "force",
+                "value": _FORCE,
+            },
+            "1000 N down on the upper bar",
+        )
+        if contact:
+            await _ok(
+                tools["add_contact_set"],
+                {
+                    "faces_a": lower_top,
+                    "faces_b": upper_bottom,
+                    "contact_type": contact,
+                },
+                f"{contact} contact set",
+            )
+
+    bonded = await _solve_tip(tools, "Bonded", lambda: common(None))
+    loose = await _solve_tip(tools, "NoPen", lambda: common("no_penetration"))
+    free = await _solve_tip(tools, "Free", lambda: common("free"))
+
+    inertia = _SIDE**4 / 12
+    one_bar = _FORCE * _CANTILEVER**3 / (8 * props["elastic_modulus_mpa"] * inertia)
+    evidence(
+        "tip deflection vs hand",
+        {
+            "bonded_mm": bonded,
+            "no_penetration_mm": loose,
+            "no_penetration_hand_mm": one_bar / 2,
+            "free_mm": free,
+            "free_hand_mm": one_bar,
+        },
+    )
+    assert loose == pytest.approx(one_bar / 2, rel=0.03)
+    assert free == pytest.approx(one_bar, rel=0.03)
+    assert bonded < loose / 2
+
+    listed = await _ok(tools["list_studies"], None, "list_studies")
+    counts = {s["name"]: s["contact_set_count"] for s in listed["studies"]}
+    assert counts == {"Bonded": 0, "NoPen": 1, "Free": 1}
+
+    same = await tools["add_contact_set"](
+        {"faces_a": lower_top, "faces_b": [{"component": lower, "point_mm": [0, 0, 0]}]}
+    )
+    evidence("a set within one component", same)
+    assert same["status"] == "error" and same["error_type"] == "invalid_input"
+    await _ok(tools["create_study"], {"name": "Freq", "study_type": "frequency"})
+    freq = await tools["add_contact_set"](
+        {"faces_a": lower_top, "faces_b": upper_bottom}
+    )
+    evidence("no penetration on a frequency study", freq)
+    assert freq["status"] == "error" and freq["error_type"] == "invalid_input"
