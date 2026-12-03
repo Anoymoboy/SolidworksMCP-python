@@ -61,7 +61,24 @@ def classifier() -> ErrorClassifier:
             "shear_factor_y applies to beams and trusses, not to element 'solid'.",
             "invalid_input",
         ),
-        ("set_study_beams needs a static study; 'F' is frequency.", "invalid_input"),
+        (
+            "set_study_beams needs a static, frequency or buckling study; 'F' is "
+            "other.",
+            "invalid_input",
+        ),
+        (
+            "modes applies to frequency and buckling studies, not to a static study.",
+            "invalid_input",
+        ),
+        ("modes must be a whole number from 1 to 50 (got 0).", "invalid_input"),
+        (
+            "adaptive applies to static studies only; a buckling study takes adaptive 'none'.",
+            "invalid_input",
+        ),
+        (
+            "study_type must be one of static, frequency, buckling (got 'x').",
+            "invalid_input",
+        ),
         ("The study has no bodies to treat as beams.", "invalid_input"),
         (
             "Face [1.0, 2.0, 3.0] is on 'pipe(1)[1]', which the study treats as a beam: support a frame through a solid body its beams touch, and load beams through add_load's beams.",

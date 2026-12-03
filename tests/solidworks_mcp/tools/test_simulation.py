@@ -43,6 +43,9 @@ def test_inputs_validate() -> None:
     assert MeshStudyInput(quality="Draft").quality == "draft"
     assert MeshStudyInput(mesher="Standard").mesher == "standard"
     assert CreateStudyInput(name="S", adaptive="H").adaptive == "h"
+    assert CreateStudyInput(name="S", study_type="Frequency").modes == 5
+    assert CreateStudyInput(name="S", study_type="buckling", modes=3).modes == 3
+    assert CreateStudyInput(name="S").modes is None
     assert (
         AddFixtureInput(faces=["mock:6"], fixture_type="Hinge").fixture_type == "hinge"
     )
@@ -75,6 +78,17 @@ def test_inputs_validate() -> None:
         (MeshStudyInput, {"element_size_mm": -1}, "element_size_mm"),
         (MeshStudyInput, {"mesher": "tet"}, "mesher"),
         (CreateStudyInput, {"name": "S", "adaptive": "p"}, "adaptive"),
+        (CreateStudyInput, {"name": "S", "modes": 2}, "modes applies to"),
+        (
+            CreateStudyInput,
+            {"name": "S", "study_type": "frequency", "modes": 0},
+            "modes must be",
+        ),
+        (
+            CreateStudyInput,
+            {"name": "S", "study_type": "buckling", "adaptive": "h"},
+            "adaptive applies to static",
+        ),
         (
             AddRemoteLoadInput,
             {
@@ -133,6 +147,38 @@ async def test_the_workflow_through_the_tools(
     results = await tools["get_study_results"]()
     assert results["message"] == "Max displacement 0.0005 mm; max von Mises 10.0 MPa"
     assert "execution_time" in results
+
+
+@pytest.mark.asyncio
+async def test_frequency_and_buckling_setup_through_the_tools(
+    mcp_server, mock_adapter, mock_config
+) -> None:  # noqa: ANN001
+    await register_simulation_tools(mcp_server, mock_adapter, mock_config)
+    tools = await _tools(mcp_server)
+    await _block(mock_adapter)
+
+    created = await tools["create_study"](
+        {"name": "Modes", "study_type": "frequency", "modes": 6}
+    )
+    assert created["message"] == "Created frequency study 'Modes' (6 mode(s))"
+    assert created["data"]["modes"] == 6
+    await tools["set_study_material"]({"material_name": "AISI 1020"})
+    await tools["add_fixture"]({"faces": ["mock:1"]})
+    assert (await tools["run_study"]())["status"] == "success"  # no load needed
+    load = await tools["add_load"](
+        {"faces": ["mock:0"], "load_type": "force", "value": 1000}
+    )
+    assert load["message"].endswith(
+        "compression lowers its natural frequencies and tension raises them."
+    )
+    entry = (await tools["list_studies"]())["data"]["studies"][0]
+    assert (entry["study_type"], entry["modes"]) == ("frequency", 6)
+
+    buckling = await tools["create_study"]({"name": "Buck", "study_type": "buckling"})
+    assert buckling["message"] == "Created buckling study 'Buck' (1 mode(s))"
+    await tools["add_fixture"]({"faces": ["mock:1"]})
+    refused = await tools["run_study"]()
+    assert refused["status"] == "error" and "a load (add_load)" in refused["message"]
 
 
 @pytest.mark.asyncio

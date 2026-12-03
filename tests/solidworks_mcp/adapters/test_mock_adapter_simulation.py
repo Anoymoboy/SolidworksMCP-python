@@ -101,7 +101,10 @@ async def test_pressure_plane_force_mesh_and_hole_point() -> None:
     ("call", "fragment"),
     [
         (("create_study", (" ",)), "study name is required"),
-        (("create_study", ("S", "frequency")), "study_type"),
+        (("create_study", ("S", "thermal")), "study_type"),
+        (("create_study", ("S", "static", "none", 3)), "modes applies to"),
+        (("create_study", ("S", "frequency", "none", 0)), "modes must be"),
+        (("create_study", ("S", "buckling", "h")), "adaptive applies to static"),
         (("add_fixture", (["mock:0"], "symmetry")), "fixture_type"),
         (("create_study", ("S", "static", "p")), "adaptive"),
         (("mesh_study", ("high", None, None, "tet")), "mesher"),
@@ -261,3 +264,46 @@ async def test_create_solid_copy(tmp_path) -> None:  # noqa: ANN001
         "material": "AISI 1020",
         "volume_mm3": {"original": 1000.0, "copy": 1000.0},
     }
+
+
+@pytest.mark.asyncio
+async def test_frequency_and_buckling_studies() -> None:
+    adapter = await _block()
+
+    freq = await adapter.create_study("F", "frequency", modes=4)
+    assert (freq.data["study_type"], freq.data["modes"]) == ("frequency", 4)
+    await adapter.set_study_material("AISI 1020")
+    await adapter.add_fixture(["mock:1"])
+    assert (await adapter.run_study()).is_success  # a frequency study needs no load
+    load = await adapter.add_load([[10.0, 5.0, 5.0]], "force", 1000.0)
+    assert "pre-stresses" in load.data["note"]
+    remote = await adapter.add_remote_load(
+        ["mock:0"], [0.0, 0.0, 5.0], [0.0, 0.0, 0.0], "rigid"
+    )
+    assert "pre-stresses" in remote.data["note"]
+    gravity = await adapter.add_gravity()
+    assert "pre-stresses" in gravity.data["note"]
+
+    buck = await adapter.create_study("B", "buckling")
+    assert buck.data["modes"] == 1
+    await adapter.add_fixture(["mock:1"])
+    refused = await adapter.run_study()
+    assert "a load (add_load)" in (refused.error or "")
+    plain = await adapter.add_load([[10.0, 5.0, 5.0]], "force", 1000.0)
+    assert "note" not in plain.data
+
+    listed = {s["name"]: s for s in (await adapter.list_studies()).data["studies"]}
+    assert (listed["F"]["study_type"], listed["F"]["modes"]) == ("frequency", 4)
+    assert (listed["B"]["study_type"], listed["B"]["modes"]) == ("buckling", 1)
+
+
+@pytest.mark.asyncio
+async def test_remote_load_needs_a_study_and_a_face() -> None:
+    adapter = await _block()
+    await adapter.create_study("S")
+    args = ([0.0, 0.0, 5.0], [0.0, 0.0, 0.0], "rigid")
+
+    unknown = await adapter.add_remote_load(["mock:0"], *args, study="Nope")
+    assert "No study named 'Nope'" in (unknown.error or "")
+    off = await adapter.add_remote_load([[500.0, 500.0, 500.0]], *args)
+    assert "is not a face of the active part" in (off.error or "")

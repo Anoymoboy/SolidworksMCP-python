@@ -196,6 +196,8 @@ class _Study:
         self.Name = name
         self.AnalysisType = analysis
         self.StaticStudyOptions = _Options()
+        self.FrequencyStudyOptions = SimpleNamespace(NoOfFrequencies=5, Options=0)
+        self.BucklingStudyOptions = SimpleNamespace(BucklingModes=1)
         self.ShellManager = SimpleNamespace(ShellCount=shells)
         self.LoadsAndRestraintsManager = _Lbc()
         self.Mesh = _Mesh()
@@ -244,7 +246,8 @@ class _Manager:
         err.value = self.create_err
         if self.refuse:
             return None
-        self.studies.append(_Study(name))
+        self.created = [*getattr(self, "created", []), (name, kind)]
+        self.studies.append(_Study(name, analysis=kind))
         return self.studies[-1]
 
 
@@ -481,6 +484,86 @@ async def test_list_studies_reports_each_step() -> None:
     after = (await adapter.list_studies()).data["studies"][0]
     assert after["meshed"] and after["has_results"] and after["node_count"] == 11769
     assert study.Mesh.MeshState == 1
+
+
+# ---- frequency and buckling studies (add-frequency-buckling-studies) ----------
+
+
+@pytest.mark.asyncio
+async def test_create_frequency_and_buckling_studies_with_modes() -> None:
+    adapter = _Adapter()
+    manager = adapter.swApp.manager
+
+    freq = await adapter.create_study("F", "frequency", modes=6)
+    buck = await adapter.create_study("B", "buckling")
+
+    assert freq.data["study_type"] == "frequency" and freq.data["modes"] == 6
+    assert buck.data["study_type"] == "buckling" and buck.data["modes"] == 1
+    assert manager.created == [("F", 1), ("B", 2)]
+    assert manager.studies[0].FrequencyStudyOptions.Options == 0  # by count
+    listed = {s["name"]: s for s in (await adapter.list_studies()).data["studies"]}
+    assert (listed["F"]["study_type"], listed["F"]["modes"]) == ("frequency", 6)
+    assert (listed["B"]["adaptive"], listed["B"]["modes"]) == ("none", 1)
+    static = await adapter.create_study("S")
+    assert "modes" not in static.data
+    assert "modes" not in (await adapter.list_studies()).data["studies"][2]
+
+
+@pytest.mark.asyncio
+async def test_an_unreadable_adaptive_method_lists_as_none() -> None:
+    adapter = _Adapter()
+    await adapter.create_study("S")
+    adapter.swApp.manager.studies[0].StaticStudyOptions = SimpleNamespace()
+
+    assert (await adapter.list_studies()).data["studies"][0]["adaptive"] is None
+
+
+@pytest.mark.asyncio
+async def test_create_study_refuses_modes_and_adaptive_mismatches() -> None:
+    adapter = _Adapter()
+    for args, kwargs, fragment in (
+        (("S", "static"), {"modes": 3}, "modes applies to frequency and buckling"),
+        (("S", "frequency"), {"modes": 51}, "modes must be a whole number"),
+        (("S", "buckling", "h"), {}, "adaptive applies to static studies only"),
+    ):
+        result = await adapter.create_study(*args, **kwargs)
+        assert fragment in (result.error or "")
+    assert adapter.swApp.manager.studies == []
+
+
+@pytest.mark.asyncio
+async def test_set_study_material_keeps_a_frequency_study() -> None:
+    adapter = _Adapter()
+    await adapter.create_study("F", "frequency", modes=4)
+
+    assert (await adapter.set_study_material("Plain Carbon Steel")).is_success
+
+    manager = adapter.swApp.manager
+    assert manager.deleted == ["F"]
+    assert manager.created == [("F", 1), ("F", 1)]
+    assert manager.studies[0].FrequencyStudyOptions.NoOfFrequencies == 4
+    entry = (await adapter.list_studies()).data["studies"][0]
+    assert (entry["study_type"], entry["modes"]) == ("frequency", 4)
+
+
+@pytest.mark.asyncio
+async def test_a_frequency_study_runs_without_a_load_and_notes_one() -> None:
+    adapter = _Adapter()
+    await adapter.create_study("F", "frequency")
+    await adapter.set_study_material("Plain Carbon Steel")
+    await adapter.add_fixture(["pr1:a"])
+
+    assert (await adapter.run_study()).is_success
+    load = await adapter.add_load(["pr1:b"], "force", 1000)
+    assert "pre-stresses the part" in load.data["note"]
+
+    await adapter.create_study("B", "buckling")
+    await adapter.set_study_material("Plain Carbon Steel")
+    await adapter.add_fixture(["pr1:a"])
+    refused = await adapter.run_study()
+    assert "needs a load (add_load)" in (refused.error or "")
+    plain = await adapter.add_load(["pr1:b"], "force", 1000)
+    assert "note" not in plain.data
 
 
 # ---- material, fixtures, loads -------------------------------------------------

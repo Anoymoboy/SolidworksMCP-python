@@ -692,7 +692,7 @@
     "family": "simulation",
     "level": "stable",
     "reason": "",
-    "summary": "Create a SOLIDWORKS Simulation linear static study on the active part and make it the active study."
+    "summary": "Create a SOLIDWORKS Simulation study (linear static, frequency or buckling) on the active part and make it the active study."
    },
    {
     "name": "create_sweep",

@@ -719,12 +719,16 @@ class ConnectionPoolAdapter(SolidWorksAdapter):
         )
 
     async def create_study(
-        self, name: str, study_type: str = "static", adaptive: str = "none"
+        self,
+        name: str,
+        study_type: str = "static",
+        adaptive: str = "none",
+        modes: int | None = None,
     ) -> AdapterResult[dict[str, Any]]:
         """Create a simulation study using pool."""
         return await self._execute_with_pool(
             "create_study",
-            lambda adapter: adapter.create_study(name, study_type, adaptive),
+            lambda adapter: adapter.create_study(name, study_type, adaptive, modes),
         )
 
     async def set_study_material(

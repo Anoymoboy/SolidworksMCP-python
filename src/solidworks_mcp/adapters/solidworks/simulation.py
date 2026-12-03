@@ -34,9 +34,18 @@ from .simulation_beams import (
     validate_beam_load,
     with_beam_results,
 )
+from .simulation_modes import (
+    ANALYSIS_TYPE_CODES,
+    check_adaptive,
+    normalize_modes,
+    set_study_modes,
+    study_kind,
+    study_modes,
+    with_prestress_note,
+)
 
-#: Study types this change supports (more join later).
-STUDY_TYPES = ("static",)
+#: Study types the tools create (``simulation_modes`` holds the modal ones).
+STUDY_TYPES = ("static", "frequency", "buckling")
 #: Fixture types, with their ``swsRestraintType_e`` values. ``fixed`` locks
 #: every degree of freedom (on shells, rotations too); ``immovable`` locks
 #: translations only, so shell edges stay free to rotate (a pinned edge);
@@ -428,15 +437,21 @@ def results_payload(
 
 
 def missing_for_run(
-    material: str | None, fixture_count: int, load_count: int
+    material: str | None,
+    fixture_count: int,
+    load_count: int,
+    study_type: str = "static",
 ) -> list[str]:
-    """What a study still needs before ``run_study`` (empty when ready)."""
+    """What a study still needs before ``run_study`` (empty when ready).
+
+    A frequency study needs no load; static and buckling studies do.
+    """
     missing = []
     if not material:
         missing.append("a material (set_study_material)")
     if fixture_count < 1:
         missing.append("a fixture (add_fixture)")
-    if load_count < 1:
+    if load_count < 1 and study_type != "frequency":
         missing.append("a load (add_load)")
     return missing
 
@@ -512,12 +527,14 @@ def study_summary(
     adaptive: str | None = "none",
     treatment: str | None = "solid",
     beam_count: int = 0,
+    modes: int | None = None,
 ) -> dict[str, Any]:
     """One ``list_studies`` entry (mesh counts only when meshed).
 
     ``treatment`` is how the part is meshed (``solid``, ``shell`` - sheet
     metal always is - ``beam`` or ``mixed``; None when unreadable).
-    ``beam_count`` is given only for a study with beams.
+    ``beam_count`` is given only for a study with beams, ``modes`` only for
+    a frequency or buckling study.
     """
     meshed = mesh_state == 1
     entry = {
@@ -538,6 +555,8 @@ def study_summary(
     }
     if beam_count:
         entry["beam_count"] = beam_count
+    if modes is not None:
+        entry["modes"] = modes
     return entry
 
 
@@ -695,21 +714,28 @@ class SimulationSession:
         reliable way to give an empty study a material (see
         ``set_study_material``).
 
-        The adaptive method is carried over to the new study.
+        The study type, its mode count and the adaptive method are carried
+        over to the new study (re-created as static, a frequency study
+        silently solved as a static one; pitfall #55).
 
         Raises:
             RuntimeError: When SolidWorks does not re-create it.
         """
         mgr = self.flag(self.manager(), "DeleteStudy")
-        adaptive = self.adaptive(self.study(name))
+        old = self.study(name)
+        adaptive = self.adaptive(old)
+        kind = study_type_name(self._try(lambda: old.AnalysisType, 0))
+        kind = kind if kind in ANALYSIS_TYPE_CODES else "static"
+        modes = study_modes(self, old, kind)
         self._try(lambda: mgr.DeleteStudy(name))
         err = _out_int()
-        study = mgr.CreateNewStudy3(name, 0, 0, err)
+        study = mgr.CreateNewStudy3(name, ANALYSIS_TYPE_CODES[kind], 0, err)
         if study is None or _code(err) not in (0, None):
             raise RuntimeError(
                 f"SOLIDWORKS did not re-create study {name!r} (error {_code(err)})."
             )
         mgr.ActiveStudy = int(mgr.StudyCount) - 1  # the re-created study
+        set_study_modes(self, study, kind, modes)
         if adaptive not in (None, "none"):
             self.set_adaptive(study, adaptive)
         return study
@@ -940,13 +966,19 @@ class SolidWorksSimulationMixin:
         return run_clean(self, operation, lambda: fn(SimulationSession(self)))
 
     async def create_study(
-        self, name: str, study_type: str = "static", adaptive: str = "none"
+        self,
+        name: str,
+        study_type: str = "static",
+        adaptive: str = "none",
+        modes: int | None = None,
     ) -> Any:
         """See ``SolidWorksAdapter.create_study``."""
         try:
             name = validate_study_name(name)
             kind = normalize_study_type(study_type)
             method = normalize_adaptive(adaptive)
+            check_adaptive(kind, method)
+            count = normalize_modes(kind, modes)
         except ValueError as exc:
             return _invalid(str(exc))
         failure = _part_problem(self, "create_study")
@@ -963,7 +995,7 @@ class SolidWorksSimulationMixin:
                 if study.Name == name:
                     raise ValueError(f"A study named {name!r} already exists.")
             err = _out_int()
-            study = mgr.CreateNewStudy3(name, 0, 0, err)
+            study = mgr.CreateNewStudy3(name, ANALYSIS_TYPE_CODES[kind], 0, err)
             if study is None or _code(err) not in (0, None):
                 raise RuntimeError(
                     f"SOLIDWORKS did not create the study (error {_code(err)})."
@@ -971,13 +1003,14 @@ class SolidWorksSimulationMixin:
             index = int(mgr.StudyCount) - 1
             if int(mgr.ActiveStudy) != index:
                 mgr.ActiveStudy = index
+            read_modes = set_study_modes(sess, study, kind, count)
             settings = (
                 sess.set_adaptive(study, method)
                 if method != "none"
                 else {"method": "none"}
             )
             treatment, shells = sess.treatment(study)
-            return {
+            created = {
                 "name": name,
                 "study_type": kind,
                 "material": sess.part_material(),
@@ -985,6 +1018,9 @@ class SolidWorksSimulationMixin:
                 "body_treatment": treatment,
                 "shell_count": shells,
             }
+            if read_modes is not None:
+                created["modes"] = read_modes
+            return created
 
         return self._sim("create_study", _create)
 
@@ -1164,7 +1200,7 @@ class SolidWorksSimulationMixin:
                     f"SOLIDWORKS refused the remote load settings (error {code})."
                 )
             _fixtures, loads = sess.counts(target)
-            return {
+            payload = {
                 "study": target.Name,
                 "name": f"Remote Load-{loads}",
                 "force_n": force,
@@ -1173,6 +1209,7 @@ class SolidWorksSimulationMixin:
                 "coordinate_system": "global",
                 "faces": summaries,
             }
+            return with_prestress_note(payload, study_kind(sess, target))
 
         return self._sim("add_remote_load", _remote)
 
@@ -1247,7 +1284,7 @@ class SolidWorksSimulationMixin:
                 )
             recalculate_joints_if_beams(sess, target)
             _fixtures, loads = sess.counts(target)
-            return {
+            payload = {
                 "study": target.Name,
                 "name": f"{kind.capitalize()}-{loads}",
                 "load_type": kind,
@@ -1257,6 +1294,7 @@ class SolidWorksSimulationMixin:
                 "reverse": bool(reverse),
                 "faces": summaries,
             }
+            return with_prestress_note(payload, study_kind(sess, target))
 
         return self._sim("add_load", _load)
 
@@ -1301,7 +1339,8 @@ class SolidWorksSimulationMixin:
         def _run(sess: SimulationSession) -> dict[str, Any]:
             target = sess.study(study)
             fixtures, loads = sess.counts(target)
-            missing = missing_for_run(sess.part_material(), fixtures, loads)
+            kind = study_type_name(sess._try(lambda: target.AnalysisType, 0))
+            missing = missing_for_run(sess.part_material(), fixtures, loads, kind)
             if missing:
                 raise ValueError(
                     f"Study {target.Name!r} needs {', '.join(missing)} before it "
@@ -1429,10 +1468,12 @@ class SolidWorksSimulationMixin:
                 if index == active:
                     active_name = name
                 beam_treatment, beams = study_beam_treatment(sess, study)
+                analysis_type = sess._try(lambda s=study: s.AnalysisType, 0)
+                kind = study_type_name(analysis_type)
                 entries.append(
                     study_summary(
                         name,
-                        analysis_type=sess._try(lambda s=study: s.AnalysisType, 0),
+                        analysis_type=analysis_type,
                         active=index == active,
                         material=material,
                         fixture_count=fixtures,
@@ -1441,9 +1482,10 @@ class SolidWorksSimulationMixin:
                         node_count=sess._try(lambda m=mesh: m.NodeCount),
                         element_count=sess._try(lambda m=mesh: m.ElementCount),
                         has_results=sess._try(lambda s=study: s.Results) is not None,
-                        adaptive=sess.adaptive(study),
+                        adaptive=(sess.adaptive(study) if kind == "static" else "none"),
                         treatment=beam_treatment or sess.treatment(study)[0],
                         beam_count=beams,
+                        modes=study_modes(sess, study, kind),
                     )
                 )
             return {

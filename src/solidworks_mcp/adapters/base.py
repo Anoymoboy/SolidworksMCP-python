@@ -1168,19 +1168,27 @@ class SolidWorksAdapter(ABC):
         )
 
     async def create_study(
-        self, name: str, study_type: str = "static", adaptive: str = "none"
+        self,
+        name: str,
+        study_type: str = "static",
+        adaptive: str = "none",
+        modes: int | None = None,
     ) -> AdapterResult[dict[str, Any]]:
         """Create a study on the active part and make it the active study.
 
-        Loads the Simulation add-in when it is not loaded. ``adaptive`` is
-        ``none`` or ``h`` (H-adaptive with SOLIDWORKS' default settings).
+        Loads the Simulation add-in when it is not loaded. ``study_type`` is
+        ``static``, ``frequency`` or ``buckling``. ``adaptive`` is ``none`` or
+        ``h`` (H-adaptive with SOLIDWORKS' default settings; static only).
+        ``modes`` is the number of modes a frequency or buckling study finds
+        (1-50; default 5 and 1); it is refused on a static study.
 
         Returns:
             AdapterResult[dict[str, Any]]: ``name``, ``study_type``,
             ``material`` (the part's material, or None), ``adaptive``
             (``method`` and, for ``h``, ``target_accuracy``,
             ``accuracy_bias``, ``max_loops``), ``body_treatment`` (``solid``
-            or ``shell``) and ``shell_count``.
+            or ``shell``) and ``shell_count``, plus ``modes`` (read back) on a
+            frequency or buckling study.
         """
         return self._not_implemented("create_study")
 

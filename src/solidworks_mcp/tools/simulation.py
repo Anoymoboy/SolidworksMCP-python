@@ -1,6 +1,7 @@
-"""Simulation tools: SOLIDWORKS Simulation linear static studies on the active part.
+"""Simulation tools: SOLIDWORKS Simulation studies on the active part.
 
-Set up, run and read a static study - material, fixtures, loads (including
+Set up, run and read a static, frequency or buckling study - material,
+fixtures, loads (including
 remote loads), H-adaptive, mesh, solve, results - with faces named by
 `list_faces` ids or points on them, and copy sheet metal to a solid part for a
 solid mesh. Units are N, MPa (N/mm2) and mm. Every tool calls a real adapter method
@@ -18,6 +19,7 @@ from pydantic import Field
 from ..adapters.base import AdapterResult, SolidWorksAdapter
 from ..adapters.solidworks import simulation as _sim
 from ..adapters.solidworks import simulation_beams as _beams
+from ..adapters.solidworks import simulation_modes as _modes
 from .input_compat import CompatInput
 from .tool_boundary import (
     normalize_input,
@@ -42,25 +44,37 @@ class CreateStudyInput(CompatInput):
 
     Attributes:
         name (str): Study name.
-        study_type (str): Analysis type (static).
+        study_type (str): Analysis type (static, frequency or buckling).
         adaptive (str): Adaptive method (none or h).
+        modes (int | None): Modes to find (frequency and buckling).
     """
 
     name: str = Field(description="Name for the new study, e.g. 'Static 1'")
     study_type: str = Field(
-        default="static", description="Analysis type: 'static' (linear static)"
+        default="static",
+        description="Analysis type: 'static' (linear static: displacement and "
+        "stress), 'frequency' (natural frequencies) or 'buckling' (buckling load "
+        "factors)",
     )
     adaptive: str = Field(
         default="none",
         description="'none' (default) or 'h': H-adaptive with SOLIDWORKS' default "
         "settings (the mesh is refined over a few loops; use it when the problem "
-        "asks for H-adaptive). Meshing then uses the standard mesher",
+        "asks for H-adaptive). Meshing then uses the standard mesher. Static "
+        "studies only",
+    )
+    modes: int | None = Field(
+        default=None,
+        description="Frequency and buckling studies only: how many modes to find, "
+        "1 to 50 (default 5 for frequency, 1 for buckling)",
     )
 
     def model_post_init(self, __context: Any) -> None:
         self.name = _sim.validate_study_name(self.name)
         self.study_type = _sim.normalize_study_type(self.study_type)
         self.adaptive = _sim.normalize_adaptive(self.adaptive)
+        _modes.check_adaptive(self.study_type, self.adaptive)
+        self.modes = _modes.normalize_modes(self.study_type, self.modes)
 
 
 class SetStudyMaterialInput(CompatInput):
@@ -334,9 +348,10 @@ class StudyInput(CompatInput):
 
 
 def _success(result: AdapterResult[Any], message: str) -> dict[str, Any]:
+    note = result.data.get("note") if isinstance(result.data, dict) else None
     return {
         "status": "success",
-        "message": message,
+        "message": f"{message}. {note}" if note else message,
         "data": result.data,
         "execution_time": result.execution_time,
     }
@@ -372,22 +387,26 @@ async def register_simulation_tools(
 
     @mcp.tool()
     async def create_study(input_data: CreateStudyInput) -> dict[str, Any]:
-        """Create a SOLIDWORKS Simulation linear static study on the active part and make it the active study.
+        """Create a SOLIDWORKS Simulation study (linear static, frequency or buckling) on the active part and make it the active study.
 
         The first step of a simulation: then `set_study_material`, `add_fixture`,
         `add_load`, `mesh_study`, `run_study` and `get_study_results`; `list_studies`
-        shows what a study has. Loads the Simulation add-in if it is not loaded (a
+        shows what a study has. 'frequency' finds natural frequencies (a load is
+        optional and pre-stresses the part); 'buckling' finds the factor by which
+        the applied loads must grow to buckle the part (it needs a load). Loads the Simulation add-in if it is not loaded (a
         few seconds the first time). Needs: an open part and a licence that includes
         Simulation. Changes: adds a study. Returns: `data` with `name`, `study_type`,
         `material` (the part's, or null), `adaptive` (`method`; for 'h' also
         `target_accuracy`, `accuracy_bias`, `max_loops`), `body_treatment`
-        ('solid' or 'shell') and `shell_count`. Sheet metal is always meshed as a
+        ('solid' or 'shell'), `shell_count`, and `modes` on a frequency or
+        buckling study. Sheet metal is always meshed as a
         shell; if the problem says to treat it as solid, call `create_solid_copy`
         first and create the study on the copy.
 
         Args:
             input_data: The study. `name` is required; `study_type` is 'static'
-                and `adaptive` 'none' (or 'h').
+                (default), 'frequency' or 'buckling'; `adaptive` 'none' (or 'h',
+                static only); `modes` for frequency and buckling.
 
         Returns:
             dict[str, Any]: The study created.
@@ -395,17 +414,24 @@ async def register_simulation_tools(
         input_data = normalize_input(input_data, CreateStudyInput)
         _supports("create_study")
         result = await adapter.create_study(
-            input_data.name, input_data.study_type, input_data.adaptive
+            input_data.name,
+            input_data.study_type,
+            input_data.adaptive,
+            input_data.modes,
         )
         require_success(result, context="Failed to create the study")
         data = result.data or {}
         extras = []
         if input_data.adaptive == "h":
             extras.append("H-adaptive")
+        if data.get("modes") is not None:
+            extras.append(f"{data['modes']} mode(s)")
         if data.get("body_treatment") == "shell":
             extras.append("meshed as a shell")
         detail = f" ({', '.join(extras)})" if extras else ""
-        return _success(result, f"Created static study {input_data.name!r}{detail}")
+        return _success(
+            result, f"Created {input_data.study_type} study {input_data.name!r}{detail}"
+        )
 
     @mcp.tool()
     async def set_study_material(input_data: SetStudyMaterialInput) -> dict[str, Any]:

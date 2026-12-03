@@ -779,13 +779,22 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
     # caller's to fix, so an ERROR result does not trip the breaker.
 
     async def create_study(
-        self, name: str, study_type: str = "static", adaptive: str = "none"
+        self,
+        name: str,
+        study_type: str = "static",
+        adaptive: str = "none",
+        modes: int | None = None,
     ) -> AdapterResult[dict[str, Any]]:
         """Create a simulation study through circuit breaker."""
         return await self._execute_with_circuit_breaker(
             "create_study",
-            lambda: self.adapter.create_study(name, study_type, adaptive),
-            input_dict={"name": name, "study_type": study_type, "adaptive": adaptive},
+            lambda: self.adapter.create_study(name, study_type, adaptive, modes),
+            input_dict={
+                "name": name,
+                "study_type": study_type,
+                "adaptive": adaptive,
+                "modes": modes,
+            },
             error_results_are_failures=False,
         )
 
