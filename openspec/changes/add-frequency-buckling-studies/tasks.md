@@ -85,7 +85,7 @@ in SOLIDWORKS.
   fake-COM unit tests.
 - [x] 3.3 Tools: result messages (first frequency in Hz; buckling load =
   applied loads × factor; the negative-factor note). Verify: tool tests.
-- [ ] 3.4 Live tests against hand formulas: the solid bar's first two
+- [x] 3.4 Live tests against hand formulas: the solid bar's first two
   frequencies (104.8 Hz, 3 %), its Euler factor (43.18, 3 %), the tension
   case (negative factors), and the pre-stressed frequency (103.6 Hz, 1 %). Verify: passing live, then the user's
   demo sign-off.
