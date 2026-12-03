@@ -63,7 +63,7 @@ few minutes: stop, and ask the user to answer or cancel it in SOLIDWORKS.
 - [x] 2.4 Tools: the face-item shape in every simulation tool that takes
   faces, `component` on `set_study_material` and `list_faces`, messages,
   hints and classifier rules. Verify: tool and classifier tests.
-- [ ] 2.5 Live tests: the steel and aluminium bar against the series
+- [x] 2.5 Live tests: the steel and aluminium bar against the series
   formula; `list_faces` on a component; the error cases. Verify: passing
   live, then the user's demo sign-off.
 
