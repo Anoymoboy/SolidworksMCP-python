@@ -147,7 +147,7 @@ scratch part without saving instead. Never select a simulation element
   `list_studies`: `beam`/`mixed` and `beam_count`. Verify: fake-COM tests;
   the solid-study payload unchanged (existing tests pass untouched).
 - [x] 4.1m Mock adapter: beam results and listing. Verify: mock tests.
-- [ ] 4.2 Live tests:
+- [x] 4.2 Live tests:
   - the tip-loaded cantilever's worst-case stress, away from the plate,
     within 3 % of M·c/I;
   - an axial load on the tip block: axial stress within 1 % of P / A.
@@ -157,7 +157,8 @@ scratch part without saving instead. Never select a simulation element
 
   Demo GIF and merge.
 
-  Live 2026-12-02, both passing (sign-off and merge pending): worst-case
+  Live 2026-12-02, both passing; the user signed off the live demos (no
+  GIFs recorded): worst-case
   stress 282.48 MPa vs M·c/I 280.61 MPa (+0.7 %), listed as mixed with one
   beam; axial stress 1.9388 MPa vs P/A 1.9388 MPa.
 
