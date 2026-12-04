@@ -929,6 +929,23 @@ class ConnectionPoolAdapter(SolidWorksAdapter):
             "list_studies", lambda adapter: adapter.list_studies()
         )
 
+    async def list_study_setup(
+        self, study: str | None = None
+    ) -> AdapterResult[dict[str, Any]]:
+        """List a study's items using pool."""
+        return await self._execute_with_pool(
+            "list_study_setup", lambda adapter: adapter.list_study_setup(study)
+        )
+
+    async def remove_study_item(
+        self, name: str, study: str | None = None
+    ) -> AdapterResult[dict[str, Any]]:
+        """Remove a study item using pool."""
+        return await self._execute_with_pool(
+            "remove_study_item",
+            lambda adapter: adapter.remove_study_item(name, study),
+        )
+
     async def create_solid_copy(
         self, output_path: str | None = None
     ) -> AdapterResult[dict[str, Any]]:

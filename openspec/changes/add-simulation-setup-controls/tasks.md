@@ -70,15 +70,15 @@ After a failed solve, run the study again before drawing conclusions
 
 ## 3. Phase B: listing and removing study items
 
-- [ ] 3.1 Helpers: the `Type` code table (kind and type), name lookup and
+- [x] 3.1 Helpers: the `Type` code table (kind and type), name lookup and
   the unknown-name message. Verify: unit tests at 100 %.
-- [ ] 3.2 Every layer: `list_study_setup` and `remove_study_item` (base,
+- [x] 3.2 Every layer: `list_study_setup` and `remove_study_item` (base,
   wrappers, mock with named items). Verify: base, wrapper and mock tests,
   including the spec's mock scenario.
-- [ ] 3.3 Real adapter: the listing over loads, restraints, connectors,
+- [x] 3.3 Real adapter: the listing over loads, restraints, connectors,
   contact sets and mesh controls; removal by kind, read back. Verify:
   fake-COM unit tests.
-- [ ] 3.4 Tools: both tools, the stale-results flag, support levels, hints,
+- [x] 3.4 Tools: both tools, the stale-results flag, support levels, hints,
   classifier rules, tool counts. Verify: tool tests.
 - [ ] 3.5 Live tests: replace a load (reaction 1000 N, 0.5 %), the listing
   after a full setup, an unknown name refused. Verify: passing live, then

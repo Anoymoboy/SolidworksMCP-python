@@ -220,6 +220,17 @@ From `spikes/simulation/probe_setup_controls.py`, one case per process:
   same values as its body). Von Mises near 10 MPa in each; aluminium end
   URES 0.00960 mm (hand 0.00963).
 
+- **remove** (two plates with a pin, a contact set, a fixture, a pressure,
+  a remote load and gravity on an assembly study): `Type` 1 pressure, 2
+  fixture, 4 gravity, 11 remote load, 34 pin (names `Pressure-1`,
+  `RemoteLoads/Mass-2`, `Gravity-1`, `Pin Connector-1`). Contact sets are
+  not among the loads: `ContactManager.GetContactSetAt(i)` gives
+  `ContactName` (`Local Interaction-1`), `ContactSetType`, `State` and the
+  source and target entity counts. `DeleteLoadsAndRestraints` removes a
+  pin; `DeleteContactSet(name)` removes a contact set; both return `None`,
+  also for an unknown name. The mock numbers names per label, as
+  SOLIDWORKS does, and never reuses one.
+
 ## Open Questions
 
 All settled by the probe above (2 by dropping bearing loads). Left for

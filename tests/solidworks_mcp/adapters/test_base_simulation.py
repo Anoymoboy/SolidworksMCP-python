@@ -21,6 +21,10 @@ _CALLS = {
     "add_bolt_connector": ({}, {}, 10.0),
     "add_pin_connector": ([], []),
     "list_studies": (),
+    "add_remote_load": ([], [1.0, 0.0, 0.0], [0.0, 0.0, 0.0], "rigid"),
+    "create_solid_copy": (),
+    "list_study_setup": (),
+    "remove_study_item": ("Force-1",),
 }
 
 

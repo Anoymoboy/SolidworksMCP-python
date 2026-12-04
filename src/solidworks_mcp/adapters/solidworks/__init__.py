@@ -17,6 +17,7 @@ from .simulation import SolidWorksSimulationMixin
 from .simulation_assembly import SolidWorksSimulationAssemblyMixin
 from .simulation_beams import SolidWorksSimulationBeamMixin
 from .simulation_connectors import SolidWorksSimulationConnectorMixin
+from .simulation_setup import SolidWorksSimulationSetupMixin
 from .sketch import SolidWorksSketchMixin
 from .surface_edits import SolidWorksSurfaceEditsMixin
 from .surface_extras import SolidWorksSurfaceExtrasMixin
@@ -36,6 +37,7 @@ __all__ = [
     "SolidWorksSimulationMixin",
     "SolidWorksSimulationAssemblyMixin",
     "SolidWorksSimulationConnectorMixin",
+    "SolidWorksSimulationSetupMixin",
     "SolidWorksSimulationBeamMixin",
     "SolidWorksSheetMetalConvertMixin",
     "SolidWorksSheetMetalFeaturesMixin",

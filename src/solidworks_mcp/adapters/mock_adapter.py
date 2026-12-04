@@ -1418,13 +1418,14 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
             check_fixture_surfaces(kind, resolved)
         except ValueError as exc:
             return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
-        entry["fixtures"].append({"faces": resolved, "type": kind})
+        name = self._mock_item_name(entry, FIXTURE_LABELS[kind])
+        entry["fixtures"].append({"faces": resolved, "type": kind, "name": name})
         entry["results"] = None
         return AdapterResult(
             status=AdapterResultStatus.SUCCESS,
             data={
                 "study": entry["name"],
-                "name": f"{FIXTURE_LABELS[kind]}-{len(entry['fixtures'])}",
+                "name": name,
                 "fixture_type": kind,
                 "faces": resolved,
             },
@@ -1478,17 +1479,116 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
         if error:
             return _error(error)
         contacts = entry.setdefault("contacts", [])
-        contacts.append({"type": kind, "faces_a": resolved_a, "faces_b": resolved_b})
+        name = self._mock_item_name(entry, "Contact Set")
+        contacts.append(
+            {"type": kind, "faces_a": resolved_a, "faces_b": resolved_b, "name": name}
+        )
         entry["results"] = None
         return AdapterResult(
             status=AdapterResultStatus.SUCCESS,
             data={
                 "study": entry["name"],
-                "name": f"Contact Set-{len(contacts)}",
+                "name": name,
                 "contact_type": kind,
                 "faces_a": resolved_a,
                 "faces_b": resolved_b,
                 "contact_set_count": len(contacts),
+            },
+        )
+
+    @staticmethod
+    def _mock_item_name(entry: dict[str, Any], label: str) -> str:
+        """``<label>-<n>``, numbered per label as SOLIDWORKS does."""
+        counters = entry.setdefault("counters", {})
+        counters[label] = counters.get(label, 0) + 1
+        return f"{label}-{counters[label]}"
+
+    def _mock_setup_items(self, entry: dict[str, Any]) -> list[dict[str, Any]]:
+        """The study's items as ``list_study_setup`` gives them, with ``_where``."""
+        from .solidworks.simulation_setup import setup_item
+
+        items = []
+        for i, fixture in enumerate(entry["fixtures"]):
+            row = setup_item(
+                fixture["name"], "fixture", fixture["type"], len(fixture["faces"]), 0
+            )
+            items.append({**row, "_where": ("fixtures", i)})
+        for i, load in enumerate(entry["loads"]):
+            row = setup_item(load["name"], "load", load["kind"], load["entities"], 0)
+            items.append({**row, "_where": ("loads", i)})
+        for i, contact in enumerate(entry.get("contacts", [])):
+            count = len(contact["faces_a"]) + len(contact["faces_b"])
+            row = setup_item(contact["name"], "contact_set", contact["type"], count, 0)
+            items.append({**row, "_where": ("contacts", i)})
+        for i, connector in enumerate(entry.get("connectors", [])):
+            row = setup_item(connector["name"], "connector", connector["type"], 2, 0)
+            items.append({**row, "_where": ("connectors", i)})
+        for i, control in enumerate(entry.get("mesh_controls", [])):
+            row = setup_item(
+                control["name"],
+                "mesh_control",
+                "mesh_control",
+                control["entities"],
+                None,
+            )
+            items.append({**row, "_where": ("mesh_controls", i)})
+        return items
+
+    async def list_study_setup(
+        self, study: str | None = None
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mock listing a study's fixtures, loads, contacts, connectors and controls."""
+        from .solidworks.simulation_setup import kind_counts, public
+
+        failure = self._mock_study_doc_check("list_study_setup")
+        if failure:
+            return failure
+        entry, problem = self._mock_study(study)
+        if problem:
+            return problem
+        assert entry is not None
+        items = public(self._mock_setup_items(entry))
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data={"study": entry["name"], "items": items, "counts": kind_counts(items)},
+        )
+
+    async def remove_study_item(
+        self, name: str, study: str | None = None
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mock removing a study item by name; results are kept but stale."""
+        from .solidworks.simulation_setup import (
+            find_item,
+            kind_counts,
+            public,
+            validate_item_name,
+        )
+
+        try:
+            wanted = validate_item_name(name)
+        except ValueError as exc:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
+        failure = self._mock_study_doc_check("remove_study_item")
+        if failure:
+            return failure
+        entry, problem = self._mock_study(study)
+        if problem:
+            return problem
+        assert entry is not None
+        try:
+            item = find_item(self._mock_setup_items(entry), wanted, entry["name"])
+        except LookupError as exc:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
+        key, index = item["_where"]
+        del entry[key][index]
+        left = public(self._mock_setup_items(entry))
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data={
+                "study": entry["name"],
+                "removed": {k: item[k] for k in ("name", "kind", "type")},
+                "counts": kind_counts(left),
+                "results_stale": entry["results"] is not None,
             },
         )
 
@@ -1514,7 +1614,7 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
         found = entry.setdefault("connectors", [])
         number = sum(1 for c in found if c["type"] == kind) + 1
         name = f"{'Bolt' if kind == 'bolt' else 'Pin'} Connector-{number}"
-        found.append({"name": name, "type": kind})
+        found.append({"name": name, "type": kind, "entities": 2})
         entry["results"] = None
         return AdapterResult(
             status=AdapterResultStatus.SUCCESS,
@@ -1694,12 +1794,14 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
             "pressure": amount * sum(f["area_mm2"] for f in resolved),
             "torque": 0.0,  # a torque adds no force to the reaction
         }[kind]
-        entry["loads"].append({"kind": kind, "force_n": total})
+        name = self._mock_item_name(entry, LOAD_LABELS[kind])
+        entry["loads"].append(
+            {"kind": kind, "force_n": total, "name": name, "entities": len(resolved)}
+        )
         entry["results"] = None
-        same = sum(1 for load in entry["loads"] if load["kind"] == kind)
         payload = {
             "study": entry["name"],
-            "name": f"{LOAD_LABELS[kind]}-{same}",
+            "name": name,
             "load_type": kind,
             "value": amount,
             "units": LOAD_UNITS[kind],
@@ -1777,8 +1879,15 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
         resolved, error = self._mock_resolve_faces(faces)
         if error:
             return AdapterResult(status=AdapterResultStatus.ERROR, error=error)
+        name = self._mock_item_name(entry, "Remote Load")
         entry["loads"].append(
-            {"kind": "remote", "force_n": math.hypot(*force), "vector": force}
+            {
+                "kind": "remote",
+                "force_n": math.hypot(*force),
+                "vector": force,
+                "name": name,
+                "entities": len(resolved),
+            }
         )
         entry["results"] = None
         return AdapterResult(
@@ -1787,7 +1896,7 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
                 entry,
                 {
                     "study": entry["name"],
-                    "name": f"Remote Load-{len(entry['loads'])}",
+                    "name": name,
                     "force_n": force,
                     "location_mm": where,
                     "connection": kind,
@@ -2235,13 +2344,16 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
         for name in chosen:
             length = lengths.get(name, 100.0)
             total = beam_total_n(amount, length, per_length)
-            entry["loads"].append({"kind": "force", "force_n": total})
+            load_name = self._mock_item_name(entry, "Force")
+            entry["loads"].append(
+                {"kind": "force", "force_n": total, "name": load_name, "entities": 1}
+            )
             rows.append(
                 {
                     "name": name,
                     "length_mm": round(length, 4),
                     "applied_total_n": round(total, 6),
-                    "load": f"Force-{len(entry['loads'])}",
+                    "load": load_name,
                 }
             )
         entry["results"] = None
@@ -2300,7 +2412,9 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
             )
         replaced = any(load["kind"] == "gravity" for load in entry["loads"])
         entry["loads"] = [load for load in entry["loads"] if load["kind"] != "gravity"]
-        entry["loads"].append({"kind": "gravity", "force_n": 0.0})
+        entry["loads"].append(
+            {"kind": "gravity", "force_n": 0.0, "name": "Gravity-1", "entities": 1}
+        )
         entry["results"] = None
         vector = gravity_values(size, bool(reverse))
         return AdapterResult(
