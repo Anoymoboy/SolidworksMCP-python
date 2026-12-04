@@ -94,7 +94,7 @@ After a failed solve, run the study again before drawing conclusions
   read-back; `mesh_study` lists the controls. Verify: fake-COM unit tests.
 - [x] 4.4 Tools: the tool, support level, hints, classifier rules, tool
   counts. Verify: tool tests.
-- [ ] 4.5 Live tests: the plate with a hole (more elements; the peak
+- [x] 4.5 Live tests: the plate with a hole (more elements; the peak
   stress within 5 % of Kt x the net-section stress), a size larger than the
   default refused. Verify: passing live, then the user's demo sign-off.
 
