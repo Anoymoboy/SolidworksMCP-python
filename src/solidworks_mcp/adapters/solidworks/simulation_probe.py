@@ -25,7 +25,9 @@ from typing import Any
 
 #: Most points one call reads.
 MAX_POINTS = 50
-#: How far a point may be from its nearest node, mm.
+#: How far a point may be from its nearest node, mm, at least: the limit is
+#: the study's global element size when that is larger (live: on a 4 mm mesh
+#: a point on a shaft's surface was 1.007 mm from every node).
 ON_MODEL_MM = 1.0
 #: ``GetDisplacementForEntities`` components, in reply order.
 DISPLACEMENT_KEYS = (("ux", 0), ("uy", 1), ("uz", 2), ("resultant", 3))
@@ -152,8 +154,15 @@ def probe_entry(
     }
 
 
-def off_model_message(point: Any, distance_mm: float | None) -> str:
-    """The error for a point farther than ``ON_MODEL_MM`` from every node."""
+def on_model_limit(global_size_mm: float | None) -> float:
+    """How far a point may be from its nearest node: 1 mm or one element."""
+    return max(ON_MODEL_MM, global_size_mm or 0.0)
+
+
+def off_model_message(
+    point: Any, distance_mm: float | None, limit_mm: float = ON_MODEL_MM
+) -> str:
+    """The error for a point farther than ``limit_mm`` from every node."""
     where = (
         "the model has no mesh nodes"
         if distance_mm is None
@@ -161,7 +170,7 @@ def off_model_message(point: Any, distance_mm: float | None) -> str:
     )
     return (
         f"Point {point!r} is not on the model ({where}; a point must be within "
-        f"{ON_MODEL_MM} mm of the meshed body). Give a point on the model, in mm."
+        f"{round(limit_mm, 3)} mm of a mesh node). Give a point on the model, in mm."
     )
 
 
@@ -276,6 +285,9 @@ def probe_points(
         find_components(adapter, [item["component"] for item in items])
     mesh = sess.flag(target.Mesh, "GetNodeDataFromEntity")
     from .simulation import _out_int
+    from .simulation_setup import global_element_size
+
+    limit = on_model_limit(global_element_size(sess, target))
 
     nodes = {
         label: node_rows(
@@ -297,8 +309,10 @@ def probe_points(
             found = nearest_node(nodes[label], where)
             if found is not None and (best is None or found[2] < best[1][2]):
                 best = (label, found)
-        if best is None or best[1][2] > ON_MODEL_MM:
-            raise LookupError(off_model_message(item, best[1][2] if best else None))
+        if best is None or best[1][2] > limit:
+            raise LookupError(
+                off_model_message(item, best[1][2] if best else None, limit)
+            )
         picked.append((item, best[0], best[1]))
     values: dict[str, dict[str, dict[int, float]]] = {}
     for _item, label, _found in picked:

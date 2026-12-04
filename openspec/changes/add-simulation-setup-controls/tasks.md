@@ -109,7 +109,7 @@ After a failed solve, run the study again before drawing conclusions
   at them; the per-component maxima. Verify: fake-COM unit tests.
 - [x] 5.4 Tools: the tool and the results field, support level, hints,
   classifier rules, tool counts. Verify: tool tests.
-- [ ] 5.5 Live tests: the axial bar probed at x = 50 and 100 (3 %), the
+- [x] 5.5 Live tests: the axial bar probed at x = 50 and 100 (3 %), the
   shaft's surface stress probed at mid-length (5 %), the steel and
   aluminium bars' `component_stress`, a point off the model refused.
   Verify: passing live, then the user's demo sign-off.

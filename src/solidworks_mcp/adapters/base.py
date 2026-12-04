@@ -1531,8 +1531,9 @@ class SolidWorksAdapter(ABC):
 
         ``points`` (1 to 50) are ``[x, y, z]`` mm on a part or
         ``{component, point_mm}`` on an assembly (the point in that part's
-        coordinates), each within 1 mm of the meshed model. Values are read at
-        each point's nearest mesh node.
+        coordinates), each within the larger of 1 mm and the study's global
+        element size of a mesh node. Values are read at each point's
+        nearest mesh node.
 
         Returns:
             AdapterResult[dict[str, Any]]: ``study`` and ``points``, each with

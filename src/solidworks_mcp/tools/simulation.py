@@ -390,7 +390,8 @@ class ProbeStudyResultsInput(CompatInput):
     points: list[list[float] | dict[str, Any]] = Field(
         description="1 to 50 points on the model: [x, y, z] in mm on a part, or "
         'on an assembly {"component": <instance name>, "point_mm": [x, y, z]} '
-        "in that part's own coordinates. Each must be within 1 mm of the model"
+        "in that part's own coordinates. Each must be on the model (within 1 mm, "
+        "or one element on a coarse mesh, of a mesh node)"
     )
     study: str | None = _STUDY_FIELD
 

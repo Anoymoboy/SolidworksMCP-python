@@ -2311,8 +2311,9 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
                 if missing:
                     return _error(missing)
             gap = math.dist(point, [min(max(c, 0.0), 10.0) for c in point])
-            if gap > ON_MODEL_MM:
-                return _error(off_model_message(item, gap))
+            limit = max(ON_MODEL_MM, self._MOCK_GLOBAL_ELEMENT_MM)
+            if gap > limit:
+                return _error(off_model_message(item, gap, limit))
             ux = raw["ux"][1] * min(max(point[0], 0.0), 10.0) / 10.0
             out.append(
                 probe_entry(

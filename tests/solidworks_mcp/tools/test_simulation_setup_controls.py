@@ -151,6 +151,6 @@ async def test_probe_tool(mcp_server, mock_adapter, mock_config) -> None:  # noq
     assert one["message"].endswith("MPa at node 1")
     assert two["message"] == "Read 2 point(s)"
     assert off["status"] == "error" and off["error_type"] == "invalid_input"
-    assert "within 1 mm of the meshed body" in off["hint"]
+    assert "within 1 mm, or one element" in off["hint"]
     with pytest.raises(ValueError):
         ProbeStudyResultsInput(points=[])

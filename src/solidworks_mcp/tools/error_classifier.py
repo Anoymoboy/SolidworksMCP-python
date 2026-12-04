@@ -289,7 +289,8 @@ DEFAULT_RULES: tuple[ErrorRule, ...] = (
         hint=(
             "Give 1 to 50 points on the model, in mm: [x, y, z] on a part, or "
             "{component, point_mm} in that part's coordinates on an assembly; "
-            "each within 1 mm of the meshed body. Probe a solved static study "
+            "each on the model (within 1 mm, or one element, of a mesh node). "
+            "Probe a solved static study "
             "(run_study first)."
         ),
         patterns=(

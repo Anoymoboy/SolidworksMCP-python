@@ -415,8 +415,8 @@ Read-only. The displacement (`ux`, `uy`, `uz`, `resultant`, mm) and von Mises
 stress (MPa) at 1 to 50 `points` of a solved static study: `[x, y, z]` mm on
 a part, or `{component, point_mm}` on an assembly (in that part's own
 coordinates). Each value is read at the point's nearest mesh node, which the
-reply names (`node`, `node_mm`, `distance_mm`); a point more than 1 mm from
-the meshed model is an error naming it. Probe away from fixtures and sharp
+reply names (`node`, `node_mm`, `distance_mm`); a point farther from every
+node than 1 mm, or one element on a coarse mesh, is an error naming it. Probe away from fixtures and sharp
 re-entrant corners, where stress depends on the mesh, and add a mesh control
 where a value at one place matters. On an assembly, `get_study_results` also
 gives `component_stress`: each component's largest von Mises stress (with its

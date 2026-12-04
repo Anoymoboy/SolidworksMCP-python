@@ -84,6 +84,9 @@ def test_nodes_values_and_entries() -> None:
     }
     assert "nearest mesh node is 2.5 mm away" in probe.off_model_message([1], 2.5)
     assert "has no mesh nodes" in probe.off_model_message([1], None)
+    assert "within 3.977 mm of a mesh node" in probe.off_model_message([1], 9.0, 3.9768)
+    assert probe.on_model_limit(None) == 1.0 and probe.on_model_limit(0.5) == 1.0
+    assert probe.on_model_limit(3.9768) == 3.9768
     assert probe.component_stress_entry("bar-1", {3: 9.0, 4: 10.5}, {1: 0.002}) == {
         "component": "bar-1",
         "von_mises_max_mpa": {"value": 10.5, "node": 4},
@@ -116,8 +119,14 @@ _VALUES = {1: 0.0, 2: 0.0024, 3: 0.0048}
 
 
 class _Mesh:
+    def __init__(self, element_mm: float = 0.0) -> None:
+        self.element_mm = element_mm
+
     def GetNodeDataFromEntity(self, entity: Any, count: Any) -> Any:  # noqa: N802
         return _NODES[entity]
+
+    def GetDefaultElementSizeAndTolerance(self, unit: int, el: Any, tol: Any) -> None:  # noqa: N802
+        el.value = self.element_mm
 
 
 class _Results:
@@ -189,6 +198,12 @@ def test_probe_points_on_a_part(monkeypatch: pytest.MonkeyPatch) -> None:
     assert len(study.Results.calls) == 10
     with pytest.raises(LookupError, match=r"not on the model \(its nearest mesh node"):
         probe.probe_points(_Sess(), object(), study, [[500.0, 500.0, 500.0]])
+    with pytest.raises(LookupError, match="within 1.0 mm of a mesh node"):
+        probe.probe_points(_Sess(), object(), study, [[50.0, 2.0, 0.0]])
+    # on a coarse mesh a surface point can sit farther from its node
+    study.Mesh = _Mesh(element_mm=4.0)
+    coarse = probe.probe_points(_Sess(), object(), study, [[50.0, 2.0, 0.0]])
+    assert coarse[0]["node"] == 2 and coarse[0]["distance_mm"] == 2.0
 
 
 def test_probe_points_on_an_assembly(
