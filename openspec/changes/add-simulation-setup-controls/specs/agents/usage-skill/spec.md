@@ -47,7 +47,7 @@ cover:
   equilibrium;
 - the setup controls: a `symmetry` fixture on a half or quarter model's
   cut faces, a `torque` load (N·m) on a shaft's cylindrical faces,
-  `add_bearing_load` for a pin or shaft pressing on a hole,
+  a force on the bearing half of a hole for a pin pressing on it,
   `add_mesh_control` for a finer mesh where stress concentrates,
   `list_study_setup` and `remove_study_item` to change a setup instead of
   starting a new study, and `probe_study_results` for values at a given

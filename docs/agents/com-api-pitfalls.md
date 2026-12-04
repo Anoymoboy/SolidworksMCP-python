@@ -1941,6 +1941,41 @@ saved parts inserted at offsets.
 - **`insert_component` places the part's centre** (bounding box) at the given
   point, not its origin: a 50 mm bar inserted at x = 0 spans -25 to 25.
 
+## 57. Study setup: torque axes, symmetry, deleting, mesh controls, point results
+
+Measured live on SOLIDWORKS 2025, 2026-12-03
+(`spikes/simulation/probe_setup_controls.py`), one case per process.
+
+- **A torque needs a reference axis.** `AddForce3(2, 0, 2, ...)` with the
+  torque in `TorqueNFVal` (N·m by default) and a reference axis feature as
+  `RefGeom` works; the cylindrical face as `RefGeom` fails with error 10
+  (`CannotApplyForce`) under `RefDirType` 0 or 2.
+- **Symmetry is restraint type 2** on a planar cut face; a half model
+  matched the whole bar to 0.03 %.
+- **`AddBearingLoad` can crash SOLIDWORKS.** With `Nothing` as the
+  coordinate system it returns error 3 (`CoordinateSystemEmpty`); with a
+  coordinate-system feature made by `InsertCoordinateSystem` it killed the
+  process (RPC failure). Do not call it.
+- **The setup listing.** `GetLoadsAndRestraints(i)` gives `Type` 2 for a
+  fixture and 3 for a load; `RestraintType` / `ForceType` tell the kind
+  (symmetry 2, torque 2). A torque's `EntityCount` counts its axis too.
+- **Deletes report nothing.** `DeleteLoadsAndRestraints(name)` and
+  `ICWMesh.DeleteMeshControl(name)` return `None`, also for a name that does
+  not exist. Look the name up first and read the listing back after.
+- **Mesh controls.** `ApplyMeshControl(entities, err)` returns the control
+  at the global element size, ratio 1.4, `Units` 0 (mm). Set
+  `ElementSize` and `Ratio` between `MeshControlBeginEdit` and
+  `MeshControlEndEdit` (returns 0); the next mesh applies it. A 0.5 mm
+  control on an 8 mm hole doubled the elements and moved the peak stress
+  from 10 % low to 1.2 % of the hand value.
+- **Results at points.** `GetDisplacementAtPoints` returns `None` whatever
+  the point format. Instead, `ICWMesh.GetNodeDataFromEntity(body, count)`
+  gives flat `[node, x, y, z]` in metres (no `GetNodeLocation` needed; it
+  raises "Parameter not optional"), and `GetDisplacementForEntities` /
+  `GetStressForEntities2(True, ...)` on the same body give flat
+  `[node, value]` pairs. A component is accepted as the entity and gives
+  its own nodes only.
+
 ## Adapter wiring traps — not COM, same silent-failure shape
 
 These are not SolidWorks issues, but they fail the same way: the code imports, the tests

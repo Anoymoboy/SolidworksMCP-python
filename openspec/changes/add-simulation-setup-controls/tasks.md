@@ -19,7 +19,7 @@ After a failed solve, run the study again before drawing conclusions
 
 ## 1. Probe the open calls (no tools yet)
 
-- [ ] 1.1 Probe, `spikes/simulation/probe_setup_controls.py`, on parts built
+- [x] 1.1 Probe, `spikes/simulation/probe_setup_controls.py`, on parts built
   with the existing tools:
   - `shaft`: a 20 mm, 200 mm steel shaft, fixed at one end, a 100 N·m
     torque through `AddForce3` (type 2) with the cylinder face and with a
@@ -46,27 +46,26 @@ After a failed solve, run the study again before drawing conclusions
   `docs/agents/com-api-pitfalls.md`; the spec amended where a finding
   changes it, before group 2.
 
-## 2. Phase A: symmetry, torque and bearing loads
+## 2. Phase A: symmetry and torque
 
 - [ ] 2.1 Pure helpers in `adapters/solidworks/simulation_setup.py`:
   symmetry and torque validation (planar faces; cylindrical and coaxial
-  faces, or `axis`), the bearing-load inputs (direction across the axis,
-  distribution), messages. Verify: unit tests at 100 %.
+  faces, or `axis`), messages. Verify: unit tests at 100 %.
 - [ ] 2.2 `base.py`: `symmetry` in `add_fixture`, `torque` and `axis` in
-  `add_load`, the new `add_bearing_load`, documented. Pass-throughs in
+  `add_load`, documented. Pass-throughs in
   `circuit_breaker.py` and `connection_pool.py`. Verify: base and wrapper
   tests.
-- [ ] 2.2m Mock adapter: the same values, validation and errors; bearing
-  load in the reaction. Verify: mock tests.
-- [ ] 2.3 Real adapter: symmetry and torque in `add_fixture` / `add_load`,
-  `add_bearing_load` (with the coordinate system the probe settled), and
-  every add tool's `name` read back from SOLIDWORKS. Verify: fake-COM unit
+- [ ] 2.2m Mock adapter: the same values, validation and errors. Verify: mock tests.
+- [ ] 2.3 Real adapter: symmetry and torque in `add_fixture` / `add_load`
+  (the torque's reference axis made from the first cylinder with
+  `InsertAxis2`, probed first), and every add tool's `name` read back from
+  SOLIDWORKS. Verify: fake-COM unit
   tests.
-- [ ] 2.4 Tools: the new values and `add_bearing_load`, support levels,
+- [ ] 2.4 Tools: the new values, support levels,
   hints, classifier rules, tool counts. Verify: tool tests.
 - [ ] 2.5 Live tests (`tests/live/test_live_sw_setup_controls.py`): the
   half model against the whole (2 %), the shaft's twist and surface stress
-  (5 %), the lug's reaction (0.5 %), a symmetry fixture refused on a
+  (5 %), a symmetry fixture refused on a
   cylinder. Verify: passing live, then the user's demo sign-off.
 
 ## 3. Phase B: listing and removing study items

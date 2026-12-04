@@ -2,8 +2,7 @@
 
 ## Purpose
 Lets an agent set up and read SOLIDWORKS Simulation studies beyond fixed
-faces, forces and one global result: symmetry fixtures, torque and bearing
-loads, a finer mesh where stress concentrates, changing a setup without a
+faces, forces and one global result: symmetry fixtures, torque loads, a finer mesh where stress concentrates, changing a setup without a
 new study, and results at chosen points or per assembly component. Units
 are N, N·m, MPa and mm.
 
@@ -33,8 +32,11 @@ back.
 ### Requirement: add_load accepts a torque
 `add_load` SHALL accept `load_type: "torque"`: `value` is the torque in N·m
 (positive), applied about the common axis of the given cylindrical faces,
-or about the reference axis named by `axis` when it is given. `reverse`
-flips its sense (right-hand rule about the axis otherwise). It SHALL return
+or about the reference axis named by `axis` when it is given. Without
+`axis`, the adapter creates a reference axis through the faces' common axis
+(SOLIDWORKS applies a torque only about a reference axis) and the response
+names it. `reverse` flips its sense (right-hand rule about the axis
+otherwise). It SHALL return
 an error when a face is not cylindrical and no `axis` is given, when the
 faces' axes differ, or when `axis` names no reference axis. `direction` and
 `per_length` SHALL be refused with a torque. The response SHALL carry
@@ -54,35 +56,13 @@ faces.
 - **THEN** the response has `status: "error"` and says to give cylindrical
   faces or `axis`
 
-### Requirement: add_bearing_load loads a hole or shaft
-The server SHALL register `add_bearing_load` taking `faces` (cylindrical,
-coaxial), `value` (N, positive, the total force), `direction` (a reference
-plane's name, along its normal, or an `[x, y, z]` vector in the global
-axes) perpendicular to the faces' axis, `reverse` and `distribution`
-(`sinusoidal`, the default, or `parabolic`). It SHALL apply the force as
-SOLIDWORKS' bearing load, on the side of the faces the force points to. The
-response SHALL carry the read-back `name`, `value`, `distribution`, the
-direction used and the faces. A non-cylindrical face, faces with different
-axes, or a direction along the axis SHALL be an error, with nothing added.
-
-#### Scenario: A pin-loaded lug
-- **WHEN** a lug is fixed at its base and `add_bearing_load` applies 2000 N
-  in its hole along the lug's length, away from the base
-- **THEN** after `run_study` the summed reaction is 2000 N within 0.5 %,
-  opposite the load
-
-#### Scenario: A direction along the axis
-- **WHEN** `add_bearing_load` is given a direction parallel to the hole's
-  axis
-- **THEN** the response has `status: "error"` and nothing is added
-
 ### Requirement: list_study_setup lists a study's items
 The server SHALL register a read-only `list_study_setup` tool taking an
 optional `study`. It SHALL return `study` and `items`: one entry per
 fixture, load, contact set, connector and mesh control, each with `name`
 (as SOLIDWORKS holds it), `kind` (`fixture`, `load`, `contact_set`,
 `connector` or `mesh_control`), `type` (for example `fixed`, `symmetry`,
-`force`, `pressure`, `torque`, `bearing`, `remote`, `gravity`, `bolt`,
+`force`, `pressure`, `torque`, `remote`, `gravity`, `bolt`,
 `pin`, `no_penetration`), `entity_count` and `suppressed`, plus the counts
 per kind. A study with nothing set up SHALL return an empty list.
 
@@ -97,7 +77,9 @@ The server SHALL register `remove_study_item` taking `name` and an optional
 control with that name, then read the setup back and return `removed`
 (`name`, `kind`, `type`) and the remaining counts per kind. If the study
 had results, the response SHALL say they are stale and `run_study` must be
-called again. An unknown name SHALL be an error listing the study's item
+called again. The item SHALL be looked up before deleting (SOLIDWORKS'
+delete calls report nothing for an unknown name) and the deletion SHALL be
+confirmed by the listing read back. An unknown name SHALL be an error listing the study's item
 names; nothing is removed.
 
 #### Scenario: Replace a load
@@ -170,12 +152,11 @@ largest `von_mises_max_mpa` SHALL equal the model's `von_mises_mpa.max`.
 
 ### Requirement: Every adapter layer exposes the setup-control methods
 The base adapter interface, circuit breaker, connection pool, mock adapter
-and real adapter SHALL each expose `add_bearing_load`,
-`list_study_setup`, `remove_study_item`, `add_mesh_control` and
-`probe_study_results`, and accept the new `add_fixture` and `add_load`
+and real adapter SHALL each expose `list_study_setup`,
+`remove_study_item`, `add_mesh_control` and `probe_study_results`, and accept the new `add_fixture` and `add_load`
 values. The mock adapter SHALL return the same shapes and errors (a
-torque's and a bearing load's reactions in the mock's simple estimate, the
-probe as the mock's axial estimate), so tests run without SolidWorks.
+torque adds no force to the mock's reaction; the probe is the mock's axial
+estimate), so tests run without SolidWorks.
 
 #### Scenario: Mock remove
 - **WHEN** the mock adapter has a study with two loads and
