@@ -1115,6 +1115,68 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
             error_results_are_failures=False,
         )
 
+    async def add_shell(
+        self,
+        faces_to_remove: list[Any] | None,
+        thickness_mm: float,
+        outward: bool = False,
+    ) -> AdapterResult[dict[str, Any]]:
+        """add_shell through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "add_shell",
+            lambda: self.adapter.add_shell(faces_to_remove, thickness_mm, outward),
+            input_dict={
+                "faces_to_remove": faces_to_remove,
+                "thickness_mm": thickness_mm,
+                "outward": outward,
+            },
+            error_results_are_failures=False,
+        )
+
+    async def add_draft(
+        self,
+        faces: list[Any],
+        neutral: Any,
+        angle_deg: float,
+        reverse: bool = False,
+    ) -> AdapterResult[dict[str, Any]]:
+        """add_draft through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "add_draft",
+            lambda: self.adapter.add_draft(faces, neutral, angle_deg, reverse),
+            input_dict={
+                "faces": faces,
+                "neutral": neutral,
+                "angle_deg": angle_deg,
+                "reverse": reverse,
+            },
+            error_results_are_failures=False,
+        )
+
+    async def add_rib(
+        self,
+        thickness_mm: float,
+        both_sides: bool = True,
+        direction: str = "parallel",
+        reverse_material: bool = False,
+        sketch: str | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """add_rib through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "add_rib",
+            lambda: self.adapter.add_rib(
+                thickness_mm, both_sides, direction, reverse_material, sketch
+            ),
+            input_dict={
+                "thickness_mm": thickness_mm,
+                "both_sides": both_sides,
+                "direction": direction,
+                "reverse_material": reverse_material,
+                "sketch": sketch,
+            },
+            error_results_are_failures=False,
+        )
+
     async def probe_study_results(
         self, points: list[Any], study: str | None = None
     ) -> AdapterResult[dict[str, Any]]:

@@ -175,6 +175,40 @@ DEFAULT_RULES: tuple[ErrorRule, ...] = (
         patterns=(r"built no feature",),
     ),
     ErrorRule(
+        error_type="feature_not_built",
+        hint=(
+            "SolidWorks built the feature but it changed nothing, so it was "
+            "deleted. A shell needs faces of the part and a wall thinner than "
+            "half its thinnest size; a draft needs the faces next to its "
+            "neutral face or plane; a rib needs an open line that reaches the "
+            "walls at both ends (try reverse_material or direction 'normal')."
+        ),
+        patterns=(
+            r"changed neither the volume nor the body count",
+            r"SOLIDWORKS did not build the feature",
+        ),
+    ),
+    ErrorRule(
+        error_type=INVALID_INPUT,
+        hint=(
+            "Shell: thickness_mm thinner than half the part's thinnest size. "
+            "Draft: faces and a neutral planar face or plane name, angle_deg "
+            "between 0 and 90. Rib: thickness_mm and a sketch holding an open "
+            "line (close the sketch first). Faces are face_ids from list_faces "
+            "or [x, y, z] points on them, in mm."
+        ),
+        patterns=(
+            r"leaves no hollow",
+            r"neutral face cannot also be a face to draft",
+            r"neutral must be a planar face",
+            r"angle_deg must be below 90",
+            r"direction must be 'parallel' or 'normal'",
+            r"no sketch for the rib|No sketch .* for the rib",
+            r"in (faces|faces_to_remove) is neither a face_id",
+            r"(faces|faces_to_remove) must be a non-empty list",
+        ),
+    ),
+    ErrorRule(
         error_type=INVALID_INPUT,
         hint=(
             "study_type is 'static', 'frequency' or 'buckling'. modes (1 to 50) "

@@ -318,6 +318,9 @@ TOOL_HINTS: dict[str, ToolHints] = {
     "create_axis": _adds("Create Reference Axis"),
     "create_reference_point": _adds("Create Reference Point"),
     "mirror_feature": _adds("Mirror Feature"),
+    "add_shell": _adds("Add Shell"),
+    "add_draft": _adds("Add Draft"),
+    "add_rib": _adds("Add Rib"),
     "pattern_circular": _adds("Circular Pattern"),
     # sketching
     "create_sketch": _adds("Create Sketch"),

@@ -4,6 +4,7 @@ from .documentation import SolidWorksDocumentationMixin
 from .drawing_standard import SolidWorksDrawingStandardMixin
 from .features import SolidWorksFeaturesMixin
 from .io import SolidWorksIOMixin
+from .part_features import SolidWorksPartFeaturesMixin
 from .selection import SolidWorksSelectionMixin
 from .sheet_metal import SolidWorksSheetMetalMixin
 from .sheet_metal_convert import SolidWorksSheetMetalConvertMixin
@@ -44,6 +45,7 @@ __all__ = [
     "SolidWorksSimulationSetupMixin",
     "SolidWorksSimulationMeshControlMixin",
     "SolidWorksSimulationProbeMixin",
+    "SolidWorksPartFeaturesMixin",
     "SolidWorksSimulationBeamMixin",
     "SolidWorksSheetMetalConvertMixin",
     "SolidWorksSheetMetalFeaturesMixin",

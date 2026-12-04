@@ -953,6 +953,47 @@ class ConnectionPoolAdapter(SolidWorksAdapter):
             ),
         )
 
+    async def add_shell(
+        self,
+        faces_to_remove: list[Any] | None,
+        thickness_mm: float,
+        outward: bool = False,
+    ) -> AdapterResult[dict[str, Any]]:
+        """add_shell using pool."""
+        return await self._execute_with_pool(
+            "add_shell",
+            lambda adapter: adapter.add_shell(faces_to_remove, thickness_mm, outward),
+        )
+
+    async def add_draft(
+        self,
+        faces: list[Any],
+        neutral: Any,
+        angle_deg: float,
+        reverse: bool = False,
+    ) -> AdapterResult[dict[str, Any]]:
+        """add_draft using pool."""
+        return await self._execute_with_pool(
+            "add_draft",
+            lambda adapter: adapter.add_draft(faces, neutral, angle_deg, reverse),
+        )
+
+    async def add_rib(
+        self,
+        thickness_mm: float,
+        both_sides: bool = True,
+        direction: str = "parallel",
+        reverse_material: bool = False,
+        sketch: str | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """add_rib using pool."""
+        return await self._execute_with_pool(
+            "add_rib",
+            lambda adapter: adapter.add_rib(
+                thickness_mm, both_sides, direction, reverse_material, sketch
+            ),
+        )
+
     async def probe_study_results(
         self, points: list[Any], study: str | None = None
     ) -> AdapterResult[dict[str, Any]]:

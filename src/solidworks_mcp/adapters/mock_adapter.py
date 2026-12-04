@@ -4356,6 +4356,202 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
             execution_time=self._delays["model_operation"] / 2,
         )
 
+    # ---- part features (add-part-features) -------------------------------
+
+    def _mock_part_feature(
+        self, kind: str, parameters: dict[str, Any], delta: float
+    ) -> dict[str, Any]:
+        """Record a part feature on the canned 10 mm block; its name and change.
+
+        Not engineering: the volumes are the canned block's, so tests can
+        check shapes and signs without SOLIDWORKS.
+        """
+        count = sum(1 for f in self._features.values() if f.type == kind) + 1
+        feature = SolidWorksFeature(
+            name=f"{kind}{count}",
+            type=kind,
+            id=f"{kind.lower()}_{uuid.uuid4().hex[:8]}",
+            parameters=parameters,
+            properties={"created": datetime.now().isoformat(), "mock": True},
+        )
+        self._features[feature.id or feature.name] = feature
+        before = 1000.0
+        return {
+            "name": feature.name,
+            "change": {
+                "volume_before_mm3": before,
+                "volume_after_mm3": round(before + delta, 4),
+                "volume_delta_mm3": round(delta, 4),
+                "body_count_before": 1,
+                "body_count_after": 1,
+            },
+        }
+
+    def _mock_face_normals(self, items: list[Any]) -> tuple[list[Any], str | None]:
+        """The canned faces' normals for validated face items (or an error)."""
+        resolved, error = self._mock_resolve_part_items(items)
+        if error:
+            return [], error
+        block = {f"mock:{f['id']}": f for f in self._mock_block_faces()}
+        return [block[f["face_id"]].get("normal") for f in resolved], None
+
+    async def add_shell(
+        self,
+        faces_to_remove: list[Any] | None,
+        thickness_mm: float,
+        outward: bool = False,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mock a shell of the canned 10 mm block."""
+        from .solidworks.part_features import (
+            check_shell_thickness,
+            face_items,
+            positive,
+        )
+
+        def _error(message: str) -> AdapterResult[dict[str, Any]]:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=message)
+
+        try:
+            items = face_items(faces_to_remove, "faces_to_remove", allow_empty=True)
+            t = positive(thickness_mm, "thickness_mm")
+        except ValueError as exc:
+            return _error(str(exc))
+        guard = self._mock_doc_error({"Part"}, "add_shell")
+        if guard is not None:
+            return guard
+        normals, error = self._mock_face_normals(items)
+        if error:
+            return _error(error)
+        try:
+            check_shell_thickness(t, [10.0, 10.0, 10.0])
+        except ValueError as exc:
+            return _error(str(exc))
+        open_per_axis = [
+            sum(1 for n in normals if n and abs(n[k]) == 1.0) for k in range(3)
+        ]
+        if outward:
+            outer = math.prod(10.0 + 2 * t - t * o for o in open_per_axis)
+            delta = outer - 2000.0  # the walls outside, less the open hollow
+        else:
+            inner = math.prod(10.0 - 2 * t + t * o for o in open_per_axis)
+            delta = -inner
+        built = self._mock_part_feature(
+            "Shell", {"thickness_mm": t, "outward": bool(outward)}, delta
+        )
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data={
+                "name": built["name"],
+                "thickness_mm": t,
+                "outward": bool(outward),
+                "faces_removed": len(normals),
+                "change": built["change"],
+            },
+        )
+
+    async def add_draft(
+        self,
+        faces: list[Any],
+        neutral: Any,
+        angle_deg: float,
+        reverse: bool = False,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mock a draft of the canned block's faces: each adds or removes a wedge."""
+        from .solidworks.part_features import (
+            face_items,
+            neutral_reference,
+            normalize_draft_angle,
+        )
+
+        def _error(message: str) -> AdapterResult[dict[str, Any]]:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=message)
+
+        try:
+            items = face_items(faces, "faces")
+            kind, reference = neutral_reference(neutral)
+            angle = normalize_draft_angle(angle_deg)
+        except ValueError as exc:
+            return _error(str(exc))
+        guard = self._mock_doc_error({"Part"}, "add_draft")
+        if guard is not None:
+            return guard
+        normals, error = self._mock_face_normals(items)
+        if error:
+            return _error(error)
+        if kind == "face":
+            neutral_normals, error = self._mock_face_normals([reference])
+            if error:
+                return _error(error)
+            if neutral_normals[0] in normals:
+                return _error("The neutral face cannot also be a face to draft.")
+        elif reference not in ("Front Plane", "Top Plane", "Right Plane"):
+            return _error(f"No reference plane named {reference!r}.")
+        wedge = 500.0 * math.tan(math.radians(angle))  # 10 x 10 x 10 tan / 2
+        delta = (-1 if reverse else 1) * wedge * len(normals)
+        built = self._mock_part_feature(
+            "Draft", {"angle_deg": angle, "reverse": bool(reverse)}, delta
+        )
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data={
+                "name": built["name"],
+                "angle_deg": angle,
+                "neutral": reference,
+                "reverse": bool(reverse),
+                "faces_drafted": len(normals),
+                "material": "added" if delta > 0 else "removed",
+                "change": built["change"],
+            },
+        )
+
+    async def add_rib(
+        self,
+        thickness_mm: float,
+        both_sides: bool = True,
+        direction: str = "parallel",
+        reverse_material: bool = False,
+        sketch: str | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mock a rib from the last sketch: a 10 x 10 / 2 triangle web."""
+        from .solidworks.part_features import normalize_rib_direction, positive
+
+        def _error(message: str) -> AdapterResult[dict[str, Any]]:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=message)
+
+        try:
+            t = positive(thickness_mm, "thickness_mm")
+            how = normalize_rib_direction(direction)
+        except ValueError as exc:
+            return _error(str(exc))
+        guard = self._mock_doc_error({"Part"}, "add_rib")
+        if guard is not None:
+            return guard
+        names = list(self._sketches)
+        wanted = sketch if sketch is not None else (names[-1] if names else None)
+        if wanted is None or wanted not in names:
+            return _error(
+                "There is no sketch for the rib: draw its open contour (a line "
+                "across the walls), close the sketch, then call add_rib."
+                if sketch is None
+                else f"No sketch {sketch!r} for the rib (sketches: "
+                f"{', '.join(names) or 'none'})."
+            )
+        built = self._mock_part_feature(
+            "Rib", {"thickness_mm": t, "sketch": wanted}, 50.0 * t
+        )
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data={
+                "name": built["name"],
+                "sketch": wanted,
+                "thickness_mm": t,
+                "both_sides": bool(both_sides),
+                "direction": how,
+                "reverse_material": bool(reverse_material),
+                "change": built["change"],
+            },
+        )
+
     async def get_model_geometry_summary(self) -> AdapterResult[dict[str, Any]]:
         """Mock summary of the active part or assembly.
 

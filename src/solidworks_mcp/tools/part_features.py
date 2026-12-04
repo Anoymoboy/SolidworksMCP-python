@@ -1,0 +1,286 @@
+"""Part feature tools: shell, draft and rib (add-part-features).
+
+Inputs are in millimetres and degrees. Faces are `face_id`s from
+`list_faces` or `[x, y, z]` points on them, in mm. Every tool reports the
+feature it built and the change it measured (`change`: volume and solid body
+count before and after; `measured_change` adds the bounding box). A feature
+SOLIDWORKS builds without changing anything is deleted and reported as an
+error.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+from fastmcp import FastMCP
+from pydantic import Field
+
+from ..adapters.base import AdapterResult, SolidWorksAdapter
+from ..adapters.solidworks import part_features as _pf
+from .input_compat import CompatInput
+from .modeling import _attach_measured_change, _read_summary
+from .tool_boundary import (
+    normalize_input,
+    require_capability,
+    require_success,
+    with_tool_boundary,
+)
+
+_FACE = "a face_id from list_faces, or an [x, y, z] point on the face in mm"
+_FaceItem = str | list[float]
+
+
+class AddShellInput(CompatInput):
+    """Input schema for a shell.
+
+    Attributes:
+        faces_to_remove (list[_FaceItem]): Faces left open.
+        thickness_mm (float): Wall thickness.
+        outward (bool): Grow the walls outside the part.
+    """
+
+    faces_to_remove: list[_FaceItem] = Field(
+        default_factory=list,
+        description=f"Faces to remove, leaving the part open there: each {_FACE}. "
+        "Empty: a closed hollow part",
+    )
+    thickness_mm: float = Field(description="Wall thickness in mm")
+    outward: bool = Field(
+        default=False,
+        description="Grow the walls outside the part (keeping its inside size) "
+        "instead of inside it",
+    )
+
+    def model_post_init(self, __context: Any) -> None:
+        self.faces_to_remove = _pf.face_items(
+            self.faces_to_remove, "faces_to_remove", allow_empty=True
+        )
+        self.thickness_mm = _pf.positive(self.thickness_mm, "thickness_mm")
+
+
+class AddDraftInput(CompatInput):
+    """Input schema for a draft.
+
+    Attributes:
+        faces (list[_FaceItem]): Faces to taper.
+        neutral (str | list[float]): Neutral face or plane.
+        angle_deg (float): Draft angle.
+        reverse (bool): Taper the other way.
+    """
+
+    faces: list[_FaceItem] = Field(description=f"Faces to draft: each {_FACE}")
+    neutral: str | list[float] = Field(
+        description="The face or plane the draft pivots about (it keeps its size): "
+        f"{_FACE}, or a reference plane's name such as 'Top Plane'"
+    )
+    angle_deg: float = Field(description="Draft angle in degrees, above 0 and below 90")
+    reverse: bool = Field(
+        default=False,
+        description="Taper the other way. By default the faces lean outwards away "
+        "from the neutral face (adding material); reverse leans them in",
+    )
+
+    def model_post_init(self, __context: Any) -> None:
+        self.faces = _pf.face_items(self.faces, "faces")
+        _pf.neutral_reference(self.neutral)
+        self.angle_deg = _pf.normalize_draft_angle(self.angle_deg)
+
+
+class AddRibInput(CompatInput):
+    """Input schema for a rib.
+
+    Attributes:
+        thickness_mm (float): Rib thickness.
+        both_sides (bool): Centre the thickness on the contour.
+        direction (str): parallel or normal to the sketch.
+        reverse_material (bool): Grow the rib the other way.
+        sketch (str | None): The sketch with the open contour.
+    """
+
+    thickness_mm: float = Field(description="Rib thickness in mm")
+    both_sides: bool = Field(
+        default=True,
+        description="Centre the thickness on the sketch line; off: all of it on one side",
+    )
+    direction: str = Field(
+        default="parallel",
+        description="'parallel': the rib grows in the sketch plane until it meets "
+        "the walls (a gusset drawn across a corner); 'normal': it grows out of the "
+        "sketch plane",
+    )
+    reverse_material: bool = Field(
+        default=False,
+        description="Grow the rib the other way from its line, when it grows away "
+        "from the walls",
+    )
+    sketch: str | None = Field(
+        default=None,
+        description="The sketch holding the rib's open contour, e.g. 'Sketch3'; "
+        "the sketch closed last when omitted",
+    )
+
+    def model_post_init(self, __context: Any) -> None:
+        self.thickness_mm = _pf.positive(self.thickness_mm, "thickness_mm")
+        self.direction = _pf.normalize_rib_direction(self.direction)
+
+
+def _reply(result: AdapterResult[Any], message: str) -> dict[str, Any]:
+    return {
+        "status": "success",
+        "message": message,
+        "data": result.data,
+        "execution_time": result.execution_time,
+    }
+
+
+def _delta_text(data: dict[str, Any]) -> str:
+    delta = (data.get("change") or {}).get("volume_delta_mm3")
+    return "" if delta is None else f" ({delta:+.3f} mm³)"
+
+
+async def register_part_feature_tools(
+    mcp: FastMCP, adapter: SolidWorksAdapter, config: dict[str, Any]
+) -> int:
+    """Register the part feature tools with FastMCP.
+
+    Args:
+        mcp (FastMCP): The MCP server.
+        adapter (SolidWorksAdapter): Adapter used by every tool.
+        config (dict[str, Any]): Server configuration (unused).
+
+    Returns:
+        int: Number of tools registered.
+    """
+    mcp = with_tool_boundary(mcp)
+
+    def _supports(method: str) -> None:
+        require_capability(
+            adapter,
+            method,
+            f"The active adapter does not support {method}; nothing was done.",
+        )
+
+    @mcp.tool()
+    async def add_shell(input_data: AddShellInput) -> dict[str, Any]:
+        """Hollow the active part to a wall thickness, leaving chosen faces open (a shell: boxes, cups, housings).
+
+        Pick the faces to remove with `list_faces` (the open top of a box); none
+        gives a closed hollow part. Walls grow inside the part unless `outward`.
+        A wall of half the part's thinnest size or more is refused. Check the
+        volume change against outer minus inner box. Needs: an active part.
+        Changes: adds a Shell feature. Returns: `data` with `name`,
+        `thickness_mm`, `outward`, `faces_removed` and `change` (volume and body
+        count before and after), plus `measured_change`.
+
+        Args:
+            input_data: `thickness_mm` is required; `faces_to_remove` (none) and
+                `outward` (off) are optional.
+
+        Returns:
+            dict[str, Any]: The shell built.
+        """
+        input_data = normalize_input(input_data, AddShellInput)
+        _supports("add_shell")
+        before = await _read_summary(adapter)
+        result = await adapter.add_shell(
+            input_data.faces_to_remove, input_data.thickness_mm, input_data.outward
+        )
+        require_success(result, context="Failed to shell the part")
+        after = await _read_summary(adapter)
+        data = result.data or {}
+        return _attach_measured_change(
+            _reply(
+                result,
+                f"Shelled to {data.get('thickness_mm')} mm walls: "
+                f"{data.get('name')}{_delta_text(data)}",
+            ),
+            before,
+            after,
+        )
+
+    @mcp.tool()
+    async def add_draft(input_data: AddDraftInput) -> dict[str, Any]:
+        """Taper faces of the active part by an angle about a neutral face or plane (draft, for moulding or casting).
+
+        The neutral face (often the bottom, or the parting plane) keeps its
+        size; the faces to draft lean by `angle_deg` from it, outwards by
+        default (adding material) or inwards with `reverse`. The reply's
+        `material` says which way it went. Needs: an active part. Changes: adds
+        a Draft feature. Returns: `data` with `name`, `angle_deg`, `neutral`,
+        `reverse`, `faces_drafted`, `material` ('added' or 'removed') and
+        `change`, plus `measured_change`.
+
+        Args:
+            input_data: `faces`, `neutral` and `angle_deg` are required;
+                `reverse` (off) is optional.
+
+        Returns:
+            dict[str, Any]: The draft built.
+        """
+        input_data = normalize_input(input_data, AddDraftInput)
+        _supports("add_draft")
+        before = await _read_summary(adapter)
+        result = await adapter.add_draft(
+            input_data.faces,
+            input_data.neutral,
+            input_data.angle_deg,
+            input_data.reverse,
+        )
+        require_success(result, context="Failed to draft the faces")
+        after = await _read_summary(adapter)
+        data = result.data or {}
+        return _attach_measured_change(
+            _reply(
+                result,
+                f"Drafted {data.get('faces_drafted')} face(s) by "
+                f"{data.get('angle_deg')}°, material {data.get('material')}: "
+                f"{data.get('name')}{_delta_text(data)}",
+            ),
+            before,
+            after,
+        )
+
+    @mcp.tool()
+    async def add_rib(input_data: AddRibInput) -> dict[str, Any]:
+        """Add a rib (a thin web or gusset) to the active part from an open sketch contour.
+
+        Draw the rib's line on a plane through the walls it joins (a line
+        across the inside corner of an L for a gusset), close the sketch, then
+        call this: the rib grows in the sketch plane until it meets the walls.
+        If nothing is built, try `reverse_material`. Needs: an active part and
+        the sketch. Changes: adds a Rib feature. Returns: `data` with `name`,
+        `sketch`, `thickness_mm`, `both_sides`, `direction`,
+        `reverse_material` and `change`, plus `measured_change`.
+
+        Args:
+            input_data: `thickness_mm` is required; `both_sides` (on),
+                `direction` ('parallel'), `reverse_material` (off) and `sketch`
+                (the last one) are optional.
+
+        Returns:
+            dict[str, Any]: The rib built.
+        """
+        input_data = normalize_input(input_data, AddRibInput)
+        _supports("add_rib")
+        before = await _read_summary(adapter)
+        result = await adapter.add_rib(
+            input_data.thickness_mm,
+            input_data.both_sides,
+            input_data.direction,
+            input_data.reverse_material,
+            input_data.sketch,
+        )
+        require_success(result, context="Failed to add the rib")
+        after = await _read_summary(adapter)
+        data = result.data or {}
+        return _attach_measured_change(
+            _reply(
+                result,
+                f"Added a {data.get('thickness_mm')} mm rib from "
+                f"{data.get('sketch')}: {data.get('name')}{_delta_text(data)}",
+            ),
+            before,
+            after,
+        )
+
+    return 3
