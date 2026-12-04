@@ -26,6 +26,7 @@ _CALLS = {
     "list_study_setup": (),
     "remove_study_item": ("Force-1",),
     "add_mesh_control": (["mock:0"], None, 0.5),
+    "probe_study_results": ([[1.0, 2.0, 3.0]],),
 }
 
 

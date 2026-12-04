@@ -22,6 +22,7 @@ from ..adapters.solidworks import simulation_assembly as _asm
 from ..adapters.solidworks import simulation_beams as _beams
 from ..adapters.solidworks import simulation_connectors as _conn
 from ..adapters.solidworks import simulation_modes as _modes
+from ..adapters.solidworks import simulation_probe as _probe
 from ..adapters.solidworks import simulation_setup as _setup
 from .input_compat import CompatInput
 from .tool_boundary import (
@@ -376,6 +377,26 @@ class AddRemoteLoadInput(CompatInput):
         self.force_n, self.location_mm, self.connection = _sim.normalize_remote_load(
             self.force_n, self.location_mm, self.connection
         )
+
+
+class ProbeStudyResultsInput(CompatInput):
+    """Input schema for results at points.
+
+    Attributes:
+        points (list[list[float] | dict[str, Any]]): Points on the model.
+        study (str | None): Study name.
+    """
+
+    points: list[list[float] | dict[str, Any]] = Field(
+        description="1 to 50 points on the model: [x, y, z] in mm on a part, or "
+        'on an assembly {"component": <instance name>, "point_mm": [x, y, z]} '
+        "in that part's own coordinates. Each must be on the model (within 1 mm, "
+        "or one element on a coarse mesh, of a mesh node)"
+    )
+    study: str | None = _STUDY_FIELD
+
+    def model_post_init(self, __context: Any) -> None:
+        self.points = _probe.validate_probe_points(self.points)
 
 
 class AddMeshControlInput(CompatInput):
@@ -929,6 +950,40 @@ async def register_simulation_tools(
         )
 
     @mcp.tool()
+    async def probe_study_results(input_data: ProbeStudyResultsInput) -> dict[str, Any]:
+        """Read the displacement and von Mises stress at given points of a solved static simulation study.
+
+        Use it when a question asks for a value at a place (mid-span, a hole's
+        edge, a shaft's surface) rather than the model's maximum. Each point's
+        values are read at its nearest mesh node: the reply gives that `node`, its
+        position and `distance_mm`, so a finer mesh (`add_mesh_control`) brings
+        the node closer. Probe away from fixtures and sharp re-entrant corners,
+        where stress depends on the mesh. Needs: a solved static study. Read-only.
+        Returns: `data` with `points`, each with `point`, `node`, `node_mm`,
+        `distance_mm`, `displacement_mm` (`ux`, `uy`, `uz`, `resultant`) and
+        `von_mises_mpa`.
+
+        Args:
+            input_data: `points` (required) and `study` (the active one).
+
+        Returns:
+            dict[str, Any]: The values at each point.
+        """
+        input_data = normalize_input(input_data, ProbeStudyResultsInput)
+        _supports("probe_study_results")
+        result = await adapter.probe_study_results(input_data.points, input_data.study)
+        require_success(result, context="Failed to read results at the points")
+        rows = (result.data or {}).get("points") or []
+        text = f"Read {len(rows)} point(s)"
+        if len(rows) == 1:
+            row = rows[0]
+            text += (
+                f": {row['displacement_mm']['resultant']} mm, "
+                f"{row['von_mises_mpa']} MPa at node {row['node']}"
+            )
+        return _success(result, text)
+
+    @mcp.tool()
     async def add_mesh_control(input_data: AddMeshControlInput) -> dict[str, Any]:
         """Refine a simulation study's mesh locally on faces or edges (a mesh control), where stress concentrates.
 
@@ -1043,7 +1098,9 @@ async def register_simulation_tools(
         reporting them. Needs: a solved study. Read-only. Returns: `data` with
         `study_type`, `mesh` and, for a static study, `displacement_mm`
         (`max_resultant`, min/max of `ux`, `uy`, `uz`), `von_mises_mpa`,
-        `factor_of_safety` (`min`) and `reaction_force_n` (summed `{x, y, z}`).
+        `factor_of_safety` (`min`) and `reaction_force_n` (summed `{x, y, z}`); on
+        an assembly also `component_stress` (each component's
+        `von_mises_max_mpa` with its `node`, and `displacement_max_mm`).
         Beams add `beam_stress_mpa` (`axial`, `bending_dir1`, `bending_dir2`,
         `worst_case`), `beam_count` and `body_treatment`; with beams only von
         Mises and the factor of safety are left out, and on a mixed study they

@@ -953,6 +953,15 @@ class ConnectionPoolAdapter(SolidWorksAdapter):
             ),
         )
 
+    async def probe_study_results(
+        self, points: list[Any], study: str | None = None
+    ) -> AdapterResult[dict[str, Any]]:
+        """Read results at points using pool."""
+        return await self._execute_with_pool(
+            "probe_study_results",
+            lambda adapter: adapter.probe_study_results(points, study),
+        )
+
     async def remove_study_item(
         self, name: str, study: str | None = None
     ) -> AdapterResult[dict[str, Any]]:

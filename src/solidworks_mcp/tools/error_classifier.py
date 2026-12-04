@@ -287,6 +287,23 @@ DEFAULT_RULES: tuple[ErrorRule, ...] = (
     ErrorRule(
         error_type=INVALID_INPUT,
         hint=(
+            "Give 1 to 50 points on the model, in mm: [x, y, z] on a part, or "
+            "{component, point_mm} in that part's coordinates on an assembly; "
+            "each on the model (within 1 mm, or one element, of a mesh node). "
+            "Probe a solved static study "
+            "(run_study first)."
+        ),
+        patterns=(
+            r"is not on the model \(",
+            r"points takes at most",
+            r"points must be a non-empty list",
+            r"\bPoint .* is not an \[x, y, z\] point in mm",
+            r"probe_study_results reads a static study",
+        ),
+    ),
+    ErrorRule(
+        error_type=INVALID_INPUT,
+        hint=(
             "A mesh control takes faces or edges (points on them, mm) and an "
             "element_size_mm below the study's global element size, with ratio "
             "1.1 to 3. A control only refines; mesh_study's reply gives the "

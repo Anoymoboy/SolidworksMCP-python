@@ -33,6 +33,7 @@ _CALLS: dict[str, tuple[Any, ...]] = {
     "list_study_setup": ("S",),
     "remove_study_item": ("Force-1", "S"),
     "add_mesh_control": (["pr1:a"], None, 0.5, 1.5, "S"),
+    "probe_study_results": ([[1.0, 2.0, 3.0]], "S"),
     "create_solid_copy": (None,),
 }
 

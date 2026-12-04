@@ -1619,6 +1619,10 @@ class SolidWorksSimulationMixin:
             payload = with_connector_forces(
                 payload, read_connector_forces(sess, target, results)
             )
+            if is_assembly(self):
+                from .simulation_probe import read_component_stress
+
+                payload["component_stress"] = read_component_stress(sess, self, results)
             return {"study": target.Name, "study_type": "static", **payload}
 
         return self._sim("get_study_results", _read)

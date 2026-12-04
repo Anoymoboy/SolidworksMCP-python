@@ -1,8 +1,8 @@
 {
  "tools": {
-  "total": 241,
+  "total": 242,
   "by_level": {
-   "stable": 167,
+   "stable": 168,
    "beta": 23,
    "experimental": 11,
    "planned": 40
@@ -1379,6 +1379,13 @@
     "level": "stable",
     "reason": "",
     "summary": "Repeat a form tool feature in a row (a linear pattern) along a direction at a spacing."
+   },
+   {
+    "name": "probe_study_results",
+    "family": "simulation",
+    "level": "stable",
+    "reason": "",
+    "summary": "Read the displacement and von Mises stress at given points of a solved static simulation study."
    },
    {
     "name": "rebuild_model",

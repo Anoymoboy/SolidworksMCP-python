@@ -11,6 +11,7 @@ from solidworks_mcp.tools.simulation import (
     AddFixtureInput,
     AddLoadInput,
     AddMeshControlInput,
+    ProbeStudyResultsInput,
     RemoveStudyItemInput,
     register_simulation_tools,
 )
@@ -125,3 +126,31 @@ async def test_mesh_control_tool(mcp_server, mock_adapter, mock_config) -> None:
     assert len(meshed["data"]["mesh_controls"]) == 2
     with pytest.raises(ValueError):
         AddMeshControlInput(element_size_mm=1)
+
+
+@pytest.mark.asyncio
+async def test_probe_tool(mcp_server, mock_adapter, mock_config) -> None:  # noqa: ANN001
+    await register_simulation_tools(mcp_server, mock_adapter, mock_config)
+    tools: dict[str, Any] = {t.name: t.fn for t in await mcp_server.list_tools()}
+    await mock_adapter.create_part()
+    await mock_adapter.create_sketch("Front")
+    await mock_adapter.add_rectangle(0, 0, 10, 10)
+    await mock_adapter.exit_sketch()
+    await mock_adapter.create_extrusion(ExtrusionParameters(depth=10))
+    await tools["create_study"]({"name": "S"})
+    await tools["set_study_material"]({"material_name": "AISI 1020"})
+    await tools["add_fixture"]({"faces": ["mock:1"]})
+    await tools["add_load"]({"faces": ["mock:0"], "load_type": "force", "value": 1000})
+    await tools["run_study"]({})
+
+    one = await tools["probe_study_results"]({"points": [[10, 5, 5]]})
+    two = await tools["probe_study_results"]({"points": [[10, 5, 5], [5, 5, 5]]})
+    off = await tools["probe_study_results"]({"points": [[500, 500, 500]]})
+
+    assert one["message"].startswith("Read 1 point(s): ")
+    assert one["message"].endswith("MPa at node 1")
+    assert two["message"] == "Read 2 point(s)"
+    assert off["status"] == "error" and off["error_type"] == "invalid_input"
+    assert "within 1 mm, or one element" in off["hint"]
+    with pytest.raises(ValueError):
+        ProbeStudyResultsInput(points=[])

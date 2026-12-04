@@ -120,11 +120,13 @@ be an error.
 ### Requirement: probe_study_results reads results at points
 The server SHALL register a read-only `probe_study_results` taking `points`
 (1 to 50; `[x, y, z]` mm on a part, `{component, point_mm}` on an
-assembly, each on or within 1 mm of the model) and `study`. For a solved
-static study it SHALL return, for each point, the nearest mesh node
-(`node`, `node_mm`, `distance_mm`), the displacement (`ux`, `uy`, `uz`,
-`resultant`, mm) and `von_mises_mpa` there. A point farther than 1 mm from
-every node of the model SHALL be an error naming it. A frequency or
+assembly, each on the model) and `study`. For a solved static study it
+SHALL return, for each point, the nearest mesh node (`node`, `node_mm`,
+`distance_mm`), the displacement (`ux`, `uy`, `uz`, `resultant`, mm) and
+`von_mises_mpa` there. A point farther from every node of the model than
+the larger of 1 mm and the study's global element size SHALL be an error
+naming it (on a coarse mesh a point on the surface can be more than 1 mm
+from its nearest node). A frequency or
 buckling study, or one without results, SHALL be an error.
 
 #### Scenario: An axial bar along its length
