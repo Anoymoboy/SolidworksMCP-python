@@ -11,7 +11,7 @@ throughout.
 > Simulation (SOLIDWORKS Premium, Simulation Standard or higher, or the Student
 > Edition). `create_study` loads the Simulation add-in when it is not loaded.
 
-**Total tools in this category: 18**
+**Total tools in this category: 19**
 
 ## Recommended order
 
@@ -406,6 +406,25 @@ tension), `bending_n_m` and `torque_n_m`.
 | Parameter | Type | Required | Default | Description |
 |-----------|------|----------|---------|-------------|
 | `study` | `str` | ❌ | active study | Study name |
+
+---
+
+### `probe_study_results`
+
+Read-only. The displacement (`ux`, `uy`, `uz`, `resultant`, mm) and von Mises
+stress (MPa) at 1 to 50 `points` of a solved static study: `[x, y, z]` mm on
+a part, or `{component, point_mm}` on an assembly (in that part's own
+coordinates). Each value is read at the point's nearest mesh node, which the
+reply names (`node`, `node_mm`, `distance_mm`); a point more than 1 mm from
+the meshed model is an error naming it. Probe away from fixtures and sharp
+re-entrant corners, where stress depends on the mesh, and add a mesh control
+where a value at one place matters. On an assembly, `get_study_results` also
+gives `component_stress`: each component's largest von Mises stress (with its
+node) and displacement.
+
+```json
+{"points": [[50.0, 0.0, 0.0], [100.0, 0.0, 0.0]]}
+```
 
 ---
 

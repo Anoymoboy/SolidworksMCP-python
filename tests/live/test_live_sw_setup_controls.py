@@ -20,7 +20,14 @@ MCP tools as an agent would call them:
   mesh control on the hole doubles the elements and brings the peak von
   Mises within 5 % of Kt x the net-section stress (Kt 2.51 for d/W 0.2); a
   control on the hole's rim edge also refines; a size not below the global
-  one is refused.
+  one is refused;
+- the 10 x 10 x 100 mm bar under 1000 N, probed at x = 50 and 100: `ux`
+  within 3 % of F x / (E A) and von Mises within 3 % of F / A; a point off
+  the model is refused; the twisted shaft's surface stress at mid-length
+  within 5 % of the hand value for half the torque;
+- a steel and an aluminium bar bonded end to end: `component_stress` has
+  both, the aluminium moves more, and each bar probed at its middle reads
+  F / A within 5 %.
 
 Run one with::
 
@@ -178,6 +185,15 @@ async def test_torque_twists_a_shaft(scratch):
     )
     assert twist == pytest.approx(_TWIST_MM, rel=0.05)
     assert peak == pytest.approx(_SHEAR_VM, rel=0.05)
+    # spread along the shaft, half the torque passes mid-length
+    probed = await _ok(
+        tools["probe_study_results"],
+        {"points": [[_LENGTH / 2, _D / 2, 0.0]]},
+        "probe_study_results mid-length surface",
+    )
+    assert probed["points"][0]["von_mises_mpa"] == pytest.approx(
+        _SHEAR_VM / 2, rel=0.05
+    )
 
     # the same torque about the axis the first one created, by name
     await _ok(tools["create_study"], {"name": "Named"})
@@ -321,3 +337,107 @@ async def test_mesh_control_at_a_hole(scratch):
     assert rim["edges"][0]["radius_mm"] == pytest.approx(4.0)
     edged = await _ok(tools["mesh_study"], {"study": "Rim"})
     assert edged["element_count"] > coarse["element_count"]
+
+
+_E_STEEL = 210000.0
+
+
+@pytest.mark.asyncio
+async def test_probe_an_axial_bar(scratch):
+    adapter = scratch.adapter
+    tools = await _tools(adapter)
+    fixed_end, free_end = await _axial_bar(adapter, tools)
+    await _ok(tools["create_study"], {"name": "Probe"})
+    await _ok(tools["set_study_material"], {"material_name": "Plain Carbon Steel"})
+    await _ok(tools["add_fixture"], {"faces": [fixed_end]})
+    await _ok(
+        tools["add_load"], {"faces": [free_end], "load_type": "force", "value": 1000}
+    )
+    await _ok(tools["run_study"])
+
+    probed = await _ok(
+        tools["probe_study_results"],
+        {"points": [[50.0, 5.0, 0.0], [100.0, 0.0, 0.0]]},
+        "probe_study_results",
+    )
+    middle, end = probed["points"]
+    hand = {x: 1000.0 * x / (_E_STEEL * 100.0) for x in (50.0, 100.0)}
+    evidence(
+        "probe vs hand",
+        {
+            "ux_mm": [middle["displacement_mm"]["ux"], end["displacement_mm"]["ux"]],
+            "hand_mm": [-hand[50.0], -hand[100.0]],
+            "von_mises_mpa": middle["von_mises_mpa"],
+            "distance_mm": [middle["distance_mm"], end["distance_mm"]],
+        },
+    )
+    assert middle["displacement_mm"]["ux"] == pytest.approx(-hand[50.0], rel=0.03)
+    assert end["displacement_mm"]["ux"] == pytest.approx(-hand[100.0], rel=0.03)
+    assert middle["von_mises_mpa"] == pytest.approx(10.0, rel=0.03)
+
+    off = await tools["probe_study_results"]({"points": [[500.0, 500.0, 500.0]]})
+    evidence("probe off the model", off)
+    assert off["status"] == "error" and "[500.0, 500.0, 500.0]" in off["message"]
+
+
+@pytest.mark.asyncio
+async def test_component_stress_of_a_bonded_pair(scratch, tmp_path):
+    from tests.live.test_live_sw_assembly_simulation import (
+        _assembly_template,
+    )
+    from tests.live.test_live_sw_assembly_simulation import _bar as _saved_bar
+
+    adapter = scratch.adapter
+    tools = await _tools(adapter)
+    paths = [str(tmp_path / "steel_bar.SLDPRT"), str(tmp_path / "alu_bar.SLDPRT")]
+    scratch.written_files.extend(paths)
+    for path in paths:
+        await _saved_bar(adapter, path)
+    assert (await adapter.create_assembly(template=_assembly_template())).is_success
+    names = []
+    for path, x in zip(paths, (0.0, 50.0), strict=True):
+        inserted = await adapter.insert_component(path, x, 0.0, 0.0)
+        assert inserted.is_success, inserted.error
+        names.append(inserted.data["component"])
+    steel, alu = names
+    await _ok(tools["create_study"], {"name": "Pair"})
+    await _ok(
+        tools["set_study_material"],
+        {"material_name": "Plain Carbon Steel", "component": steel},
+    )
+    await _ok(
+        tools["set_study_material"], {"material_name": "6061 Alloy", "component": alu}
+    )
+    await _ok(
+        tools["add_fixture"],
+        {"faces": [{"component": steel, "point_mm": [0.0, 0.0, 0.0]}]},
+    )
+    await _ok(
+        tools["add_load"],
+        {
+            "faces": [{"component": alu, "point_mm": [50.0, 0.0, 0.0]}],
+            "load_type": "force",
+            "value": 1000,
+        },
+    )
+    await _ok(tools["run_study"])
+    results = await _ok(tools["get_study_results"], label="get_study_results")
+
+    rows = {r["component"]: r for r in results["component_stress"]}
+    evidence("component_stress", results["component_stress"])
+    assert set(rows) == {steel, alu}
+    assert rows[alu]["displacement_max_mm"] > rows[steel]["displacement_max_mm"]
+    top = max(r["von_mises_max_mpa"]["value"] for r in rows.values())
+    assert top == pytest.approx(results["von_mises_mpa"]["max"]["value"], rel=1e-3)
+    probed = await _ok(
+        tools["probe_study_results"],
+        {
+            "points": [
+                {"component": steel, "point_mm": [25.0, 5.0, 0.0]},
+                {"component": alu, "point_mm": [25.0, 5.0, 0.0]},
+            ]
+        },
+        "probe each bar at its middle",
+    )
+    for row in probed["points"]:
+        assert row["von_mises_mpa"] == pytest.approx(10.0, rel=0.05)

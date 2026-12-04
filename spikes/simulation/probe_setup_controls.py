@@ -50,7 +50,7 @@ from solidworks_mcp.adapters.pywin32_adapter import PyWin32Adapter
 from solidworks_mcp.adapters.solidworks import simulation as S
 from solidworks_mcp.adapters.solidworks.io import _sw_type_info
 
-CASES = ("shaft", "half", "lug", "setup", "mesh", "probe", "comp", "axis", "remove")
+CASES = ("shaft", "half", "lug", "setup", "mesh", "probe", "comp", "axis", "remove", "nodes")
 VON, MPA, MM = 9, 3, 0
 
 
@@ -580,11 +580,54 @@ async def case_remove(a):
         A.close_scratch(a)
 
 
+async def case_nodes(a):
+    """Node coordinates on an assembly: component vs body, against Transform2."""
+    import probe_assembly_simulation as A
+    from solidworks_mcp.adapters.solidworks.io import _component_pairs
+
+    os.makedirs(A.FOLDER, exist_ok=True)
+    steel = await A.make_part(a, "pn_steel", "Right Plane", (-5, -5, 5, 5), 50, "Plain Carbon Steel")
+    alu = await A.make_part(a, "pn_alu", "Right Plane", (-5, -5, 5, 5), 50, "6061 Alloy")
+    names = await A.make_assembly(a, [(steel, 0, 0, 0), (alu, 50, 0, 0)])
+    try:
+        await a.create_study("Nodes")
+        await a.add_fixture([{"component": names[0], "point_mm": [0, 0, 0]}])
+        await a.add_load([{"component": names[1], "point_mm": [50, 0, 0]}], "force", 1000.0, reverse=True)
+
+        def bbox(flat):
+            vals = list(flat or [])
+            rows = [vals[i:i + 4] for i in range(0, len(vals), 4)]
+            if not rows:
+                return None
+            return {"n": len(rows), "min_mm": [round(min(r[k] for r in rows) * 1000, 3) for k in (1, 2, 3)], "max_mm": [round(max(r[k] for r in rows) * 1000, 3) for k in (1, 2, 3)]}
+
+        def fn(sess):
+            st = sess.study(None)
+            if solve(sess, st) != 0:
+                return "no solve"
+            mesh = sess.flag(st.Mesh, "GetNodeDataFromEntity")
+            assembly = _sw_type_info.flagged(a.currentModel, "IAssemblyDoc")
+            for name, comp in _component_pairs(a, assembly):
+                tr = a._attempt(lambda c=comp: list(c.Transform2.ArrayData))
+                p(name, "transform", [round(v, 6) for v in tr] if tr else None)
+                tryp(f"  nodes of {name} (component)", lambda c=comp: bbox(mesh.GetNodeDataFromEntity(c, S._out_int())))
+                bodies = a._attempt(lambda c=comp: list(c.GetBodies2(0)), default=None) or []
+                for b in bodies:
+                    tryp(f"  nodes of {name} (body)", lambda b=b: bbox(mesh.GetNodeDataFromEntity(b, S._out_int())))
+            p("HAND: inserted at centre (0,0,0) and (50,0,0): steel x -25..25, alu 25..75 in the assembly; parts 0..50")
+            return "ok"
+
+        raw(a, "probe_nodes", fn)
+    finally:
+        p("close assembly", (await a.close_model(save=False)).status)
+        A.close_scratch(a)
+
+
 async def main(case):
     a = PyWin32Adapter({})
     await a.connect()
     try:
-        if case in ("comp", "remove"):
+        if case in ("comp", "remove", "nodes"):
             await globals()[f"case_{case}"](a)
             return
         assert (await a.create_part(template=template())).is_success

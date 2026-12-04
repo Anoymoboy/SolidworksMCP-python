@@ -2242,9 +2242,96 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
                 for c in entry["connectors"]
             ]
             payload = with_connector_forces(payload, forces)
+        if self._mock_is_assembly():
+            from .solidworks.simulation_probe import component_stress_entry
+
+            # Not engineering: each component carries the model's peak stress;
+            # its largest displacement grows along the chain.
+            count = len(self._components) or 1
+            payload["component_stress"] = [
+                component_stress_entry(
+                    name,
+                    {i * 100 + 9: raw["von_mises"][3]},
+                    {i * 100 + 1: raw["ures"][3] * (i + 1) / count},
+                )
+                for i, name in enumerate(self._components)
+            ]
         return AdapterResult(
             status=AdapterResultStatus.SUCCESS,
             data={"study": entry["name"], "study_type": "static", **payload},
+        )
+
+    async def probe_study_results(
+        self, points: list[Any], study: str | None = None
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mock results at points: the axial estimate on the canned 10 mm block.
+
+        ``ux`` grows linearly from 0 at x = 0 to the solved end value at
+        x = 10; the stress is the solved peak everywhere.
+        """
+        from .solidworks.simulation_assembly import check_items_for_document
+        from .solidworks.simulation_probe import (
+            ON_MODEL_MM,
+            off_model_message,
+            probe_entry,
+            validate_probe_points,
+        )
+
+        def _error(message: str) -> AdapterResult[dict[str, Any]]:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=message)
+
+        try:
+            items = validate_probe_points(points)
+            check_items_for_document(items, self._mock_is_assembly())
+        except ValueError as exc:
+            return _error(str(exc))
+        failure = self._mock_study_doc_check("probe_study_results")
+        if failure:
+            return failure
+        entry, problem = self._mock_study(study)
+        if problem:
+            return problem
+        assert entry is not None
+        kind = entry.get("study_type", "static")
+        if kind != "static":
+            return _error(
+                f"Study {entry['name']!r} is a {kind} study; probe_study_results "
+                "reads a static study's displacement and stress."
+            )
+        raw = entry["results"]
+        if raw is None:
+            return _error(
+                f"Study {entry['name']!r} has no results; call run_study first."
+            )
+        out = []
+        for i, item in enumerate(items):
+            point = item["point_mm"] if isinstance(item, dict) else item
+            if isinstance(item, dict):
+                missing = self._mock_component_problem(item["component"])
+                if missing:
+                    return _error(missing)
+            gap = math.dist(point, [min(max(c, 0.0), 10.0) for c in point])
+            if gap > ON_MODEL_MM:
+                return _error(off_model_message(item, gap))
+            ux = raw["ux"][1] * min(max(point[0], 0.0), 10.0) / 10.0
+            out.append(
+                probe_entry(
+                    item,
+                    i + 1,
+                    point,
+                    0.0,
+                    {
+                        "ux": ux,
+                        "uy": 0.0,
+                        "uz": 0.0,
+                        "resultant": abs(ux),
+                        "von_mises": raw["von_mises"][3],
+                    },
+                )
+            )
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data={"study": entry["name"], "points": out},
         )
 
     #: SOLIDWORKS' defaults for a new beam, as read live on a 1.5 sch 40 pipe.

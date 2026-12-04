@@ -1405,7 +1405,9 @@ class SolidWorksAdapter(ABC):
             AdapterResult[dict[str, Any]]: ``study``, ``displacement_mm``
             (``max_resultant``, and min/max of ``ux``, ``uy``, ``uz``, each
             ``{value, node}``), ``von_mises_mpa`` (min/max) and
-            ``factor_of_safety`` (``min``, ``criterion``),
+            ``factor_of_safety`` (``min``, ``criterion``), on an assembly
+            ``component_stress`` (``component``, ``von_mises_max_mpa`` with
+            its ``node``, ``displacement_max_mm``),
             ``reaction_force_n`` (summed ``{x, y, z}``, or None) and ``mesh``
             (``adaptive``, ``node_count``, ``element_count`` of the solved,
             final mesh). ERROR when the study has no results.
@@ -1521,6 +1523,24 @@ class SolidWorksAdapter(ABC):
             ``faces`` or ``edges``, ``global_element_size_mm`` and ``note``.
         """
         return self._not_implemented("add_mesh_control")
+
+    async def probe_study_results(
+        self, points: list[Any], study: str | None = None
+    ) -> AdapterResult[dict[str, Any]]:
+        """Displacement and von Mises stress at points of a solved static study.
+
+        ``points`` (1 to 50) are ``[x, y, z]`` mm on a part or
+        ``{component, point_mm}`` on an assembly (the point in that part's
+        coordinates), each within 1 mm of the meshed model. Values are read at
+        each point's nearest mesh node.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``study`` and ``points``, each with
+            ``point``, ``node``, ``node_mm``, ``distance_mm``,
+            ``displacement_mm`` (``ux``, ``uy``, ``uz``, ``resultant``) and
+            ``von_mises_mpa``.
+        """
+        return self._not_implemented("probe_study_results")
 
     async def create_solid_copy(
         self, output_path: str | None = None

@@ -1521,3 +1521,25 @@ async def test_mesh_study_lists_the_mesh_controls() -> None:
     assert meshed.data["mesh_controls"] == [
         {"name": "Control-1", "element_size_mm": 0.5, "ratio": 1.5, "entity_count": 1}
     ]
+
+
+@pytest.mark.asyncio
+async def test_assembly_results_add_component_stress(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from solidworks_mcp.adapters.solidworks import simulation_probe
+
+    adapter = _Adapter()
+    await _ready(adapter)
+    await adapter.run_study()
+    rows = [
+        {"component": "bar-1", "von_mises_max_mpa": None, "displacement_max_mm": None}
+    ]
+    monkeypatch.setattr(sim, "is_assembly", lambda adapter: True)
+    monkeypatch.setattr(
+        simulation_probe, "read_component_stress", lambda sess, adapter, results: rows
+    )
+
+    results = (await adapter.get_study_results()).data
+
+    assert results["component_stress"] == rows

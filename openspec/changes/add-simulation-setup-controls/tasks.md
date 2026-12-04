@@ -100,14 +100,14 @@ After a failed solve, run the study again before drawing conclusions
 
 ## 5. Phase D: results at points and per component
 
-- [ ] 5.1 Helpers: point validation, nearest-node selection, the result
+- [x] 5.1 Helpers: point validation, nearest-node selection, the result
   shapes. Verify: unit tests at 100 %.
-- [ ] 5.2 Every layer: `probe_study_results`; `component_stress` in
+- [x] 5.2 Every layer: `probe_study_results`; `component_stress` in
   `get_study_results` on an assembly (mock: the axial estimate and a
   per-component split). Verify: base, wrapper and mock tests.
-- [ ] 5.3 Real adapter: nodes near each point, displacement and von Mises
+- [x] 5.3 Real adapter: nodes near each point, displacement and von Mises
   at them; the per-component maxima. Verify: fake-COM unit tests.
-- [ ] 5.4 Tools: the tool and the results field, support level, hints,
+- [x] 5.4 Tools: the tool and the results field, support level, hints,
   classifier rules, tool counts. Verify: tool tests.
 - [ ] 5.5 Live tests: the axial bar probed at x = 50 and 100 (3 %), the
   shaft's surface stress probed at mid-length (5 %), the steel and

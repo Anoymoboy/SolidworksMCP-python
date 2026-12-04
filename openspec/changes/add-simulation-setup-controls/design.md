@@ -231,6 +231,13 @@ From `spikes/simulation/probe_setup_controls.py`, one case per process:
   also for an unknown name. The mock numbers names per label, as
   SOLIDWORKS does, and never reuses one.
 
+- **nodes** (the steel and 6061 bars inserted with their centres at x 0
+  and 50): `GetNodeDataFromEntity` on a component or its body gives the same
+  nodes, in assembly coordinates (steel -25..25, aluminium 25..75);
+  `Transform2.ArrayData` is the rotation then the translation in metres
+  (-0.025 and 0.025 here). An assembly point is mapped with it before the
+  nearest-node search; only unrotated components were checked live.
+
 ## Open Questions
 
 All settled by the probe above (2 by dropping bearing loads). Left for

@@ -1115,6 +1115,17 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
             error_results_are_failures=False,
         )
 
+    async def probe_study_results(
+        self, points: list[Any], study: str | None = None
+    ) -> AdapterResult[dict[str, Any]]:
+        """Read results at points through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "probe_study_results",
+            lambda: self.adapter.probe_study_results(points, study),
+            input_dict={"points": points, "study": study},
+            error_results_are_failures=False,
+        )
+
     async def remove_study_item(
         self, name: str, study: str | None = None
     ) -> AdapterResult[dict[str, Any]]:

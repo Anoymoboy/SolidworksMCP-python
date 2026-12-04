@@ -233,3 +233,75 @@ async def test_mock_mesh_control_on_an_assembly() -> None:
 
     assert edge.data["edges"] == [{"curve": "linear", "component": "component-1"}]
     assert "nope-1" in (unknown.error or "")
+
+
+@pytest.mark.asyncio
+async def test_mock_probe_results() -> None:
+    adapter = await _block()
+    early = await adapter.probe_study_results([[5.0, 5.0, 5.0]])
+    await adapter.add_fixture(["mock:1"])
+    await adapter.add_load(["mock:0"], "force", 1000.0)
+    await adapter.run_study()
+    results = (await adapter.get_study_results()).data
+
+    probed = await adapter.probe_study_results([[10.0, 5.0, 5.0], [5.0, 5.0, 5.0]])
+    off = await adapter.probe_study_results([[50.0, 5.0, 5.0]])
+    on_part = await adapter.probe_study_results(
+        [{"component": "c-1", "point_mm": [0.0, 0.0, 0.0]}]
+    )
+    bad = await adapter.probe_study_results([])
+    other = await adapter.probe_study_results([[5.0, 5.0, 5.0]], "Nope")
+
+    assert "has no results; call run_study first" in (early.error or "")
+    end, middle = probed.data["points"]
+    assert (
+        end["displacement_mm"]["ux"] == results["displacement_mm"]["ux"]["min"]["value"]
+    )
+    assert middle["displacement_mm"]["ux"] == pytest.approx(
+        end["displacement_mm"]["ux"] / 2
+    )
+    assert middle["von_mises_mpa"] == results["von_mises_mpa"]["max"]["value"]
+    assert "component_stress" not in results
+    assert "is not on the model" in (off.error or "")
+    assert "names a component" in (on_part.error or "")
+    assert "non-empty list" in (bad.error or "")
+    assert "Nope" in (other.error or "")
+
+
+@pytest.mark.asyncio
+async def test_mock_probe_refusals_and_assembly() -> None:
+    adapter = MockSolidWorksAdapter({})
+    await adapter.connect()
+    assert "No active model" in (
+        (await adapter.probe_study_results([[0.0, 0.0, 0.0]])).error or ""
+    )
+    await adapter.create_assembly()
+    await adapter.insert_component("C:/parts/a.sldprt")
+    await adapter.insert_component("C:/parts/b.sldprt", 50, 0, 0)
+    await adapter.create_study("F", study_type="frequency")
+    modal = await adapter.probe_study_results(
+        [{"component": "component-1", "point_mm": [0.0, 0.0, 0.0]}]
+    )
+    await adapter.create_study("S")
+    await adapter.set_study_material("AISI 1020")
+    a = {"component": "component-1", "point_mm": [0.0, 5.0, 5.0]}
+    await adapter.add_fixture([a])
+    await adapter.add_load(
+        [{"component": "component-2", "point_mm": [10.0, 5.0, 5.0]}], "force", 10.0
+    )
+    await adapter.run_study()
+
+    results = (await adapter.get_study_results()).data
+    probed = await adapter.probe_study_results([a])
+    unknown = await adapter.probe_study_results(
+        [{"component": "nope-1", "point_mm": [0.0, 0.0, 0.0]}]
+    )
+
+    assert "is a frequency study" in (modal.error or "")
+    rows = results["component_stress"]
+    assert [r["component"] for r in rows] == ["component-1", "component-2"]
+    assert rows[1]["displacement_max_mm"] > rows[0]["displacement_max_mm"]
+    top = max(r["von_mises_max_mpa"]["value"] for r in rows)
+    assert top == results["von_mises_mpa"]["max"]["value"]
+    assert probed.data["points"][0]["point"]["component"] == "component-1"
+    assert "nope-1" in (unknown.error or "")
