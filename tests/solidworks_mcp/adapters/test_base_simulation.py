@@ -25,6 +25,7 @@ _CALLS = {
     "create_solid_copy": (),
     "list_study_setup": (),
     "remove_study_item": ("Force-1",),
+    "add_mesh_control": (["mock:0"], None, 0.5),
 }
 
 

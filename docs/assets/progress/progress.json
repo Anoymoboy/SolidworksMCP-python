@@ -1,8 +1,8 @@
 {
  "tools": {
-  "total": 240,
+  "total": 241,
   "by_level": {
-   "stable": 166,
+   "stable": 167,
    "beta": 23,
    "experimental": 11,
    "planned": 40
@@ -203,6 +203,13 @@
     "level": "stable",
     "reason": "",
     "summary": "Mate two components of the active assembly: coincident, concentric, parallel, perpendicular, tangent, distance or angle."
+   },
+   {
+    "name": "add_mesh_control",
+    "family": "simulation",
+    "level": "stable",
+    "reason": "",
+    "summary": "Refine a simulation study's mesh locally on faces or edges (a mesh control), where stress concentrates."
    },
    {
     "name": "add_miter_flange",

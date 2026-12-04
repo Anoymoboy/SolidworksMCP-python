@@ -937,6 +937,22 @@ class ConnectionPoolAdapter(SolidWorksAdapter):
             "list_study_setup", lambda adapter: adapter.list_study_setup(study)
         )
 
+    async def add_mesh_control(
+        self,
+        faces: list[Any] | None = None,
+        edges: list[Any] | None = None,
+        element_size_mm: float = 0.0,
+        ratio: float | None = None,
+        study: str | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Add a mesh control using pool."""
+        return await self._execute_with_pool(
+            "add_mesh_control",
+            lambda adapter: adapter.add_mesh_control(
+                faces, edges, element_size_mm, ratio, study
+            ),
+        )
+
     async def remove_study_item(
         self, name: str, study: str | None = None
     ) -> AdapterResult[dict[str, Any]]:

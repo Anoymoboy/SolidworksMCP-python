@@ -15,7 +15,12 @@ MCP tools as an agent would call them:
 - a 10 x 10 x 100 mm bar with two 1000 N end loads: `list_study_setup`
   names them, `remove_study_item` removes one (results then stale) and
   refuses an unknown name, and the next solve's reaction is 1000 N
-  within 0.5 %.
+  within 0.5 %;
+- a 100 x 40 x 5 mm plate with an 8 mm hole pulled with 1000 N: a 0.5 mm
+  mesh control on the hole doubles the elements and brings the peak von
+  Mises within 5 % of Kt x the net-section stress (Kt 2.51 for d/W 0.2); a
+  control on the hole's rim edge also refines; a size not below the global
+  one is refused.
 
 Run one with::
 
@@ -233,3 +238,86 @@ async def test_remove_a_load_by_name(scratch):
     reaction = abs(one["reaction_force_n"]["x"])
     evidence("reaction", {"before_n": both["reaction_force_n"], "after_n": reaction})
     assert reaction == pytest.approx(1000.0, rel=0.005)
+
+
+_KT_PEAK = 2.51 * 1000.0 / ((40.0 - 8.0) * 5.0)  # 15.69 MPa
+
+
+@pytest.mark.asyncio
+async def test_mesh_control_at_a_hole(scratch):
+    from solidworks_mcp.adapters.base import ExtrusionParameters
+
+    adapter = scratch.adapter
+    tools = await _tools(adapter)
+    assert (await adapter.create_part(template=_part_template())).is_success
+    assert (await adapter.create_sketch("Front")).is_success
+    assert (await adapter.add_rectangle(-50, -20, 50, 20)).is_success
+    assert (await adapter.add_circle(0, 0, 4)).is_success
+    assert (await adapter.exit_sketch()).is_success
+    assert (await adapter.create_extrusion(ExtrusionParameters(depth=5))).is_success
+
+    await _ok(tools["create_study"], {"name": "Hole"})
+    await _ok(tools["set_study_material"], {"material_name": "Plain Carbon Steel"})
+    await _ok(tools["add_fixture"], {"faces": [[-50.0, 0.0, 2.5]]})
+    await _ok(
+        tools["add_load"],
+        {
+            "faces": [[50.0, 0.0, 2.5]],
+            "load_type": "force",
+            "value": 1000,
+            "reverse": True,
+        },
+    )
+    coarse = await _ok(tools["mesh_study"], label="mesh_study default")
+    await _ok(tools["run_study"])
+    before = await _ok(tools["get_study_results"])
+
+    big = await tools["add_mesh_control"](
+        {"faces": [[4.0, 0.0, 2.5]], "element_size_mm": 50}
+    )
+    evidence("add_mesh_control too large", big)
+    assert big["status"] == "error" and "global element size" in big["message"]
+    control = await _ok(
+        tools["add_mesh_control"],
+        {"faces": [[4.0, 0.0, 2.5]], "element_size_mm": 0.5},
+        "add_mesh_control",
+    )
+    assert control["element_size_mm"] == pytest.approx(0.5)
+    assert control["ratio"] == pytest.approx(1.5)
+    fine = await _ok(tools["mesh_study"], label="mesh_study with the control")
+    assert fine["mesh_controls"][0]["name"] == control["name"]
+    await _ok(tools["run_study"])
+    after = await _ok(tools["get_study_results"])
+    peaks = {
+        "elements": [coarse["element_count"], fine["element_count"]],
+        "peak_mpa": [
+            before["von_mises_mpa"]["max"]["value"],
+            after["von_mises_mpa"]["max"]["value"],
+        ],
+        "hand_mpa": _KT_PEAK,
+    }
+    evidence("hole", peaks)
+    assert fine["element_count"] > 1.5 * coarse["element_count"]
+    assert peaks["peak_mpa"][1] == pytest.approx(_KT_PEAK, rel=0.05)
+
+    # the same refinement on the hole's rim edge, in a second study
+    await _ok(tools["create_study"], {"name": "Rim"})
+    await _ok(tools["add_fixture"], {"faces": [[-50.0, 0.0, 2.5]]})
+    await _ok(
+        tools["add_load"],
+        {
+            "faces": [[50.0, 0.0, 2.5]],
+            "load_type": "force",
+            "value": 1000,
+            "reverse": True,
+        },
+    )
+    rim = await _ok(
+        tools["add_mesh_control"],
+        {"edges": [[4.0, 0.0, 5.0]], "element_size_mm": 0.5},
+        "add_mesh_control on an edge",
+    )
+    assert rim["edges"][0]["curve"] == "circular"
+    assert rim["edges"][0]["radius_mm"] == pytest.approx(4.0)
+    edged = await _ok(tools["mesh_study"], {"study": "Rim"})
+    assert edged["element_count"] > coarse["element_count"]

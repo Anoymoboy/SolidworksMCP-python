@@ -1,6 +1,6 @@
 # Tools Overview
 
-The SolidWorks MCP Server provides 240 specialized tools for CAD automation. This page is a navigation map, not a tutorial.
+The SolidWorks MCP Server provides 241 specialized tools for CAD automation. This page is a navigation map, not a tutorial.
 
 ## Read this first
 
@@ -133,7 +133,7 @@ The SolidWorks MCP Server provides 240 specialized tools for CAD automation. Thi
 
     SOLIDWORKS Simulation linear static, frequency and buckling studies on parts and assemblies: material, fixtures, loads, gravity, frames as beams, contacts, bolts and pins, mesh, solve and results in N, MPa, mm and Hz.
 
-    [**17 tools available** :octicons-arrow-right-24:](tool-catalog/simulation.md)
+    [**18 tools available** :octicons-arrow-right-24:](tool-catalog/simulation.md)
 
 </div>
 
@@ -155,9 +155,9 @@ The SolidWorks MCP Server provides 240 specialized tools for CAD automation. Thi
 | **Template Management** | 6 | Medium | Standardization and reuse |
 | **Macro Recording** | 7 | High | Workflow capture and optimization |
 | **Docs Discovery** | 2 | Medium | API and COM discovery workflows |
-| **Simulation** | 17 | High | Static, frequency and buckling studies on parts and assemblies, frames, contacts, bolts and pins, and changing a setup |
+| **Simulation** | 18 | High | Static, frequency and buckling studies on parts and assemblies, frames, contacts, bolts and pins, and changing a setup |
 
-**Total: 240 Tools**
+**Total: 241 Tools**
 
 ## Tool Design Principles
 

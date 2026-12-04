@@ -11,7 +11,7 @@ throughout.
 > Simulation (SOLIDWORKS Premium, Simulation Standard or higher, or the Student
 > Edition). `create_study` loads the Simulation add-in when it is not loaded.
 
-**Total tools in this category: 17**
+**Total tools in this category: 18**
 
 ## Recommended order
 
@@ -342,6 +342,23 @@ mesher, node and element counts.
 | `element_size_mm` | `float` | ❌ | default size | Global element size |
 | `mesher` | `str` | ❌ | the study's (`standard` when H-adaptive) | `standard`, `curvature` or `blended_curvature` |
 | `study` | `str` | ❌ | active study | Study name |
+
+---
+
+### `add_mesh_control`
+
+A finer mesh on `faces` (as for `add_fixture`) or `edges` (`[x, y, z]` mm
+points on each edge, or `{component, point_mm}` on an assembly), where stress
+concentrates: holes, fillets, notches. `element_size_mm` must be below the
+study's global element size; `ratio` (1.1 to 3, default 1.5) is how fast the
+elements grow away from the control. The reply reads back the control's
+`name`, `element_size_mm`, `ratio` and `entity_count`. The next `mesh_study`
+applies it and lists it under `mesh_controls`; on a study that is already
+meshed, call `mesh_study` again before `run_study`.
+
+```json
+{"faces": [[4.0, 0.0, 2.5]], "element_size_mm": 0.5}
+```
 
 ---
 

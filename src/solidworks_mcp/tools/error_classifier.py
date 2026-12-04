@@ -284,6 +284,27 @@ DEFAULT_RULES: tuple[ErrorRule, ...] = (
             r"name must be a study item's name",
         ),
     ),
+    ErrorRule(
+        error_type=INVALID_INPUT,
+        hint=(
+            "A mesh control takes faces or edges (points on them, mm) and an "
+            "element_size_mm below the study's global element size, with ratio "
+            "1.1 to 3. A control only refines; mesh_study's reply gives the "
+            "global size."
+        ),
+        patterns=(
+            r"add_mesh_control needs faces or edges",
+            r"is not below the study's global element size",
+            r"ratio must be from",
+            r"element_size_mm must be a positive number",
+            r"edges must be a non-empty list",
+            r"is not an \[x, y, z\] point in mm",
+            r"on none of (its|the model's) edges",
+            r"is on no face of the model",
+            r"did not add the mesh control",
+            r"refused the mesh control settings",
+        ),
+    ),
     # Before not_found: a body name such as 'no such body' would match it.
     ErrorRule(
         error_type=INVALID_INPUT,

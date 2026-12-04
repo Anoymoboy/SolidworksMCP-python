@@ -1500,6 +1500,28 @@ class SolidWorksAdapter(ABC):
         """
         return self._not_implemented("remove_study_item")
 
+    async def add_mesh_control(
+        self,
+        faces: list[Any] | None = None,
+        edges: list[Any] | None = None,
+        element_size_mm: float = 0.0,
+        ratio: float | None = None,
+        study: str | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Refine the mesh locally on faces or edges (one of them).
+
+        ``element_size_mm`` must be below the study's global element size;
+        ``ratio`` (1.1 to 3, default 1.5) is the growth from the control
+        outwards. The next ``mesh_study`` (or ``run_study`` on a study with no
+        current mesh) applies it.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``study``, ``name``,
+            ``element_size_mm`` and ``ratio`` as read back, ``entity_count``,
+            ``faces`` or ``edges``, ``global_element_size_mm`` and ``note``.
+        """
+        return self._not_implemented("add_mesh_control")
+
     async def create_solid_copy(
         self, output_path: str | None = None
     ) -> AdapterResult[dict[str, Any]]:

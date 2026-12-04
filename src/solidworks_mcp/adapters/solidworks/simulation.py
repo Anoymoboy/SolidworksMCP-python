@@ -67,6 +67,7 @@ from .simulation_setup import (
     check_torque_request,
     named_axis,
     normalize_axis_name,
+    read_mesh_controls,
     torque_axis,
     torque_payload,
 )
@@ -1464,7 +1465,11 @@ class SolidWorksSimulationMixin:
                     "standard mesher (omit mesher or pass 'standard')."
                 )
             recalculate_joints_if_beams(sess, target)  # discards a mesh: before it
-            return {"study": target.Name, **_mesh(sess, target, level, size, kind)}
+            meshed = {"study": target.Name, **_mesh(sess, target, level, size, kind)}
+            controls = read_mesh_controls(sess, target)
+            if controls:
+                meshed["mesh_controls"] = controls
+            return meshed
 
         return self._sim("mesh_study", _do)
 
