@@ -46,6 +46,14 @@ cover:
   between the bolted parts) and `add_pin_connector` for fasteners,
   then `connector_forces` from `get_study_results`, checked against
   equilibrium;
+- the setup controls: a `symmetry` fixture on a half or quarter model's
+  cut faces, a `torque` load (N·m) on a shaft's cylindrical faces,
+  a force on the bearing half of a hole for a pin pressing on it,
+  `add_mesh_control` for a finer mesh where stress concentrates,
+  `list_study_setup` and `remove_study_item` to change a setup instead of
+  starting a new study, and `probe_study_results` for values at a given
+  place (or `component_stress` per component), each checked against a hand
+  estimate;
 - reading back after every change, and what a success does and does not
   prove;
 - recovering from a failure (`rebuild_model`, `undo`, `get_model_info`);
@@ -100,6 +108,15 @@ cover:
   faces, a no-penetration contact between the plates, the bolt connector,
   and the bolt's axial force from `connector_forces`
 - **AND** tells it to check that force against the applied load
+
+#### Scenario: An agent is asked for the stress at a place
+
+- **WHEN** an agent is asked for the stress at the middle of a shaft under a
+  torque
+- **THEN** the skill leads it to a `torque` load on the shaft's cylindrical
+  faces and `probe_study_results` at that point
+- **AND** tells it to check the value against 16 T / (pi d^3) before
+  reporting it
 
 ### Requirement: The skill names only real tools, correctly
 

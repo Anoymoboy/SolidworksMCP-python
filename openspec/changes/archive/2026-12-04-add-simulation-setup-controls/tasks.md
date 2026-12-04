@@ -63,7 +63,7 @@ After a failed solve, run the study again before drawing conclusions
   tests.
 - [x] 2.4 Tools: the new values, support levels,
   hints, classifier rules, tool counts. Verify: tool tests.
-- [ ] 2.5 Live tests (`tests/live/test_live_sw_setup_controls.py`): the
+- [x] 2.5 Live tests (`tests/live/test_live_sw_setup_controls.py`): the
   half model against the whole (2 %), the shaft's twist and surface stress
   (5 %), a symmetry fixture refused on a
   cylinder. Verify: passing live, then the user's demo sign-off.
@@ -80,7 +80,7 @@ After a failed solve, run the study again before drawing conclusions
   fake-COM unit tests.
 - [x] 3.4 Tools: both tools, the stale-results flag, support levels, hints,
   classifier rules, tool counts. Verify: tool tests.
-- [ ] 3.5 Live tests: replace a load (reaction 1000 N, 0.5 %), the listing
+- [x] 3.5 Live tests: replace a load (reaction 1000 N, 0.5 %), the listing
   after a full setup, an unknown name refused. Verify: passing live, then
   the user's demo sign-off.
 
@@ -116,11 +116,11 @@ After a failed solve, run the study again before drawing conclusions
 
 ## 6. Phase E: docs and close-out
 
-- [ ] 6.1 Docs: the simulation catalog page (the new values and tools,
+- [x] 6.1 Docs: the simulation catalog page (the new values and tools,
   examples, limits), tool counts, API coverage 2.19, pitfalls, `SKILL.md`
   and its simulation reference. Verify: `mkdocs build --strict`, the
   tool-count check and the skill tests.
-- [ ] 6.2 Commit the useful probe and delete throwaway spikes. Archive the
+- [x] 6.2 Commit the useful probe and delete throwaway spikes. Archive the
   change and sync the specs. Verify:
   `openspec/specs/tools/simulation-setup-controls/spec.md` exists, and the
   usage-skill spec carries the change.

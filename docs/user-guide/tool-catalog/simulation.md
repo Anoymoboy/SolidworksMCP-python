@@ -1,10 +1,12 @@
 # Simulation Tools
 
 Set up, run and read SOLIDWORKS Simulation **linear static**, **frequency** and
-**buckling** studies on the active part or assembly: material, fixtures, loads
-and remote loads, gravity, H-adaptive, mesh, solve and results, frames
-(weldments) analysed as beams and trusses, and contacts, bolts and pins between
-an assembly's components. Units are **N, N/m, N·m, MPa (N/mm²), mm and Hz**
+**buckling** studies on the active part or assembly: material, fixtures
+(symmetry included), loads (torque included) and remote loads, gravity,
+H-adaptive, mesh and mesh controls, solve and results (at points and per
+component too), listing and removing a study's items, frames (weldments)
+analysed as beams and trusses, and contacts, bolts and pins between an
+assembly's components. Units are **N, N/m, N·m, MPa (N/mm²), mm and Hz**
 throughout.
 
 > **Prerequisite:** An active part or assembly, and a SOLIDWORKS licence that includes
@@ -172,14 +174,17 @@ the same setup then solves.
   thermal, nonlinear or dynamic studies. Assemblies: contacts are bonded, no
   penetration or free only (no friction, shrink fit or virtual wall), connectors
   are bolts and pins only (no springs, bearings, rigid, link or weld
-  connectors), and results are for the whole assembly (no contact pressure or
-  per-component stress). `set_study_beams` and `create_solid_copy` work on
+  connectors), and there is no contact pressure (per-component maxima are in
+  `component_stress`). `set_study_beams` and `create_solid_copy` work on
   parts only. Frequency studies need a fixture
   (no free-free modes or soft springs) and find modes by count, not up to a
   frequency; mode shapes are not reported. Shells are reported
   (`body_treatment: "shell"`) but there is no shell thickness or offset control.
-- Loads are force, pressure, remote force and gravity only (no torque, bearing
-  or remote moments), uniform. Remote loads are in the global coordinate system.
+- Loads are force, pressure, torque, remote force and gravity only (no bearing
+  loads or remote moments), uniform. Remote loads are in the global coordinate
+  system. There is no bearing load: `AddBearingLoad` crashed SOLIDWORKS when
+  given a coordinate system made through the API, so put a force on the half
+  of the hole the pin bears on instead.
 - Beams: no joint picks (fixtures and point loads go on solid blocks), no
   end releases, and per-length loads measure straight members only (a mitred
   member's length is its longest fibre).
@@ -188,7 +193,10 @@ the same setup then solves.
   results report the final mesh's node and element counts.
 - SOLIDWORKS does not read remote-load settings back; check
   `reaction_force_n` in the results instead.
-- No mesh controls, plots, reports or probes.
+- Mesh controls set an element size and growth ratio only (no layers);
+  results at points are displacement and von Mises only, at the nearest node.
+  No plots, reports or section clipping.
+- Study items are removed and added again, not edited in place.
 - `set_study_material` also sets the part's material, as SOLIDWORKS' own
   Apply Material does: Simulation cannot report a study's material name, so the
   part's material is what `create_study` and `list_studies` show.
@@ -247,8 +255,9 @@ Apply a library material to the study's bodies and to the part. The reply gives
 
 ### `add_fixture`
 
-Restrain faces. Every face is resolved (and, for a hinge or roller, checked for
-the right surface) before anything is added; the reply lists each face's
+Restrain faces. Every face is resolved (and, for a hinge, roller or symmetry
+fixture, checked for the right surface) before anything is added; the reply
+gives the fixture's `name` as SOLIDWORKS reads it back and each face's
 `face_id`, `surface` and `area_mm2`.
 
 | `fixture_type` | Holds | Faces |
@@ -257,11 +266,12 @@ the right surface) before anything is added; the reply lists each face's
 | `immovable` | translations only (differs from fixed on shells) | any |
 | `roller` | movement off the face's plane; it slides in it | planar |
 | `hinge` | everything but rotation about the cylinder's axis | cylindrical |
+| `symmetry` | a half or quarter model's cut faces, as the missing part would | planar |
 
 | Parameter | Type | Required | Default | Description |
 |-----------|------|----------|---------|-------------|
 | `faces` | `list` | ✅ | — | `face_id`s from `list_faces`, or `[x, y, z]` points (mm) on the faces; on an assembly `{"component", "point_mm"}` items |
-| `fixture_type` | `str` | ❌ | `fixed` | `fixed`, `immovable`, `roller` or `hinge` |
+| `fixture_type` | `str` | ❌ | `fixed` | `fixed`, `immovable`, `roller`, `hinge` or `symmetry` |
 | `study` | `str` | ❌ | active study | Study name |
 
 ```json
@@ -275,9 +285,18 @@ the right surface) before anything is added; the reply lists each face's
 
 ### `add_load`
 
-A force (N, total over the faces) or a pressure (MPa) on faces. `direction`
-`normal` pushes into each face; for a force, a reference plane's name acts along
-that plane's normal (Top Plane = +Y). `reverse` pulls instead.
+A force (N, total over the faces), a pressure (MPa) or a torque (N·m) on
+faces. `direction` `normal` pushes into each face; for a force, a reference
+plane's name acts along that plane's normal (Top Plane = +Y). `reverse` pulls
+instead. The reply's `name` is the one SOLIDWORKS gives the load.
+
+A torque turns about the common axis of its cylindrical faces: a reference
+axis is created through the first one (the reply's `axis`, with `name`,
+`created`, `axis_point_mm` and `axis_direction`), or `axis` names an existing
+reference axis (required on an assembly). Positive is right-handed about
+`axis_direction`; `reverse` turns it the other way. On a whole cylinder the
+torque is spread along it: a shaft fixed at one end with the torque on its
+whole surface turns T L / (2 G J) at the free end.
 
 On a frame, give `beams` instead of `faces` for a force spread along whole
 members, along a plane's normal: `value` is N on each beam, or N/m with
@@ -288,19 +307,28 @@ study treats as a beam are refused.
 | Parameter | Type | Required | Default | Description |
 |-----------|------|----------|---------|-------------|
 | `faces` | `list` | one of `faces`, `beams` | — | `face_id`s or `[x, y, z]` points (mm); on an assembly `{"component", "point_mm"}` items |
-| `load_type` | `str` | ✅ | — | `force` or `pressure` |
-| `value` | `float` | ✅ | — | Positive: N for a force (N/m with `per_length`), MPa for a pressure |
+| `load_type` | `str` | ✅ | — | `force`, `pressure` or `torque` |
+| `value` | `float` | ✅ | — | Positive: N for a force (N/m with `per_length`), MPa for a pressure, N·m for a torque |
 | `direction` | `str` | ❌ | `normal` | `normal`, or a reference plane's name (force only; required with `beams`) |
 | `reverse` | `bool` | ❌ | `false` | Flip the direction |
 | `study` | `str` | ❌ | active study | Study name |
 | `beams` | `str` or `list` | one of `faces`, `beams` | — | `all`, or beam names (from `set_study_beams`) and `[x, y, z]` points (mm) on them |
 | `per_length` | `bool` | ❌ | `false` | With `beams`: `value` is N/m |
+| `axis` | `str` | ❌ | the faces' axis | Torque only: a reference axis's name |
 
 ```json
 {
   "faces": ["pr1:..."],
   "load_type": "force",
   "value": 1000
+}
+```
+
+```json
+{
+  "faces": ["pr1:..."],
+  "load_type": "torque",
+  "value": 100
 }
 ```
 
@@ -403,6 +431,10 @@ A study with bolts or pins adds `connector_forces`: for each connector its
 `name`, `type` (`bolt` or `pin`), `shear_n`, `axial_n` (signed: positive is
 tension), `bending_n_m` and `torque_n_m`.
 
+A static study of an assembly adds `component_stress`: for each component its
+`von_mises_max_mpa` (`value` and `node`) and `displacement_max_mm`. The
+largest of them is the model's `von_mises_mpa.max`.
+
 | Parameter | Type | Required | Default | Description |
 |-----------|------|----------|---------|-------------|
 | `study` | `str` | ❌ | active study | Study name |
@@ -416,14 +448,14 @@ stress (MPa) at 1 to 50 `points` of a solved static study: `[x, y, z]` mm on
 a part, or `{component, point_mm}` on an assembly (in that part's own
 coordinates). Each value is read at the point's nearest mesh node, which the
 reply names (`node`, `node_mm`, `distance_mm`); a point farther from every
-node than 1 mm, or one element on a coarse mesh, is an error naming it. Probe away from fixtures and sharp
+node than 1 mm, or one element on a coarse mesh, is an error naming it. Probe
+on a surface rather than inside a body, away from fixtures and sharp
 re-entrant corners, where stress depends on the mesh, and add a mesh control
-where a value at one place matters. On an assembly, `get_study_results` also
-gives `component_stress`: each component's largest von Mises stress (with its
-node) and displacement.
+where a value at one place matters. A frequency or buckling study, or one
+without results, is refused.
 
 ```json
-{"points": [[50.0, 0.0, 0.0], [100.0, 0.0, 0.0]]}
+{"points": [[50.0, 5.0, 0.0], [100.0, 0.0, 0.0]]}
 ```
 
 ---
