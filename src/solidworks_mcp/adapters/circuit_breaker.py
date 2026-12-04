@@ -922,12 +922,21 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
         study: str | None = None,
         beams: Any = None,
         per_length: bool = False,
+        axis: str | None = None,
     ) -> AdapterResult[dict[str, Any]]:
         """Add a simulation load through circuit breaker."""
         return await self._execute_with_circuit_breaker(
             "add_load",
             lambda: self.adapter.add_load(
-                faces, load_type, value, direction, reverse, study, beams, per_length
+                faces,
+                load_type,
+                value,
+                direction,
+                reverse,
+                study,
+                beams,
+                per_length,
+                axis,
             ),
             input_dict={
                 "faces": faces,
@@ -938,6 +947,7 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
                 "study": study,
                 "beams": beams,
                 "per_length": per_length,
+                "axis": axis,
             },
             error_results_are_failures=False,
         )

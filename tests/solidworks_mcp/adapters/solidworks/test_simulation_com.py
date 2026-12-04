@@ -831,7 +831,7 @@ async def test_add_fixture_errors() -> None:
     )
     await adapter.create_study("S")
     assert "fixture_type" in (
-        (await adapter.add_fixture(["pr1:a"], "symmetry")).error or ""
+        (await adapter.add_fixture(["pr1:a"], "cyclic")).error or ""
     )
     assert "non-empty list" in ((await adapter.add_fixture([])).error or "")
     gone = await adapter.add_fixture(["pr1:gone"])
@@ -1374,3 +1374,133 @@ def test_variant_builds_pywin32_variants() -> None:
         assert real._code(5) == 5
     finally:
         importlib.reload(sim)
+
+
+# ---- symmetry fixtures and torques (add-simulation-setup-controls) ----------------
+
+
+def _cylinders(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    """Faces ``pr1:cyl`` (a cylinder on +x) and ``pr1:a`` (a plane)."""
+    described: list[str] = []
+
+    def resolve(self: sim.SimulationSession, items: list[Any]) -> Any:
+        kinds = {"pr1:cyl": "cylinder", "pr1:a": "plane"}
+        return [_FACES[0]] * len(items), [
+            {"face_id": i, "surface": kinds[i], "area_mm2": 1.0} for i in items
+        ]
+
+    class _Inspector:
+        def __init__(self, adapter: Any) -> None:
+            pass
+
+        def describe_one(self, face_id: str) -> dict[str, Any]:
+            described.append(face_id)
+            return {
+                "face_id": face_id,
+                "surface": "cylinder" if face_id == "pr1:cyl" else "plane",
+                "axis_point_mm": [200.0, 0.0, 0.0],
+                "axis": [-1.0, 0.0, 0.0],
+            }
+
+    monkeypatch.setattr(sim.SimulationSession, "resolve_faces", resolve)
+    monkeypatch.setattr(fs, "FaceInspector", _Inspector)
+    return described
+
+
+@pytest.mark.asyncio
+async def test_symmetry_fixture_reads_its_name_back(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _cylinders(monkeypatch)
+    adapter = _Adapter()
+    await adapter.create_study("S")
+    lbc = adapter.swApp.manager.studies[0].LoadsAndRestraintsManager
+    named = _Restraint()
+    named.Name = "Symmetry-7"  # type: ignore[attr-defined]
+    lbc.AddRestraint = lambda *args: lbc._add("AddRestraint", named, args)  # type: ignore[method-assign]
+
+    done = await adapter.add_fixture(["pr1:a"], "Symmetry")
+    curved = await adapter.add_fixture(["pr1:cyl"], "symmetry")
+
+    assert done.data["fixture_type"] == "symmetry"
+    assert done.data["name"] == "Symmetry-7"  # SOLIDWORKS' name, not a count
+    assert [args[0] for _name, args in lbc.calls] == [2]
+    assert "symmetry fixture needs plane faces" in (curved.error or "")
+
+
+@pytest.mark.asyncio
+async def test_torque_about_a_new_axis_through_the_cylinder(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    described = _cylinders(monkeypatch)
+    axis = SimpleNamespace(Name="Axis1")
+    made: list[Any] = []
+
+    def through(sess: Any, model: Any, face: Any) -> Any:
+        made.append(face)
+        return axis, "Axis1"
+
+    monkeypatch.setattr(sim, "axis_through_face", through)
+    adapter = _Adapter()
+    await adapter.create_study("S")
+    lbc = adapter.swApp.manager.studies[0].LoadsAndRestraintsManager
+
+    result = await adapter.add_load(["pr1:cyl", "pr1:cyl"], "Torque", 100, reverse=True)
+
+    data = result.data
+    assert data["units"] == "N·m" and data["name"] == "Torque-1"
+    assert data["axis"] == {
+        "name": "Axis1",
+        "created": True,
+        "axis_point_mm": [200.0, 0.0, 0.0],
+        "axis_direction": [-1.0, 0.0, 0.0],
+        "sense": "right-hand about axis_direction (reversed)",
+    }
+    assert described == ["pr1:cyl", "pr1:cyl"] and made == [_FACES[0]]
+    ((_name, args),) = lbc.calls
+    assert args[0] == 2 and args[2] == 2  # swsForceTypeTorque, RefDirType
+    assert args[13] == -100.0 and args[18] is axis  # TorqueNFVal, RefGeom
+
+
+@pytest.mark.asyncio
+async def test_torque_about_a_named_axis(monkeypatch: pytest.MonkeyPatch) -> None:
+    _cylinders(monkeypatch)
+    axis = SimpleNamespace(Name="Axis3")
+    looked: list[str] = []
+
+    def named(sess: Any, model: Any, name: str) -> Any:
+        looked.append(name)
+        return axis, None
+
+    monkeypatch.setattr(sim, "named_axis", named)
+    monkeypatch.setattr(sim, "is_assembly", lambda adapter: True)
+    adapter = _Adapter()
+    await adapter.create_study("S")
+    lbc = adapter.swApp.manager.studies[0].LoadsAndRestraintsManager
+
+    result = await adapter.add_load(["pr1:a"], "torque", 5, axis=" Axis3 ")
+
+    assert looked == ["Axis3"]
+    assert result.data["axis"]["name"] == "Axis3"
+    assert result.data["axis"]["created"] is False
+    assert lbc.calls[0][1][18] is axis
+
+
+@pytest.mark.asyncio
+async def test_torque_refusals(monkeypatch: pytest.MonkeyPatch) -> None:
+    _cylinders(monkeypatch)
+    adapter = _Adapter()
+    await adapter.create_study("S")
+    lbc = adapter.swApp.manager.studies[0].LoadsAndRestraintsManager
+
+    flat = await adapter.add_load(["pr1:a"], "torque", 5)
+    aimed = await adapter.add_load(["pr1:cyl"], "torque", 5, "Top Plane")
+    stray = await adapter.add_load(["pr1:cyl"], "force", 5, axis="Axis1")
+    monkeypatch.setattr(sim, "is_assembly", lambda adapter: True)
+    assembly = await adapter.add_load(["pr1:cyl"], "torque", 5)
+
+    assert "torque needs cylindrical faces or axis" in (flat.error or "")
+    assert "takes no direction" in (aimed.error or "")
+    assert "axis applies to a torque" in (stray.error or "")
+    assert "On an assembly a torque needs axis" in (assembly.error or "")
+    assert lbc.calls == []

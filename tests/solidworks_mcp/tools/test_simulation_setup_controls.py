@@ -1,0 +1,60 @@
+"""The symmetry fixture and the torque through the simulation tools (mock adapter)."""
+
+from __future__ import annotations
+
+from typing import Any
+
+import pytest
+
+from solidworks_mcp.adapters.base import ExtrusionParameters
+from solidworks_mcp.tools.simulation import (
+    AddFixtureInput,
+    AddLoadInput,
+    register_simulation_tools,
+)
+
+
+def test_inputs_take_symmetry_and_torque() -> None:
+    assert AddFixtureInput(faces=["mock:1"], fixture_type="Symmetry").fixture_type == (
+        "symmetry"
+    )
+    torque = AddLoadInput(faces=["mock:6"], load_type="Torque", value=5, axis=" A1 ")
+    assert (torque.load_type, torque.axis) == ("torque", "A1")
+    for bad in (
+        {"faces": ["mock:6"], "load_type": "torque", "value": 5, "direction": "Top"},
+        {"faces": ["mock:0"], "load_type": "force", "value": 5, "axis": "A1"},
+        {"faces": ["mock:6"], "load_type": "torque", "value": 5, "axis": " "},
+    ):
+        with pytest.raises(ValueError):
+            AddLoadInput(**bad)
+
+
+@pytest.mark.asyncio
+async def test_symmetry_and_torque_tools(mcp_server, mock_adapter, mock_config) -> None:  # noqa: ANN001
+    await register_simulation_tools(mcp_server, mock_adapter, mock_config)
+    tools: dict[str, Any] = {t.name: t.fn for t in await mcp_server.list_tools()}
+    await mock_adapter.create_part()
+    await mock_adapter.create_sketch("Front")
+    await mock_adapter.add_rectangle(0, 0, 10, 10)
+    await mock_adapter.add_circle(5, 5, 2)
+    await mock_adapter.exit_sketch()
+    await mock_adapter.create_extrusion(ExtrusionParameters(depth=10))
+    await tools["create_study"]({"name": "S"})
+
+    sym = await tools["add_fixture"]({"faces": ["mock:1"], "fixture_type": "symmetry"})
+    torque = await tools["add_load"](
+        {"faces": ["mock:6"], "load_type": "torque", "value": 25}
+    )
+    named = await tools["add_load"](
+        {"faces": ["mock:6"], "load_type": "torque", "value": 5, "axis": "Axis1"}
+    )
+    flat = await tools["add_load"](
+        {"faces": ["mock:0"], "load_type": "torque", "value": 5}
+    )
+
+    assert sym["message"].startswith("Put a symmetry fixture on")
+    assert torque["message"].endswith("about a new reference axis Axis1")
+    assert torque["data"]["units"] == "N·m"
+    assert named["message"].endswith("about reference axis Axis1")
+    assert flat["status"] == "error" and flat["error_type"] == "invalid_input"
+    assert "takes the cylindrical faces" in flat["hint"]

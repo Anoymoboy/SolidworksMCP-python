@@ -105,7 +105,7 @@ async def test_pressure_plane_force_mesh_and_hole_point() -> None:
         (("create_study", ("S", "static", "none", 3)), "modes applies to"),
         (("create_study", ("S", "frequency", "none", 0)), "modes must be"),
         (("create_study", ("S", "buckling", "h")), "adaptive applies to static"),
-        (("add_fixture", (["mock:0"], "symmetry")), "fixture_type"),
+        (("add_fixture", (["mock:0"], "cyclic")), "fixture_type"),
         (("create_study", ("S", "static", "p")), "adaptive"),
         (("mesh_study", ("high", None, None, "tet")), "mesher"),
         (("add_remote_load", (["mock:0"], [0, 0, 0], [0, 0, 0], "rigid")), "zero"),

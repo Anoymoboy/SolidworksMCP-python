@@ -1228,8 +1228,9 @@ class SolidWorksAdapter(ABC):
 
         ``fixture_type`` is ``fixed`` (all degrees of freedom), ``immovable``
         (translations only; differs from ``fixed`` on shells), ``roller``
-        (planar faces slide in their plane) or ``hinge`` (cylindrical faces
-        turn about their axis).
+        (planar faces slide in their plane), ``hinge`` (cylindrical faces
+        turn about their axis) or ``symmetry`` (a half or quarter model's
+        planar cut faces).
 
         Returns:
             AdapterResult[dict[str, Any]]: ``study``, ``name``,
@@ -1316,11 +1317,16 @@ class SolidWorksAdapter(ABC):
         study: str | None = None,
         beams: Any = None,
         per_length: bool = False,
+        axis: str | None = None,
     ) -> AdapterResult[dict[str, Any]]:
-        """Add a force (N, total) or a pressure (MPa) on faces, or a force on beams.
+        """Add a force (N, total), a pressure (MPa) or a torque (N·m) on faces, or a force on beams.
 
         ``direction`` is ``normal`` (into each face) or, for a force, a
         reference plane's name (along its normal); ``reverse`` flips it.
+        A torque turns about ``axis`` (a reference axis's name) or, without
+        it, about the common axis of the faces' cylinders (a reference axis
+        is created there); positive is right-handed about the reported
+        ``axis_direction``.
         ``beams`` (``"all"``, beam names or mm points on them) replaces
         ``faces`` for a force along a plane's normal: ``value`` is N on each
         beam, or N/m with ``per_length``, applied as N/m times each beam's
@@ -1329,9 +1335,11 @@ class SolidWorksAdapter(ABC):
         Returns:
             AdapterResult[dict[str, Any]]: ``study``, ``name``,
             ``load_type``, ``value``, ``units``, ``direction``, ``reverse``
-            and ``faces``; on beams, ``beams`` (``name``, ``length_mm``,
-            ``applied_total_n``, ``load``), ``per_length`` and
-            ``applied_total_n`` instead of ``faces``.
+            and ``faces``; a torque adds ``axis`` (``name``, ``created``,
+            ``axis_point_mm``, ``axis_direction``, ``sense``); on beams,
+            ``beams`` (``name``, ``length_mm``, ``applied_total_n``,
+            ``load``), ``per_length`` and ``applied_total_n`` instead of
+            ``faces``.
         """
         return self._not_implemented("add_load")
 

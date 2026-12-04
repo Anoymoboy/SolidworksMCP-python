@@ -139,7 +139,7 @@
     "family": "simulation",
     "level": "stable",
     "reason": "",
-    "summary": "Restrain faces of the active part in a simulation study (fixed, immovable, roller/slider or fixed hinge)."
+    "summary": "Restrain faces of the active part in a simulation study (fixed, immovable, roller/slider, fixed hinge or symmetry)."
    },
    {
     "name": "add_fold",
@@ -195,7 +195,7 @@
     "family": "simulation",
     "level": "stable",
     "reason": "",
-    "summary": "Add a force (N) or a pressure (MPa) on faces of the active part in a simulation study, or a force along beams."
+    "summary": "Add a force (N), a pressure (MPa) or a torque (N·m) on faces of the active part in a simulation study, or a force along beams."
    },
    {
     "name": "add_mate",
@@ -1683,7 +1683,7 @@
    "total": 2838
   },
   "api": {
-   "covered": 374,
+   "covered": 375,
    "total": 5985
   },
   "interfaces": [

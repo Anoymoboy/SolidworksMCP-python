@@ -823,12 +823,21 @@ class ConnectionPoolAdapter(SolidWorksAdapter):
         study: str | None = None,
         beams: Any = None,
         per_length: bool = False,
+        axis: str | None = None,
     ) -> AdapterResult[dict[str, Any]]:
         """Add a simulation load using pool."""
         return await self._execute_with_pool(
             "add_load",
             lambda adapter: adapter.add_load(
-                faces, load_type, value, direction, reverse, study, beams, per_length
+                faces,
+                load_type,
+                value,
+                direction,
+                reverse,
+                study,
+                beams,
+                per_length,
+                axis,
             ),
         )
 

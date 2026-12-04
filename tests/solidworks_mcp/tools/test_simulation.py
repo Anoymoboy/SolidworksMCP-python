@@ -70,7 +70,7 @@ def test_inputs_validate() -> None:
         (AddFixtureInput, {"faces": []}, "non-empty"),
         (
             AddFixtureInput,
-            {"faces": ["mock:0"], "fixture_type": "symmetry"},
+            {"faces": ["mock:0"], "fixture_type": "cyclic"},
             "fixture_type",
         ),
         (
@@ -309,7 +309,7 @@ async def test_defaults_mesh_and_errors(mcp_server, mock_adapter, mock_config) -
     assert run["message"].endswith("(meshed with the defaults first)")
 
     bad = await tools["add_load"](
-        {"faces": ["mock:0"], "load_type": "torque", "value": 1}
+        {"faces": ["mock:0"], "load_type": "moment", "value": 1}
     )
     assert bad["status"] == "error" and bad["message"].startswith("Invalid input")
     unknown = await tools["get_study_results"]({"study": "Nope"})
