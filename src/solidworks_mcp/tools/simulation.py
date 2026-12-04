@@ -22,6 +22,7 @@ from ..adapters.solidworks import simulation_assembly as _asm
 from ..adapters.solidworks import simulation_beams as _beams
 from ..adapters.solidworks import simulation_connectors as _conn
 from ..adapters.solidworks import simulation_modes as _modes
+from ..adapters.solidworks import simulation_setup as _setup
 from .input_compat import CompatInput
 from .tool_boundary import (
     normalize_input,
@@ -116,7 +117,8 @@ class AddFixtureInput(CompatInput):
 
     Attributes:
         faces (list[_FaceItem]): Face ids or mm points.
-        fixture_type (str): Fixture type (fixed, immovable, roller or hinge).
+        fixture_type (str): Fixture type (fixed, immovable, roller, hinge or
+            symmetry).
         study (str | None): Study name.
     """
 
@@ -127,7 +129,9 @@ class AddFixtureInput(CompatInput):
         "no translation, rotation free (they differ only on shells: sheet metal, "
         "surfaces); 'roller' (roller/slider): flat faces slide in their plane; "
         "'hinge' (fixed hinge): cylindrical faces (holes, pins) turn about their "
-        "axis only. Use the one the problem names",
+        "axis only; 'symmetry': the planar cut faces of a half or quarter model "
+        "(load the part with its share of the load). Use the one the problem "
+        "names",
     )
     study: str | None = _STUDY_FIELD
 
@@ -187,7 +191,9 @@ class AddBoltConnectorInput(CompatInput):
         study (str | None): Study name.
     """
 
-    head_edge: dict[str, Any] = Field(description=_RIM_DESCRIPTION.replace("{end}", "head"))
+    head_edge: dict[str, Any] = Field(
+        description=_RIM_DESCRIPTION.replace("{end}", "head")
+    )
     nut_edge: dict[str, Any] = Field(
         description=_RIM_DESCRIPTION.replace("{end}", "nut") + ", on another component"
     )
@@ -252,13 +258,15 @@ class AddLoadInput(CompatInput):
 
     Attributes:
         faces (list[_FaceItem] | None): Face ids or mm points.
-        load_type (str): force or pressure.
-        value (float): N (force, total), N/m (per_length) or MPa (pressure).
+        load_type (str): force, pressure or torque.
+        value (float): N (force, total), N/m (per_length), MPa (pressure) or
+            N·m (torque).
         direction (str): normal, or a reference plane's name (force only).
         reverse (bool): Flip the direction.
         study (str | None): Study name.
         beams (str | list[str | list[float]] | None): Beams instead of faces.
         per_length (bool): value in N/m along each beam.
+        axis (str | None): A torque's reference axis name.
     """
 
     faces: list[_FaceItem] | None = Field(
@@ -266,11 +274,13 @@ class AddLoadInput(CompatInput):
         description=_FACES_DESCRIPTION + " Give faces or beams, not both.",
     )
     load_type: str = Field(
-        description="'force' (total newtons over all the faces) or 'pressure' "
-        "(MPa = N/mm2 on each face)"
+        description="'force' (total newtons over all the faces), 'pressure' "
+        "(MPa = N/mm2 on each face) or 'torque' (N·m about the faces' cylinder "
+        "axis, or about axis)"
     )
     value: float = Field(
-        description="Positive size of the load: N for a force, MPa for a pressure"
+        description="Positive size of the load: N for a force, MPa for a "
+        "pressure, N·m for a torque"
     )
     direction: str = Field(
         default="normal",
@@ -292,11 +302,20 @@ class AddLoadInput(CompatInput):
         description="With beams: value is N/m along each beam (each beam carries "
         "value x its length); off: value is N on each beam",
     )
+    axis: str | None = Field(
+        default=None,
+        description="Torque only: a reference axis's name (e.g. 'Axis1', from "
+        "create_axis) to turn about. Omit to turn about the common axis of the "
+        "cylindrical faces (a reference axis is created there); required on an "
+        "assembly",
+    )
 
     def model_post_init(self, __context: Any) -> None:
         self.load_type, self.value, self.direction = _sim.normalize_load(
             self.load_type, self.value, self.direction
         )
+        self.axis = _setup.normalize_axis_name(self.axis)
+        _setup.check_torque_request(self.load_type, self.per_length, self.axis)
         on_beams = _beams.validate_beam_load(
             self.faces, self.beams, self.load_type, self.direction, self.per_length
         )
@@ -594,22 +613,24 @@ async def register_simulation_tools(
 
     @mcp.tool()
     async def add_fixture(input_data: AddFixtureInput) -> dict[str, Any]:
-        """Restrain faces of the active part in a simulation study (fixed, immovable, roller/slider or fixed hinge).
+        """Restrain faces of the active part in a simulation study (fixed, immovable, roller/slider, fixed hinge or symmetry).
 
         Pick the faces with `list_faces` first (e.g. the bolt-hole cylinders) and pass
         their `face_id`s, or points on them in mm. `fixture_type` 'fixed' also stops
         rotation; 'immovable' stops translation only, which changes the answer on a
         shell model (sheet metal); 'roller' lets planar faces slide in their plane;
-        'hinge' lets cylindrical faces turn about their axis. Match the problem.
-        Every face is checked (a hinge needs cylinders, a roller planes) before
+        'hinge' lets cylindrical faces turn about their axis; 'symmetry' holds a
+        half or quarter model's planar cut faces as the missing part would (give
+        the model its share of the load). Match the problem. Every face is
+        checked (a hinge needs cylinders, a roller or symmetry planes) before
         anything is added. Needs: an open part with a study. Changes: adds a fixture.
         Returns: `data` with `name`, `fixture_type` and `faces` (`face_id`, `surface`,
         `area_mm2` each) - check they are the faces you meant.
 
         Args:
             input_data: The fixture. `faces` is required; `fixture_type`
-                ('fixed', 'immovable', 'roller' or 'hinge') defaults to 'fixed'
-                and `study` to the active one.
+                ('fixed', 'immovable', 'roller', 'hinge' or 'symmetry') defaults
+                to 'fixed' and `study` to the active one.
 
         Returns:
             dict[str, Any]: The fixture added.
@@ -625,6 +646,7 @@ async def register_simulation_tools(
             "immovable": "Made immovable",
             "roller": "Put a roller/slider on",
             "hinge": "Hinged",
+            "symmetry": "Put a symmetry fixture on",
         }.get(str(data.get("fixture_type")), "Fixed")
         return _success(result, f"{verb} {_faces_text(data)}")
 
@@ -751,24 +773,28 @@ async def register_simulation_tools(
 
     @mcp.tool()
     async def add_load(input_data: AddLoadInput) -> dict[str, Any]:
-        """Add a force (N) or a pressure (MPa) on faces of the active part in a simulation study, or a force along beams.
+        """Add a force (N), a pressure (MPa) or a torque (N·m) on faces of the active part in a simulation study, or a force along beams.
 
         A force is the total over all the faces, pushing into each (`direction`
         'normal') or along a reference plane's normal (e.g. 'Top Plane' = +Y); a
-        pressure pushes into each face. `reverse` pulls instead. Pick faces with
+        pressure pushes into each face. `reverse` pulls instead. A torque on a
+        shaft's cylindrical faces turns about their axis (a reference axis is
+        created there), or about `axis`; positive is right-handed about the
+        reply's `axis.axis_direction`, `reverse` turns it the other way. Pick faces with
         `list_faces`. Frames (after `set_study_beams`): faces on a beam are
         refused - load a beam end through a solid block it touches, or give
         `beams` for a force spread along whole beams (`per_length` for N/m; the
         reply says the newtons each beam got). Needs: an open part with a study.
         Changes: adds a load. Returns: `data` with `name`, `load_type`, `value`,
         `units`, `direction`, `reverse` and `faces` (`face_id`, `surface`,
-        `area_mm2`), or with beams `beams` (`name`, `length_mm`,
+        `area_mm2`), a torque also `axis` (`name`, `created`, `axis_point_mm`,
+        `axis_direction`), or with beams `beams` (`name`, `length_mm`,
         `applied_total_n`) and `applied_total_n`.
 
         Args:
             input_data: The load. `load_type`, `value` and `faces` or `beams` are
                 required; `direction` ('normal'), `reverse` (off), `per_length`
-                (off) and `study` are optional.
+                (off), `axis` (torque) and `study` are optional.
 
         Returns:
             dict[str, Any]: The load added.
@@ -784,6 +810,7 @@ async def register_simulation_tools(
             input_data.study,
             input_data.beams,
             input_data.per_length,
+            input_data.axis,
         )
         require_success(result, context="Failed to add the load")
         data = result.data or {}
@@ -794,11 +821,15 @@ async def register_simulation_tools(
                 f"Added {data.get('applied_total_n')} N along {len(rows)} beam(s) "
                 f"({data.get('value')} {data.get('units')})",
             )
-        return _success(
-            result,
+        text = (
             f"Added a {data.get('value')} {data.get('units')} {data.get('load_type')} "
-            f"on {_faces_text(data)}",
+            f"on {_faces_text(data)}"
         )
+        axis = data.get("axis")
+        if isinstance(axis, dict):
+            made = "a new reference axis" if axis.get("created") else "reference axis"
+            text += f", about {made} {axis.get('name')}"
+        return _success(result, text)
 
     @mcp.tool()
     async def add_remote_load(input_data: AddRemoteLoadInput) -> dict[str, Any]:

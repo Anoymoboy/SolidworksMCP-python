@@ -48,20 +48,20 @@ After a failed solve, run the study again before drawing conclusions
 
 ## 2. Phase A: symmetry and torque
 
-- [ ] 2.1 Pure helpers in `adapters/solidworks/simulation_setup.py`:
+- [x] 2.1 Pure helpers in `adapters/solidworks/simulation_setup.py`:
   symmetry and torque validation (planar faces; cylindrical and coaxial
   faces, or `axis`), messages. Verify: unit tests at 100 %.
-- [ ] 2.2 `base.py`: `symmetry` in `add_fixture`, `torque` and `axis` in
+- [x] 2.2 `base.py`: `symmetry` in `add_fixture`, `torque` and `axis` in
   `add_load`, documented. Pass-throughs in
   `circuit_breaker.py` and `connection_pool.py`. Verify: base and wrapper
   tests.
-- [ ] 2.2m Mock adapter: the same values, validation and errors. Verify: mock tests.
-- [ ] 2.3 Real adapter: symmetry and torque in `add_fixture` / `add_load`
+- [x] 2.2m Mock adapter: the same values, validation and errors. Verify: mock tests.
+- [x] 2.3 Real adapter: symmetry and torque in `add_fixture` / `add_load`
   (the torque's reference axis made from the first cylinder with
   `InsertAxis2`, probed first), and every add tool's `name` read back from
   SOLIDWORKS. Verify: fake-COM unit
   tests.
-- [ ] 2.4 Tools: the new values, support levels,
+- [x] 2.4 Tools: the new values, support levels,
   hints, classifier rules, tool counts. Verify: tool tests.
 - [ ] 2.5 Live tests (`tests/live/test_live_sw_setup_controls.py`): the
   half model against the whole (2 %), the shaft's twist and surface stress

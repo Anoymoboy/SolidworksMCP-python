@@ -16,7 +16,13 @@ def test_choices_normalise_and_default() -> None:
     assert sim.normalize_fixture_type(" Immovable ") == "immovable"
     assert sim.normalize_fixture_type("Hinge") == "hinge"
     # swsRestraintType_e
-    assert sim.FIXTURE_TYPES == {"fixed": 0, "immovable": 1, "roller": 3, "hinge": 4}
+    assert sim.FIXTURE_TYPES == {
+        "fixed": 0,
+        "immovable": 1,
+        "symmetry": 2,
+        "roller": 3,
+        "hinge": 4,
+    }
     assert sim.normalize_quality("DRAFT") == "draft"
     assert sim.normalize_quality(None) == "high"
     assert sim.normalize_study_type(" Frequency ") == "frequency"
@@ -24,7 +30,7 @@ def test_choices_normalise_and_default() -> None:
     with pytest.raises(ValueError, match="study_type must be one of static"):
         sim.normalize_study_type("thermal")
     with pytest.raises(ValueError, match="fixture_type"):
-        sim.normalize_fixture_type("symmetry")
+        sim.normalize_fixture_type("cyclic")
     with pytest.raises(ValueError, match="quality"):
         sim.normalize_quality("fine")
 
@@ -56,7 +62,7 @@ def test_load_rules() -> None:
     assert sim.normalize_load("pressure", 10, "NORMAL") == ("pressure", 10.0, "normal")
     assert sim.normalize_load("pressure", 10, "") == ("pressure", 10.0, "normal")
     with pytest.raises(ValueError, match="load_type"):
-        sim.normalize_load("torque", 1, None)
+        sim.normalize_load("moment", 1, None)
     for value in (0, -3, math.inf, "10", True):
         with pytest.raises(ValueError, match="positive number"):
             sim.normalize_load("force", value, None)

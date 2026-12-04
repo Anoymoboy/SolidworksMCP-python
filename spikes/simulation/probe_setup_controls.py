@@ -50,7 +50,7 @@ from solidworks_mcp.adapters.pywin32_adapter import PyWin32Adapter
 from solidworks_mcp.adapters.solidworks import simulation as S
 from solidworks_mcp.adapters.solidworks.io import _sw_type_info
 
-CASES = ("shaft", "half", "lug", "setup", "mesh", "probe", "comp")
+CASES = ("shaft", "half", "lug", "setup", "mesh", "probe", "comp", "axis")
 VON, MPA, MM = 9, 3, 0
 
 
@@ -458,6 +458,63 @@ async def case_comp(a):
     finally:
         p("close assembly", (await a.close_model(save=False)).status)
         A.close_scratch(a)
+
+
+async def case_axis(a):
+    """A reference axis from a selected cylinder face, then a torque about it."""
+    await extrude(a, "Right Plane", [("circle", (0, 0, 10))], 200)
+    await study(a, "Torque", [[0, 0, 5]])
+    from solidworks_mcp.adapters.solidworks.features import _feature_count
+
+    def fn(sess):
+        st = sess.study(None)
+        cyl = faces(sess, [[100, 10, 0]])
+        from solidworks_mcp.adapters.solidworks.face_selection import FaceInspector
+        insp = FaceInspector(a)
+        fid = insp.summary(cyl[0])["face_id"]
+        d = insp.describe_one(fid)
+        p("cylinder", {k: d.get(k) for k in ("axis_point_mm", "axis", "radius_mm", "convexity")})
+        model = sess.flag(a.currentModel, "ClearSelection2", "InsertAxis2", "FeatureByPositionReverse", "FeatureByName")
+        sel = sess.flag(model.SelectionManager, "CreateSelectData")
+        before = _feature_count(a)
+        model.ClearSelection2(True)
+        data = sel.CreateSelectData()
+        sess.flag(cyl[0], "Select4")
+        p("Select4", tryp("  select", lambda: cyl[0].Select4(False, data)))
+        p("InsertAxis2", tryp("  insert", lambda: model.InsertAxis2(True)))
+        model.ClearSelection2(True)
+        after = _feature_count(a)
+        p("features", before, after)
+        newest = tryp("FeatureByPositionReverse(0)", lambda: model.FeatureByPositionReverse(0))
+        name = sess._try(lambda: newest.Name) if newest is not None else None
+        p("newest name", name, sess._try(lambda: newest.GetTypeName2()) if newest is not None else None)
+        ax = feature(a, name or "Axis1")
+        p("axis feature", ax is not None)
+        sign = float(os.environ.get("PROBE_SIGN", "1"))
+        got, err = torque(sess, st, cyl, 2, ax, 100.0 * sign)
+        p("torque", got is not None, err)
+        if got is None:
+            return "no torque"
+        if solve(sess, st) == 0:
+            res = sess.flag(results(sess, st), "GetDisplacementForEntities", "GetStressForEntities2")
+            mesh = sess.flag(st.Mesh, "GetNodeDataFromEntity")
+            part = sess.flag(a.currentModel, "GetBodies2")
+            body = list(part.GetBodies2(0, True))[0]
+            nodes = list(mesh.GetNodeDataFromEntity(body, S._out_int()))
+            rows = [nodes[i:i + 4] for i in range(0, len(nodes), 4)]
+            # the free end, top of the shaft: x 0.2, y 0.01, z 0
+            best = min(rows, key=lambda r: (r[1] - 0.2) ** 2 + (r[2] - 0.01) ** 2 + r[3] ** 2)
+            p("node", best)
+            null = S._variant("dispatch", None)
+            for comp, label in ((1, "UY"), (2, "UZ")):
+                vals = list(res.GetDisplacementForEntities(comp, 1, null, S._variant("entities", [body]), MM, S._out_int()))
+                p(label, dict(zip(vals[0::2], vals[1::2])).get(best[0]))
+            mid = faces(sess, [[100, 10, 0]])
+            tryp("VON on cylinder", lambda: _vals(res.GetStressForEntities2(True, VON, 1, null, S._variant("entities", mid), MPA, S._out_int())))
+        p("HAND vM 110.3 MPa; +T right-hand about +x would give UZ > 0 at (200, 10, 0)")
+        return "ok"
+
+    raw(a, "probe_axis", fn)
 
 
 async def main(case):

@@ -61,6 +61,15 @@ from .simulation_modes import (
     study_modes,
     with_prestress_note,
 )
+from .simulation_setup import (
+    TORQUE_UNITS,
+    axis_through_face,
+    check_torque_request,
+    named_axis,
+    normalize_axis_name,
+    torque_axis,
+    torque_payload,
+)
 
 #: Study types the tools create (``simulation_modes`` holds the modal ones).
 STUDY_TYPES = ("static", "frequency", "buckling")
@@ -69,16 +78,18 @@ STUDY_TYPES = ("static", "frequency", "buckling")
 #: translations only, so shell edges stay free to rotate (a pinned edge);
 #: ``roller`` (roller/slider) holds a flat face in its plane - it slides
 #: along it but not off it; ``hinge`` (fixed hinge) lets a cylindrical face
-#: turn about its own axis only.
-FIXTURE_TYPES = {"fixed": 0, "immovable": 1, "roller": 3, "hinge": 4}
+#: turn about its own axis only; ``symmetry`` holds a half or quarter
+#: model's planar cut faces in their plane, as the missing half would.
+FIXTURE_TYPES = {"fixed": 0, "immovable": 1, "symmetry": 2, "roller": 3, "hinge": 4}
 #: The surface every face of a fixture type must be (others: any surface).
-FIXTURE_SURFACES = {"roller": "plane", "hinge": "cylinder"}
+FIXTURE_SURFACES = {"roller": "plane", "hinge": "cylinder", "symmetry": "plane"}
 #: Fixture names as SOLIDWORKS shows them in the study tree.
 FIXTURE_LABELS = {
     "fixed": "Fixed",
     "immovable": "Immovable",
     "roller": "Roller-Slider",
     "hinge": "Fixed-Hinge",
+    "symmetry": "Symmetry",
 }
 #: Remote-load connections, with their ``swsRemoteLoadConnectionType_e``
 #: values: ``rigid`` keeps the faces' shape; ``distributed`` lets them deform.
@@ -88,8 +99,12 @@ ADAPTIVE_METHODS = {"none": 0, "h": 1}
 #: Meshers, with their ``swsMesherTypeNew_e`` values. H-adaptive needs
 #: ``standard``.
 MESHERS = {"standard": 0, "curvature": 1, "blended_curvature": 2}
-#: Load types this change supports.
-LOAD_TYPES = ("force", "pressure")
+#: Load types: a force (N), a pressure (MPa) and a torque (N·m).
+LOAD_TYPES = ("force", "pressure", "torque")
+#: The units of each load type's ``value``.
+LOAD_UNITS = {"force": "N", "pressure": "MPa", "torque": TORQUE_UNITS}
+#: Load names as SOLIDWORKS shows them (the fallback when unread).
+LOAD_LABELS = {"force": "Force", "pressure": "Pressure", "torque": "Torque"}
 #: Mesh qualities, with their ``ICWMesh.Quality`` values.
 MESH_QUALITIES = {"high": 1, "draft": 0}
 #: ``swsFOS_NonCompositeCriterion_e.swsFOSNonCompositeCriterion_Automatic``.
@@ -339,7 +354,8 @@ def normalize_load(
     """Check an ``add_load`` request; return ``(load_type, value, direction)``.
 
     A force's direction is ``normal`` or a reference plane's name; a
-    pressure's is ``normal``. ``value`` must be a positive number.
+    pressure's is ``normal``; a torque takes none (``normal``). ``value``
+    must be a positive number.
 
     Raises:
         ValueError: With a sentence saying what is wrong.
@@ -362,6 +378,11 @@ def normalize_load(
         raise ValueError(
             f"A pressure acts normal to its faces; direction must be 'normal' "
             f"(got {direction!r})."
+        )
+    elif kind == "torque":
+        raise ValueError(
+            "A torque turns about an axis; it takes no direction (use reverse "
+            f"to turn it the other way, got direction {direction!r})."
         )
     return kind, float(value), where
 
@@ -594,7 +615,7 @@ def study_summary(
 _ADDIN_PROGID = "SldWorks.Simulation"
 _ADDIN_DLL = ("Simulation", "cosworks.dll")
 _PART = 1  # swDocumentTypes_e.swDocPART
-_FORCE_NORMAL, _FORCE_DIRECTIONAL = 1, 0  # swsForceType_e
+_FORCE_NORMAL, _FORCE_DIRECTIONAL, _FORCE_TORQUE = 1, 0, 2  # swsForceType_e
 _PRESSURE_NORMAL = 0  # swsPressureType_e
 _REF_PLANE = 2  # AddForce3 RefDirType: face or plane
 _UCODE_NORMAL_TO_PLANE = 4  # AddForce3 Ucode: the 3rd component (normal to plane)
@@ -634,6 +655,12 @@ def _out_double() -> Any:
 
 def _code(out: Any) -> Any:
     return getattr(out, "value", out)
+
+
+def _read_name(sess: Any, item: Any, fallback: str) -> str:
+    """The name SOLIDWORKS gave a new study item, or ``fallback`` if unread."""
+    name = sess._try(lambda: item.Name)
+    return str(name) if name else fallback
 
 
 class SimulationSession:
@@ -1203,7 +1230,9 @@ class SolidWorksSimulationMixin:
             fixtures, _loads = sess.counts(target)
             return {
                 "study": target.Name,
-                "name": f"{FIXTURE_LABELS[kind]}-{fixtures}",
+                "name": _read_name(
+                    sess, restraint, f"{FIXTURE_LABELS[kind]}-{fixtures}"
+                ),
                 "fixture_type": kind,
                 "faces": summaries,
             }
@@ -1267,7 +1296,7 @@ class SolidWorksSimulationMixin:
             _fixtures, loads = sess.counts(target)
             payload = {
                 "study": target.Name,
-                "name": f"Remote Load-{loads}",
+                "name": _read_name(sess, load, f"Remote Load-{loads}"),
                 "force_n": force,
                 "location_mm": where,
                 "connection": kind,
@@ -1288,10 +1317,13 @@ class SolidWorksSimulationMixin:
         study: str | None = None,
         beams: Any = None,
         per_length: bool = False,
+        axis: str | None = None,
     ) -> Any:
         """See ``SolidWorksAdapter.add_load``."""
         try:
             kind, amount, where = normalize_load(load_type, value, direction)
+            axis_name = normalize_axis_name(axis)
+            check_torque_request(kind, bool(per_length), axis_name)
             on_beams = validate_beam_load(faces, beams, kind, where, bool(per_length))
             items = validate_faces(faces) if on_beams is None else []
         except ValueError as exc:
@@ -1312,6 +1344,9 @@ class SolidWorksSimulationMixin:
                 plane = reference_plane(sess, self.currentModel, where)
             handles, summaries = sess.resolve_faces(items)
             beam_face_problem(sess, target, items, handles)
+            torque = None
+            if kind == "torque":
+                torque = self._torque_axis(sess, handles, summaries, axis_name)
             lbc = sess.flag(
                 target.LoadsAndRestraintsManager, "AddForce3", "AddPressure"
             )
@@ -1319,7 +1354,16 @@ class SolidWorksSimulationMixin:
             entities = _variant("entities", handles)
             null = _variant("dispatch", None)
             none: list[float] = []
-            if kind == "pressure":
+            if torque is not None:
+                load = lbc.AddForce3(
+                    _FORCE_TORQUE, 0, _REF_PLANE, 0, 0, 0,
+                    _variant("doubles", none), _variant("doubles", none),
+                    False, False, 0, 0, 0, sent,
+                    _variant("doubles", [1.0] * 6),
+                    False, False, entities, _variant("dispatch", torque[0]),
+                    False, err,
+                )  # fmt: skip
+            elif kind == "pressure":
                 load = lbc.AddPressure(_PRESSURE_NORMAL, entities, null, err)
                 if load is not None and _code(err) in (0, None):
                     sess.flag(load, "PressureBeginEdit", "PressureEndEdit")
@@ -1351,17 +1395,48 @@ class SolidWorksSimulationMixin:
             _fixtures, loads = sess.counts(target)
             payload = {
                 "study": target.Name,
-                "name": f"{kind.capitalize()}-{loads}",
+                "name": _read_name(sess, load, f"{LOAD_LABELS[kind]}-{loads}"),
                 "load_type": kind,
                 "value": amount,
-                "units": "N" if kind == "force" else "MPa",
+                "units": LOAD_UNITS[kind],
                 "direction": where,
                 "reverse": bool(reverse),
                 "faces": summaries,
             }
+            if torque is not None:
+                payload = torque_payload(payload, *torque[1:])
             return with_prestress_note(payload, study_kind(sess, target))
 
         return self._sim("add_load", _load)
+
+    def _torque_axis(
+        self,
+        sess: SimulationSession,
+        handles: list[Any],
+        summaries: list[dict[str, Any]],
+        axis_name: str | None,
+    ) -> tuple[Any, str, bool, dict[str, Any] | None]:
+        """``(axis feature, name, created, geometry)`` for a torque.
+
+        A named axis is looked up; otherwise the faces must be coaxial
+        cylinders of a part, and a reference axis is created through the
+        first (SOLIDWORKS turns a torque only about a reference axis).
+        """
+        from .face_selection import FaceInspector
+
+        if axis_name is not None:
+            feature, geometry = named_axis(sess, self.currentModel, axis_name)
+            return feature, axis_name, False, geometry
+        if is_assembly(self):
+            raise ValueError(
+                "On an assembly a torque needs axis: the name of a reference "
+                "axis of the assembly (create_axis)."
+            )
+        inspector = FaceInspector(self)
+        described = [inspector.describe_one(s["face_id"]) for s in summaries]
+        geometry = torque_axis(described)
+        feature, name = axis_through_face(sess, self.currentModel, handles[0])
+        return feature, name, True, geometry
 
     async def mesh_study(
         self,

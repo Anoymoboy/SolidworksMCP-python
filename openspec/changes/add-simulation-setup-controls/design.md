@@ -60,12 +60,16 @@ the existing face resolution, surface checks and error paths.
 A torque needs a reference axis as `RefGeom` (probe: a cylindrical face
 fails with error 10). `axis` names one. Without it, the faces must be
 cylindrical and coaxial (`FaceInspector` reports `axis_point_mm` and a
-direction for cylinders; coaxial within 1e-5 m), and the adapter creates a
-reference axis through the first one (`InsertAxis2` with the face selected,
-probed in phase A), named `MCP Torque Axis-n`, and keeps it (the load
-references it). The reply names the axis. The call is
-`AddForce3(2, 0, 2, ..., TorqueNFVal = T, ..., RefGeom = axis)`, the value
-in N·m.
+direction for cylinders; coaxial within 0.01 mm), and the adapter creates a
+reference axis through the first one: `Select4` on the face, then
+`InsertAxis2(True)` (probed 2026-12-03); the axis keeps SOLIDWORKS' name
+(`Axis1`) and stays (the load references it). On an assembly `axis` is
+required. The call is `AddForce3(2, 0, 2, ..., TorqueNFVal = T, ...,
+RefGeom = axis)`, the value in N·m. A positive value turned the shaft
+right-handed about the cylinder's surface axis (`axis_direction` in the
+reply); `reverse` sends it negative. Spread over a whole cylinder, the
+torque is distributed along it: a 200 mm shaft's end turned
+T L / (2 G J) (0.0777 mm at r 10, hand 0.0776).
 
 ### D3. Bearing loads: dropped
 

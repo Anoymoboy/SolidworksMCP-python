@@ -248,6 +248,30 @@ DEFAULT_RULES: tuple[ErrorRule, ...] = (
             r"material must be a library material name",
         ),
     ),
+    ErrorRule(
+        error_type=INVALID_INPUT,
+        hint=(
+            "A torque (N·m) takes the cylindrical faces of one shaft or hole and "
+            "turns about their common axis (a reference axis is created there), "
+            "or about axis, a reference axis's name (create_axis); on an assembly "
+            "axis is required. It takes no direction or per_length; reverse turns "
+            "it the other way. A symmetry fixture takes the planar cut faces of a "
+            "half or quarter model (list_faces)."
+        ),
+        patterns=(
+            r"a torque needs cylindrical faces or axis",
+            r"torque's faces are not coaxial",
+            r"a torque turns about an axis",
+            r"axis applies to a torque",
+            r"axis must be a reference axis's name",
+            r"on an assembly a torque needs axis",
+            r"no reference axis named",
+            r"the axis of cylinder .* could not be read",
+            r"did not create a reference axis through",
+            r"torque's cylindrical face could not be selected",
+            r"a symmetry fixture needs plane faces",
+        ),
+    ),
     # Before not_found: a body name such as 'no such body' would match it.
     ErrorRule(
         error_type=INVALID_INPUT,

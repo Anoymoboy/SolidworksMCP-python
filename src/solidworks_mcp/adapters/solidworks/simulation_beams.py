@@ -244,7 +244,7 @@ def validate_beam_load(
         raise ValueError("Give faces or beams, not both.")
     if kind != "force":
         raise ValueError(
-            "A load on beams must be a force (load_type 'force'), not a pressure."
+            f"A load on beams must be a force (load_type 'force'), not a {kind}."
         )
     if where == "normal":
         raise ValueError(

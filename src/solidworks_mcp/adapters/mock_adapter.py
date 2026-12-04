@@ -1392,7 +1392,7 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
         fixture_type: str = "fixed",
         study: str | None = None,
     ) -> AdapterResult[dict[str, Any]]:
-        """Mock adding a fixture (fixed, immovable, roller or hinge)."""
+        """Mock adding a fixture (fixed, immovable, roller, hinge or symmetry)."""
         from .solidworks.simulation import (
             FIXTURE_LABELS,
             check_fixture_surfaces,
@@ -1642,13 +1642,20 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
         study: str | None = None,
         beams: Any = None,
         per_length: bool = False,
+        axis: str | None = None,
     ) -> AdapterResult[dict[str, Any]]:
-        """Mock adding a force (N) or a pressure (MPa) on faces, or a force on beams."""
-        from .solidworks.simulation import normalize_load
+        """Mock adding a force (N), a pressure (MPa) or a torque (N·m) on faces, or a force on beams."""
+        from .solidworks.simulation import LOAD_LABELS, LOAD_UNITS, normalize_load
         from .solidworks.simulation_beams import validate_beam_load
+        from .solidworks.simulation_setup import (
+            check_torque_request,
+            normalize_axis_name,
+        )
 
         try:
             kind, amount, where = normalize_load(load_type, value, direction)
+            axis_name = normalize_axis_name(axis)
+            check_torque_request(kind, bool(per_length), axis_name)
             on_beams = validate_beam_load(faces, beams, kind, where, bool(per_length))
         except ValueError as exc:
             return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
@@ -1677,28 +1684,73 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
         if error:
             error = self._mock_beam_face(entry, faces) or error
             return AdapterResult(status=AdapterResultStatus.ERROR, error=error)
-        total = (
-            amount if kind == "force" else amount * sum(f["area_mm2"] for f in resolved)
-        )
+        torque = None
+        if kind == "torque":
+            torque, error = self._mock_torque_axis(resolved, axis_name)
+            if error:
+                return AdapterResult(status=AdapterResultStatus.ERROR, error=error)
+        total = {
+            "force": amount,
+            "pressure": amount * sum(f["area_mm2"] for f in resolved),
+            "torque": 0.0,  # a torque adds no force to the reaction
+        }[kind]
         entry["loads"].append({"kind": kind, "force_n": total})
         entry["results"] = None
-        label = "Force" if kind == "force" else "Pressure"
+        same = sum(1 for load in entry["loads"] if load["kind"] == kind)
+        payload = {
+            "study": entry["name"],
+            "name": f"{LOAD_LABELS[kind]}-{same}",
+            "load_type": kind,
+            "value": amount,
+            "units": LOAD_UNITS[kind],
+            "direction": where,
+            "reverse": bool(reverse),
+            "faces": resolved,
+        }
+        if torque is not None:
+            from .solidworks.simulation_setup import torque_payload
+
+            payload = torque_payload(payload, *torque)
         return AdapterResult(
             status=AdapterResultStatus.SUCCESS,
-            data=self._mock_noted(
-                entry,
-                {
-                    "study": entry["name"],
-                    "name": f"{label}-{len(entry['loads'])}",
-                    "load_type": kind,
-                    "value": amount,
-                    "units": "N" if kind == "force" else "MPa",
-                    "direction": where,
-                    "reverse": bool(reverse),
-                    "faces": resolved,
-                },
-            ),
+            data=self._mock_noted(entry, payload),
         )
+
+    def _mock_torque_axis(
+        self, resolved: list[dict[str, Any]], axis_name: str | None
+    ) -> tuple[tuple[str, bool, dict[str, Any] | None] | None, str | None]:
+        """``((name, created, geometry), None)`` or ``(None, error)``.
+
+        A named axis must be one ``create_axis`` made; otherwise the faces
+        must be coaxial cylinders of the canned part, and a new ``AxisN`` is
+        made through them, as the live adapter does.
+        """
+        from .solidworks.simulation_setup import torque_axis
+
+        if axis_name is not None:
+            if axis_name not in self._axes:
+                return None, (
+                    f"No reference axis named {axis_name!r}; create one with "
+                    "create_axis or leave axis out to turn about the faces' "
+                    "cylinder."
+                )
+            return (axis_name, False, None), None
+        if self._mock_is_assembly():
+            return None, (
+                "On an assembly a torque needs axis: the name of a reference "
+                "axis of the assembly (create_axis)."
+            )
+        block = {f"mock:{f['id']}": f for f in self._mock_block_faces()}
+        described = [
+            {**block.get(f["face_id"], {}), "face_id": f["face_id"]} for f in resolved
+        ]
+        try:
+            geometry = torque_axis(described)
+        except ValueError as exc:
+            return None, str(exc)
+        self._axes.append(f"Axis{len(self._axes) + 1}")
+        self._feature_tree_count += 1
+        return (self._axes[-1], True, geometry), None
 
     async def add_remote_load(
         self,
