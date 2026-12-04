@@ -1993,6 +1993,46 @@ Measured live on SOLIDWORKS 2025, 2026-12-03
   SOLIDWORKS session itself went bad (2026-12-03): the same calls ran in
   2 s after a restart.
 
+## 58. Part features: selection marks, Hole Wizard values, combine and split
+
+Measured live on SOLIDWORKS 2025, 2026-12-04
+(`spikes/features/probe_part_features.py`); every volume matched the hand
+value exactly.
+
+- **Shell and rib return nothing.** `IModelDoc2.InsertFeatureShell` and
+  `IFeatureManager.InsertRib` build the feature but return `None`: check
+  the feature count and the volume. Shell takes the removed faces at mark 0;
+  rib takes its sketch by name at mark 0.
+- **Draft marks:** neutral face at mark 1, faces to draft at mark 2.
+  `FlipDir` False widened a block upwards from its bottom face; True
+  narrowed it.
+- **Linear pattern marks:** seed features at mark 4, direction 1 at mark 1,
+  direction 2 at mark 2; `DName` empty for an edge, the plane's or axis's
+  name otherwise. Patterning a cut works (a circular pattern of one does
+  not). A reference axis can point the "wrong" way: the instances then land
+  off the part and the pattern changes nothing until `FlipDir` is set.
+- **Hole Wizard `HoleWizard5`:** the face picked with `SelectByID2("",
+  "FACE", x, y, z, ..., mark 0)`; the hole goes at that point. Sizes are
+  SOLIDWORKS' own strings: `Ø10.0` for an ISO drill size, `M6x1.0` for an
+  ISO tapped hole, `M6` for a counterbore or countersink. For a tapped hole
+  `Value1` is the thread depth and `Value6` the drill angle in radians; left
+  at 0 the thread silently becomes 2 in. A tapped hole is cut at the thread
+  diameter to the thread depth. Its cosmetic thread is set afterwards:
+  `IWizardHoleFeatureData2.CosmeticThreadType = 1` between
+  `AccessSelections(model, null)` and `ModifyDefinition(data, model, null)`,
+  both nulls `VT_DISPATCH`.
+- **Cosmetic threads hang under the feature they sit on:** the top-level
+  feature count does not change; check the returned feature and its
+  `ThreadCallout`. The minor diameter comes from the standard, not the
+  argument.
+- **`InsertCombineFeature`:** 15903 add, 15902 cut, 15901 common. Subtract
+  takes the main body plus `ToolVar`; add and common need a `VT_DISPATCH`
+  null main body and every body in `ToolVar`, or they return nothing.
+- **Split:** the plane at mark 1, `PreSplitBody()` gives the pieces, then
+  `PostSplitBody2(pieces, False, origins, paths, "")` with one null origin
+  and one empty path *per piece*. Empty arrays, `Empty` or `None` return
+  nothing and split nothing.
+
 ## Adapter wiring traps — not COM, same silent-failure shape
 
 These are not SolidWorks issues, but they fail the same way: the code imports, the tests

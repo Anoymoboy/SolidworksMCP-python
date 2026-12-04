@@ -131,9 +131,73 @@ test shapes and errors without SOLIDWORKS.
 
 Additive: no existing tool changes. Rollback is reverting the change.
 
+## Probe findings (2026-12-04, SOLIDWORKS 2025)
+
+From `spikes/features/probe_part_features.py`, one case per process; every
+volume below matched the hand value to the last digit printed:
+- **shell** (50 x 40 x 30 block, top face removed, 2 mm): the face selected
+  with `IEntity.Select4` at mark 0, `IModelDoc2.InsertFeatureShell(0.002,
+  False)` returns nothing but builds `Shell1`: 13 632 mm3 inward,
+  16 032 mm3 with `Outward` True.
+- **draft** (40 x 40 x 20 block, sides 5 deg about the bottom): neutral face
+  at mark 1, faces to draft at mark 2, `InsertMultiFaceDraft(rad, FlipDir,
+  False, 0, False, False)` returns the feature. `FlipDir` False widened the
+  block upwards (34 881 mm3); True narrowed it (29 282 mm3). So the tool
+  reports which way it went from the volume change.
+- **rib** (an L of two plates, a line across the inside corner at z 20):
+  the sketch selected by name (`SelectByID2(name, "SKETCH", ..., mark 0)`),
+  `InsertRib(True, False, 0.003, 0, False, False, False, 0, False, False)`
+  returns nothing but builds `Rib1`, +600 mm3.
+- **pattern** (100 x 40 x 5 plate, a 6 mm cut hole): seed selected at mark
+  4, the direction at mark 1 (and 2 for the second); `DName1` empty for an
+  edge, the plane's or axis's name otherwise. Patterning a cut works here
+  (unlike the circular pattern): 4 at 20 mm removed 3 more holes
+  (-424.115 mm3), 4 x 2 at 20 / 15 mm 7 more (-989.602). A plane's normal
+  and an edge ran +x; `create_axis("x")` ran -x, so the instances fell off
+  the plate and nothing changed until `FlipDir1` was set: the "changed
+  nothing" error must suggest `reverse`.
+- **hole** (60 x 40 x 20 block, top face picked with `SelectByID2("",
+  "FACE", x, y, z, ..., mark 0)`): `HoleWizard5` returns the feature.
+  - simple: `(2 swWzdHole, 8 ISO, 143 drill sizes, "Ø10.0", 1 through all,
+    0.010, 0)`: -1 570.796 mm3; reads back `ThruHoleDiameter` 0.010 and
+    `ThruHoleDepth` 0.020;
+  - counterbore: `(0, 8, 139 socket head cap, "M6", 1, 0.0066, 0)`: reads
+    back 11 mm x 6.4 mm, -1 073.495 mm3 (hand 1 073.50);
+  - countersink: `(1, 8, 141 CTSK flat head, "M6", 1, 0.0066, 0)`: reads
+    back 12.6 mm at 90 deg, -805.819 mm3 (hand 805.82);
+  - tapped: `(4, 8, 147 tapped hole, "M6x1.0", 0 blind, 0.005, 0.012)`.
+    With every `Value` 0 the thread came out 2 in. (50.8 mm) and cut
+    29 905 mm3; `Value1` is the thread depth and `Value6` the drill angle
+    (radians). With `Value1` 0.010 and `Value6` 118 deg it reads back a 6 mm
+    thread 10 mm deep and removed 331.845 mm3: the hole is cut at the
+    thread diameter to the thread depth, then the tap drill below it, then
+    the drill point (hand 331.84). The cosmetic thread is set afterwards:
+    `CosmeticThreadType = 1` on the `IWizardHoleFeatureData2` after
+    `AccessSelections(model, null)`, then `ModifyDefinition(data, model,
+    null)`, both nulls `VT_DISPATCH` (pitfall #11).
+  - More than one position per hole is not probed yet: settle it at the
+    start of phase C.
+- **thread** (20 mm shaft, M20 on its end edge at mark 0):
+  `InsertCosmeticThread3(8, "Machine Threads", "M20", 0.0175, 0, 0.030, "")`
+  returns the feature, which hangs under the extrusion (the top-level
+  feature count does not change). Reads back `ThreadCallout` "M20",
+  `BlindDepth` 0.030 and the standard's minor diameter 17.252 mm (it
+  ignores the one passed). Volume unchanged.
+- **combine** (two 20 mm cubes overlapping 10 mm, separate bodies):
+  `swBodyOperationType_e` 15903 add, 15902 cut, 15901 intersect. Subtract
+  takes the main body and the others as `ToolVar`; add and common return
+  nothing that way and need a `VT_DISPATCH` null main body with every body
+  in `ToolVar`. 12 000 / 4 000 / 4 000 mm3.
+- **split** (40 x 20 x 20 block across the Right Plane): the plane at mark
+  1, `PreSplitBody()` returns the pieces, then `PostSplitBody2(pieces,
+  False, origins, paths, "")` with one `VT_DISPATCH` null origin and one
+  empty path per piece (empty arrays, `Empty` and `None` all return
+  nothing): two bodies of 8 000 mm3.
+
 ## Open Questions
 
-To be settled by the probe (task 1.1), one case per process:
+All settled above except more than one position per Hole Wizard hole
+(phase C). The original list:
 1. Selection marks and calls for shell, draft, rib, pattern, hole, thread,
    combine and split.
 2. `InsertMultiFaceDraft` `PropType` and `FlipDir`; `InsertRib`

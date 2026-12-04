@@ -18,7 +18,7 @@ followed by `NewDocument` failing, means SOLIDWORKS needs a restart (pitfall
 
 ## 1. Probe the calls (no tools yet)
 
-- [ ] 1.1 Probe, `spikes/features/probe_part_features.py`, on blocks built
+- [x] 1.1 Probe, `spikes/features/probe_part_features.py`, on blocks built
   with the existing tools:
   - `shell`: a 50 x 40 x 30 block, top face selected (mark 0 and 1),
     `InsertFeatureShell(0.002, False)` and `True`; the feature count and
@@ -75,6 +75,8 @@ followed by `NewDocument` failing, means SOLIDWORKS needs a restart (pitfall
 
 ## 4. Phase C: holes and cosmetic threads
 
+- [ ] 4.0 Probe more than one position per Hole Wizard hole (the hole's
+  position sketch) and ANSI sizes; record the result in `design.md`.
 - [ ] 4.1 Helpers: the hole type, standard and size tables from the probe,
   end conditions, positions on the face. Verify: unit tests at 100 %.
 - [ ] 4.2 Every layer and the real adapter: `add_hole` (several

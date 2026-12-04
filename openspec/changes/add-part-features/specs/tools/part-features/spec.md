@@ -70,7 +70,8 @@ The server SHALL register `pattern_linear` taking `features` (names),
 `direction` (an edge as a point on it, or a reference axis or plane by
 name), `count` (≥ 2, including the seed), `spacing_mm`, `reverse`, and
 optionally `direction2`, `count2`, `spacing2_mm`, `reverse2`. The reply
-SHALL carry the instance count.
+SHALL carry the instance count. A pattern that changes nothing (its
+instances fell off the part) SHALL be an error that suggests `reverse`.
 
 #### Scenario: A row of holes
 - **WHEN** a 100 x 40 x 5 mm plate with one 6 mm cut hole is patterned 4
@@ -85,8 +86,9 @@ SHALL carry the instance count.
 The server SHALL register `add_hole` taking `face` (a planar face id or
 point), `points` (1 to 50 `[x, y, z]` mm hole centres on that face),
 `hole_type` (`simple`, `counterbore`, `countersink`, `tapped`), `standard`
-(`iso` or `ansi_metric`, `ansi_inch`), `size` (as the standard names it,
-for example `M6` or `1/4-20`), `end` (`blind` with `depth_mm`, or
+(`iso`, `ansi_metric` or `ansi_inch`), `size` (as the standard names it,
+for example `M6` or `1/4-20`; the tool writes SOLIDWORKS' own form, such as
+`M6x1.0` for a tapped hole or `Ø10.0` for a drill size), `end` (`blind` with `depth_mm`, or
 `through_all`) and, for `simple`, an optional `diameter_mm`. The reply
 SHALL read back the hole's diameters and depths and the number of holes.
 A tapped hole SHALL carry a cosmetic thread. An unknown size SHALL be an
@@ -98,9 +100,11 @@ error listing sizes of that standard.
 
 #### Scenario: Tapped holes
 - **WHEN** two M6 tapped holes, 12 mm deep, are added to a block's top face
-- **THEN** the reply reads back the tap drill diameter, the volume falls by
-  two drilled holes (cylinder and drill point) within 1 %, and the part has
-  cosmetic threads
+- **THEN** the reply reads back the tap drill and thread diameters and
+  depths, the volume falls by two holes - each cut at the 6 mm thread
+  diameter to its thread depth, then the 5 mm tap drill, then the 118° drill
+  point (as SOLIDWORKS cuts a tapped hole) - within 1 %, and both holes
+  carry cosmetic threads
 
 ### Requirement: add_cosmetic_thread marks a thread
 The server SHALL register `add_cosmetic_thread` taking `edge` (a point on a
