@@ -329,7 +329,8 @@ To answer "how far does it move / will it hold" on a part:
 2. `create_study`, then `set_study_material` if the part has no material or
    the problem names one.
 3. `add_fixture` and `add_load` with those `face_id`s. Loads are N (force,
-   total over the faces) or MPa (pressure); `normal` pushes into the face.
+   total over the faces), MPa (pressure) or N·m (torque); `normal` pushes
+   into the face.
    Check each reply's `faces` (surface, area) is what you meant. A hinge goes
    on hole cylinders (`fixture_type: "hinge"`), a roller on flat faces; a
    force at a point is `add_remote_load`. "H-adaptive" is `create_study`
@@ -394,6 +395,28 @@ For the deflection or stress of a frame built with `add_structural_member`:
    `bending_n_m` and `torque_n_m`. Check them against equilibrium (moments
    about the pivot for a prying bolt; the load itself for a pin in shear).
 5. If a solve fails right after an earlier failed one, run the study again.
+
+### Setup controls: half models, torque, changes, finer mesh, values at a place
+
+- **Half or quarter model:** `add_fixture` with `fixture_type: "symmetry"` on
+  each planar cut face, and only that part's share of the load.
+- **Torque on a shaft:** `add_load` with `load_type: "torque"` (N·m) on its
+  cylindrical faces; a reference axis is created through them (or give
+  `axis`, required on an assembly). Spread over a whole cylinder, the torque
+  is distributed along it: put it on a short collar or end face's cylinder
+  when the problem applies it at one place.
+- **A pin pressing on a hole:** there is no bearing load; put a force on the
+  half of the hole the pin bears on (split the face first).
+- **Change a setup:** `list_study_setup` names every item; `remove_study_item`
+  deletes one by that name, then add its replacement. Results already solved
+  are then stale: `run_study` again.
+- **Peak stress at a hole or fillet:** `add_mesh_control` with an
+  `element_size_mm` below the global size (`mesh_study` reports it), then
+  `mesh_study` again before `run_study`.
+- **A value at a place:** `probe_study_results` with points on the model
+  (mid-span, a hole's edge, a shaft's surface); values are at the nearest node
+  (`distance_mm`). Probe away from fixtures and sharp corners. On an assembly,
+  `get_study_results` adds `component_stress` per component.
 
 Details, units and limits: [references/simulation.md](references/simulation.md).
 

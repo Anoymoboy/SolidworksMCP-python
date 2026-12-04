@@ -13,8 +13,9 @@ Simulation under Tools > Add-ins.
 | --- | --- |
 | Force (`add_load`, `load_type: force`) | N, the **total** over all the faces |
 | Pressure (`add_load`, `load_type: pressure`) | MPa (= N/mm2), on each face |
+| Torque (`add_load`, `load_type: torque`) | N·m, about the faces' axis |
 | Remote load (`add_remote_load`) | `force_n` in N, `location_mm` in mm, global axes |
-| Element size, displacement | mm |
+| Element size, mesh-control size, displacement, probe points | mm |
 | Stress, elastic modulus, yield strength | MPa |
 | Natural frequency | Hz (also rad/s and period in s) |
 | Buckling load factor | none: buckling load = applied loads x factor |
@@ -198,18 +199,57 @@ carries the load, with bending = load x the offset to the shear plane (live:
 If a solve fails right after an earlier failed solve (a "Surface-to-surface
 bond" message, or no results), run the study again: the same setup solves.
 
+## Setup controls
+
+- **Symmetry.** A half (or quarter) model: `add_fixture` with
+  `fixture_type: "symmetry"` on each planar cut face, and the model's share
+  of the load (half the force on a half model). Curved faces are refused.
+  Live: a half cantilever matched the whole bar to 0.03 %.
+- **Torque.** `add_load` with `load_type: "torque"`, `value` in N·m, on
+  cylindrical faces of one axis. A reference axis is created through the
+  first face (the reply's `axis.name`, `created: true`); `axis` names an
+  existing one instead (required on an assembly). Positive turns
+  right-handed about `axis.axis_direction`; `reverse` turns it the other
+  way. `direction` and `per_length` are refused. On a whole cylinder the
+  torque is spread along it: a shaft fixed at one end turns T L / (2 G J) at
+  the other, and half the torque passes mid-length. To apply it at one
+  place, put it on a short collar's cylinder.
+- **Bearing loads** are not available. Put a force on the half of the hole
+  the pin bears on (split the face with a split line first); the reaction is
+  the same.
+- **Listing and removing.** `list_study_setup` lists every fixture, load,
+  contact set, connector and mesh control with SOLIDWORKS' name, kind and
+  type. `remove_study_item` deletes one by that name (an unknown name lists
+  the items and removes nothing). Replace = remove, then add. Results already
+  solved are then stale (`results_stale`): `run_study` again.
+- **Mesh controls.** `add_mesh_control` on `faces` or `edges` (points on the
+  edges) with an `element_size_mm` below the study's global size and a
+  `ratio` (1.1 to 3, default 1.5). Remesh with `mesh_study` before
+  `run_study` on a study already meshed (`run_study` meshes only a study with
+  no mesh); `mesh_study` lists the `mesh_controls` used. Live: a 0.5 mm
+  control on an 8 mm hole doubled the elements and moved the peak stress
+  from 10 % low to 1.3 % of Kt x the net-section stress.
+- **Values at points.** `probe_study_results` with up to 50 points (mm; on
+  an assembly `{component, point_mm}` in that part's coordinates) gives the
+  displacement and von Mises stress at each point's nearest node, with the
+  node's position and `distance_mm`. A point must be on the model (within
+  1 mm, or one element on a coarse mesh, of a node). Probe on a surface
+  rather than inside a body, and away from fixtures and sharp corners.
+  On an assembly `get_study_results` adds `component_stress`: each
+  component's largest von Mises stress (with its node) and displacement.
+
 ## Limits
 
 - Parts and assemblies; static, frequency and buckling studies only (frequency needs a
-  fixture: no free-free modes or soft springs; modes by count only); fixed, immovable, roller and hinge
-  fixtures (no symmetry); force, pressure, remote force and gravity loads,
-  uniform. Beams: no joint picks or end releases; per-length loads measure
-  straight members only. Assemblies: bonded, no-penetration and free
-  contacts (no friction or shrink fit); bolt and pin connectors only (no
-  springs, bearings or welds); no contact pressure or per-component stress.
-  Adaptive: H-adaptive with default settings only. No mesh controls, plots
-  or reports.
-- A study's fixtures and loads cannot be edited or removed by these tools; to
-  change a setup, create a new study.
+  fixture: no free-free modes or soft springs; modes by count only); fixed, immovable, roller,
+  hinge and symmetry fixtures; force, pressure, torque, remote force and
+  gravity loads, uniform (no bearing loads). Beams: no joint picks or end
+  releases; per-length loads measure straight members only. Assemblies:
+  bonded, no-penetration and free contacts (no friction or shrink fit); bolt
+  and pin connectors only (no springs, bearings or welds); no contact
+  pressure. Adaptive: H-adaptive with default settings only. Mesh controls
+  by element size and ratio only (no layers); no plots, reports or section
+  clipping; results at points are von Mises and displacement only.
+- Items are removed and added, not edited in place.
 - `set_study_material` changes the part's material too (as SOLIDWORKS' Apply
   Material does); Simulation cannot report a study's own material name.

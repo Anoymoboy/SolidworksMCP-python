@@ -72,6 +72,10 @@ _RESPONSE_KEYS = {
     "von_mises_mpa",
     "von_mises_scope",
     "worst_case",
+    # setup controls: mesh_study, remove_study_item, assembly results
+    "component_stress",
+    "mesh_controls",
+    "results_stale",
     # other tools
     "area_m2",
     "center_mm",

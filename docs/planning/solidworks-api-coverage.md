@@ -572,14 +572,14 @@ Extends `IModelDoc2` for drawings: sheets, views, annotations, BOM tables, revis
 
 | Operation | Status | Tool / Notes |
 |---|---|---|
-| FEA study creation | **Covered** | `create_study` (linear static with H-adaptive, frequency, buckling), `set_study_material`, `list_studies` |
-| FEA loads and fixtures | **Covered** | `add_fixture`, `add_load` (faces or beams, per length), `add_remote_load`, `add_gravity` |
+| FEA study creation | **Covered** | `create_study` (linear static with H-adaptive, frequency, buckling), `set_study_material`, `list_studies`, `list_study_setup`, `remove_study_item` |
+| FEA loads and fixtures | **Covered** | `add_fixture` (fixed, immovable, roller, hinge, symmetry), `add_load` (force, pressure, torque; faces or beams, per length), `add_remote_load`, `add_gravity`. No bearing loads: `AddBearingLoad` crashed SOLIDWORKS with a coordinate system made through the API |
 | Beam and truss studies (frames) | **Covered** | `set_study_beams`; supports and point loads through solid blocks (no joint picks) |
 | Assembly studies | **Covered** | `create_study` on an assembly, faces named by component, `set_study_material` per component |
 | Contacts and connectors | **Covered** | `add_contact_set` (no penetration, bonded, free), `add_bolt_connector`, `add_pin_connector`; `get_study_results` gives `connector_forces`. No friction, springs, bearings or weld connectors |
 | Frequency (modal) and buckling studies | **Covered** | `create_study` with `study_type` and `modes`; `get_study_results` gives frequencies and mass participation, or load factors |
-| FEA mesh generation | **Covered** | `mesh_study`, or meshed by `run_study` |
-| FEA result extraction | **Covered** | `get_study_results`: displacement, von Mises, factor of safety, reactions, beam stresses, connector forces |
+| FEA mesh generation | **Covered** | `mesh_study`, or meshed by `run_study`; `add_mesh_control` on faces or edges |
+| FEA result extraction | **Covered** | `get_study_results`: displacement, von Mises, factor of safety, reactions, beam stresses, connector forces, per-component stress on assemblies; `probe_study_results` at points (nearest node) |
 | Flow simulation | **Missing** (Low) | SW Flow Simulation add-in |
 | Motion study | **Missing** (Low) | SW Motion add-in |
 | Fatigue / design study | **Missing** (Low) | SW Simulation Premium |

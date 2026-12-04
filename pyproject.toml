@@ -98,6 +98,11 @@ test = [
     "pytest-xdist>=3.3.0",
     "coverage[toml]>=7.3.0",
     "fastapi>=0.115.0",
+    # <1.46: opentelemetry-api 1.46 takes get_logger's version, provider and
+    # schema_url as keywords only, but FastAPI's built-in telemetry passes
+    # them by position, so every request raises TypeError (CI, 2026-12-04).
+    # Lift once FastAPI or opentelemetry fixes it.
+    "opentelemetry-api<1.46",
     "numpy>=1.26.0",
     "pypdfium2>=4.30.0",  # live demos render each exported PDF into a frame
 ]
@@ -120,6 +125,11 @@ docs = [
 ]
 ui = [
     "fastapi>=0.115.0",
+    # <1.46: opentelemetry-api 1.46 takes get_logger's version, provider and
+    # schema_url as keywords only, but FastAPI's built-in telemetry passes
+    # them by position, so every request raises TypeError (CI, 2026-12-04).
+    # Lift once FastAPI or opentelemetry fixes it.
+    "opentelemetry-api<1.46",
 ]
 vision = [
     "pillow>=10.0.0",

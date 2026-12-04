@@ -1975,6 +1975,23 @@ Measured live on SOLIDWORKS 2025, 2026-12-03
   `GetStressForEntities2(True, ...)` on the same body give flat
   `[node, value]` pairs. A component is accepted as the entity and gives
   its own nodes only.
+- **Node coordinates are model coordinates.** On an assembly the nodes come
+  in assembly space; map a component's part point with its
+  `Transform2.ArrayData` (nine rotation values, then the translation in
+  metres) before searching.
+- **A surface point can be more than 1 mm from every node.** On a 4 mm mesh
+  a point on a shaft's surface was 1.007 mm from its nearest node; the
+  server's on-model limit is the larger of 1 mm and the global element size.
+- **Adding a mesh control makes the mesh stale.** After `ApplyMeshControl`
+  the study's `MeshState` is no longer current, so the next solve remeshes;
+  `mesh_study` first to see the element count.
+- **`Select4` on a cylindrical face, then `InsertAxis2(True)`** makes a
+  reference axis along it (the last feature, `Axis1`); a torque takes that
+  axis as `RefGeom`. A positive torque turned right-handed about the
+  cylinder surface's axis direction.
+- **A solve that never returns, then `NewDocument` failing,** means the
+  SOLIDWORKS session itself went bad (2026-12-03): the same calls ran in
+  2 s after a restart.
 
 ## Adapter wiring traps — not COM, same silent-failure shape
 
