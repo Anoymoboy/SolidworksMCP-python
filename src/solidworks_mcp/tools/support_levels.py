@@ -312,6 +312,7 @@ SUPPORT_LEVELS: dict[str, Support] = {
     "list_studies": _STABLE,
     "list_study_setup": _STABLE,
     "remove_study_item": _STABLE,
+    "add_mesh_control": _STABLE,
     "set_study_beams": Support(
         SupportLevel.EXPERIMENTAL,
         "beam studies are new: support and point-load a frame through solid "

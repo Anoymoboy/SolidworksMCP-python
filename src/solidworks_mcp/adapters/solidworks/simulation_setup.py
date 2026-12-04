@@ -495,3 +495,316 @@ class SolidWorksSimulationSetupMixin:
             }
 
         return self._sim("remove_study_item", _remove)  # type: ignore[attr-defined]
+
+
+# ---- mesh controls (pure) ----------------------------------------------------------
+
+#: ``swsMeshControlError_e`` names (``cosworks.tlb``), without the prefix.
+MESH_CONTROL_ERRORS = {
+    1: "NoEntityAtIndex",
+    2: "EntityAlreadyExists",
+    3: "NoEntities",
+    4: "SelectVerticesEdgesFacesBodiesOrComponents",
+    5: "SelectFaceEdgeOrVertex",
+    6: "ElementSize",
+    7: "NumberOfLayers",
+}
+#: The growth ratio's range and default (SOLIDWORKS' own default is 1.4).
+RATIO_RANGE = (1.1, 3.0)
+DEFAULT_RATIO = 1.5
+#: How far a point may be from the edge it names, m.
+ON_EDGE_M = 1e-5
+
+
+def _positive(value: Any, label: str) -> float:
+    if (
+        isinstance(value, bool)
+        or not isinstance(value, (int, float))
+        or not math.isfinite(value)
+        or value <= 0
+    ):
+        raise ValueError(f"{label} must be a positive number (got {value!r}).")
+    return float(value)
+
+
+def validate_edge_points(edges: Any) -> list[Any]:
+    """``edges`` items: ``[x, y, z]`` mm points, or ``{component, point_mm}``.
+
+    Raises:
+        ValueError: When the list is empty or an item is neither form.
+    """
+    from .simulation_assembly import component_item
+
+    if not isinstance(edges, (list, tuple)) or not edges:
+        raise ValueError(
+            "edges must be a non-empty list of [x, y, z] points (mm) on edges, or "
+            '{"component", "point_mm"} items on an assembly.'
+        )
+    items: list[Any] = []
+    for item in edges:
+        if isinstance(item, dict):
+            items.append(component_item(item))
+        elif (
+            isinstance(item, (list, tuple))
+            and len(item) == 3
+            and all(
+                isinstance(c, (int, float)) and not isinstance(c, bool) for c in item
+            )
+        ):
+            items.append([float(c) for c in item])
+        else:
+            raise ValueError(f"Edge {item!r} is not an [x, y, z] point in mm.")
+    return items
+
+
+def normalize_mesh_control(
+    faces: Any, edges: Any, element_size_mm: Any, ratio: Any
+) -> tuple[str, list[Any], float, float]:
+    """Check an ``add_mesh_control`` request.
+
+    Returns:
+        tuple: ``(where, items, element_size_mm, ratio)``, ``where`` being
+        ``faces`` or ``edges``.
+
+    Raises:
+        ValueError: With a sentence saying what is wrong.
+    """
+    from .simulation import validate_faces
+
+    if (faces is None) == (edges is None):
+        raise ValueError("add_mesh_control needs faces or edges (one of them).")
+    size = _positive(element_size_mm, "element_size_mm")
+    growth = DEFAULT_RATIO if ratio is None else _positive(ratio, "ratio")
+    low, high = RATIO_RANGE
+    if not low <= growth <= high:
+        raise ValueError(f"ratio must be from {low} to {high} (got {ratio!r}).")
+    if faces is not None:
+        return "faces", validate_faces(faces), size, growth
+    return "edges", validate_edge_points(edges), size, growth
+
+
+def check_control_size(size: float, global_size: float | None) -> None:
+    """Refuse a control size not below the study's global element size."""
+    if global_size is not None and size >= global_size:
+        raise ValueError(
+            f"element_size_mm {size} is not below the study's global element size "
+            f"({round(global_size, 4)} mm); a mesh control only refines. Give a "
+            "smaller size."
+        )
+
+
+def mesh_control_entry(name: Any, size: Any, ratio: Any, count: Any) -> dict[str, Any]:
+    """One mesh control as the replies give it (unreadable values None)."""
+
+    def number(value: Any) -> float | None:
+        try:
+            return round(float(value), 4)
+        except (TypeError, ValueError):
+            return None
+
+    return {
+        "name": str(name),
+        "element_size_mm": number(size),
+        "ratio": number(ratio),
+        "entity_count": _int(count),
+    }
+
+
+# ---- mesh controls (COM) -----------------------------------------------------------
+
+
+def edge_at_point(
+    adapter: Any, faces: list[Any], point: list[float], label: str
+) -> Any:
+    """``(edge, description)`` of the edge through ``point`` (mm).
+
+    Raises:
+        LookupError: When the point is on no face, or on no edge of it.
+    """
+    from .face_selection import FaceEdgeSelector, _attempt, _flag, describe_edge
+
+    try:
+        face = FaceEdgeSelector(adapter).face_at_point(faces, point)
+    except LookupError:
+        raise LookupError(
+            f"Edge {label}: {point} mm is on no face of the model; give a point "
+            "on the edge."
+        ) from None
+    q = [c / 1000.0 for c in point]
+    best = None
+    for edge in _attempt(adapter, lambda: face.handle.GetEdges()) or []:
+        _flag(adapter, edge, "GetClosestPointOn")
+        closest = _attempt(adapter, lambda e=edge: list(e.GetClosestPointOn(*q)))
+        if not closest or len(closest) < 3:
+            continue
+        d = math.dist(closest[:3], q)
+        if best is None or d < best[0]:
+            best = (d, edge)
+    if best is None or best[0] > ON_EDGE_M:
+        raise LookupError(
+            f"Edge {label}: {point} mm is on a face but on none of its edges; give "
+            "a point on the edge."
+        )
+    return best[1], describe_edge(adapter, best[1])
+
+
+def resolve_edges(adapter: Any, items: list[Any]) -> tuple[list[Any], list[dict]]:
+    """``(edges, summaries)`` for validated ``edges`` items, all or nothing."""
+    from .face_selection import FaceEdgeSelector
+    from .simulation_assembly import (
+        check_items_for_document,
+        find_components,
+        is_assembly,
+    )
+
+    assembly = is_assembly(adapter)
+    check_items_for_document(items, assembly)
+    selector = FaceEdgeSelector(adapter)
+    handles, summaries = [], []
+    if assembly:
+        found = find_components(adapter, [item["component"] for item in items])
+    else:
+        part_faces = selector.faces()
+    for item in items:
+        if assembly:
+            faces = selector.component_faces(found[item["component"]])
+            point = item["point_mm"]
+        else:
+            faces, point = part_faces, item
+        edge, info = edge_at_point(adapter, faces, point, repr(item))
+        handles.append(edge)
+        summary = {k: info[k] for k in ("curve", "radius_mm") if k in info}
+        if assembly:
+            summary["component"] = item["component"]
+        summaries.append(summary)
+    return handles, summaries
+
+
+def read_mesh_controls(sess: Any, study: Any) -> list[dict[str, Any]]:
+    """Every mesh control of a study (name, size, ratio, entity count)."""
+    mesh = sess.flag(study.Mesh, "GetMeshControlAt")
+    controls = []
+    for i in range(int(sess._try(lambda: mesh.MeshControlCount, 0) or 0)):
+        obj = sess._try(lambda i=i: mesh.GetMeshControlAt(i))
+        if obj is None:
+            continue
+        controls.append(
+            mesh_control_entry(
+                sess._try(lambda o=obj: o.Name, ""),
+                sess._try(lambda o=obj: o.ElementSize),
+                sess._try(lambda o=obj: o.Ratio),
+                sess._try(lambda o=obj: o.EntityCount),
+            )
+        )
+    return controls
+
+
+def global_element_size(sess: Any, study: Any) -> float | None:
+    """The study's default (global) element size, mm; None when unread."""
+    from .simulation import _MESH_MM, _code, _out_double
+
+    mesh = sess.flag(study.Mesh, "GetDefaultElementSizeAndTolerance")
+    element, tolerance = _out_double(), _out_double()
+    sess._try(
+        lambda: mesh.GetDefaultElementSizeAndTolerance(_MESH_MM, element, tolerance)
+    )
+    try:
+        size = float(_code(element))
+    except (TypeError, ValueError):
+        return None
+    return size if size > 0 else None
+
+
+class SolidWorksSimulationMeshControlMixin:
+    """Local mesh refinement on faces or edges (``add_mesh_control``)."""
+
+    currentModel: Any
+
+    async def add_mesh_control(
+        self,
+        faces: list[Any] | None = None,
+        edges: list[Any] | None = None,
+        element_size_mm: float = 0.0,
+        ratio: float | None = None,
+        study: str | None = None,
+    ) -> Any:
+        """See ``SolidWorksAdapter.add_mesh_control``."""
+        from .simulation import (
+            _MESH_CURRENT,
+            _MESH_MM,
+            _code,
+            _invalid,
+            _out_int,
+            _variant,
+            error_name,
+        )
+        from .simulation_assembly import study_doc_problem
+
+        try:
+            where, items, size, growth = normalize_mesh_control(
+                faces, edges, element_size_mm, ratio
+            )
+        except ValueError as exc:
+            return _invalid(str(exc))
+        failure = study_doc_problem(self, "add_mesh_control")
+        if failure:
+            return failure
+
+        def _control(sess: Any) -> dict[str, Any]:
+            target = sess.study(study)
+            default = global_element_size(sess, target)
+            check_control_size(size, default)
+            if where == "faces":
+                handles, summaries = sess.resolve_faces(items)
+            else:
+                handles, summaries = resolve_edges(self, items)
+            mesh = sess.flag(target.Mesh, "ApplyMeshControl")
+            err = _out_int()
+            control = mesh.ApplyMeshControl(_variant("entities", handles), err)
+            if control is None or _code(err) not in (0, None):
+                raise RuntimeError(
+                    "SOLIDWORKS did not add the mesh control: "
+                    f"{error_name(MESH_CONTROL_ERRORS, _code(err))}."
+                )
+            sess.flag(control, "MeshControlBeginEdit", "MeshControlEndEdit")
+            control.MeshControlBeginEdit()
+            control.Units = _MESH_MM
+            control.ElementSize = size
+            control.Ratio = growth
+            code = control.MeshControlEndEdit()
+            if code not in (0, None):
+                raise RuntimeError(
+                    "SOLIDWORKS refused the mesh control settings: "
+                    f"{error_name(MESH_CONTROL_ERRORS, code)}."
+                )
+            entry = mesh_control_entry(
+                sess._try(lambda: control.Name, ""),
+                sess._try(lambda: control.ElementSize),
+                sess._try(lambda: control.Ratio),
+                sess._try(lambda: control.EntityCount),
+            )
+            if (
+                entry["element_size_mm"] is None
+                or abs(entry["element_size_mm"] - size) > 1e-6
+            ):
+                raise RuntimeError(
+                    f"SOLIDWORKS kept the mesh control at {entry['element_size_mm']} "
+                    f"mm, not {size} mm."
+                )
+            current = sess._try(lambda: target.Mesh.MeshState) == _MESH_CURRENT
+            return {
+                "study": str(target.Name),
+                **entry,
+                where: summaries,
+                "global_element_size_mm": None
+                if default is None
+                else round(default, 4),
+                "note": (
+                    "The study's mesh predates this control: call mesh_study to "
+                    "apply it before run_study."
+                    if current
+                    else "The next mesh_study or run_study applies it."
+                ),
+            }
+
+        return self._sim("add_mesh_control", _control)  # type: ignore[attr-defined]

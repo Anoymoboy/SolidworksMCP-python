@@ -167,3 +167,69 @@ async def test_mock_setup_on_an_assembly_and_without_a_document() -> None:
     ]
     assert listed["items"][2]["suppressed"] is None
     assert gone.data["counts"]["contact_set"] == 0
+
+
+@pytest.mark.asyncio
+async def test_mock_mesh_controls() -> None:
+    adapter = await _block()
+    coarse = (await adapter.mesh_study()).data
+
+    on_face = await adapter.add_mesh_control(["mock:6"], None, 0.5)
+    on_edge = await adapter.add_mesh_control(None, [[0.0, 0.0, 5.0]], 0.25, 2.0)
+    fine = (await adapter.mesh_study()).data
+    listed = (await adapter.list_study_setup()).data
+
+    assert on_face.data["name"] == "Control-1" and on_face.data["ratio"] == 1.5
+    assert on_face.data["note"].startswith("The study's mesh predates")
+    assert on_edge.data["edges"] == [{"curve": "linear"}]
+    assert fine["element_count"] == 2 * coarse["element_count"]
+    assert [c["name"] for c in fine["mesh_controls"]] == ["Control-1", "Control-2"]
+    assert listed["counts"]["mesh_control"] == 2
+    gone = await adapter.remove_study_item("Control-1")
+    assert gone.data["counts"]["mesh_control"] == 1
+
+
+@pytest.mark.asyncio
+async def test_mock_mesh_control_refusals() -> None:
+    adapter = await _block()
+    fresh = await adapter.add_mesh_control(["mock:0"], None, 0.5)
+    big = await adapter.add_mesh_control(["mock:0"], None, 1.0)
+    neither = await adapter.add_mesh_control(None, None, 0.5)
+    off_edge = await adapter.add_mesh_control(None, [[5.0, 5.0, 5.0]], 0.5)
+    off_face = await adapter.add_mesh_control(["mock:99"], None, 0.5)
+    on_part = await adapter.add_mesh_control(
+        None, [{"component": "c-1", "point_mm": [0.0, 0.0, 5.0]}], 0.5
+    )
+    no_study = await adapter.add_mesh_control(["mock:0"], None, 0.5, study="Nope")
+
+    assert fresh.data["note"] == "The next mesh_study or run_study applies it."
+    assert "not below the study's global element size (1.0 mm)" in (big.error or "")
+    assert "needs faces or edges" in (neither.error or "")
+    assert "on none of the model's edges" in (off_edge.error or "")
+    assert "not a face of the active part" in (off_face.error or "")
+    assert "names a component, but the active document is a part" in (
+        on_part.error or ""
+    )
+    assert "Nope" in (no_study.error or "")
+
+
+@pytest.mark.asyncio
+async def test_mock_mesh_control_on_an_assembly() -> None:
+    adapter = MockSolidWorksAdapter({})
+    await adapter.connect()
+    assert "No active model" in (
+        (await adapter.add_mesh_control(["mock:0"], None, 0.5)).error or ""
+    )
+    await adapter.create_assembly()
+    await adapter.insert_component("C:/parts/a.sldprt")
+    await adapter.create_study("S")
+
+    edge = await adapter.add_mesh_control(
+        None, [{"component": "component-1", "point_mm": [0.0, 0.0, 5.0]}], 0.5
+    )
+    unknown = await adapter.add_mesh_control(
+        None, [{"component": "nope-1", "point_mm": [0.0, 0.0, 5.0]}], 0.5
+    )
+
+    assert edge.data["edges"] == [{"curve": "linear", "component": "component-1"}]
+    assert "nope-1" in (unknown.error or "")

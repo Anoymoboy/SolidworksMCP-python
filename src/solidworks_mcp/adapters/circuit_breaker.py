@@ -1091,6 +1091,30 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
             error_results_are_failures=False,
         )
 
+    async def add_mesh_control(
+        self,
+        faces: list[Any] | None = None,
+        edges: list[Any] | None = None,
+        element_size_mm: float = 0.0,
+        ratio: float | None = None,
+        study: str | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Add a mesh control through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "add_mesh_control",
+            lambda: self.adapter.add_mesh_control(
+                faces, edges, element_size_mm, ratio, study
+            ),
+            input_dict={
+                "faces": faces,
+                "edges": edges,
+                "element_size_mm": element_size_mm,
+                "ratio": ratio,
+                "study": study,
+            },
+            error_results_are_failures=False,
+        )
+
     async def remove_study_item(
         self, name: str, study: str | None = None
     ) -> AdapterResult[dict[str, Any]]:

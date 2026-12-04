@@ -10,6 +10,7 @@ from solidworks_mcp.adapters.base import ExtrusionParameters
 from solidworks_mcp.tools.simulation import (
     AddFixtureInput,
     AddLoadInput,
+    AddMeshControlInput,
     RemoveStudyItemInput,
     register_simulation_tools,
 )
@@ -91,3 +92,36 @@ async def test_list_and_remove_tools(mcp_server, mock_adapter, mock_config) -> N
     assert "list_study_setup" in unknown["hint"]
     with pytest.raises(ValueError):
         RemoveStudyItemInput(name=" ")
+
+
+@pytest.mark.asyncio
+async def test_mesh_control_tool(mcp_server, mock_adapter, mock_config) -> None:  # noqa: ANN001
+    await register_simulation_tools(mcp_server, mock_adapter, mock_config)
+    tools: dict[str, Any] = {t.name: t.fn for t in await mcp_server.list_tools()}
+    await mock_adapter.create_part()
+    await mock_adapter.create_sketch("Front")
+    await mock_adapter.add_rectangle(0, 0, 10, 10)
+    await mock_adapter.exit_sketch()
+    await mock_adapter.create_extrusion(ExtrusionParameters(depth=10))
+    await tools["create_study"]({"name": "S"})
+
+    faces = await tools["add_mesh_control"](
+        {"faces": ["mock:0"], "element_size_mm": 0.5}
+    )
+    edges = await tools["add_mesh_control"](
+        {"edges": [[0, 0, 5]], "element_size_mm": 0.25, "ratio": 2}
+    )
+    big = await tools["add_mesh_control"]({"faces": ["mock:0"], "element_size_mm": 5})
+    meshed = await tools["mesh_study"]()
+
+    assert faces["message"].startswith(
+        "Added Control-1: 0.5 mm elements, ratio 1.5, on 1 face(s)"
+    )
+    assert edges["message"].startswith(
+        "Added Control-2: 0.25 mm elements, ratio 2.0, on 1 edge(s)"
+    )
+    assert big["status"] == "error" and big["error_type"] == "invalid_input"
+    assert "global element size" in big["hint"]
+    assert len(meshed["data"]["mesh_controls"]) == 2
+    with pytest.raises(ValueError):
+        AddMeshControlInput(element_size_mm=1)

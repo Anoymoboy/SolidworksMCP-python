@@ -378,6 +378,48 @@ class AddRemoteLoadInput(CompatInput):
         )
 
 
+class AddMeshControlInput(CompatInput):
+    """Input schema for a mesh control.
+
+    Attributes:
+        faces (list[_FaceItem] | None): Face ids or mm points.
+        edges (list[list[float] | dict[str, Any]] | None): Points on edges.
+        element_size_mm (float): The local element size, mm.
+        ratio (float | None): Growth from the control outwards.
+        study (str | None): Study name.
+    """
+
+    faces: list[_FaceItem] | None = Field(
+        default=None,
+        description=_FACES_DESCRIPTION + " Give faces or edges, not both.",
+    )
+    edges: list[list[float] | dict[str, Any]] | None = Field(
+        default=None,
+        description="Edges to refine at: [x, y, z] points in mm on each edge (a "
+        "hole's rim, a fillet's edge), or on an assembly {\"component\": <instance "
+        'name>, "point_mm": [x, y, z]} in that part\'s coordinates',
+    )
+    element_size_mm: float = Field(
+        description="Local element size in mm, below the study's global element "
+        "size (the reply of mesh_study, or about 5 % of the part's size)"
+    )
+    ratio: float | None = Field(
+        default=None,
+        description="How fast elements grow away from the control, 1.1 to 3 "
+        "(default 1.5)",
+    )
+    study: str | None = _STUDY_FIELD
+
+    def model_post_init(self, __context: Any) -> None:
+        _where, items, self.element_size_mm, self.ratio = _setup.normalize_mesh_control(
+            self.faces, self.edges, self.element_size_mm, self.ratio
+        )
+        if self.faces is not None:
+            self.faces = items
+        else:
+            self.edges = items
+
+
 class MeshStudyInput(CompatInput):
     """Input schema for meshing a study.
 
@@ -887,6 +929,47 @@ async def register_simulation_tools(
         )
 
     @mcp.tool()
+    async def add_mesh_control(input_data: AddMeshControlInput) -> dict[str, Any]:
+        """Refine a simulation study's mesh locally on faces or edges (a mesh control), where stress concentrates.
+
+        Use it at holes, fillets and notches where a value matters: a finer mesh
+        there gives a peak stress the coarse global mesh misses, without meshing
+        the whole part finely. `element_size_mm` must be below the study's global
+        element size; `ratio` (1.1 to 3, default 1.5) is how fast elements grow
+        away from it. The control takes effect at the next mesh: call `mesh_study`
+        again if the study is already meshed (`run_study` meshes only a study
+        with no mesh). Needs: a study. Changes: adds a mesh control. Returns:
+        `data` with `name`, `element_size_mm` and `ratio` as read back,
+        `entity_count`, `faces` or `edges` and `global_element_size_mm`.
+
+        Args:
+            input_data: The control. `faces` or `edges`, and `element_size_mm`,
+                are required; `ratio` (1.5) and `study` (the active one) are
+                optional.
+
+        Returns:
+            dict[str, Any]: The mesh control added.
+        """
+        input_data = normalize_input(input_data, AddMeshControlInput)
+        _supports("add_mesh_control")
+        result = await adapter.add_mesh_control(
+            input_data.faces,
+            input_data.edges,
+            input_data.element_size_mm,
+            input_data.ratio,
+            input_data.study,
+        )
+        require_success(result, context="Failed to add the mesh control")
+        data = result.data or {}
+        on = data.get("faces") if data.get("faces") is not None else data.get("edges")
+        kind = "face(s)" if data.get("faces") is not None else "edge(s)"
+        return _success(
+            result,
+            f"Added {data.get('name')}: {data.get('element_size_mm')} mm elements, "
+            f"ratio {data.get('ratio')}, on {len(on or [])} {kind}",
+        )
+
+    @mcp.tool()
     async def mesh_study(input_data: MeshStudyInput | None = None) -> dict[str, Any]:
         """Mesh a simulation study's part with solid elements, at the default or a given element size.
 
@@ -896,7 +979,8 @@ async def register_simulation_tools(
         'curvature' or 'blended_curvature' (an H-adaptive study needs 'standard').
         Needs: an open part with a study. Changes: the study's mesh. Returns:
         `data` with `quality`, `mesher`, `element_size_mm`, `node_count` and
-        `element_count`.
+        `element_count`, and `mesh_controls` (`name`, `element_size_mm`, `ratio`,
+        `entity_count`) when the study has any.
 
         Args:
             input_data: Optional: `quality` ('high'), `element_size_mm` (default

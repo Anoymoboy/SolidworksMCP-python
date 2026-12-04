@@ -1504,3 +1504,20 @@ async def test_torque_refusals(monkeypatch: pytest.MonkeyPatch) -> None:
     assert "axis applies to a torque" in (stray.error or "")
     assert "On an assembly a torque needs axis" in (assembly.error or "")
     assert lbc.calls == []
+
+
+@pytest.mark.asyncio
+async def test_mesh_study_lists_the_mesh_controls() -> None:
+    adapter = _Adapter()
+    await adapter.create_study("S")
+    mesh = adapter.swApp.manager.studies[0].Mesh
+    mesh.MeshControlCount = 1
+    mesh.GetMeshControlAt = lambda i: SimpleNamespace(  # type: ignore[attr-defined]
+        Name="Control-1", ElementSize=0.5, Ratio=1.5, EntityCount=1
+    )
+
+    meshed = await adapter.mesh_study()
+
+    assert meshed.data["mesh_controls"] == [
+        {"name": "Control-1", "element_size_mm": 0.5, "ratio": 1.5, "entity_count": 1}
+    ]

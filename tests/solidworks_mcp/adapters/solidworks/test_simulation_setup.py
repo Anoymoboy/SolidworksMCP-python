@@ -483,3 +483,282 @@ async def test_remove_refusals(_doc_ok: list[str]) -> None:
     assert (
         no_doc.error == "No active model" and no_doc_remove.error == "No active model"
     )
+
+
+# ---- mesh controls -----------------------------------------------------------------
+
+
+def test_normalize_mesh_control() -> None:
+    assert setup.normalize_mesh_control(["pr1:a"], None, 0.5, None) == (
+        "faces",
+        ["pr1:a"],
+        0.5,
+        1.5,
+    )
+    where, items, size, ratio = setup.normalize_mesh_control(
+        None, [[1, 2, 3], {"component": "a-1", "point_mm": [0, 0, 1]}], 1, 2
+    )
+    assert (where, size, ratio) == ("edges", 1.0, 2.0)
+    assert items[0] == [1.0, 2.0, 3.0] and items[1]["component"] == "a-1"
+    for faces, edges, size, ratio, message in (
+        (None, None, 1, None, "needs faces or edges"),
+        (["a"], [[0, 0, 0]], 1, None, "needs faces or edges"),
+        (["a"], None, 0, None, "element_size_mm must be a positive"),
+        (["a"], None, True, None, "element_size_mm must be a positive"),
+        (["a"], None, 1, 1.05, "ratio must be from 1.1 to 3.0"),
+        (["a"], None, 1, -1, "ratio must be a positive"),
+        (None, [], 1, None, "edges must be a non-empty list"),
+        (None, [[0, 0]], 1, None, r"is not an \[x, y, z\] point"),
+    ):
+        with pytest.raises(ValueError, match=message):
+            setup.normalize_mesh_control(faces, edges, size, ratio)
+
+
+def test_control_size_and_entry() -> None:
+    setup.check_control_size(0.5, 2.704)
+    setup.check_control_size(9.0, None)
+    with pytest.raises(ValueError, match=r"global element size \(2.704 mm\)"):
+        setup.check_control_size(3.0, 2.704)
+    assert setup.mesh_control_entry("Control-1", 0.5, 1.5, 1) == {
+        "name": "Control-1",
+        "element_size_mm": 0.5,
+        "ratio": 1.5,
+        "entity_count": 1,
+    }
+    assert setup.mesh_control_entry("C", None, "x", None)["element_size_mm"] is None
+
+
+class _Edge:
+    def __init__(self, closest: Any) -> None:
+        self.closest = closest
+
+    def GetClosestPointOn(self, x: float, y: float, z: float) -> Any:  # noqa: N802
+        if self.closest == "raise":
+            raise RuntimeError("no")
+        return self.closest
+
+
+class _Selector:
+    edges: list[Any] = []
+
+    def __init__(self, adapter: Any) -> None:
+        pass
+
+    def faces(self) -> list[Any]:
+        return ["part"]
+
+    def component_faces(self, component: Any) -> list[Any]:
+        return [f"faces of {component}"]
+
+    def face_at_point(self, faces: list[Any], point: list[float]) -> Any:
+        if point == [500.0, 500.0, 500.0]:
+            raise LookupError("off")
+        return SimpleNamespace(handle=SimpleNamespace(GetEdges=lambda: self.edges))
+
+
+@pytest.fixture
+def _edges(monkeypatch: pytest.MonkeyPatch) -> type[_Selector]:
+    from solidworks_mcp.adapters.solidworks import face_selection as fs
+    from solidworks_mcp.adapters.solidworks import simulation_assembly as asm
+
+    def attempt(adapter: Any, fn: Any, default: Any = None) -> Any:
+        try:
+            return fn()
+        except Exception:  # noqa: BLE001
+            return default
+
+    on = _Edge([0.0, 0.0, 0.0])
+    _Selector.edges = [_Edge(None), _Edge("raise"), _Edge([1.0]), _Edge([1, 1, 1]), on]
+    monkeypatch.setattr(fs, "FaceEdgeSelector", _Selector)
+    monkeypatch.setattr(fs, "_attempt", attempt)
+    monkeypatch.setattr(fs, "_flag", lambda *a: None)
+    monkeypatch.setattr(
+        fs,
+        "describe_edge",
+        lambda adapter, edge: {"curve": "circular", "radius_mm": 4.0, "center_mm": [0]},
+    )
+    monkeypatch.setattr(asm, "is_assembly", lambda adapter: False)
+    monkeypatch.setattr(
+        asm, "find_components", lambda adapter, names: {n: f"<{n}>" for n in names}
+    )
+    return _Selector
+
+
+def test_edges_resolve_on_a_part_and_an_assembly(
+    _edges: type[_Selector], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from solidworks_mcp.adapters.solidworks import simulation_assembly as asm
+
+    handles, summaries = setup.resolve_edges(object(), [[0.0, 0.0, 0.0]])
+    assert handles == [_edges.edges[-1]]
+    assert summaries == [{"curve": "circular", "radius_mm": 4.0}]
+    with pytest.raises(LookupError, match="on no face of the model"):
+        setup.resolve_edges(object(), [[500.0, 500.0, 500.0]])
+    _edges.edges = [_Edge([1.0, 1.0, 1.0])]
+    with pytest.raises(LookupError, match="on none of its edges"):
+        setup.resolve_edges(object(), [[0.0, 0.0, 0.0]])
+    _edges.edges = [_Edge([0.0, 0.0, 0.0])]
+    monkeypatch.setattr(asm, "is_assembly", lambda adapter: True)
+    item = {"component": "a-1", "point_mm": [0.0, 0.0, 0.0]}
+    _h, summaries = setup.resolve_edges(object(), [item])
+    assert summaries[0]["component"] == "a-1"
+
+
+class _Control:
+    def __init__(self, keep: float | None = None, end: int = 0) -> None:
+        self.Name = "Control-1"
+        self.ElementSize = 2.7
+        self.Ratio = 1.4
+        self.Units = -1
+        self.EntityCount = 1
+        self.keep, self.end = keep, end
+        self.edits: list[str] = []
+
+    def MeshControlBeginEdit(self) -> None:  # noqa: N802
+        self.edits.append("begin")
+
+    def MeshControlEndEdit(self) -> int:  # noqa: N802
+        self.edits.append("end")
+        if self.keep is not None:
+            self.ElementSize = self.keep
+        return self.end
+
+
+class _ControlMesh:
+    def __init__(self, control: Any = None, err: int = 0, state: int = 0) -> None:
+        self.control = control if control is not None else _Control()
+        self.err = err
+        self.MeshState = state
+        self.applied: list[Any] = []
+        self.controls: list[Any] = []
+
+    def GetDefaultElementSizeAndTolerance(self, unit: int, el: Any, tol: Any) -> None:  # noqa: N802
+        el.value, tol.value = 2.704, 0.135
+
+    def ApplyMeshControl(self, entities: Any, err: Any) -> Any:  # noqa: N802
+        self.applied.append(entities)
+        err.value = self.err
+        if self.err:
+            return None
+        self.controls.append(self.control)
+        return self.control
+
+    @property
+    def MeshControlCount(self) -> int:  # noqa: N802
+        return len(self.controls) + 1
+
+    def GetMeshControlAt(self, i: int) -> Any:  # noqa: N802
+        return self.controls[i] if i < len(self.controls) else None
+
+
+class _Box:
+    def __init__(self, value: Any) -> None:
+        self.value = value
+
+
+@pytest.fixture
+def _variants(monkeypatch: pytest.MonkeyPatch) -> None:
+    from solidworks_mcp.adapters.solidworks import simulation as sim
+
+    monkeypatch.setattr(
+        sim,
+        "_variant",
+        lambda kind, value: _Box(value) if kind.startswith("out") else value,
+    )
+
+
+class _MeshAdapter(setup.SolidWorksSimulationMeshControlMixin, _SetupAdapter):
+    pass
+
+
+def _mesh_adapter(mesh: _ControlMesh) -> _MeshAdapter:
+    adapter = _MeshAdapter(SimpleNamespace(Name="S", Mesh=mesh))
+    real_sim = adapter._sim
+
+    def sim_with_faces(operation: str, fn: Any) -> Any:
+        def wrapped(sess: Any) -> Any:
+            sess.resolve_faces = lambda items: (
+                ["face"],
+                [{"face_id": i, "surface": "cylinder"} for i in items],
+            )
+            return fn(sess)
+
+        return real_sim(operation, wrapped)
+
+    adapter._sim = sim_with_faces  # type: ignore[method-assign]
+    return adapter
+
+
+@pytest.mark.asyncio
+@pytest.mark.usefixtures("_variants")
+async def test_add_mesh_control_on_faces_and_edges(
+    _doc_ok: list[str], _edges: type[_Selector]
+) -> None:
+    mesh = _ControlMesh()
+    adapter = _mesh_adapter(mesh)
+
+    on_faces = await adapter.add_mesh_control(["pr1:hole"], None, 0.5)
+    mesh.MeshState = 1  # meshed: the control waits for mesh_study
+    mesh.control = _Control()
+    on_edges = await adapter.add_mesh_control(None, [[0.0, 0.0, 0.0]], 1.0, 2.0)
+
+    assert on_faces.data == {
+        "study": "S",
+        "name": "Control-1",
+        "element_size_mm": 0.5,
+        "ratio": 1.5,
+        "entity_count": 1,
+        "faces": [{"face_id": "pr1:hole", "surface": "cylinder"}],
+        "global_element_size_mm": 2.704,
+        "note": "The next mesh_study or run_study applies it.",
+    }
+    assert mesh.applied[0] == ["face"] and mesh.controls[0].Units == 0
+    assert mesh.controls[0].edits == ["begin", "end"]
+    assert on_edges.data["edges"] == [{"curve": "circular", "radius_mm": 4.0}]
+    assert on_edges.data["ratio"] == 2.0
+    assert on_edges.data["note"].startswith("The study's mesh predates")
+    listed = setup.read_mesh_controls(_Sess(), SimpleNamespace(Mesh=mesh))
+    assert [c["element_size_mm"] for c in listed] == [0.5, 1.0]
+
+
+@pytest.mark.asyncio
+@pytest.mark.usefixtures("_variants")
+async def test_add_mesh_control_refusals(_doc_ok: list[str]) -> None:
+    big = await _mesh_adapter(_ControlMesh()).add_mesh_control(["a"], None, 3.0)
+    bad = await _mesh_adapter(_ControlMesh()).add_mesh_control(None, None, 1.0)
+    refused = await _mesh_adapter(_ControlMesh(err=6)).add_mesh_control(
+        ["a"], None, 1.0
+    )
+    ended = await _mesh_adapter(_ControlMesh(_Control(end=6))).add_mesh_control(
+        ["a"], None, 1.0
+    )
+    kept = await _mesh_adapter(_ControlMesh(_Control(keep=2.7))).add_mesh_control(
+        ["a"], None, 1.0
+    )
+    _doc_ok.append("refuse")
+    no_doc = await _mesh_adapter(_ControlMesh()).add_mesh_control(["a"], None, 1.0)
+
+    assert "not below the study's global element size (2.704 mm)" in (big.error or "")
+    assert "needs faces or edges" in (bad.error or "")
+    assert "did not add the mesh control: ElementSize (6)" in (refused.error or "")
+    assert "refused the mesh control settings: ElementSize (6)" in (ended.error or "")
+    assert "kept the mesh control at 2.7 mm, not 1.0 mm" in (kept.error or "")
+    assert no_doc.error == "No active model"
+
+
+@pytest.mark.usefixtures("_variants")
+def test_global_element_size_unreadable() -> None:
+    class _Broken:
+        def GetDefaultElementSizeAndTolerance(
+            self, unit: int, el: Any, tol: Any
+        ) -> None:  # noqa: N802
+            el.value = None
+
+    class _Zero:
+        def GetDefaultElementSizeAndTolerance(
+            self, unit: int, el: Any, tol: Any
+        ) -> None:  # noqa: N802
+            el.value = 0.0
+
+    assert setup.global_element_size(_Sess(), SimpleNamespace(Mesh=_Broken())) is None
+    assert setup.global_element_size(_Sess(), SimpleNamespace(Mesh=_Zero())) is None

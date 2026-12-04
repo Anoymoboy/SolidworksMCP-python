@@ -1947,17 +1947,124 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
             kind = "standard" if adaptive == "h" else previous
         used = size if size is not None else 1.0
         cells = max(1, round((10.0 / used) ** 3))
+        refined = 2 if entry.get("mesh_controls") else 1  # controls add elements
         entry["mesh"] = {
             "quality": level,
             "mesher": kind,
             "element_size_mm": used,
-            "node_count": cells * (10 if level == "high" else 4),
-            "element_count": cells * 6,
+            "node_count": cells * (10 if level == "high" else 4) * refined,
+            "element_count": cells * 6 * refined,
         }
         entry["results"] = None
+        data = {"study": entry["name"], **entry["mesh"]}
+        if entry.get("mesh_controls"):
+            from .solidworks.simulation_setup import mesh_control_entry
+
+            data["mesh_controls"] = [
+                mesh_control_entry(
+                    c["name"], c["element_size_mm"], c["ratio"], c["entities"]
+                )
+                for c in entry["mesh_controls"]
+            ]
+        return AdapterResult(status=AdapterResultStatus.SUCCESS, data=data)
+
+    #: The mock's global element size, mm (mesh_study's default).
+    _MOCK_GLOBAL_ELEMENT_MM = 1.0
+
+    def _mock_resolve_edges(
+        self, items: list[Any]
+    ) -> tuple[list[dict[str, Any]], str | None]:
+        """Points on an edge of the canned 10 mm block (two coordinates at 0 or 10)."""
+        from .solidworks.simulation_assembly import check_items_for_document
+
+        try:
+            check_items_for_document(items, self._mock_is_assembly())
+        except ValueError as exc:
+            return [], str(exc)
+        out = []
+        for item in items:
+            point = item["point_mm"] if isinstance(item, dict) else item
+            if isinstance(item, dict):
+                missing = self._mock_component_problem(item["component"])
+                if missing:
+                    return [], missing
+            on_rim = sum(1 for c in point if abs(c) < 1e-6 or abs(c - 10.0) < 1e-6)
+            if on_rim < 2 or not all(-1e-6 <= c <= 10.0 + 1e-6 for c in point):
+                return [], (
+                    f"Edge {item!r}: {point} mm is on none of the model's edges; "
+                    "give a point on the edge."
+                )
+            summary: dict[str, Any] = {"curve": "linear"}
+            if isinstance(item, dict):
+                summary["component"] = item["component"]
+            out.append(summary)
+        return out, None
+
+    async def add_mesh_control(
+        self,
+        faces: list[Any] | None = None,
+        edges: list[Any] | None = None,
+        element_size_mm: float = 0.0,
+        ratio: float | None = None,
+        study: str | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mock a local mesh control on faces or edges of the canned block."""
+        from .solidworks.simulation_setup import (
+            check_control_size,
+            mesh_control_entry,
+            normalize_mesh_control,
+        )
+
+        def _error(message: str) -> AdapterResult[dict[str, Any]]:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=message)
+
+        try:
+            where, items, size, growth = normalize_mesh_control(
+                faces, edges, element_size_mm, ratio
+            )
+        except ValueError as exc:
+            return _error(str(exc))
+        failure = self._mock_study_doc_check("add_mesh_control")
+        if failure:
+            return failure
+        entry, problem = self._mock_study(study)
+        if problem:
+            return problem
+        assert entry is not None
+        try:
+            check_control_size(size, self._MOCK_GLOBAL_ELEMENT_MM)
+        except ValueError as exc:
+            return _error(str(exc))
+        if where == "faces":
+            resolved, error = self._mock_resolve_faces(items)
+        else:
+            resolved, error = self._mock_resolve_edges(items)
+        if error:
+            return _error(error)
+        name = self._mock_item_name(entry, "Control")
+        entry.setdefault("mesh_controls", []).append(
+            {
+                "name": name,
+                "entities": len(resolved),
+                "element_size_mm": size,
+                "ratio": growth,
+            }
+        )
+        current = entry["mesh"] is not None
         return AdapterResult(
             status=AdapterResultStatus.SUCCESS,
-            data={"study": entry["name"], **entry["mesh"]},
+            data={
+                "study": entry["name"],
+                **mesh_control_entry(name, size, growth, len(resolved)),
+                where: resolved,
+                "global_element_size_mm": self._MOCK_GLOBAL_ELEMENT_MM,
+                "note": (
+                    "The study's mesh predates this control: call mesh_study to "
+                    "apply it before run_study."
+                    if current
+                    else "The next mesh_study or run_study applies it."
+                ),
+            },
         )
 
     async def run_study(
