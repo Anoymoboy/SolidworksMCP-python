@@ -80,3 +80,90 @@ async def test_a_torque_on_an_assembly_needs_an_axis() -> None:
     )
 
     assert "On an assembly a torque needs axis" in (refused.error or "")
+
+
+@pytest.mark.asyncio
+async def test_mock_list_and_remove() -> None:
+    adapter = await _block()
+    await adapter.add_fixture(["mock:1"])
+    await adapter.add_load(["mock:0"], "force", 1000.0)
+    await adapter.add_load(["mock:0"], "force", 1000.0)
+    await adapter.add_remote_load(
+        ["mock:0"], [1.0, 0.0, 0.0], [20.0, 5.0, 5.0], "rigid"
+    )
+    await adapter.add_gravity("Top Plane")
+    await adapter.run_study()
+
+    listed = (await adapter.list_study_setup()).data
+    removed = await adapter.remove_study_item("force-2")
+    again = await adapter.add_load(["mock:0"], "force", 5.0)
+
+    assert [(i["name"], i["kind"], i["type"]) for i in listed["items"]] == [
+        ("Fixed-1", "fixture", "fixed"),
+        ("Force-1", "load", "force"),
+        ("Force-2", "load", "force"),
+        ("Remote Load-1", "load", "remote"),
+        ("Gravity-1", "load", "gravity"),
+    ]
+    assert listed["counts"]["load"] == 4
+    assert removed.data["removed"] == {
+        "name": "Force-2",
+        "kind": "load",
+        "type": "force",
+    }
+    assert removed.data["results_stale"] is True
+    assert again.data["name"] == "Force-3"  # names are not reused
+    studies = (await adapter.list_studies()).data["studies"][0]
+    assert studies["load_count"] == 4
+
+
+@pytest.mark.asyncio
+async def test_mock_remove_refusals() -> None:
+    adapter = await _block()
+    await adapter.add_fixture(["mock:1"])
+    await adapter.add_load(["mock:0"], "force", 10.0)
+
+    unknown = await adapter.remove_study_item("Force-9")
+    blank = await adapter.remove_study_item("")
+    other = await adapter.list_study_setup("Nope")
+    other_remove = await adapter.remove_study_item("Fixed-1", "Nope")
+    fixed = await adapter.remove_study_item("Fixed-1")
+
+    assert "has no item named 'Force-9'" in (unknown.error or "")
+    assert "Fixed-1, Force-1" in (unknown.error or "")
+    assert "study item's name" in (blank.error or "")
+    assert "Nope" in (other.error or "") and "Nope" in (other_remove.error or "")
+    assert fixed.data["results_stale"] is False
+    assert fixed.data["counts"]["fixture"] == 0
+
+
+@pytest.mark.asyncio
+async def test_mock_setup_on_an_assembly_and_without_a_document() -> None:
+    adapter = MockSolidWorksAdapter({})
+    await adapter.connect()
+    assert "No active model" in ((await adapter.list_study_setup()).error or "")
+    assert "No active model" in (
+        (await adapter.remove_study_item("Fixed-1")).error or ""
+    )
+    await adapter.create_assembly()
+    await adapter.insert_component("C:/parts/a.sldprt")
+    await adapter.insert_component("C:/parts/b.sldprt", 50, 0, 0)
+    await adapter.create_study("S")
+    a = {"component": "component-1", "point_mm": [10.0, 5.0, 5.0]}
+    b = {"component": "component-2", "point_mm": [0.0, 5.0, 5.0]}
+    await adapter.add_contact_set([a], [b])
+    await adapter.add_pin_connector([a], [b])
+    adapter._mock_sim()["studies"][0]["mesh_controls"] = [
+        {"name": "Control-1", "entities": 1}
+    ]
+
+    listed = (await adapter.list_study_setup()).data
+    gone = await adapter.remove_study_item("Contact Set-1")
+
+    assert [(i["kind"], i["type"]) for i in listed["items"]] == [
+        ("contact_set", "no_penetration"),
+        ("connector", "pin"),
+        ("mesh_control", "mesh_control"),
+    ]
+    assert listed["items"][2]["suppressed"] is None
+    assert gone.data["counts"]["contact_set"] == 0

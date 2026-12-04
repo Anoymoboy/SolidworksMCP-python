@@ -135,7 +135,8 @@ async def test_the_workflow_through_the_tools(
         {"faces": ["mock:1"], "fixture_type": "immovable"}
     )
     assert pinned["message"] == "Made immovable 1 face(s) (plane)"
-    assert pinned["data"]["name"] == "Immovable-2"
+    # numbered per label, as SOLIDWORKS does
+    assert pinned["data"]["name"] == "Immovable-1"
     load = await tools["add_load"](
         {"faces": ["mock:0"], "load_type": "force", "value": 1000}
     )

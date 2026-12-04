@@ -1471,6 +1471,35 @@ class SolidWorksAdapter(ABC):
         """
         return self._not_implemented("list_studies")
 
+    async def list_study_setup(
+        self, study: str | None = None
+    ) -> AdapterResult[dict[str, Any]]:
+        """Every fixture, load, contact set, connector and mesh control of a study.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``study``, ``items`` (``name`` as
+            SOLIDWORKS holds it, ``kind`` - ``fixture``, ``load``,
+            ``contact_set``, ``connector`` or ``mesh_control`` - ``type``,
+            ``entity_count`` and ``suppressed``) and ``counts`` per kind.
+        """
+        return self._not_implemented("list_study_setup")
+
+    async def remove_study_item(
+        self, name: str, study: str | None = None
+    ) -> AdapterResult[dict[str, Any]]:
+        """Delete one study item by its name (exact, else ignoring case).
+
+        The study's results, if any, are left in place but are stale until
+        the next solve. An unknown name is an ERROR listing the items, and
+        nothing is removed.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``study``, ``removed`` (``name``,
+            ``kind``, ``type``), ``counts`` per kind left and
+            ``results_stale``.
+        """
+        return self._not_implemented("remove_study_item")
+
     async def create_solid_copy(
         self, output_path: str | None = None
     ) -> AdapterResult[dict[str, Any]]:

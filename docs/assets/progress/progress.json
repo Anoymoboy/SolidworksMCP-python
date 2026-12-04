@@ -1,8 +1,8 @@
 {
  "tools": {
-  "total": 238,
+  "total": 240,
   "by_level": {
-   "stable": 164,
+   "stable": 166,
    "beta": 23,
    "experimental": 11,
    "planned": 40
@@ -1199,6 +1199,13 @@
     "summary": "List the active part's simulation studies and how far each is set up."
    },
    {
+    "name": "list_study_setup",
+    "family": "simulation",
+    "level": "stable",
+    "reason": "",
+    "summary": "List a simulation study's fixtures, loads, contact sets, connectors and mesh controls by name."
+   },
+   {
     "name": "list_surface_bodies",
     "family": "surfacing",
     "level": "stable",
@@ -1372,6 +1379,13 @@
     "level": "stable",
     "reason": "",
     "summary": "Rebuild the active model and report each feature that fails, with the reason and a fix."
+   },
+   {
+    "name": "remove_study_item",
+    "family": "simulation",
+    "level": "stable",
+    "reason": "",
+    "summary": "Remove one fixture, load, contact set, connector or mesh control from a simulation study by name."
    },
    {
     "name": "rename_feature",

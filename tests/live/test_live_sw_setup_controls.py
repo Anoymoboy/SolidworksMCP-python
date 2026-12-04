@@ -11,7 +11,11 @@ MCP tools as an agent would call them:
   the surface within 5 % of T L / (2 G J) x r and the peak von Mises within
   5 % of sqrt(3) x 16 T / (pi d^3); the same torque about a named axis
   gives the same twist; a symmetry fixture on the cylinder and a torque on
-  a flat face are refused.
+  a flat face are refused;
+- a 10 x 10 x 100 mm bar with two 1000 N end loads: `list_study_setup`
+  names them, `remove_study_item` removes one (results then stale) and
+  refuses an unknown name, and the next solve's reaction is 1000 N
+  within 0.5 %.
 
 Run one with::
 
@@ -30,6 +34,9 @@ from typing import Any
 import pytest
 
 from tests.live.evidence import evidence
+from tests.live.test_live_sw_static_simulation import (
+    _bar as _axial_bar,
+)
 from tests.live.test_live_sw_static_simulation import _ok, _part_template, _tools
 
 _E, _NU = 210000.0, 0.28  # MPa, Plain Carbon Steel in the SOLIDWORKS library
@@ -186,3 +193,43 @@ async def test_torque_twists_a_shaft(scratch):
     assert again["displacement_mm"]["max_resultant"]["value"] == pytest.approx(
         twist, rel=0.01
     )
+
+
+@pytest.mark.asyncio
+async def test_remove_a_load_by_name(scratch):
+    adapter = scratch.adapter
+    tools = await _tools(adapter)
+    fixed_end, free_end = await _axial_bar(adapter, tools)
+    await _ok(tools["create_study"], {"name": "Replace"})
+    await _ok(tools["set_study_material"], {"material_name": "Plain Carbon Steel"})
+    await _ok(tools["add_fixture"], {"faces": [fixed_end]})
+    for _ in range(2):
+        await _ok(
+            tools["add_load"],
+            {"faces": [free_end], "load_type": "force", "value": 1000},
+        )
+    listed = await _ok(tools["list_study_setup"], label="list_study_setup")
+    names = [(i["name"], i["kind"], i["type"]) for i in listed["items"]]
+    assert names == [
+        ("Fixed-1", "fixture", "fixed"),
+        ("Force-1", "load", "force"),
+        ("Force-2", "load", "force"),
+    ]
+    await _ok(tools["run_study"])
+    both = await _ok(tools["get_study_results"])
+    assert abs(both["reaction_force_n"]["x"]) == pytest.approx(2000.0, rel=0.005)
+
+    unknown = await tools["remove_study_item"]({"name": "Force-9"})
+    evidence("remove_study_item Force-9", unknown)
+    assert unknown["status"] == "error" and "Force-1, Force-2" in unknown["message"]
+    removed = await _ok(
+        tools["remove_study_item"], {"name": "Force-2"}, "remove_study_item"
+    )
+    assert removed["results_stale"] is True
+    assert removed["counts"]["load"] == 1
+
+    await _ok(tools["run_study"])
+    one = await _ok(tools["get_study_results"], label="results after removal")
+    reaction = abs(one["reaction_force_n"]["x"])
+    evidence("reaction", {"before_n": both["reaction_force_n"], "after_n": reaction})
+    assert reaction == pytest.approx(1000.0, rel=0.005)

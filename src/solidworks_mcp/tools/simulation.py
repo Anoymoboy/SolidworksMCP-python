@@ -325,6 +325,24 @@ class AddLoadInput(CompatInput):
             self.beams = on_beams
 
 
+class RemoveStudyItemInput(CompatInput):
+    """Input schema for removing a study item.
+
+    Attributes:
+        name (str): The item's name, as list_study_setup gives it.
+        study (str | None): Study name.
+    """
+
+    name: str = Field(
+        description="The item's name as list_study_setup lists it (e.g. 'Force-2', "
+        "'Fixed-1', 'Local Interaction-1')"
+    )
+    study: str | None = _STUDY_FIELD
+
+    def model_post_init(self, __context: Any) -> None:
+        self.name = _setup.validate_item_name(self.name)
+
+
 class AddRemoteLoadInput(CompatInput):
     """Input schema for a remote load.
 
@@ -1114,6 +1132,63 @@ async def register_simulation_tools(
             f"{len(data.get('studies') or [])} study(ies); active: "
             f"{data.get('active_study')}",
         )
+
+    @mcp.tool()
+    async def list_study_setup(input_data: StudyInput | None = None) -> dict[str, Any]:
+        """List a simulation study's fixtures, loads, contact sets, connectors and mesh controls by name.
+
+        Use it to see what a study holds before changing it, and to get the exact
+        names `remove_study_item` takes. Needs: a study. Read-only. Returns: `data`
+        with `study`, `items` (`name` as SOLIDWORKS holds it, `kind` - 'fixture',
+        'load', 'contact_set', 'connector' or 'mesh_control' - `type` such as
+        'fixed', 'symmetry', 'force', 'pressure', 'torque', 'remote', 'gravity',
+        'bolt', 'pin', 'no_penetration', `entity_count` and `suppressed`) and
+        `counts` per kind.
+
+        Args:
+            input_data: Optional: `study` (the active one).
+
+        Returns:
+            dict[str, Any]: The study's items.
+        """
+        input_data = normalize_input(input_data or StudyInput(), StudyInput)
+        _supports("list_study_setup")
+        result = await adapter.list_study_setup(input_data.study)
+        require_success(result, context="Failed to list the study setup")
+        data = result.data or {}
+        counts = data.get("counts") or {}
+        listed = ", ".join(f"{n} {k}" for k, n in counts.items() if n) or "nothing"
+        return _success(result, f"Study {data.get('study')!r} holds {listed}")
+
+    @mcp.tool()
+    async def remove_study_item(input_data: RemoveStudyItemInput) -> dict[str, Any]:
+        """Remove one fixture, load, contact set, connector or mesh control from a simulation study by name.
+
+        Change a setup without starting a new study: remove an item, then add its
+        replacement. Take the name from `list_study_setup` (an exact match first,
+        else ignoring case); an unknown name is an error listing the study's items,
+        and nothing is removed. Results already solved stay until the next solve but
+        no longer match the setup (`results_stale`): call `run_study` again before
+        reading them. Needs: a study. Changes: deletes the item. Returns: `data` with
+        `removed` (`name`, `kind`, `type`), `counts` per kind left and
+        `results_stale`.
+
+        Args:
+            input_data: `name` (required) and `study` (the active one).
+
+        Returns:
+            dict[str, Any]: What was removed and what is left.
+        """
+        input_data = normalize_input(input_data, RemoveStudyItemInput)
+        _supports("remove_study_item")
+        result = await adapter.remove_study_item(input_data.name, input_data.study)
+        require_success(result, context="Failed to remove the study item")
+        data = result.data or {}
+        removed = data.get("removed") or {}
+        text = f"Removed {removed.get('kind')} {removed.get('name')!r}"
+        if data.get("results_stale"):
+            text += "; the study's results are stale - call run_study again"
+        return _success(result, text)
 
     @mcp.tool()
     async def create_solid_copy(

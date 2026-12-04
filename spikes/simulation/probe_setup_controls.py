@@ -50,7 +50,7 @@ from solidworks_mcp.adapters.pywin32_adapter import PyWin32Adapter
 from solidworks_mcp.adapters.solidworks import simulation as S
 from solidworks_mcp.adapters.solidworks.io import _sw_type_info
 
-CASES = ("shaft", "half", "lug", "setup", "mesh", "probe", "comp", "axis")
+CASES = ("shaft", "half", "lug", "setup", "mesh", "probe", "comp", "axis", "remove")
 VON, MPA, MM = 9, 3, 0
 
 
@@ -517,12 +517,75 @@ async def case_axis(a):
     raw(a, "probe_axis", fn)
 
 
+async def case_remove(a):
+    """Every item kind on an assembly study: Type codes, names, deletes."""
+    import probe_assembly_simulation as A
+
+    os.makedirs(A.FOLDER, exist_ok=True)
+    pa, pb = await A.plates(a, hole=True)
+    names = await A.make_assembly(a, [(pa, 50, 0, 0), (pb, 0, 0, 10)])
+    ca, cb = names
+    try:
+        steps = (
+            ("study", a.create_study("Remove")),
+            ("fixture", a.add_fixture([{"component": ca, "point_mm": [0, 10, 5]}])),
+            ("contact", a.add_contact_set(
+                [{"component": ca, "point_mm": [60, 40, 10]}],
+                [{"component": cb, "point_mm": [40, 40, 0]}],
+            )),
+            ("pin", a.add_pin_connector(
+                [{"component": ca, "point_mm": [30, 25, 5]}],
+                [{"component": cb, "point_mm": [80, 25, 5]}],
+            )),
+            ("pressure", a.add_load([{"component": cb, "point_mm": [100, 25, 5]}], "pressure", 1.0)),
+            ("remote", a.add_remote_load(
+                [{"component": cb, "point_mm": [100, 10, 5]}], [10.0, 0.0, 0.0], [200.0, 0.0, 0.0], "rigid"
+            )),
+            ("gravity", a.add_gravity("Top Plane")),
+        )
+        for label, call in steps:
+            r = await call
+            p(label, r.status, r.error, (r.data or {}).get("name") if isinstance(r.data, dict) else None)
+
+        def fn(sess):
+            st = sess.study(None)
+            listing(sess, st)
+            cm = sess.flag(st.ContactManager, "GetContactSetAt", "DeleteContactSet")
+            count = sess._try(lambda: cm.ContactSetCount, "X")
+            p("ContactSetCount", count)
+            contacts = []
+            for i in range(int(count or 0)):
+                cs = sess._try(lambda i=i: cm.GetContactSetAt(i))
+                row = {k: sess._try(lambda k=k, c=cs: getattr(c, k), "X") for k in ("ContactName", "ContactSetType", "State", "SourceEntityCount", "TargetEntityCount", "Name")}
+                p("  contact", i, row)
+                contacts.append(row["ContactName"])
+            lbc = sess.flag(st.LoadsAndRestraintsManager, "GetLoadsAndRestraints", "DeleteLoadsAndRestraints")
+            pin = None
+            for i in range(int(lbc.Count)):
+                item = lbc.GetLoadsAndRestraints(i, S._out_int())
+                if sess._try(lambda o=item: int(o.Type)) == 34:
+                    pin = sess._try(lambda o=item: o.Name)
+            p("delete pin", pin, tryp("  DeleteLoadsAndRestraints", lambda: lbc.DeleteLoadsAndRestraints(pin)))
+            p("  lbc count", lbc.Count)
+            for name in contacts:
+                p("delete contact", name, tryp("  DeleteContactSet", lambda n=name: cm.DeleteContactSet(n)))
+            p("  ContactSetCount", sess._try(lambda: cm.ContactSetCount, "X"))
+            tryp("DeleteContactSet missing", lambda: cm.DeleteContactSet("Nope-9"))
+            listing(sess, st)
+            return "ok"
+
+        raw(a, "probe_remove", fn)
+    finally:
+        p("close assembly", (await a.close_model(save=False)).status)
+        A.close_scratch(a)
+
+
 async def main(case):
     a = PyWin32Adapter({})
     await a.connect()
     try:
-        if case == "comp":
-            await case_comp(a)
+        if case in ("comp", "remove"):
+            await globals()[f"case_{case}"](a)
             return
         assert (await a.create_part(template=template())).is_success
         try:

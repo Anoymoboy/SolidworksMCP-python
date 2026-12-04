@@ -238,3 +238,260 @@ def named_axis(sess: Any, model: Any, name: str) -> tuple[Any, dict[str, Any] | 
         else None
     )
     return feature, reference_axis_geometry(params)
+
+
+# ---- the setup listing (pure) ------------------------------------------------------
+
+#: ``ICWLoadsAndRestraints.Type`` (``swsLoadsAndRestraintsType_e``, and the
+#: connector codes read live) to ``(kind, type)``; None types are refined by
+#: ``RestraintType`` or ``ForceType``.
+ITEM_TYPES: dict[int, tuple[str, str | None]] = {
+    1: ("load", "pressure"),
+    2: ("fixture", None),
+    3: ("load", None),
+    4: ("load", "gravity"),
+    11: ("load", "remote"),
+    13: ("load", "bearing"),
+    34: ("connector", "pin"),
+    36: ("connector", "bolt"),
+}
+#: ``swsRestraintType_e`` to the ``fixture_type`` names.
+RESTRAINT_NAMES = {0: "fixed", 1: "immovable", 2: "symmetry", 3: "roller", 4: "hinge"}
+#: ``swsForceType_e`` to load types (directional and normal are both forces).
+FORCE_NAMES = {0: "force", 1: "force", 2: "torque"}
+#: Every item kind, in listing order.
+ITEM_KINDS = ("fixture", "load", "contact_set", "connector", "mesh_control")
+
+
+def _int(value: Any) -> int | None:
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def classify_item(
+    type_code: Any, restraint_type: Any, force_type: Any
+) -> tuple[str, str]:
+    """``(kind, type)`` of a loads-and-restraints item.
+
+    Unknown codes give ``("other", "type <code>")`` rather than a guess.
+    """
+    code = _int(type_code)
+    kind, name = (
+        ITEM_TYPES.get(code, ("other", None)) if code is not None else ("other", None)
+    )
+    if kind == "fixture":
+        sub = _int(restraint_type)
+        name = (
+            RESTRAINT_NAMES.get(sub, f"restraint {sub}")
+            if sub is not None
+            else "fixture"
+        )
+    elif kind == "load" and name is None:
+        sub = _int(force_type)
+        name = FORCE_NAMES.get(sub, f"force {sub}") if sub is not None else "force"
+    elif kind == "other":
+        name = f"type {code}"
+    return kind, str(name)
+
+
+def setup_item(
+    name: Any, kind: str, item_type: str, entity_count: Any, state: Any
+) -> dict[str, Any]:
+    """One ``list_study_setup`` entry (``suppressed`` None when unreadable)."""
+    code = _int(state)
+    return {
+        "name": str(name),
+        "kind": kind,
+        "type": item_type,
+        "entity_count": _int(entity_count),
+        "suppressed": None if code is None else code == 1,
+    }
+
+
+def kind_counts(items: list[dict[str, Any]]) -> dict[str, int]:
+    """How many items of each kind (every kind present, zero when none)."""
+    counts = dict.fromkeys(ITEM_KINDS, 0)
+    for item in items:
+        counts[item["kind"]] = counts.get(item["kind"], 0) + 1
+    return counts
+
+
+def validate_item_name(name: Any) -> str:
+    """A study item's name, stripped; raises ``ValueError`` when blank."""
+    text = str(name).strip() if isinstance(name, str) else ""
+    if not text:
+        raise ValueError(
+            "name must be a study item's name as list_study_setup gives it "
+            f"(got {name!r})."
+        )
+    return text
+
+
+def find_item(items: list[dict[str, Any]], name: str, study: str) -> dict[str, Any]:
+    """The item named ``name`` (exact first, then ignoring case).
+
+    Raises:
+        LookupError: Naming the study's items.
+    """
+    for item in items:
+        if item["name"] == name:
+            return item
+    for item in items:
+        if item["name"].lower() == name.lower():
+            return item
+    names = ", ".join(item["name"] for item in items) or "none"
+    raise LookupError(
+        f"Study {study!r} has no item named {name!r} (items: {names}); nothing "
+        "was removed."
+    )
+
+
+# ---- the setup listing (COM) -------------------------------------------------------
+
+
+def read_setup(sess: Any, study: Any) -> list[dict[str, Any]]:
+    """Every fixture, load, connector, contact set and mesh control of a study.
+
+    Each entry is a :func:`setup_item` plus ``_owner`` (the manager that
+    deletes it), dropped before replying.
+    """
+    from .simulation import _out_int
+
+    items: list[dict[str, Any]] = []
+    lbc = sess.flag(study.LoadsAndRestraintsManager, "GetLoadsAndRestraints")
+    for i in range(int(sess._try(lambda: lbc.Count, 0) or 0)):
+        obj = sess._try(lambda i=i: lbc.GetLoadsAndRestraints(i, _out_int()))
+        if obj is None:
+            continue
+        kind, item_type = classify_item(
+            sess._try(lambda o=obj: o.Type),
+            sess._try(lambda o=obj: o.RestraintType),
+            sess._try(lambda o=obj: o.ForceType),
+        )
+        entry = setup_item(
+            sess._try(lambda o=obj: o.Name, ""),
+            kind,
+            item_type,
+            sess._try(lambda o=obj: o.EntityCount),
+            sess._try(lambda o=obj: o.State),
+        )
+        items.append({**entry, "_owner": "lbc"})
+    contacts = sess._try(lambda: study.ContactManager)
+    if contacts is not None:
+        from .simulation_assembly import contact_type_name
+
+        sess.flag(contacts, "GetContactSetAt")
+        for i in range(int(sess._try(lambda: contacts.ContactSetCount, 0) or 0)):
+            obj = sess._try(lambda i=i: contacts.GetContactSetAt(i))
+            if obj is None:
+                continue
+            source = _int(sess._try(lambda o=obj: o.SourceEntityCount)) or 0
+            target = _int(sess._try(lambda o=obj: o.TargetEntityCount)) or 0
+            entry = setup_item(
+                sess._try(lambda o=obj: o.ContactName, ""),
+                "contact_set",
+                contact_type_name(sess._try(lambda o=obj: o.ContactSetType))
+                or "contact",
+                source + target,
+                sess._try(lambda o=obj: o.State),
+            )
+            items.append({**entry, "_owner": "contacts"})
+    mesh = sess.flag(study.Mesh, "GetMeshControlAt")
+    for i in range(int(sess._try(lambda: mesh.MeshControlCount, 0) or 0)):
+        obj = sess._try(lambda i=i: mesh.GetMeshControlAt(i))
+        if obj is None:
+            continue
+        entry = setup_item(
+            sess._try(lambda o=obj: o.Name, ""),
+            "mesh_control",
+            "mesh_control",
+            sess._try(lambda o=obj: o.EntityCount),
+            None,  # a live control reads State 1; its meaning is unknown
+        )
+        items.append({**entry, "_owner": "mesh"})
+    return items
+
+
+def public(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The listing without the internal ``_owner`` keys."""
+    return [{k: v for k, v in item.items() if not k.startswith("_")} for item in items]
+
+
+def delete_item(sess: Any, study: Any, item: dict[str, Any]) -> None:
+    """Delete one listed item with its manager's call (they return nothing)."""
+    name = item["name"]
+    if item["_owner"] == "contacts":
+        manager = sess.flag(study.ContactManager, "DeleteContactSet")
+        manager.DeleteContactSet(name)
+    elif item["_owner"] == "mesh":
+        mesh = sess.flag(study.Mesh, "DeleteMeshControl")
+        mesh.DeleteMeshControl(name)
+    else:
+        lbc = sess.flag(study.LoadsAndRestraintsManager, "DeleteLoadsAndRestraints")
+        lbc.DeleteLoadsAndRestraints(name)
+
+
+class SolidWorksSimulationSetupMixin:
+    """Listing and removing a study's items (see the module docstring)."""
+
+    currentModel: Any
+
+    async def list_study_setup(self, study: str | None = None) -> Any:
+        """See ``SolidWorksAdapter.list_study_setup``."""
+        from .simulation_assembly import study_doc_problem
+
+        failure = study_doc_problem(self, "list_study_setup")
+        if failure:
+            return failure
+
+        def _list(sess: Any) -> dict[str, Any]:
+            target = sess.study(study)
+            items = public(read_setup(sess, target))
+            return {
+                "study": str(target.Name),
+                "items": items,
+                "counts": kind_counts(items),
+            }
+
+        return self._sim("list_study_setup", _list)  # type: ignore[attr-defined]
+
+    async def remove_study_item(self, name: str, study: str | None = None) -> Any:
+        """See ``SolidWorksAdapter.remove_study_item``."""
+        from .simulation import _invalid
+        from .simulation_assembly import study_doc_problem
+
+        try:
+            wanted = validate_item_name(name)
+        except ValueError as exc:
+            return _invalid(str(exc))
+        failure = study_doc_problem(self, "remove_study_item")
+        if failure:
+            return failure
+
+        def _remove(sess: Any) -> dict[str, Any]:
+            target = sess.study(study)
+            study_name = str(target.Name)
+            before = read_setup(sess, target)
+            item = find_item(before, wanted, study_name)
+            had_results = sess._try(lambda: target.Results) is not None
+            delete_item(sess, target, item)
+            after = read_setup(sess, target)
+            if len(after) != len(before) - 1 or any(
+                i["name"] == item["name"] and i["_owner"] == item["_owner"]
+                for i in after
+            ):
+                raise RuntimeError(
+                    f"SOLIDWORKS did not remove {item['name']!r} from study "
+                    f"{study_name!r}."
+                )
+            left = public(after)
+            return {
+                "study": study_name,
+                "removed": {k: item[k] for k in ("name", "kind", "type")},
+                "counts": kind_counts(left),
+                "results_stale": had_results,
+            }
+
+        return self._sim("remove_study_item", _remove)  # type: ignore[attr-defined]

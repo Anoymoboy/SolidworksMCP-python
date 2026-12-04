@@ -30,6 +30,8 @@ _CALLS: dict[str, tuple[Any, ...]] = {
     "add_bolt_connector": ({"h": 1}, {"n": 1}, 10.0, None, 1.0, "Alloy Steel", None),
     "add_pin_connector": (["a"], ["b"], False, None),
     "list_studies": (),
+    "list_study_setup": ("S",),
+    "remove_study_item": ("Force-1", "S"),
     "create_solid_copy": (None,),
 }
 

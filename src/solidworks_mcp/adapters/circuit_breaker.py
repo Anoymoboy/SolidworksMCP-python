@@ -1080,6 +1080,28 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
             error_results_are_failures=False,
         )
 
+    async def list_study_setup(
+        self, study: str | None = None
+    ) -> AdapterResult[dict[str, Any]]:
+        """List a study's items through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "list_study_setup",
+            lambda: self.adapter.list_study_setup(study),
+            input_dict={"study": study},
+            error_results_are_failures=False,
+        )
+
+    async def remove_study_item(
+        self, name: str, study: str | None = None
+    ) -> AdapterResult[dict[str, Any]]:
+        """Remove a study item through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "remove_study_item",
+            lambda: self.adapter.remove_study_item(name, study),
+            input_dict={"name": name, "study": study},
+            error_results_are_failures=False,
+        )
+
     async def create_solid_copy(
         self, output_path: str | None = None
     ) -> AdapterResult[dict[str, Any]]:

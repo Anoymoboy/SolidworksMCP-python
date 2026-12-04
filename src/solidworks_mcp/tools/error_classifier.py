@@ -272,6 +272,18 @@ DEFAULT_RULES: tuple[ErrorRule, ...] = (
             r"a symmetry fixture needs plane faces",
         ),
     ),
+    ErrorRule(
+        error_type=INVALID_INPUT,
+        hint=(
+            "Name the item exactly as list_study_setup lists it (e.g. "
+            "'Force-2', 'Fixed-1', 'Local Interaction-1'); the error lists the "
+            "study's items. Nothing was removed."
+        ),
+        patterns=(
+            r"has no item named",
+            r"name must be a study item's name",
+        ),
+    ),
     # Before not_found: a body name such as 'no such body' would match it.
     ErrorRule(
         error_type=INVALID_INPUT,

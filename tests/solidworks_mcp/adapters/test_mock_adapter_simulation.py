@@ -213,9 +213,10 @@ async def test_c049_style_study() -> None:
     flat = await adapter.add_fixture(["mock:6"], "roller")
     assert "roller fixture needs plane faces" in (flat.error or "")
     roller = await adapter.add_fixture(["mock:2"], "roller")
-    assert roller.data["name"] == "Roller-Slider-2"
+    # numbered per label, as SOLIDWORKS does
+    assert roller.data["name"] == "Roller-Slider-1"
     fixed = await adapter.add_fixture(["mock:1"])
-    assert fixed.data["name"] == "Fixed-3"
+    assert fixed.data["name"] == "Fixed-1"
     remote = await adapter.add_remote_load(
         ["mock:3"], [10, 10, 10], [50, -50, 50], "distributed"
     )

@@ -10,6 +10,7 @@ from solidworks_mcp.adapters.base import ExtrusionParameters
 from solidworks_mcp.tools.simulation import (
     AddFixtureInput,
     AddLoadInput,
+    RemoveStudyItemInput,
     register_simulation_tools,
 )
 
@@ -58,3 +59,35 @@ async def test_symmetry_and_torque_tools(mcp_server, mock_adapter, mock_config) 
     assert named["message"].endswith("about reference axis Axis1")
     assert flat["status"] == "error" and flat["error_type"] == "invalid_input"
     assert "takes the cylindrical faces" in flat["hint"]
+
+
+@pytest.mark.asyncio
+async def test_list_and_remove_tools(mcp_server, mock_adapter, mock_config) -> None:  # noqa: ANN001
+    await register_simulation_tools(mcp_server, mock_adapter, mock_config)
+    tools: dict[str, Any] = {t.name: t.fn for t in await mcp_server.list_tools()}
+    await mock_adapter.create_part()
+    await mock_adapter.create_sketch("Front")
+    await mock_adapter.add_rectangle(0, 0, 10, 10)
+    await mock_adapter.exit_sketch()
+    await mock_adapter.create_extrusion(ExtrusionParameters(depth=10))
+    await tools["create_study"]({"name": "S"})
+    await tools["set_study_material"]({"material_name": "AISI 1020"})
+
+    empty = await tools["list_study_setup"]()
+    await tools["add_fixture"]({"faces": ["mock:1"]})
+    await tools["add_load"]({"faces": ["mock:0"], "load_type": "force", "value": 10})
+    await tools["add_load"]({"faces": ["mock:0"], "load_type": "force", "value": 10})
+    listed = await tools["list_study_setup"]({"study": "S"})
+    removed = await tools["remove_study_item"]({"name": "Force-1"})
+    await tools["run_study"]({})
+    stale = await tools["remove_study_item"]({"name": "Force-2"})
+    unknown = await tools["remove_study_item"]({"name": "Force-9"})
+
+    assert empty["message"] == "Study 'S' holds nothing"
+    assert listed["message"] == "Study 'S' holds 1 fixture, 2 load"
+    assert removed["message"] == "Removed load 'Force-1'"
+    assert stale["message"].endswith("results are stale - call run_study again")
+    assert unknown["status"] == "error" and unknown["error_type"] == "invalid_input"
+    assert "list_study_setup" in unknown["hint"]
+    with pytest.raises(ValueError):
+        RemoveStudyItemInput(name=" ")

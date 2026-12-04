@@ -11,7 +11,7 @@ throughout.
 > Simulation (SOLIDWORKS Premium, Simulation Standard or higher, or the Student
 > Edition). `create_study` loads the Simulation add-in when it is not loaded.
 
-**Total tools in this category: 15**
+**Total tools in this category: 17**
 
 ## Recommended order
 
@@ -448,6 +448,32 @@ Read-only. Every study of the active part with its `study_type`, `active`,
 and `connector_count` (bolts and pins are not counted as loads), plus
 `active_study`. It never loads the Simulation add-in: without it the list is
 empty and `simulation_loaded` is `false`.
+
+---
+
+### `list_study_setup`
+
+Read-only. Every fixture, load, contact set, connector and mesh control of a
+study (`study`, default the active one), each with its `name` as SOLIDWORKS
+holds it, `kind` (`fixture`, `load`, `contact_set`, `connector` or
+`mesh_control`), `type` (for example `fixed`, `symmetry`, `force`,
+`pressure`, `torque`, `remote`, `gravity`, `bolt`, `pin`, `no_penetration`),
+`entity_count` and `suppressed`, plus `counts` per kind.
+
+---
+
+### `remove_study_item`
+
+Deletes one item by `name` (from `list_study_setup`; an exact match first,
+else ignoring case), then reads the setup back to confirm it is gone. An
+unknown name is an error that lists the study's items, and nothing is
+removed. To replace a load or fixture, remove it and add the new one. Solved
+results stay until the next solve but no longer match the setup: the reply
+says so (`results_stale`), and `run_study` must be called again.
+
+```json
+{"name": "Force-2"}
+```
 
 ---
 
