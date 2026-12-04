@@ -28,6 +28,7 @@ _MODULES = [
     "file_management",
     "macro_recording",
     "modeling",
+    "part_features",
     "server_admin",
     "simulation",
     "sheet_metal",

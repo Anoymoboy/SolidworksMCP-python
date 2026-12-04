@@ -1543,6 +1543,65 @@ class SolidWorksAdapter(ABC):
         """
         return self._not_implemented("probe_study_results")
 
+    async def add_shell(
+        self,
+        faces_to_remove: list[Any] | None,
+        thickness_mm: float,
+        outward: bool = False,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Hollow the active part to a wall thickness, removing the given faces.
+
+        ``faces_to_remove`` are face ids or mm points (empty: a closed hollow
+        body); ``thickness_mm`` is the wall; ``outward`` grows the walls
+        outside the part instead of inside. A feature that changes nothing is
+        deleted and reported as an error.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``name``, ``thickness_mm``,
+            ``outward``, ``faces_removed`` and ``change`` (volume and body
+            count before and after).
+        """
+        return self._not_implemented("add_shell")
+
+    async def add_draft(
+        self,
+        faces: list[Any],
+        neutral: Any,
+        angle_deg: float,
+        reverse: bool = False,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Draft faces by an angle about a neutral face or plane.
+
+        ``neutral`` is a planar face (face id or mm point) or a reference
+        plane's name; ``reverse`` tapers the other way.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``name``, ``angle_deg``,
+            ``neutral``, ``reverse``, ``faces_drafted``, ``material``
+            (``added`` or ``removed``) and ``change``.
+        """
+        return self._not_implemented("add_draft")
+
+    async def add_rib(
+        self,
+        thickness_mm: float,
+        both_sides: bool = True,
+        direction: str = "parallel",
+        reverse_material: bool = False,
+        sketch: str | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Add a rib from an open sketch contour (the last sketch by default).
+
+        ``direction`` is ``parallel`` (the rib grows in the sketch plane) or
+        ``normal``; ``both_sides`` centres the thickness on the contour.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``name``, ``sketch``,
+            ``thickness_mm``, ``both_sides``, ``direction``,
+            ``reverse_material`` and ``change``.
+        """
+        return self._not_implemented("add_rib")
+
     async def create_solid_copy(
         self, output_path: str | None = None
     ) -> AdapterResult[dict[str, Any]]:

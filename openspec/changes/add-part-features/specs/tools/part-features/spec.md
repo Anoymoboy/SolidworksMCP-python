@@ -148,5 +148,5 @@ without SOLIDWORKS.
 
 #### Scenario: Mock shell
 - **WHEN** the mock's 10 mm block is shelled 1 mm with one face removed
-- **THEN** the reply's `measured_change.volume_after_mm3` is
-  1000 − 8·8·9 = 424
+- **THEN** the reply's `change.volume_after_mm3` is 1000 − 8·8·9 = 424 (the
+  mock reports no geometry, so `measured_change` holds no volume)

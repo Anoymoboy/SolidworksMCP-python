@@ -49,14 +49,14 @@ followed by `NewDocument` failing, means SOLIDWORKS needs a restart (pitfall
 
 ## 2. Phase A: shell, draft and rib
 
-- [ ] 2.1 Pure helpers in `adapters/solidworks/part_features.py`:
+- [x] 2.1 Pure helpers in `adapters/solidworks/part_features.py`:
   thickness, angle and direction validation, the "changed nothing" check,
   messages. Verify: unit tests at 100 %.
-- [ ] 2.2 Every layer: `add_shell`, `add_draft`, `add_rib` on base,
+- [x] 2.2 Every layer: `add_shell`, `add_draft`, `add_rib` on base,
   wrappers and mock (canned volumes). Verify: base, wrapper and mock tests.
-- [ ] 2.3 Real adapter: selections, the calls, read-back names, measured
+- [x] 2.3 Real adapter: selections, the calls, read-back names, measured
   change, deleting an empty feature. Verify: fake-COM unit tests.
-- [ ] 2.4 Tools in `tools/part_features.py`: inputs, messages, support
+- [x] 2.4 Tools in `tools/part_features.py`: inputs, messages, support
   levels, hints, classifier rules, tool counts. Verify: tool tests.
 - [ ] 2.5 Live tests (`tests/live/test_live_sw_part_features.py`): the open
   box (0.5 %), the drafted block (0.5 %), the corner rib (2 %), a too-thick

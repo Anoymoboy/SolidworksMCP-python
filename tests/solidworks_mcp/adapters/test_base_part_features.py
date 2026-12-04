@@ -1,0 +1,25 @@
+"""The base adapter's part feature defaults report a missing capability."""
+
+from __future__ import annotations
+
+import pytest
+
+from solidworks_mcp.adapters.base import SolidWorksAdapter
+from solidworks_mcp.adapters.mock_adapter import MockSolidWorksAdapter
+
+_CALLS = {
+    "add_shell": ([], 2.0),
+    "add_draft": (["mock:0"], "Top Plane", 5.0),
+    "add_rib": (3.0,),
+}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("method", sorted(_CALLS))
+async def test_base_default_says_the_adapter_lacks_it(method: str) -> None:
+    result = await getattr(SolidWorksAdapter, method)(
+        MockSolidWorksAdapter({}), *_CALLS[method]
+    )
+
+    assert not result.is_success
+    assert result.error == f"{method} is not implemented by this adapter"

@@ -1,8 +1,8 @@
 {
  "tools": {
-  "total": 242,
+  "total": 245,
   "by_level": {
-   "stable": 168,
+   "stable": 171,
    "beta": 23,
    "experimental": 11,
    "planned": 40
@@ -98,6 +98,13 @@
     "level": "planned",
     "reason": "no adapter implements it yet.",
     "summary": "Add one dimension between drawing entities at a position on the sheet."
+   },
+   {
+    "name": "add_draft",
+    "family": "part_features",
+    "level": "stable",
+    "reason": "",
+    "summary": "Taper faces of the active part by an angle about a neutral face or plane (draft, for moulding or casting)."
    },
    {
     "name": "add_drawing_view",
@@ -252,6 +259,20 @@
     "level": "stable",
     "reason": "",
     "summary": "Add a remote load: a force (N, global X/Y/Z) acting at a point, carried to the part through faces."
+   },
+   {
+    "name": "add_rib",
+    "family": "part_features",
+    "level": "stable",
+    "reason": "",
+    "summary": "Add a rib (a thin web or gusset) to the active part from an open sketch contour."
+   },
+   {
+    "name": "add_shell",
+    "family": "part_features",
+    "level": "stable",
+    "reason": "",
+    "summary": "Hollow the active part to a wall thickness, leaving chosen faces open (a shell: boxes, cups, housings)."
    },
    {
     "name": "add_sketch_constraint",
@@ -1707,11 +1728,11 @@
  "com": {
   "type_library": "83A33D31-27C5-11CE-BFD4-00400513BB57x0x34x0",
   "core": {
-   "covered": 308,
+   "covered": 312,
    "total": 2838
   },
   "api": {
-   "covered": 375,
+   "covered": 378,
    "total": 5985
   },
   "interfaces": [
@@ -1810,6 +1831,7 @@
      "InsertDeleteFace2",
      "InsertDeleteHole",
      "InsertExtendSurface",
+     "InsertFeatureShell",
      "InsertGtol",
      "InsertHelix",
      "InsertLoftRefSurface2",
@@ -1820,6 +1842,7 @@
      "InsertProtrusionBlend2",
      "InsertProtrusionSwept4",
      "InsertRevolvedRefSurface",
+     "InsertRib",
      "InsertSewRefSurface",
      "InsertSheetMetal3dBend",
      "InsertSheetMetalClosedCorner",
@@ -1973,12 +1996,14 @@
      "InsertMirrorFeature",
      "InsertMirrorFeature2",
      "InsertMoveFace3",
+     "InsertMultiFaceDraft",
      "InsertNetBlend",
      "InsertProtrusionBlend2",
      "InsertProtrusionSwept4",
      "InsertRefPlane",
      "InsertReferencePoint",
      "InsertRevolvedRefSurface",
+     "InsertRib",
      "InsertRuledSurfaceFromEdge2",
      "InsertSewRefSurface",
      "InsertSheetMetal3dBend",

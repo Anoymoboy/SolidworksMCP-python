@@ -19,6 +19,7 @@ from .export import register_export_tools
 from .file_management import register_file_management_tools
 from .macro_recording import register_macro_recording_tools
 from .modeling import register_modeling_tools
+from .part_features import register_part_feature_tools
 from .server_admin import register_server_admin_tools
 from .sheet_metal import register_sheet_metal_tools
 from .simulation import register_simulation_tools
@@ -44,6 +45,7 @@ async def register_tools(mcp: FastMCP, adapter: Any, config: Any) -> int:
 
     # Register tool categories
     await register_modeling_tools(mcp, adapter, config)
+    await register_part_feature_tools(mcp, adapter, config)
     await register_sketching_tools(mcp, adapter, config)
     await register_drawing_tools(mcp, adapter, config)
     await register_drawing_analysis_tools(mcp, adapter, config)
