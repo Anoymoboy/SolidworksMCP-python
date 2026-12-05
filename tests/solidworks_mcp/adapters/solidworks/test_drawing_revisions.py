@@ -257,8 +257,13 @@ async def test_template_search(
 
 
 def test_put_cell_uses_a_property_put(monkeypatch: pytest.MonkeyPatch) -> None:
-    import pythoncom
+    import sys
+    import types
 
+    # pythoncom is Windows-only; the call needs just the constant.
+    monkeypatch.setitem(
+        sys.modules, "pythoncom", types.SimpleNamespace(DISPATCH_PROPERTYPUT=4)
+    )
     calls: list[Any] = []
 
     class _Ole:
@@ -275,4 +280,4 @@ def test_put_cell_uses_a_property_put(monkeypatch: pytest.MonkeyPatch) -> None:
     mixin = _Mixin(None)
     dr.put_cell(mixin, _T(), 3, 2, "Hole moved")
 
-    assert calls == [(42, 0, pythoncom.DISPATCH_PROPERTYPUT, 0, 3, 2, "Hole moved")]
+    assert calls == [(42, 0, 4, 0, 3, 2, "Hole moved")]
