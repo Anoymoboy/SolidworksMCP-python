@@ -51,8 +51,9 @@ the probe must settle:
 ### D1. One module, one mixin, one tool module
 
 `adapters/solidworks/configurations.py` (pure helpers, then
-`SolidWorksConfigurationsMixin`) and `tools/configurations.py` (the seven
-tools), registered beside the file-management tools, which own
+`SolidWorksConfigurationsMixin`), `adapters/solidworks/equations.py` (the
+same for `SolidWorksEquationsMixin`, kept apart to keep each module small)
+and `tools/configurations.py` (the seven tools), registered beside the file-management tools, which own
 `list_configurations`. `get_dimension` / `set_dimension` stay where they are
 (`io.py`, `modeling.py`); when the new argument is given the tools call two
 new adapter methods, `get_dimension_in_configuration` and
@@ -88,8 +89,10 @@ appends with `Add2(-1, text, True)` (for all configurations: `Add3` fails
 under late binding), rebuilds, and reads the new entry back; -1 is an error
 and leaves nothing. `edit_equation` puts the indexed `Equation` property,
 rebuilds and reads the text back; an unchanged text is an error.
-`delete_equation` uses `Delete(i)`. Names resolve to an index by the listing
-(exact, then ignoring case). Values are in model units (mm for lengths), as
+`delete_equation` uses `Delete(i)`; a global variable other equations use
+is refused first (naming them), and so is a second equation for a name that
+has one. Names resolve to an index by the listing (exact, then ignoring
+case). Values are in model units (mm for lengths), as
 `Value` returns them.
 
 ### D5. The mock

@@ -237,6 +237,8 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
         self._dimensions: dict[str, float] = {}
         # Configurations per document once one is added (add_configuration).
         self._configs_by_doc: dict[str, dict[str, Any]] = {}
+        # Equation texts per document (add_equation), in order.
+        self._equations_by_doc: dict[str, list[str]] = {}
         # Assembly components inserted via insert_component, keyed by
         # insertion order. See insert_component/list_components/add_mate.
         self._components: list[str] = []
@@ -4898,6 +4900,131 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
                 "active": configs["active"],
             },
         )
+
+    # ---- equations (add-configurations-equations, phase B) -------------------------
+
+    def _mock_equations(self) -> list[str]:
+        """The active part's equation texts, in order."""
+        return self._equations_by_doc.setdefault(self._mock_doc_key(), [])
+
+    def _mock_solve(
+        self, texts: list[str]
+    ) -> tuple[list[dict[str, Any]], dict[str, float]]:
+        """Rows and driven dimension values for ``texts`` (raises ValueError)."""
+        from .solidworks import equations as _eq
+
+        return _eq.evaluate_all(texts, dict(self._mock_active_values()))
+
+    def _mock_apply(self, driven: dict[str, float]) -> None:
+        """Set the driven dimensions in every configuration."""
+        tracked = self._mock_tracked_configs()
+        for name, value in driven.items():
+            self._dimensions[name] = value
+            for values in (tracked or {"values": {}})["values"].values():
+                values.pop(name, None)
+
+    def _mock_equation_reply(self, **data: Any) -> AdapterResult[dict[str, Any]]:
+        self._operation_count += 1
+        return AdapterResult(status=AdapterResultStatus.SUCCESS, data=data)
+
+    async def list_equations(self) -> AdapterResult[dict[str, Any]]:
+        """Mock listing the part's global variables and equations."""
+        guard = self._mock_config_guard("list_equations")
+        if guard is not None:
+            return guard
+        rows, _ = self._mock_solve(self._mock_equations())
+        return self._mock_equation_reply(equations=rows, count=len(rows))
+
+    async def add_equation(self, equation: str) -> AdapterResult[dict[str, Any]]:
+        """Mock adding an equation: refused (nothing added) unless it evaluates."""
+        from .solidworks import equations as _eq
+
+        def _error(message: str) -> AdapterResult[dict[str, Any]]:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=message)
+
+        try:
+            text = _eq.equation_text(equation)
+        except ValueError as exc:
+            return _error(str(exc))
+        guard = self._mock_config_guard("add_equation")
+        if guard is not None:
+            return guard
+        texts = self._mock_equations()
+        rows, _ = self._mock_solve(texts)
+        try:
+            _eq.duplicate(_eq.lhs_name(text), rows)
+        except ValueError as exc:
+            return _error(str(exc))
+        try:
+            after, driven = self._mock_solve([*texts, text])
+        except ValueError as exc:
+            return _error(_eq.refused_message(text, str(exc)))
+        texts.append(text)
+        self._mock_apply(driven)
+        return self._mock_equation_reply(**after[-1], equations=after)
+
+    async def edit_equation(
+        self, equation: str, index: int | None = None, name: str | None = None
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mock replacing an equation's text: kept as it was unless it evaluates."""
+        from .solidworks import equations as _eq
+
+        def _error(message: str) -> AdapterResult[dict[str, Any]]:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=message)
+
+        try:
+            text = _eq.equation_text(equation)
+            at, called = _eq.check_target(index, name)
+        except ValueError as exc:
+            return _error(str(exc))
+        guard = self._mock_config_guard("edit_equation")
+        if guard is not None:
+            return guard
+        texts = self._mock_equations()
+        rows, _ = self._mock_solve(texts)
+        try:
+            target = _eq.resolve(rows, at, called)
+            _eq.duplicate(_eq.lhs_name(text), rows, skip=target["index"])
+        except (LookupError, ValueError) as exc:
+            return _error(str(exc))
+        trial = list(texts)
+        trial[target["index"]] = text
+        try:
+            after, driven = self._mock_solve(trial)
+        except ValueError as exc:
+            return _error(_eq.kept_message(target["equation"], text, str(exc)))
+        texts[target["index"]] = text
+        self._mock_apply(driven)
+        return self._mock_equation_reply(
+            **after[target["index"]], previous=target["equation"], equations=after
+        )
+
+    async def delete_equation(
+        self, index: int | None = None, name: str | None = None
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mock deleting an equation; a variable others use is refused."""
+        from .solidworks import equations as _eq
+
+        def _error(message: str) -> AdapterResult[dict[str, Any]]:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=message)
+
+        try:
+            at, called = _eq.check_target(index, name)
+        except ValueError as exc:
+            return _error(str(exc))
+        guard = self._mock_config_guard("delete_equation")
+        if guard is not None:
+            return guard
+        texts = self._mock_equations()
+        rows, _ = self._mock_solve(texts)
+        try:
+            target = _eq.resolve(rows, at, called)
+            _eq.users(target, rows)
+        except (LookupError, ValueError) as exc:
+            return _error(str(exc))
+        del texts[target["index"]]
+        after, _ = self._mock_solve(texts)
+        return self._mock_equation_reply(**target, equations=after)
 
     async def add_hole(
         self,

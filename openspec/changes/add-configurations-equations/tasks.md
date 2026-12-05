@@ -55,16 +55,16 @@ SOLIDWORKS needs a restart.
 
 ## 3. Phase B: global variables and equations
 
-- [ ] 3.1 Helpers: equation text and name parsing, the mock evaluator,
+- [x] 3.1 Helpers: equation text and name parsing, the mock evaluator,
   messages. Verify: unit tests at 100 %.
-- [ ] 3.2 Every layer and the real adapter: `list_equations`,
+- [x] 3.2 Every layer and the real adapter: `list_equations`,
   `add_equation`, `edit_equation`, `delete_equation`. Verify: base,
   wrapper, mock and fake-COM tests.
-- [ ] 3.3 Tools, support levels, hints, classifier rules, tool counts.
+- [x] 3.3 Tools, support levels, hints, classifier rules, tool counts.
   Verify: tool tests.
-- [ ] 3.4 Live tests: the width driven by a global variable (edited, volume
-  0.1 %), a bad equation refused with the list unchanged, the driver
-  deleted. Verify: passing live, then the user's sign-off.
+- [x] 3.4 Live tests (`tests/live/test_live_sw_equations.py`): the depth
+  driven by a global variable (edited, volume 0.1 %), a bad equation refused
+  with the list unchanged, the driver deleted. Verify: passing live, then the user's sign-off.
 
 ## 4. Phase C: docs and close-out
 

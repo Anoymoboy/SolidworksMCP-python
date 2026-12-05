@@ -1,4 +1,4 @@
-"""The configuration methods pass through ConnectionPoolAdapter."""
+"""The configuration and equation methods pass through ConnectionPoolAdapter."""
 
 from __future__ import annotations
 
@@ -15,6 +15,10 @@ _CALLS: dict[str, tuple[Any, ...]] = {
     "delete_configuration": ("Long",),
     "get_dimension_in_configuration": ("D1@Boss-Extrude1", "Long"),
     "set_dimension_in_configurations": ("D1@Boss-Extrude1", 20.0, ["Long"]),
+    "list_equations": (),
+    "add_equation": ('"Width" = 60',),
+    "edit_equation": ('"Width" = 80', None, "Width"),
+    "delete_equation": (0, None),
 }
 
 

@@ -1756,6 +1756,54 @@ class SolidWorksAdapter(ABC):
         """
         return self._not_implemented("set_dimension_in_configurations")
 
+    async def list_equations(self) -> AdapterResult[dict[str, Any]]:
+        """List the active part's global variables and equations.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``equations`` (each ``index``,
+            ``equation``, ``name``, ``value`` in model units and
+            ``global_variable``) and ``count``.
+        """
+        return self._not_implemented("list_equations")
+
+    async def add_equation(self, equation: str) -> AdapterResult[dict[str, Any]]:
+        """Add a global variable or equation (all configurations) and rebuild.
+
+        ``equation`` is SOLIDWORKS syntax, e.g. ``"Width" = 40``. One that
+        cannot be evaluated is an error and leaves the part as it was.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: The new entry's ``index``,
+            ``equation``, ``name``, ``value``, ``global_variable``, and
+            ``equations``, read back after the rebuild.
+        """
+        return self._not_implemented("add_equation")
+
+    async def edit_equation(
+        self, equation: str, index: int | None = None, name: str | None = None
+    ) -> AdapterResult[dict[str, Any]]:
+        """Replace the text of the equation at ``index`` or setting ``name``.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: The entry read back after the
+            rebuild, ``previous`` (the old text) and ``equations``.
+        """
+        return self._not_implemented("edit_equation")
+
+    async def delete_equation(
+        self, index: int | None = None, name: str | None = None
+    ) -> AdapterResult[dict[str, Any]]:
+        """Delete the equation at ``index`` or setting ``name``.
+
+        A variable other equations use is refused. Driven dimensions keep
+        their last value.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: The deleted entry and the
+            ``equations`` left.
+        """
+        return self._not_implemented("delete_equation")
+
     async def create_solid_copy(
         self, output_path: str | None = None
     ) -> AdapterResult[dict[str, Any]]:

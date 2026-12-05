@@ -1210,6 +1210,46 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
             error_results_are_failures=False,
         )
 
+    async def list_equations(self) -> AdapterResult[dict[str, Any]]:
+        """list_equations through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "list_equations",
+            lambda: self.adapter.list_equations(),
+            input_dict={},
+            error_results_are_failures=False,
+        )
+
+    async def add_equation(self, equation: str) -> AdapterResult[dict[str, Any]]:
+        """add_equation through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "add_equation",
+            lambda: self.adapter.add_equation(equation),
+            input_dict={"equation": equation},
+            error_results_are_failures=False,
+        )
+
+    async def edit_equation(
+        self, equation: str, index: int | None = None, name: str | None = None
+    ) -> AdapterResult[dict[str, Any]]:
+        """edit_equation through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "edit_equation",
+            lambda: self.adapter.edit_equation(equation, index, name),
+            input_dict={"equation": equation, "index": index, "name": name},
+            error_results_are_failures=False,
+        )
+
+    async def delete_equation(
+        self, index: int | None = None, name: str | None = None
+    ) -> AdapterResult[dict[str, Any]]:
+        """delete_equation through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "delete_equation",
+            lambda: self.adapter.delete_equation(index, name),
+            input_dict={"index": index, "name": name},
+            error_results_are_failures=False,
+        )
+
     async def add_hole(
         self,
         points: list[Any],
