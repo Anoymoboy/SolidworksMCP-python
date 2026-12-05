@@ -229,8 +229,8 @@ class AddHoleInput(CompatInput):
     )
     thread_depth_mm: float | None = Field(
         default=None,
-        description="A tapped hole's thread depth in mm; default the smaller of "
-        "twice the size and depth_mm",
+        description="A tapped hole's thread depth in mm, shallower than depth_mm; "
+        "default the smaller of twice the size and depth_mm less two pitches",
     )
 
     def model_post_init(self, __context: Any) -> None:

@@ -327,14 +327,19 @@ def normalize_hole(
         if kind == "tapped":
             assert depth is not None
             diameter = nominal - ISO_PITCH[label]
+            pitch = ISO_PITCH[label]
+            # Live: a thread as deep as the hole built a feature that cut
+            # nothing; the probe's 10 mm thread in a 12 mm hole worked.
             thread = (
                 positive(thread_depth_mm, "thread_depth_mm")
                 if thread_depth_mm is not None
-                else min(2 * nominal, depth)
+                else round(min(2 * nominal, depth - 2 * pitch), 4)
             )
-            if thread > depth:
+            if thread >= depth or thread <= 0:
                 raise ValueError(
-                    f"thread_depth_mm {thread} is deeper than the hole ({depth} mm)."
+                    f"thread_depth_mm {thread} must be shallower than the hole "
+                    f"({depth} mm deep): the tap drill goes past the thread. Give a "
+                    "deeper hole or a shorter thread."
                 )
             name = f"{label}x{ISO_PITCH[label]:.1f}"
             values[0] = thread / 1000.0

@@ -146,7 +146,7 @@ async def test_mock_holes() -> None:
         -2 * 3.14159265 * 10, rel=1e-6
     )
     assert tapped.data["read_back"]["cosmetic_thread"] is True
-    assert tapped.data["asked"]["thread_depth_mm"] == 6.0
+    assert tapped.data["asked"]["thread_depth_mm"] == 5.0
     assert "must all lie on one planar face" in (spread.error or "")
     assert "Hole centre" in (off.error or "")
     assert "takes diameter_mm, not size" in (bad.error or "")

@@ -188,6 +188,11 @@ volume below matched the hand value to the last digit printed:
     10 x 12 mm hole; `Value2` is its drill angle. With 118 deg it removed
     1 021.13 mm3 (hand: cylinder 942.48 + drill point 78.65). A blind simple
     hole reads back no diameter or depth.
+  - A tapped hole whose thread is as deep as the hole (M6, 12 mm deep,
+    12 mm thread) built a feature that cut nothing (caught and deleted by
+    the change check); with a 10 mm thread it cut 331.84 mm3 per hole. The
+    default thread is the smaller of twice the size and the depth less two
+    pitches, and a thread as deep as the hole is refused.
   - Not probed, so not offered in this change: ANSI holes, blind
     counterbores and countersinks, through tapped holes, a cosmetic thread
     up to a face.

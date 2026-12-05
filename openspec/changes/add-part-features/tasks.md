@@ -84,7 +84,7 @@ followed by `NewDocument` failing, means SOLIDWORKS needs a restart (pitfall
   wrapper, mock and fake-COM tests.
 - [x] 4.3 Tools, support levels, hints, classifier rules, tool counts.
   Verify: tool tests.
-- [ ] 4.4 Live tests: the through hole (0.5 %), two tapped M6 holes (1 %,
+- [x] 4.4 Live tests: the through hole (0.5 %), two tapped M6 holes (1 %,
   with cosmetic threads), the M20 thread on a shaft (volume unchanged), an
   unknown size refused. Verify: passing live, then the user's sign-off.
 

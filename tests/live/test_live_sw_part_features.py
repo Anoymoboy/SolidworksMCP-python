@@ -18,8 +18,9 @@ hand value:
   pattern is refused and `reverse` makes it; an unknown seed is refused;
 - a 60 x 40 x 20 mm block: a 10 mm hole through it removes π·5²·20 =
   1 570.8 mm³ and an M6 counterbore 1 073.50 mm³ (0.5 %); two M6 tapped
-  holes 12 mm deep from one call remove 2 x 331.84 mm³ (1 %: each cut at the
-  6 mm thread to 12 mm, as SOLIDWORKS cuts a tapped hole), sit exactly at
+  holes 12 mm deep from one call (thread 10 mm by default) remove
+  2 x 331.84 mm³ (1 %: each cut at the 6 mm thread to 10 mm, then the 5 mm
+  tap drill and its point, as SOLIDWORKS cuts a tapped hole), sit exactly at
   their centres and carry cosmetic threads; an M7 and centres on two faces
   are refused;
 - an M20 cosmetic thread 30 mm long on a 20 mm shaft's end: no volume
@@ -343,14 +344,13 @@ async def test_tapped_holes(scratch):
     assert tapped["status"] == "success", tapped
     data = tapped["data"]
     assert data["count"] == 2
-    assert data["centres_mm"] == pytest.approx(
-        [[-15.0, 20.0, 0.0], [15.0, 20.0, 0.0]], abs=1e-3
-    )
+    centres = [c for point in data["centres_mm"] for c in point]
+    assert centres == pytest.approx([-15.0, 20.0, 0.0, 15.0, 20.0, 0.0], abs=1e-3)
     assert data["read_back"]["tap_drill_diameter_mm"] == pytest.approx(5.0)
     assert data["read_back"]["thread_diameter_mm"] == pytest.approx(6.0)
     assert data["read_back"]["cosmetic_thread"] is True
     point = math.pi / 3 * 2.5**2 * 2.5 / math.tan(math.radians(59))
-    each = math.pi * 3**2 * 12 + point  # thread to 12 mm, then the drill point
+    each = math.pi * 3**2 * 10 + math.pi * 2.5**2 * 2 + point  # thread, drill, point
     delta = data["change"]["volume_delta_mm3"]
     evidence("tapped vs hand", {"delta_mm3": delta, "hand_mm3": -2 * each})
     assert delta == pytest.approx(-2 * each, rel=0.01)

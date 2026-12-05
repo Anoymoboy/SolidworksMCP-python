@@ -225,7 +225,7 @@ DEFAULT_RULES: tuple[ErrorRule, ...] = (
             r"size must be an ISO metric size",
             r"hole takes end",
             r"hole takes (diameter_mm|size)",
-            r"thread_depth_mm (applies to a tapped hole|.* is deeper than the hole)",
+            r"thread_depth_mm (applies to a tapped hole|.* must be shallower than the hole)",
             r"points (must be a non-empty list of \[x, y, z\] hole centres|takes at most)",
             r"hole centre must be an \[x, y, z\] point",
             r"centres must all lie on one planar face",

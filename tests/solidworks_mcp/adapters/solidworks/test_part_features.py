@@ -634,9 +634,9 @@ def test_normalize_hole() -> None:
     assert blind["wizard"]["end"] == 0 and blind["wizard"]["depth_m"] == 0.012
     assert blind["wizard"]["values"][1] == pytest.approx(2.0594885)
     tapped = pf.normalize_hole([[0, 0, 0]], "tapped", "M6", None, "blind", 12, None)
-    assert tapped["thread_depth_mm"] == 12.0 and tapped["diameter_mm"] == 5.0
+    assert tapped["thread_depth_mm"] == 10.0 and tapped["diameter_mm"] == 5.0
     assert tapped["wizard"]["size"] == "M6x1.0"
-    assert tapped["wizard"]["values"][0] == 0.012
+    assert tapped["wizard"]["values"][0] == 0.01
     assert tapped["wizard"]["values"][5] == pytest.approx(2.0594885)
     short = pf.normalize_hole([[0, 0, 0]], "tapped", "M6", None, "blind", 30, 10)
     assert short["thread_depth_mm"] == 10.0
@@ -649,7 +649,9 @@ def test_normalize_hole() -> None:
         (("countersink", "M6", None, "blind", 5, None), "takes end 'through_all'"),
         (("simple", "M6", None, None, None, None), "takes diameter_mm, not size"),
         (("tapped", None, 5, "blind", 5, None), "takes size .* not diameter_mm"),
-        (("tapped", "M6", None, "blind", 10, 12), "deeper than the hole"),
+        (("tapped", "M6", None, "blind", 10, 12), "must be shallower than the hole"),
+        (("tapped", "M6", None, "blind", 10, 10), "must be shallower than the hole"),
+        (("tapped", "M6", None, "blind", 1, None), "must be shallower than the hole"),
         (("simple", None, 10, None, None, 5), "applies to a tapped hole"),
         (("simple", None, 10, "blind", None, None), "depth_mm must be a positive"),
     ):
@@ -919,12 +921,12 @@ async def test_add_hole(_part: dict[str, Any], monkeypatch: pytest.MonkeyPatch) 
     assert tapped.data["asked"] == {
         "diameter_mm": 5.0,
         "depth_mm": 12.0,
-        "thread_depth_mm": 12.0,
+        "thread_depth_mm": 10.0,
     }
     assert extension.calls[0][:7] == ("", "FACE", -0.015, 0.02, 0.0, False, 0)
     hole = manager.calls[0][1]
     assert hole[:8] == (4, 8, 147, "M6x1.0", 0, 0.005, 0.012, -1.0)
-    assert hole[8] == 0.012 and hole[13] == pytest.approx(2.0594885)
+    assert hole[8] == 0.01 and hole[13] == pytest.approx(2.0594885)
     assert "made no Ø10.0 simple hole" in (none.error or "")
     assert "face under the first hole centre could not be selected" in (
         unpicked.error or ""

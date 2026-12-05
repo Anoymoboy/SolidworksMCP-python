@@ -90,8 +90,9 @@ size such as `M6`, for all but `simple`), `diameter_mm` (for `simple`),
 `end` and `depth_mm`. The ends offered are the ones checked live: a
 `simple` hole `through_all` or `blind` with `depth_mm`; a counterbore or
 countersink `through_all`; a tapped hole `blind` with `depth_mm` and an
-optional `thread_depth_mm` (default the smaller of twice the size and the
-depth). The tool SHALL write SOLIDWORKS' own size strings (`Ø10.0`,
+optional `thread_depth_mm` (shallower than the hole: a thread as deep as the
+hole cut nothing live; default the smaller of twice the size and the depth
+less two pitches). The tool SHALL write SOLIDWORKS' own size strings (`Ø10.0`,
 `M6x1.0`, `M6`) and drilled sizes (ISO tap drill D − P, ISO medium
 clearance), set each hole centre exactly and read the centres back, and read
 back the diameters and depths SOLIDWORKS holds. A tapped hole SHALL carry a
