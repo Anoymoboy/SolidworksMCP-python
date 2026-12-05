@@ -48,26 +48,14 @@ degrees for an angle), `units`, `text` and `driven`, with `count` and
 
 ### `analyze_drawing_annotations`
 
-Check a drawing's notes, symbols and text styles for consistency.
-
-**Prerequisite:** SolidWorks running
-
-**Parameters:**
-
-| Parameter | Type | Required | Default | Description |
-|-----------|------|----------|---------|-------------|
-| `drawing_path` | `str` | ✅ | `` | Path to drawing file |
-| `check_notes` | `bool` | — | `True` | Check note formatting and content |
-| `check_symbols` | `bool` | — | `True` | Check symbol usage and placement |
-| `check_text_styles` | `bool` | — | `True` | Check text style consistency |
-| `check_annotations` | `bool` | — | `True` | Alias used by tests |
-
-**Sample call:**
+Every annotation on the sheet and in each view: `view`, `type` (note,
+dimension, center_mark, gtol, datum_tag, ...), `name`, `text` for notes and
+`dangling`, with `count`, `by_type`, `per_view` and `dangling` totals. The
+sheet format's own items (title block labels and fields) are counted apart in
+`sheet_format_items`. Read-only; `drawing_path`, when given, is opened first.
 
 ```json
-{
-  "drawing_path": "C:\\Temp\\mcp_demo\\file.sldprt"
-}
+{}
 ```
 
 ---

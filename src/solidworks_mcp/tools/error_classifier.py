@@ -283,6 +283,45 @@ DEFAULT_RULES: tuple[ErrorRule, ...] = (
     ),
     ErrorRule(
         error_type="not_found",
+        hint="Give the full path of an existing .slddrt sheet format file.",
+        patterns=(r"Sheet format file not found",),
+    ),
+    ErrorRule(
+        error_type=INVALID_INPUT,
+        hint=(
+            "Sheet: paper_size A4-A0, A-E ('A4 portrait') or custom with width_mm "
+            'and height_mm; scale a ratio such as "1:2"; projection first or '
+            "third; format_file a .slddrt (its own size). Title block fields: "
+            "title, drawing_number, drawn_by, date, checked_by, approved_by, "
+            "revision, company (text)."
+        ),
+        patterns=(
+            r"paper_size must be one of",
+            r"A custom paper_size needs width_mm",
+            r"width_mm and height_mm go with paper_size",
+            r"projection must be one of",
+            r"format_file must be a sheet format",
+            r"A format_file sets its own size",
+            r"Give at least one of paper_size",
+            r"Unknown title block field",
+            r"Give at least one title block field",
+            r"title is the model's Description, but the sheet has no view",
+        ),
+    ),
+    ErrorRule(
+        error_type=OPERATION_FAILED,
+        hint=(
+            "Read the sheet back with analyze_drawing_views and retry; a property "
+            "that does not read back may be linked or locked in the template."
+        ),
+        patterns=(
+            r"SOLIDWORKS did not set the sheet as asked",
+            r"reads back .*, not .* \(property",
+            r"SOLIDWORKS gave no (current sheet|properties for the sheet)",
+        ),
+    ),
+    ErrorRule(
+        error_type="not_found",
         hint=(
             "Name an equation the part has: list_equations gives each index and "
             "the name it sets (names match ignoring case)."

@@ -38,6 +38,14 @@ class ActiveDrawingInput(CompatInput):
     )
 
 
+class AnnotationAnalysisInput(ActiveDrawingInput):
+    """Input schema for reading a drawing's annotations.
+
+    Attributes:
+        drawing_path (str | None): A drawing to open first.
+    """
+
+
 class DimensionAnalysisInput(ActiveDrawingInput):
     """Input schema for reading a drawing's dimensions.
 
@@ -67,30 +75,6 @@ class DrawingAnalysisInput(CompatInput):
         default=True, description="Check against drafting standards"
     )
     generate_report: bool = Field(default=True, description="Generate detailed report")
-
-
-class AnnotationAnalysisInput(CompatInput):
-    """Input schema for annotation analysis.
-
-    Attributes:
-        check_annotations (bool): The check annotations value.
-        check_notes (bool): The check notes value.
-        check_symbols (bool): The check symbols value.
-        check_text_styles (bool): The check text styles value.
-        drawing_path (str): The drawing path value.
-    """
-
-    drawing_path: str = Field(description="Path to drawing file")
-    check_notes: bool = Field(
-        default=True, description="Check note formatting and content"
-    )
-    check_symbols: bool = Field(
-        default=True, description="Check symbol usage and placement"
-    )
-    check_text_styles: bool = Field(
-        default=True, description="Check text style consistency"
-    )
-    check_annotations: bool = Field(default=True, description="Alias used by tests")
 
 
 class ComplianceCheckInput(CompatInput):
@@ -218,34 +202,39 @@ async def register_drawing_analysis_tools(
 
     @mcp.tool()
     async def analyze_drawing_annotations(
-        input_data: AnnotationAnalysisInput,
+        input_data: AnnotationAnalysisInput | None = None,
     ) -> dict[str, Any]:
-        """Check a drawing's notes, symbols and text styles for consistency.
+        """List the notes, symbols, center marks, GD&T, datums and dimensions on the active drawing.
 
-        Not available yet: no adapter implements it, so every call returns an error with
-        `error_type: "not_supported"`. It is planned for a future release. Read-only.
-        Returns: once available, the annotation findings under `data`.
+        The sheet format's own items (title block labels and fields) are
+        counted apart. Read-only. Needs: an active drawing (or
+        `drawing_path`, opened first). Returns: `data` with `annotations`
+        (each `view`, `type`, `name`, `text` for notes, `dangling`), `count`,
+        `by_type`, `per_view`, `dangling` and `sheet_format_items`.
 
         Args:
-            input_data: The drawing to check. `drawing_path` is required; the
-                `check_notes`, `check_symbols`, `check_text_styles` and
-                `check_annotations` switches default to on.
+            input_data: Optional `drawing_path` to open first.
 
         Returns:
-            dict[str, Any]: The findings, or a `not_supported` error.
+            dict[str, Any]: The annotations.
         """
+        input_data = normalize_input(input_data or {}, AnnotationAnalysisInput)
         require_capability(
             adapter,
             "analyze_drawing_annotations",
-            "Active adapter does not support analyze_drawing_annotations; "
-            f"no analysis of {input_data.drawing_path} was performed.",
+            "The active adapter does not support analyze_drawing_annotations; "
+            "nothing was read.",
         )
-        result = await adapter.analyze_drawing_annotations(input_data.model_dump())
-        require_success(result, "Failed to analyze annotations")
+        await _open_drawing(input_data.drawing_path)
+        result = await adapter.analyze_drawing_annotations()
+        require_success(result, "Failed to read the drawing's annotations")
+        data = result.data or {}
+        kinds = ", ".join(f"{k} {v}" for k, v in (data.get("by_type") or {}).items())
         return {
             "status": "success",
-            "message": "Annotation analysis completed",
-            "data": result.data,
+            "message": f"{data.get('count', 0)} annotations ({kinds or 'none'}); "
+            f"{data.get('dangling', 0)} dangling",
+            "data": data,
             "execution_time": result.execution_time,
         }
 

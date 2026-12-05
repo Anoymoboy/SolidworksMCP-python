@@ -165,28 +165,21 @@ angle: right shows the right side, above the top).
 
 ### `update_sheet_format`
 
-Change the active drawing's sheet format file and title-block fields.
-
-**Prerequisite:** SolidWorks running
-
-**Parameters:**
+Set the paper size, scale, projection angle or sheet format; what is left out
+stays. A standard size loads its standard format (with a title block); a
+custom size has none; a format file brings its own size. Read back from the
+sheet, with `previous`.
 
 | Parameter | Type | Required | Default | Description |
 |-----------|------|----------|---------|-------------|
-| `format_file` | `str` | ✅ | `` | Path to sheet format template (.slddrt) |
-| `sheet_size` | `str` | — | `A3` | Sheet size (A4, A3, A2, A1, A0) |
-| `title` | `str` | — | `` | Drawing title |
-| `drawn_by` | `str` | — | `` | Drawn by field |
-| `checked_by` | `str` | — | `` | Checked by field |
-| `approved_by` | `str` | — | `` | Approved by field |
-| `drawing_number` | `str` | — | `` | Drawing number |
-
-**Sample call:**
+| `paper_size` | `str` | — | unchanged | `A4`...`A0`, `A`...`E` (`A4 portrait`, `A portrait`) or `custom` |
+| `width_mm`, `height_mm` | `float` | with `custom` | — | A custom sheet's size |
+| `scale` | `str` or `float` | — | unchanged | E.g. `"1:2"`; the views follow it |
+| `projection` | `str` | — | unchanged | `first` or `third` |
+| `format_file` | `str` | — | — | A `.slddrt` sheet format |
 
 ```json
-{
-  "format_file": "example"
-}
+{"paper_size": "A3", "scale": "1:2", "projection": "first"}
 ```
 
 ---
@@ -312,14 +305,25 @@ Add an annotation (a note, balloon or surface-finish symbol) to the active drawi
 
 ### `update_title_block`
 
-Fill in the active drawing's title-block fields (title, drawn by, drawing number and so on).
+Fill in the title block. Each field is written as the property the standard
+title blocks read and read back; the reply lists the sheet notes that show
+it, and `not_shown` the fields this sheet's format shows nowhere. `title` is
+the model's `Description` (the part changes); the standard formats show the
+file name in the drawing number box.
 
-**Prerequisite:** SolidWorks running
-
-**Sample call:**
+| Parameter | Property | Description |
+|-----------|----------|-------------|
+| `title` | model `Description` | The title |
+| `drawing_number` | `DrawingNo` | The drawing number |
+| `drawn_by` | `DrawnBy` | Drawn by |
+| `date` | `DrawnDate` | The drawn date |
+| `checked_by` | `CheckedBy` | Checked by |
+| `approved_by` | `EngineeringApproval` | Approved by |
+| `revision` | `Revision` | The revision |
+| `company` | `CompanyName` | The company |
 
 ```json
-{}
+{"title": "Plate", "drawn_by": "MS", "revision": "A"}
 ```
 
 ---

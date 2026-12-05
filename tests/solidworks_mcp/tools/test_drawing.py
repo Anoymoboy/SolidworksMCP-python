@@ -606,9 +606,7 @@ class TestDrawingToolsBranchCoverage:
     ):
         """Update_title_block refuses when adapter lacks the method, rather
         than echoing the input back as a claimed success."""
-        await register_drawing_tools(mcp_server, mock_adapter, mock_config)
-        if hasattr(mock_adapter, "update_title_block"):
-            del mock_adapter.update_title_block
+        await register_drawing_tools(mcp_server, object(), mock_config)
 
         payload = {"drawing_path": "d.slddrw", "title": "Widget", "revision": "A"}
         tool_func = next(
@@ -672,7 +670,7 @@ class TestDrawingToolsBranchCoverage:
         assert r3["status"] == "error"
         assert r3["message"] == "Failed to add annotation"
         assert r4["status"] == "error"
-        assert r4["message"] == "Failed to update title block"
+        assert r4["message"] == "Failed to update the title block"
 
     @pytest.mark.asyncio
     async def test_typed_drawing_tools_exception_paths(
@@ -762,8 +760,7 @@ class TestDrawingToolsBranchCoverage:
         assert "does not support" not in str(note)
         assert section["error_type"] == "wrong_document_type"
         assert detail["error_type"] == "wrong_document_type"
-        assert sheet["status"] == "error"
-        assert "does not support update_sheet_format" in sheet["message"]
+        assert sheet["error_type"] == "wrong_document_type"
         assert auto_dim["error_type"] == "wrong_document_type"
         assert std["status"] == "error"
         assert "compliance_score" not in str(std)

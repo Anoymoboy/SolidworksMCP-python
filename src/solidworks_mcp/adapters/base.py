@@ -1915,6 +1915,54 @@ class SolidWorksAdapter(ABC):
         """
         return self._not_implemented("analyze_drawing_dimensions")
 
+    async def update_sheet_format(
+        self,
+        paper_size: str | None = None,
+        width_mm: float | None = None,
+        height_mm: float | None = None,
+        scale: Any = None,
+        projection: str | None = None,
+        format_file: str | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Set the sheet's paper size, scale, projection or format file.
+
+        ``paper_size`` is A4...A0, A...E (``A4 portrait``, ``A portrait``) or
+        ``custom`` with ``width_mm`` and ``height_mm``; ``scale`` a ratio
+        such as "1:2"; ``projection`` ``first`` or ``third``; ``format_file``
+        a ``.slddrt`` (its size wins). What is left out stays.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: The sheet read back (``paper_size``,
+            ``width_mm``, ``height_mm``, ``scale``, ``projection``,
+            ``format_file``) and ``previous``.
+        """
+        return self._not_implemented("update_sheet_format")
+
+    async def update_title_block(
+        self, fields: dict[str, Any]
+    ) -> AdapterResult[dict[str, Any]]:
+        """Write title block fields as properties and read them back.
+
+        ``title`` is the model's ``Description``; the others are drawing
+        properties the standard title blocks show.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``fields`` (each ``property``,
+            ``on``, ``value`` and the sheet notes that show it), the model
+            changed, and the fields ``not_shown``.
+        """
+        return self._not_implemented("update_title_block")
+
+    async def analyze_drawing_annotations(self) -> AdapterResult[dict[str, Any]]:
+        """Every annotation on the sheet and in each view (title block apart).
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``annotations`` (``view``, ``type``,
+            ``name``, ``text``, ``dangling``), ``count``, ``by_type``,
+            ``per_view``, ``dangling`` and ``sheet_format_items``.
+        """
+        return self._not_implemented("analyze_drawing_annotations")
+
     async def create_solid_copy(
         self, output_path: str | None = None
     ) -> AdapterResult[dict[str, Any]]:

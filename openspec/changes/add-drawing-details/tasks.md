@@ -88,15 +88,15 @@ folder, and a drawing of it with a front view at 1:1.
 
 ## 4. Phase C: sheet and title block
 
-- [ ] 4.1 Helpers in `adapters/solidworks/drawing_sheet.py`: paper sizes,
+- [x] 4.1 Helpers in `adapters/solidworks/drawing_sheet.py`: paper sizes,
   scale and projection, field names, messages. Verify: unit tests at
   100 %.
-- [ ] 4.2 Every layer and the real adapter: `update_sheet_format`,
+- [x] 4.2 Every layer and the real adapter: `update_sheet_format`,
   `update_title_block`, `analyze_drawing_annotations`. Verify: base,
   wrapper, mock and fake-COM tests.
-- [ ] 4.3 Tools, support levels, hints, classifier rules. Verify: tool
+- [x] 4.3 Tools, support levels, hints, classifier rules. Verify: tool
   tests.
-- [ ] 4.4 Live tests (`tests/live/test_live_sw_drawing_sheet.py`): A3 at
+- [x] 4.4 Live tests (`tests/live/test_live_sw_drawing_sheet.py`): A3 at
   1:2 first angle read back, title fields read back and shown, the
   annotations listed. Verify: passing live, then the user's sign-off.
 
