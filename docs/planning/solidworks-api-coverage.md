@@ -113,26 +113,28 @@
 
 | Tool Name | What It Does | SW API Category |
 |---|---|---|
-| `create_drawing_view` | Creates a model view in a drawing (simulated) | IDrawingDoc::CreateDrawViewFromModelView3 |
-| `add_dimension` | Adds a dimension in a drawing (simulated) | IModelDocExtension::AddSmartDimension2 |
-| `add_note` | Adds a text note (simulated) | IAnnotationView::InsertNote |
-| `create_section_view` | Creates a section view (simulated) | IDrawingDoc::CreateSectionView5 |
-| `create_detail_view` | Creates a detail view (simulated) | IDrawingDoc::CreateDetailViewAt4 |
-| `update_sheet_format` | Applies a sheet format template (simulated) | ISheet::SetSheetInfo2 |
-| `auto_dimension_view` | Auto-dimensions a view (simulated) | IModelDocExtension::AddSmartDimension2 |
+| `create_drawing_view` | Places a model view by orientation | IDrawingDoc::CreateDrawViewFromModelView3 |
+| `add_dimension` | Dimensions view edges picked by model points | IView::GetVisibleEntities2 + SelectEntity, IModelDoc2::AddDimension2 |
+| `add_hole_callout` | Hole callout on a hole edge picked by a model point | IDrawingDoc::AddHoleCallout2 |
+| `add_note` | Adds a text note on the sheet | IModelDoc2::InsertNote |
+| `create_section_view` | Section through a model point | IDrawingDoc::CreateSectionViewAt5 |
+| `create_detail_view` | Detail around a model point | IDrawingDoc::CreateDetailViewAt4 |
+| `create_projected_view` | Projected view beside a parent | IDrawingDoc::CreateUnfoldedViewAt3 |
+| `update_sheet_format` | Paper size, scale, projection, format file | IDrawingDoc::SetupSheet5, ISheet::GetProperties2 |
+| `auto_dimension_view` | Baseline, chain or ordinate dimensions on one view | IDrawingDoc::AutoDimension |
 | `check_drawing_standards` | Validates against drafting standards (simulated) | Internal |
 | `create_technical_drawing` | Full drawing-from-model workflow | IDrawingDoc |
 | `add_drawing_view` | Add/update/delete a drawing view | IDrawingDoc |
 | `add_annotation` | Add annotation (note, balloon, symbol) | IAnnotationView |
-| `update_title_block` | Update title block fields | ISheet / INote |
+| `update_title_block` | Title block fields as properties, read back | ICustomPropertyManager::Add3 (drawing and model) |
 | `analyze_drawing_comprehensive` | Full quality analysis of a drawing (simulated) | IDrawingDoc inspection |
-| `analyze_drawing_dimensions` | Dimension consistency analysis (simulated) | IDisplayDimension |
-| `analyze_drawing_annotations` | Annotation quality analysis (simulated) | INote / IAnnotation |
+| `analyze_drawing_dimensions` | Every dimension with view, value and text | IView::GetDisplayDimensions |
+| `analyze_drawing_annotations` | Every annotation by view and type | IView::GetFirstAnnotation3, IAnnotation |
 | `check_drawing_compliance` | Standards compliance check (simulated) | Internal |
-| `analyze_drawing_views` | Drawing view analysis (simulated) | IView |
+| `analyze_drawing_views` | Every view's type, scale, parent and place | IView |
 | `generate_drawing_report` | Comprehensive quality report (simulated) | Internal |
 | `compare_drawing_versions` | Compares two drawing revisions (simulated) | Internal |
-| `validate_drawing_completeness` | Manufacturing readiness check (simulated) | Internal |
+| `validate_drawing_completeness` | Findings: views without dimensions, empty title fields, views off the sheet, model dimensions not shown | IView, ISheet, IFeature dimensions |
 
 ### Automation (`automation.py`)
 
@@ -282,34 +284,34 @@ Extends `IModelDoc2` for drawings: sheets, views, annotations, BOM tables, revis
 
 | Operation | Status | Tool / Notes |
 |---|---|---|
-| `CreateDrawViewFromModelView3` | Simulated | `create_drawing_view` (no real COM yet) |
-| `CreateSectionView5` | Simulated | `create_section_view` |
-| `CreateDetailViewAt4` | Simulated | `create_detail_view` |
+| `CreateDrawViewFromModelView3` | Implemented | `create_drawing_view` |
+| `CreateSectionViewAt5` | Implemented | `create_section_view` (through a model point) |
+| `CreateDetailViewAt4` | Implemented | `create_detail_view` (around a model point) |
 | `CreateAuxiliaryViewAt` | **Missing** (High) | Auxiliary view from angled edge |
-| `CreateProjectionView` | **Missing** (High) | Projected view from existing view |
-| `ActivateView` | **Missing** (Medium) | Focus a drawing view for editing |
-| Sheet management (`ISheet::SetSheetInfo2`) | Simulated | `update_sheet_format` |
+| `CreateUnfoldedViewAt3` | Implemented | `create_projected_view` |
+| `ActivateView` | Implemented | Internal: section, detail, projected views, dimensions |
+| Sheet setup (`IDrawingDoc::SetupSheet5`, `ISheet::GetProperties2`) | Implemented | `update_sheet_format` |
 | Add/remove sheets | **Missing** (Medium) | Multi-sheet drawings |
 | Rename/reorder sheets | **Missing** (Low) | Sheet lifecycle |
 | `AddBomTable4` — insert BOM table | Implemented | `insert_bom_table` |
 | Revision table | **Missing** (Medium) | Drawing revision history |
 | General table | **Missing** (Low) | Custom tables |
-| `IView::GetOutline` | **Missing** (Medium) | View bounding box for layout |
+| `IView::GetOutline`, `ModelToViewTransform` | Implemented | `analyze_drawing_views`; model points mapped onto the sheet |
 | `IView::ScaleX` / `ScaleY` | **Missing** (Medium) | Per-view scale control |
 | Move/align views | **Missing** (Medium) | View layout management |
 | Break view | **Missing** (Low) | Broken-out section |
 | Crop view | **Missing** (Low) | Cropped view boundary |
-| Smart dimension in drawing | Simulated | `add_dimension` (no real COM yet) |
-| Ordinate dimension | **Missing** (Medium) | Ordinate/baseline dimension chains |
-| Geometric tolerance (FCF) | **Missing** (Medium) | Feature control frames |
+| Dimension in drawing (`AddDimension2`) | Implemented | `add_dimension` (not in detail views) |
+| Auto-dimension (`AutoDimension`) | Implemented | `auto_dimension_view` (baseline, chain, ordinate) |
+| Geometric tolerance (FCF) | Implemented | `add_gtol` |
 | Surface finish symbol | **Missing** (Medium) | ISO/ANSI surface finish callouts |
 | Weld symbol | **Missing** (Low) | Weld annotation |
 | Datum target | **Missing** (Low) | GD&T datum targets |
 | Balloon annotation | **Missing** (Medium) | Assembly balloon callouts |
 | Center mark auto-insert (`IView::AutoInsertCenterMarks2`) | Implemented | `auto_center_marks` — holes / fillets / slots in a named view, before/after count reported |
 | Centerline auto-insert | **Missing** (Low) | `IView::InsertCenterLine` for slots and cylindrical faces |
-| Hole callout | **Missing** (High) | Automatic hole note generation |
-| Note (real) | Simulated | `add_note` (no real COM yet) |
+| Hole callout (`AddHoleCallout2`) | Implemented | `add_hole_callout` |
+| Note | Implemented | `add_note` |
 | Layer management | **Missing** (Low) | Drawing layers |
 | Print/plot drawing | **Missing** (Medium) | Print to paper/PDF via API |
 | `IDrawingDoc::RebuildAndSave` | **Missing** (Low) | Rebuild drawing views |
@@ -707,7 +709,7 @@ These are the most impactful gaps — operations that a typical modeling workflo
 
 ---
 
-### 3.13 Drawing Views (Real COM Calls)
+### 3.13 Drawing Views (Real COM Calls) (done)
 
 **Why needed:** All current drawing tools (`create_drawing_view`, `add_dimension`, `create_section_view`, etc.) return simulated data without touching SolidWorks. A real COM-backed drawing view creation path is needed.
 
@@ -809,7 +811,7 @@ refuses curved edges with the reason. `export_flat_pattern` writes the DXF.
 | Document core (`IModelDoc2`) | 40 | 18 | 2 | 20 | 45% |
 | Part (`IPartDoc`) | 25 | 2 | 1 | 22 | 8% |
 | Assembly (`IAssemblyDoc`) | 30 | 1 | 1 | 28 | 3% |
-| Drawing (`IDrawingDoc`) | 50 | 0 | 20 | 30 | 0% |
+| Drawing (`IDrawingDoc`) | 50 | 22 | 4 | 24 | 44% |
 | Sketch (`ISketchManager`) | 35 | 17 | 0 | 18 | 49% |
 | Feature Manager (`IFeatureManager`) | 45 | 7 | 0 | 38 | 16% |
 | Configuration (`IConfiguration`) | 20 | 7 | 1 | 12 | 35% |
@@ -825,7 +827,7 @@ refuses curved edges with the reason. `export_flat_pattern` writes the DXF.
 | Pack and Go / References | 10 | 5 | 0 | 5 | 50% |
 | Macros / VBA | 8 | 0 | 3 | 5 | 0% |
 | Simulation / FEA / Flow | 20 | 9 | 0 | 11 | 45% |
-| **TOTAL** | **~433** | **~97** | **~31** | **~305** | **~22%** |
+| **TOTAL** | **~433** | **~119** | **~15** | **~299** | **~27%** |
 
 > **Note on "simulated":** Tools marked simulated accept parameters and return plausible-looking responses but do not make any COM calls to SolidWorks. They will not modify a real document. These are stubs awaiting a real implementation.
 
@@ -848,6 +850,6 @@ Based on impact and dependency order:
 9. **Bounding box** — 0.5 days
 10. **Assembly: insert component + add mate** — 3 days
 11. ~~**Equation Manager**~~ — done (`list_equations`, `add_equation`, `edit_equation`, `delete_equation`)
-12. **Real drawing view creation** (COM-backed) — 3 days
+12. ~~**Real drawing view creation**~~ — done (section, detail and projected views, dimensions, hole callouts, sheet setup, title block, completeness check)
 13. ~~**Sheet metal (base flange, edge flange, flatten, DXF export)**~~ — done (19 tools)
 14. **Run macro** — 0.5 days

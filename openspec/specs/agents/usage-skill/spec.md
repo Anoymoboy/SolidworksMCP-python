@@ -66,6 +66,13 @@ cover:
   starting a new study, and `probe_study_results` for values at a given
   place (or `component_stress` per component), each checked against a hand
   estimate;
+- the drawing workflow: `create_drawing` and `create_drawing_view`, then
+  `create_section_view`, `create_detail_view` and `create_projected_view`
+  from model points; `insert_model_dimensions`, then `add_dimension` and
+  `add_hole_callout` for what the model's dimensions miss;
+  `update_sheet_format` and `update_title_block`; then
+  `validate_drawing_completeness`, fixing each finding with the tool it
+  names, and the analyses to read every value back;
 - reading back after every change, and what a success does and does not
   prove;
 - recovering from a failure (`rebuild_model`, `undo`, `get_model_info`);
@@ -146,6 +153,15 @@ cover:
 - **THEN** the skill leads it to `add_configuration` for the second length
   and `set_dimension` with that configuration only
 - **AND** tells it to check each configuration's value with `get_dimension`
+
+#### Scenario: An agent is asked for a detail drawing
+
+- **WHEN** an agent is asked for a drawing of a part with a section through
+  its hole, the hole's diameter dimensioned and the title filled in
+- **THEN** the skill leads it through the drawing workflow with model points
+  for the section and the dimension
+- **AND** tells it to finish with `validate_drawing_completeness` and fix
+  every finding
 
 ### Requirement: The skill names only real tools, correctly
 

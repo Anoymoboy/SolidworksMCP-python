@@ -112,10 +112,10 @@ folder, and a drawing of it with a front view at 1:1.
 
 ## 6. Phase E: docs and close-out
 
-- [ ] 6.1 Docs: the drawing catalog pages, tool counts, API coverage
+- [x] 6.1 Docs: the drawing catalog pages, tool counts, API coverage
   (drawing rows), pitfalls, `SKILL.md` and its references (a drawing
   workflow). Verify: `mkdocs build --strict`, the tool-count check and the
   skill tests.
-- [ ] 6.2 Commit the probe; archive the change and sync the specs. Verify:
+- [x] 6.2 Commit the probe; archive the change and sync the specs. Verify:
   `openspec/specs/tools/drawing-details/spec.md` exists, and the
   usage-skill spec carries the change.

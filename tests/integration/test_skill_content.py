@@ -76,6 +76,14 @@ _RESPONSE_KEYS = {
     "component_stress",
     "mesh_controls",
     "results_stale",
+    # drawings: the view outline, the title block reply, the completeness findings
+    "outline_mm",
+    "not_shown",
+    "empty_title_field",
+    "model_dimension_not_shown",
+    "no_views",
+    "view_off_sheet",
+    "view_without_dimensions",
     # configurations and equations
     "global_variable",
     # part features: the measured change

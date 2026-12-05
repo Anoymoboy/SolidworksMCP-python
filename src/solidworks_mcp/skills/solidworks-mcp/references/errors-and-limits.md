@@ -32,12 +32,13 @@ it will again.
 
 ## Tools that can't run yet
 
-40 tools are registered but nothing implements them (support level
+29 tools are registered but nothing implements them (support level
 `planned`). Their description says "Not available yet"; every call returns
 `not_supported`. They are
-mostly batch, template, macro-recording and drawing-analysis tools, plus
-`tutorial_simple_hole`, `add_dimension`, `create_section_view`, `create_detail_view`,
-`update_title_block`, `analyze_geometry`, `get_material_properties` and
+mostly batch, template and macro-recording tools, the drafting-standard
+checks (`check_drawing_standards`, `check_drawing_compliance`,
+`analyze_drawing_comprehensive`, `generate_drawing_report`), plus
+`add_annotation`, `analyze_geometry`, `get_material_properties` and
 `batch_export`. Each description names what to use today.
 
 ## Known faults and how to work around them
@@ -49,6 +50,8 @@ mostly batch, template, macro-recording and drawing-analysis tools, plus
 | `pattern_circular` and `mirror_feature` report an error unless the volume grows, so a pattern or mirror of a cut fails. | Pattern or mirror the sketch entities (`sketch_circular_pattern`, `sketch_linear_pattern`, `sketch_mirror`), then cut once. |
 | `add_hole` offers ISO sizes only, and only the ends checked live: simple through or blind, counterbore and countersink through, tapped blind. | For ANSI sizes or a blind counterbore, sketch the profile and `create_revolve` a cut, or use VBA. |
 | `split_body` splits with a reference plane only. | Make a plane with `create_reference_plane` where the cut goes. |
+| `create_drawing_view` ignores `scale`, and a new drawing is 2:1. | Place the views, then `update_sheet_format` (or `set_sheet_scale`) with the scale; the views follow. |
+| `add_dimension` and `add_hole_callout` can't pick edges in a detail view. | Dimension the feature in the detail's parent view. |
 | `create_part` ignores `material`; `create_assembly` ignores `components`; `create_drawing` ignores `model_path` and `sheet_format`. | `set_material` after the first feature; `insert_component` for each part; `create_drawing_view` or `generate_drawing_package` for views. |
 | `create_technical_drawing` ignores its template, sheet size, title and output path. | `generate_drawing_package` for a complete drawing. |
 | `delete_feature`'s message may not mention the dependents it also removed. | `list_features` afterwards. |

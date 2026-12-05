@@ -100,11 +100,19 @@ block and notes, checks nothing overlaps, and saves it with a PDF.
 
 Step by step instead:
 
-1. `create_drawing`, then `create_drawing_view` for each view.
-2. `insert_model_dimensions`, then `arrange_dimensions` (it reports any
-   overlap it couldn't clear; `set_sheet_scale` gives more room).
-3. `auto_center_marks`, `add_note`, and for an assembly `insert_bom_table`.
-4. `save_file` with a `.slddrw` path, and `export_pdf`.
+1. `create_drawing`, `create_drawing_view`, then `update_sheet_format`
+   (paper, scale, projection).
+2. `create_projected_view`, `create_section_view`, `create_detail_view`
+   from model points.
+3. `insert_model_dimensions`, `add_dimension` and `add_hole_callout` for what
+   it misses, then `arrange_dimensions` (it reports any overlap it couldn't
+   clear).
+4. `auto_center_marks`, `add_note`, and for an assembly `insert_bom_table`.
+5. `update_title_block`, then `validate_drawing_completeness` until it
+   reads complete.
+6. `save_file` with a `.slddrw` path, and `export_pdf`.
+
+Details: [drawings.md](drawings.md).
 
 ## Exporting
 
