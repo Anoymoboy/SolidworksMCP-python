@@ -3,9 +3,12 @@
 Measured live on SOLIDWORKS 2025 (``spikes/drawings/probe_drawing_details.py``;
 ``com-api-pitfalls.md`` #60):
 
-* View geometry is selected with ``SelectByID2("", "EDGE", x, y, 0, ...)`` at
-  the model point mapped onto the sheet; a point exactly on an outer edge can
-  miss, so nearby points are tried too.
+* View geometry is picked by the model point itself: of the view's visible
+  edges (``IView.GetVisibleEntities2(null, 1)``) the one nearest the point
+  (``IEdge.GetClosestPointOn``, model coordinates) is selected with
+  ``IView.SelectEntity``. A detail view lists no visible entities, and
+  ``SelectByID2`` finds nothing in it in either coordinate frame, so
+  dimensions go in its parent view.
 * ``IModelDoc2.AddDimension2(x, y, 0)`` dimensions what is selected: two
   parallel edges give their distance (``Type2`` 2), a circle its diameter (6).
   The value is ``GetDimension2(0).Value`` in model units.
@@ -13,8 +16,6 @@ Measured live on SOLIDWORKS 2025 (``spikes/drawings/probe_drawing_details.py``;
   with the view active adds baseline (or chain, ordinate) dimensions.
 * ``AddHoleCallout2(x, y, 0)`` on a selected hole edge works on a plain cut and
   a Hole Wizard hole.
-* A detail view's transform has its own origin: a point maps through it, less
-  the view's ``Position``, plus the view's centre on the sheet.
 
 The module has two halves: pure helpers (validation, text, messages; no COM,
 unit-tested directly) and the COM side (the mixin).
@@ -53,8 +54,8 @@ _ACCEPTED = {
     "radius": {"radius"},
     "angle": {"angle"},
 }
-#: Sheet offsets (mm) tried around a point when it selects nothing.
-NUDGES = ((0.0, 0.0), (0.5, 0.0), (-0.5, 0.0), (0.0, 0.5), (0.0, -0.5))
+#: How close (model mm) a point must be to an edge to pick it.
+EDGE_TOLERANCE_MM = 0.5
 _TOKENS = {"<MOD-DIAM>": "⌀", "<MOD-DEG>": "°", "<MOD-PM>": "±", "<MOD-RAD>": "R"}
 #: ``swSelectType_e`` for what a dimension selects.
 _SELECTED = {1: "edge", 2: "face", 3: "vertex", 24: "sketch_segment", 30: "silhouette"}
@@ -156,39 +157,29 @@ def kind_note(asked: str, got: str) -> str | None:
     )
 
 
-def nothing_selected(point: list[float], view: str, sheet: list[float]) -> str:
-    """The message for a point that selects no edge in the view."""
+def nothing_selected(point: list[float], view: str, nearest: float | None) -> str:
+    """The message for a point on no edge the view shows."""
+    how_far = (
+        "the view shows no edges"
+        if nearest is None
+        else f"the nearest edge the view shows is {nearest:g} mm away"
+    )
     return (
-        f"The point {point} mm (sheet ({sheet[0]:g}, {sheet[1]:g}) mm) selects "
-        f"nothing in view {view!r}: give a point on an edge or vertex the view "
-        "shows (list_edges)."
+        f"The point {point} mm is on no edge in view {view!r} ({how_far}): give a "
+        "point on an edge or vertex the view shows (list_edges)."
+    )
+
+
+def detail_refused(view: str, parent: str | None) -> str:
+    """The message for a dimension asked for in a detail view."""
+    return (
+        f"Dimensions can't be added in a detail view ({view!r}) yet: SOLIDWORKS "
+        f"lists no edges in it. Dimension the feature in its parent view "
+        f"({parent!r}); the detail shows the same model."
     )
 
 
 # ---- COM side ---------------------------------------------------------------------
-
-
-def _mm(values: Any) -> list[float] | None:
-    return None if values is None else [round(float(v) * 1000.0, 3) for v in values]
-
-
-def sheet_point(
-    adapter: Any,
-    found: Any,
-    info: dict[str, Any],
-    xform: list[float],
-    point: list[float],
-) -> list[float]:
-    """A model point on the sheet in this view (a detail view's origin corrected)."""
-    mapped = _dv.to_sheet(xform, point)
-    if info["type"] != "detail":
-        return mapped
-    origin = _mm(adapter._attempt(lambda: found.Position, default=None)) or [0.0, 0.0]
-    centre = info["position_mm"]
-    return [
-        round(mapped[0] - origin[0] + centre[0], 3),
-        round(mapped[1] - origin[1] + centre[1], 3),
-    ]
 
 
 def geometry_box(
@@ -196,7 +187,7 @@ def geometry_box(
 ) -> list[float]:
     """The view's geometry on the sheet: its model box, else its outline less margin."""
     box = _dv.model_box(adapter, found)
-    if box and info["type"] != "detail":
+    if box:
         return _dv.box_on_sheet(xform, box)
     return _dv.shrink(info["outline_mm"])
 
@@ -217,20 +208,33 @@ def _selection(adapter: Any) -> list[str]:
     return kinds
 
 
-def select_at(adapter: Any, sheet: list[float], append: bool) -> bool:
-    """Select the view entity at a sheet point, trying nearby points if it misses."""
-    model = _dv._model(adapter)
-    ext = model.Extension
-    for dx, dy in NUDGES:
-        x, y = (sheet[0] + dx) / 1000.0, (sheet[1] + dy) / 1000.0
-        if adapter._attempt(
-            lambda x=x, y=y: ext.SelectByID2(
-                "", "EDGE", x, y, 0, append, 0, _dv._null(), 0
-            ),
-            default=False,
-        ):
-            return True
-    return False
+def nearest_edge(
+    adapter: Any, found: Any, point: list[float]
+) -> tuple[Any, float | None]:
+    """The view's visible edge nearest a model point, and its distance (mm)."""
+    import math
+
+    from .com_utils import flag
+    from .io import _sw_type_info
+
+    flag(adapter, found, "GetVisibleEntities2", "SelectEntity")
+    raw = adapter._attempt(
+        lambda: found.GetVisibleEntities2(_dv._null(), 1), default=None
+    )
+    best: tuple[Any, float | None] = (None, None)
+    for item in list(raw or []):
+        edge = _sw_type_info.flagged(item, "IEdge")
+        flag(adapter, edge, "GetClosestPointOn")
+        closest = adapter._attempt(
+            lambda e=edge: list(e.GetClosestPointOn(*[c / 1000.0 for c in point])),
+            default=None,
+        )
+        if not closest or len(closest) < 3:
+            continue
+        distance = round(math.dist([c * 1000.0 for c in closest[:3]], point), 3)
+        if best[1] is None or distance < best[1]:
+            best = (edge, distance)
+    return best
 
 
 def read_dimension(adapter: Any, display: Any) -> dict[str, Any]:
@@ -274,6 +278,8 @@ class SolidWorksDrawingDimensionsMixin:
     def _view_frame(self, name: str) -> dict[str, Any]:
         found = _dv.view(self, name)
         info = _dv.read(self, found)
+        if info["type"] == "detail":
+            raise ValueError(detail_refused(info["name"], info["parent"]))
         if not info["outline_mm"]:
             raise RuntimeError(f"SOLIDWORKS gave no outline for view {name!r}.")
         xform = _dv.transform(self, found)
@@ -288,16 +294,24 @@ class SolidWorksDrawingDimensionsMixin:
         self, frame: dict[str, Any], points: list[list[float]]
     ) -> tuple[list[list[float]], list[str]]:
         info = frame["info"]
+        found = frame["view"]
         _dv._activate(self, info["name"])
         model = _dv._model(self)
         self._attempt(lambda: model.ClearSelection2(True))
-        sheet = []
         for index, point in enumerate(points):
-            at = sheet_point(self, frame["view"], info, frame["xform"], point)
-            if not select_at(self, at, append=index > 0):
+            edge, distance = nearest_edge(self, found, point)
+            picked = (
+                edge is not None
+                and distance is not None
+                and distance <= EDGE_TOLERANCE_MM
+                and self._attempt(
+                    lambda e=edge, i=index: found.SelectEntity(e, i > 0), default=False
+                )
+            )
+            if not picked:
                 self._attempt(lambda: model.ClearSelection2(True))
-                raise LookupError(nothing_selected(point, info["name"], at))
-            sheet.append(at)
+                raise LookupError(nothing_selected(point, info["name"], distance))
+        sheet = [_dv.to_sheet(frame["xform"], p) for p in points]
         return sheet, _selection(self)
 
     async def add_dimension(

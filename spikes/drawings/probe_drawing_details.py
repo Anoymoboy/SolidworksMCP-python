@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import asyncio
 import glob
+import math
 import os
 import sys
 import tempfile
@@ -46,6 +47,8 @@ CASES = (
     "projected2",
     "detail3",
     "sheet2",
+    "detaildim",
+    "entities",
 )
 SCRATCH = os.path.join(tempfile.gettempdir(), "sw_probe_drawings")
 
@@ -296,6 +299,118 @@ async def case_detail3(a):
         tryp(f"  detail model {pt} -> sheet", lambda q=pt: to_sheet(a, det, q))
     p("HOLD 25 s for a screenshot")
     time.sleep(25)
+
+
+async def case_detaildim(a):
+    """Where a hole edge is selectable inside a 2:1 detail view (sheet at 1:1)."""
+    import pythoncom
+    import win32com.client as w
+
+    null = w.VARIANT(pythoncom.VT_DISPATCH, None)
+    _, _, front = await setup(a)
+    r = await a.set_sheet_scale(1, 1)
+    p("sheet 1:1", r.is_success)
+    r = await a.create_detail_view(front, [30, 20, 10], 8, "2:1")
+    p("detail", r.is_success, r.data, r.error)
+    det = r.data["name"]
+    v = view(a, det)
+    tryp("  Position", lambda: mm(v.Position))
+    tryp("  outline", lambda: mm(v.GetOutline()))
+    tryp("  xform", lambda: [round(x, 5) for x in v.ModelToViewTransform.ArrayData])
+    tryp("  centre maps to", lambda: to_sheet(a, det, [30, 20, 10]))
+    d = drawing(a)
+    d.ActivateView(det)
+    ext = model(a).Extension
+    out = describe(a, det)["outline_mm"]
+    cy = (out[1] + out[3]) / 2
+    hits = []
+    x = out[0]
+    while x <= out[2]:
+        model(a).ClearSelection2(True)
+        if ext.SelectByID2("", "EDGE", x / 1000, cy / 1000, 0, False, 0, null, 0):
+            hits.append(round(x, 1))
+        x += 0.5
+    p("  edge hits along y =", round(cy, 2), hits)
+    hits = []
+    cx = (out[0] + out[2]) / 2
+    y = out[1]
+    while y <= out[3]:
+        model(a).ClearSelection2(True)
+        if ext.SelectByID2("", "EDGE", cx / 1000, y / 1000, 0, False, 0, null, 0):
+            hits.append(round(y, 1))
+        y += 0.5
+    p("  edge hits along x =", round(cx, 2), hits)
+    own = to_sheet(a, det, [30, 20, 10])
+    hits = []
+    x = own[0] - 30
+    while x <= own[0] + 30:
+        model(a).ClearSelection2(True)
+        if ext.SelectByID2("", "EDGE", x / 1000, own[1] / 1000, 0, False, 0, null, 0):
+            hits.append(round(x, 1))
+        x += 0.5
+    p("  OWN-space edge hits along y =", own[1], hits)
+    hole = to_sheet(a, det, [35, 20, 10])
+    model(a).ClearSelection2(True)
+    ok = ext.SelectByID2("", "EDGE", hole[0] / 1000, hole[1] / 1000, 0, False, 0, null, 0)
+    p("  select own-space hole edge", hole, ok)
+    if ok:
+        m = model(a)
+        dd = tryp("  AddDimension2", lambda: m.AddDimension2((hole[0] + 8) / 1000, (hole[1] + 8) / 1000, 0))
+        if dd is not None:
+            p("  dim", dim_read(a, dd))
+
+
+def nearest_edge(a, v, point_mm):
+    """The view's visible edge nearest a model point, by IEdge.GetClosestPointOn."""
+    import pythoncom
+    import win32com.client as w
+
+    null = w.VARIANT(pythoncom.VT_DISPATCH, None)
+    flag(a, v, "GetVisibleEntities2", "SelectEntity")
+    edges = tryp("    GetVisibleEntities2(null, 1)", lambda: v.GetVisibleEntities2(null, 1))
+    if edges is None:
+        edges = tryp("    GetVisibleEntities2(None, 1)", lambda: v.GetVisibleEntities2(None, 1))
+    best = None
+    for e in list(edges or []):
+        e = _sw_type_info.flagged(e, "IEdge")
+        flag(a, e, "GetClosestPointOn")
+        q = a._attempt(lambda e=e: list(e.GetClosestPointOn(*[c / 1000 for c in point_mm])))
+        if not q:
+            continue
+        d = math.dist([c * 1000 for c in q[:3]], point_mm)
+        if best is None or d < best[0]:
+            best = (round(d, 3), e)
+    p("    edges", len(list(edges or [])), "nearest distance mm", None if best is None else best[0])
+    return None if best is None else best[1]
+
+
+async def case_entities(a):
+    """Pick edges by model point through GetVisibleEntities2 + SelectEntity, front and detail."""
+    _, _, front = await setup(a)
+    await a.set_sheet_scale(1, 1)
+    r = await a.create_detail_view(front, [30, 20, 10], 8, "2:1")
+    det = r.data["name"]
+    m = model(a)
+    d = drawing(a)
+    for name, pts, where in (
+        (front, [[0, 20, 10], [60, 20, 10]], "front width"),
+        (front, [[35, 20, 10]], "front hole"),
+        (det, [[35, 20, 10]], "detail hole"),
+    ):
+        p("===", where)
+        v = view(a, name)
+        tryp(f"  ActivateView({name})", lambda n=name: d.ActivateView(n))
+        m.ClearSelection2(True)
+        for i, pt in enumerate(pts):
+            e = nearest_edge(a, v, pt)
+            tryp("    SelectEntity", lambda e=e, i=i: v.SelectEntity(e, i > 0))
+        p("    selected", selected(a))
+        out = describe(a, name)["outline_mm"]
+        for label, x, y in (("sheet", out[2] + 5, out[3] + 5), ("own", *(c + 8 for c in to_sheet(a, name, pts[0])))):
+            dd = tryp(f"    AddDimension2 at {label} ({x:.1f}, {y:.1f})", lambda x=x, y=y: m.AddDimension2(x / 1000, y / 1000, 0))
+            if dd is not None:
+                p("    dim", dim_read(a, dd))
+                break
 
 
 async def case_projected2(a):

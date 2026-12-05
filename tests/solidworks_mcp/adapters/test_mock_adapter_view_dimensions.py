@@ -74,13 +74,25 @@ async def test_refusals() -> None:
 
     assert "kind must be one of" in (results["kind"].error or "")
     assert "No view named 'Nope'" in (results["view"].error or "")
-    assert "selects nothing in view" in (results["off"].error or "")
+    assert "is on no edge in view" in (results["off"].error or "")
     assert "scheme must be one of" in (results["scheme"].error or "")
     assert "No view named 'Nope'" in (results["auto_view"].error or "")
     assert "point_mm must be a model point" in (results["point"].error or "")
     assert "No view named 'Nope'" in (results["callout_view"].error or "")
-    assert "selects nothing in view" in (results["off_plate"].error or "")
+    assert "is on no edge in view" in (results["off_plate"].error or "")
     assert "made no hole callout" in (results["not_a_hole"].error or "")
+
+
+@pytest.mark.asyncio
+async def test_a_detail_view_is_refused() -> None:
+    adapter = await _drawing()
+    detail = await adapter.create_detail_view("Drawing View1", [30, 20, 10], 8)
+
+    result = await adapter.add_dimension(
+        detail.data["name"], "diameter", [[35, 20, 10]]
+    )
+
+    assert "can't be added in a detail view" in (result.error or "")
 
 
 @pytest.mark.asyncio

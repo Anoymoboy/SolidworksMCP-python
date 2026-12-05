@@ -264,7 +264,8 @@ DEFAULT_RULES: tuple[ErrorRule, ...] = (
             r"dimension needs (one point|two points) in points_mm",
             r"offset_mm must be a positive",
             r"(kind|scheme) must be one of",
-            r"selects nothing in view",
+            r"is on no edge in view",
+            r"can't be added in a detail view",
         ),
     ),
     ErrorRule(

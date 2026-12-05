@@ -5661,10 +5661,12 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
         from .solidworks import drawing_dimensions as _dd
         from .solidworks import drawing_views as _dv
 
+        if raw["type"] == 3:
+            return _dd.detail_refused(raw["name"], raw["parent"])
         sheet = self._mock_to_sheet(raw, point)
         if _dv.inside(_dv.shrink(raw["outline_mm"]), sheet, 0.5):
             return None
-        return _dd.nothing_selected(point, raw["name"], sheet)
+        return _dd.nothing_selected(point, raw["name"], None)
 
     def _mock_record_dim(
         self, view: str, kind: str, value: float, prefix: str = "", suffix: str = ""

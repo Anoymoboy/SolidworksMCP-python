@@ -19,7 +19,6 @@ from tests.solidworks_mcp.adapters.solidworks.test_drawing_views import (
     _Drawing,
     _Mixin,
     _View,
-    _Xform,
 )
 
 # ---- pure helpers ------------------------------------------------------------------
@@ -87,16 +86,53 @@ def test_describe_and_notes() -> None:
     assert "made a radius dimension where diameter was asked" in dd.kind_note(
         "diameter", "radius"
     )
-    assert dd.nothing_selected([1.0, 2.0, 3.0], "V1", [4, 5.5]) == (
-        "The point [1.0, 2.0, 3.0] mm (sheet (4, 5.5) mm) selects nothing in view "
-        "'V1': give a point on an edge or vertex the view shows (list_edges)."
+    assert dd.nothing_selected([1.0, 2.0, 3.0], "V1", 4.5) == (
+        "The point [1.0, 2.0, 3.0] mm is on no edge in view 'V1' (the nearest edge "
+        "the view shows is 4.5 mm away): give a point on an edge or vertex the view "
+        "shows (list_edges)."
+    )
+    assert "(the view shows no edges)" in dd.nothing_selected([0.0, 0, 0], "V1", None)
+    assert dd.detail_refused("Detail View B (2 : 1)", "Drawing View1") == (
+        "Dimensions can't be added in a detail view ('Detail View B (2 : 1)') yet: "
+        "SOLIDWORKS lists no edges in it. Dimension the feature in its parent view "
+        "('Drawing View1'); the detail shows the same model."
     )
 
 
 # ---- fake COM ----------------------------------------------------------------------
 
-#: The plate seen in the front view: edges and the hole on the sheet (mm).
-_EDGES = {(90.0, 150.0), (210.0, 150.0), (150.0, 190.0), (150.0, 110.5), (160.0, 150.0)}
+
+class _Line:
+    """A straight edge of the plate seen in the front view (model mm)."""
+
+    def __init__(self, a: tuple[float, float], b: tuple[float, float]) -> None:
+        self.a, self.b = a, b
+
+    def GetClosestPointOn(self, x: float, y: float, z: float) -> tuple[float, ...]:  # noqa: N802
+        (ax, ay), (bx, by) = self.a, self.b
+        px, py = x * 1000, y * 1000
+        t = ((px - ax) * (bx - ax) + (py - ay) * (by - ay)) / (
+            (bx - ax) ** 2 + (by - ay) ** 2
+        )
+        t = min(1.0, max(0.0, t))
+        return ((ax + t * (bx - ax)) / 1000, (ay + t * (by - ay)) / 1000, 0.01)
+
+
+class _Circle:
+    def GetClosestPointOn(self, x: float, y: float, z: float) -> tuple[float, ...]:  # noqa: N802
+        dx, dy = x * 1000 - 30, y * 1000 - 20
+        r = (dx * dx + dy * dy) ** 0.5 or 1.0
+        return ((30 + 5 * dx / r) / 1000, (20 + 5 * dy / r) / 1000, 0.01)
+
+
+class _Broken:
+    def GetClosestPointOn(self, *args: float) -> Any:  # noqa: N802
+        return None
+
+
+LEFT, RIGHT = _Line((0, 0), (0, 40)), _Line((60, 0), (60, 40))
+BOTTOM, TOP = _Line((0, 0), (60, 0)), _Line((0, 40), (60, 40))
+HOLE = _Circle()
 
 
 class _Dim:
@@ -129,26 +165,16 @@ class _Selection:
         return len(self.doc.picked) + 1
 
     def GetSelectedObjectType3(self, index: int, mark: int) -> int:  # noqa: N802
-        return 12 if index == 1 else self.doc.picked[index - 2]
+        return 12 if index == 1 else 1
 
 
 class _DimExt:
     def __init__(self, doc: _DimDrawing) -> None:
         self.doc = doc
 
-    def SelectByID2(self, name, kind, x, y, z, append, *rest):  # noqa: N802, ANN001, ANN201
-        if kind == "DRAWINGVIEW":
-            self.doc.calls.append(("select view", name))
-            return True
-        point = (round(x * 1000, 3), round(y * 1000, 3))
-        self.doc.calls.append(("try", point))
-        if point in _EDGES:
-            if not append:
-                self.doc.picked = []
-            self.doc.picked.append(1)
-            self.doc.points.append(point)
-            return True
-        return False
+    def SelectByID2(self, name, kind, *rest):  # noqa: N802, ANN001, ANN201
+        self.doc.calls.append(("select view", name))
+        return True
 
 
 class _DimDrawing(_Drawing):
@@ -156,13 +182,25 @@ class _DimDrawing(_Drawing):
         super().__init__()
         self.Extension = _DimExt(self)
         self.SelectionManager = _Selection(self)
-        self.picked: list[int] = []
-        self.points: list[tuple[float, float]] = []
+        self.picked: list[Any] = []
         self.dims: dict[str, list[_Display]] = {"Drawing View1": []}
+        self.edges: Any = (LEFT, RIGHT, BOTTOM, TOP, _Broken(), HOLE)
         self.make_nothing = False
         self.auto_adds = True
+        self.select_ok = True
         for view in self.views:
-            view.GetDisplayDimensions = lambda v=view: tuple(self.dims.get(v.Name, []))
+            self.wire(view)
+
+    def wire(self, view: _View) -> None:
+        view.GetDisplayDimensions = lambda v=view: tuple(self.dims.get(v.Name, []))
+        view.GetVisibleEntities2 = lambda component, kind: self.edges
+        view.SelectEntity = self.select_entity
+
+    def select_entity(self, entity: Any, append: bool) -> bool:
+        if not append:
+            self.picked = []
+        self.picked.append(entity)
+        return self.select_ok
 
     def _add_dim(self, display: _Display) -> _Display:
         self.dims.setdefault(self.active or "", []).append(display)
@@ -177,14 +215,15 @@ class _DimDrawing(_Drawing):
         self.calls.append(("dimension", round(x * 1000, 3), round(y * 1000, 3)))
         if self.make_nothing:
             return None
-        if self.points == [(160.0, 150.0)]:
+        if self.picked == [HOLE]:
             return self._add_dim(_Display(6, 10.0, self._name(), "<MOD-DIAM>"))
-        (x0, y0), (x1, y1) = self.points
-        return self._add_dim(_Display(2, abs(x1 - x0) + abs(y1 - y0), self._name()))
+        a, b = self.picked
+        gap = abs(a.a[0] - b.a[0]) + abs(a.a[1] - b.a[1])
+        return self._add_dim(_Display(2, gap, self._name()))
 
     def ClearSelection2(self, all_: bool) -> None:  # noqa: N802
         super().ClearSelection2(all_)
-        self.picked, self.points = [], []
+        self.picked = []
 
     def AutoDimension(self, *args: int) -> int:  # noqa: N802
         self.calls.append(("auto", args))
@@ -239,9 +278,9 @@ async def test_width_and_hole_diameter(drawing: _DimMixin) -> None:
         "view": "Drawing View1",
         "name": "RD1@Drawing View1",
         "kind": "linear",
-        "value": 120.0,
+        "value": 60.0,
         "units": "mm",
-        "text": "120",
+        "text": "60",
         "driven": True,
         "selected": ["edge", "edge"],
         "note": None,
@@ -252,15 +291,14 @@ async def test_width_and_hole_diameter(drawing: _DimMixin) -> None:
 
 
 @pytest.mark.asyncio
-async def test_a_point_off_an_edge_is_nudged(drawing: _DimMixin) -> None:
+async def test_height_is_placed_left(drawing: _DimMixin) -> None:
     doc = drawing.currentModel
 
     height = await drawing.add_dimension(
         "Drawing View1", "vertical", [[30, 40, 10], [30, 0, 10]]
     )
 
-    assert height.is_success, height.error
-    assert ("try", (150.0, 110.0)) in doc.calls and ("try", (150.0, 110.5)) in doc.calls
+    assert height.data["value"] == 40.0
     assert ("dimension", 80.0, 150.0) in doc.calls  # left of the box
 
 
@@ -276,6 +314,12 @@ async def test_dimension_refusals(drawing: _DimMixin) -> None:
     nothing = await drawing.add_dimension(
         "Drawing View1", "horizontal", [[0, 20, 10], [-5, 20, 10]]
     )
+    doc.select_ok = False
+    unselected = await drawing.add_dimension("Drawing View1", "radius", [[35, 20, 10]])
+    doc.select_ok = True
+    doc.edges = None
+    no_edges = await drawing.add_dimension("Drawing View1", "radius", [[35, 20, 10]])
+    doc.edges = (HOLE,)
     doc.make_nothing = True
     unmade = await drawing.add_dimension("Drawing View1", "radius", [[35, 20, 10]])
 
@@ -285,8 +329,11 @@ async def test_dimension_refusals(drawing: _DimMixin) -> None:
     assert "offset_mm must be a positive" in (bad_offset.error or "")
     assert (unknown.error or "").startswith("No view named 'Nope'")
     assert (nothing.error or "").startswith(
-        "The point [-5.0, 20.0, 10.0] mm (sheet (80, 150) mm) selects nothing"
+        "The point [-5.0, 20.0, 10.0] mm is on no edge in view 'Drawing View1' (the "
+        "nearest edge the view shows is 5 mm away)"
     )
+    assert "on no edge" in (unselected.error or "")
+    assert "(the view shows no edges)" in (no_edges.error or "")
     assert doc.picked == []  # the selection is cleared
     assert unmade.error == (
         "SOLIDWORKS made no dimension from what the points selected (edge)."
@@ -366,18 +413,31 @@ async def test_a_view_without_an_outline(drawing: _DimMixin) -> None:
     assert result.error == "SOLIDWORKS gave no outline for view 'Drawing View1'."
 
 
-def test_detail_points_are_shifted_to_the_view(drawing: _DimMixin) -> None:
-    detail = _View("Detail View B (2 : 1)", 3, [0.26, 0.13, 0.30, 0.17])
-    detail.Position = (-0.020, -0.150)
-    detail.ModelToViewTransform = _Xform(
-        [1, 0, 0, 0, 1, 0, 0, 0, 1, -0.080, -0.190, 0, 2.0, 0, 0, 0]
+@pytest.mark.asyncio
+async def test_a_detail_view_is_refused(drawing: _DimMixin) -> None:
+    doc = drawing.currentModel
+    await drawing.create_detail_view(
+        "Drawing View1", [30, 20, 10], 8, "2:1", "B", [300, 60]
     )
-    info = dv.read(drawing, detail)
-    xform = dv.transform(drawing, detail)
+    doc.views[-1].ref = None
 
-    # the circle centre (30, 20) maps to Position, so it lands on the view's centre
-    assert dd.sheet_point(drawing, detail, info, xform, [30, 20, 5]) == [280.0, 150.0]
-    assert dd.sheet_point(drawing, detail, info, xform, [35, 20, 5]) == [290.0, 150.0]
-    detail.Position = None
-    assert dd.sheet_point(drawing, detail, info, xform, [30, 20, 5]) == [260.0, 0.0]
-    assert dd.geometry_box(drawing, detail, info, xform) == [264.3, 134.3, 295.7, 165.7]
+    result = await drawing.add_dimension(
+        "Detail View B (2 : 1)", "diameter", [[35, 20, 10]]
+    )
+
+    assert (result.error or "").startswith(
+        "Dimensions can't be added in a detail view ('Detail View B (2 : 1)') yet"
+    )
+
+
+def test_the_box_falls_back_to_the_outline(drawing: _DimMixin) -> None:
+    front = drawing.currentModel.front
+    front.ref = None
+    info = dv.read(drawing, front)
+
+    assert dd.geometry_box(drawing, front, info, dv.transform(drawing, front)) == [
+        90.0,
+        110.0,
+        210.0,
+        190.0,
+    ]

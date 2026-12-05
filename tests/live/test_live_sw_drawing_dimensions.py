@@ -8,8 +8,8 @@ model points in mm, and every value is read back:
 - the width (60 mm), the height (40 mm) and the hole's diameter (10 mm); a
   point off the plate is refused and adds nothing;
 - a hole callout on the hole ("⌀10 THRU"), auto-dimensioning the front view,
-  and the hole's diameter dimensioned inside a 2:1 detail view (10 mm: the
-  detail view's own origin is corrected).
+  and a dimension asked for inside a 2:1 detail view refused with a pointer
+  to its parent (SOLIDWORKS lists no edges in a detail view).
 
 Run one with::
 
@@ -109,17 +109,19 @@ async def test_callout_auto_and_a_detail(scratch, tmp_path):
         "create_detail_view around the hole",
     )
     assert detail["status"] == "success", detail
-    in_detail = await _dimension(
-        tools,
+    refused = await _call(
+        tools["add_dimension"],
         {
             "view": detail["data"]["name"],
             "kind": "diameter",
             "points_mm": [[35, 20, 10]],
         },
-        "add_dimension hole diameter in the detail (hand: 10 mm)",
+        "add_dimension inside the detail view",
     )
-    assert in_detail == pytest.approx(10.0, abs=0.01)
+    assert refused["status"] == "error" and refused["error_type"] == "invalid_input"
+    assert front in refused["message"]
     listed = await _call(
         tools["analyze_drawing_dimensions"], {}, "analyze_drawing_dimensions"
     )
-    assert listed["data"]["per_view"][detail["data"]["name"]] == 1
+    assert listed["data"]["per_view"][detail["data"]["name"]] == 0
+    assert listed["data"]["per_view"][front] == auto["data"]["dimensions_in_view"] + 1
