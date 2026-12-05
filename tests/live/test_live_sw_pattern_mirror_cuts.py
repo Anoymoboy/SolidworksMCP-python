@@ -80,14 +80,14 @@ async def test_a_ring_of_cut_holes(scratch):
     await _volume(adapter, "one hole", PLATE - HOLE)
     axis = await tools["create_axis"]({"reference": "z"})
     assert axis["status"] == "success", axis
-    axis_name = axis["data"].get("name") or "Axis1"
+    axis_name = axis["axis"].get("name") or "Axis1"
 
     result = await tools["pattern_circular"](
         {"features": [cut], "axis": axis_name, "count": 4}
     )
     evidence("pattern_circular of the cut", result)
     assert result["status"] == "success", result
-    assert result["data"]["change"] == "removed"
+    assert result["pattern"]["change"] == "removed"
     await _volume(adapter, "four holes", PLATE - 4 * HOLE)
 
 
@@ -102,5 +102,5 @@ async def test_a_mirrored_cut_hole(scratch):
     )
     evidence("mirror_feature of the cut", result)
     assert result["status"] == "success", result
-    assert result["data"]["change"] == "removed"
+    assert result["mirror"]["change"] == "removed"
     await _volume(adapter, "two holes", PLATE - 2 * HOLE)

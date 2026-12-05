@@ -16,6 +16,7 @@ def test_the_skill_folder_ships_with_the_package() -> None:
         "selection-and-units.md",
         "simulation.md",
         "vba-fallback.md",
+        "weldments.md",
         "workflows.md",
     ]
 

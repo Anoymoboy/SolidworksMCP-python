@@ -2423,10 +2423,12 @@ async def register_modeling_tools(
         """Mirror solid bodies or features of the active part about a plane.
 
         Use it for symmetric parts: model one half, then mirror. Body mirroring (the
-        default) is what works for lofts and sweeps. The volume must grow, so mirroring
-        a cut is reported as an error today. Needs: an open part with the named bodies
-        or features. Changes: adds a Mirror feature. Returns: `mirror` with `name`,
-        `mirrored`, `mirror_plane`, `merge` and `mirror_bodies`.
+        default) is what works for lofts and sweeps; mirror a cut as a feature
+        (`mirror_bodies` off). A mirror that changes the volume neither way is an
+        error. Needs: an open part with the named bodies or features. Changes: adds a
+        Mirror feature. Returns: `mirror` with `name`, `mirrored`, `mirror_plane`,
+        `merge`, `mirror_bodies`, `volume_before`, `volume_after` and `change`
+        (`added` or `removed`).
 
         Args:
             input_data: The mirror. `features` (at least one name) and
@@ -2455,14 +2457,13 @@ async def register_modeling_tools(
 
     @mcp.tool()
     async def pattern_circular(input_data: PatternCircularInput) -> dict[str, Any]:
-        """Repeat features of the active part around an axis, e.g. a ring of bosses or ribs.
+        """Repeat features of the active part around an axis, e.g. a ring of holes, bosses or ribs.
 
-        Create the axis first with `create_axis`. The volume must grow, so patterning a
-        cut (a ring of holes) is reported as an error today; draw the holes in one
-        sketch with `sketch_circular_pattern` and cut once instead. Needs: an open part
-        with the named features and axis. Changes: adds a circular pattern feature.
-        Returns: `pattern` with `name`, `patterned`, `axis`, `count`, `angle` and
-        `equal_spacing`.
+        Create the axis first with `create_axis`. Works on cuts and bosses: a pattern
+        that changes the volume neither way is an error. Needs: an open part with the
+        named features and axis. Changes: adds a circular pattern feature. Returns:
+        `pattern` with `name`, `patterned`, `axis`, `count`, `angle`, `equal_spacing`,
+        `volume_before`, `volume_after` and `change` (`added` or `removed`).
 
         Args:
             input_data: The pattern. `features` (at least one), `axis` and `count`

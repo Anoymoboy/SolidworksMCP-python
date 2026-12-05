@@ -2,8 +2,8 @@
  "tools": {
   "total": 259,
   "by_level": {
-   "stable": 197,
-   "beta": 23,
+   "stable": 199,
+   "beta": 21,
    "experimental": 9,
    "planned": 30
   },
@@ -1411,8 +1411,8 @@
    {
     "name": "mirror_feature",
     "family": "modeling",
-    "level": "beta",
-    "reason": "mirroring a cut is reported as an error.",
+    "level": "stable",
+    "reason": "",
     "summary": "Mirror solid bodies or features of the active part about a plane."
    },
    {
@@ -1474,9 +1474,9 @@
    {
     "name": "pattern_circular",
     "family": "modeling",
-    "level": "beta",
-    "reason": "patterning a cut is reported as an error.",
-    "summary": "Repeat features of the active part around an axis, e.g. a ring of bosses or ribs."
+    "level": "stable",
+    "reason": "",
+    "summary": "Repeat features of the active part around an axis, e.g. a ring of holes, bosses or ribs."
    },
    {
     "name": "pattern_forming_tool",

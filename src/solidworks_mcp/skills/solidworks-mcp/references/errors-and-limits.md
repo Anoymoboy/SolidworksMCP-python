@@ -47,7 +47,6 @@ checks (`check_drawing_standards`, `check_drawing_compliance`,
 | --- | --- |
 | `create_extrusion` and `create_revolve` ignore `sketch_name` (and the revolve `axis_entity`): they use the sketch closed last. | Call them straight after `exit_sketch` on the right sketch; put the revolve axis in that sketch with `add_centerline`. |
 | `create_sketch` echoes a `sketch_name` you pass instead of SolidWorks' name. | Don't pass `sketch_name`; use the name in the reply. |
-| `pattern_circular` and `mirror_feature` report an error unless the volume grows, so a pattern or mirror of a cut fails. | Pattern or mirror the sketch entities (`sketch_circular_pattern`, `sketch_linear_pattern`, `sketch_mirror`), then cut once. |
 | `add_hole` offers ISO sizes only, and only the ends checked live: simple through or blind, counterbore and countersink through, tapped blind. | For ANSI sizes or a blind counterbore, sketch the profile and `create_revolve` a cut, or use VBA. |
 | `split_body` splits with a reference plane only. | Make a plane with `create_reference_plane` where the cut goes. |
 | `create_drawing_view` ignores `scale`, and a new drawing is 2:1. | Place the views, then `update_sheet_format` (or `set_sheet_scale`) with the scale; the views follow. |

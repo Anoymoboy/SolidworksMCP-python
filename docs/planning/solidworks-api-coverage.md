@@ -366,7 +366,7 @@ Extends `IModelDoc2` for drawings: sheets, views, annotations, BOM tables, revis
 | `InsertShell` | Implemented | `add_shell` |
 | `InsertRib` | Implemented | `add_rib` |
 | Linear pattern (`FeatureLinearPattern5`) | Implemented | `pattern_linear` (one or two directions; cuts and bosses) |
-| Circular pattern (`FeatureCircularPattern5`) | Implemented | `pattern_circular` (patterning a cut is reported as an error) |
+| Circular pattern (`FeatureCircularPattern5`) | Implemented | `pattern_circular` (cuts and bosses; the reply says whether material was added or removed) |
 | Mirror feature (`InsertMirrorFeature2`) | Implemented | `mirror_feature` |
 | Cosmetic thread (`InsertCosmeticThread3`) | Implemented (ISO) | `add_cosmetic_thread` |
 | Hole Wizard (`HoleWizard5`) | Implemented (ISO) | `add_hole`: simple, counterbore, countersink, tapped (with cosmetic threads); ANSI sizes not yet |
