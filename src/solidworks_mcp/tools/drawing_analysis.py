@@ -413,35 +413,45 @@ async def register_drawing_analysis_tools(
 
     @mcp.tool()
     async def validate_drawing_completeness(
-        input_data: dict[str, Any],
+        input_data: ActiveDrawingInput | None = None,
     ) -> dict[str, Any]:
-        """Check that a drawing carries everything needed to manufacture the part.
+        """Check the active drawing for what it lacks; each finding names the tool that fixes it.
 
-        Not available yet: no adapter implements it, so every call returns an error with
-        `error_type: "not_supported"`. It is planned for a future release. Read-only.
-        Returns: once available, the missing items under `data`.
+        Finishes a drawing: `complete` is true when nothing is missing.
+        Findings (`code`): `no_views`; `view_without_dimensions` (a model,
+        projected or section view with none; pictorial and detail views are
+        left out); `view_off_sheet`; `empty_title_field` (a field the title
+        block shows); `model_dimension_not_shown` (a model dimension whose
+        size no drawing dimension shows, by name or value). Fix each with the
+        tool its `message` names, then check again. Read-only. Needs: an
+        active drawing (or `drawing_path`, opened first). Returns: `data` with
+        `complete`, `findings` (each `code`, `message`, and `view`, `field` or
+        `dimension`), `by_code` and what was `checked`.
 
         Args:
-            input_data: A mapping with the `drawing_path` of the drawing to check.
+            input_data: Optional `drawing_path` to open first.
 
         Returns:
-            dict[str, Any]: The findings, or a `not_supported` error.
+            dict[str, Any]: The findings.
         """
-        drawing_path = input_data.get("drawing_path", "")
-
+        input_data = normalize_input(input_data or {}, ActiveDrawingInput)
         require_capability(
             adapter,
             "validate_drawing_completeness",
-            "Active adapter does not support "
-            "validate_drawing_completeness; no validation of "
-            f"{drawing_path} was performed.",
+            "The active adapter does not support validate_drawing_completeness; "
+            "nothing was checked.",
         )
-        result = await adapter.validate_drawing_completeness(input_data)
-        require_success(result, "Failed to validate completeness")
+        await _open_drawing(input_data.drawing_path)
+        result = await adapter.validate_drawing_completeness()
+        require_success(result, "Failed to check the drawing")
+        data = result.data or {}
+        codes = ", ".join(f"{k} {v}" for k, v in (data.get("by_code") or {}).items())
         return {
             "status": "success",
-            "message": "Drawing completeness validation completed",
-            "data": result.data,
+            "message": "The drawing is complete"
+            if data.get("complete")
+            else f"The drawing is not complete: {codes}",
+            "data": data,
             "execution_time": result.execution_time,
         }
 

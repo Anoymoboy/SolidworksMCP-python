@@ -1963,6 +1963,16 @@ class SolidWorksAdapter(ABC):
         """
         return self._not_implemented("analyze_drawing_annotations")
 
+    async def validate_drawing_completeness(self) -> AdapterResult[dict[str, Any]]:
+        """Check the active drawing for what it lacks.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``complete``, ``findings`` (each
+            ``code``, ``message`` naming the tool that fixes it, and the
+            ``view``, ``field`` or ``dimension``), ``by_code`` and ``checked``.
+        """
+        return self._not_implemented("validate_drawing_completeness")
+
     async def create_solid_copy(
         self, output_path: str | None = None
     ) -> AdapterResult[dict[str, Any]]:

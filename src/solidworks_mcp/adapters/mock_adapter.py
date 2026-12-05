@@ -5986,6 +5986,44 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
             status=AdapterResultStatus.SUCCESS, data=_ds.summarize_annotations(items)
         )
 
+    # ---- completeness (add-drawing-details, phase D) -------------------------------
+
+    async def validate_drawing_completeness(self) -> AdapterResult[dict[str, Any]]:
+        """Mock the completeness check over the mock's views, dimensions and title."""
+        from .solidworks import drawing_inspect as _di
+        from .solidworks import drawing_sheet as _ds
+        from .solidworks import drawing_views as _dv
+
+        guard = self._mock_doc_error({"Drawing"}, "validate_drawing_completeness")
+        if guard is not None:
+            return guard
+        views = []
+        for name in self._drawing_views:
+            raw = self._mock_view(name)
+            views.append({**_dv.describe(raw), "box": _dv.shrink(raw["outline_mm"])})
+        dims = [d for n in self._drawing_views for d in self._drawing_dims.get(n, [])]
+        sheet = _ds.describe_sheet(self._mock_sheet_props, self._mock_sheet_template)
+        notes = self._mock_sheet_notes()
+        model_dims = (
+            [{"name": n, "value": v} for n, v in self._dimensions.items()]
+            if self._drawing_views
+            else []
+        )
+        found = _di.findings(views, dims, sheet, notes, model_dims)
+        self._operation_count += 1
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data=_di.report(
+                found,
+                {
+                    "views": len(views),
+                    "dimensions": len(dims),
+                    "title_fields": len(notes),
+                    "model_dimensions": len(model_dims),
+                },
+            ),
+        )
+
     async def list_drawing_views(self) -> AdapterResult[list[str]]:
         """Mock listing the views on the active drawing.
 

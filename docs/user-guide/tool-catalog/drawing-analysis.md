@@ -130,11 +130,19 @@ Compare two drawing files on disk: whether they are byte-identical, and how thei
 
 ### `validate_drawing_completeness`
 
-Check that a drawing carries everything needed to manufacture the part.
+Check the active drawing for what it lacks. `complete` is true when nothing
+is missing; each finding has a `code` and a `message` naming the tool that
+fixes it:
 
-**Prerequisite:** SolidWorks running
+| Code | Meaning | Fix with |
+|------|---------|----------|
+| `no_views` | The sheet has no view | `create_drawing_view` |
+| `view_without_dimensions` | A model, projected or section view has none (pictorial and detail views are left out) | `add_dimension`, `auto_dimension_view` |
+| `view_off_sheet` | A view's geometry runs past the sheet's edge | `position_mm`, `update_sheet_format` |
+| `empty_title_field` | A title block field the format shows is empty | `update_title_block` |
+| `model_dimension_not_shown` | No drawing dimension shows a model dimension's size (by name or value) | `add_dimension`, `create_projected_view` |
 
-**Sample call:**
+Read-only; `drawing_path`, when given, is opened first.
 
 ```json
 {}

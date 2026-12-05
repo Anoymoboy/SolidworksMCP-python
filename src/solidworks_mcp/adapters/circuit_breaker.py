@@ -1419,6 +1419,15 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
             error_results_are_failures=False,
         )
 
+    async def validate_drawing_completeness(self) -> AdapterResult[dict[str, Any]]:
+        """validate_drawing_completeness through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "validate_drawing_completeness",
+            lambda: self.adapter.validate_drawing_completeness(),
+            input_dict={},
+            error_results_are_failures=False,
+        )
+
     async def add_hole(
         self,
         points: list[Any],
