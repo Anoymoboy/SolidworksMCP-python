@@ -140,7 +140,7 @@ SUPPORT_LEVELS: dict[str, Support] = {
     "check_drawing_compliance": _PLANNED,
     "compare_drawing_versions": _UNCHECKED,
     "generate_drawing_report": _PLANNED,
-    "validate_drawing_completeness": _PLANNED,
+    "validate_drawing_completeness": _STABLE,
     # drawing_automation
     "add_datum_tag": _STABLE,
     "add_gtol": _STABLE,

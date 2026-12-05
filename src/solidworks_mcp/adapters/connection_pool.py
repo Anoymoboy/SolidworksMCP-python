@@ -1168,6 +1168,13 @@ class ConnectionPoolAdapter(SolidWorksAdapter):
             lambda adapter: adapter.analyze_drawing_annotations(),
         )
 
+    async def validate_drawing_completeness(self) -> AdapterResult[dict[str, Any]]:
+        """validate_drawing_completeness using pool."""
+        return await self._execute_with_pool(
+            "validate_drawing_completeness",
+            lambda adapter: adapter.validate_drawing_completeness(),
+        )
+
     async def add_hole(
         self,
         points: list[Any],

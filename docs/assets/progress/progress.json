@@ -2,10 +2,10 @@
  "tools": {
   "total": 259,
   "by_level": {
-   "stable": 196,
+   "stable": 197,
    "beta": 23,
    "experimental": 9,
-   "planned": 31
+   "planned": 30
   },
   "list": [
    {
@@ -1810,9 +1810,9 @@
    {
     "name": "validate_drawing_completeness",
     "family": "drawing_analysis",
-    "level": "planned",
-    "reason": "no adapter implements it yet.",
-    "summary": "Check that a drawing carries everything needed to manufacture the part."
+    "level": "stable",
+    "reason": "",
+    "summary": "Check the active drawing for what it lacks; each finding names the tool that fixes it."
    },
    {
     "name": "verify_model",

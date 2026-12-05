@@ -750,16 +750,14 @@ class TestDrawingAnalysisTools:
         assert compare_missing_files["status"] == "error"
         assert "not found on disk" in compare_missing_files["message"]
 
-        # mock_adapter has no validate_drawing_completeness method, so the
-        # tool must refuse rather than inventing a completeness score.
-        completeness_refuses = await completeness_tool(
+        # The mock checks the drawing it opened rather than inventing a score:
+        # an empty sheet is reported as having no views.
+        completeness = await completeness_tool(
             input_data={"drawing_path": "demo.slddrw"}
         )
-        assert completeness_refuses["status"] == "error"
-        assert (
-            "does not support validate_drawing_completeness"
-            in completeness_refuses["message"]
-        )
+        assert completeness["status"] == "success"
+        assert completeness["data"]["complete"] is False
+        assert completeness["data"]["by_code"] == {"no_views": 1}
 
     @pytest.mark.asyncio
     async def test_drawing_analysis_annotation_and_compliance_adapter_errors(
@@ -838,9 +836,9 @@ class TestDrawingAnalysisTools:
         assert compare_exception["status"] == "error"
         assert compare_exception["error_type"] == "internal"
 
-        completeness_exception = await completeness_tool(input_data=[])
+        completeness_exception = await completeness_tool(input_data=["bad"])
         assert completeness_exception["status"] == "error"
-        assert completeness_exception["error_type"] == "internal"
+        assert completeness_exception["error_type"] == "invalid_input"
 
     @pytest.mark.unit
     def test_drawing_analysis_input_validation(self):
@@ -893,6 +891,9 @@ async def test_validate_drawing_completeness_success(mcp_server, mock_config) ->
     from solidworks_mcp.adapters.base import AdapterResult, AdapterResultStatus
 
     adapter = Mock()
+    adapter.open_model = AsyncMock(
+        return_value=AdapterResult(status=AdapterResultStatus.SUCCESS, data={})
+    )
     adapter.validate_drawing_completeness = AsyncMock(
         return_value=AdapterResult(
             status=AdapterResultStatus.SUCCESS,
@@ -911,7 +912,7 @@ async def test_validate_drawing_completeness_success(mcp_server, mock_config) ->
 
     assert result == {
         "status": "success",
-        "message": "Drawing completeness validation completed",
+        "message": "The drawing is complete",
         "data": {"complete": True, "missing": []},
         "execution_time": 0.2,
     }
