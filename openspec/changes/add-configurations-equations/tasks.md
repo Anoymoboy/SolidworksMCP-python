@@ -62,7 +62,7 @@ SOLIDWORKS needs a restart.
   wrapper, mock and fake-COM tests.
 - [x] 3.3 Tools, support levels, hints, classifier rules, tool counts.
   Verify: tool tests.
-- [ ] 3.4 Live tests (`tests/live/test_live_sw_equations.py`): the depth
+- [x] 3.4 Live tests (`tests/live/test_live_sw_equations.py`): the depth
   driven by a global variable (edited, volume 0.1 %), a bad equation refused
   with the list unchanged, the driver deleted. Verify: passing live, then the user's sign-off.
 
