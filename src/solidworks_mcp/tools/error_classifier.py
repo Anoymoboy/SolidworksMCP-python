@@ -181,7 +181,9 @@ DEFAULT_RULES: tuple[ErrorRule, ...] = (
             "deleted. A shell needs faces of the part and a wall thinner than "
             "half its thinnest size; a draft needs the faces next to its "
             "neutral face or plane; a rib needs an open line that reaches the "
-            "walls at both ends (try reverse_material or direction 'normal')."
+            "walls at both ends (try reverse_material or direction 'normal'). "
+            "A linear pattern whose instances fall off the part changes nothing: "
+            "give reverse to run it the other way."
         ),
         patterns=(
             r"changed neither the volume nor the body count",
@@ -194,7 +196,9 @@ DEFAULT_RULES: tuple[ErrorRule, ...] = (
             "Shell: thickness_mm thinner than half the part's thinnest size. "
             "Draft: faces and a neutral planar face or plane name, angle_deg "
             "between 0 and 90. Rib: thickness_mm and a sketch holding an open "
-            "line (close the sketch first). Faces are face_ids from list_faces "
+            "line (close the sketch first). Linear pattern: feature names as the "
+            "tree shows them, a point on a straight edge or an axis or plane "
+            "name, count of 2 or more. Faces are face_ids from list_faces "
             "or [x, y, z] points on them, in mm."
         ),
         patterns=(
@@ -206,6 +210,13 @@ DEFAULT_RULES: tuple[ErrorRule, ...] = (
             r"no sketch for the rib|No sketch .* for the rib",
             r"in (faces|faces_to_remove) is neither a face_id",
             r"(faces|faces_to_remove) must be a non-empty list",
+            r"features must be a non-empty list of feature names",
+            r"count2? must be (a whole number|at most)",
+            r"direction2? must be a point \[x, y, z\]",
+            r"second direction needs direction2, count2 and spacing2_mm",
+            r"not straight; a linear pattern runs along",
+            r"No feature named .* to pattern",
+            r"No reference axis or plane named .* to pattern along",
         ),
     ),
     ErrorRule(

@@ -1,4 +1,4 @@
-"""Part feature tools: shell, draft and rib (add-part-features).
+"""Part feature tools: shell, draft, rib and linear pattern (add-part-features).
 
 Inputs are in millimetres and degrees. Faces are `face_id`s from
 `list_faces` or `[x, y, z]` points on them, in mm. Every tool reports the
@@ -122,6 +122,69 @@ class AddRibInput(CompatInput):
     def model_post_init(self, __context: Any) -> None:
         self.thickness_mm = _pf.positive(self.thickness_mm, "thickness_mm")
         self.direction = _pf.normalize_rib_direction(self.direction)
+
+
+_DIRECTION = (
+    "a point [x, y, z] in mm on a straight edge of the part (the pattern runs "
+    "along it), or a reference axis's or plane's name (along the axis, or the "
+    "plane's normal: 'Right Plane' = +X)"
+)
+
+
+class PatternLinearInput(CompatInput):
+    """Input schema for a linear pattern.
+
+    Attributes:
+        features (list[str]): Features to repeat.
+        direction (str | list[float]): First direction.
+        count (int): Instances along it, the seed included.
+        spacing_mm (float): Distance between instances.
+        reverse (bool): Run the other way.
+        direction2 (str | list[float] | None): Second direction.
+        count2 (int | None): Instances along it.
+        spacing2_mm (float | None): Distance along it.
+        reverse2 (bool): Run the second direction the other way.
+    """
+
+    features: list[str] = Field(
+        description="Features to repeat, as the tree names them, e.g. "
+        "['Cut-Extrude1'] (a hole's cut, a boss)"
+    )
+    direction: str | list[float] = Field(description=f"First direction: {_DIRECTION}")
+    count: int = Field(
+        description="Instances along the first direction, the seed included (2 or more)"
+    )
+    spacing_mm: float = Field(description="Distance between instances, mm")
+    reverse: bool = Field(
+        default=False,
+        description="Run the other way along the first direction (when the "
+        "instances would fall off the part)",
+    )
+    direction2: str | list[float] | None = Field(
+        default=None, description=f"Second direction for a grid: {_DIRECTION}"
+    )
+    count2: int | None = Field(
+        default=None,
+        description="Instances along the second direction (with direction2)",
+    )
+    spacing2_mm: float | None = Field(
+        default=None,
+        description="Distance along the second direction, mm (with direction2)",
+    )
+    reverse2: bool = Field(
+        default=False, description="Run the second direction the other way"
+    )
+
+    def model_post_init(self, __context: Any) -> None:
+        _pf.normalize_pattern(
+            self.features,
+            self.direction,
+            self.count,
+            self.spacing_mm,
+            self.direction2,
+            self.count2,
+            self.spacing2_mm,
+        )
 
 
 def _reply(result: AdapterResult[Any], message: str) -> dict[str, Any]:
@@ -283,4 +346,53 @@ async def register_part_feature_tools(
             after,
         )
 
-    return 3
+    @mcp.tool()
+    async def pattern_linear(input_data: PatternLinearInput) -> dict[str, Any]:
+        """Repeat features of the active part in a row, or a grid with a second direction (linear pattern).
+
+        Give the seed features by name (`list_features`), a direction (a point on
+        a straight edge, or an axis or plane name), the number of instances
+        including the seed, and the spacing; add `direction2`, `count2` and
+        `spacing2_mm` for a grid. Cuts and bosses both pattern. If the instances
+        fall off the part nothing changes: the pattern is removed and reported,
+        and `reverse` runs it the other way. Needs: an active part. Changes:
+        adds a linear pattern. Returns: `data` with `name`, `features`,
+        `instances`, `count`, `spacing_mm`, `count2`, `spacing2_mm` and
+        `change`, plus `measured_change`.
+
+        Args:
+            input_data: `features`, `direction`, `count` and `spacing_mm` are
+                required; the second direction and the reverse flags are optional.
+
+        Returns:
+            dict[str, Any]: The pattern built.
+        """
+        input_data = normalize_input(input_data, PatternLinearInput)
+        _supports("pattern_linear")
+        before = await _read_summary(adapter)
+        result = await adapter.pattern_linear(
+            input_data.features,
+            input_data.direction,
+            input_data.count,
+            input_data.spacing_mm,
+            input_data.reverse,
+            input_data.direction2,
+            input_data.count2,
+            input_data.spacing2_mm,
+            input_data.reverse2,
+        )
+        require_success(result, context="Failed to pattern the features")
+        after = await _read_summary(adapter)
+        data = result.data or {}
+        return _attach_measured_change(
+            _reply(
+                result,
+                f"Patterned {', '.join(data.get('features') or [])} into "
+                f"{data.get('instances')} instances: {data.get('name')}"
+                f"{_delta_text(data)}",
+            ),
+            before,
+            after,
+        )
+
+    return 4

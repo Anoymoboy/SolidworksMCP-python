@@ -1602,6 +1602,32 @@ class SolidWorksAdapter(ABC):
         """
         return self._not_implemented("add_rib")
 
+    async def pattern_linear(
+        self,
+        features: list[str],
+        direction: Any,
+        count: int,
+        spacing_mm: float,
+        reverse: bool = False,
+        direction2: Any = None,
+        count2: int | None = None,
+        spacing2_mm: float | None = None,
+        reverse2: bool = False,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Repeat features in a row, or a grid with a second direction.
+
+        ``direction`` is a point (mm) on a straight edge, or a reference axis's
+        or plane's name (along its normal); ``count`` includes the seed. A
+        pattern whose instances fall off the part changes nothing: it is
+        deleted and reported, and ``reverse`` runs it the other way.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``name``, ``features``,
+            ``instances``, ``count``, ``spacing_mm``, ``reverse``, ``count2``,
+            ``spacing2_mm``, ``reverse2`` and ``change``.
+        """
+        return self._not_implemented("pattern_linear")
+
     async def create_solid_copy(
         self, output_path: str | None = None
     ) -> AdapterResult[dict[str, Any]]:

@@ -64,13 +64,13 @@ followed by `NewDocument` failing, means SOLIDWORKS needs a restart (pitfall
 
 ## 3. Phase B: linear patterns
 
-- [ ] 3.1 Helpers: direction parsing (edge point, axis or plane name),
+- [x] 3.1 Helpers: direction parsing (edge point, axis or plane name),
   counts and spacings. Verify: unit tests at 100 %.
-- [ ] 3.2 Every layer and the real adapter: `pattern_linear` in one and two
+- [x] 3.2 Every layer and the real adapter: `pattern_linear` in one and two
   directions. Verify: base, wrapper, mock and fake-COM tests.
-- [ ] 3.3 Tool, support level, hints, classifier rules, tool counts.
+- [x] 3.3 Tool, support level, hints, classifier rules, tool counts.
   Verify: tool tests.
-- [ ] 3.4 Live tests: the row of holes (0.5 %), the grid, a pattern of an
+- [x] 3.4 Live tests: the row of holes (0.5 %), the grid, a pattern of an
   unknown feature refused. Verify: passing live, then the user's sign-off.
 
 ## 4. Phase C: holes and cosmetic threads

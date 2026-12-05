@@ -4552,6 +4552,68 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
             },
         )
 
+    #: The canned volume change of one pattern instance, mm3 (a small cut).
+    _MOCK_SEED_DELTA_MM3 = -10.0
+
+    async def pattern_linear(
+        self,
+        features: list[str],
+        direction: Any,
+        count: int,
+        spacing_mm: float,
+        reverse: bool = False,
+        direction2: Any = None,
+        count2: int | None = None,
+        spacing2_mm: float | None = None,
+        reverse2: bool = False,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mock a linear pattern: each extra instance repeats a canned seed change."""
+        from .solidworks.part_features import normalize_pattern
+
+        def _error(message: str) -> AdapterResult[dict[str, Any]]:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=message)
+
+        try:
+            req = normalize_pattern(
+                features, direction, count, spacing_mm, direction2, count2, spacing2_mm
+            )
+        except ValueError as exc:
+            return _error(str(exc))
+        guard = self._mock_doc_error({"Part"}, "pattern_linear")
+        if guard is not None:
+            return guard
+        known = {f.name for f in self._features.values()} | set(self._sketches)
+        for name in req["features"]:
+            if name not in known:
+                return _error(f"No feature named {name!r} to pattern.")
+        planes = {"Front Plane", "Top Plane", "Right Plane", *self._axes}
+        for kind, value in filter(None, (req["direction"], req["direction2"])):
+            if kind == "name" and value not in planes:
+                return _error(
+                    f"No reference axis or plane named {value!r} to pattern along."
+                )
+        instances = req["count"] * req["count2"]
+        built = self._mock_part_feature(
+            "LPattern",
+            {"features": req["features"], "instances": instances},
+            self._MOCK_SEED_DELTA_MM3 * (instances - 1),
+        )
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data={
+                "name": built["name"],
+                "features": req["features"],
+                "instances": instances,
+                "count": req["count"],
+                "spacing_mm": req["spacing_mm"],
+                "reverse": bool(reverse),
+                "count2": req["count2"] if req["direction2"] else None,
+                "spacing2_mm": req["spacing2_mm"],
+                "reverse2": bool(reverse2) if req["direction2"] else None,
+                "change": built["change"],
+            },
+        )
+
     async def get_model_geometry_summary(self) -> AdapterResult[dict[str, Any]]:
         """Mock summary of the active part or assembly.
 

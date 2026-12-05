@@ -6,7 +6,7 @@ active part. Inputs are millimetres and degrees; faces are `face_id`s from
 
 > **Prerequisite:** An active part document.
 
-**Total tools in this category: 3**
+**Total tools in this category: 4**
 
 ## Judged by the change they make
 
@@ -71,3 +71,31 @@ built, try `reverse_material`.
 | `direction` | `str` | ❌ | `parallel` | `parallel` or `normal` |
 | `reverse_material` | `bool` | ❌ | `false` | Grow the other way |
 | `sketch` | `str` | ❌ | the last sketch | The sketch with the rib's line |
+
+---
+
+### `pattern_linear`
+
+Repeat features (by name) in a row, or a grid with a second direction. A
+direction is a point (mm) on a straight edge, or a reference axis's or plane's
+name (along the axis, or the plane's normal). `count` includes the seed. Cuts
+and bosses both pattern. If the instances fall off the part nothing changes,
+so the pattern is removed and reported: give `reverse` (a reference axis can
+point the other way from the one you expect).
+
+| Parameter | Type | Required | Default | Description |
+|-----------|------|----------|---------|-------------|
+| `features` | `list` | ✅ | — | Feature names, e.g. `["Cut-Extrude1"]` |
+| `direction` | `str` or `list` | ✅ | — | Edge point, axis or plane name |
+| `count` | `int` | ✅ | — | Instances, seed included (2 or more) |
+| `spacing_mm` | `float` | ✅ | — | Distance between instances |
+| `reverse` | `bool` | ❌ | `false` | Run the other way |
+| `direction2`, `count2`, `spacing2_mm` | — | ❌ | — | A second direction (all three) |
+| `reverse2` | `bool` | ❌ | `false` | Run the second direction the other way |
+
+```json
+{"features": ["Cut-Extrude1"], "direction": "Right Plane", "count": 4, "spacing_mm": 20}
+```
+
+A 6 mm hole through a 5 mm plate patterned 4 times at 20 mm removes three
+more holes, 3·π·3²·5 = 424.1 mm³ (measured live: 424.115).
