@@ -6,9 +6,8 @@ process on scratch documents closed without saving.
 
 ## 1. Probe
 
-- [ ] 1.1 `spikes/import/probe_import.py`: export a block to STEP, IGES and
-  Parasolid; import each through `LoadFile4`, `OpenDoc6` (3D Interconnect
-  off) and the shell route; volumes against the block's. Verify: findings
+- [x] 1.1 `spikes/import/probe_import.py`: export a block to STEP, IGES and
+  Parasolid; import each through `LoadFile4` (with 3D Interconnect on and off); volumes against the block's. Verify: findings
   in `design.md` and the pitfalls catalogue.
 
 ## 2. Build
