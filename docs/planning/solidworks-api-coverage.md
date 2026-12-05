@@ -287,7 +287,7 @@ Extends `IModelDoc2` for drawings: sheets, views, annotations, BOM tables, revis
 | `CreateDrawViewFromModelView3` | Implemented | `create_drawing_view` |
 | `CreateSectionViewAt5` | Implemented | `create_section_view` (through a model point) |
 | `CreateDetailViewAt4` | Implemented | `create_detail_view` (around a model point) |
-| `CreateAuxiliaryViewAt` | **Missing** (High) | Auxiliary view from angled edge |
+| `CreateAuxiliaryViewAt2` | Implemented | `create_auxiliary_view` (square to an edge through a model point) |
 | `CreateUnfoldedViewAt3` | Implemented | `create_projected_view` |
 | `ActivateView` | Implemented | Internal: section, detail, projected views, dimensions |
 | Sheet setup (`IDrawingDoc::SetupSheet5`, `ISheet::GetProperties2`) | Implemented | `update_sheet_format` |
@@ -307,7 +307,7 @@ Extends `IModelDoc2` for drawings: sheets, views, annotations, BOM tables, revis
 | Surface finish symbol | **Missing** (Medium) | ISO/ANSI surface finish callouts |
 | Weld symbol | **Missing** (Low) | Weld annotation |
 | Datum target | **Missing** (Low) | GD&T datum targets |
-| Balloon annotation | **Missing** (Medium) | Assembly balloon callouts |
+| Balloons (`CreateAutoBalloonOptions`, `AutoBalloon5`) | Implemented | `add_balloons` (item numbers read back) |
 | Center mark auto-insert (`IView::AutoInsertCenterMarks2`) | Implemented | `auto_center_marks` — holes / fillets / slots in a named view, before/after count reported |
 | Centerline auto-insert | **Missing** (Low) | `IView::InsertCenterLine` for slots and cylindrical faces |
 | Hole callout (`AddHoleCallout2`) | Implemented | `add_hole_callout` |

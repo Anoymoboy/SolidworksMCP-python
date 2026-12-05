@@ -15,16 +15,16 @@ process on scratch documents closed without saving, each with a time limit.
 
 ## 2. Build
 
-- [ ] 2.1 Helpers and the real adapter: `create_auxiliary_view` in
+- [x] 2.1 Helpers and the real adapter: `create_auxiliary_view` in
   `drawing_views.py`, `add_balloons` in `drawing_balloons.py`. Verify: unit
   tests at 100 %.
-- [ ] 2.2 Every layer and the mock. Verify: base, wrapper and mock tests.
-- [ ] 2.3 Tools, levels, hints, classifier rules, tool counts (262 → 264).
+- [x] 2.2 Every layer and the mock. Verify: base, wrapper and mock tests.
+- [x] 2.3 Tools, levels, hints, classifier rules, tool counts (262 → 264).
   Verify: tool tests.
-- [ ] 2.4 Live tests (`tests/live/test_live_sw_balloons_auxiliary.py`).
+- [x] 2.4 Live tests (`tests/live/test_live_sw_balloons_auxiliary.py`).
   Verify: passing live.
 
 ## 3. Close-out
 
-- [ ] 3.1 Docs, the skill's drawing reference, pitfalls, API coverage.
-- [ ] 3.2 Commit the probe; archive the change and sync the specs.
+- [x] 3.1 Docs, the skill's drawing reference, pitfalls, API coverage.
+- [x] 3.2 Commit the probe; archive the change and sync the specs.

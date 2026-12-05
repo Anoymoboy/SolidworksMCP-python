@@ -255,6 +255,7 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
         self._drawing_view_info: dict[str, dict[str, Any]] = {}
         # Dimensions added to each view (add_dimension and friends).
         self._drawing_dims: dict[str, list[dict[str, Any]]] = {}
+        self._drawing_balloons: dict[str, list[str]] = {}
         # Notes placed on the sheet (add_note), sheet setup and properties.
         self._drawing_notes: list[str] = []
         self._mock_sheet_props: list[float] = [0.0, 13.0, 2.0, 1.0, 0.0, 0.2794, 0.2159]
@@ -5639,6 +5640,106 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
             size=(10.0, 40.0) if sideways else (60.0, 10.0),
         )
         return self._mock_add_view(before, raw)
+
+    async def create_auxiliary_view(
+        self,
+        view: str,
+        edge_point_mm: list[float],
+        label: str | None = None,
+        flip: bool = False,
+        position_mm: list[float] | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mock an auxiliary view square to an outer edge of the plate."""
+        from .solidworks import drawing_dimensions as _dd
+        from .solidworks import drawing_views as _dv
+
+        try:
+            parent_name = _dv.view_name(view)
+            point = _dv.point_mm(edge_point_mm, "edge_point_mm")
+            position = _dv.sheet_point(position_mm)
+        except ValueError as exc:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
+        parent = self._mock_parent("create_auxiliary_view", parent_name, None)
+        if isinstance(parent, AdapterResult):
+            return parent
+        if parent["type"] == 3:
+            return AdapterResult(
+                status=AdapterResultStatus.ERROR,
+                error=_dv.detail_refused(parent["name"], parent["parent"]),
+            )
+        x, y = point[0], point[1]
+        gaps = {
+            "x": min(abs(x), abs(x - 60.0)) if 0 <= y <= 40 else 1e9,
+            "y": min(abs(y), abs(y - 40.0)) if 0 <= x <= 60 else 1e9,
+        }
+        axis = min(gaps, key=gaps.get)
+        if gaps[axis] > _dd.EDGE_TOLERANCE_MM:
+            return AdapterResult(
+                status=AdapterResultStatus.ERROR,
+                error=_dd.nothing_selected(point, parent["name"], None),
+            )
+        if axis == "x":
+            edge_x = 0.0 if abs(x) < abs(x - 60.0) else 60.0
+            ends = [[edge_x, 0.0, 0.0], [edge_x, 40.0, 0.0]]
+        else:
+            edge_y = 0.0 if abs(y) < abs(y - 40.0) else 40.0
+            ends = [[0.0, edge_y, 0.0], [60.0, edge_y, 0.0]]
+        before = list(self._drawing_views)
+        a, b = (self._mock_to_sheet(parent, e) for e in ends)
+        box = _dv.shrink(parent["outline_mm"])
+        k = parent["scale_decimal"]
+        where = position or _dv.along_normal(box, a, b, 10.0 * k / 2 + 4.3)
+        raw = self._mock_record_view(
+            f"Drawing View{len(before) + 1}",
+            *where,
+            kind=5,
+            orientation=None,
+            scale=tuple(parent["scale_ratio"]),
+            parent=parent["name"],
+            model=parent["model"],
+            size=(10.0, 40.0) if axis == "x" else (60.0, 10.0),
+        )
+        return self._mock_add_view(before, raw)
+
+    async def add_balloons(
+        self, view: str, layout: str = "square", ignore_multiple: bool = True
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mock ballooning a view: one balloon per inserted component (one for a part)."""
+        from .solidworks import drawing_balloons as _db
+        from .solidworks import drawing_views as _dv
+
+        try:
+            name = _dv.view_name(view)
+            _db.layout_code(layout)
+        except ValueError as exc:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
+        guard = self._mock_doc_error({"Drawing"}, "add_balloons")
+        if guard is not None:
+            return guard
+        raw = self._mock_view(name)
+        if isinstance(raw, str):
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=raw)
+        real = raw["name"]
+        before = self._drawing_balloons.setdefault(real, [])
+        # Mock components are all different, so ignore_multiple changes nothing.
+        wanted = [str(i + 1) for i in range(len(self._components) or 1)]
+        added = [] if before else wanted
+        if not added:
+            return AdapterResult(
+                status=AdapterResultStatus.ERROR, error=_db.none_added(real)
+            )
+        before.extend(added)
+        self._operation_count += 1
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data={
+                "view": real,
+                "layout": layout.strip().casefold(),
+                "balloons": [{"item": item} for item in added],
+                "count": len(added),
+                "balloons_in_view": len(before),
+            },
+        )
 
     async def analyze_drawing_views(self) -> AdapterResult[dict[str, Any]]:
         """Mock describing every view on the sheet."""

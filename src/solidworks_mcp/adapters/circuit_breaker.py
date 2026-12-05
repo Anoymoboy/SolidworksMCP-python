@@ -1302,6 +1302,45 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
             error_results_are_failures=False,
         )
 
+    async def create_auxiliary_view(
+        self,
+        view: str,
+        edge_point_mm: list[float],
+        label: str | None = None,
+        flip: bool = False,
+        position_mm: list[float] | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """create_auxiliary_view through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "create_auxiliary_view",
+            lambda: self.adapter.create_auxiliary_view(
+                view, edge_point_mm, label, flip, position_mm
+            ),
+            input_dict={
+                "view": view,
+                "edge_point_mm": edge_point_mm,
+                "label": label,
+                "flip": flip,
+                "position_mm": position_mm,
+            },
+            error_results_are_failures=False,
+        )
+
+    async def add_balloons(
+        self, view: str, layout: str = "square", ignore_multiple: bool = True
+    ) -> AdapterResult[dict[str, Any]]:
+        """add_balloons through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "add_balloons",
+            lambda: self.adapter.add_balloons(view, layout, ignore_multiple),
+            input_dict={
+                "view": view,
+                "layout": layout,
+                "ignore_multiple": ignore_multiple,
+            },
+            error_results_are_failures=False,
+        )
+
     async def create_projected_view(
         self, view: str, side: str, position_mm: list[float] | None = None
     ) -> AdapterResult[dict[str, Any]]:

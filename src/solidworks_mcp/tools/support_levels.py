@@ -122,6 +122,8 @@ SUPPORT_LEVELS: dict[str, Support] = {
     "auto_dimension_view": _STABLE,
     "check_drawing_standards": _PLANNED,
     "create_detail_view": _STABLE,
+    "create_auxiliary_view": _STABLE,
+    "add_balloons": _STABLE,
     "create_projected_view": _STABLE,
     "create_drawing_view": _STABLE,
     "create_section_view": _STABLE,

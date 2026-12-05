@@ -1,8 +1,8 @@
 {
  "tools": {
-  "total": 262,
+  "total": 264,
   "by_level": {
-   "stable": 202,
+   "stable": 204,
    "beta": 21,
    "experimental": 9,
    "planned": 30
@@ -49,6 +49,13 @@
     "level": "stable",
     "reason": "",
     "summary": "Draw a circular arc in the open sketch from its centre, start point and end point, in mm."
+   },
+   {
+    "name": "add_balloons",
+    "family": "drawing",
+    "level": "stable",
+    "reason": "",
+    "summary": "Balloon the components of a drawing view with their item numbers."
    },
    {
     "name": "add_bolt_connector",
@@ -595,6 +602,13 @@
     "level": "beta",
     "reason": "`components` is ignored; use `insert_component`.",
     "summary": "Create a new, empty assembly document and make it active, ready for `insert_component`."
+   },
+   {
+    "name": "create_auxiliary_view",
+    "family": "drawing",
+    "level": "stable",
+    "reason": "",
+    "summary": "Add an auxiliary view looking square onto a slanted edge of a drawing view."
    },
    {
     "name": "create_axis",
@@ -1847,11 +1861,11 @@
  "com": {
   "type_library": "83A33D31-27C5-11CE-BFD4-00400513BB57x0x34x0",
   "core": {
-   "covered": 330,
+   "covered": 333,
    "total": 2838
   },
   "api": {
-   "covered": 407,
+   "covered": 411,
    "total": 5985
   },
   "interfaces": [
@@ -2075,9 +2089,12 @@
     "covered": [
      "ActivateView",
      "AddHoleCallout2",
+     "AutoBalloon5",
      "AutoDimension",
      "Create1stAngleViews2",
      "Create3rdAngleViews2",
+     "CreateAutoBalloonOptions",
+     "CreateAuxiliaryViewAt2",
      "CreateDetailViewAt4",
      "CreateDrawViewFromModelView3",
      "CreateSectionViewAt5",

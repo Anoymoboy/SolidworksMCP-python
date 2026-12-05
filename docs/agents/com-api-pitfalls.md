@@ -2173,6 +2173,24 @@ Measured on SOLIDWORKS 2025 on a Top Plane sketch
   `GetLength`, `GetStartPoint2` / `GetEndPoint2` (sketch metres). Converted
   segments are not in the adapter's entity registry until registered.
 
+## 62. Auxiliary views and balloons
+
+Measured on SOLIDWORKS 2025 (`spikes/drawings/probe_balloons_auxiliary.py`):
+
+- **Auxiliary view:** activate the parent, select the edge through the view
+  (`GetVisibleEntities2` + `IView.SelectEntity`, as for dimensions), then
+  `CreateAuxiliaryViewAt2(x, y, 0, False, label, True, flip)`. It makes a
+  type-5 view whose `GetBaseView` is the parent; SOLIDWORKS snaps it onto
+  the edge's normal whatever point is given. The view is turned to lie
+  square to the edge, so `GetOutline` is the axis-aligned box round it: for
+  a 70.71 x 10 mm view at 45 degrees, 57.07 mm square (less the margin).
+- **Balloons:** `CreateAutoBalloonOptions()` (`Layout` 1 square, 2 circle,
+  3 top, 4 bottom, 5 right, 6 left; `IgnoreMultiple`), then with the view
+  activated and selected (`SelectByID2(name, "DRAWINGVIEW", ...)`)
+  `AutoBalloon5(options)`. Its return is a tuple of notes; read the view
+  instead: its notes with `INote.IsBomBalloon()` true, `GetText()` the item
+  number. No BOM table is needed. A second call on the same view adds none.
+
 ## Adapter wiring traps — not COM, same silent-failure shape
 
 These are not SolidWorks issues, but they fail the same way: the code imports, the tests

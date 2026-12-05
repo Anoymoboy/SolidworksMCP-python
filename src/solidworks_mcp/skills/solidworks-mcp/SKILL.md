@@ -106,7 +106,8 @@ Check each variant's size and volume, not just the reply:
 ## Drawings
 
 `generate_drawing_package` makes a whole A3 drawing. Step by step: `create_drawing`,
-`create_drawing_view`, then section, detail and projected views from model points;
+`create_drawing_view`, then section, detail, projected and auxiliary views from model
+points; `add_balloons` on an assembly view;
 `add_dimension` and `add_hole_callout` for what `insert_model_dimensions` misses;
 `update_sheet_format`, `update_title_block`; then `validate_drawing_completeness`,
 fixing each finding with the tool it names: [references/drawings.md](references/drawings.md).

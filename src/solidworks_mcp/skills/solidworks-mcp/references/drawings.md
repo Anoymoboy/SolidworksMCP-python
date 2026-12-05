@@ -23,7 +23,10 @@ its parent, clear of the views already there.
      (the view goes right) or `horizontal` (below), e.g. through a hole's
      centre;
    - `create_detail_view` around a model point with `radius_mm` on the model
-     and `scale` (twice the parent's by default).
+     and `scale` (twice the parent's by default);
+   - `create_auxiliary_view` with a model point on a slanted straight edge
+     (a chamfer): the view looks square onto it, turned on the sheet, so its
+     outline is the box round the turned view. Not from a detail view.
    `analyze_drawing_views` lists every view's name, type, scale and parent.
 4. Dimensions: `insert_model_dimensions` (it may fall back to
    auto-dimensions), `auto_dimension_view` for one view, then
@@ -33,8 +36,9 @@ its parent, clear of the views already there.
    `add_hole_callout` with a point on a hole's edge. Each value is read back;
    `analyze_drawing_dimensions` lists them all.
 5. `auto_center_marks`, `add_note`, `add_gtol`, `add_datum_tag`, and
-   `insert_bom_table` for an assembly; `analyze_drawing_annotations` lists
-   them.
+   `insert_bom_table` and `add_balloons` (item numbers, no BOM needed;
+   a second call on the same view adds none and errors) for an assembly;
+   `analyze_drawing_annotations` lists them.
 6. `update_title_block`: `title` (written to the part's Description, which
    the standard title blocks show; the part then needs saving),
    `drawn_by`, `date`, `checked_by`, `approved_by`, `revision`, `company`,
