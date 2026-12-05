@@ -6,7 +6,7 @@ process on scratch documents closed without saving, each with a time limit.
 
 ## 1. Probe
 
-- [ ] 1.1 `spikes/drawings/probe_balloons_auxiliary.py`: `balloons` (a
+- [x] 1.1 `spikes/drawings/probe_balloons_auxiliary.py`: `balloons` (a
   two-part assembly drawing, `CreateAutoBalloonOptions` and `AutoBalloon5`
   with the view selected; the balloons read back; with a BOM table) and
   `auxiliary` (a part with a 45 degree chamfer face, its edge picked through

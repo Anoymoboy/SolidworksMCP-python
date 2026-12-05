@@ -61,6 +61,19 @@ view) with item numbers 1..n, and makes an auxiliary view of a canned size.
 
 Additive. Rollback is reverting the change.
 
-## Open Questions
+## Probe Findings (task 1.1, 2026-12-05)
 
-Listed in Context; answered in "Probe Findings" before the build.
+1. **Auxiliary:** with the front view active and the 45 degree edge picked
+   through the view (`nearest_edge`, 0.0 mm, then `IView.SelectEntity`),
+   `CreateAuxiliaryViewAt2(x, y, 0, False, "A", True, False)` makes a view
+   of type 5 (`auxiliary`) whose parent is the front view. Aligned, it is
+   snapped onto the edge's normal through the parent (asked for (194.3,
+   214.3), placed at (189.3, 219.3)), so the default position is along that
+   normal, away from the parent, clear of its box.
+2. **Balloons:** `CreateAutoBalloonOptions` gives options (`Layout` 1 square,
+   2 circle, 3 top, 4 bottom, 5 right, 6 left; `IgnoreMultiple` True by
+   default); with the view active and selected (`SelectByID2` with a null
+   callout), `AutoBalloon5(options)` returns the balloon notes (a tuple). The
+   view's notes then read "1" and "2" with `INote.IsBomBalloon()` True. No
+   BOM table is needed. The attached entity is an edge, so a balloon's
+   component is not reported (the spec's `component` is dropped).

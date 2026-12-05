@@ -9,8 +9,8 @@ view square to an angled edge, each read back from the drawing.
 ### Requirement: Balloons on an assembly view
 The server SHALL register `add_balloons` (`view`, optional `layout` square,
 circular, top, bottom, left or right, `ignore_multiple`). It SHALL balloon
-the view's components and reply with each balloon added (`item` and the
-`component` when known) and their `count`, read back from the drawing. An
+the view's components and reply with each balloon added (its `item`
+number) and their `count`, read back from the drawing. An
 unknown view, a view with no components to balloon, or a call that adds no
 balloon SHALL be an error with nothing added.
 
