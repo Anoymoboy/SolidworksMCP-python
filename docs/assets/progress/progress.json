@@ -1,8 +1,8 @@
 {
  "tools": {
-  "total": 246,
+  "total": 248,
   "by_level": {
-   "stable": 172,
+   "stable": 174,
    "beta": 23,
    "experimental": 11,
    "planned": 40
@@ -84,6 +84,13 @@
     "level": "stable",
     "reason": "",
     "summary": "Set how two touching components of an assembly interact in a simulation study (no penetration, bonded or free)."
+   },
+   {
+    "name": "add_cosmetic_thread",
+    "family": "part_features",
+    "level": "stable",
+    "reason": "",
+    "summary": "Mark an ISO thread on a shaft end or a hole rim as a cosmetic thread (drawn, not modelled)."
    },
    {
     "name": "add_datum_tag",
@@ -182,6 +189,13 @@
     "level": "stable",
     "reason": "",
     "summary": "Fold a hem over straight edges of a sheet metal part to stiffen them or remove a sharp edge."
+   },
+   {
+    "name": "add_hole",
+    "family": "part_features",
+    "level": "stable",
+    "reason": "",
+    "summary": "Drill standard ISO holes in the active part with the Hole Wizard: simple, counterbored, countersunk or tapped, at one or more centres."
    },
    {
     "name": "add_jog",
@@ -1735,11 +1749,11 @@
  "com": {
   "type_library": "83A33D31-27C5-11CE-BFD4-00400513BB57x0x34x0",
   "core": {
-   "covered": 312,
+   "covered": 314,
    "total": 2838
   },
   "api": {
-   "covered": 378,
+   "covered": 380,
    "total": 5985
   },
   "interfaces": [
@@ -1993,7 +2007,9 @@
      "FeatureRevolve2",
      "GetFeatureCount",
      "GetFeatures",
+     "HoleWizard5",
      "InsertConvertToSheetMetal2",
+     "InsertCosmeticThread3",
      "InsertCutSurface",
      "InsertEndCapFeature3",
      "InsertFeatureChamfer",

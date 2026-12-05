@@ -1,4 +1,4 @@
-"""Part feature tools: shell, draft, rib and linear pattern (add-part-features).
+"""Part feature tools: shell, draft, rib, linear pattern, holes and threads (add-part-features).
 
 Inputs are in millimetres and degrees. Faces are `face_id`s from
 `list_faces` or `[x, y, z]` points on them, in mm. Every tool reports the
@@ -185,6 +185,89 @@ class PatternLinearInput(CompatInput):
             self.count2,
             self.spacing2_mm,
         )
+
+
+class AddHoleInput(CompatInput):
+    """Input schema for Hole Wizard holes.
+
+    Attributes:
+        points (list[list[float]]): Hole centres on one planar face.
+        hole_type (str): simple, counterbore, countersink or tapped.
+        size (str | None): ISO size, e.g. M6 (all but simple).
+        diameter_mm (float | None): A simple hole's diameter.
+        end (str | None): through_all or blind.
+        depth_mm (float | None): Depth of a blind hole.
+        thread_depth_mm (float | None): A tapped hole's thread depth.
+    """
+
+    points: list[list[float]] = Field(
+        description="Hole centres, [x, y, z] in mm, all on one planar face of the "
+        "part (1 to 50)"
+    )
+    hole_type: str = Field(
+        default="simple",
+        description="'simple' (a drilled hole of diameter_mm), 'counterbore' or "
+        "'countersink' (for a screw of size, through all), or 'tapped' (threaded "
+        "for size, blind)",
+    )
+    size: str | None = Field(
+        default=None,
+        description="ISO metric screw size for counterbore, countersink and tapped "
+        "holes, e.g. 'M6'",
+    )
+    diameter_mm: float | None = Field(
+        default=None, description="A simple hole's diameter in mm"
+    )
+    end: str | None = Field(
+        default=None,
+        description="'through_all' or 'blind' (with depth_mm). Simple holes take "
+        "either; counterbores and countersinks go through; tapped holes are blind",
+    )
+    depth_mm: float | None = Field(
+        default=None,
+        description="Depth of a blind hole in mm (to the drill point's start)",
+    )
+    thread_depth_mm: float | None = Field(
+        default=None,
+        description="A tapped hole's thread depth in mm, shallower than depth_mm; "
+        "default the smaller of twice the size and depth_mm less two pitches",
+    )
+
+    def model_post_init(self, __context: Any) -> None:
+        _pf.normalize_hole(
+            self.points,
+            self.hole_type,
+            self.size,
+            self.diameter_mm,
+            self.end,
+            self.depth_mm,
+            self.thread_depth_mm,
+        )
+
+
+class AddCosmeticThreadInput(CompatInput):
+    """Input schema for a cosmetic thread.
+
+    Attributes:
+        edge (list[float]): A point on a circular edge.
+        size (str): ISO thread size.
+        length_mm (float): Thread length.
+    """
+
+    edge: list[float] = Field(
+        description="[x, y, z] in mm on the circular edge where the thread starts: "
+        "a shaft's end or a hole's rim"
+    )
+    size: str = Field(description="ISO metric thread size, e.g. 'M20'")
+    length_mm: float = Field(description="Thread length in mm")
+
+    def model_post_init(self, __context: Any) -> None:
+        if not _pf.is_point(self.edge):
+            raise ValueError(
+                "edge must be an [x, y, z] point in mm on a circular edge."
+            )
+        self.size = _pf.iso_size(self.size)
+        self.length_mm = _pf.positive(self.length_mm, "length_mm")
 
 
 def _reply(result: AdapterResult[Any], message: str) -> dict[str, Any]:
@@ -395,4 +478,81 @@ async def register_part_feature_tools(
             after,
         )
 
-    return 4
+    @mcp.tool()
+    async def add_hole(input_data: AddHoleInput) -> dict[str, Any]:
+        """Drill standard ISO holes in the active part with the Hole Wizard: simple, counterbored, countersunk or tapped, at one or more centres.
+
+        Give the hole centres on one flat face (`list_faces`) and the type: a
+        `simple` hole by `diameter_mm` (through all, or `blind` with `depth_mm`),
+        a `counterbore` or `countersink` for a screw `size` such as 'M6' (through
+        all), or a `tapped` hole of `size` (blind, with a cosmetic thread). The
+        reply reads back what SOLIDWORKS made (tap drill, counterbore and
+        countersink sizes) and each centre. For a row of holes, give every
+        centre, or one hole and `pattern_linear`. Needs: an active part.
+        Changes: adds a Hole Wizard feature. Returns: `data` with `name`,
+        `hole_type`, `size`, `count`, `centres_mm`, `read_back` and `change`,
+        plus `measured_change`.
+
+        Args:
+            input_data: `points` is required, with `diameter_mm` (simple) or
+                `size`; `end`, `depth_mm` and `thread_depth_mm` as the type needs.
+
+        Returns:
+            dict[str, Any]: The holes made.
+        """
+        input_data = normalize_input(input_data, AddHoleInput)
+        _supports("add_hole")
+        before = await _read_summary(adapter)
+        result = await adapter.add_hole(
+            input_data.points,
+            input_data.hole_type,
+            input_data.size,
+            input_data.diameter_mm,
+            input_data.end,
+            input_data.depth_mm,
+            input_data.thread_depth_mm,
+        )
+        require_success(result, context="Failed to make the holes")
+        after = await _read_summary(adapter)
+        data = result.data or {}
+        return _attach_measured_change(
+            _reply(
+                result,
+                f"Made {data.get('count')} {data.get('size')} {data.get('hole_type')} "
+                f"hole(s): {data.get('name')}{_delta_text(data)}",
+            ),
+            before,
+            after,
+        )
+
+    @mcp.tool()
+    async def add_cosmetic_thread(input_data: AddCosmeticThreadInput) -> dict[str, Any]:
+        """Mark an ISO thread on a shaft end or a hole rim as a cosmetic thread (drawn, not modelled).
+
+        Give a point on the circular edge where the thread starts, the thread
+        size and its length. The geometry does not change; drawings show the
+        thread and its callout. Tapped holes from `add_hole` already carry one.
+        Needs: an active part. Changes: adds a Cosmetic Thread. Returns: `data`
+        with `name`, `size`, `callout`, `length_mm` and `minor_diameter_mm` as
+        SOLIDWORKS reads them back, and `edge_radius_mm`.
+
+        Args:
+            input_data: `edge`, `size` and `length_mm` are required.
+
+        Returns:
+            dict[str, Any]: The thread added.
+        """
+        input_data = normalize_input(input_data, AddCosmeticThreadInput)
+        _supports("add_cosmetic_thread")
+        result = await adapter.add_cosmetic_thread(
+            input_data.edge, input_data.size, input_data.length_mm
+        )
+        require_success(result, context="Failed to add the cosmetic thread")
+        data = result.data or {}
+        return _reply(
+            result,
+            f"Added cosmetic thread {data.get('callout')} {data.get('length_mm')} mm "
+            f"long: {data.get('name')}",
+        )
+
+    return 6

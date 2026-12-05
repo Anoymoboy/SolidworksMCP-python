@@ -4552,6 +4552,119 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
             },
         )
 
+    async def add_hole(
+        self,
+        points: list[Any],
+        hole_type: str = "simple",
+        size: str | None = None,
+        diameter_mm: float | None = None,
+        end: str | None = None,
+        depth_mm: float | None = None,
+        thread_depth_mm: float | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mock Hole Wizard holes on one face of the canned 10 mm block.
+
+        Not engineering: each hole removes a plain cylinder (through: 10 mm).
+        """
+        from .solidworks.part_features import normalize_hole
+
+        def _error(message: str) -> AdapterResult[dict[str, Any]]:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=message)
+
+        try:
+            req = normalize_hole(
+                points, hole_type, size, diameter_mm, end, depth_mm, thread_depth_mm
+            )
+        except ValueError as exc:
+            return _error(str(exc))
+        guard = self._mock_doc_error({"Part"}, "add_hole")
+        if guard is not None:
+            return guard
+        resolved, error = self._mock_resolve_part_items(req["points"])
+        if error:
+            return _error(error.replace("Face", "Hole centre"))
+        if len({f["face_id"] for f in resolved}) > 1:
+            return _error("The hole centres must all lie on one planar face.")
+        length = req["depth_mm"] if req["end"] == "blind" else 10.0
+        each = math.pi * (req["diameter_mm"] / 2) ** 2 * length
+        built = self._mock_part_feature(
+            "Hole", {"size": req["size"]}, -each * len(req["points"])
+        )
+        read_back = {"diameter_mm": req["diameter_mm"]}
+        if req["hole_type"] == "tapped":
+            read_back.update(
+                tap_drill_depth_mm=req["depth_mm"],
+                thread_depth_mm=req["thread_depth_mm"],
+                cosmetic_thread=True,
+            )
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data={
+                "name": built["name"],
+                "hole_type": req["hole_type"],
+                "size": req["size"],
+                "end": req["end"],
+                "count": len(req["points"]),
+                "centres_mm": req["points"],
+                "asked": {
+                    "diameter_mm": req["diameter_mm"],
+                    "depth_mm": req["depth_mm"],
+                    "thread_depth_mm": req["thread_depth_mm"],
+                },
+                "read_back": read_back,
+                "change": built["change"],
+            },
+        )
+
+    async def add_cosmetic_thread(
+        self, edge: list[float], size: str, length_mm: float
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mock a cosmetic thread on the canned block's 2 mm hole rim."""
+        from .solidworks.part_features import (
+            is_point,
+            iso_size,
+            positive,
+            thread_minor_mm,
+        )
+
+        def _error(message: str) -> AdapterResult[dict[str, Any]]:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=message)
+
+        try:
+            if not is_point(edge):
+                raise ValueError(
+                    "edge must be an [x, y, z] point (mm) on a circular edge: a "
+                    f"shaft's end or a hole's rim (got {edge!r})."
+                )
+            label = iso_size(size)
+            length = positive(length_mm, "length_mm")
+        except ValueError as exc:
+            return _error(str(exc))
+        guard = self._mock_doc_error({"Part"}, "add_cosmetic_thread")
+        if guard is not None:
+            return guard
+        x, y, z = (float(c) for c in edge)
+        has_hole = any(e.startswith("Circle") for e in self._sketch_entity_ids)
+        on_rim = abs(math.hypot(x - 5.0, y - 5.0) - 2.0) < 1e-6 and z in (0.0, 10.0)
+        if not (has_hole and on_rim):
+            return _error(
+                f"The edge at {[x, y, z]} mm is not circular; a cosmetic thread "
+                "goes on a circular edge (a shaft's end or a hole's rim)."
+            )
+        built = self._mock_part_feature("Cosmetic Thread", {"size": label}, 0.0)
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data={
+                "name": built["name"],
+                "size": label,
+                "callout": label,
+                "length_mm": length,
+                "minor_diameter_mm": thread_minor_mm(label),
+                "edge_radius_mm": 2.0,
+                "change": built["change"],
+            },
+        )
+
     #: The canned volume change of one pattern instance, mm3 (a small cut).
     _MOCK_SEED_DELTA_MM3 = -10.0
 

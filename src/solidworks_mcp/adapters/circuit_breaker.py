@@ -1115,6 +1115,45 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
             error_results_are_failures=False,
         )
 
+    async def add_hole(
+        self,
+        points: list[Any],
+        hole_type: str = "simple",
+        size: str | None = None,
+        diameter_mm: float | None = None,
+        end: str | None = None,
+        depth_mm: float | None = None,
+        thread_depth_mm: float | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """add_hole through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "add_hole",
+            lambda: self.adapter.add_hole(
+                points, hole_type, size, diameter_mm, end, depth_mm, thread_depth_mm
+            ),
+            input_dict={
+                "points": points,
+                "hole_type": hole_type,
+                "size": size,
+                "diameter_mm": diameter_mm,
+                "end": end,
+                "depth_mm": depth_mm,
+                "thread_depth_mm": thread_depth_mm,
+            },
+            error_results_are_failures=False,
+        )
+
+    async def add_cosmetic_thread(
+        self, edge: list[float], size: str, length_mm: float
+    ) -> AdapterResult[dict[str, Any]]:
+        """add_cosmetic_thread through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "add_cosmetic_thread",
+            lambda: self.adapter.add_cosmetic_thread(edge, size, length_mm),
+            input_dict={"edge": edge, "size": size, "length_mm": length_mm},
+            error_results_are_failures=False,
+        )
+
     async def pattern_linear(
         self,
         features: list[str],

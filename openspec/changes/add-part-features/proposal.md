@@ -51,10 +51,10 @@ is caught:
   `reverse_material` when it grows away from the walls.
 - **`pattern_linear`**: features in one or two directions (an edge or a
   reference axis or plane by name), with `count` and `spacing_mm` each.
-- **`add_hole`**: a Hole Wizard hole (`simple`, `counterbore`,
-  `countersink` or `tapped`) by `standard` and `size`, `blind` with a depth
-  or `through_all`, at one or more points on a planar face; tapped holes
-  get a cosmetic thread.
+- **`add_hole`**: an ISO Hole Wizard hole (`simple`, `counterbore`,
+  `countersink` or `tapped`) by `size`, at one or more points on a planar
+  face; tapped holes get a cosmetic thread. (ANSI sizes and the end
+  conditions not checked live are left for later.)
 - **`add_cosmetic_thread`**: a cosmetic thread on a circular edge (a shaft
   end or a hole rim), by size and length.
 - **`combine_bodies`**: `add`, `subtract` or `common` of solid bodies named

@@ -111,3 +111,64 @@ async def test_mock_pattern_linear() -> None:
     no_doc = MockSolidWorksAdapter({})
     await no_doc.connect()
     assert not (await no_doc.pattern_linear([seed], "Right Plane", 2, 2)).is_success
+
+
+async def _block_with_hole() -> MockSolidWorksAdapter:
+    adapter = MockSolidWorksAdapter({})
+    await adapter.connect()
+    await adapter.create_part()
+    await adapter.create_sketch("Front")
+    await adapter.add_rectangle(0, 0, 10, 10)
+    await adapter.add_circle(5, 5, 2)
+    await adapter.exit_sketch()
+    await adapter.create_extrusion(ExtrusionParameters(depth=10))
+    return adapter
+
+
+@pytest.mark.asyncio
+async def test_mock_holes() -> None:
+    adapter = await _block()
+
+    two = await adapter.add_hole(
+        [[10.0, 5.0, 5.0], [10.0, 2.0, 2.0]], "simple", None, 2
+    )
+    tapped = await adapter.add_hole(
+        [[5.0, 10.0, 5.0]], "tapped", "M3", None, "blind", 6
+    )
+    spread = await adapter.add_hole(
+        [[10.0, 5.0, 5.0], [5.0, 10.0, 5.0]], "simple", None, 2
+    )
+    off = await adapter.add_hole([[50.0, 5.0, 5.0]], "simple", None, 2)
+    bad = await adapter.add_hole([[10.0, 5.0, 5.0]], "simple", "M6", None)
+
+    assert two.data["count"] == 2 and two.data["name"] == "Hole1"
+    assert two.data["change"]["volume_delta_mm3"] == pytest.approx(
+        -2 * 3.14159265 * 10, rel=1e-6
+    )
+    assert tapped.data["read_back"]["cosmetic_thread"] is True
+    assert tapped.data["asked"]["thread_depth_mm"] == 5.0
+    assert "must all lie on one planar face" in (spread.error or "")
+    assert "Hole centre" in (off.error or "")
+    assert "takes diameter_mm, not size" in (bad.error or "")
+
+
+@pytest.mark.asyncio
+async def test_mock_cosmetic_thread() -> None:
+    adapter = await _block_with_hole()
+    plain = await _block()
+
+    done = await adapter.add_cosmetic_thread([7.0, 5.0, 10.0], "M4", 5)
+    off_rim = await adapter.add_cosmetic_thread([8.0, 5.0, 10.0], "M4", 5)
+    no_hole = await plain.add_cosmetic_thread([7.0, 5.0, 10.0], "M4", 5)
+    bad = await adapter.add_cosmetic_thread([7.0, 5.0], "M4", 5)
+    no_doc = MockSolidWorksAdapter({})
+    await no_doc.connect()
+
+    assert done.data["name"] == "Cosmetic Thread1" and done.data["callout"] == "M4"
+    assert done.data["change"]["volume_delta_mm3"] == 0.0
+    assert "not circular" in (off_rim.error or "") and "not circular" in (
+        no_hole.error or ""
+    )
+    assert "edge must be an [x, y, z] point" in (bad.error or "")
+    assert not (await no_doc.add_cosmetic_thread([7.0, 5.0, 10.0], "M4", 5)).is_success
+    assert not (await no_doc.add_hole([[0.0, 0.0, 0.0]], "simple", None, 2)).is_success

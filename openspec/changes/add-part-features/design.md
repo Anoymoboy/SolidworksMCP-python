@@ -175,8 +175,27 @@ volume below matched the hand value to the last digit printed:
     `CosmeticThreadType = 1` on the `IWizardHoleFeatureData2` after
     `AccessSelections(model, null)`, then `ModifyDefinition(data, model,
     null)`, both nulls `VT_DISPATCH` (pitfall #11).
-  - More than one position per hole is not probed yet: settle it at the
-    start of phase C.
+  - More positions (phase C probe): the hole's first sub-feature is its
+    position sketch (one point; the second is the profile). Select it,
+    `EditSketch`, map each model point into it with
+    `ModelToSketchTransform` (`IMathUtility.CreatePoint` and
+    `MultiplyTransform`, flagged as methods), `CreatePoint`, then
+    `InsertSketch(True)` and `EditRebuild3`: two 10 mm through holes from one
+    feature removed 3 141.6 mm3 exactly. The picked point landed at
+    -15.07 mm for -15 (the pick is approximate), so the tool sets every
+    point's coordinates and reads them back.
+  - blind simple hole: with every `Value` 0 it cut 10 134 mm3 for a
+    10 x 12 mm hole; `Value2` is its drill angle. With 118 deg it removed
+    1 021.13 mm3 (hand: cylinder 942.48 + drill point 78.65). A blind simple
+    hole reads back no diameter or depth.
+  - A tapped hole whose thread is as deep as the hole (M6, 12 mm deep,
+    12 mm thread) built a feature that cut nothing (caught and deleted by
+    the change check); with a 10 mm thread it cut 331.84 mm3 per hole. The
+    default thread is the smaller of twice the size and the depth less two
+    pitches, and a thread as deep as the hole is refused.
+  - Not probed, so not offered in this change: ANSI holes, blind
+    counterbores and countersinks, through tapped holes, a cosmetic thread
+    up to a face.
 - **thread** (20 mm shaft, M20 on its end edge at mark 0):
   `InsertCosmeticThread3(8, "Machine Threads", "M20", 0.0175, 0, 0.030, "")`
   returns the feature, which hangs under the extrusion (the top-level
@@ -196,8 +215,7 @@ volume below matched the hand value to the last digit printed:
 
 ## Open Questions
 
-All settled above except more than one position per Hole Wizard hole
-(phase C). The original list:
+All settled above. The original list:
 1. Selection marks and calls for shell, draft, rib, pattern, hole, thread,
    combine and split.
 2. `InsertMultiFaceDraft` `PropType` and `FlipDir`; `InsertRib`

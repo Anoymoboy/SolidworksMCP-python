@@ -83,16 +83,21 @@ instances fell off the part) SHALL be an error that suggests `reverse`.
 - **THEN** the plate has 6 holes' worth of material removed
 
 ### Requirement: add_hole makes standard holes
-The server SHALL register `add_hole` taking `face` (a planar face id or
-point), `points` (1 to 50 `[x, y, z]` mm hole centres on that face),
-`hole_type` (`simple`, `counterbore`, `countersink`, `tapped`), `standard`
-(`iso`, `ansi_metric` or `ansi_inch`), `size` (as the standard names it,
-for example `M6` or `1/4-20`; the tool writes SOLIDWORKS' own form, such as
-`M6x1.0` for a tapped hole or `Ø10.0` for a drill size), `end` (`blind` with `depth_mm`, or
-`through_all`) and, for `simple`, an optional `diameter_mm`. The reply
-SHALL read back the hole's diameters and depths and the number of holes.
-A tapped hole SHALL carry a cosmetic thread. An unknown size SHALL be an
-error listing sizes of that standard.
+The server SHALL register `add_hole` taking `points` (1 to 50 `[x, y, z]`
+mm hole centres, all on one planar face of the part), `hole_type`
+(`simple`, `counterbore`, `countersink`, `tapped`), `size` (an ISO metric
+size such as `M6`, for all but `simple`), `diameter_mm` (for `simple`),
+`end` and `depth_mm`. The ends offered are the ones checked live: a
+`simple` hole `through_all` or `blind` with `depth_mm`; a counterbore or
+countersink `through_all`; a tapped hole `blind` with `depth_mm` and an
+optional `thread_depth_mm` (shallower than the hole: a thread as deep as the
+hole cut nothing live; default the smaller of twice the size and the depth
+less two pitches). The tool SHALL write SOLIDWORKS' own size strings (`Ø10.0`,
+`M6x1.0`, `M6`) and drilled sizes (ISO tap drill D − P, ISO medium
+clearance), set each hole centre exactly and read the centres back, and read
+back the diameters and depths SOLIDWORKS holds. A tapped hole SHALL carry a
+cosmetic thread. An unknown size, another end, or points on more than one
+face SHALL be an error, with nothing added.
 
 #### Scenario: A through hole
 - **WHEN** a 10 mm simple hole goes through a 20 mm thick block
@@ -108,9 +113,9 @@ error listing sizes of that standard.
 
 ### Requirement: add_cosmetic_thread marks a thread
 The server SHALL register `add_cosmetic_thread` taking `edge` (a point on a
-circular edge: a shaft end or a hole rim), `standard`, `size` and either
-`length_mm` or `through: true`. It SHALL not change the volume, and SHALL
-read back the thread's callout.
+circular edge: a shaft end or a hole rim), `size` (an ISO metric size such as
+`M20`) and `length_mm`. It SHALL not change the volume, and SHALL read back
+the thread's callout, length and minor diameter.
 
 #### Scenario: A threaded shaft end
 - **WHEN** an M20 cosmetic thread 30 mm long is put on a 20 mm shaft's end

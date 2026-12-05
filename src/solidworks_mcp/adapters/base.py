@@ -1628,6 +1628,44 @@ class SolidWorksAdapter(ABC):
         """
         return self._not_implemented("pattern_linear")
 
+    async def add_hole(
+        self,
+        points: list[Any],
+        hole_type: str = "simple",
+        size: str | None = None,
+        diameter_mm: float | None = None,
+        end: str | None = None,
+        depth_mm: float | None = None,
+        thread_depth_mm: float | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Hole Wizard holes (ISO) at one or more centres on a planar face.
+
+        ``hole_type`` is ``simple`` (``diameter_mm``; ``through_all`` or
+        ``blind`` with ``depth_mm``), ``counterbore`` or ``countersink``
+        (``size`` such as ``M6``; through all) or ``tapped`` (``size``;
+        blind with ``depth_mm`` and ``thread_depth_mm``, with a cosmetic
+        thread).
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``name``, ``hole_type``, ``size``,
+            ``end``, ``count``, ``centres_mm``, ``asked``, ``read_back``
+            (the diameters, depths and angles SOLIDWORKS holds) and
+            ``change``.
+        """
+        return self._not_implemented("add_hole")
+
+    async def add_cosmetic_thread(
+        self, edge: list[float], size: str, length_mm: float
+    ) -> AdapterResult[dict[str, Any]]:
+        """A cosmetic thread (ISO ``size``, ``length_mm``) on a circular edge.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``name``, ``size``, ``callout``,
+            ``length_mm``, ``minor_diameter_mm``, ``edge_radius_mm`` and
+            ``change`` (no volume change).
+        """
+        return self._not_implemented("add_cosmetic_thread")
+
     async def create_solid_copy(
         self, output_path: str | None = None
     ) -> AdapterResult[dict[str, Any]]:

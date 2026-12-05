@@ -198,7 +198,11 @@ DEFAULT_RULES: tuple[ErrorRule, ...] = (
             "between 0 and 90. Rib: thickness_mm and a sketch holding an open "
             "line (close the sketch first). Linear pattern: feature names as the "
             "tree shows them, a point on a straight edge or an axis or plane "
-            "name, count of 2 or more. Faces are face_ids from list_faces "
+            "name, count of 2 or more. Holes: ISO sizes (M3, M6...), centres on "
+            "one flat face; simple holes through or blind, counterbores and "
+            "countersinks through, tapped holes blind. A cosmetic thread goes on "
+            "a circular edge (a shaft's end or a hole's rim). Faces are face_ids "
+            "from list_faces "
             "or [x, y, z] points on them, in mm."
         ),
         patterns=(
@@ -217,6 +221,18 @@ DEFAULT_RULES: tuple[ErrorRule, ...] = (
             r"not straight; a linear pattern runs along",
             r"No feature named .* to pattern",
             r"No reference axis or plane named .* to pattern along",
+            r"hole_type must be one of",
+            r"size must be an ISO metric size",
+            r"hole takes end",
+            r"hole takes (diameter_mm|size)",
+            r"thread_depth_mm (applies to a tapped hole|.* must be shallower than the hole)",
+            r"points (must be a non-empty list of \[x, y, z\] hole centres|takes at most)",
+            r"hole centre must be an \[x, y, z\] point",
+            r"centres must all lie on one planar face",
+            r"Holes go on a planar face",
+            r"Hole centre .* is not on a face",
+            r"a cosmetic thread goes on a circular edge",
+            r"edge must be an \[x, y, z\] point",
         ),
     ),
     ErrorRule(

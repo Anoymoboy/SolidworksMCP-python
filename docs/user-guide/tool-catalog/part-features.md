@@ -6,7 +6,7 @@ active part. Inputs are millimetres and degrees; faces are `face_id`s from
 
 > **Prerequisite:** An active part document.
 
-**Total tools in this category: 4**
+**Total tools in this category: 6**
 
 ## Judged by the change they make
 
@@ -99,3 +99,45 @@ point the other way from the one you expect).
 
 A 6 mm hole through a 5 mm plate patterned 4 times at 20 mm removes three
 more holes, 3·π·3²·5 = 424.1 mm³ (measured live: 424.115).
+
+---
+
+### `add_hole`
+
+ISO Hole Wizard holes at one or more centres (`points`, mm) on one flat face.
+The ends offered are the ones checked live:
+
+| `hole_type` | Size | `end` |
+|-------------|------|-------|
+| `simple` | `diameter_mm` | `through_all`, or `blind` with `depth_mm` (118° drill point) |
+| `counterbore` | `size`, e.g. `M6` (socket head cap screw) | `through_all` |
+| `countersink` | `size` (countersunk flat head) | `through_all` |
+| `tapped` | `size` (coarse pitch) | `blind` with `depth_mm` and `thread_depth_mm` |
+
+The tool writes SOLIDWORKS' own size strings, uses the ISO tap drill
+(D − P) and medium clearance diameters, sets every centre exactly and reads
+the centres and SOLIDWORKS' sizes back (`read_back`: tap drill, thread,
+counterbore and countersink sizes). A tapped hole is cut at the thread
+diameter down to the thread depth, then the tap drill and its drill point,
+and carries a cosmetic thread. ANSI sizes, blind counterbores and countersinks
+and through tapped holes are not offered yet.
+
+```json
+{"points": [[-15, 20, 0], [15, 20, 0]], "hole_type": "tapped", "size": "M6", "end": "blind", "depth_mm": 12}
+```
+
+A 10 mm simple hole through a 20 mm block removes π·5²·20 = 1 570.8 mm³
+(measured live: 1 570.796); an M6 counterbore through it, 1 073.50 mm³.
+
+---
+
+### `add_cosmetic_thread`
+
+An ISO cosmetic thread of `size` and `length_mm` from a point on a circular
+edge (a shaft's end or a hole's rim). The geometry does not change; drawings
+show the thread. The reply reads back the callout, the length and the minor
+diameter SOLIDWORKS takes from the standard.
+
+```json
+{"edge": [60, 10, 0], "size": "M20", "length_mm": 30}
+```
