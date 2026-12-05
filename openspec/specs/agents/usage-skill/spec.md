@@ -21,6 +21,9 @@ cover:
   metres instead;
 - choosing planes, faces and edges, and preferring a whole face over a point
   on an edge;
+- the mates of an assembly: `list_mates` to see them, `edit_mate` to change
+  a distance, an angle or the alignment, `delete_mate` to remove one, each
+  read back;
 - identifying a face from a description by its geometry with `list_faces`
   (surface type, size, convexity, groups) before acting on it, and passing
   its `point_on_face_mm` to the tool that acts on it;

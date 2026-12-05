@@ -2225,6 +2225,28 @@ Measured on SOLIDWORKS 2025 (`spikes/sketch_edits/probe_sketch_corners.py`):
 - Lines drawn one by one with shared end points meet at a corner; no
   coincident relation is needed for the fillet or chamfer.
 
+## 65. Listing, editing and deleting mates
+
+Measured on SOLIDWORKS 2025 (`spikes/assembly/probe_mates.py`):
+
+- **The mates** are the sub-features of the `MateGroup` feature
+  (`GetFirstSubFeature` / `GetNextSubFeature`); `GetSpecificFeature2` gives
+  `IMate2` (`Type`, `Alignment`, `Flipped`, `MateEntity(i)` whose
+  `ReferenceComponent.Name2` names the component).
+- **The value** of a distance or angle mate is
+  `IMate2.DisplayDimension.GetDimension2(0)` (`SystemValue` in metres or
+  radians). `SetSystemValue3(value, 2, None)` then `EditRebuild3` moves the
+  components.
+- **Flip:** set `IMate2.Flipped` and rebuild.
+- An angle change rotates the component about its own origin: judge a move
+  by the whole `Transform2`, not the origin.
+- `IsSuppressed2(1, None)` returns a tuple (one flag per configuration).
+- Deleting a mate through `delete_feature` works but reports no feature
+  removed: the feature count it compares leaves mates out. Read the mate
+  group back instead.
+- `list_components` does not keep insertion order: find the free component
+  from what a mate moved, not from its position in the list.
+
 ## Adapter wiring traps — not COM, same silent-failure shape
 
 These are not SolidWorks issues, but they fail the same way: the code imports, the tests

@@ -288,6 +288,10 @@ TOOL_HINTS: dict[str, ToolHints] = {
     "create_loft": _adds("Create Loft"),
     "insert_component": _adds("Insert Component"),
     "add_mate": _adds("Add Mate"),
+    "list_mates": _reads("List Mates"),
+    # A flip toggles, so a repeated edit acts again.
+    "edit_mate": _discards("Edit Mate"),
+    "delete_mate": _discards("Delete Mate"),
     "set_component_state": _sets("Set Component State"),
     "list_components": _reads("List Components"),
     "delete_feature": _discards("Delete Feature"),

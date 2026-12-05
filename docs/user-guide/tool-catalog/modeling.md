@@ -4,7 +4,7 @@ Create and manipulate SolidWorks parts, assemblies, and drawings. These are the 
 
 > **Prerequisite:** An active SolidWorks session. Most feature tools require an open Part document.
 
-**Total tools in this category: 12**
+**Total tools in this category: 15**
 
 ## Measured change
 
@@ -97,6 +97,49 @@ Create a new, empty assembly document and make it active, ready for `insert_comp
   "name": "MCP_Demo_Part",
   "components": []
 }
+```
+
+---
+
+### `list_mates`
+
+List the mates of the active assembly: each `name`, `type` (coincident,
+concentric, distance, angle...), `alignment`, `flipped`, the `components` it
+joins, `distance_mm` or `angle_deg`, and `suppressed`.
+
+**Prerequisite:** Active assembly document. No parameters.
+
+---
+
+### `edit_mate`
+
+Change a distance or angle mate's value, or flip a mate to put the component
+on the other side. The assembly is rebuilt and the mate read back, with the
+components that moved; a change the other mates can't satisfy is put back.
+
+| Parameter | Type | Required | Default | Description |
+|-----------|------|----------|---------|-------------|
+| `name` | `str` | ✅ | — | The mate, e.g. `Distance1` (`list_mates`) |
+| `distance_mm` | `float` | — | — | A distance mate's new distance |
+| `angle_deg` | `float` | — | — | An angle mate's new angle |
+| `flip` | `bool` | — | `false` | Flip the mate |
+
+```json
+{"name": "Distance1", "distance_mm": 30}
+```
+
+A 15 mm distance mate set to 30 moved the free block 15 mm; a flip put it
+30 mm on the other side (measured live).
+
+---
+
+### `delete_mate`
+
+Delete a mate by name; the components stay where they are. The reply lists
+the mates left.
+
+```json
+{"name": "Distance1"}
 ```
 
 ---

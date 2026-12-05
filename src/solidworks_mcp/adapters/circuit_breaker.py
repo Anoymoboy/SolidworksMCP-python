@@ -2684,6 +2684,43 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
             input_dict={"count": count},
         )
 
+    async def list_mates(self) -> AdapterResult[dict[str, Any]]:
+        """list_mates through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "list_mates",
+            lambda: self.adapter.list_mates(),
+            error_results_are_failures=False,
+        )
+
+    async def edit_mate(
+        self,
+        name: str,
+        distance_mm: float | None = None,
+        angle_deg: float | None = None,
+        flip: bool = False,
+    ) -> AdapterResult[dict[str, Any]]:
+        """edit_mate through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "edit_mate",
+            lambda: self.adapter.edit_mate(name, distance_mm, angle_deg, flip),
+            input_dict={
+                "name": name,
+                "distance_mm": distance_mm,
+                "angle_deg": angle_deg,
+                "flip": flip,
+            },
+            error_results_are_failures=False,
+        )
+
+    async def delete_mate(self, name: str) -> AdapterResult[dict[str, Any]]:
+        """delete_mate through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "delete_mate",
+            lambda: self.adapter.delete_mate(name),
+            input_dict={"name": name},
+            error_results_are_failures=False,
+        )
+
     async def set_component_state(
         self,
         component: str,

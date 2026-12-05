@@ -14,6 +14,8 @@ closed, without saving.
 Cases: list, edit, angle, delete.
 """
 
+# ruff: noqa: B023 - each lambda runs at once, inside its own loop pass
+
 from __future__ import annotations
 
 import asyncio

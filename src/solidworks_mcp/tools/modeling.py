@@ -17,6 +17,7 @@ from ..adapters.base import (
     SolidWorksAdapter,
     SweepParameters,
 )
+from ..adapters.solidworks import mates as _mt
 from ..adapters.solidworks.configurations import config_name, normalize_scope
 from .input_compat import CompatInput
 from .tool_boundary import (
@@ -838,6 +839,45 @@ class UndoInput(CompatInput):
     """
 
     count: int = Field(default=1, ge=1, description="Number of operations to undo")
+
+
+class EditMateInput(CompatInput):
+    """Input schema for changing a mate.
+
+    Attributes:
+        name (str): The mate's name.
+        distance_mm (float | None): A distance mate's new value.
+        angle_deg (float | None): An angle mate's new value.
+        flip (bool): Flip the mate's alignment.
+    """
+
+    name: str = Field(description="The mate's name, e.g. 'Distance1' (list_mates)")
+    distance_mm: float | None = Field(
+        default=None, description="A distance mate's new distance in mm"
+    )
+    angle_deg: float | None = Field(
+        default=None, description="An angle mate's new angle in degrees"
+    )
+    flip: bool = Field(
+        default=False, description="Flip the mate: put the component on the other side"
+    )
+
+    def model_post_init(self, __context: Any) -> None:
+        self.name = _mt.mate_name(self.name)
+        _mt.edit_request(self.distance_mm, self.angle_deg, self.flip)
+
+
+class DeleteMateInput(CompatInput):
+    """Input schema for deleting a mate.
+
+    Attributes:
+        name (str): The mate's name.
+    """
+
+    name: str = Field(description="The mate's name, e.g. 'Distance1' (list_mates)")
+
+    def model_post_init(self, __context: Any) -> None:
+        self.name = _mt.mate_name(self.name)
 
 
 class AddMateInput(CompatInput):
@@ -1953,6 +1993,107 @@ async def register_modeling_tools(
             "status": "success",
             "message": message,
             "mate": data,
+            "execution_time": result.execution_time,
+        }
+
+    @mcp.tool()
+    async def list_mates() -> dict[str, Any]:
+        """List the mates of the active assembly: type, components, distance or angle.
+
+        Use it to see how an assembly is held together before changing it.
+        Needs: an open assembly. Changes: nothing. Returns: `data` with
+        `mates` (each `name`, `type`, `alignment`, `flipped`, `components`,
+        `distance_mm`, `angle_deg`, `suppressed`) and `count`.
+        """
+        require_capability(
+            adapter, "list_mates", "The active adapter does not support list_mates."
+        )
+        result = await adapter.list_mates()
+        require_success(result, context="Failed to list the mates")
+        data = result.data or {}
+        return {
+            "status": "success",
+            "message": f"{data.get('count')} mate(s): "
+            + ", ".join(f"{m['name']} ({m['type']})" for m in data.get("mates", [])),
+            "data": data,
+            "execution_time": result.execution_time,
+        }
+
+    @mcp.tool()
+    async def edit_mate(input_data: EditMateInput) -> dict[str, Any]:
+        """Change a distance or angle mate's value, or flip a mate, in the active assembly.
+
+        Give the mate's `name` (from `list_mates`) and `distance_mm` (a
+        distance mate), `angle_deg` (an angle mate) and/or `flip`. The
+        assembly is rebuilt; a change the other mates can't satisfy is put
+        back and reported. Needs: an open assembly. Changes: the mate and the
+        components it moves. Returns: `data` with the `mate` read back, its
+        values `before`, and `moved_components`.
+
+        Args:
+            input_data: `name` is required; at least one of `distance_mm`,
+                `angle_deg` and `flip`.
+
+        Returns:
+            dict[str, Any]: The mate, read back.
+        """
+        input_data = normalize_input(input_data, EditMateInput)
+        require_capability(
+            adapter,
+            "edit_mate",
+            "The active adapter does not support edit_mate; no mate was changed.",
+        )
+        result = await adapter.edit_mate(
+            input_data.name,
+            input_data.distance_mm,
+            input_data.angle_deg,
+            input_data.flip,
+        )
+        require_success(result, context="Failed to change the mate")
+        data = result.data or {}
+        mate = data.get("mate") or {}
+        if mate.get("distance_mm") is not None:
+            value = f" to {mate.get('distance_mm')} mm"
+        elif mate.get("angle_deg") is not None:
+            value = f" to {mate.get('angle_deg')}°"
+        else:
+            value = ""
+        moved = ", ".join(data.get("moved_components") or []) or "nothing"
+        return {
+            "status": "success",
+            "message": f"Set {mate.get('name')}{value}, flipped "
+            f"{mate.get('flipped')}; moved {moved}",
+            "data": data,
+            "execution_time": result.execution_time,
+        }
+
+    @mcp.tool()
+    async def delete_mate(input_data: DeleteMateInput) -> dict[str, Any]:
+        """Delete a mate from the active assembly by name.
+
+        The components stay where they are, free to move where the mate held
+        them. Needs: an open assembly. Changes: removes the mate. Returns:
+        `data` with `deleted` and the `mates` left (as `list_mates`).
+
+        Args:
+            input_data: `name` (from `list_mates`) is required.
+
+        Returns:
+            dict[str, Any]: The mates left.
+        """
+        input_data = normalize_input(input_data, DeleteMateInput)
+        require_capability(
+            adapter,
+            "delete_mate",
+            "The active adapter does not support delete_mate; no mate was deleted.",
+        )
+        result = await adapter.delete_mate(input_data.name)
+        require_success(result, context="Failed to delete the mate")
+        data = result.data or {}
+        return {
+            "status": "success",
+            "message": f"Deleted {data.get('deleted')}; {data.get('count')} mate(s) left",
+            "data": data,
             "execution_time": result.execution_time,
         }
 

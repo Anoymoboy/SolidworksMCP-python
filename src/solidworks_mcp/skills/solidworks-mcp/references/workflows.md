@@ -88,6 +88,9 @@ To turn a feature off without deleting it, `suppress_feature`. After
    The first part inserted is fixed. To let mates move it, or to hold a part
    still, use `set_component_state` (`fixed`); to let a sub-assembly's own
    mates move in the main assembly (a crank that turns), `flexible: true`.
+   `list_mates` shows the mates; `edit_mate` changes a distance or angle or
+   flips a mate (the reply names the components that moved); `delete_mate`
+   removes one.
 5. `check_interference`, then `verify_model` with `component_count`,
    `mate_count` and `no_interference: true`.
 6. `save_assembly`, or `pack_and_go_assembly` for a self-contained folder.

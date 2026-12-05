@@ -1,0 +1,330 @@
+"""List, edit and delete mates (``mates``), pure and over fake COM.
+
+The fakes follow the 2026-12-05 probe (com-api-pitfalls #65): the mates are
+the ``MateGroup`` feature's sub-features; ``IMate2`` gives the type,
+alignment, flip, components and the dimension a distance or angle is set
+through.
+"""
+
+from __future__ import annotations
+
+import math
+from typing import Any
+
+import pytest
+
+from solidworks_mcp.adapters.base import AdapterResult, AdapterResultStatus
+from solidworks_mcp.adapters.solidworks import io
+from solidworks_mcp.adapters.solidworks import mates as mt
+
+# ---- pure helpers ------------------------------------------------------------------
+
+
+def test_inputs() -> None:
+    assert mt.mate_name(" Distance1 ") == "Distance1"
+    for bad in ("", " ", None, 3):
+        with pytest.raises(ValueError, match="name must be a mate's name"):
+            mt.mate_name(bad)
+    assert mt.edit_request(30, None, False) == (30.0, None, False)
+    assert mt.edit_request(0, None, True) == (0.0, None, True)
+    assert mt.edit_request(None, 60, False) == (None, 60.0, False)
+    assert mt.edit_request(None, None, True) == (None, None, True)
+    with pytest.raises(ValueError, match="nothing to change"):
+        mt.edit_request(None, None, False)
+    with pytest.raises(ValueError, match="not both"):
+        mt.edit_request(1, 2, False)
+    for bad in (-1, True, "5", float("inf")):
+        with pytest.raises(ValueError, match="distance_mm must be zero or more"):
+            mt.edit_request(bad, None, False)
+    with pytest.raises(ValueError, match="angle_deg must be a positive number"):
+        mt.edit_request(None, 0, False)
+    with pytest.raises(ValueError, match="at most 180"):
+        mt.edit_request(None, 181, False)
+
+
+def test_describe_and_messages() -> None:
+    raw = {
+        "name": "Distance1",
+        "type": 5,
+        "alignment": 1,
+        "flipped": False,
+        "components": ["a-1", "a-2"],
+        "value": 0.015,
+        "suppressed": False,
+    }
+    assert mt.describe(raw) == {
+        "name": "Distance1",
+        "type": "distance",
+        "alignment": "anti_aligned",
+        "flipped": False,
+        "components": ["a-1", "a-2"],
+        "distance_mm": 15.0,
+        "angle_deg": None,
+        "suppressed": False,
+    }
+    angle = mt.describe({"type": 6, "value": math.pi / 6, "alignment": 9})
+    assert angle["angle_deg"] == 30.0 and angle["alignment"] == 9
+    assert angle["components"] == []
+    assert mt.describe({"type": 99})["type"] == "type 99"
+    assert mt.describe({"type": 5})["distance_mm"] is None
+    assert "it has: none. Use list_mates" in mt.unknown_mate("X", [])
+    assert mt.wrong_kind("Angle1", "angle", "distance") == (
+        "'Angle1' is an angle mate: only a distance mate takes distance_mm."
+    )
+    assert "takes angle_deg" in mt.wrong_kind("D", "distance", "angle")
+    assert mt.moved({"a": 1, "b": 2}, {"a": 1, "b": 3, "c": 4}) == ["b"]
+
+
+# ---- fake COM ----------------------------------------------------------------------
+
+
+class _Dim:
+    def __init__(self, value: float) -> None:
+        self.SystemValue = value
+        self.calls: list[Any] = []
+
+    def SetSystemValue3(self, value: float, where: int, configs: Any) -> int:  # noqa: N802
+        self.calls.append((round(value, 6), where))
+        self.SystemValue = value
+        return 0
+
+
+class _Display:
+    def __init__(self, dim: _Dim | None) -> None:
+        self.dim = dim
+
+    def GetDimension2(self, index: int) -> Any:  # noqa: N802
+        return self.dim
+
+
+class _Comp:
+    def __init__(self, name: str) -> None:
+        self.Name2 = name
+
+
+class _Entity:
+    def __init__(self, name: str) -> None:
+        self.ReferenceComponent = _Comp(name)
+
+
+class _Mate:
+    def __init__(self, kind: int, value: float | None) -> None:
+        self.Type = kind
+        self.Alignment = 0
+        self.Flipped = False
+        self.dim = None if value is None else _Dim(value)
+        self.DisplayDimension = None if value is None else _Display(self.dim)
+
+    def GetMateEntityCount(self) -> int:  # noqa: N802
+        return 2
+
+    def MateEntity(self, index: int) -> Any:  # noqa: N802
+        return _Entity(f"block-{index + 1}")
+
+
+class _Feature:
+    def __init__(self, doc: _Assembly, name: str, kind: str, mate: Any = None) -> None:
+        self.doc, self.Name, self.kind, self.mate = doc, name, kind, mate
+        self.subs: list[_Feature] = []
+        self.selectable = True
+
+    def GetTypeName2(self) -> str:  # noqa: N802
+        return self.kind
+
+    def GetNextFeature(self) -> Any:  # noqa: N802
+        tree = self.doc.tree
+        i = tree.index(self)
+        return tree[i + 1] if i + 1 < len(tree) else None
+
+    def GetFirstSubFeature(self) -> Any:  # noqa: N802
+        return self.subs[0] if self.subs else None
+
+    def GetNextSubFeature(self) -> Any:  # noqa: N802
+        group = self.doc.group.subs
+        i = group.index(self)
+        return group[i + 1] if i + 1 < len(group) else None
+
+    def GetSpecificFeature2(self) -> Any:  # noqa: N802
+        return self.mate
+
+    def IsSuppressed2(self, kind: int, configs: Any) -> Any:  # noqa: N802
+        return (False,)
+
+    def Select2(self, append: bool, mark: int) -> bool:  # noqa: N802
+        self.doc.selected = self
+        return self.selectable
+
+
+class _Assembly:
+    def __init__(self) -> None:
+        self.group = _Feature(self, "Mates", "MateGroup")
+        self.tree = [_Feature(self, "Origin", "OriginProfileFeature"), self.group]
+        self.distance = _Mate(5, 0.015)
+        self.angle = _Mate(6, math.pi / 6)
+        self.group.subs = [
+            _Feature(self, "Coincident1", "MateCoincident", _Mate(0, None)),
+            _Feature(self, "Distance1", "MateDistanceDim", self.distance),
+            _Feature(self, "Angle1", "MatePlanarAngleDim", self.angle),
+        ]
+        self.selected: Any = None
+        self.rebuild_ok = True
+        self.keep = False
+        self.position = 5.0
+
+    def FirstFeature(self) -> Any:  # noqa: N802
+        return self.tree[0]
+
+    def EditRebuild3(self) -> bool:  # noqa: N802
+        if self.rebuild_ok:
+            self.position = self.distance.dim.SystemValue * 1000 - 10
+        return self.rebuild_ok
+
+    def ClearSelection2(self, all_: bool) -> None:  # noqa: N802
+        self.selected = None
+
+    def EditDelete(self) -> None:  # noqa: N802
+        if self.selected is not None and not self.keep:
+            self.group.subs.remove(self.selected)
+
+
+class _Mixin(mt.SolidWorksMatesMixin):
+    def __init__(self) -> None:
+        self.currentModel = _Assembly()
+
+    def _attempt(self, fn: Any, default: Any = None) -> Any:
+        try:
+            return fn()
+        except Exception:  # noqa: BLE001 - mirror the adapter
+            return default
+
+    def _handle_com_operation(self, name: str, fn: Any) -> Any:
+        try:
+            return AdapterResult(status=AdapterResultStatus.SUCCESS, data=fn())
+        except Exception as exc:  # noqa: BLE001 - mirror the adapter
+            return AdapterResult(
+                status=AdapterResultStatus.ERROR, error=f"Error in {name}: {exc}"
+            )
+
+
+@pytest.fixture
+def asm(monkeypatch: pytest.MonkeyPatch) -> _Mixin:
+    monkeypatch.setattr(io._sw_type_info, "flagged", lambda obj, name: obj)
+    monkeypatch.setattr(
+        "solidworks_mcp.adapters.solidworks.com_utils.flag", lambda *a: None
+    )
+    monkeypatch.setattr(io, "_doc_type", lambda adapter: 2)
+    monkeypatch.setattr(
+        io,
+        "_component_transforms",
+        lambda adapter, assembly: {
+            "block-1": (0.0,),
+            "block-2": (round(adapter.currentModel.position, 6),),
+        },
+    )
+    return _Mixin()
+
+
+@pytest.mark.asyncio
+async def test_list_mates(asm: _Mixin) -> None:
+    result = await asm.list_mates()
+
+    assert result.data["count"] == 3
+    coincident, distance, angle = result.data["mates"]
+    assert coincident["type"] == "coincident" and coincident["distance_mm"] is None
+    assert distance["distance_mm"] == 15.0 and distance["suppressed"] is False
+    assert distance["components"] == ["block-1", "block-2"]
+    assert angle["angle_deg"] == pytest.approx(30.0)
+
+
+@pytest.mark.asyncio
+async def test_no_mate_group(asm: _Mixin) -> None:
+    asm.currentModel.tree = asm.currentModel.tree[:1]
+
+    result = await asm.list_mates()
+
+    assert result.data == {"mates": [], "count": 0}
+
+
+@pytest.mark.asyncio
+async def test_edit_a_distance_an_angle_and_a_flip(asm: _Mixin) -> None:
+    doc = asm.currentModel
+
+    distance = await asm.edit_mate("distance1", distance_mm=30)
+    angle = await asm.edit_mate("Angle1", angle_deg=60)
+    flipped = await asm.edit_mate("Coincident1", flip=True)
+
+    assert distance.data["mate"]["distance_mm"] == 30.0
+    assert distance.data["before"]["distance_mm"] == 15.0
+    assert distance.data["moved_components"] == ["block-2"]
+    assert doc.distance.dim.calls == [(0.03, 2)]
+    assert angle.data["mate"]["angle_deg"] == pytest.approx(60.0)
+    assert angle.data["moved_components"] == []
+    assert flipped.data["mate"]["flipped"] is True
+
+
+@pytest.mark.asyncio
+async def test_edit_refusals(asm: _Mixin) -> None:
+    doc = asm.currentModel
+
+    nothing = await asm.edit_mate("Distance1")
+    unknown = await asm.edit_mate("Nope", distance_mm=5)
+    wrong = await asm.edit_mate("Angle1", distance_mm=5)
+    wrong_angle = await asm.edit_mate("Distance1", angle_deg=5)
+    doc.distance.DisplayDimension = None
+    no_dim = await asm.edit_mate("Distance1", distance_mm=5)
+    doc.distance.DisplayDimension = _Display(None)  # a display with no dimension
+    no_dim_either = await asm.edit_mate("Distance1", distance_mm=5)
+    doc.distance.DisplayDimension = _Display(doc.distance.dim)
+    doc.rebuild_ok = False
+    stuck = await asm.edit_mate("Distance1", distance_mm=50, flip=True)
+
+    assert "nothing to change" in (nothing.error or "")
+    assert "No mate named 'Nope'" in (unknown.error or "")
+    assert "'Angle1' is an angle mate" in (wrong.error or "")
+    assert "only an angle mate takes angle_deg" in (wrong_angle.error or "")
+    assert "gave no dimension for mate 'Distance1'" in (no_dim.error or "")
+    assert "gave no dimension for mate 'Distance1'" in (no_dim_either.error or "")
+    assert "could not be rebuilt with mate 'Distance1' changed" in (stuck.error or "")
+    assert doc.distance.dim.SystemValue == 0.015  # put back
+    assert doc.distance.Flipped is False
+
+
+@pytest.mark.asyncio
+async def test_delete_mate(asm: _Mixin) -> None:
+    doc = asm.currentModel
+
+    deleted = await asm.delete_mate("Distance1")
+    bad = await asm.delete_mate(" ")
+    unknown = await asm.delete_mate("Distance1")
+    doc.group.subs[0].selectable = False
+    unselected = await asm.delete_mate("Coincident1")
+    doc.group.subs[0].selectable = True
+    doc.keep = True
+    kept = await asm.delete_mate("Coincident1")
+
+    assert deleted.data["deleted"] == "Distance1" and deleted.data["count"] == 2
+    assert [m["name"] for m in deleted.data["mates"]] == ["Coincident1", "Angle1"]
+    assert "name must be a mate's name" in (bad.error or "")
+    assert "No mate named 'Distance1'" in (unknown.error or "")
+    assert "did not select mate 'Coincident1'" in (unselected.error or "")
+    assert "did not delete mate 'Coincident1'" in (kept.error or "")
+
+
+@pytest.mark.asyncio
+async def test_mates_need_an_assembly(
+    asm: _Mixin, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(io, "_doc_type", lambda adapter: 1)
+    part = await asm.list_mates()
+    asm.currentModel = None
+    none = await asm.delete_mate("Distance1")
+
+    assert part.error == "list_mates requires an active assembly document."
+    assert none.error == "No active model"
+
+
+def test_suppressed_flags() -> None:
+    assert mt._suppressed((False, True)) is True
+    assert mt._suppressed(()) is None
+    assert mt._suppressed(None) is None
+    assert mt._suppressed(1) is True

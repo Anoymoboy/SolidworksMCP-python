@@ -263,8 +263,8 @@ Extends `IModelDoc2` for assemblies: component insertion, mating, explode views,
 | `GetComponents` — list components | Implemented | `list_components` |
 | `GetComponentByName` | **Missing** (High) | Locate a specific component |
 | `AddMate5` — add mate constraint | Implemented | `add_mate` |
-| `GetMates` — list mates | **Missing** (Medium) | Enumerate existing mates |
-| `DeleteMate` | **Missing** (Medium) | Remove a mate |
+| List mates (`MateGroup` sub-features, `IMate2`) | Implemented | `list_mates` |
+| Edit and delete mates (`IMate2.DisplayDimension`, `Flipped`, `EditDelete`) | Implemented | `edit_mate`, `delete_mate` |
 | `CheckInterferences` | Simulated | `check_interference` (real adapter path present) |
 | `ExplodeView` | **Missing** (Medium) | Create explode view |
 | `UnExplodeView` | **Missing** (Low) | Collapse explode |
@@ -686,7 +686,7 @@ These are the most impactful gaps — operations that a typical modeling workflo
 - `insert_component(part_path: str, position: list[float] | None)` → `IAssemblyDoc::AddComponent5`
 - `list_components()` → `IAssemblyDoc::GetComponents`
 - `add_mate(type: str, entity1: str, entity2: str, flip: bool, distance: float | None)` → `IAssemblyDoc::AddMate5`
-- `delete_mate(mate_name: str)` → `IAssemblyDoc::DeleteMate`
+- ~~`delete_mate(mate_name: str)`~~ Done: `list_mates`, `edit_mate`, `delete_mate`
 
 ---
 

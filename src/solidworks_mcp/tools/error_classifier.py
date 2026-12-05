@@ -435,6 +435,40 @@ DEFAULT_RULES: tuple[ErrorRule, ...] = (
         ),
     ),
     ErrorRule(
+        error_type="not_found",
+        hint="Use a mate name list_mates reports, e.g. 'Distance1'.",
+        patterns=(r"No mate named .* in the assembly",),
+    ),
+    ErrorRule(
+        error_type=INVALID_INPUT,
+        hint=(
+            "Mates: name from list_mates; distance_mm (zero or more) for a "
+            "distance mate, angle_deg (up to 180) for an angle mate, or flip; "
+            "at least one, and not a distance and an angle together."
+        ),
+        patterns=(
+            r"name must be a mate's name",
+            r"Give distance_mm, angle_deg or flip: nothing to change",
+            r"A mate is a distance or an angle: give one, not both",
+            r"distance_mm must be zero or more",
+            r"angle_deg must be at most 180 degrees",
+            r"is an? \w+ mate: only an? (distance|angle) mate takes",
+        ),
+    ),
+    ErrorRule(
+        error_type=OPERATION_FAILED,
+        hint=(
+            "The other mates fix the component where this change would move it: "
+            "check them with list_mates, delete or change the one in the way, "
+            "then try again."
+        ),
+        patterns=(
+            r"could not be rebuilt with mate .* changed",
+            r"SOLIDWORKS (did not select|did not delete) mate",
+            r"SOLIDWORKS gave no dimension for mate",
+        ),
+    ),
+    ErrorRule(
         error_type="feature_not_built",
         hint=(
             "The cut removed nothing (or was not built), so nothing was kept. A "

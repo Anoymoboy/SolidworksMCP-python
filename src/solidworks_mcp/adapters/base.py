@@ -2359,6 +2359,39 @@ class SolidWorksAdapter(ABC):
             error="get_model_geometry_summary is not implemented by this adapter",
         )
 
+    async def list_mates(self) -> AdapterResult[dict[str, Any]]:
+        """List the active assembly's mates.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``mates`` (``name``, ``type``,
+            ``alignment``, ``flipped``, ``components``, ``distance_mm``,
+            ``angle_deg``, ``suppressed``) and ``count``.
+        """
+        return self._not_implemented("list_mates")
+
+    async def edit_mate(
+        self,
+        name: str,
+        distance_mm: float | None = None,
+        angle_deg: float | None = None,
+        flip: bool = False,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Change a distance or angle mate's value, or flip its alignment.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: The ``mate`` read back, ``before``,
+            and ``moved_components``.
+        """
+        return self._not_implemented("edit_mate")
+
+    async def delete_mate(self, name: str) -> AdapterResult[dict[str, Any]]:
+        """Delete a mate by name.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``deleted`` and the ``mates`` left.
+        """
+        return self._not_implemented("delete_mate")
+
     async def set_component_state(
         self,
         component: str,
