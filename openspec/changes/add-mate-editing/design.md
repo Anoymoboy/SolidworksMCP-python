@@ -17,6 +17,30 @@ What the probe must settle:
 - deleting a mate by name, and whether the freed component stays put;
 - whether a mate is suppressed (`IFeature.IsSuppressed2`).
 
+## Probe Findings
+
+Measured on SOLIDWORKS 2025, 2026-12-05 (`spikes/assembly/probe_mates.py`),
+two 40 x 30 x 20 mm blocks, the first fixed:
+
+- **Listing:** the `MateGroup` feature's sub-features (`GetFirstSubFeature`
+  / `GetNextSubFeature`) are the mates (`MateCoincident`,
+  `MateDistanceDim`, `MatePlanarAngleDim`...). `GetSpecificFeature2` gives
+  `IMate2`: `Type` (swMateType_e: 0 coincident, 5 distance, 6 angle...),
+  `Alignment`, `Flipped`, `GetMateEntityCount` and
+  `MateEntity(i).ReferenceComponent.Name2`. `IsSuppressed2(1, None)`
+  returns a tuple, one flag per configuration.
+- **Value:** `IMate2.DisplayDimension.GetDimension2(0)` is the mate's
+  dimension (`D1@Distance1@...`); `SystemValue` is metres or radians.
+- **Edit:** `IDimension.SetSystemValue3(value, 2, None)` returns 0, then
+  `EditRebuild3`: a 15 mm distance set to 30 moved block 2 by 15 mm (z 5 to
+  20); a 30 degree angle set to 60 read back 60 (the block rotated in
+  place, so moves are judged by the whole transform, not the origin).
+- **Flip:** `IMate2.Flipped = True` and a rebuild put block 2 30 mm on the
+  other side (z -40).
+- **Delete:** selecting the mate and `EditDelete` removes it (via
+  `delete_feature`, which then counts no feature removed: mates are not in
+  its count); the block stays where it was.
+
 ## Goals / Non-Goals
 
 **Goals:** mates listed with their components and values; a distance or
