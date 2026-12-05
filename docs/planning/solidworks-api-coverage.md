@@ -210,11 +210,11 @@ Covers operations on the active document regardless of type (part/assembly/drawi
 | `GetTitle` | Implemented | Internal — model info |
 | `GetDependencies2` | Implemented | `save_assembly` with `include_references=True` |
 | `GetConfigurationNames` | Implemented | `list_configurations` |
-| `ActiveConfiguration` | **Missing** (High) | Switch/get active configuration |
-| `ShowConfiguration2` | **Missing** (High) | Activate a configuration by name |
-| `AddConfiguration3` | **Missing** (Medium) | Create a new configuration |
-| `CopyConfiguration` | **Missing** (Low) | Duplicate a configuration |
-| `DeleteConfiguration2` | **Missing** (Low) | Remove a configuration |
+| `ActiveConfiguration` | Implemented | `active` in every configuration reply; `get_dimension` with `configuration` |
+| `ShowConfiguration2` | Implemented | `activate_configuration` |
+| `AddConfiguration2` | Implemented | `add_configuration` (a copy of the active configuration or `copy_from`) |
+| `CopyConfiguration` | Implemented (indirectly) | `add_configuration` with `copy_from` |
+| `DeleteConfiguration2` | Implemented | `delete_configuration` |
 | `GetAnnotations` (in 3D) | **Missing** (Medium) | 3D annotation / model-based definition |
 | `InsertNote` (3D) | **Missing** (Medium) | 3D annotation notes |
 | `CustomPropertyManager.Get6/Set` | Implemented | `get_custom_properties`, `set_custom_property` |
@@ -398,11 +398,12 @@ Extends `IModelDoc2` for drawings: sheets, views, annotations, BOM tables, revis
 | Operation | Status | Tool / Notes |
 |---|---|---|
 | `GetConfigurationNames` | Implemented | `list_configurations` |
-| `ShowConfiguration2` (activate) | **Missing** (High) | Switch active configuration |
-| `AddConfiguration3` (create) | **Missing** (Medium) | New configuration |
-| `CopyConfiguration` | **Missing** (Low) | Copy config with all properties |
-| `DeleteConfiguration2` | **Missing** (Low) | Remove a config |
-| `IConfiguration.Name` | **Missing** (Medium) | Read config name / properties |
+| `ShowConfiguration2` (activate) | Implemented | `activate_configuration` |
+| `AddConfiguration2` (create) | Implemented | `add_configuration` |
+| `CopyConfiguration` | Implemented (indirectly) | `add_configuration` with `copy_from` copies every dimension value |
+| `DeleteConfiguration2` | Implemented | `delete_configuration` (not the active one, never the last) |
+| `IConfiguration.Name` | Implemented | `active` in every configuration reply |
+| `IDimension.SetSystemValue3` (this / all / named) | Implemented | `set_dimension` with `configurations`; `get_dimension` with `configuration` reads by activating it |
 | `IConfiguration.Comment` | **Missing** (Low) | Read config description |
 | Design table (`IDesignTable`) | Simulated | `manage_design_table` (no real COM) |
 | `GetDesignTable` | **Missing** (Medium) | Read existing design table |
@@ -435,12 +436,12 @@ Extends `IModelDoc2` for drawings: sheets, views, annotations, BOM tables, revis
 
 | Operation | Status | Tool / Notes |
 |---|---|---|
-| Read equation value | Partially (via `get_dimension`) | Only named dimensions; not arbitrary equations |
-| `GetEquationCount` | **Missing** (High) | Number of equations in model |
-| `GetEquation` | **Missing** (High) | Read a specific equation string |
-| `SetEquation` | **Missing** (High) | Create/update an equation |
-| `DeleteEquation` | **Missing** (Medium) | Remove an equation |
-| Global variables | **Missing** (High) | `$MassX` type variables driving multiple dims |
+| `Value` (evaluated) | Implemented | `list_equations` (model units) |
+| `GetCount` | Implemented | `list_equations` |
+| `Equation` (get / put) | Implemented | `list_equations`; `edit_equation` puts the text and reads it back |
+| `Add2` | Implemented | `add_equation` (all configurations; `Add3` refuses under late binding) |
+| `Delete` | Implemented | `delete_equation` |
+| Global variables (`GlobalVariable`) | Implemented | `add_equation` with `"Name" = value`; `list_equations` flags them |
 | Linked values | **Missing** (Medium) | Read linked dimension values |
 
 ---
@@ -593,7 +594,7 @@ These are the most impactful gaps — operations that a typical modeling workflo
 
 ---
 
-### 3.2 Configuration Management Tools
+### 3.2 Configuration Management Tools (done)
 
 **Why needed:** Almost all real SW parts have multiple configurations (material variants, size families). Without the ability to switch, create, and inspect configurations, the server cannot support parametric variant workflows.
 
@@ -728,7 +729,7 @@ refuses curved edges with the reason. `export_flat_pattern` writes the DXF.
 
 ---
 
-### 3.15 Equation Manager
+### 3.15 Equation Manager (done)
 
 **Why needed:** Parametric designs driven by equations and global variables are a cornerstone of engineering-grade SW usage. Currently `get_dimension`/`set_dimension` only handles hard-coded dimension values, not formula-driven ones.
 
@@ -811,9 +812,9 @@ refuses curved edges with the reason. `export_flat_pattern` writes the DXF.
 | Drawing (`IDrawingDoc`) | 50 | 0 | 20 | 30 | 0% |
 | Sketch (`ISketchManager`) | 35 | 17 | 0 | 18 | 49% |
 | Feature Manager (`IFeatureManager`) | 45 | 7 | 0 | 38 | 16% |
-| Configuration (`IConfiguration`) | 20 | 1 | 1 | 18 | 5% |
+| Configuration (`IConfiguration`) | 20 | 7 | 1 | 12 | 35% |
 | Selection (`ISelectionMgr`) | 15 | 5 | 0 | 10 | 33% |
-| Equations (`IEquationMgr`) | 10 | 0 | 0 | 10 | 0% |
+| Equations (`IEquationMgr`) | 10 | 6 | 0 | 4 | 60% |
 | Mass Properties (`IMassProperty`) | 10 | 7 | 0 | 3 | 70% |
 | Geometry / Topology (`IFace2`, `IEdge`) | 20 | 3 | 0 | 17 | 15% |
 | Materials (`IMaterial`) | 10 | 0 | 1 | 9 | 0% |
@@ -824,7 +825,7 @@ refuses curved edges with the reason. `export_flat_pattern` writes the DXF.
 | Pack and Go / References | 10 | 5 | 0 | 5 | 50% |
 | Macros / VBA | 8 | 0 | 3 | 5 | 0% |
 | Simulation / FEA / Flow | 20 | 9 | 0 | 11 | 45% |
-| **TOTAL** | **~433** | **~85** | **~31** | **~317** | **~20%** |
+| **TOTAL** | **~433** | **~97** | **~31** | **~305** | **~22%** |
 
 > **Note on "simulated":** Tools marked simulated accept parameters and return plausible-looking responses but do not make any COM calls to SolidWorks. They will not modify a real document. These are stubs awaiting a real implementation.
 
@@ -837,7 +838,7 @@ refuses curved edges with the reason. `export_flat_pattern` writes the DXF.
 Based on impact and dependency order:
 
 1. **Real custom properties** (`get_custom_properties`, `set_custom_property`) — 1 day
-2. **Configuration switching** (`switch_configuration`, `get_active_configuration`) — 1 day  
+2. ~~**Configuration switching**~~ — done (`add_configuration`, `activate_configuration`, `delete_configuration`)
 3. **`set_material` / `get_material`** — 1 day
 4. **Feature patterns** (linear, circular, mirror) — 2 days
 5. **Hole Wizard** — 1 day
@@ -846,7 +847,7 @@ Based on impact and dependency order:
 8. **Shell feature** — 0.5 days
 9. **Bounding box** — 0.5 days
 10. **Assembly: insert component + add mate** — 3 days
-11. **Equation Manager** — 2 days
+11. ~~**Equation Manager**~~ — done (`list_equations`, `add_equation`, `edit_equation`, `delete_equation`)
 12. **Real drawing view creation** (COM-backed) — 3 days
 13. ~~**Sheet metal (base flange, edge flange, flatten, DXF export)**~~ — done (19 tools)
 14. **Run macro** — 0.5 days

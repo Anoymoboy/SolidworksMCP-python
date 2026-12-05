@@ -18,6 +18,12 @@ cover:
 - identifying a face from a description by its geometry with `list_faces`
   (surface type, size, convexity, groups) before acting on it, and passing
   its `point_on_face_mm` to the tool that acts on it;
+- variants and driven sizes: `add_configuration`,
+  `activate_configuration`, `delete_configuration`, `set_dimension` with
+  `configurations` (this, all or names) and `get_dimension` with
+  `configuration`; global variables and equations with `list_equations`,
+  `add_equation`, `edit_equation` and `delete_equation`, each value read
+  back after the rebuild;
 - the part features: `add_shell` (walls and removed faces), `add_draft`
   (neutral face and angle), `add_rib` (an open sketch), `pattern_linear`
   (rows and grids), `add_hole` (standard holes by size, tapped holes with
@@ -133,6 +139,13 @@ cover:
   `pattern_linear`
 - **AND** tells it to check each step's `measured_change` against the
   volume it expects
+
+#### Scenario: An agent is asked for a short and a long variant
+
+- **WHEN** an agent is asked for a part in two lengths
+- **THEN** the skill leads it to `add_configuration` for the second length
+  and `set_dimension` with that configuration only
+- **AND** tells it to check each configuration's value with `get_dimension`
 
 ### Requirement: The skill names only real tools, correctly
 
