@@ -76,6 +76,8 @@ _RESPONSE_KEYS = {
     "component_stress",
     "mesh_controls",
     "results_stale",
+    # part features: the measured change
+    "volume_delta_mm3",
     # other tools
     "area_m2",
     "center_mm",

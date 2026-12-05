@@ -47,6 +47,8 @@ mostly batch, template, macro-recording and drawing-analysis tools, plus
 | `create_extrusion` and `create_revolve` ignore `sketch_name` (and the revolve `axis_entity`): they use the sketch closed last. | Call them straight after `exit_sketch` on the right sketch; put the revolve axis in that sketch with `add_centerline`. |
 | `create_sketch` echoes a `sketch_name` you pass instead of SolidWorks' name. | Don't pass `sketch_name`; use the name in the reply. |
 | `pattern_circular` and `mirror_feature` report an error unless the volume grows, so a pattern or mirror of a cut fails. | Pattern or mirror the sketch entities (`sketch_circular_pattern`, `sketch_linear_pattern`, `sketch_mirror`), then cut once. |
+| `add_hole` offers ISO sizes only, and only the ends checked live: simple through or blind, counterbore and countersink through, tapped blind. | For ANSI sizes or a blind counterbore, sketch the profile and `create_revolve` a cut, or use VBA. |
+| `split_body` splits with a reference plane only. | Make a plane with `create_reference_plane` where the cut goes. |
 | `create_part` ignores `material`; `create_assembly` ignores `components`; `create_drawing` ignores `model_path` and `sheet_format`. | `set_material` after the first feature; `insert_component` for each part; `create_drawing_view` or `generate_drawing_package` for views. |
 | `create_technical_drawing` ignores its template, sheet size, title and output path. | `generate_drawing_package` for a complete drawing. |
 | `delete_feature`'s message may not mention the dependents it also removed. | `list_features` afterwards. |

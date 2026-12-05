@@ -2032,6 +2032,24 @@ value exactly.
   `PostSplitBody2(pieces, False, origins, paths, "")` with one null origin
   and one empty path *per piece*. Empty arrays, `Empty` or `None` return
   nothing and split nothing.
+- **A blind simple hole needs `Value2`** (its drill angle, radians): with
+  every `Value` 0 a 10 x 12 mm hole cut 10 134 mm3. A blind simple hole
+  reads back no diameter or depth.
+- **A tapped thread must stop short of the hole:** a thread as deep as the
+  hole (M6, 12 mm, 12 mm) built a feature that cut nothing. A tapped hole is
+  cut at the thread diameter to the thread depth, then the tap drill, then
+  the drill point.
+- **More hole centres:** the hole's first sub-feature is its position
+  sketch. Select it, `EditSketch`, map each model point with
+  `ModelToSketchTransform` (`IMathUtility.CreatePoint` and
+  `MultiplyTransform`, both flagged as methods), `CreatePoint`, then
+  `InsertSketch(True)` and `EditRebuild3`. The picked point lands about
+  0.1 mm off, so set its coordinates too (`ISketchPoint.SetCoords`).
+- **Bodies by point:** `IFace2.GetBody()` must be flagged as a method under
+  late binding, or it reads nothing.
+- **A plane that misses the part still splits:** `PreSplitBody` returns the
+  whole body and `PostSplitBody2` builds a Split that changes nothing. Judge
+  the split by the body count.
 
 ## Adapter wiring traps — not COM, same silent-failure shape
 
