@@ -54,6 +54,6 @@ No breaking changes: existing tools are unchanged.
 ## Impact
 
 - New `adapters/solidworks/cut_features.py` mixin; every adapter layer and
-  the mock; tools in `tools/modeling.py`.
+  the mock; tools in `tools/part_features.py`.
 - Live tests against hand volumes; docs, the skill, the pitfalls catalogue
   and the API coverage map.

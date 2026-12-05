@@ -4581,6 +4581,123 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
             },
         )
 
+    def _mock_cut(
+        self, operation: str, kind: str, parameters: dict[str, Any], wanted: list[str]
+    ) -> dict[str, Any] | AdapterResult[dict[str, Any]]:
+        """A canned cut of 100 mm3 from the mock part, or the error."""
+        from .solidworks.cut_features import missing
+
+        guard = self._mock_doc_error({"Part"}, operation)
+        if guard is not None:
+            return guard
+        what = {"Cut-Revolve": "revolved cut", "Cut-Sweep": "swept cut"}.get(
+            kind, "lofted cut"
+        )
+        absent = missing(wanted, list(self._sketches), what)
+        if absent:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=absent)
+        return self._mock_part_feature(kind, parameters, -100.0)
+
+    async def create_cut_revolve(
+        self,
+        angle_deg: float = 360.0,
+        sketch: str | None = None,
+        both_directions: bool = False,
+        reverse: bool = False,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mock a revolved cut from the last sketch (or ``sketch``)."""
+        from .solidworks import cut_features as _cf
+
+        try:
+            angle = _cf.cut_angle(angle_deg)
+            named = None if sketch is None else _cf.sketch_name(sketch, "sketch")
+        except ValueError as exc:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
+        names = list(self._sketches)
+        if named is None and not names:
+            return AdapterResult(
+                status=AdapterResultStatus.ERROR, error=_cf.NO_REVOLVE_SKETCH
+            )
+        wanted = named or names[-1]
+        built = self._mock_cut(
+            "create_cut_revolve", "Cut-Revolve", {"angle_deg": angle}, [wanted]
+        )
+        if isinstance(built, AdapterResult):
+            return built
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data={
+                "name": built["name"],
+                "sketch": wanted,
+                "angle_deg": angle,
+                "both_directions": bool(both_directions),
+                "reverse": bool(reverse),
+                "change": built["change"],
+            },
+        )
+
+    async def create_cut_sweep(
+        self,
+        path: str,
+        profile: str | None = None,
+        circular_diameter_mm: float | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mock a swept cut along ``path``."""
+        from .solidworks import cut_features as _cf
+
+        try:
+            path_name, shape, size = _cf.sweep_inputs(
+                path, profile, circular_diameter_mm
+            )
+        except ValueError as exc:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
+        others = [n for n in self._sketches if n != path_name]
+        chosen = shape
+        if chosen is None and size is None:
+            if not others:
+                return AdapterResult(
+                    status=AdapterResultStatus.ERROR, error=_cf.NO_SWEEP_PROFILE
+                )
+            chosen = others[-1]
+        built = self._mock_cut(
+            "create_cut_sweep",
+            "Cut-Sweep",
+            {"path": path_name},
+            [path_name] + ([chosen] if chosen else []),
+        )
+        if isinstance(built, AdapterResult):
+            return built
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data={
+                "name": built["name"],
+                "path": path_name,
+                "profile": chosen,
+                "circular_diameter_mm": size,
+                "change": built["change"],
+            },
+        )
+
+    async def create_cut_loft(
+        self, profiles: list[str]
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mock a lofted cut through ``profiles``."""
+        from .solidworks import cut_features as _cf
+
+        try:
+            wanted = _cf.loft_profiles(profiles)
+        except ValueError as exc:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
+        built = self._mock_cut(
+            "create_cut_loft", "Cut-Loft", {"profiles": wanted}, wanted
+        )
+        if isinstance(built, AdapterResult):
+            return built
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data={"name": built["name"], "profiles": wanted, "change": built["change"]},
+        )
+
     def _mock_body_count(self) -> int:
         """Solid bodies of the mock part: one, plus each unmerged extrusion,
         plus what combines and splits changed."""

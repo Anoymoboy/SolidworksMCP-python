@@ -1,6 +1,6 @@
 # Tools Overview
 
-The SolidWorks MCP Server provides 264 specialized tools for CAD automation. This page is a navigation map, not a tutorial.
+The SolidWorks MCP Server provides 267 specialized tools for CAD automation. This page is a navigation map, not a tutorial.
 
 ## Read this first
 
@@ -131,9 +131,9 @@ The SolidWorks MCP Server provides 264 specialized tools for CAD automation. Thi
 
     ---
 
-    Shells, drafts, ribs, linear patterns, Hole Wizard holes, cosmetic threads, and combining and splitting bodies, each judged by the change it made.
+    Shells, drafts, ribs, linear patterns, Hole Wizard holes, cosmetic threads, combining and splitting bodies, and revolved, swept and lofted cuts, each judged by the change it made.
 
-    [**8 tools available** :octicons-arrow-right-24:](tool-catalog/part-features.md)
+    [**11 tools available** :octicons-arrow-right-24:](tool-catalog/part-features.md)
 
 - :material-layers-triple-outline:{ .lg .middle } **Configurations**
 
@@ -171,11 +171,11 @@ The SolidWorks MCP Server provides 264 specialized tools for CAD automation. Thi
 | **Template Management** | 6 | Medium | Standardization and reuse |
 | **Macro Recording** | 7 | High | Workflow capture and optimization |
 | **Docs Discovery** | 2 | Medium | API and COM discovery workflows |
-| **Part Features** | 8 | Medium | Shells, drafts, ribs, linear patterns, holes, threads, combine and split, judged by their measured change |
+| **Part Features** | 11 | Medium | Shells, drafts, ribs, linear patterns, holes, threads, combine and split, revolved, swept and lofted cuts, judged by their measured change |
 | **Configurations** | 7 | Medium | Variants of a part, dimension values per configuration, and equations, read back |
 | **Simulation** | 19 | High | Static, frequency and buckling studies on parts and assemblies, frames, contacts, bolts and pins, and changing a setup |
 
-**Total: 264 Tools**
+**Total: 267 Tools**
 
 ## Tool Design Principles
 

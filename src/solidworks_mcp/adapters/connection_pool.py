@@ -1330,6 +1330,44 @@ class ConnectionPoolAdapter(SolidWorksAdapter):
             ),
         )
 
+    async def create_cut_revolve(
+        self,
+        angle_deg: float = 360.0,
+        sketch: str | None = None,
+        both_directions: bool = False,
+        reverse: bool = False,
+    ) -> AdapterResult[dict[str, Any]]:
+        """create_cut_revolve using pool."""
+        return await self._execute_with_pool(
+            "create_cut_revolve",
+            lambda adapter: adapter.create_cut_revolve(
+                angle_deg, sketch, both_directions, reverse
+            ),
+        )
+
+    async def create_cut_sweep(
+        self,
+        path: str,
+        profile: str | None = None,
+        circular_diameter_mm: float | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """create_cut_sweep using pool."""
+        return await self._execute_with_pool(
+            "create_cut_sweep",
+            lambda adapter: adapter.create_cut_sweep(
+                path, profile, circular_diameter_mm
+            ),
+        )
+
+    async def create_cut_loft(
+        self, profiles: list[str]
+    ) -> AdapterResult[dict[str, Any]]:
+        """create_cut_loft using pool."""
+        return await self._execute_with_pool(
+            "create_cut_loft",
+            lambda adapter: adapter.create_cut_loft(profiles),
+        )
+
     async def probe_study_results(
         self, points: list[Any], study: str | None = None
     ) -> AdapterResult[dict[str, Any]]:

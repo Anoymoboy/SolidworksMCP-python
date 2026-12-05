@@ -50,7 +50,8 @@ Measured on SOLIDWORKS 2025, 2026-12-05
 
 A new `cut_features.py` mixin, built on `part_features.build_feature`, with
 the sketch selection helpers from `features.py`. Tools join
-`tools/modeling.py` beside `create_cut_extrude`.
+`tools/part_features.py`, whose replies already carry `change` and
+`measured_change`.
 
 ### D2. Inputs
 

@@ -1,4 +1,4 @@
-"""Part feature tools: shell, draft, rib, pattern, holes, threads, combine and split (add-part-features).
+"""Part feature tools: shell, draft, rib, pattern, holes, threads, combine, split and cuts.
 
 Inputs are in millimetres and degrees. Faces are `face_id`s from
 `list_faces` or `[x, y, z]` points on them, in mm. Every tool reports the
@@ -16,6 +16,7 @@ from fastmcp import FastMCP
 from pydantic import Field
 
 from ..adapters.base import AdapterResult, SolidWorksAdapter
+from ..adapters.solidworks import cut_features as _cf
 from ..adapters.solidworks import part_features as _pf
 from .input_compat import CompatInput
 from .modeling import _attach_measured_change, _read_summary
@@ -310,6 +311,78 @@ class SplitBodyInput(CompatInput):
 
     def model_post_init(self, __context: Any) -> None:
         self.plane = _pf.plane_name(self.plane)
+
+
+class CreateCutRevolveInput(CompatInput):
+    """Input schema for a revolved cut.
+
+    Attributes:
+        angle_deg (float): The angle revolved.
+        sketch (str | None): The sketch with the profile and its centreline.
+        both_directions (bool): Revolve the angle each way.
+        reverse (bool): Revolve the other way.
+    """
+
+    angle_deg: float = Field(
+        default=360.0, description="Degrees to revolve, more than 0 and up to 360"
+    )
+    sketch: str | None = Field(
+        default=None,
+        description="The sketch holding the closed profile to cut and a centreline "
+        "on the axis, e.g. 'Sketch2'; the sketch closed last when omitted",
+    )
+    both_directions: bool = Field(
+        default=False, description="Revolve angle_deg each way from the sketch"
+    )
+    reverse: bool = Field(default=False, description="Revolve the other way")
+
+    def model_post_init(self, __context: Any) -> None:
+        self.angle_deg = _cf.cut_angle(self.angle_deg)
+        if self.sketch is not None:
+            self.sketch = _cf.sketch_name(self.sketch, "sketch")
+
+
+class CreateCutSweepInput(CompatInput):
+    """Input schema for a swept cut.
+
+    Attributes:
+        path (str): The path sketch.
+        profile (str | None): The closed profile sketch.
+        circular_diameter_mm (float | None): A circle swept instead of a profile.
+    """
+
+    path: str = Field(description="The path sketch, e.g. 'Sketch2'")
+    profile: str | None = Field(
+        default=None,
+        description="The closed profile sketch at the path's start; the sketch "
+        "closed last that is not the path when omitted",
+    )
+    circular_diameter_mm: float | None = Field(
+        default=None,
+        description="Sweep a circle of this diameter (mm) along the path instead of "
+        "a profile sketch",
+    )
+
+    def model_post_init(self, __context: Any) -> None:
+        self.path, self.profile, self.circular_diameter_mm = _cf.sweep_inputs(
+            self.path, self.profile, self.circular_diameter_mm
+        )
+
+
+class CreateCutLoftInput(CompatInput):
+    """Input schema for a lofted cut.
+
+    Attributes:
+        profiles (list[str]): The profile sketches, in order.
+    """
+
+    profiles: list[str] = Field(
+        description="Two or more closed profile sketches, each on its own plane, "
+        "in the order the loft passes through them"
+    )
+
+    def model_post_init(self, __context: Any) -> None:
+        self.profiles = _cf.loft_profiles(self.profiles)
 
 
 def _bodies_text(data: dict[str, Any]) -> str:
@@ -675,4 +748,95 @@ async def register_part_feature_tools(
             after,
         )
 
-    return 8
+    async def _cut_reply(
+        result: AdapterResult[Any], what: str, before: Any
+    ) -> dict[str, Any]:
+        after = await _read_summary(adapter)
+        data = result.data or {}
+        return _attach_measured_change(
+            _reply(result, f"Cut {what}: {data.get('name')}{_delta_text(data)}"),
+            before,
+            after,
+        )
+
+    @mcp.tool()
+    async def create_cut_revolve(input_data: CreateCutRevolveInput) -> dict[str, Any]:
+        """Cut the active part by revolving a closed sketch about its centreline (a groove in a shaft).
+
+        Draw the material to remove as a closed profile and a centreline on the
+        axis in one sketch, close it, then call this. Check the volume removed
+        against a hand value (a groove: pi (R^2 - r^2) width). Needs: an
+        active part and the sketch. Changes: adds a Cut-Revolve feature.
+        Returns: `data` with `name`, `sketch`, `angle_deg`, `both_directions`,
+        `reverse` and `change`, plus `measured_change`.
+
+        Args:
+            input_data: All optional: `angle_deg` (360), `sketch` (the last),
+                `both_directions` and `reverse` (off).
+
+        Returns:
+            dict[str, Any]: The cut built.
+        """
+        input_data = normalize_input(input_data, CreateCutRevolveInput)
+        _supports("create_cut_revolve")
+        before = await _read_summary(adapter)
+        result = await adapter.create_cut_revolve(
+            input_data.angle_deg,
+            input_data.sketch,
+            input_data.both_directions,
+            input_data.reverse,
+        )
+        require_success(result, context="Failed to cut by revolving")
+        return await _cut_reply(result, "by revolving", before)
+
+    @mcp.tool()
+    async def create_cut_sweep(input_data: CreateCutSweepInput) -> dict[str, Any]:
+        """Cut the active part by sweeping a closed profile, or a circle, along a path sketch (a channel or slot).
+
+        Draw the path as one sketch and the closed profile at its start as
+        another, or give `circular_diameter_mm` and no profile. Needs: an
+        active part and the sketches. Changes: adds a Cut-Sweep feature.
+        Returns: `data` with `name`, `path`, `profile`,
+        `circular_diameter_mm` and `change`, plus `measured_change`.
+
+        Args:
+            input_data: `path` is required; `profile` (the last other sketch)
+                or `circular_diameter_mm`, not both.
+
+        Returns:
+            dict[str, Any]: The cut built.
+        """
+        input_data = normalize_input(input_data, CreateCutSweepInput)
+        _supports("create_cut_sweep")
+        before = await _read_summary(adapter)
+        result = await adapter.create_cut_sweep(
+            input_data.path, input_data.profile, input_data.circular_diameter_mm
+        )
+        require_success(result, context="Failed to cut by sweeping")
+        return await _cut_reply(result, "by sweeping", before)
+
+    @mcp.tool()
+    async def create_cut_loft(input_data: CreateCutLoftInput) -> dict[str, Any]:
+        """Cut the active part by lofting through two or more closed profile sketches (a tapered pocket).
+
+        Put each profile on its own plane (`create_reference_plane`) and list
+        them in order. Check the volume removed against a hand value (a
+        square taper: the frustum h/3 (A1 + A2 + sqrt(A1 A2))). Needs: an
+        active part and the sketches. Changes: adds a Cut-Loft feature.
+        Returns: `data` with `name`, `profiles` and `change`, plus
+        `measured_change`.
+
+        Args:
+            input_data: `profiles` (two or more sketch names) is required.
+
+        Returns:
+            dict[str, Any]: The cut built.
+        """
+        input_data = normalize_input(input_data, CreateCutLoftInput)
+        _supports("create_cut_loft")
+        before = await _read_summary(adapter)
+        result = await adapter.create_cut_loft(input_data.profiles)
+        require_success(result, context="Failed to cut by lofting")
+        return await _cut_reply(result, "by lofting", before)
+
+    return 11

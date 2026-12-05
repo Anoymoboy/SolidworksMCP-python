@@ -1,6 +1,6 @@
-# Tool Catalog — All 264 Tools
+# Tool Catalog — All 267 Tools
 
-This reference documents all **264 MCP tools** registered by the SolidWorks MCP server.
+This reference documents all **267 MCP tools** registered by the SolidWorks MCP server.
 Each section covers one functional category with parameter tables and copy-paste sample calls.
 
 ![Tool categories overview — 109 tools across 12 functional areas](../../assets/images/tool-categories-overview.svg)
@@ -10,7 +10,7 @@ Each section covers one functional category with parameter tables and copy-paste
 | Category | Count | Description |
 |----------|-------|-------------|
 | [Modeling Tools](modeling.md) | 30 | Create and manipulate SolidWorks parts, assemblies, and drawings — sketches, extrusions, revolves, dimensions, feature renaming, chamfers/fillets, and the document unit system. |
-| [Part Feature Tools](part-features.md) | 8 | Shells, drafts, ribs, linear patterns, Hole Wizard holes, cosmetic threads, and combining and splitting bodies, each judged by the volume change it made (a feature that changes nothing is removed and reported). |
+| [Part Feature Tools](part-features.md) | 11 | Shells, drafts, ribs, linear patterns, Hole Wizard holes, cosmetic threads, combining and splitting bodies, and revolved, swept and lofted cuts, each judged by the volume change it made (a feature that changes nothing is removed and reported). |
 | [Configuration Tools](configurations.md) | 7 | Variants of a part: add, activate and delete configurations, dimension values kept to one configuration or applied to all, and global variables and equations, each read back.
 | [Sketching Tools](sketching.md) | 22 | Build 2-D sketch geometry (lines, circles, arcs, splines, polygons), constrain and dimension it, and trim, extend or convert model edges into it. |
 | [Drawing Tools](drawing.md) | 18 | Create and edit 2-D technical drawings: section, detail, projected and auxiliary views from model points, balloons, notes and annotations. |

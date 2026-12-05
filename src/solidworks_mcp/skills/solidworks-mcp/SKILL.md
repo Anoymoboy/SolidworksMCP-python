@@ -68,6 +68,10 @@ feature SolidWorks builds that changes nothing is deleted and reported as
   the faces lean out (`material: "added"`); `reverse` leans them in.
 - **Gusset or web**: sketch an open line across the walls on a plane
   through them, `exit_sketch`, then `add_rib` with `thickness_mm`.
+- **Groove, channel or tapered pocket**: `create_cut_revolve` (a closed
+  profile and a centreline in one sketch), `create_cut_sweep` (a `path`
+  sketch and a profile at its start, or `circular_diameter_mm`),
+  `create_cut_loft` (two or more `profiles` on their own planes, in order).
 - **Rows and grids**: `pattern_linear` with the seed feature's name, a
   direction (a point on a straight edge, or an axis or plane name), `count`
   (seed included) and `spacing_mm`; `direction2` for a grid. If it reports

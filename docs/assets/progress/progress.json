@@ -1,8 +1,8 @@
 {
  "tools": {
-  "total": 264,
+  "total": 267,
   "by_level": {
-   "stable": 204,
+   "stable": 207,
    "beta": 21,
    "experimental": 9,
    "planned": 30
@@ -651,6 +651,27 @@
     "level": "stable",
     "reason": "",
     "summary": "Cut material from the active part with a closed sketch profile: holes, slots, windows."
+   },
+   {
+    "name": "create_cut_loft",
+    "family": "part_features",
+    "level": "stable",
+    "reason": "",
+    "summary": "Cut the active part by lofting through two or more closed profile sketches (a tapered pocket)."
+   },
+   {
+    "name": "create_cut_revolve",
+    "family": "part_features",
+    "level": "stable",
+    "reason": "",
+    "summary": "Cut the active part by revolving a closed sketch about its centreline (a groove in a shaft)."
+   },
+   {
+    "name": "create_cut_sweep",
+    "family": "part_features",
+    "level": "stable",
+    "reason": "",
+    "summary": "Cut the active part by sweeping a closed profile, or a circle, along a path sketch (a channel or slot)."
    },
    {
     "name": "create_detail_view",
@@ -1861,11 +1882,11 @@
  "com": {
   "type_library": "83A33D31-27C5-11CE-BFD4-00400513BB57x0x34x0",
   "core": {
-   "covered": 333,
+   "covered": 336,
    "total": 2838
   },
   "api": {
-   "covered": 411,
+   "covered": 413,
    "total": 5985
   },
   "interfaces": [
@@ -1962,6 +1983,7 @@
      "InsertCurveFileBegin",
      "InsertCurveFileEnd",
      "InsertCurveFilePoint",
+     "InsertCutBlend",
      "InsertCutSurface",
      "InsertDatumTag2",
      "InsertDeleteFace2",
@@ -2136,7 +2158,9 @@
      "InsertCombineFeature",
      "InsertConvertToSheetMetal2",
      "InsertCosmeticThread3",
+     "InsertCutBlend",
      "InsertCutSurface",
+     "InsertCutSwept5",
      "InsertEndCapFeature3",
      "InsertFeatureChamfer",
      "InsertFillSurface2",

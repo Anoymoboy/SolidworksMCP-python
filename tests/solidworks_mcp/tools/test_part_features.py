@@ -91,7 +91,7 @@ async def test_the_tools(mcp_server, mock_adapter, mock_config) -> None:  # noqa
     thread = await tools["add_cosmetic_thread"](
         {"edge": [10, 5, 5], "size": "M4", "length_mm": 5}
     )
-    assert count == 8
+    assert count == 11
     assert hole["message"].startswith("Made 1 Ø2.0 simple hole(s): Hole1")
     assert spread["status"] == "error" and spread["error_type"] == "invalid_input"
     assert thread["status"] == "error" and "circular edge" in thread["hint"]

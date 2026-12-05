@@ -430,6 +430,42 @@ DEFAULT_RULES: tuple[ErrorRule, ...] = (
     ErrorRule(
         error_type="feature_not_built",
         hint=(
+            "The cut removed nothing (or was not built), so nothing was kept. A "
+            "revolved cut needs a closed profile overlapping the part and a "
+            "centreline in the same sketch; a swept cut's profile must be closed "
+            "and sit at the path's start; a lofted cut's profiles must each be "
+            "closed, on their own planes, listed in order, and pass through the "
+            "part."
+        ),
+        patterns=(
+            r"built Cut-(Revolve|Sweep|Loft)\d* but it changed neither",
+            r"did not build the feature\. (The sketch needs a closed profile|"
+            r"The profile must be closed|Each profile must be a closed)",
+        ),
+    ),
+    ErrorRule(
+        error_type=INVALID_INPUT,
+        hint=(
+            "Cuts: angle_deg more than 0 and up to 360; sketches by name as the "
+            "tree shows them (close each first); a swept cut takes a path and a "
+            "profile or circular_diameter_mm, not both; a lofted cut takes two "
+            "or more profiles in order."
+        ),
+        patterns=(
+            r"angle_deg must be more than 0 and at most 360",
+            r"must be a sketch's name",
+            r"Give profile or circular_diameter_mm, not both",
+            r"profile and the path must be different sketches",
+            r"profiles must list two or more closed profile sketches",
+            r"Each profile sketch may be listed once",
+            r"No sketch .* for the (revolved|swept|lofted) cut",
+            r"There is no (sketch to revolve|profile sketch for the swept cut)",
+            r"The sketch .* could not be selected",
+        ),
+    ),
+    ErrorRule(
+        error_type="feature_not_built",
+        hint=(
             "SolidWorks built the feature but it changed nothing, so it was "
             "deleted. A shell needs faces of the part and a wall thinner than "
             "half its thinnest size; a draft needs the faces next to its "

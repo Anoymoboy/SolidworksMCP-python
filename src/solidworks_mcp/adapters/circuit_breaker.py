@@ -1655,6 +1655,57 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
             error_results_are_failures=False,
         )
 
+    async def create_cut_revolve(
+        self,
+        angle_deg: float = 360.0,
+        sketch: str | None = None,
+        both_directions: bool = False,
+        reverse: bool = False,
+    ) -> AdapterResult[dict[str, Any]]:
+        """create_cut_revolve through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "create_cut_revolve",
+            lambda: self.adapter.create_cut_revolve(
+                angle_deg, sketch, both_directions, reverse
+            ),
+            input_dict={
+                "angle_deg": angle_deg,
+                "sketch": sketch,
+                "both_directions": both_directions,
+                "reverse": reverse,
+            },
+            error_results_are_failures=False,
+        )
+
+    async def create_cut_sweep(
+        self,
+        path: str,
+        profile: str | None = None,
+        circular_diameter_mm: float | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """create_cut_sweep through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "create_cut_sweep",
+            lambda: self.adapter.create_cut_sweep(path, profile, circular_diameter_mm),
+            input_dict={
+                "path": path,
+                "profile": profile,
+                "circular_diameter_mm": circular_diameter_mm,
+            },
+            error_results_are_failures=False,
+        )
+
+    async def create_cut_loft(
+        self, profiles: list[str]
+    ) -> AdapterResult[dict[str, Any]]:
+        """create_cut_loft through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "create_cut_loft",
+            lambda: self.adapter.create_cut_loft(profiles),
+            input_dict={"profiles": profiles},
+            error_results_are_failures=False,
+        )
+
     async def probe_study_results(
         self, points: list[Any], study: str | None = None
     ) -> AdapterResult[dict[str, Any]]:

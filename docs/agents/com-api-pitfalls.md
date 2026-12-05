@@ -2191,6 +2191,25 @@ Measured on SOLIDWORKS 2025 (`spikes/drawings/probe_balloons_auxiliary.py`):
   instead: its notes with `INote.IsBomBalloon()` true, `GetText()` the item
   number. No BOM table is needed. A second call on the same view adds none.
 
+## 63. Revolved, swept and lofted cuts
+
+Measured on SOLIDWORKS 2025 (`spikes/cut_features/probe_cut_features.py`),
+each against a hand volume:
+
+- **Revolved cut:** select the sketch (with its own centreline) under mark
+  0, then `FeatureRevolve2(SingleDir, True, False, True, Reverse, False, 0,
+  0, angle1_rad, angle2_rad, False, False, 0.0, 0.0, 0, 0.0, 0.0, True,
+  False, True)`. Unlike the boss revolve on 2025, it returns the feature.
+- **Swept cut:** profile under mark 1, path under mark 4 (appended), then
+  `InsertCutSwept5` (22 arguments). For a circle with no profile sketch,
+  select only the path and pass `CircularProfile` true with the diameter in
+  metres (arguments 20 and 21).
+- **Lofted cut:** profiles under mark 1 in order (the rest appended), then
+  `IFeatureManager.InsertCutBlend` (12 arguments).
+- A cut that misses the part may still return a feature: judge it by the
+  volume, and delete it when nothing was removed.
+- `create_reference_plane` needs the full plane name (`Front Plane`).
+
 ## Adapter wiring traps — not COM, same silent-failure shape
 
 These are not SolidWorks issues, but they fail the same way: the code imports, the tests
