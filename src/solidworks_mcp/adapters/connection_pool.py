@@ -1209,6 +1209,25 @@ class ConnectionPoolAdapter(SolidWorksAdapter):
             "delete_sheet", lambda adapter: adapter.delete_sheet(name)
         )
 
+    async def list_revisions(self) -> AdapterResult[dict[str, Any]]:
+        """list_revisions using pool."""
+        return await self._execute_with_pool(
+            "list_revisions", lambda adapter: adapter.list_revisions()
+        )
+
+    async def add_revision(
+        self,
+        description: str,
+        revision: str | None = None,
+        date: str | None = None,
+        approved: str | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """add_revision using pool."""
+        return await self._execute_with_pool(
+            "add_revision",
+            lambda adapter: adapter.add_revision(description, revision, date, approved),
+        )
+
     async def update_title_block(
         self, fields: dict[str, Any]
     ) -> AdapterResult[dict[str, Any]]:

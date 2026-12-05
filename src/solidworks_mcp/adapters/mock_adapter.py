@@ -269,6 +269,8 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
         self._mock_current_sheet = "Sheet1"
         self._mock_sheets_made = 1
         self._mock_view_sheet: dict[str, str] = {}
+        # Revision rows of each sheet's revision table, by sheet.
+        self._mock_revisions: dict[str, list[dict[str, Any]]] = {}
         self._mock_drawing_props: dict[str, str] = {}
         self._mock_model_props: dict[str, str] = {}
         # Reference planes created via create_reference_plane, in creation
@@ -6286,6 +6288,66 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
         return AdapterResult(
             status=AdapterResultStatus.SUCCESS,
             data={"deleted": found, "views_removed": views, **self._mock_sheet_list()},
+        )
+
+    def _mock_revision_view(self) -> dict[str, Any]:
+        rows = self._mock_revisions.get(self._mock_current_sheet)
+        if rows is None:
+            return {"revisions": [], "current": None, "count": 0, "table": False}
+        return {
+            "revisions": [dict(r) for r in rows],
+            "current": rows[-1]["revision"] if rows else None,
+            "count": len(rows),
+            "table": True,
+        }
+
+    async def list_revisions(self) -> AdapterResult[dict[str, Any]]:
+        """Mock the current sheet's revision table."""
+        guard = self._mock_doc_error({"Drawing"}, "list_revisions")
+        if guard is not None:
+            return guard
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS, data=self._mock_revision_view()
+        )
+
+    async def add_revision(
+        self,
+        description: str,
+        revision: str | None = None,
+        date: str | None = None,
+        approved: str | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mock adding a revision row (A, B, ... when no letter is given)."""
+        from .solidworks import drawing_revisions as _dr
+
+        try:
+            request = _dr.revision_request(description, revision, date, approved)
+        except ValueError as exc:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
+        guard = self._mock_doc_error({"Drawing"}, "add_revision")
+        if guard is not None:
+            return guard
+        created = self._mock_current_sheet not in self._mock_revisions
+        rows = self._mock_revisions.setdefault(self._mock_current_sheet, [])
+        letter = request["revision"]
+        if letter and any(r["revision"].casefold() == letter.casefold() for r in rows):
+            return AdapterResult(
+                status=AdapterResultStatus.ERROR, error=_dr.already_used(letter)
+            )
+        rows.append(
+            {
+                "zone": None,
+                "revision": letter or chr(ord("A") + len(rows)),
+                "description": request["description"],
+                "date": request["date"] or "12/5/2026",
+                "approved": request["approved"],
+            }
+        )
+        self._operation_count += 1
+        view = self._mock_revision_view()
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data={**view, "added": view["revisions"][-1], "table_created": created},
         )
 
     async def update_title_block(

@@ -2058,6 +2058,31 @@ class SolidWorksAdapter(ABC):
         """
         return self._not_implemented("delete_sheet")
 
+    async def list_revisions(self) -> AdapterResult[dict[str, Any]]:
+        """The current sheet's revision table.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``revisions`` (each ``revision``,
+            ``description``, ``date``, ``approved``, ``zone``), ``current``,
+            ``count`` and ``table`` (whether the sheet has one).
+        """
+        return self._not_implemented("list_revisions")
+
+    async def add_revision(
+        self,
+        description: str,
+        revision: str | None = None,
+        date: str | None = None,
+        approved: str | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Add a revision row (the table is made the first time).
+
+        Returns:
+            AdapterResult[dict[str, Any]]: As ``list_revisions``, with
+            ``added`` and ``table_created``.
+        """
+        return self._not_implemented("add_revision")
+
     async def update_title_block(
         self, fields: dict[str, Any]
     ) -> AdapterResult[dict[str, Any]]:

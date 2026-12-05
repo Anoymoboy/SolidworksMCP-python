@@ -12,6 +12,7 @@ from pydantic import BaseModel, Field
 from ..adapters.base import AdapterResult, SolidWorksAdapter
 from ..adapters.solidworks import drawing_balloons as _db
 from ..adapters.solidworks import drawing_dimensions as _dd
+from ..adapters.solidworks import drawing_revisions as _dr
 from ..adapters.solidworks import drawing_sheet as _ds
 from ..adapters.solidworks import drawing_views as _dv
 from .input_compat import CompatInput
@@ -401,6 +402,37 @@ class SheetNameInput(CompatInput):
 
     def model_post_init(self, __context: Any) -> None:
         self.name = _ds.sheet_name(self.name)
+
+
+class AddRevisionInput(CompatInput):
+    """Input schema for a revision.
+
+    Attributes:
+        description (str): What changed.
+        revision (str | None): The revision label.
+        date (str | None): The revision date.
+        approved (str | None): Who approved it.
+    """
+
+    description: str = Field(description="What changed, e.g. 'Hole moved 5 mm'")
+    revision: str | None = Field(
+        default=None,
+        description="The revision label, e.g. 'B'; the next one (A first) when left out",
+    )
+    date: str | None = Field(
+        default=None, description="The date as YYYY-MM-DD; today when left out"
+    )
+    approved: str | None = Field(
+        default=None, description="Who approved it, e.g. initials"
+    )
+
+    def model_post_init(self, __context: Any) -> None:
+        checked = _dr.revision_request(
+            self.description, self.revision, self.date, self.approved
+        )
+        self.description = str(checked["description"])
+        self.revision, self.date = checked["revision"], checked["date"]
+        self.approved = checked["approved"]
 
 
 class UpdateTitleBlockInput(CompatInput):
@@ -1123,6 +1155,73 @@ async def register_drawing_tools(
             result, f"Deleted {data.get('deleted')} and {removed} view(s); left"
         )
 
+    def _revisions_reply(result: AdapterResult[Any], what: str) -> dict[str, Any]:
+        data = result.data or {}
+        rows = "; ".join(
+            f"{r.get('revision')} {r.get('description') or ''} ({r.get('date')})".strip()
+            for r in data.get("revisions", [])
+        )
+        return {
+            "status": "success",
+            "message": f"{what}: {rows or 'no revisions'}; current "
+            f"{data.get('current')}",
+            "data": data,
+            "execution_time": result.execution_time,
+        }
+
+    @mcp.tool()
+    async def list_revisions() -> dict[str, Any]:
+        """List the revision table of the active drawing's current sheet.
+
+        Needs: an active drawing. Changes: nothing. Returns: `data` with
+        `revisions` (each `revision`, `description`, `date`, `approved`,
+        `zone`), `current` (the last revision), `count` and `table` (false
+        when the sheet has no revision table).
+        """
+        require_capability(
+            adapter,
+            "list_revisions",
+            "The active adapter does not support list_revisions.",
+        )
+        result = await adapter.list_revisions()
+        require_success(result, "Failed to read the revision table")
+        return _revisions_reply(
+            result, f"{(result.data or {}).get('count')} revision(s)"
+        )
+
+    @mcp.tool()
+    async def add_revision(input_data: AddRevisionInput) -> dict[str, Any]:
+        """Add a revision to the revision table of the active drawing's current sheet.
+
+        The table is made the first time. `revision` defaults to the next
+        label (A first) and `date` to today. A label already in the table is
+        refused. Needs: an active drawing. Changes: adds a row (and the table).
+        Returns: `data` with `added`, every `revisions` row, `current`,
+        `count` and `table_created`.
+
+        Args:
+            input_data: `description` is required; `revision`, `date`
+                (YYYY-MM-DD) and `approved` are optional.
+
+        Returns:
+            dict[str, Any]: The revision table, read back.
+        """
+        input_data = normalize_input(input_data, AddRevisionInput)
+        require_capability(
+            adapter,
+            "add_revision",
+            "The active adapter does not support add_revision; nothing was added.",
+        )
+        result = await adapter.add_revision(
+            input_data.description,
+            input_data.revision,
+            input_data.date,
+            input_data.approved,
+        )
+        require_success(result, "Failed to add the revision")
+        added = ((result.data or {}).get("added") or {}).get("revision")
+        return _revisions_reply(result, f"Added revision {added}")
+
     @mcp.tool()
     async def update_sheet_format(input_data: UpdateSheetFormatInput) -> dict[str, Any]:
         """Set the active drawing's paper size, scale, projection angle or sheet format.
@@ -1433,5 +1532,5 @@ async def register_drawing_tools(
             "execution_time": result.execution_time,
         }
 
-    tool_count = 22  # Number of tools registered
+    tool_count = 24  # Number of tools registered
     return tool_count

@@ -435,6 +435,32 @@ DEFAULT_RULES: tuple[ErrorRule, ...] = (
         ),
     ),
     ErrorRule(
+        error_type=INVALID_INPUT,
+        hint=(
+            "Revisions: a description of what changed; revision a short label "
+            "not yet in the table (or leave it out for the next one); date as "
+            "YYYY-MM-DD."
+        ),
+        patterns=(
+            r"description must say what changed",
+            r"revision must be a short label",
+            r"date must be YYYY-MM-DD",
+            r"approved must be text",
+            r"Revision .* is already in the table",
+        ),
+    ),
+    ErrorRule(
+        error_type=OPERATION_FAILED,
+        hint=(
+            "Check the drawing with list_revisions; the revision table template "
+            "comes with SOLIDWORKS (lang\\english\\standard revision block.sldrevtbt)."
+        ),
+        patterns=(
+            r"SOLIDWORKS did not (insert the revision table|add the revision)",
+            r"revision table template .* was not found",
+        ),
+    ),
+    ErrorRule(
         error_type="not_found",
         hint="Use a sheet name list_sheets reports, e.g. 'Sheet1'.",
         patterns=(r"No sheet named .* in the drawing",),

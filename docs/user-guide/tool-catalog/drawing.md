@@ -4,7 +4,7 @@ Create and edit 2-D technical drawings: add sheets and projected/section/detail/
 
 > **Prerequisite:** An active SolidWorks Drawing (.slddrw) document.
 
-**Total tools in this category: 22**
+**Total tools in this category: 24**
 
 ---
 
@@ -240,6 +240,27 @@ sheet and its views (`views_removed`); the only sheet can't be deleted.
 
 ```json
 {"name": "Sheet1"}
+```
+
+---
+
+### `add_revision` / `list_revisions`
+
+`add_revision` adds a row to the current sheet's revision table, making the
+table (SOLIDWORKS' standard revision block) the first time. `revision`
+defaults to the next label (A first) and `date` to today; a label already in
+the table is refused. `list_revisions` reads the table back (`revisions`,
+`current`, `table` false when there is none).
+
+| Parameter | Type | Required | Default | Description |
+|-----------|------|----------|---------|-------------|
+| `description` | `str` | ✅ | — | What changed |
+| `revision` | `str` | — | next label | E.g. `B` |
+| `date` | `str` | — | today | `YYYY-MM-DD` |
+| `approved` | `str` | — | — | Who approved it |
+
+```json
+{"description": "Hole moved 5 mm", "approved": "MS"}
 ```
 
 ---
