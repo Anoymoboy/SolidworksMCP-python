@@ -555,8 +555,8 @@ async def register_drawing_tools(
         data = result.data or {}
         return {
             "status": "success",
-            "message": f"Added {what} {data.get('name')} ({data.get('scale')}) from "
-            f"{data.get('parent')} at {data.get('position_mm')} mm",
+            "message": f"Added {what} {data.get('name')} from {data.get('parent')} "
+            f"at {data.get('position_mm')} mm, scale {data.get('scale')}",
             "data": data,
             "execution_time": result.execution_time,
         }

@@ -11,8 +11,9 @@ side, so sizes are compared less that margin:
   cut face 10 mm wide and 40 mm tall (0.5 mm); an unknown parent is refused
   with the sheet unchanged;
 - a detail at 2:1 around the hole, a projected view right of the front
-  (10 x 40 mm) and one below it (60 x 10 mm); ``analyze_drawing_views``
-  lists all four with their types and parents.
+  (10 x 40 mm) and one below it (60 x 10 mm), each placed by default;
+  ``analyze_drawing_views`` lists all four with their types and parents, and
+  no two overlap.
 
 Run one with::
 
@@ -68,7 +69,6 @@ async def _plate_drawing(scratch: Any, tmp_path: Any) -> str:
     assert (await adapter.save_file(path)).is_success
     scratch.written_files.append(path)
     assert (await adapter.create_drawing()).is_success
-    assert (await adapter.set_sheet_scale(1, 1)).is_success
     placed = await adapter.create_drawing_view(
         {
             "model_path": path,
@@ -78,6 +78,8 @@ async def _plate_drawing(scratch: Any, tmp_path: Any) -> str:
         }
     )
     assert placed.is_success, placed.error
+    # A new drawing is 2:1 and the view takes the sheet's scale: set it after.
+    assert (await adapter.set_sheet_scale(1, 1)).is_success
     return str(placed.data["name"])
 
 
@@ -85,6 +87,10 @@ def _size(view: dict[str, Any]) -> list[float]:
     """The view's outline less its margin, sheet mm."""
     x0, y0, x1, y1 = view["outline_mm"]
     return [round(x1 - x0 - 2 * MARGIN_MM, 2), round(y1 - y0 - 2 * MARGIN_MM, 2)]
+
+
+def _overlap(a: list[float], b: list[float]) -> bool:
+    return a[0] < b[2] and b[0] < a[2] and a[1] < b[3] and b[1] < a[3]
 
 
 async def _call(tool: Any, args: dict[str, Any], label: str) -> dict[str, Any]:
@@ -160,3 +166,11 @@ async def test_a_detail_and_projections(scratch, tmp_path):
     views = listed["data"]["views"]
     assert [v["type"] for v in views] == ["model", "detail", "projected", "projected"]
     assert all(v["parent"] == front for v in views[1:])
+    overlaps = [
+        (a["name"], b["name"])
+        for i, a in enumerate(views)
+        for b in views[i + 1 :]
+        if _overlap(a["outline_mm"], b["outline_mm"])
+    ]
+    evidence("views placed by default that overlap (none expected)", overlaps)
+    assert overlaps == []

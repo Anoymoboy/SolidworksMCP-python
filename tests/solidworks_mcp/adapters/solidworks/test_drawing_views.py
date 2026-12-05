@@ -62,6 +62,14 @@ def test_geometry() -> None:
     assert dv.to_sheet(right, [60, 40, 10]) == [250.0, 190.0]
     outline = [85.0, 105.0, 215.0, 195.0]
     assert dv.inside(outline, [150, 150]) and not dv.inside(outline, [80, 150])
+    assert dv.inside(outline, [84.6, 150], 0.5)
+    assert dv.box_on_sheet(FRONT_XFORM, [0, 0, 0, 60, 40, 10]) == [
+        90.0,
+        110.0,
+        210.0,
+        190.0,
+    ]
+    assert dv.shrink([10.0, 10.0, 30.0, 40.0]) == [14.3, 14.3, 25.7, 35.7]
     assert dv.section_line(outline, [150, 150], "vertical", False) == (
         [150, 100.0],
         [150, 200.0],
@@ -70,10 +78,21 @@ def test_geometry() -> None:
         [220.0, 150],
         [80.0, 150],
     )
-    assert dv.beside(outline, "right") == [255.0, 150.0]
-    assert dv.beside(outline, "left") == [45.0, 150.0]
-    assert dv.beside(outline, "above") == [150.0, 235.0]
-    assert dv.beside(outline, "below") == [150.0, 65.0]
+    assert dv.beside(outline, "right", 10) == [240.0, 150.0]
+    assert dv.beside(outline, "left", 10) == [60.0, 150.0]
+    assert dv.beside(outline, "above", 10) == [150.0, 220.0]
+    assert dv.beside(outline, "below", 10) == [150.0, 80.0]
+
+
+def test_place_steps_past_views_in_the_way() -> None:
+    box = [90.0, 110.0, 210.0, 190.0]
+    assert dv.place(box, "right", 20, []) == [245.0, 150.0]
+    in_the_way = [220.0, 120.0, 260.0, 180.0]
+    assert dv.place(box, "right", 20, [in_the_way]) == [295.0, 150.0]
+    assert dv.place(box, "left", 20, [[40.0, 140.0, 70.0, 160.0]]) == [5.0, 150.0]
+    assert dv.place(box, "above", 20, [[140.0, 200.0, 160.0, 230.0]]) == [150.0, 265.0]
+    assert dv.place(box, "below", 20, [[140.0, 70.0, 160.0, 90.0]]) == [150.0, 35.0]
+    assert dv.place(box, "right", 20, [[0.0, 0.0, 1.0, 1.0]]) == [245.0, 150.0]
 
 
 def test_labels_and_messages() -> None:
@@ -149,6 +168,7 @@ class _View:
         self.ModelToViewTransform = _Xform(xform)
         self._outline = outline_m
         self._parent = parent
+        self.ref: Any = _Part()
 
     def GetName2(self) -> str:  # noqa: N802
         return self.Name
@@ -164,6 +184,23 @@ class _View:
 
     def GetBaseView(self) -> Any:  # noqa: N802
         return self._parent
+
+    @property
+    def ReferencedDocument(self) -> Any:  # noqa: N802
+        return self.ref
+
+
+class _Part:
+    def __init__(self, box: Any = (0.0, 0.0, 0.0, 0.06, 0.04, 0.01)) -> None:
+        self.box = box
+
+    def GetPartBox(self, exact: bool) -> Any:  # noqa: N802
+        return self.box
+
+
+class _Assembly:
+    def GetBox(self, options: int) -> Any:  # noqa: N802
+        return (0.0, 0.0, 0.0, 0.06, 0.04, 0.01)
 
 
 class _Segment:
@@ -305,8 +342,9 @@ async def test_section_through_the_hole(sheet: _Mixin) -> None:
     assert result.data["name"] == "Section View A-A"
     assert result.data["type"] == "section" and result.data["parent"] == "Drawing View1"
     assert result.data["views"] == ["Drawing View1", "Section View A-A"]
-    assert ("line", [150.0, 100.7, 0.0, 150.0, 199.3, 0.0]) in doc.calls
-    assert ("section", 254.3, 150.0, "A") in doc.calls  # right of the parent
+    assert ("line", [150.0, 105.0, 0.0, 150.0, 195.0, 0.0]) in doc.calls
+    # right of the plate's box (x 210) by the spacing and half a 120 mm view
+    assert ("section", 285.0, 150.0, "A") in doc.calls
     assert ("activate", "Drawing View1") in doc.calls
 
 
@@ -319,7 +357,7 @@ async def test_section_options(sheet: _Mixin) -> None:
     )
 
     assert result.data["name"] == "Section View K-K"
-    assert ("line", [219.3, 150.0, 0.0, 80.7, 150.0, 0.0]) in doc.calls
+    assert ("line", [215.0, 150.0, 0.0, 85.0, 150.0, 0.0]) in doc.calls
     assert ("section", 100.0, 50.0, "K") in doc.calls
 
 
@@ -361,7 +399,8 @@ async def test_detail_view(sheet: _Mixin) -> None:
 
     assert default.data["type"] == "detail"
     assert ("circle", 150.0, 150.0, 16.0) in doc.calls  # 8 mm at the parent's 2:1
-    assert ("detail", 254.3, 150.0, 4.0, 1.0, "A") in doc.calls  # twice the parent
+    # twice the parent; a 32 mm circle at 4:1 is 37 mm to its edge
+    assert ("detail", 262.0, 150.0, 4.0, 1.0, "A") in doc.calls
     assert scaled.data["name"] == "Detail View M (4 : 1)"
     assert ("detail", 300.0, 60.0, 4.0, 1.0, "M") in doc.calls
 
@@ -398,7 +437,7 @@ async def test_projected_views(sheet: _Mixin) -> None:
     above = await sheet.create_projected_view("Drawing View1", "ABOVE", [150, 260])
 
     assert right.data["type"] == "projected" and right.data["name"] == "Drawing View2"
-    assert ("projected", 254.3, 150.0, "Drawing View1") in doc.calls
+    assert ("projected", 285.0, 150.0, "Drawing View1") in doc.calls
     assert above.data["name"] == "Drawing View3"
     assert ("projected", 150.0, 260.0, "Drawing View1") in doc.calls
     assert doc.selected is None  # the selection is cleared after
@@ -480,3 +519,48 @@ def test_null_is_a_dispatch_null(monkeypatch: pytest.MonkeyPatch) -> None:
 
     assert dv._null() == "null"
     assert made == [(9, None)]
+
+
+@pytest.mark.asyncio
+async def test_a_second_view_steps_past_the_first(sheet: _Mixin) -> None:
+    doc = sheet.currentModel
+    await sheet.create_projected_view("Drawing View1", "right")
+
+    await sheet.create_detail_view("Drawing View1", [30, 20, 10], 8, "2:1")
+
+    # the projection's outline runs to x 300 mm: the detail steps past it
+    assert ("detail", 336.0, 150.0, 2.0, 1.0, "A") in doc.calls
+
+
+@pytest.mark.asyncio
+async def test_the_box_falls_back_to_the_outline(sheet: _Mixin) -> None:
+    doc = sheet.currentModel
+    doc.front.ref = _Assembly()
+    from_assembly = await sheet.create_projected_view("Drawing View1", "below")
+    doc.front.ref = None
+    no_model = await sheet.create_projected_view("Drawing View1", "above")
+    doc.front.ref = _Part(box=(0.0, 0.0))
+    short_box = await sheet.create_projected_view("Drawing View1", "left")
+
+    assert from_assembly.is_success and no_model.is_success and short_box.is_success
+    assert ("projected", 150.0, 35.0, "Drawing View1") in doc.calls  # the model box
+    # the outline less its margin: 120 x 80 mm, so a 60 mm half-size
+    assert ("projected", 150.0, 265.0, "Drawing View1") in doc.calls
+    assert ("projected", 15.0, 150.0, "Drawing View1") in doc.calls
+
+
+@pytest.mark.asyncio
+async def test_a_detail_of_a_detail_uses_its_outline(sheet: _Mixin) -> None:
+    doc = sheet.currentModel
+    await sheet.create_detail_view(
+        "Drawing View1", [30, 20, 10], 8, "2:1", "B", [300, 60]
+    )
+    detail = doc.views[-1]
+    detail._outline = [0.28, 0.04, 0.32, 0.08]
+    detail.ModelToViewTransform = _Xform(
+        [1, 0, 0, 0, 1, 0, 0, 0, 1, 0.29, 0.05, 0, 2.0, 0, 0, 0]
+    )
+
+    again = await sheet.create_detail_view("Detail View B (2 : 1)", [0, 0, 0], 2, "4:1")
+
+    assert again.is_success, again.error

@@ -39,8 +39,10 @@ VIEW_TYPES = {
 }
 DIRECTIONS = ("vertical", "horizontal")
 SIDES = ("left", "right", "above", "below")
-#: How far (sheet mm) a new view's centre sits beyond its parent's outline.
-GAP_MM = 40.0
+#: The clear space (sheet mm) left between a new view and its neighbours.
+SPACING_MM = 15.0
+#: The margin (sheet mm) SOLIDWORKS adds to each side of a view's outline.
+OUTLINE_MARGIN_MM = 4.3
 #: How far (sheet mm) a section line runs past the parent's outline.
 LINE_OVERRUN_MM = 5.0
 #: Letters drafting practice leaves out of view labels.
@@ -148,34 +150,86 @@ def to_sheet(transform: list[float], point: list[float]) -> list[float]:
     return [round(sx * 1000.0, 3), round(sy * 1000.0, 3)]
 
 
-def inside(outline: list[float], point: list[float]) -> bool:
-    """Whether a sheet point lies within an outline ``[x0, y0, x1, y1]``."""
-    return outline[0] <= point[0] <= outline[2] and outline[1] <= point[1] <= outline[3]
+def inside(box: list[float], point: list[float], tolerance: float = 0.0) -> bool:
+    """Whether a sheet point lies within a box ``[x0, y0, x1, y1]``."""
+    return (
+        box[0] - tolerance <= point[0] <= box[2] + tolerance
+        and box[1] - tolerance <= point[1] <= box[3] + tolerance
+    )
+
+
+def box_on_sheet(transform: list[float], box: list[float]) -> list[float]:
+    """A model box ``[x0, y0, z0, x1, y1, z1]`` (mm) as a sheet box (mm)."""
+    corners = [
+        [x, y, z]
+        for x in (box[0], box[3])
+        for y in (box[1], box[4])
+        for z in (box[2], box[5])
+    ]
+    points = [to_sheet(transform, c) for c in corners]
+    xs, ys = [p[0] for p in points], [p[1] for p in points]
+    return [min(xs), min(ys), max(xs), max(ys)]
+
+
+def shrink(outline: list[float], by: float = OUTLINE_MARGIN_MM) -> list[float]:
+    """An outline less its margin: the view's drawn geometry."""
+    return [outline[0] + by, outline[1] + by, outline[2] - by, outline[3] - by]
 
 
 def section_line(
-    outline: list[float], through: list[float], direction: str, flip: bool
+    box: list[float], through: list[float], direction: str, flip: bool
 ) -> tuple[list[float], list[float]]:
-    """The section line's ends (sheet mm): across the outline through ``through``."""
+    """The section line's ends (sheet mm): across the box through ``through``."""
     if direction == "vertical":
-        start = [through[0], outline[1] - LINE_OVERRUN_MM]
-        end = [through[0], outline[3] + LINE_OVERRUN_MM]
+        start = [through[0], box[1] - LINE_OVERRUN_MM]
+        end = [through[0], box[3] + LINE_OVERRUN_MM]
     else:
-        start = [outline[0] - LINE_OVERRUN_MM, through[1]]
-        end = [outline[2] + LINE_OVERRUN_MM, through[1]]
+        start = [box[0] - LINE_OVERRUN_MM, through[1]]
+        end = [box[2] + LINE_OVERRUN_MM, through[1]]
     return (end, start) if flip else (start, end)
 
 
-def beside(outline: list[float], side: str) -> list[float]:
-    """A sheet position on ``side`` of an outline, clear of it."""
-    cx = (outline[0] + outline[2]) / 2
-    cy = (outline[1] + outline[3]) / 2
+def beside(box: list[float], side: str, half: float) -> list[float]:
+    """The centre of a view ``2 * half`` across on ``side`` of a box, clear of it."""
+    cx = (box[0] + box[2]) / 2
+    cy = (box[1] + box[3]) / 2
+    step = SPACING_MM + half
     return {
-        "right": [outline[2] + GAP_MM, cy],
-        "left": [outline[0] - GAP_MM, cy],
-        "above": [cx, outline[3] + GAP_MM],
-        "below": [cx, outline[1] - GAP_MM],
+        "right": [box[2] + step, cy],
+        "left": [box[0] - step, cy],
+        "above": [cx, box[3] + step],
+        "below": [cx, box[1] - step],
     }[side]
+
+
+def _overlap(a: list[float], b: list[float]) -> bool:
+    return a[0] < b[2] and b[0] < a[2] and a[1] < b[3] and b[1] < a[3]
+
+
+def place(
+    box: list[float], side: str, half: float, others: list[list[float]]
+) -> list[float]:
+    """A centre on ``side`` of ``box`` whose view clears every outline in ``others``.
+
+    The view is taken as a square ``2 * half`` across; while it (with the
+    spacing around it) overlaps a view already on the sheet it steps past that
+    view, staying in line with the box.
+    """
+    point = beside(box, side, half)
+    step = SPACING_MM + half
+    for _ in range(len(others) + 1):
+        reach = half + SPACING_MM  # the view and the clear space around it
+        mine = [point[0] - reach, point[1] - reach, point[0] + reach, point[1] + reach]
+        hit = next((o for o in others if _overlap(mine, o)), None)
+        if hit is None:
+            break
+        point = {
+            "right": [hit[2] + step, point[1]],
+            "left": [hit[0] - step, point[1]],
+            "above": [point[0], hit[3] + step],
+            "below": [point[0], hit[1] - step],
+        }[side]
+    return [round(point[0], 3), round(point[1], 3)]
 
 
 def used_labels(names: list[str]) -> set[str]:
@@ -338,6 +392,23 @@ def transform(adapter: Any, found: Any) -> list[float]:
     return data
 
 
+def model_box(adapter: Any, found: Any) -> list[float] | None:
+    """The view's model bounding box ``[x0, y0, z0, x1, y1, z1]`` in mm, or None."""
+    from .com_utils import flag
+
+    ref = adapter._attempt(lambda: found.ReferencedDocument, default=None)
+    if ref is None:
+        return None
+    flag(adapter, ref, "GetPartBox", "GetBox")
+    raw = adapter._attempt(lambda: ref.GetPartBox(True), default=None) or (
+        adapter._attempt(lambda: ref.GetBox(0), default=None)
+    )
+    values = list(raw or [])
+    if len(values) < 6:
+        return None
+    return [round(float(v) * 1000.0, 3) for v in values[:6]]
+
+
 def _new_view(adapter: Any, before: list[str], what: str) -> dict[str, Any]:
     added = [n for n in names(adapter) if n not in before]
     if not added:
@@ -394,12 +465,35 @@ class SolidWorksDrawingViewsMixin:
             )
         return run_clean(self, operation, fn)
 
-    def _parent(self, name: str) -> tuple[Any, dict[str, Any]]:
+    def _parent(self, name: str) -> dict[str, Any]:
+        """The parent view: its description, transform, model box on the sheet,
+        the half-size of a view of its model, and the other views' outlines."""
         found = view(self, name)
-        described = read(self, found)
-        if not described["outline_mm"]:
+        info = read(self, found)
+        if not info["outline_mm"]:
             raise RuntimeError(f"SOLIDWORKS gave no outline for view {name!r}.")
-        return found, described
+        xform = transform(self, found)
+        box = model_box(self, found)
+        scale = info["scale_decimal"] or 1.0
+        if box and info["type"] != "detail":
+            sheet_box = box_on_sheet(xform, box)
+            half = max(box[3] - box[0], box[4] - box[1], box[5] - box[2]) * scale / 2
+        else:  # a detail view's transform has its own origin
+            sheet_box = shrink(info["outline_mm"])
+            half = max(sheet_box[2] - sheet_box[0], sheet_box[3] - sheet_box[1]) / 2
+        others = []
+        for other in names(self):
+            if other.casefold() != str(info["name"]).casefold():
+                outline = read(self, view(self, other))["outline_mm"]
+                if outline:
+                    others.append(outline)
+        return {
+            "info": info,
+            "xform": xform,
+            "box": sheet_box,
+            "half": half,
+            "others": others,
+        }
 
     async def create_section_view(
         self,
@@ -423,16 +517,20 @@ class SolidWorksDrawingViewsMixin:
 
         def _section() -> dict[str, Any]:
             before = names(self)
-            found, parent = self._parent(parent_name)
-            centre = to_sheet(transform(self, found), through)
-            if not inside(parent["outline_mm"], centre):
-                raise ValueError(outside_message(through, parent["name"], centre))
-            start, end = section_line(parent["outline_mm"], centre, way, flip)
-            where = position or beside(
-                parent["outline_mm"], "right" if way == "vertical" else "below"
+            parent = self._parent(parent_name)
+            info = parent["info"]
+            centre = to_sheet(parent["xform"], through)
+            if not inside(parent["box"], centre, 0.5):
+                raise ValueError(outside_message(through, info["name"], centre))
+            start, end = section_line(parent["box"], centre, way, flip)
+            where = position or place(
+                parent["box"],
+                "right" if way == "vertical" else "below",
+                parent["half"],
+                parent["others"],
             )
             text = label or next_label(before)
-            _activate(self, parent["name"])
+            _activate(self, info["name"])
             manager = _sketch_manager(self)
             line = self._attempt(
                 lambda: manager.CreateLine(
@@ -481,15 +579,18 @@ class SolidWorksDrawingViewsMixin:
 
         def _detail() -> dict[str, Any]:
             before = names(self)
-            found, parent = self._parent(parent_name)
-            centre = to_sheet(transform(self, found), centre_model)
-            if not inside(parent["outline_mm"], centre):
-                raise ValueError(outside_message(centre_model, parent["name"], centre))
-            parent_scale = parent["scale_decimal"] or 1.0
+            parent = self._parent(parent_name)
+            info = parent["info"]
+            centre = to_sheet(parent["xform"], centre_model)
+            if not inside(parent["box"], centre, 0.5):
+                raise ValueError(outside_message(centre_model, info["name"], centre))
+            parent_scale = info["scale_decimal"] or 1.0
             s1, s2 = ratio or (2 * parent_scale, 1.0)
-            where = position or beside(parent["outline_mm"], "right")
+            where = position or place(
+                parent["box"], "right", radius_mm * s1 / s2 + 5.0, parent["others"]
+            )
             text = label or next_label(before)
-            _activate(self, parent["name"])
+            _activate(self, info["name"])
             manager = _sketch_manager(self)
             circle = self._attempt(
                 lambda: manager.CreateCircleByRadius(
@@ -539,15 +640,18 @@ class SolidWorksDrawingViewsMixin:
 
         def _projected() -> dict[str, Any]:
             before = names(self)
-            _, parent = self._parent(parent_name)
-            where = position or beside(parent["outline_mm"], where_to)
-            _activate(self, parent["name"])
+            parent = self._parent(parent_name)
+            info = parent["info"]
+            where = position or place(
+                parent["box"], where_to, parent["half"], parent["others"]
+            )
+            _activate(self, info["name"])
             model = _model(self)
             ext = model.Extension
             self._attempt(lambda: model.ClearSelection2(True))
             self._attempt(
                 lambda: ext.SelectByID2(
-                    parent["name"], "DRAWINGVIEW", 0, 0, 0, False, 0, _null(), 0
+                    info["name"], "DRAWINGVIEW", 0, 0, 0, False, 0, _null(), 0
                 )
             )
             drawing = _drawing(self)

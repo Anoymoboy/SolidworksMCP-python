@@ -5466,6 +5466,22 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
             round(cy + k * (point[1] - 20.0), 3),
         ]
 
+    def _mock_spot(
+        self, parent: dict[str, Any], side: str, half: float | None = None
+    ) -> list[float]:
+        """Where a new view goes on ``side`` of ``parent``, clear of the others."""
+        from .solidworks import drawing_views as _dv
+
+        box = _dv.shrink(parent["outline_mm"])
+        others = [
+            self._drawing_view_info[n]["outline_mm"]
+            for n in self._drawing_views
+            if n != parent["name"] and n in self._drawing_view_info
+        ]
+        if half is None:
+            half = max(box[2] - box[0], box[3] - box[1]) / 2
+        return _dv.place(box, side, half, others)
+
     def _mock_add_view(
         self, before: list[str], raw: dict[str, Any]
     ) -> AdapterResult[dict[str, Any]]:
@@ -5492,7 +5508,7 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
             return AdapterResult(status=AdapterResultStatus.ERROR, error=raw)
         if point is not None:
             sheet = self._mock_to_sheet(raw, point)
-            if not _dv.inside(raw["outline_mm"], sheet):
+            if not _dv.inside(_dv.shrink(raw["outline_mm"]), sheet, 0.5):
                 return AdapterResult(
                     status=AdapterResultStatus.ERROR,
                     error=_dv.outside_message(point, raw["name"], sheet),
@@ -5524,9 +5540,7 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
         before = list(self._drawing_views)
         text = label or _dv.next_label(before)
         vertical = way == "vertical"
-        where = position or _dv.beside(
-            parent["outline_mm"], "right" if vertical else "below"
-        )
+        where = position or self._mock_spot(parent, "right" if vertical else "below")
         raw = self._mock_record_view(
             f"Section View {text}-{text}",
             *where,
@@ -5570,7 +5584,7 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
         before = list(self._drawing_views)
         text = label or _dv.next_label(before)
         s1, s2 = ratio or (2 * parent["scale_decimal"], 1.0)
-        where = position or _dv.beside(parent["outline_mm"], "right")
+        where = position or self._mock_spot(parent, "right", radius_mm * s1 / s2 + 5.0)
         raw = self._mock_record_view(
             f"Detail View {text} ({s1:g} : {s2:g})",
             *where,
@@ -5599,7 +5613,7 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
         if isinstance(parent, AdapterResult):
             return parent
         before = list(self._drawing_views)
-        where = position or _dv.beside(parent["outline_mm"], where_to)
+        where = position or self._mock_spot(parent, where_to)
         sideways = where_to in ("left", "right")
         raw = self._mock_record_view(
             f"Drawing View{len(before) + 1}",

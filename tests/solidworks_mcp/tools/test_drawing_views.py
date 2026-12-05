@@ -78,11 +78,11 @@ async def test_the_tools(mcp_server, mock_adapter, mock_config) -> None:  # noqa
     bad = await tools["create_projected_view"]({"view": "Drawing View1", "side": "up"})
 
     assert section["message"] == (
-        "Added section view Section View A-A (1:1) from Drawing View1 at "
-        "[224.3, 150.0] mm"
+        "Added section view Section View A-A from Drawing View1 at [225.0, 150.0] mm, "
+        "scale 1:1"
     )
     assert detail["data"]["scale"] == "2:1"
-    assert projected["data"]["position_mm"] == [150.0, 85.7]
+    assert projected["data"]["position_mm"] == [150.0, 85.0]
     assert (
         unknown["error_type"] == "not_found"
         and "analyze_drawing_views" in unknown["hint"]

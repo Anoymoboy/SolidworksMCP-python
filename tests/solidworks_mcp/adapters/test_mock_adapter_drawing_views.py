@@ -43,7 +43,7 @@ async def test_views_from_a_front_view() -> None:
     assert (
         section.data["type"] == "section" and section.data["parent"] == "Drawing View1"
     )
-    assert section.data["position_mm"] == [224.3, 150.0]
+    assert section.data["position_mm"] == [225.0, 150.0]
     assert flat.data["name"] == "Section View B-B" and flat.data["position_mm"] == [
         150.0,
         40.0,
