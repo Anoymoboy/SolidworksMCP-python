@@ -13,6 +13,9 @@ cover:
   `exit_sketch`, then the feature tool; and `verify_model` as the last step;
 - editing the open sketch: `sketch_trim`, `sketch_extend` and
   `sketch_convert_entities`, each reading the sketch back;
+- cutting by revolving, sweeping or lofting sketches: `create_cut_revolve`,
+  `create_cut_sweep` and `create_cut_loft`, each checked by the volume it
+  removes;
 - units: inputs in millimetres and degrees, naming each input that takes
   metres instead;
 - choosing planes, faces and edges, and preferring a whole face over a point

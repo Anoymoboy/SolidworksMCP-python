@@ -1,6 +1,7 @@
 """Grouped SolidWorks mixins for the PyWin32 adapter."""
 
 from .configurations import SolidWorksConfigurationsMixin
+from .cut_features import SolidWorksCutFeaturesMixin
 from .documentation import SolidWorksDocumentationMixin
 from .drawing_balloons import SolidWorksDrawingBalloonsMixin
 from .drawing_dimensions import SolidWorksDrawingDimensionsMixin
@@ -47,6 +48,7 @@ __all__ = [
     "SolidWorksDrawingViewsMixin",
     "SolidWorksDrawingDimensionsMixin",
     "SolidWorksDrawingBalloonsMixin",
+    "SolidWorksCutFeaturesMixin",
     "SolidWorksDrawingInspectMixin",
     "SolidWorksDrawingSheetMixin",
     "SolidWorksFeaturesMixin",

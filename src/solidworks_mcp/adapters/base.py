@@ -1602,6 +1602,51 @@ class SolidWorksAdapter(ABC):
         """
         return self._not_implemented("add_rib")
 
+    async def create_cut_revolve(
+        self,
+        angle_deg: float = 360.0,
+        sketch: str | None = None,
+        both_directions: bool = False,
+        reverse: bool = False,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Revolve a closed sketch about its centreline to cut the part.
+
+        ``sketch`` defaults to the sketch closed last; ``angle_deg`` is more
+        than 0 and at most 360.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``name``, ``sketch``, ``angle_deg``,
+            ``both_directions``, ``reverse`` and ``change``.
+        """
+        return self._not_implemented("create_cut_revolve")
+
+    async def create_cut_sweep(
+        self,
+        path: str,
+        profile: str | None = None,
+        circular_diameter_mm: float | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Sweep a closed profile (or a circle) along a path sketch to cut the part.
+
+        ``profile`` defaults to the sketch closed last that is not the path;
+        ``circular_diameter_mm`` sweeps a circle instead (not with a profile).
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``name``, ``path``, ``profile``,
+            ``circular_diameter_mm`` and ``change``.
+        """
+        return self._not_implemented("create_cut_sweep")
+
+    async def create_cut_loft(
+        self, profiles: list[str]
+    ) -> AdapterResult[dict[str, Any]]:
+        """Loft a cut through two or more closed profile sketches, in order.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``name``, ``profiles`` and ``change``.
+        """
+        return self._not_implemented("create_cut_loft")
+
     async def pattern_linear(
         self,
         features: list[str],

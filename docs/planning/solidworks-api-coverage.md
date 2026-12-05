@@ -378,10 +378,9 @@ Extends `IModelDoc2` for drawings: sheets, views, annotations, BOM tables, revis
 | Wrap feature (`InsertWrap2`) | **Missing** (Low) | Wrap sketch onto surface |
 | Flex feature | **Missing** (Low) | Flex/deform a body |
 | `InsertCutSurface` | Implemented | `cut_with_surface` (a surface body or plane cuts the solids) |
-| Cut-revolve | **Missing** (Medium) | Revolve cut (complement to `create_revolve`) |
-| Cut-sweep | **Missing** (Medium) | Sweep cut |
-| Cut-loft | **Missing** (Medium) | Loft cut |
-| `InsertProtrusionBlend2` cut-variant | **Missing** (Medium) | Loft cut |
+| Cut-revolve (`FeatureRevolve2`, `IsCut`) | Implemented | `create_cut_revolve` |
+| Cut-sweep (`InsertCutSwept5`) | Implemented | `create_cut_sweep` (profile or circular) |
+| Cut-loft (`InsertCutBlend`) | Implemented | `create_cut_loft` |
 | `InsertBoundaryBoss` | **Missing** (Low) | Boundary feature |
 | Surfaces from sketches | Implemented | `create_extruded_surface` (`FeatureExtruRefSurface3`), `create_revolved_surface` (`InsertRevolvedRefSurface`), `create_planar_surface` (`InsertPlanarRefSurface`), `create_swept_surface` (`InsertSweepSurface3`, guides on mark 2, `swTwistControlType_e`), `create_lofted_surface` (`InsertLoftRefSurface2`), `create_boundary_surface` (`InsertNetBlend` type 2; model edges as curves; end conditions not settable through the API) |
 | Surface edits | Implemented | `knit_surfaces` (`InsertSewRefSurface`, solid via `ISurfaceKnitFeatureData.UseTryToFormSolid`), `create_filled_surface` (`InsertFillSurface2`, contact only; curvature control and optimize not settable through the API), `trim_surface` (`PreTrimSurface` / `PostTrimSurface`, standard and mutual), `untrim_surface` (`InsertUntrimSurface2`), `extend_surface` (`InsertExtendSurface`), `offset_surface` (`InsertOffsetSurface`) |
@@ -751,9 +750,7 @@ refuses curved edges with the reason. `export_flat_pattern` writes the DXF.
 |---|---|---|
 | Reference plane creation | `IFeatureManager::InsertRefSurface` | Required for off-axis sketches |
 | Reference axis | `IFeatureManager::InsertRefAxis` | Needed for circular patterns |
-| Cut-revolve | `IFeatureManager::FeatureCutRevolve2` | Complement to `create_revolve` |
-| Cut-sweep | `InsertCutSwept3` | Swept cut |
-| Cut-loft | `InsertCutBlend` | Lofted cut |
+| ~~Cut-revolve, cut-sweep, cut-loft~~ | `FeatureRevolve2`, `InsertCutSwept5`, `InsertCutBlend` | Done: `create_cut_revolve`, `create_cut_sweep`, `create_cut_loft` |
 | `InsertThicken` | `IFeatureManager::InsertThicken` | Thicken surface to solid |
 | ~~List faces / face area~~ | `IBody2::GetFaces` / `IFace2::GetArea` | Done: `list_faces` |
 | 3MF export | `IModelDoc2::SaveAs4` with 3MF type | 3D printing |

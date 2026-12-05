@@ -6,7 +6,7 @@ active part. Inputs are millimetres and degrees; faces are `face_id`s from
 
 > **Prerequisite:** An active part document.
 
-**Total tools in this category: 8**
+**Total tools in this category: 11**
 
 ## Judged by the change they make
 
@@ -170,3 +170,49 @@ that cuts no body is an error.
 ```json
 {"plane": "Right Plane"}
 ```
+
+---
+
+### `create_cut_revolve`
+
+Revolve a closed sketch about the centreline drawn in it to remove material
+(a groove turned into a shaft). `angle_deg` defaults to 360; `sketch` to the
+sketch closed last; `both_directions` revolves the angle each way.
+
+```json
+{"sketch": "Sketch2"}
+```
+
+A 10 mm wide, 2 mm deep groove in a 20 mm shaft removed 1130.97 mm³, as
+pi (10² − 8²) × 10 gives (measured live).
+
+---
+
+### `create_cut_sweep`
+
+Sweep a closed profile sketch along a path sketch to remove material (a
+channel or slot that follows a curve). The profile sits at the path's start;
+it defaults to the sketch closed last that is not the path. Or give
+`circular_diameter_mm` and no profile to sweep a circle.
+
+```json
+{"path": "Sketch2", "circular_diameter_mm": 6}
+```
+
+A 6 mm circle along a block's edge removed a quarter cylinder, 424.12 mm³
+(measured live).
+
+---
+
+### `create_cut_loft`
+
+Loft a cut through two or more closed profile sketches, each on its own
+plane (`create_reference_plane`), listed in order (a tapered pocket).
+
+```json
+{"profiles": ["Sketch2", "Sketch3"]}
+```
+
+A 20 mm square on the face lofted to a 10 mm square 10 mm in removed the
+frustum, 2333.33 mm³ (measured live). A loft that misses the part is
+deleted and reported as `feature_not_built`.
