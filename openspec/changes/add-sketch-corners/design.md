@@ -14,6 +14,28 @@ What the probe must settle:
   must be selected;
 - how the pieces read back (the arc's radius and the lines' new lengths).
 
+## Probe Findings
+
+Measured on SOLIDWORKS 2025, 2026-12-05
+(`spikes/sketch_edits/probe_sketch_corners.py`), a 60 x 40 mm profile of
+four lines on the Front Plane, the corner at (60, 40) edited and the profile
+extruded 10 mm:
+
+- **Fillet:** both lines selected, `CreateFillet(0.010, 1)` returns the arc
+  (15.708 mm, a quarter of radius 10); each line is 10 mm shorter. Volume
+  23785.398 mm^3 (hand 24000 - (100 - 25 pi) 10).
+- **Chamfer, distance-angle (type 0):** `CreateChamfer(0, 0.010, pi/4)`
+  adds a 14.142 mm line; volume 23500 (hand). At 30 degrees the
+  second-selected line is cut 10 mm and the first 10 tan 30 = 5.774 mm;
+  volume 23711.325 (hand). The angle is in radians.
+- **Chamfer, two distances (type 1):** `CreateChamfer(1, d1, d2)` cuts the
+  second-selected entity by `d1` and the first-selected by `d2`, whatever
+  the order. So the tool selects `other` first and `entity` second:
+  `distance_mm` and the angle belong to `entity`.
+- **Split:** `SplitOpenSegment(x, y, 0)` takes sketch metres, needs no
+  selection, and returns the two pieces; a 60 mm line split at 30 gives two
+  30 mm lines.
+
 ## Goals / Non-Goals
 
 **Goals:** a corner filleted or chamfered and an entity split, each read

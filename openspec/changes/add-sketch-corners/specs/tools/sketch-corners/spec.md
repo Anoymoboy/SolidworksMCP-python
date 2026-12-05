@@ -19,11 +19,17 @@ SHALL be errors with the sketch unchanged.
 #### Scenario: A rounded rectangle
 - **WHEN** one corner of a 60 x 40 mm rectangle is filleted with radius 10
   and the profile is extruded 10 mm
-- **THEN** the volume is 24000 - (100 - 25 pi) 10 = 23214.6 mm^3
+- **THEN** the volume is 24000 - (100 - 25 pi) 10 = 23785.4 mm^3
 
 #### Scenario: A bevelled corner
 - **WHEN** one corner is chamfered 10 mm at 45 degrees and extruded 10 mm
 - **THEN** the volume is 24000 - 500 = 23500 mm^3
+
+#### Scenario: A chamfer by two distances
+- **WHEN** the corner between the right line (`entity`) and the top line
+  (`other`) is chamfered with `distance_mm` 20 and `distance2_mm` 10
+- **THEN** the right line is 20 mm shorter, the top line 10 mm shorter, and
+  the extruded volume is 23000 mm^3
 
 #### Scenario: A split line
 - **WHEN** a 60 mm line is split at its middle
