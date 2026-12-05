@@ -17,6 +17,29 @@ What the probe must settle:
 - deleting a sheet: `SelectByID2(name, "SHEET", ...)` and `EditDelete`;
   what happens to the last sheet.
 
+## Probe Findings
+
+Measured on SOLIDWORKS 2025, 2026-12-05 (`spikes/drawings/probe_sheets.py`):
+
+- **Add:** `NewSheet4(name, paper, paper, s1, s2, first_angle, "", 0, 0,
+  "Default", 0, 0, 0, 0, 0, 0)` returns True, loads the standard format
+  for the paper (A4: `a4 - landscape.slddrt`) and makes the new sheet
+  current; the next `create_drawing_view` lands on it. With no name the
+  sheet is called `Sheet<n>` (n counts sheets ever made, e.g. `Sheet3`). A
+  name already used returns False and adds nothing.
+- **List:** `GetSheetNames()` in tree order; `Sheet(name)` gives `ISheet`
+  (`GetProperties2`, `GetTemplateName`, `GetViews` for its views,
+  `IView.GetName2`). The current sheet is `GetCurrentSheet().GetName()`.
+  `GetViews()` on the drawing returns every sheet's views, so the view
+  tools see all sheets.
+- **Activate:** `ActivateSheet(name)` returns True, or False for an unknown
+  sheet.
+- **Delete:** `SelectByID2(name, "SHEET", ...)` selects the sheet, but
+  `EditDelete` deletes nothing; `IModelDocExtension.DeleteSelection2(0)`
+  deletes it with its views. Deleting the only sheet also "works":
+  SOLIDWORKS makes a new empty `Sheet<n>` in its place, so the tool refuses
+  it.
+
 ## Goals / Non-Goals
 
 **Goals:** sheets listed, added, made current and deleted, each read back.
