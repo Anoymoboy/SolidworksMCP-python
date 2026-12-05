@@ -60,7 +60,11 @@ its parent, clear of the views already there.
    `list_sheets` shows each sheet's views; `delete_sheet` removes one with
    its views. Set each sheet's scale with `update_sheet_format` after its
    views, as on the first.
-9. `save_file` with a `.slddrw` path, `export_pdf`.
+9. Revisions: `add_revision` with a `description` (the label and date
+   default to the next one and today) keeps the revision table;
+   `list_revisions` reads it back. Write the same revision into the title
+   block with `update_title_block` (`revision`).
+10. `save_file` with a `.slddrw` path, `export_pdf`.
 
 ## Picking points
 

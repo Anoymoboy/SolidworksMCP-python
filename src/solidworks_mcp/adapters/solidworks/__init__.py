@@ -6,6 +6,7 @@ from .documentation import SolidWorksDocumentationMixin
 from .drawing_balloons import SolidWorksDrawingBalloonsMixin
 from .drawing_dimensions import SolidWorksDrawingDimensionsMixin
 from .drawing_inspect import SolidWorksDrawingInspectMixin
+from .drawing_revisions import SolidWorksDrawingRevisionsMixin
 from .drawing_sheet import SolidWorksDrawingSheetMixin
 from .drawing_standard import SolidWorksDrawingStandardMixin
 from .drawing_views import SolidWorksDrawingViewsMixin
@@ -49,6 +50,7 @@ __all__ = [
     "SolidWorksDrawingViewsMixin",
     "SolidWorksDrawingDimensionsMixin",
     "SolidWorksDrawingBalloonsMixin",
+    "SolidWorksDrawingRevisionsMixin",
     "SolidWorksCutFeaturesMixin",
     "SolidWorksMatesMixin",
     "SolidWorksDrawingInspectMixin",

@@ -1484,6 +1484,34 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
             error_results_are_failures=False,
         )
 
+    async def list_revisions(self) -> AdapterResult[dict[str, Any]]:
+        """list_revisions through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "list_revisions",
+            lambda: self.adapter.list_revisions(),
+            error_results_are_failures=False,
+        )
+
+    async def add_revision(
+        self,
+        description: str,
+        revision: str | None = None,
+        date: str | None = None,
+        approved: str | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """add_revision through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "add_revision",
+            lambda: self.adapter.add_revision(description, revision, date, approved),
+            input_dict={
+                "description": description,
+                "revision": revision,
+                "date": date,
+                "approved": approved,
+            },
+            error_results_are_failures=False,
+        )
+
     async def update_title_block(
         self, fields: dict[str, Any]
     ) -> AdapterResult[dict[str, Any]]:

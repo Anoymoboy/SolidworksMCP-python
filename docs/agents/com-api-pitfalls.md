@@ -2265,6 +2265,23 @@ Measured on SOLIDWORKS 2025 (`spikes/drawings/probe_sheets.py`):
 - Placing a view resets the sheet's scale (as on the first sheet): set the
   scale after the views.
 
+## 67. Revision tables
+
+Measured on SOLIDWORKS 2025 (`spikes/drawings/probe_revisions.py`):
+
+- **Insert:** `ISheet.InsertRevisionTable2(True, 0, 0, 1, template, 1,
+  True)` with `<install>\lang\english\standard revision block.sldrevtbt`;
+  `ISheet.RevisionTable` finds it afterwards. Two header rows: the title,
+  then ZONE, REV., DESCRIPTION, DATE, APPROVED.
+- **Add:** `IRevisionTableAnnotation.AddRevision(letter)` appends a row with
+  today's date and returns an id (`GetRowNumberForId`); an empty letter
+  takes the next one. A letter already used is accepted again: check first.
+- **Cells:** `ITableAnnotation.Text(row, col)` reads; writing needs a
+  property put on `Text` (`_oleobj_.Invoke(..., DISPATCH_PROPERTYPUT, 0,
+  row, col, text)`).
+- `CurrentRevision` is unreliable (read `C` with rows A, B, B): use the last
+  row.
+
 ## Adapter wiring traps — not COM, same silent-failure shape
 
 These are not SolidWorks issues, but they fail the same way: the code imports, the tests

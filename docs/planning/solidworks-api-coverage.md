@@ -294,7 +294,7 @@ Extends `IModelDoc2` for drawings: sheets, views, annotations, BOM tables, revis
 | Add, list, activate and delete sheets (`NewSheet4`, `GetSheetNames`, `ActivateSheet`, `DeleteSelection2`) | Implemented | `add_sheet`, `list_sheets`, `activate_sheet`, `delete_sheet` |
 | Rename/reorder sheets | **Missing** (Low) | Sheet lifecycle |
 | `AddBomTable4` — insert BOM table | Implemented | `insert_bom_table` |
-| Revision table | **Missing** (Medium) | Drawing revision history |
+| Revision table (`InsertRevisionTable2`, `AddRevision`) | Implemented | `add_revision`, `list_revisions` |
 | General table | **Missing** (Low) | Custom tables |
 | `IView::GetOutline`, `ModelToViewTransform` | Implemented | `analyze_drawing_views`; model points mapped onto the sheet |
 | `IView::ScaleX` / `ScaleY` | **Missing** (Medium) | Per-view scale control |

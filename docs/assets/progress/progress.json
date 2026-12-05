@@ -1,8 +1,8 @@
 {
  "tools": {
-  "total": 277,
+  "total": 279,
   "by_level": {
-   "stable": 217,
+   "stable": 219,
    "beta": 21,
    "experimental": 9,
    "planned": 30
@@ -315,6 +315,13 @@
     "level": "stable",
     "reason": "",
     "summary": "Add a remote load: a force (N, global X/Y/Z) acting at a point, carried to the part through faces."
+   },
+   {
+    "name": "add_revision",
+    "family": "drawing",
+    "level": "stable",
+    "reason": "",
+    "summary": "Add a revision to the revision table of the active drawing's current sheet."
    },
    {
     "name": "add_rib",
@@ -1381,6 +1388,13 @@
     "summary": "List every document open in SolidWorks and say which one is active."
    },
    {
+    "name": "list_revisions",
+    "family": "drawing",
+    "level": "stable",
+    "reason": "",
+    "summary": "List the revision table of the active drawing's current sheet."
+   },
+   {
     "name": "list_sheets",
     "family": "drawing",
     "level": "stable",
@@ -1956,7 +1970,7 @@
    "total": 2838
   },
   "api": {
-   "covered": 422,
+   "covered": 426,
    "total": 5985
   },
   "interfaces": [
