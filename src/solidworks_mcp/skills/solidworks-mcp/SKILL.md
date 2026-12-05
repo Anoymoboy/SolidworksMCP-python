@@ -37,16 +37,47 @@ A solid feature always comes from a closed sketch:
    whatever name you pass, so call them straight after `exit_sketch`.
    `create_cut_extrude` takes `sketch_name`; pass it.
 6. Then edge treatments: `select_face_edges`, then `add_fillet` or
-   `add_chamfer` with empty `edge_names`.
+   `add_chamfer` with empty `edge_names`; and the part features below
+   (shell, draft, rib, holes, patterns).
 7. Finish with `verify_model` (see "Check the result").
 8. `set_material`, then `save_part` with a `file_path`.
 
-Repeat 2-5 for each feature. For holes in a ring or a row, draw every
-circle in one sketch (`sketch_circular_pattern`, `sketch_linear_pattern`)
-and cut once: `pattern_circular` and `mirror_feature` can't repeat a cut yet.
+Repeat 2-5 for each feature. For holes in a row or a grid, use
+`pattern_linear` on the cut, or `add_hole` with every centre. For a ring,
+draw every circle in one sketch (`sketch_circular_pattern`) and cut once:
+`pattern_circular` and `mirror_feature` can't repeat a cut yet.
 
 Worked sequences for parts, assemblies and drawings:
 [references/workflows.md](references/workflows.md).
+
+## Part features
+
+Each reports `change` (volume and solid body count before and after); a
+feature SolidWorks builds that changes nothing is deleted and reported as
+`feature_not_built`. Compare `volume_delta_mm3` with your estimate.
+
+- **Hollow part** (box, cup, housing): `add_shell` with the open faces in
+  `faces_to_remove` and `thickness_mm` (walls inside, or `outward`).
+- **Taper for a mould**: `add_draft` with the side faces, the `neutral`
+  face that keeps its size (often the bottom) and `angle_deg`. By default
+  the faces lean out (`material: "added"`); `reverse` leans them in.
+- **Gusset or web**: sketch an open line across the walls on a plane
+  through them, `exit_sketch`, then `add_rib` with `thickness_mm`.
+- **Rows and grids**: `pattern_linear` with the seed feature's name, a
+  direction (a point on a straight edge, or an axis or plane name), `count`
+  (seed included) and `spacing_mm`; `direction2` for a grid. If it reports
+  `feature_not_built`, the instances fell off the part: add `reverse`.
+- **Standard holes (ISO)**: `add_hole` with the centres on one flat face:
+  `simple` (`diameter_mm`, through or `blind` with `depth_mm`),
+  `counterbore` or `countersink` (`size` such as "M6", through), `tapped`
+  (`size`, blind; it carries a cosmetic thread). A tapped hole is cut at
+  the thread diameter to the thread depth.
+- **Thread on a shaft**: `add_cosmetic_thread` on its end edge, `size`
+  and `length_mm` (no volume change).
+- **Several bodies**: build them with `create_extrusion` and
+  `merge_result: false`, then `combine_bodies` (`add`, `subtract` with
+  `main_body`, `common`), each body by a point on its face; or
+  `split_body` with a plane.
 
 ## Units
 
@@ -437,6 +468,6 @@ Details, units and limits: [references/simulation.md](references/simulation.md).
 
 ## When to write VBA instead
 
-Only when no tool does the job (a shell, an option a tool doesn't expose):
+Only when no tool does the job (an option a tool doesn't expose):
 [references/vba-fallback.md](references/vba-fallback.md). The `generate_vba_*`
 tools return macro text for the user to run; they don't change the model.

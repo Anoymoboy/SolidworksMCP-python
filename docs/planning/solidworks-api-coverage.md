@@ -217,7 +217,7 @@ Covers operations on the active document regardless of type (part/assembly/drawi
 | `DeleteConfiguration2` | **Missing** (Low) | Remove a configuration |
 | `GetAnnotations` (in 3D) | **Missing** (Medium) | 3D annotation / model-based definition |
 | `InsertNote` (3D) | **Missing** (Medium) | 3D annotation notes |
-| `CustomPropertyManager.Get6/Set` | **Missing** (High) | Read/write custom file properties (real) |
+| `CustomPropertyManager.Get6/Set` | Implemented | `get_custom_properties`, `set_custom_property` |
 | `Extension.CustomPropertyManager` | **Missing** (High) | Per-configuration custom properties |
 | `SketchManager` (enter sketch) | Implemented | `create_sketch` |
 | `ClearSelection2` | Implemented | Internal — used before multi-edge operations |
@@ -232,10 +232,10 @@ Extends `IModelDoc2` for parts: body operations, material assignment, sheet meta
 
 | Operation | Status | Tool / Notes |
 |---|---|---|
-| `GetBodies2` — list solid bodies | Partial | `save_body_as_part` enumerates solid bodies to resolve a body name; no standalone "list bodies" tool yet |
+| `GetBodies2` — list solid bodies | Implemented | `get_body_mass_properties` lists every solid body with its volume; `save_body_as_part` resolves a body by name |
 | `CreateSaveBodyFeature` (Save Bodies) | Implemented | `save_body_as_part` — extract one solid body to a standalone part file |
 | `GetMaterialPropertyName2` | Simulated | `get_material_properties` returns hard-coded data |
-| `SetMaterialPropertyName2` | **Missing** (High) | Assign material by name |
+| `SetMaterialPropertyName2` | Implemented | `set_material`, `get_material` |
 | `GetBodies2` (surface bodies) | Implemented | `list_surface_bodies`: each surface body's faces, area, open edges (`IEdge.GetTwoAdjacentFaces2`) and whether it is closed |
 | Sheet metal operations (`ISheetMetalFeatureData`) | Implemented | `get_sheet_metal_parameters` — thickness, bend radius, bend calculation, gauge, bend count |
 | Bend calculation (`ICustomBendAllowance`) and gauge tables | Implemented | `create_base_flange` (`bend_calculation`, `gauge_table_path`, `gauge`), `set_sheet_metal_bend_parameters` — K-factor, bend allowance, bend deduction, bend table |
@@ -243,11 +243,11 @@ Extends `IModelDoc2` for parts: body operations, material assignment, sheet meta
 | Flatten / fold | Implemented | `set_sheet_metal_flat` (suppresses the Flat-Pattern feature) |
 | Weldment structural members (`InsertStructuralWeldment5`, `InsertWeldmentFeature`) | Implemented | `add_structural_member` (groups, miter, butt or no corner treatment, gaps, rotation, `AlignmentVector` / `AlignAxis`), `list_weldment_profiles`, `create_3d_sketch` / `add_3d_line` / `add_3d_arc` (`Insert3DSketch2`, `Create3PointArc`), `get_sketch_lengths`, `trim_extend_members` (`InsertWeldmentTrimFeature2`: butt, miter, weld gap), `trim_members_to_plane` (`InsertRefPlane` + `InsertCutSurface`), `miter_corner` (`InsertMoveFace3` + bisector plane cuts), `get_body_mass_properties` (`IMassProperty2.SelectedItems`), `add_end_cap` (`InsertEndCapFeature3`), `add_gusset` (`InsertGussetFeature2`), `get_structural_member` / `edit_structural_member` (`IStructuralMemberFeatureData` + `ModifyDefinition`), `create_weldment_profile` (`SaveAs3` to `.sldlfp`), `manage_cut_list` (`IBodyFolder`, cut list folder `Name`, `ExcludeFromCutList`, `CustomPropertyManager.Add3`), `insert_weldment_cut_list` (`IView.InsertWeldmentTable`) |
 | `GetFeatureManagerDesignTree` | Implemented (indirectly) | `list_features` |
-| Multi-body: `InsertCombineFeature` | **Missing** (Medium) | Combine / subtract bodies |
-| `InsertShell` | **Missing** (Medium) | Shell feature |
-| `InsertRib` | **Missing** (Low) | Rib feature |
+| Multi-body: `InsertCombineFeature` | Implemented | `combine_bodies` (add, subtract, common; bodies by a point) |
+| `InsertShell` | Implemented | `add_shell` (`IModelDoc2.InsertFeatureShell`) |
+| `InsertRib` | Implemented | `add_rib` |
 | `InsertDome` | **Missing** (Low) | Dome feature |
-| `InsertSplit` | **Missing** (Low) | Split body |
+| `InsertSplit` | Implemented | `split_body` (`PreSplitBody` / `PostSplitBody2`, by a plane) |
 
 ---
 
@@ -257,10 +257,10 @@ Extends `IModelDoc2` for assemblies: component insertion, mating, explode views,
 
 | Operation | Status | Tool / Notes |
 |---|---|---|
-| `AddComponent5` — insert component | **Missing** (High) | Insert parts into an assembly |
-| `GetComponents` — list components | **Missing** (High) | Enumerate assembly components |
+| `AddComponent5` — insert component | Implemented | `insert_component` |
+| `GetComponents` — list components | Implemented | `list_components` |
 | `GetComponentByName` | **Missing** (High) | Locate a specific component |
-| `AddMate5` — add mate constraint | **Missing** (High) | Coincident, concentric, distance mates |
+| `AddMate5` — add mate constraint | Implemented | `add_mate` |
 | `GetMates` — list mates | **Missing** (Medium) | Enumerate existing mates |
 | `DeleteMate` | **Missing** (Medium) | Remove a mate |
 | `CheckInterferences` | Simulated | `check_interference` (real adapter path present) |
@@ -291,7 +291,7 @@ Extends `IModelDoc2` for drawings: sheets, views, annotations, BOM tables, revis
 | Sheet management (`ISheet::SetSheetInfo2`) | Simulated | `update_sheet_format` |
 | Add/remove sheets | **Missing** (Medium) | Multi-sheet drawings |
 | Rename/reorder sheets | **Missing** (Low) | Sheet lifecycle |
-| `AddBomTable4` — insert BOM table | **Missing** (High) | Bill of materials |
+| `AddBomTable4` — insert BOM table | Implemented | `insert_bom_table` |
 | Revision table | **Missing** (Medium) | Drawing revision history |
 | General table | **Missing** (Low) | Custom tables |
 | `IView::GetOutline` | **Missing** (Medium) | View bounding box for layout |
@@ -361,15 +361,16 @@ Extends `IModelDoc2` for drawings: sheets, views, annotations, BOM tables, revis
 | `InsertProtrusionBlend2` (loft) | Implemented | `create_loft` |
 | `FeatureFillet3` | Implemented | `add_fillet` |
 | `InsertFeatureChamfer` | Implemented | `add_chamfer` |
-| `InsertShell` | **Missing** (High) | Shell out a solid |
-| `InsertRib` | **Missing** (Medium) | Rib feature |
-| Linear pattern (`FeatureLinearPattern3`) | **Missing** (High) | Array of features/bodies |
-| Circular pattern (`FeatureCircularPattern3`) | **Missing** (High) | Rotational array of features |
-| Mirror feature (`InsertMirrorFeature2`) | **Missing** (High) | Mirror features about a plane |
-| Hole Wizard (`HoleWizard5`) | **Missing** (High) | Parametric holes per ANSI/ISO standards |
-| Draft feature (`InsertDraftXpert`) | **Missing** (Medium) | Parting line draft |
+| `InsertShell` | Implemented | `add_shell` |
+| `InsertRib` | Implemented | `add_rib` |
+| Linear pattern (`FeatureLinearPattern5`) | Implemented | `pattern_linear` (one or two directions; cuts and bosses) |
+| Circular pattern (`FeatureCircularPattern5`) | Implemented | `pattern_circular` (patterning a cut is reported as an error) |
+| Mirror feature (`InsertMirrorFeature2`) | Implemented | `mirror_feature` |
+| Cosmetic thread (`InsertCosmeticThread3`) | Implemented (ISO) | `add_cosmetic_thread` |
+| Hole Wizard (`HoleWizard5`) | Implemented (ISO) | `add_hole`: simple, counterbore, countersink, tapped (with cosmetic threads); ANSI sizes not yet |
+| Draft feature (`InsertMultiFaceDraft`) | Implemented (neutral plane) | `add_draft`; parting-line and step drafts not yet |
 | `InsertDome` | **Missing** (Low) | Dome feature |
-| `InsertSplit` | **Missing** (Low) | Split body feature |
+| `InsertSplit` | Implemented | `split_body` |
 | `InsertScale` | **Missing** (Low) | Scale body |
 | Thicken (`FeatureBossThicken`) | Implemented | `thicken_surface` (side 1, side 2, both, fill volume) |
 | Wrap feature (`InsertWrap2`) | **Missing** (Low) | Wrap sketch onto surface |

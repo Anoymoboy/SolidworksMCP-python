@@ -58,7 +58,7 @@ followed by `NewDocument` failing, means SOLIDWORKS needs a restart (pitfall
   change, deleting an empty feature. Verify: fake-COM unit tests.
 - [x] 2.4 Tools in `tools/part_features.py`: inputs, messages, support
   levels, hints, classifier rules, tool counts. Verify: tool tests.
-- [ ] 2.5 Live tests (`tests/live/test_live_sw_part_features.py`): the open
+- [x] 2.5 Live tests (`tests/live/test_live_sw_part_features.py`): the open
   box (0.5 %), the drafted block (0.5 %), the corner rib (2 %), a too-thick
   shell refused. Verify: passing live, then the user's sign-off.
 
@@ -102,10 +102,10 @@ followed by `NewDocument` failing, means SOLIDWORKS needs a restart (pitfall
 
 ## 6. Phase E: docs and close-out
 
-- [ ] 6.1 Docs: the modeling catalog (or a new part-features page), tool
+- [x] 6.1 Docs: the modeling catalog (or a new part-features page), tool
   counts, API coverage (bring the stale rows up to date too), pitfalls,
   `SKILL.md` and its references. Verify: `mkdocs build --strict`, the
   tool-count check and the skill tests.
-- [ ] 6.2 Commit the probe; archive the change and sync the specs. Verify:
+- [x] 6.2 Commit the probe; archive the change and sync the specs. Verify:
   `openspec/specs/tools/part-features/spec.md` exists, and the usage-skill
   spec carries the change.

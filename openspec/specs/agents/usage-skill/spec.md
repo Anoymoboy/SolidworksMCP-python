@@ -18,6 +18,12 @@ cover:
 - identifying a face from a description by its geometry with `list_faces`
   (surface type, size, convexity, groups) before acting on it, and passing
   its `point_on_face_mm` to the tool that acts on it;
+- the part features: `add_shell` (walls and removed faces), `add_draft`
+  (neutral face and angle), `add_rib` (an open sketch), `pattern_linear`
+  (rows and grids), `add_hole` (standard holes by size, tapped holes with
+  cosmetic threads), `add_cosmetic_thread`, `combine_bodies` and
+  `split_body`, each checked through its `measured_change` against a hand
+  volume or body count;
 - the simulation workflow: identify the fixture and load faces with
   `list_faces`, `create_study`, `set_study_material`, `add_fixture`,
   `add_load` (N, MPa), `mesh_study`, check the setup with `list_studies`,
@@ -117,6 +123,16 @@ cover:
   faces and `probe_study_results` at that point
 - **AND** tells it to check the value against 16 T / (pi d^3) before
   reporting it
+
+#### Scenario: An agent is asked for a hollow part with holes
+
+- **WHEN** an agent is asked for an open box with 2 mm walls and four M5
+  tapped holes in a row on its rim
+- **THEN** the skill leads it to `add_shell` with the top face removed,
+  `add_hole` (`tapped`, `M5`) at the hole centres or one hole and
+  `pattern_linear`
+- **AND** tells it to check each step's `measured_change` against the
+  volume it expects
 
 ### Requirement: The skill names only real tools, correctly
 
