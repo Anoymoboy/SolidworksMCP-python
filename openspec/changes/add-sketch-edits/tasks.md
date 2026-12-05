@@ -8,7 +8,7 @@ work (ping SOLIDWORKS first, `CLAUDE.md` runbook #14).
 
 ## 1. Probe
 
-- [ ] 1.1 `spikes/sketch_edits/probe_sketch_edits.py`: `trim` (a cross;
+- [x] 1.1 `spikes/sketch_edits/probe_sketch_edits.py`: `trim` (a cross;
   `SketchTrim(0, ...)` with and without the entity selected, sketch vs model
   coordinates; what is left), `corner` (two short lines; `SketchTrim(1, ...)`),
   `extend` (`SketchExtend`), `convert` (`SketchUseEdge3` on a selected face

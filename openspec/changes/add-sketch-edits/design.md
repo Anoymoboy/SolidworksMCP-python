@@ -66,6 +66,29 @@ block's 60 x 40 outline), with the same IDs, read-back and errors.
 
 Additive. Rollback is reverting the change.
 
-## Open Questions
+## Probe Findings (task 1.1, 2026-12-05)
 
-Listed in Context; answered in "Probe Findings" before group 2.
+On a Top Plane sketch (sketch and model coordinates differ):
+1. **Select first, sketch coordinates.** `SketchTrim` and `SketchExtend` do
+   nothing unless the entity is selected (`Select4`); the pick point is in
+   sketch metres. With the horizontal line of a cross selected,
+   `SketchTrim(0, 0.045, 0.010, 0)` cut it back to 0..30 mm (the same
+   segment object, shortened).
+2. **Return values lie.** `SketchTrim(0, ...)` returned False although it
+   trimmed; corner trim and extend returned True. The tools judge by the
+   sketch read back, never the return.
+3. **A piece with no intersection is deleted.** Trimming a line that no
+   longer crosses anything removes the whole entity: the ID matching must
+   report it as removed.
+4. **Corner:** both lines selected, `SketchTrim(1, x, y, 0)` with the point
+   between them made them meet at their intersection (50 + 10 and 35 + 5 mm).
+5. **Extend:** with the line selected, `SketchExtend(x, y, 0)` near its end
+   ran it to the next entity (40 to 60 mm).
+6. **Convert:** a face selected by a model point (`SelectByID2("", "FACE",
+   ...)`) and `SketchUseEdge3(False, False)` added its four edges (60, 40,
+   60, 40 mm). Converting an edge that lies on an existing line adds a
+   duplicate, which breaks the profile: refuse a convert that would overlap
+   segments already there.
+7. Segments are read with `ISketch.GetSketchSegments`, `GetType` (0 line,
+   1 arc), `GetLength` and the line's `GetStartPoint2` / `GetEndPoint2`
+   (sketch metres). Converted segments are not in the adapter's registry.
