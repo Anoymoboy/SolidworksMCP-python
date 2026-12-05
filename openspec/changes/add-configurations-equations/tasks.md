@@ -48,7 +48,7 @@ SOLIDWORKS needs a restart.
 - [x] 2.4 Tools in `tools/configurations.py` and the dimension inputs:
   support levels (and `list_configurations` checked live), hints,
   classifier rules, tool counts. Verify: tool tests.
-- [ ] 2.5 Live tests (`tests/live/test_live_sw_configurations.py`): the
+- [x] 2.5 Live tests (`tests/live/test_live_sw_configurations.py`): the
   long variant (20 mm in `Long`, 10 mm in `Default`, volumes 0.1 %), a
   value for all, deleting the active configuration refused. Verify:
   passing live, then the user's sign-off.

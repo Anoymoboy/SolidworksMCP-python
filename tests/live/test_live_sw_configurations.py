@@ -89,9 +89,10 @@ async def test_a_long_variant(scratch):
     assert added["data"]["active"] == "Long"
     await _volume(adapter, "Long as copied", 24000.0)
 
-    listed = await _call(tools["list_configurations"], {}, "list_configurations")
+    listed = await tools["list_configurations"]()
+    evidence("list_configurations", listed)
     assert listed["status"] == "success", listed
-    assert "Default" in str(listed) and "Long" in str(listed)
+    assert listed["configurations"] == ["Default", "Long"]
 
     set_long = await _call(
         tools["set_dimension"],
