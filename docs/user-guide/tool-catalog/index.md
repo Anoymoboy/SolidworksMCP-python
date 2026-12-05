@@ -1,6 +1,6 @@
-# Tool Catalog — All 248 Tools
+# Tool Catalog — All 250 Tools
 
-This reference documents all **248 MCP tools** registered by the SolidWorks MCP server.
+This reference documents all **250 MCP tools** registered by the SolidWorks MCP server.
 Each section covers one functional category with parameter tables and copy-paste sample calls.
 
 ![Tool categories overview — 109 tools across 12 functional areas](../../assets/images/tool-categories-overview.svg)
@@ -10,7 +10,7 @@ Each section covers one functional category with parameter tables and copy-paste
 | Category | Count | Description |
 |----------|-------|-------------|
 | [Modeling Tools](modeling.md) | 30 | Create and manipulate SolidWorks parts, assemblies, and drawings — sketches, extrusions, revolves, dimensions, feature renaming, chamfers/fillets, and the document unit system. |
-| [Part Feature Tools](part-features.md) | 6 | Shells, drafts, ribs, linear patterns, Hole Wizard holes and cosmetic threads, each judged by the volume change it made (a feature that changes nothing is removed and reported). |
+| [Part Feature Tools](part-features.md) | 8 | Shells, drafts, ribs, linear patterns, Hole Wizard holes, cosmetic threads, and combining and splitting bodies, each judged by the volume change it made (a feature that changes nothing is removed and reported). |
 | [Sketching Tools](sketching.md) | 19 | Build 2-D sketch geometry (lines, circles, arcs, splines, polygons) and apply geometric constraints and dimensions. |
 | [Drawing Tools](drawing.md) | 14 | Create and edit 2-D technical drawings: add projected, section, and detail views, place annotations, and auto-dimension layouts. |
 | [Drawing Analysis Tools](drawing-analysis.md) | 8 | Quality-gate your drawings by analyzing dimensions, annotations, view coverage, standards compliance, and completeness. |

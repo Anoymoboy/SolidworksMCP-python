@@ -642,6 +642,8 @@ def _variant(kind: str, value: Any) -> Any:
         "entities": pythoncom.VT_ARRAY | pythoncom.VT_VARIANT,
         "doubles": pythoncom.VT_ARRAY | pythoncom.VT_R8,
         "dispatch": pythoncom.VT_DISPATCH,
+        "dispatches": pythoncom.VT_ARRAY | pythoncom.VT_DISPATCH,
+        "strings": pythoncom.VT_ARRAY | pythoncom.VT_BSTR,
     }[kind]
     return VARIANT(vt, value)
 

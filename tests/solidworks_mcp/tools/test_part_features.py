@@ -13,7 +13,9 @@ from solidworks_mcp.tools.part_features import (
     AddHoleInput,
     AddRibInput,
     AddShellInput,
+    CombineBodiesInput,
     PatternLinearInput,
+    SplitBodyInput,
     register_part_feature_tools,
 )
 
@@ -89,7 +91,7 @@ async def test_the_tools(mcp_server, mock_adapter, mock_config) -> None:  # noqa
     thread = await tools["add_cosmetic_thread"](
         {"edge": [10, 5, 5], "size": "M4", "length_mm": 5}
     )
-    assert count == 6
+    assert count == 8
     assert hole["message"].startswith("Made 1 Ø2.0 simple hole(s): Hole1")
     assert spread["status"] == "error" and spread["error_type"] == "invalid_input"
     assert thread["status"] == "error" and "circular edge" in thread["hint"]
@@ -125,3 +127,39 @@ async def test_cosmetic_thread_tool(mcp_server, mock_adapter, mock_config) -> No
     )
 
     assert thread["message"] == "Added cosmetic thread M4 5.0 mm long: Cosmetic Thread1"
+
+
+@pytest.mark.asyncio
+async def test_combine_and_split_tools(mcp_server, mock_adapter, mock_config) -> None:  # noqa: ANN001
+    await register_part_feature_tools(mcp_server, mock_adapter, mock_config)
+    tools: dict[str, Any] = {t.name: t.fn for t in await mcp_server.list_tools()}
+    await mock_adapter.create_part()
+    for x0, merge in ((0, True), (5, False)):
+        await mock_adapter.create_sketch("Front")
+        await mock_adapter.add_rectangle(x0, 0, x0 + 10, 10)
+        await mock_adapter.exit_sketch()
+        await mock_adapter.create_extrusion(
+            ExtrusionParameters(depth=10, merge_result=merge)
+        )
+
+    split = await tools["split_body"]({"plane": "Right Plane"})
+    combined = await tools["combine_bodies"](
+        {"operation": "add", "bodies": [[0, 5, 5], [10, 5, 5]]}
+    )
+    none = await tools["combine_bodies"]({"operation": "common", "bodies": [[0, 5, 5]]})
+
+    assert split["message"] == "Split with Right Plane: Split1, 3 body(ies)"
+    assert combined["message"] == "Add: Combine1, 2 body(ies) left"
+    assert none["status"] == "error" and none["error_type"] == "invalid_input"
+    with pytest.raises(ValueError):
+        SplitBodyInput(plane=" ")
+    with pytest.raises(ValueError):
+        CombineBodiesInput(operation="add", bodies=[[0, 0, 0]])
+
+
+def test_bodies_text() -> None:
+    from solidworks_mcp.tools.part_features import _bodies_text
+
+    assert _bodies_text(
+        {"bodies_after": [{"volume_mm3": 8000.0}, {"volume_mm3": 8000.0}]}
+    ) == ("2 body(ies) (8000.0 mm³, 8000.0 mm³)")

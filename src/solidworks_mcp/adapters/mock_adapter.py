@@ -3022,6 +3022,7 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
                 "thin_feature": params.thin_feature,
                 "thin_thickness": params.thin_thickness,
                 "thin_side": params.thin_side if params.thin_feature else None,
+                "merge_result": params.merge_result,
             },
             properties={"created": datetime.now().isoformat(), "mock": True},
         )
@@ -4548,6 +4549,107 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
                 "both_sides": bool(both_sides),
                 "direction": how,
                 "reverse_material": bool(reverse_material),
+                "change": built["change"],
+            },
+        )
+
+    def _mock_body_count(self) -> int:
+        """Solid bodies of the mock part: one, plus each unmerged extrusion,
+        plus what combines and splits changed."""
+        extrusions = [f for f in self._features.values() if f.type == "Extrusion"]
+        count = (1 if extrusions else 0) + sum(
+            1
+            for f in extrusions[1:]
+            if (f.parameters or {}).get("merge_result") is False
+        )
+        return count + sum(
+            int((f.parameters or {}).get("body_delta", 0))
+            for f in self._features.values()
+        )
+
+    async def combine_bodies(
+        self,
+        operation: str,
+        bodies: list[Any],
+        main_body: list[float] | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mock combining bodies: the body count falls, the volume is canned."""
+        from .solidworks.part_features import normalize_combine
+
+        def _error(message: str) -> AdapterResult[dict[str, Any]]:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=message)
+
+        try:
+            req = normalize_combine(operation, bodies, main_body)
+        except ValueError as exc:
+            return _error(str(exc))
+        guard = self._mock_doc_error({"Part"}, "combine_bodies")
+        if guard is not None:
+            return guard
+        points = req["bodies"] + ([req["main_body"]] if req["main_body"] else [])
+        _faces, error = self._mock_resolve_part_items(points)
+        if error:
+            return _error(error.replace("Face", "Body point"))
+        have = self._mock_body_count()
+        if have < len(points):
+            return _error(
+                f"The part has {have} solid body(ies); {req['operation']} needs "
+                f"{len(points)}. Extrude with merge_result false to keep bodies apart."
+            )
+        merged = len(req["bodies"]) - (1 if req["main_body"] is None else 0)
+        built = self._mock_part_feature(
+            "Combine", {"operation": req["operation"], "body_delta": -merged}, -100.0
+        )
+        built["change"].update(body_count_before=have, body_count_after=have - merged)
+        names = [f"Body{i + 1}" for i in range(len(req["bodies"]))]
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data={
+                "name": built["name"],
+                "operation": req["operation"],
+                "main_body": "Body0" if req["main_body"] else None,
+                "bodies": names,
+                "bodies_after": [
+                    {"name": f"Body{i + 1}", "volume_mm3": None}
+                    for i in range(have - merged)
+                ],
+                "change": built["change"],
+            },
+        )
+
+    async def split_body(self, plane: str) -> AdapterResult[dict[str, Any]]:
+        """Mock splitting the canned part with a standard plane: one more body."""
+        from .solidworks.part_features import plane_name
+
+        try:
+            name = plane_name(plane)
+        except ValueError as exc:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
+        guard = self._mock_doc_error({"Part"}, "split_body")
+        if guard is not None:
+            return guard
+        if name not in ("Front Plane", "Top Plane", "Right Plane"):
+            return AdapterResult(
+                status=AdapterResultStatus.ERROR,
+                error=f"No reference plane named {name!r}.",
+            )
+        have = self._mock_body_count()
+        if have == 0:
+            return AdapterResult(
+                status=AdapterResultStatus.ERROR,
+                error=f"{name!r} does not cut any solid body of the part.",
+            )
+        built = self._mock_part_feature("Split", {"plane": name, "body_delta": 1}, 0.0)
+        built["change"].update(body_count_before=have, body_count_after=have + 1)
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data={
+                "name": built["name"],
+                "plane": name,
+                "bodies_after": [
+                    {"name": f"Body{i + 1}", "volume_mm3": None}
+                    for i in range(have + 1)
+                ],
                 "change": built["change"],
             },
         )

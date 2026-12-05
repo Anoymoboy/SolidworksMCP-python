@@ -1115,6 +1115,33 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
             error_results_are_failures=False,
         )
 
+    async def combine_bodies(
+        self,
+        operation: str,
+        bodies: list[Any],
+        main_body: list[float] | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """combine_bodies through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "combine_bodies",
+            lambda: self.adapter.combine_bodies(operation, bodies, main_body),
+            input_dict={
+                "operation": operation,
+                "bodies": bodies,
+                "main_body": main_body,
+            },
+            error_results_are_failures=False,
+        )
+
+    async def split_body(self, plane: str) -> AdapterResult[dict[str, Any]]:
+        """split_body through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "split_body",
+            lambda: self.adapter.split_body(plane),
+            input_dict={"plane": plane},
+            error_results_are_failures=False,
+        )
+
     async def add_hole(
         self,
         points: list[Any],

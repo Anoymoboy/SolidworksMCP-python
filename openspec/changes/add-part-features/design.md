@@ -211,7 +211,11 @@ volume below matched the hand value to the last digit printed:
   1, `PreSplitBody()` returns the pieces, then `PostSplitBody2(pieces,
   False, origins, paths, "")` with one `VT_DISPATCH` null origin and one
   empty path per piece (empty arrays, `Empty` and `None` all return
-  nothing): two bodies of 8 000 mm3.
+  nothing): two bodies of 8 000 mm3. With a plane that misses the part,
+  `PreSplitBody` still returns the body and `PostSplitBody2` builds a split
+  that changes nothing (phase D): the change check deletes and reports it.
+- **bodies by point** (phase D): the face at the point, then
+  `IFace2.GetBody()` (flagged as a method) and `IBody2.Name`.
 
 ## Open Questions
 

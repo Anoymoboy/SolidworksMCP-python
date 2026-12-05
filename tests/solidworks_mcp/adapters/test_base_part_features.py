@@ -14,6 +14,8 @@ _CALLS = {
     "pattern_linear": (["C"], "Right Plane", 2, 10.0),
     "add_hole": ([[0.0, 0.0, 0.0]],),
     "add_cosmetic_thread": ([0.0, 0.0, 0.0], "M6", 5.0),
+    "combine_bodies": ("add", [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0]]),
+    "split_body": ("Right Plane",),
 }
 
 

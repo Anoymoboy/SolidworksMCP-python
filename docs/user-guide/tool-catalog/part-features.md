@@ -6,7 +6,7 @@ active part. Inputs are millimetres and degrees; faces are `face_id`s from
 
 > **Prerequisite:** An active part document.
 
-**Total tools in this category: 6**
+**Total tools in this category: 8**
 
 ## Judged by the change they make
 
@@ -140,4 +140,33 @@ diameter SOLIDWORKS takes from the standard.
 
 ```json
 {"edge": [60, 10, 0], "size": "M20", "length_mm": 30}
+```
+
+---
+
+### `combine_bodies`
+
+Add, subtract or intersect solid bodies, each named by a point on one of its
+faces (build separate bodies with `create_extrusion` and `merge_result:
+false`). `add` and `common` take two or more `bodies`; `subtract` keeps
+`main_body` and takes the `bodies` away from it. The reply lists the bodies
+left (`bodies_after`, with volumes).
+
+```json
+{"operation": "subtract", "main_body": [0, 10, 20], "bodies": [[30, 10, 20]]}
+```
+
+Two 20 mm cubes overlapping 10 mm: `add` leaves one body of 12 000 mm³,
+`subtract` 4 000 mm³ and `common` 4 000 mm³ (measured live).
+
+---
+
+### `split_body`
+
+Split every solid body a reference `plane` passes through, keeping each piece
+as a body in the part. The reply lists the bodies and their volumes. A plane
+that cuts no body is an error.
+
+```json
+{"plane": "Right Plane"}
 ```

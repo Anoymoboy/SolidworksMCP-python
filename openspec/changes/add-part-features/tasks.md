@@ -90,13 +90,13 @@ followed by `NewDocument` failing, means SOLIDWORKS needs a restart (pitfall
 
 ## 5. Phase D: combining and splitting bodies
 
-- [ ] 5.1 Helpers: operations, body points, the pieces' payload. Verify:
+- [x] 5.1 Helpers: operations, body points, the pieces' payload. Verify:
   unit tests at 100 %.
-- [ ] 5.2 Every layer and the real adapter: `combine_bodies` and
+- [x] 5.2 Every layer and the real adapter: `combine_bodies` and
   `split_body`. Verify: base, wrapper, mock and fake-COM tests.
-- [ ] 5.3 Tools, support levels, hints, classifier rules, tool counts.
+- [x] 5.3 Tools, support levels, hints, classifier rules, tool counts.
   Verify: tool tests.
-- [ ] 5.4 Live tests: the overlapping blocks added, subtracted and
+- [x] 5.4 Live tests: the overlapping blocks added, subtracted and
   intersected, the block halved by the Right Plane. Verify: passing live,
   then the user's sign-off.
 
