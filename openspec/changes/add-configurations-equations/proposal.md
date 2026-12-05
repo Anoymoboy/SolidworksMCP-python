@@ -47,8 +47,9 @@ Seven new tools (250 → 257) and a configuration option on two existing ones:
 - **`list_equations`** (read-only): every global variable and equation with
   its index, text, evaluated value and whether it is a global variable.
 - **`add_equation`**: a global variable (`"Width" = 40`) or an equation
-  (`"D1@Sketch1" = "Width" / 2`), in all configurations or the ones named;
-  the model is rebuilt and the evaluated value read back.
+  (`"D1@Sketch1" = "Width" / 2`), for all configurations (the probe found
+  the per-configuration calls refuse every form under late binding); the
+  model is rebuilt and the evaluated value read back.
 - **`edit_equation`** and **`delete_equation`**: by index or by the name on
   its left-hand side.
 

@@ -54,8 +54,8 @@ The server SHALL register `list_equations` (read-only), `add_equation`,
 entry's `index`, `equation` (its text), `name` (the left-hand side),
 `value` (evaluated, in model units: mm for lengths) and `global_variable`.
 `add_equation` SHALL take `equation` (SOLIDWORKS syntax, e.g. `"Width" = 40`
-or `"D1@Sketch1" = "Width" / 2`) and optional `configurations` (`all`, the
-default, or names), solve and rebuild, and read back the new entry's value.
+or `"D1@Sketch1" = "Width" / 2`), add it for all configurations, rebuild,
+and read back the new entry's value.
 `edit_equation` and `delete_equation` SHALL take `index` or `name`. An
 equation SOLIDWORKS cannot evaluate (unknown name, bad syntax, circular)
 SHALL be an error that leaves the model as it was.

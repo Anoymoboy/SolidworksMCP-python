@@ -70,7 +70,11 @@ and the active name.
 `set_dimension` with `configurations` maps `this` → 1, `all` → 2, a list →
 3 with the names as a `VARIANT` array, calls `SetSystemValue3(value_m,
 which, names)`, rebuilds, and reads the value back in each target
-configuration with `GetSystemValue3(3, [name])`. A non-zero return
+configuration by activating it and reading `SystemValue`, then returns to
+the configuration that was active (`GetSystemValue3` reads 0.0 for a
+configuration that needs a rebuild). `get_dimension` with `configuration`
+reads the same way. Names are checked against the list first, since
+`SetSystemValue3` returns 0 for an unknown one. A non-zero return
 (`swSetValueReturnStatus_e`) is an error naming the status (a driven
 dimension, for one). Without `configurations` the existing code runs.
 
@@ -78,13 +82,13 @@ dimension, for one). Without `configurations` the existing code runs.
 
 `list_equations` walks `GetCount` / `Equation(i)` / `Value(i)` /
 `GlobalVariable(i)`; the name is the quoted left-hand side. `add_equation`
-appends with `Add3(-1 or count, text, True, which, names)`, then
-`EvaluateAll` and a rebuild, then reads `Status` and the new entry; a
-failure deletes whatever the call left and is an error. `edit_equation`
-uses `SetEquationAndConfigurationOption`; `delete_equation` uses
-`Delete(i)`. Names resolve to an index by the listing (exact, then ignoring
-case). Values are reported in model units (mm for lengths) once the probe
-settles which unit `Value` returns.
+appends with `Add2(-1, text, True)` (for all configurations: `Add3` fails
+under late binding), rebuilds, and reads the new entry back; -1 is an error
+and leaves nothing. `edit_equation` puts the indexed `Equation` property,
+rebuilds and reads the text back; an unchanged text is an error.
+`delete_equation` uses `Delete(i)`. Names resolve to an index by the listing
+(exact, then ignoring case). Values are in model units (mm for lengths), as
+`Value` returns them.
 
 ### D5. The mock
 
@@ -96,10 +100,12 @@ dimension name to that dimension, so tests check the same shapes and errors.
 
 ## Risks / Trade-offs
 
-- **Unknown units.** `IEquationMgr.Value` may return metres or model units;
-  the probe decides, and the tool says which.
-- **A failed equation left behind.** If `Add3` leaves an entry that does not
-  evaluate, the tool deletes it, so the model is unchanged.
+- **Equations for all configurations only.** The per-configuration calls
+  refuse under late binding; a value that differs by configuration is set
+  with `set_dimension` and `configurations` instead.
+- **A failed equation left behind.** The probe found `Add2` adds nothing
+  when it refuses; the tool still compares the count before and after and
+  deletes any extra entry, so the model is unchanged.
 - **Rebuild errors.** A value that breaks a feature (a cut deeper than the
   part) rebuilds with errors; the tool reports `rebuild_model`'s errors
   rather than leaving them silent.
@@ -111,13 +117,29 @@ dimension name to that dimension, so tests check the same shapes and errors.
 
 Additive: existing calls behave as today. Rollback is reverting the change.
 
-## Open Questions
+## Probe Findings (task 1.1, 2026-12-04)
 
-To be settled by the probe (task 1.1), one case per process:
-1. `AddConfiguration2`: copy, activation, options; copying a configuration
-   that is not active.
-2. `DeleteConfiguration2` on the active and the last configuration.
-3. `SetSystemValue3` / `GetSystemValue3` with scopes and names; return
-   codes.
-4. `IEquationMgr` access, `Value` units, `Add3` index and failure,
-   `EvaluateAll` and rebuild, `Status` codes.
+Settled live on SOLIDWORKS 2025 with a 60 x 40 x 10 mm block (pitfall #59):
+1. `AddConfiguration2(name, "", "", 0, "", "", True)` copies the active
+   configuration (volume unchanged) and activates it; option 128 adds
+   without activating. To copy another configuration, show it first (D2
+   stands).
+2. `DeleteConfiguration2` returns False and deletes nothing for the active
+   configuration, the last one and an unknown name; True otherwise.
+   `ShowConfiguration2` returns False for an unknown name. The tools still
+   check names and the active one first, for a clear message.
+3. `SetSystemValue3` with 1 / 2 / 3 applies as asked (volumes 48 000,
+   36 000, 72 000 mm3 match by hand) and returns 0, also for an unknown
+   name, so names are checked first. `GetSystemValue3(3, [name])` returns
+   0.0 for a configuration that needs a rebuild, so it is not used: **D3
+   amended**, a value in another configuration is read by activating it,
+   reading `SystemValue` and returning to the configuration that was active.
+4. `GetEquationMgr` works once flagged; `Value(i)` is in model units.
+   `Add3` and `SetEquationAndConfigurationOption` return -1 with every
+   `ConfigNames` form, so **D4 amended**: `Add2(-1, text, True)` appends (it
+   returns the index, or -1 and adds nothing for an unknown name, bad
+   syntax or a loop); an edit puts the indexed `Equation` property and
+   reads the text back (a bad text is dropped silently); `Delete(i)`
+   returns -1 for a bad index. `EvaluateAll` and `Status` are not checks;
+   `EditRebuild3` alone makes the dimensions follow. Equations apply to all
+   configurations; `add_equation` loses its `configurations` field.

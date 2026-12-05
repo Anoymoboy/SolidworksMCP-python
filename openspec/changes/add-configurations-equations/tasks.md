@@ -16,7 +16,7 @@ SOLIDWORKS needs a restart.
 
 ## 1. Probe the calls (no tools yet)
 
-- [ ] 1.1 Probe, `spikes/configurations/probe_configurations.py`, on a
+- [x] 1.1 Probe, `spikes/configurations/probe_configurations.py`, on a
   10 mm extruded block built with the existing tools:
   - `configs`: `AddConfiguration2` (copy, activation, option 128), the
     list and `ActiveConfiguration` after; copying a configuration that is
