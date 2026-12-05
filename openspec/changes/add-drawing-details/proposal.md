@@ -60,7 +60,7 @@ Eleven planned tools become real and two are new (257 → 259):
   dimension's value in mm and its text.
 - **The sheet:** `update_sheet_format` (paper size, scale, first or third
   angle projection, an optional sheet format file) and `update_title_block`
-  (title, drawing number, drawn, checked and approved by, date, material,
+  (title, drawing number, drawn, checked and approved by, date,
   revision as drawing properties), read back from the sheet and the
   properties.
 - **Reading back:** `analyze_drawing_views` (every view's name, type,

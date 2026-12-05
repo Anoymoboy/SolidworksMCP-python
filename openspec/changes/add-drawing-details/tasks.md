@@ -21,7 +21,7 @@ folder, and a drawing of it with a front view at 1:1.
 
 ## 1. Probe the calls (no tools yet)
 
-- [ ] 1.1 Probe, `spikes/drawings/probe_drawing_details.py`:
+- [x] 1.1 Probe, `spikes/drawings/probe_drawing_details.py`:
   - `transform`: `ModelToViewTransform`, `Position`, `ScaleDecimal` and
     `GetOutline` of the front view; where the plate's corners and the hole
     centre land on the sheet; the same at 1:2;
@@ -67,7 +67,7 @@ folder, and a drawing of it with a front view at 1:1.
   levels, hints, classifier rules, tool counts (257 → 258). Verify: tool
   tests.
 - [ ] 2.5 Live tests (`tests/live/test_live_sw_drawing_views.py`): the
-  section (40 x 10 mm outline), the detail at 2:1, a projected view right
+  section (10 x 40 mm outline at 1:1), the detail at 2:1, a projected view right
   of the front, an unknown parent refused. Verify: passing live, then the
   user's sign-off.
 

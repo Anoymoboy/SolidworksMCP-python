@@ -24,17 +24,18 @@ outside the parent's model, or a call after which the sheet has no new view
 SHALL be an error naming the views, with nothing left behind.
 
 #### Scenario: A section through the middle
-- **WHEN** a drawing has a front view at 1:1 of a 60 x 40 x 10 mm plate
+- **WHEN** a drawing at 1:1 has a front view of a 60 x 40 x 10 mm plate
   with a 10 mm hole through its centre, and `create_section_view` cuts it
   `vertical` through the centre
 - **THEN** the reply's `type` is `section`, its `parent` is the front view,
-  and its outline is 40 x 10 mm within 1 mm (the cut face at 1:1)
+  and its outline less the view margin is 10 mm wide and 40 mm tall within
+  0.5 mm (the cut face at 1:1)
 
 #### Scenario: A detail at twice the scale
 - **WHEN** `create_detail_view` circles the hole with `radius_mm` 8 and
   `scale` 2
 - **THEN** the reply's `type` is `detail`, its scale is `2:1`, and its
-  outline is about 32 mm across
+  `parent` is the front view
 
 #### Scenario: An unknown parent
 - **WHEN** `create_section_view` names a view the sheet does not have
@@ -71,7 +72,9 @@ The server SHALL implement `update_sheet_format` (`paper_size`, optional
 `width_mm` and `height_mm` for `custom`, `scale`, `projection` `first` or
 `third`, `format_file`) and `update_title_block` (any of `title`,
 `drawing_number`, `drawn_by`, `checked_by`, `approved_by`, `date`,
-`material`, `revision`, `company`). The sheet reply SHALL read the paper
+`revision`, `company`); `title` SHALL be written to the referenced model's
+`Description`, which the standard title blocks show, and the reply SHALL
+say the model changed. The sheet reply SHALL read the paper
 size, its width and height in mm, the scale and the projection back from
 the sheet; the title block reply SHALL read every field back from the
 drawing's properties and list which sheet notes show it. An unknown paper
@@ -82,8 +85,10 @@ size or a field that does not read back as written SHALL be an error.
 - **THEN** the reply reads 420 x 297 mm, scale 1:2 and first angle
 
 #### Scenario: Title block fields
-- **WHEN** `update_title_block` sets `title` "Plate" and `drawn_by` "MS"
-- **THEN** both read back as written
+- **WHEN** `update_title_block` sets `title` "Plate" and `drawn_by` "MS" on
+  an A3 sheet with the standard format
+- **THEN** both read back as written, and the title block's notes show
+  "Plate" and "MS"
 
 ### Requirement: A drawing is read back and checked for completeness
 The server SHALL implement `analyze_drawing_views`,

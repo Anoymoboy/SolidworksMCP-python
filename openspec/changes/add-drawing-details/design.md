@@ -122,7 +122,7 @@ with `width_mm` and `height_mm`), `scale` (number or "1:2"),
 `projection` (`first` or `third`), `format_file` (optional `.slddrt`); read
 back from `ISheet.GetProperties2`. `update_title_block`: any of `title`,
 `drawing_number`, `drawn_by`, `checked_by`, `approved_by`, `date`,
-`material`, `revision`, `company`, written as the drawing's custom
+`revision`, `company`, written as the drawing's custom
 properties under the names the default title block reads (settled by the
 probe); the reply reads every property back and lists the title block notes
 that show each.
@@ -164,6 +164,44 @@ The planned tools returned `not_supported`; their new inputs replace inputs
 nothing read. Existing drawing tools are unchanged. Rollback is reverting the
 change.
 
-## Open Questions
+## Probe Findings (task 1.1, 2026-12-05)
 
-Listed in Context; each is answered in "Probe Findings" before group 2.
+Settled live on SOLIDWORKS 2025 with the 60 x 40 x 10 mm plate (pitfall
+#60):
+1. **D1 stands:** `ModelToViewTransform.ArrayData` maps a model point to the
+   sheet as `t + scale * (p . R)` in metres, for model and projected views,
+   computed in Python (`MathUtility` fails under late binding). A detail
+   view's transform has its own origin, so points in a detail view are
+   mapped through its parent and the detail's offset (phase B).
+2. **Sheet first:** the default template gives a 2:1 sheet with no format,
+   and `create_drawing_view`'s `scale` is ignored; the live tests set the
+   sheet scale first. View outlines carry a 4.3 mm margin per side.
+3. **Section, detail, projected (D4):** the section line is sketched in
+   sheet metres in the active parent, past its outline;
+   `CreateSectionViewAt5(..., 0, None, 0)` makes type 2. The detail circle's
+   radius is the model radius times the parent's scale; type 3, and its
+   outline is not the circle's size, so a detail is checked by its scale and
+   label. A projected view needs the parent active and selected (null
+   callout) before each call; type 4, aligned, on the side of the point.
+4. **Dimensions (D5):** edges are selected at the mapped point nudged 0.5 mm
+   into the part; `AddDimension2` gives a distance (type 2) or a diameter
+   (type 6); `Extension.AddDimension` returned None and is not used. A
+   point off the part selects nothing. `AutoDimension(1, scheme, 1, scheme,
+   1)` adds baseline dimensions. `AddHoleCallout2` works on plain and Hole
+   Wizard holes; its text is the prefix, value and suffix.
+5. **Sheet (D6):** `SetupSheet5` with the format code equal to the paper
+   code (A4 6, A3 8, ...) loads the standard format; `GetProperties2()`
+   reads size, format, scale, projection and the size in metres. Custom
+   sizes need a format file (phase C settles the form).
+6. **Title block (D6 amended):** the standard formats show the drawing's
+   `DrawnBy`, `DrawnDate`, `CheckedBy`, `CheckedDate`,
+   `EngineeringApproval`, `EngAppDate`, `CompanyName` and `Revision`, and the
+   model's `Description` (the title), `Material` and `Finish`; the drawing
+   number field shows the file name. So `title` is written to the model's
+   `Description` (the reply says the part changed), `material` stays
+   `set_material`'s, `drawing_number` is written as a drawing property and
+   reported as shown nowhere unless the format reads it, and `approved_by`
+   is `EngineeringApproval`.
+7. **Inspection (D7):** views walk from `GetFirstView` (the sheet) by
+   `GetNextView`; `GetDisplayDimensions` and the annotation chain read every
+   dimension (value through `GetDimension2(0).Value`) and annotation type.
