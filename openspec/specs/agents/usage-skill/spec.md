@@ -34,7 +34,9 @@ cover:
   `configurations` (this, all or names) and `get_dimension` with
   `configuration`; global variables and equations with `list_equations`,
   `add_equation`, `edit_equation` and `delete_equation`, each value read
-  back after the rebuild;
+  back after the rebuild; a family of configurations from a design table
+  with `create_design_table`, `read_design_table`, `edit_design_table`
+  and `delete_design_table` (Excel required), each value read back;
 - the part features: `add_shell` (walls and removed faces), `add_draft`
   (neutral face and angle), `add_rib` (an open sketch), `pattern_linear`
   (rows and grids), `add_hole` (standard holes by size, tapped holes with

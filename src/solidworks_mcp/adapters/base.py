@@ -2426,6 +2426,48 @@ class SolidWorksAdapter(ABC):
             error="get_model_geometry_summary is not implemented by this adapter",
         )
 
+    async def create_design_table(
+        self, parameters: list[str], rows: list[dict[str, Any]]
+    ) -> AdapterResult[dict[str, Any]]:
+        """Make a design table on the active part: a configuration per row.
+
+        ``parameters`` are dimension full names; each row is
+        ``{"configuration": name, "values": [mm, ...]}``.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``table`` (as read), ``values`` (each
+            configuration's dimensions read back) and ``configurations``.
+        """
+        return self._not_implemented("create_design_table")
+
+    async def read_design_table(self) -> AdapterResult[dict[str, Any]]:
+        """The active part's design table.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``exists``, ``parameters`` and ``rows``.
+        """
+        return self._not_implemented("read_design_table")
+
+    async def edit_design_table(
+        self,
+        cells: dict[str, dict[str, float]] | None = None,
+        add_rows: list[dict[str, Any]] | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Change cells and add rows (new configurations) of the design table.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: As ``create_design_table``.
+        """
+        return self._not_implemented("edit_design_table")
+
+    async def delete_design_table(self) -> AdapterResult[dict[str, Any]]:
+        """Delete the design table; the configurations and values stay.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``deleted`` and ``configurations``.
+        """
+        return self._not_implemented("delete_design_table")
+
     async def import_model(
         self, file_path: str, save_as: str | None = None
     ) -> AdapterResult[dict[str, Any]]:

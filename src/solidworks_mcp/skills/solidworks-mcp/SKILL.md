@@ -99,7 +99,9 @@ feature SolidWorks builds that changes nothing is deleted and reported as
   every configuration; without it, the active one only). `get_dimension`
   with `configuration` reads another configuration without switching;
   `activate_configuration` switches; `delete_configuration` refuses the
-  active one.
+  active one. A whole family at once: `create_design_table` (dimension
+  names and a row of values per configuration; needs Excel), then
+  `edit_design_table` and `read_design_table`.
 - **Driven sizes**: `add_equation` with `"Width" = 60` (a global variable),
   then `"D1@Sketch1" = "Width" / 2` (full names from
   `list_model_dimensions`; names in double quotes, mm). Change the design

@@ -6,7 +6,7 @@ with global variables and equations. Lengths are millimetres.
 
 > **Prerequisite:** An active part document.
 
-**Total tools in this category: 7**
+**Total tools in this category: 11**
 
 ## Read back every time
 
@@ -130,3 +130,52 @@ first.
 |-----------|------|----------|---------|-------------|
 | `index` | `int` | one of | — | The equation's index |
 | `name` | `str` | one of | — | The name it sets |
+
+## Design tables
+
+A design table is an Excel sheet inside the part: a column per dimension and
+a row per configuration. SOLIDWORKS makes a configuration for each row and
+drives its dimensions from the sheet. These tools need Microsoft Excel
+installed and licensed; without it they fail with `excel_unavailable`.
+
+### `create_design_table`
+
+Make the table from dimension full names (`list_model_dimensions`) and a row
+per configuration. Each configuration's values are read back by activating
+it.
+
+| Parameter | Type | Required | Default | Description |
+|-----------|------|----------|---------|-------------|
+| `parameters` | `List[str]` | ✅ | — | Dimension full names, one per column |
+| `rows` | `List[object]` | ✅ | — | `{"configuration": "Short", "values": [10]}`, mm, one value per parameter |
+
+```json
+{"parameters": ["D1@Boss-Extrude1"],
+ "rows": [{"configuration": "Short", "values": [10]},
+          {"configuration": "Medium", "values": [20]},
+          {"configuration": "Long", "values": [30]}]}
+```
+
+A 60 x 40 mm block made this way read 24 000, 48 000 and 72 000 mm³ in its
+three configurations (measured live).
+
+### `read_design_table`
+
+The table's `parameters` and `rows` as the sheet holds them; `exists` is
+false when the part has none. No parameters.
+
+### `edit_design_table`
+
+Change values (`cells`, by configuration and parameter) or add rows
+(`add_rows`, new configurations). Rows are never removed here: delete a
+configuration with `delete_configuration`.
+
+```json
+{"cells": {"Long": {"D1@Boss-Extrude1": 40}},
+ "add_rows": [{"configuration": "XL", "values": [50]}]}
+```
+
+### `delete_design_table`
+
+Delete the table; the configurations stay with their values. No parameters.
+

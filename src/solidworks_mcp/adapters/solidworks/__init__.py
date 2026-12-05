@@ -2,6 +2,7 @@
 
 from .configurations import SolidWorksConfigurationsMixin
 from .cut_features import SolidWorksCutFeaturesMixin
+from .design_tables import SolidWorksDesignTablesMixin
 from .documentation import SolidWorksDocumentationMixin
 from .drawing_balloons import SolidWorksDrawingBalloonsMixin
 from .drawing_dimensions import SolidWorksDrawingDimensionsMixin
@@ -55,6 +56,7 @@ __all__ = [
     "SolidWorksCutFeaturesMixin",
     "SolidWorksMatesMixin",
     "SolidWorksModelImportMixin",
+    "SolidWorksDesignTablesMixin",
     "SolidWorksDrawingInspectMixin",
     "SolidWorksDrawingSheetMixin",
     "SolidWorksFeaturesMixin",

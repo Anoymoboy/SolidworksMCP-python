@@ -461,6 +461,51 @@ DEFAULT_RULES: tuple[ErrorRule, ...] = (
         ),
     ),
     ErrorRule(
+        error_type="excel_unavailable",
+        hint=(
+            "Design tables are Excel sheets inside the part: install and license "
+            "Microsoft Excel, or set each configuration's values with "
+            "add_configuration and set_dimension (configurations) instead."
+        ),
+        patterns=(r"design tables need Microsoft Excel",),
+    ),
+    ErrorRule(
+        error_type=INVALID_INPUT,
+        hint=(
+            "Design tables: parameters are dimension full names "
+            "(list_model_dimensions); each row a configuration and one value (mm) "
+            "per parameter; cells change existing rows, add_rows adds new ones; "
+            "read_design_table shows the table."
+        ),
+        patterns=(
+            r"parameters must list dimension full names",
+            r"Each parameter (must be a dimension full name|may be listed once)",
+            r"(rows|add_rows) must list rows such as",
+            r"Each of (rows|add_rows) must be an object",
+            r"Row .* needs \d+ value\(s\)",
+            r"Each configuration may have one row",
+            r"cells must map configurations to values",
+            r"must be a number in mm",
+            r"Give cells to change or add_rows",
+            r"No (row|parameter) .* in the design table",
+            r"already has a row",
+            r"The part (has no|already has a) design table",
+        ),
+    ),
+    ErrorRule(
+        error_type=OPERATION_FAILED,
+        hint=(
+            "Read the table back with read_design_table and the values with "
+            "get_dimension (configuration); a value the part can't take does not "
+            "read back."
+        ),
+        patterns=(
+            r"SOLIDWORKS did not make configuration",
+            r"in .* reads .* mm, not .* mm",
+            r"SOLIDWORKS did not (select|delete) the design table",
+        ),
+    ),
+    ErrorRule(
         error_type="not_found",
         hint="Give the full path of an existing STEP, IGES or Parasolid file.",
         patterns=(r"No file to import at",),

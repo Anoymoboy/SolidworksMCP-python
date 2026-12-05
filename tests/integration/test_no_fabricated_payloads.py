@@ -56,7 +56,6 @@ ADAPTER_FREE_TOOLS = {
     # These refuse honestly instead of inventing a result.
     "check_drawing_standards",
     "execute_workflow",
-    "manage_design_table",
     "optimize_performance",
     "analyze_macro",
     "batch_execute_macros",

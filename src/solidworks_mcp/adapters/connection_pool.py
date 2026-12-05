@@ -2307,6 +2307,38 @@ class ConnectionPoolAdapter(SolidWorksAdapter):
             "undo", lambda adapter: adapter.undo(count)
         )
 
+    async def create_design_table(
+        self, parameters: list[str], rows: list[dict[str, Any]]
+    ) -> AdapterResult[dict[str, Any]]:
+        """create_design_table using pool."""
+        return await self._execute_with_pool(
+            "create_design_table",
+            lambda adapter: adapter.create_design_table(parameters, rows),
+        )
+
+    async def read_design_table(self) -> AdapterResult[dict[str, Any]]:
+        """read_design_table using pool."""
+        return await self._execute_with_pool(
+            "read_design_table", lambda adapter: adapter.read_design_table()
+        )
+
+    async def edit_design_table(
+        self,
+        cells: dict[str, dict[str, float]] | None = None,
+        add_rows: list[dict[str, Any]] | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """edit_design_table using pool."""
+        return await self._execute_with_pool(
+            "edit_design_table",
+            lambda adapter: adapter.edit_design_table(cells, add_rows),
+        )
+
+    async def delete_design_table(self) -> AdapterResult[dict[str, Any]]:
+        """delete_design_table using pool."""
+        return await self._execute_with_pool(
+            "delete_design_table", lambda adapter: adapter.delete_design_table()
+        )
+
     async def import_model(
         self, file_path: str, save_as: str | None = None
     ) -> AdapterResult[dict[str, Any]]:

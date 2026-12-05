@@ -144,7 +144,7 @@
 | `automation_start_macro_recording` | Starts SolidWorks macro recording (simulated) | ISldWorks::RunMacro2 |
 | `automation_stop_macro_recording` | Stops macro recording (simulated) | ISldWorks::RunMacro2 |
 | `batch_process_files` | Batch rebuild/export across a directory (simulated) | ISldWorks / IModelDoc2 |
-| `manage_design_table` | Create/update Excel-driven design tables (simulated) | IDesignTable |
+| `create_design_table` / `read_design_table` / `edit_design_table` / `delete_design_table` | Excel-driven design tables | IDesignTable |
 | `execute_workflow` | Sequential/parallel tool pipeline (simulated) | Internal |
 | `create_template` | Creates a blank document template file (simulated) | ISldWorks::NewDocument |
 | `optimize_performance` | Suggests/applies SW performance settings (simulated) | ISldWorks::SetUserPreferenceIntegerValue |
@@ -406,8 +406,8 @@ Extends `IModelDoc2` for drawings: sheets, views, annotations, BOM tables, revis
 | `IConfiguration.Name` | Implemented | `active` in every configuration reply |
 | `IDimension.SetSystemValue3` (this / all / named) | Implemented | `set_dimension` with `configurations`; `get_dimension` with `configuration` reads by activating it |
 | `IConfiguration.Comment` | **Missing** (Low) | Read config description |
-| Design table (`IDesignTable`) | Simulated | `manage_design_table` (no real COM) |
-| `GetDesignTable` | **Missing** (Medium) | Read existing design table |
+| Design table (`IDesignTable`, the embedded worksheet) | Implemented | `create_design_table`, `read_design_table`, `edit_design_table`, `delete_design_table` |
+| `GetDesignTable` | Implemented | `read_design_table` |
 | `InsertFamilyTableMate` | **Missing** (Low) | Mate config in family table |
 | Explode states per config | **Missing** (Low) | Per-config explode |
 | Display states | **Missing** (Low) | Appearance per config |

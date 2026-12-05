@@ -2,8 +2,8 @@
 
 Use these when the workflow is already defined and you need repeatable execution.
 Recommended order: generate_vba_code for complex steps, record or stop a macro when a
-manual flow should be captured, batch_process_files for many files, manage_design_table
-for configuration-driven variants, execute_workflow for scripted pipelines,
+manual flow should be captured, batch_process_files for many files, execute_workflow
+for scripted pipelines,
 create_template for reusable standards, and optimize_performance for tuning.
 """
 
@@ -159,58 +159,6 @@ class BatchProcessInput(CompatInput):
         """
         if self.operation_type is None:
             self.operation_type = self.batch_operation or self.operation or "export"
-
-
-class DesignTableInput(CompatInput):
-    """Input schema for design table operations.
-
-    Attributes:
-        auto_create_configurations (bool): The auto create configurations value.
-        auto_update (bool): The auto update value.
-        configurations (list[str]): The configurations value.
-        create_configurations (bool): The create configurations value.
-        excel_file (str | None): The excel file value.
-        model_path (str | None): The model path value.
-        operation (str | None): The operation value.
-        parameters (list[str]): The parameters value.
-        table_file (str | None): The table file value.
-        table_type (str | None): The table type value.
-    """
-
-    table_type: str | None = Field(
-        default=None, description="Type of design table (create, update, import)"
-    )
-    model_path: str | None = Field(default=None, description="Model path alias")
-    table_file: str | None = Field(default=None, description="Design table file alias")
-    operation: str | None = Field(default=None, description="Operation alias")
-    auto_update: bool = Field(default=False, description="Auto update alias")
-    create_configurations: bool = Field(
-        default=False, description="Create configurations alias"
-    )
-    auto_create_configurations: bool = Field(
-        default=False, description="Auto-create alias"
-    )
-    excel_file: str | None = Field(
-        default=None, description="Excel file path for import/export"
-    )
-    parameters: list[str] = Field(
-        default=[], description="Parameters to include in design table"
-    )
-    configurations: list[str] = Field(default=[], description="Configuration names")
-
-    def model_post_init(self, __context: Any) -> None:
-        """Provide model post init support for the design table input.
-
-        Args:
-            __context (Any): The context value.
-
-        Returns:
-            None: None.
-        """
-        if self.table_type is None:
-            self.table_type = self.operation or "create"
-        if self.create_configurations:
-            self.auto_create_configurations = True
 
 
 class WorkflowInput(CompatInput):
@@ -456,39 +404,6 @@ End Sub
         }
 
     @mcp.tool()
-    async def manage_design_table(input_data: DesignTableInput) -> dict[str, Any]:
-        """Create, read or update a design table (an Excel sheet that drives a model's configurations).
-
-        Not available yet: no adapter implements it, so every call returns an error with
-        `error_type: "not_supported"`. It is planned for a future release. To list a
-        model's configurations today, use `list_configurations`. Changes: once
-        available, inserts or edits the design table and its configurations. Returns:
-        once available, the table's state under `data`.
-
-        Args:
-            input_data: The design table. Nothing is required: give `model_path`,
-                `operation` and `excel_file`; `parameters`, `configurations` and the
-                auto-update switches have defaults.
-
-        Returns:
-            dict[str, Any]: The result, or a `not_supported` error.
-        """
-        require_capability(
-            adapter,
-            "manage_design_table",
-            "Active adapter does not support manage_design_table; no "
-            f"{input_data.table_type} operation was performed.",
-        )
-        result = await adapter.manage_design_table(input_data.model_dump())
-        require_success(result, "Design table management failed")
-        return {
-            "status": "success",
-            "message": f"Design table {input_data.table_type} completed",
-            "data": result.data,
-            "execution_time": result.execution_time,
-        }
-
-    @mcp.tool()
     async def execute_workflow(input_data: WorkflowInput) -> dict[str, Any]:
         """Run a named sequence of tool steps, in order or in parallel, with an error policy.
 
@@ -584,7 +499,7 @@ End Sub
             "execution_time": result.execution_time,
         }
 
-    tool_count = 8  # Number of tools registered
+    tool_count = 7  # Number of tools registered
     return tool_count
 
 
