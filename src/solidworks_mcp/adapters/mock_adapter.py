@@ -249,6 +249,8 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
         # Drawing views placed via create_drawing_view / add_drawing_view /
         # create_technical_drawing, in sheet order. See list_drawing_views.
         self._drawing_views: list[str] = []
+        # Each view's details (type, parent, scale, outline) by name.
+        self._drawing_view_info: dict[str, dict[str, Any]] = {}
         # Reference planes created via create_reference_plane, in creation
         # order, used to invent sequential "PlaneN" names. Shared feature
         # tree counter with create_axis mirrors the live adapter's
@@ -5271,6 +5273,13 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
 
         before = len(self._drawing_views)
         self._drawing_views.append(f"Drawing View{before + 1}")
+        self._mock_record_view(
+            self._drawing_views[-1],
+            float(data.get("position_x", 100.0)),
+            float(data.get("position_y", 150.0)),
+            orientation=f"*{orientation.strip().title()}",
+            model=str(model_path),
+        )
         self._operation_count += 1
 
         return AdapterResult(
@@ -5344,6 +5353,10 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
         before = len(self._drawing_views)
         added = [f"Drawing View{before + offset}" for offset in (1, 2, 3)]
         self._drawing_views.extend(added)
+        for index, name in enumerate(added):
+            self._mock_record_view(
+                name, 100.0 + 120.0 * index, 150.0, model=str(model_path)
+            )
         self._operation_count += 1
 
         return AdapterResult(
@@ -5393,6 +5406,239 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
                 "font_size_points": font_points or None,
             },
             execution_time=self._delays["model_operation"],
+        )
+
+    # ---- drawing views (add-drawing-details, phase A) ------------------------------
+
+    def _mock_record_view(
+        self,
+        name: str,
+        x: float,
+        y: float,
+        *,
+        kind: int = 7,
+        orientation: str | None = "*Front",
+        scale: tuple[float, float] = (1.0, 1.0),
+        parent: str | None = None,
+        model: str | None = None,
+        size: tuple[float, float] = (60.0, 40.0),
+    ) -> dict[str, Any]:
+        """Record a view of the canned 60 x 40 x 10 mm plate centred at (x, y)."""
+        k = scale[0] / scale[1]
+        half_w, half_h = size[0] * k / 2 + 4.3, size[1] * k / 2 + 4.3
+        raw = {
+            "name": name,
+            "type": kind,
+            "orientation": orientation,
+            "scale_ratio": list(scale),
+            "scale_decimal": k,
+            "parent": parent,
+            "model": model,
+            "outline_mm": [
+                round(x - half_w, 3),
+                round(y - half_h, 3),
+                round(x + half_w, 3),
+                round(y + half_h, 3),
+            ],
+        }
+        self._drawing_view_info[name] = raw
+        return raw
+
+    def _mock_view(self, name: str) -> dict[str, Any] | str:
+        """The raw view ``name`` (case ignored), or the unknown-view message."""
+        from .solidworks import drawing_views as _dv
+
+        folded = name.casefold()
+        found = next((n for n in self._drawing_views if n.casefold() == folded), None)
+        if found is None:
+            return _dv.unknown_view(name, self._drawing_views)
+        return self._drawing_view_info.get(found) or self._mock_record_view(
+            found, 100.0, 150.0
+        )
+
+    def _mock_to_sheet(self, raw: dict[str, Any], point: list[float]) -> list[float]:
+        """A plate point on the sheet in a front-like view."""
+        out = raw["outline_mm"]
+        cx, cy = (out[0] + out[2]) / 2, (out[1] + out[3]) / 2
+        k = raw["scale_decimal"]
+        return [
+            round(cx + k * (point[0] - 30.0), 3),
+            round(cy + k * (point[1] - 20.0), 3),
+        ]
+
+    def _mock_spot(
+        self, parent: dict[str, Any], side: str, half: float | None = None
+    ) -> list[float]:
+        """Where a new view goes on ``side`` of ``parent``, clear of the others."""
+        from .solidworks import drawing_views as _dv
+
+        box = _dv.shrink(parent["outline_mm"])
+        others = [
+            self._drawing_view_info[n]["outline_mm"]
+            for n in self._drawing_views
+            if n != parent["name"] and n in self._drawing_view_info
+        ]
+        if half is None:
+            half = max(box[2] - box[0], box[3] - box[1]) / 2
+        return _dv.place(box, side, half, others)
+
+    def _mock_add_view(
+        self, before: list[str], raw: dict[str, Any]
+    ) -> AdapterResult[dict[str, Any]]:
+        from .solidworks import drawing_views as _dv
+
+        self._drawing_views.append(raw["name"])
+        self._operation_count += 1
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data={**_dv.describe(raw), "views": list(self._drawing_views)},
+        )
+
+    def _mock_parent(
+        self, operation: str, name: str, point: list[float] | None
+    ) -> dict[str, Any] | AdapterResult[dict[str, Any]]:
+        """The parent view, or the error (wrong document, unknown view, point outside)."""
+        from .solidworks import drawing_views as _dv
+
+        guard = self._mock_doc_error({"Drawing"}, operation)
+        if guard is not None:
+            return guard
+        raw = self._mock_view(name)
+        if isinstance(raw, str):
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=raw)
+        if point is not None:
+            sheet = self._mock_to_sheet(raw, point)
+            if not _dv.inside(_dv.shrink(raw["outline_mm"]), sheet, 0.5):
+                return AdapterResult(
+                    status=AdapterResultStatus.ERROR,
+                    error=_dv.outside_message(point, raw["name"], sheet),
+                )
+        return raw
+
+    async def create_section_view(
+        self,
+        view: str,
+        through_mm: list[float],
+        direction: str = "vertical",
+        label: str | None = None,
+        flip: bool = False,
+        position_mm: list[float] | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mock a section through a plate point: 10 mm deep, as the plate is."""
+        from .solidworks import drawing_views as _dv
+
+        try:
+            parent_name = _dv.view_name(view)
+            through = _dv.point_mm(through_mm, "through_mm")
+            way = _dv.choice(direction, _dv.DIRECTIONS, "direction")
+            position = _dv.sheet_point(position_mm)
+        except ValueError as exc:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
+        parent = self._mock_parent("create_section_view", parent_name, through)
+        if isinstance(parent, AdapterResult):
+            return parent
+        before = list(self._drawing_views)
+        text = label or _dv.next_label(before)
+        vertical = way == "vertical"
+        where = position or self._mock_spot(parent, "right" if vertical else "below")
+        raw = self._mock_record_view(
+            f"Section View {text}-{text}",
+            *where,
+            kind=2,
+            orientation=None,
+            scale=tuple(parent["scale_ratio"]),
+            parent=parent["name"],
+            model=parent["model"],
+            size=(10.0, 40.0) if vertical else (60.0, 10.0),
+        )
+        return self._mock_add_view(before, raw)
+
+    async def create_detail_view(
+        self,
+        view: str,
+        center_mm: list[float],
+        radius_mm: float,
+        scale: Any = None,
+        label: str | None = None,
+        position_mm: list[float] | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mock a detail circle around a plate point."""
+        from .solidworks import drawing_views as _dv
+
+        try:
+            parent_name = _dv.view_name(view)
+            centre = _dv.point_mm(center_mm, "center_mm")
+            if (
+                isinstance(radius_mm, bool)
+                or not isinstance(radius_mm, (int, float))
+                or radius_mm <= 0
+            ):
+                raise ValueError("radius_mm must be a positive model length in mm.")
+            ratio = None if scale is None else _dv.parse_scale(scale)
+            position = _dv.sheet_point(position_mm)
+        except ValueError as exc:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
+        parent = self._mock_parent("create_detail_view", parent_name, centre)
+        if isinstance(parent, AdapterResult):
+            return parent
+        before = list(self._drawing_views)
+        text = label or _dv.next_label(before)
+        s1, s2 = ratio or (2 * parent["scale_decimal"], 1.0)
+        where = position or self._mock_spot(parent, "right", radius_mm * s1 / s2 + 5.0)
+        raw = self._mock_record_view(
+            f"Detail View {text} ({s1:g} : {s2:g})",
+            *where,
+            kind=3,
+            orientation=None,
+            scale=(s1, s2),
+            parent=parent["name"],
+            model=parent["model"],
+            size=(2 * radius_mm, 2 * radius_mm),
+        )
+        return self._mock_add_view(before, raw)
+
+    async def create_projected_view(
+        self, view: str, side: str, position_mm: list[float] | None = None
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mock a projected view of the plate on one side of its parent."""
+        from .solidworks import drawing_views as _dv
+
+        try:
+            parent_name = _dv.view_name(view)
+            where_to = _dv.choice(side, _dv.SIDES, "side")
+            position = _dv.sheet_point(position_mm)
+        except ValueError as exc:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
+        parent = self._mock_parent("create_projected_view", parent_name, None)
+        if isinstance(parent, AdapterResult):
+            return parent
+        before = list(self._drawing_views)
+        where = position or self._mock_spot(parent, where_to)
+        sideways = where_to in ("left", "right")
+        raw = self._mock_record_view(
+            f"Drawing View{len(before) + 1}",
+            *where,
+            kind=4,
+            orientation=None,
+            scale=tuple(parent["scale_ratio"]),
+            parent=parent["name"],
+            model=parent["model"],
+            size=(10.0, 40.0) if sideways else (60.0, 10.0),
+        )
+        return self._mock_add_view(before, raw)
+
+    async def analyze_drawing_views(self) -> AdapterResult[dict[str, Any]]:
+        """Mock describing every view on the sheet."""
+        from .solidworks import drawing_views as _dv
+
+        guard = self._mock_doc_error({"Drawing"}, "analyze_drawing_views")
+        if guard is not None:
+            return guard
+        views = [_dv.describe(self._mock_view(n)) for n in self._drawing_views]
+        self._operation_count += 1
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data={"views": views, "count": len(views)},
         )
 
     async def list_drawing_views(self) -> AdapterResult[list[str]]:

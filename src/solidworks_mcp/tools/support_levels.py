@@ -120,9 +120,10 @@ SUPPORT_LEVELS: dict[str, Support] = {
     "auto_center_marks": _STABLE,
     "auto_dimension_view": _PLANNED,
     "check_drawing_standards": _PLANNED,
-    "create_detail_view": _PLANNED,
+    "create_detail_view": _STABLE,
+    "create_projected_view": _STABLE,
     "create_drawing_view": _STABLE,
-    "create_section_view": _PLANNED,
+    "create_section_view": _STABLE,
     "create_technical_drawing": _beta(
         "ignores `template`, `sheet_size`, `title` and `output_path`; it only "
         "places three views."
@@ -134,7 +135,7 @@ SUPPORT_LEVELS: dict[str, Support] = {
     "analyze_drawing_annotations": _PLANNED,
     "analyze_drawing_comprehensive": _PLANNED,
     "analyze_drawing_dimensions": _PLANNED,
-    "analyze_drawing_views": _PLANNED,
+    "analyze_drawing_views": _STABLE,
     "check_drawing_compliance": _PLANNED,
     "compare_drawing_versions": _UNCHECKED,
     "generate_drawing_report": _PLANNED,

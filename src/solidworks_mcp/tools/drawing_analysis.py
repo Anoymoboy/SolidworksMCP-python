@@ -16,12 +16,26 @@ from .tool_boundary import (
     InvalidInputError,
     ToolOperationError,
     UnsupportedOperationError,
+    normalize_input,
     require_capability,
     require_success,
     with_tool_boundary,
 )
 
 # Input schemas for drawing analysis
+
+
+class ActiveDrawingInput(CompatInput):
+    """Input schema for a read of the active drawing.
+
+    Attributes:
+        drawing_path (str | None): A drawing to open first.
+    """
+
+    drawing_path: str | None = Field(
+        default=None,
+        description="A .slddrw to open first; the active drawing when left out",
+    )
 
 
 class DrawingAnalysisInput(CompatInput):
@@ -136,6 +150,12 @@ async def register_drawing_analysis_tools(
                         >>> tool_count = await register_drawing_analysis_tools(mcp, adapter, config)
     """
     mcp = with_tool_boundary(mcp)
+
+    async def _open_drawing(path: str | None) -> None:
+        if path:
+            opened = await adapter.open_model(path)
+            require_success(opened, f"Failed to open {path}")
+
     tool_count = 0
 
     @mcp.tool()
@@ -275,36 +295,46 @@ async def register_drawing_analysis_tools(
         }
 
     @mcp.tool()
-    async def analyze_drawing_views(input_data: dict[str, Any]) -> dict[str, Any]:
-        """Check how a drawing's views are chosen and laid out.
+    async def analyze_drawing_views(
+        input_data: ActiveDrawingInput | None = None,
+    ) -> dict[str, Any]:
+        """Describe every view on the active drawing: type, orientation, scale, parent and place.
 
-        Not available yet: no adapter implements it, so every call returns an error with
-        `error_type: "not_supported"`. It is planned for a future release. To list the
-        views on the active drawing today, use `list_drawing_views`. Read-only. Returns:
-        once available, the view findings under `data`.
+        Read it to find a view's name before adding a section, detail,
+        projection or dimension, and to check what a drawing holds. Read-only.
+        Needs: an active drawing (or `drawing_path`, opened first). Returns:
+        `data` with `views` (each `name`, `type` such as model, section,
+        detail or projected, `orientation`, `scale` such as "2:1",
+        `scale_decimal`, `parent`, `model`, `position_mm` and `outline_mm`,
+        sheet mm) and `count`.
 
         Args:
-            input_data: A mapping with the `drawing_path` of the drawing to check.
+            input_data: Optional `drawing_path` to open first.
 
         Returns:
-            dict[str, Any]: The findings, or a `not_supported` error.
+            dict[str, Any]: The views.
         """
-        if hasattr(adapter, "analyze_drawing_views"):
-            result = await adapter.analyze_drawing_views(input_data)
-            require_success(result, "Failed to analyze drawing views")
-            return {
-                "status": "success",
-                "message": "Drawing view analysis completed",
-                "data": result.data,
-                "execution_time": result.execution_time,
-            }
-
-        drawing_path = input_data.get("drawing_path", "")
-
-        raise UnsupportedOperationError(
-            "Active adapter does not support analyze_drawing_views; "
-            f"no analysis of {drawing_path} was performed."
+        input_data = normalize_input(input_data or {}, ActiveDrawingInput)
+        require_capability(
+            adapter,
+            "analyze_drawing_views",
+            "The active adapter does not support analyze_drawing_views; nothing "
+            "was read.",
         )
+        await _open_drawing(input_data.drawing_path)
+        result = await adapter.analyze_drawing_views()
+        require_success(result, "Failed to analyze the drawing views")
+        data = result.data or {}
+        kinds = ", ".join(
+            f"{v.get('name')} ({v.get('type')}, {v.get('scale')})"
+            for v in data.get("views") or []
+        )
+        return {
+            "status": "success",
+            "message": f"{data.get('count', 0)} views: {kinds or 'none'}",
+            "data": data,
+            "execution_time": result.execution_time,
+        }
 
     @mcp.tool()
     async def generate_drawing_report(input_data: dict[str, Any]) -> dict[str, Any]:

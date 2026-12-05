@@ -214,6 +214,46 @@ DEFAULT_RULES: tuple[ErrorRule, ...] = (
     ErrorRule(
         error_type="not_found",
         hint=(
+            "Name a view the sheet has: analyze_drawing_views lists each view's "
+            "name, type and parent (names match ignoring case)."
+        ),
+        patterns=(r"No view named .* on the sheet",),
+    ),
+    ErrorRule(
+        error_type=INVALID_INPUT,
+        hint=(
+            "Drawing views: points are model points [x, y, z] in mm on the part "
+            "the parent view shows (list_faces, list_edges); positions are sheet "
+            "[x, y] in mm; direction is vertical or horizontal, side left, right, "
+            'above or below, scale a ratio such as "2:1".'
+        ),
+        patterns=(
+            r"must be a drawing view's name",
+            r"must be a model point \[x, y, z\]",
+            r"position_mm must be a sheet position",
+            r"(direction|side) must be one of",
+            r"scale must be (a ratio|positive)",
+            r"radius_mm must be a positive",
+            r"maps to .* on the sheet, outside view",
+        ),
+    ),
+    ErrorRule(
+        error_type=OPERATION_FAILED,
+        hint=(
+            "Check the parent view with analyze_drawing_views (a view must show "
+            "the model), give a point on the part it shows, and retry; nothing "
+            "was left on the sheet."
+        ),
+        patterns=(
+            r"SOLIDWORKS did not add the (section|detail|projected) view",
+            r"SOLIDWORKS did not sketch the (section line|detail circle)",
+            r"SOLIDWORKS did not activate view",
+            r"SOLIDWORKS gave no (model transform|outline)",
+        ),
+    ),
+    ErrorRule(
+        error_type="not_found",
+        hint=(
             "Name an equation the part has: list_equations gives each index and "
             "the name it sets (names match ignoring case)."
         ),

@@ -1049,6 +1049,55 @@ class ConnectionPoolAdapter(SolidWorksAdapter):
             "delete_equation", lambda adapter: adapter.delete_equation(index, name)
         )
 
+    async def create_section_view(
+        self,
+        view: str,
+        through_mm: list[float],
+        direction: str = "vertical",
+        label: str | None = None,
+        flip: bool = False,
+        position_mm: list[float] | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """create_section_view using pool."""
+        return await self._execute_with_pool(
+            "create_section_view",
+            lambda adapter: adapter.create_section_view(
+                view, through_mm, direction, label, flip, position_mm
+            ),
+        )
+
+    async def create_detail_view(
+        self,
+        view: str,
+        center_mm: list[float],
+        radius_mm: float,
+        scale: Any = None,
+        label: str | None = None,
+        position_mm: list[float] | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """create_detail_view using pool."""
+        return await self._execute_with_pool(
+            "create_detail_view",
+            lambda adapter: adapter.create_detail_view(
+                view, center_mm, radius_mm, scale, label, position_mm
+            ),
+        )
+
+    async def create_projected_view(
+        self, view: str, side: str, position_mm: list[float] | None = None
+    ) -> AdapterResult[dict[str, Any]]:
+        """create_projected_view using pool."""
+        return await self._execute_with_pool(
+            "create_projected_view",
+            lambda adapter: adapter.create_projected_view(view, side, position_mm),
+        )
+
+    async def analyze_drawing_views(self) -> AdapterResult[dict[str, Any]]:
+        """analyze_drawing_views using pool."""
+        return await self._execute_with_pool(
+            "analyze_drawing_views", lambda adapter: adapter.analyze_drawing_views()
+        )
+
     async def add_hole(
         self,
         points: list[Any],

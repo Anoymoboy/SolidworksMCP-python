@@ -1250,6 +1250,78 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
             error_results_are_failures=False,
         )
 
+    async def create_section_view(
+        self,
+        view: str,
+        through_mm: list[float],
+        direction: str = "vertical",
+        label: str | None = None,
+        flip: bool = False,
+        position_mm: list[float] | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """create_section_view through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "create_section_view",
+            lambda: self.adapter.create_section_view(
+                view, through_mm, direction, label, flip, position_mm
+            ),
+            input_dict={
+                "view": view,
+                "through_mm": through_mm,
+                "direction": direction,
+                "label": label,
+                "flip": flip,
+                "position_mm": position_mm,
+            },
+            error_results_are_failures=False,
+        )
+
+    async def create_detail_view(
+        self,
+        view: str,
+        center_mm: list[float],
+        radius_mm: float,
+        scale: Any = None,
+        label: str | None = None,
+        position_mm: list[float] | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """create_detail_view through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "create_detail_view",
+            lambda: self.adapter.create_detail_view(
+                view, center_mm, radius_mm, scale, label, position_mm
+            ),
+            input_dict={
+                "view": view,
+                "center_mm": center_mm,
+                "radius_mm": radius_mm,
+                "scale": scale,
+                "label": label,
+                "position_mm": position_mm,
+            },
+            error_results_are_failures=False,
+        )
+
+    async def create_projected_view(
+        self, view: str, side: str, position_mm: list[float] | None = None
+    ) -> AdapterResult[dict[str, Any]]:
+        """create_projected_view through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "create_projected_view",
+            lambda: self.adapter.create_projected_view(view, side, position_mm),
+            input_dict={"view": view, "side": side, "position_mm": position_mm},
+            error_results_are_failures=False,
+        )
+
+    async def analyze_drawing_views(self) -> AdapterResult[dict[str, Any]]:
+        """analyze_drawing_views through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "analyze_drawing_views",
+            lambda: self.adapter.analyze_drawing_views(),
+            input_dict={},
+            error_results_are_failures=False,
+        )
+
     async def add_hole(
         self,
         points: list[Any],

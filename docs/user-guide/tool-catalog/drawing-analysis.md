@@ -114,11 +114,10 @@ Check a drawing's title block and sheet format against a drafting standard (ISO,
 
 ### `analyze_drawing_views`
 
-Check how a drawing's views are chosen and laid out.
-
-**Prerequisite:** SolidWorks running
-
-**Sample call:**
+Describe every view on the active drawing: `name`, `type` (model, section,
+detail, projected, ...), `orientation`, `scale` (e.g. `"2:1"`),
+`scale_decimal`, `parent`, `model`, `position_mm` and `outline_mm` (sheet
+mm). Read-only. `drawing_path`, when given, is opened first.
 
 ```json
 {}

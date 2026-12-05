@@ -2089,6 +2089,62 @@ value exactly.
   `add_equation` also compares the count before and after a refused `Add2`
   and deletes any entry left behind.
 
+## 60. Drawing views, dimensions, sheet setup and the title block
+
+Measured on SOLIDWORKS 2025 with a 60 x 40 x 10 mm plate and a 10 mm hole
+(`spikes/drawings/probe_drawing_details.py`):
+
+- **Model to sheet:** `IView.ModelToViewTransform.ArrayData` is
+  `[R (9), t (3), scale, ...]` and a model point maps as
+  `sheet = t + scale * (p . R)` (row vector), in metres. `IMathPoint`
+  `MultiplyTransform` raises "Member not found" under late binding: do the
+  arithmetic. It holds for model and projected views; a **detail view's
+  transform (and its `Position`) has its own origin**, not the sheet's.
+- **A new drawing from the default template is 2:1 with no sheet format**
+  (`GetProperties2` `[0, 13, 2, 1, ...]`), and `create_drawing_view`'s
+  `scale` is not applied: set the sheet's scale.
+- **`GetOutline` carries a margin** of about 4.3 mm on each side, and a
+  parent's outline grows once a section line is drawn in it.
+- **Section:** `ActivateView(parent)`, `SketchManager.CreateLine` in sheet
+  metres across the view (the line stays selected), then
+  `CreateSectionViewAt5(x, y, 0, label, 0, None, 0)`; the view's `Type` is 2,
+  `GetBaseView` the parent.
+- **Detail:** `CreateCircleByRadius` in sheet metres (radius = model radius
+  times the parent's scale), then `CreateDetailViewAt4(x, y, 0, 0, s1, s2,
+  label, 0, True, False, False, 0)`; `Type` 3, name "Detail View B (2 : 1)".
+  Its outline is not the circle's size: check a detail by its scale.
+- **Projected:** `ActivateView(parent)` and select it with
+  `SelectByID2(name, "DRAWINGVIEW", 0, 0, 0, False, 0, <VT_DISPATCH null>,
+  0)` before each `CreateUnfoldedViewAt3(x, y, 0, False)`; the side is where
+  the point lies. `Type` 4. Without re-selecting, a second call returns None.
+- **Dimensions:** select edges with `SelectByID2("", "EDGE", sheet_x,
+  sheet_y, 0, ...)` at the mapped point, nudged into the part (a point
+  exactly on the outer edge can miss), then `IModelDoc2.AddDimension2(x, y,
+  0)`: two parallel edges give their distance (`Type2` 2), a circle its
+  diameter (`Type2` 6, prefix `<MOD-DIAM>`). `IModelDocExtension.AddDimension`
+  returned None. Read `GetDimension2(0).Value` (mm). A point off the part
+  selects nothing.
+- **`AutoDimension(1, 1, 1, 1, 1)`** with the view active returns 1 and adds
+  baseline dimensions (30, 20, 40 on the plate).
+- **`AddHoleCallout2(x, y, 0)`** on a selected hole edge works on a plain cut
+  ("<MOD-DIAM>" + value + " THRU") and a Hole Wizard hole
+  ("<MOD-DIAM> 10.00 THRU ALL"); read `GetText(1)` and `GetText(2)`.
+- **Sheet:** `SetupSheet5(name, size, size, s1, s2, first_angle, "", 0, 0,
+  "Default", True)` with the format code equal to the paper size code loads
+  that standard format (A4 = 6, A3 = 8, `a3 - landscape.slddrt`); format 0
+  loads the A-size format whatever the paper. Custom (12) needs a format
+  file. Read back with `ISheet.GetProperties2()` (flagged as a method):
+  `[size, format, s1, s2, first_angle, width_m, height_m, ...]`.
+- **Title block (standard formats):** notes read the drawing's `$PRP:`
+  `DrawnBy`, `DrawnDate`, `CheckedBy`, `CheckedDate`, `EngineeringApproval`,
+  `EngAppDate`, `CompanyName`, `Revision` (and others), and the model's
+  `$PRPSHEET:` `Description` (the title), `Material`, `Finish`, `Weight`;
+  the drawing number shows the file name. Drawing properties written with
+  `CustomPropertyManager("").Add3(name, 30, value, 2)` show after a rebuild.
+- **Inspection:** `GetFirstView` is the sheet; `GetNextView` walks views.
+  `IView.GetDisplayDimensions()` and the `GetFirstAnnotation3` /
+  `GetNext3` chain (dimension 4, center mark 13) read every annotation.
+
 ## Adapter wiring traps — not COM, same silent-failure shape
 
 These are not SolidWorks issues, but they fail the same way: the code imports, the tests

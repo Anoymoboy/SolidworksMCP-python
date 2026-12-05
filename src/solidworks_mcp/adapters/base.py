@@ -1804,6 +1804,66 @@ class SolidWorksAdapter(ABC):
         """
         return self._not_implemented("delete_equation")
 
+    async def create_section_view(
+        self,
+        view: str,
+        through_mm: list[float],
+        direction: str = "vertical",
+        label: str | None = None,
+        flip: bool = False,
+        position_mm: list[float] | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Cut a section view through a model point of ``view``.
+
+        ``through_mm`` is a model point in mm; ``direction`` is ``vertical``
+        or ``horizontal`` in the parent; ``position_mm`` (sheet mm) defaults
+        to beside the parent.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: The new view as
+            ``analyze_drawing_views`` describes it, and the sheet's ``views``.
+        """
+        return self._not_implemented("create_section_view")
+
+    async def create_detail_view(
+        self,
+        view: str,
+        center_mm: list[float],
+        radius_mm: float,
+        scale: Any = None,
+        label: str | None = None,
+        position_mm: list[float] | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Magnify a circle of ``radius_mm`` around a model point of ``view``.
+
+        ``scale`` is the detail's scale ("2:1" or 2); left out, twice the
+        parent's.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: The new view and the sheet's ``views``.
+        """
+        return self._not_implemented("create_detail_view")
+
+    async def create_projected_view(
+        self, view: str, side: str, position_mm: list[float] | None = None
+    ) -> AdapterResult[dict[str, Any]]:
+        """Project ``view`` to its ``left``, ``right``, ``above`` or ``below``.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: The new view and the sheet's ``views``.
+        """
+        return self._not_implemented("create_projected_view")
+
+    async def analyze_drawing_views(self) -> AdapterResult[dict[str, Any]]:
+        """Describe every view on the active drawing's sheet.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``views`` (each ``name``, ``type``,
+            ``orientation``, ``scale``, ``scale_decimal``, ``parent``,
+            ``model``, ``position_mm`` and ``outline_mm``) and ``count``.
+        """
+        return self._not_implemented("analyze_drawing_views")
+
     async def create_solid_copy(
         self, output_path: str | None = None
     ) -> AdapterResult[dict[str, Any]]:
