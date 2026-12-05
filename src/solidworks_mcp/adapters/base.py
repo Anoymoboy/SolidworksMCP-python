@@ -1844,6 +1844,39 @@ class SolidWorksAdapter(ABC):
         """
         return self._not_implemented("create_detail_view")
 
+    async def create_auxiliary_view(
+        self,
+        view: str,
+        edge_point_mm: list[float],
+        label: str | None = None,
+        flip: bool = False,
+        position_mm: list[float] | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Look square onto the straight edge of ``view`` nearest a model point.
+
+        The new view is aligned to the edge's normal; ``flip`` looks from the
+        other side. Left out, ``position_mm`` puts it on that normal, clear of
+        the parent.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: The new view and the sheet's ``views``.
+        """
+        return self._not_implemented("create_auxiliary_view")
+
+    async def add_balloons(
+        self, view: str, layout: str = "square", ignore_multiple: bool = True
+    ) -> AdapterResult[dict[str, Any]]:
+        """Balloon the components of ``view`` with their item numbers.
+
+        ``layout`` is square, circular, top, bottom, left or right;
+        ``ignore_multiple`` balloons one instance of a repeated component.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: The new ``balloons`` (``item``) and
+            their ``count``.
+        """
+        return self._not_implemented("add_balloons")
+
     async def create_projected_view(
         self, view: str, side: str, position_mm: list[float] | None = None
     ) -> AdapterResult[dict[str, Any]]:

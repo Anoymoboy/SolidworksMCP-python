@@ -69,8 +69,9 @@ cover:
   place (or `component_stress` per component), each checked against a hand
   estimate;
 - the drawing workflow: `create_drawing` and `create_drawing_view`, then
-  `create_section_view`, `create_detail_view` and `create_projected_view`
-  from model points; `insert_model_dimensions`, then `add_dimension` and
+  `create_section_view`, `create_detail_view`, `create_projected_view` and
+  `create_auxiliary_view` from model points; `add_balloons` on an assembly
+  view; `insert_model_dimensions`, then `add_dimension` and
   `add_hole_callout` for what the model's dimensions miss;
   `update_sheet_format` and `update_title_block`; then
   `validate_drawing_completeness`, fixing each finding with the tool it

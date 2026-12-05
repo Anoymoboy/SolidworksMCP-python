@@ -1,10 +1,10 @@
 # Drawing Tools
 
-Create and edit 2-D technical drawings: add projected/section/detail views, place dimensions, notes, and annotations, update title blocks and sheet formats, and run drafting standards checks.
+Create and edit 2-D technical drawings: add projected/section/detail/auxiliary views, balloons, place dimensions, notes, and annotations, update title blocks and sheet formats, and run drafting standards checks.
 
 > **Prerequisite:** An active SolidWorks Drawing (.slddrw) document.
 
-**Total tools in this category: 16**
+**Total tools in this category: 18**
 
 ---
 
@@ -142,6 +142,46 @@ measured on the model; `scale` defaults to twice the parent's.
 
 ```json
 {"view": "Drawing View1", "center_mm": [30, 20, 10], "radius_mm": 8, "scale": "2:1"}
+```
+
+---
+
+### `create_auxiliary_view`
+
+Look square onto a straight, slanted edge of a drawing view (e.g. a chamfer),
+so the inclined face shows true size. The view is aligned to the edge's
+normal and turned on the sheet to lie square to it; it goes on that normal,
+clear of the parent, unless `position_mm` is given. Not from a detail view.
+
+| Parameter | Type | Required | Default | Description |
+|-----------|------|----------|---------|-------------|
+| `view` | `str` | ✅ | — | The parent view |
+| `edge_point_mm` | `List[float]` | ✅ | — | Model point `[x, y, z]` on the edge (`list_edges`) |
+| `label` | `str` | — | next free | The view label |
+| `flip` | `bool` | — | `false` | Look from the edge's other side |
+| `position_mm` | `List[float]` | — | on the edge's normal | Sheet `[x, y]` in mm |
+
+```json
+{"view": "Drawing View1", "edge_point_mm": [50, 30, 10]}
+```
+
+---
+
+### `add_balloons`
+
+Balloon the components of a view with their item numbers (SOLIDWORKS numbers
+them as a bill of materials would; no BOM table is needed). Returns the new
+`balloons` (`item`), their `count` and `balloons_in_view`; a view whose
+components are all ballooned already gets none, which is an error.
+
+| Parameter | Type | Required | Default | Description |
+|-----------|------|----------|---------|-------------|
+| `view` | `str` | ✅ | — | The view to balloon |
+| `layout` | `str` | — | `square` | `square`, `circular`, `top`, `bottom`, `left` or `right` |
+| `ignore_multiple` | `bool` | — | `true` | One balloon for a component used more than once |
+
+```json
+{"view": "Drawing View1", "layout": "square"}
 ```
 
 ---

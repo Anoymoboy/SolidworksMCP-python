@@ -43,9 +43,13 @@ VALUE_TOLERANCE = 0.01
 
 def _wants_dimensions(view: dict[str, Any]) -> bool:
     orientation = str(view.get("orientation") or "").casefold()
-    return view["type"] in ("model", "projected", "section", "standard") and (
-        orientation not in _PICTORIAL
-    )
+    return view["type"] in (
+        "model",
+        "projected",
+        "section",
+        "standard",
+        "auxiliary",
+    ) and (orientation not in _PICTORIAL)
 
 
 def _off_sheet(box: list[float], width: float, height: float) -> bool:

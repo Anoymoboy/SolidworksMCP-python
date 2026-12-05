@@ -10,6 +10,7 @@ from fastmcp import FastMCP
 from pydantic import BaseModel, Field
 
 from ..adapters.base import AdapterResult, SolidWorksAdapter
+from ..adapters.solidworks import drawing_balloons as _db
 from ..adapters.solidworks import drawing_dimensions as _dd
 from ..adapters.solidworks import drawing_sheet as _ds
 from ..adapters.solidworks import drawing_views as _dv
@@ -229,6 +230,65 @@ class CreateDetailViewInput(CompatInput):
         if self.scale is not None:
             _dv.parse_scale(self.scale)
         self.position_mm = _dv.sheet_point(self.position_mm)
+
+
+class CreateAuxiliaryViewInput(CompatInput):
+    """Input schema for an auxiliary view square to an edge.
+
+    Attributes:
+        view (str): The parent view's name.
+        edge_point_mm (list[float]): A model point on the straight edge.
+        label (str | None): The view label.
+        flip (bool): Look from the other side of the edge.
+        position_mm (list[float] | None): Where the view goes on the sheet.
+    """
+
+    view: str = Field(description="The parent view, e.g. 'Drawing View1'")
+    edge_point_mm: list[float] = Field(
+        description="A model point [x, y, z] in mm on the straight edge to look "
+        "square onto (list_edges gives one)",
+        json_schema_extra={"items": {"type": "number"}},
+    )
+    label: str | None = Field(
+        default=None, description="The view label, e.g. 'A'; the next free one"
+    )
+    flip: bool = Field(default=False, description="Look from the edge's other side")
+    position_mm: list[float] | None = Field(
+        default=None,
+        description="Sheet position [x, y] in mm for the view's centre; on the "
+        "edge's normal, clear of the parent, when left out",
+        json_schema_extra={"items": {"type": "number"}},
+    )
+
+    def model_post_init(self, __context: Any) -> None:
+        self.view = _dv.view_name(self.view)
+        self.edge_point_mm = _dv.point_mm(self.edge_point_mm, "edge_point_mm")
+        self.position_mm = _dv.sheet_point(self.position_mm)
+
+
+class AddBalloonsInput(CompatInput):
+    """Input schema for auto balloons on a view.
+
+    Attributes:
+        view (str): The view to balloon.
+        layout (str): Where the balloons go.
+        ignore_multiple (bool): Balloon one instance of a repeated component.
+    """
+
+    view: str = Field(description="The view to balloon, e.g. 'Drawing View1'")
+    layout: str = Field(
+        default="square",
+        description="Balloon layout: square, circular, top, bottom, left or right",
+    )
+    ignore_multiple: bool = Field(
+        default=True,
+        description="Balloon one instance of a component that appears more than once",
+    )
+
+    def model_post_init(self, __context: Any) -> None:
+        self.view = _dv.view_name(self.view)
+        _db.layout_code(self.layout)
+        self.layout = self.layout.strip().casefold()
 
 
 class CreateProjectedViewInput(CompatInput):
@@ -793,6 +853,82 @@ async def register_drawing_tools(
         return _view_reply(result, "detail view")
 
     @mcp.tool()
+    async def create_auxiliary_view(
+        input_data: CreateAuxiliaryViewInput,
+    ) -> dict[str, Any]:
+        """Add an auxiliary view looking square onto a slanted edge of a drawing view.
+
+        Give the parent `view` and a model point on a straight edge it shows
+        (mm, as `list_edges` reports it, e.g. a chamfer's edge); the view is
+        aligned to that edge's normal, so an inclined face shows true size.
+        It goes on that normal, clear of the parent, unless `position_mm`
+        (sheet mm) is given. Needs: an active drawing with the parent view (not
+        a detail view). Changes: adds an auxiliary view. Returns: `data` with
+        the view's `name`, `type` (auxiliary), `scale`, `parent`,
+        `position_mm`, `outline_mm` and the sheet's `views`.
+
+        Args:
+            input_data: `view` and `edge_point_mm` are required; `label`,
+                `flip` and `position_mm` are optional.
+
+        Returns:
+            dict[str, Any]: The auxiliary view, read back.
+        """
+        input_data = normalize_input(input_data, CreateAuxiliaryViewInput)
+        require_capability(
+            adapter,
+            "create_auxiliary_view",
+            "The active adapter does not support create_auxiliary_view; no view "
+            "was added.",
+        )
+        result = await adapter.create_auxiliary_view(
+            input_data.view,
+            input_data.edge_point_mm,
+            input_data.label,
+            input_data.flip,
+            input_data.position_mm,
+        )
+        require_success(result, "Failed to create the auxiliary view")
+        return _view_reply(result, "auxiliary view")
+
+    @mcp.tool()
+    async def add_balloons(input_data: AddBalloonsInput) -> dict[str, Any]:
+        """Balloon the components of a drawing view with their item numbers.
+
+        SOLIDWORKS numbers the items itself (as a bill of materials would);
+        no BOM table is needed. Needs: an active drawing with a view of an
+        assembly (or a part). Changes: adds balloon notes to the view.
+        Returns: `data` with the view, `balloons` (each `item`), their `count`
+        and `balloons_in_view`. Ballooning a view whose components are all
+        ballooned already is an error.
+
+        Args:
+            input_data: `view` is required; `layout` (square) and
+                `ignore_multiple` (true) are optional.
+
+        Returns:
+            dict[str, Any]: The balloons added, read back.
+        """
+        input_data = normalize_input(input_data, AddBalloonsInput)
+        require_capability(
+            adapter,
+            "add_balloons",
+            "The active adapter does not support add_balloons; no balloons were added.",
+        )
+        result = await adapter.add_balloons(
+            input_data.view, input_data.layout, input_data.ignore_multiple
+        )
+        require_success(result, "Failed to add balloons")
+        data = result.data or {}
+        return {
+            "status": "success",
+            "message": f"Added {data.get('count')} balloon(s) to {data.get('view')}: "
+            f"items {', '.join(b['item'] for b in data.get('balloons', []))}",
+            "data": data,
+            "execution_time": result.execution_time,
+        }
+
+    @mcp.tool()
     async def create_projected_view(
         input_data: CreateProjectedViewInput,
     ) -> dict[str, Any]:
@@ -1135,5 +1271,5 @@ async def register_drawing_tools(
             "execution_time": result.execution_time,
         }
 
-    tool_count = 16  # Number of tools registered
+    tool_count = 18  # Number of tools registered
     return tool_count

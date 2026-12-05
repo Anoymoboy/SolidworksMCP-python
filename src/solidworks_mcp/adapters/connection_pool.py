@@ -1083,6 +1083,31 @@ class ConnectionPoolAdapter(SolidWorksAdapter):
             ),
         )
 
+    async def create_auxiliary_view(
+        self,
+        view: str,
+        edge_point_mm: list[float],
+        label: str | None = None,
+        flip: bool = False,
+        position_mm: list[float] | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """create_auxiliary_view using pool."""
+        return await self._execute_with_pool(
+            "create_auxiliary_view",
+            lambda adapter: adapter.create_auxiliary_view(
+                view, edge_point_mm, label, flip, position_mm
+            ),
+        )
+
+    async def add_balloons(
+        self, view: str, layout: str = "square", ignore_multiple: bool = True
+    ) -> AdapterResult[dict[str, Any]]:
+        """add_balloons using pool."""
+        return await self._execute_with_pool(
+            "add_balloons",
+            lambda adapter: adapter.add_balloons(view, layout, ignore_multiple),
+        )
+
     async def create_projected_view(
         self, view: str, side: str, position_mm: list[float] | None = None
     ) -> AdapterResult[dict[str, Any]]:

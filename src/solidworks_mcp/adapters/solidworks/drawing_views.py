@@ -232,6 +232,32 @@ def place(
     return [round(point[0], 3), round(point[1], 3)]
 
 
+def along_normal(
+    box: list[float], a: list[float], b: list[float], half: float
+) -> list[float]:
+    """A centre on the normal to the edge ``a``-``b`` (sheet mm), away from ``box``.
+
+    An aligned auxiliary view sits on that normal; this puts it clear of the
+    parent's box by the spacing and ``half`` its own size.
+
+    Raises:
+        ValueError: For an edge of no length on the sheet (seen end on).
+    """
+    dx, dy = b[0] - a[0], b[1] - a[1]
+    length = (dx * dx + dy * dy) ** 0.5
+    if length < 1e-6:
+        raise ValueError(
+            "The edge is seen end on in this view: pick an edge that shows as a line."
+        )
+    nx, ny = -dy / length, dx / length
+    cx, cy = (box[0] + box[2]) / 2, (box[1] + box[3]) / 2
+    mx, my = (a[0] + b[0]) / 2, (a[1] + b[1]) / 2
+    if (mx - cx) * nx + (my - cy) * ny < 0:
+        nx, ny = -nx, -ny
+    reach = max(box[2] - box[0], box[3] - box[1]) / 2 + SPACING_MM + half
+    return [round(cx + nx * reach, 3), round(cy + ny * reach, 3)]
+
+
 def used_labels(names: list[str]) -> set[str]:
     """The labels section and detail views already use (from their names)."""
     labels = set()
@@ -359,6 +385,10 @@ def view(adapter: Any, name: str) -> Any:
     return found
 
 
+#: ``view`` under a name a method's ``view`` argument does not hide.
+find_view = view
+
+
 def read(adapter: Any, found: Any) -> dict[str, Any]:
     """A view described as the tools report it."""
     attempt = adapter._attempt
@@ -407,6 +437,32 @@ def model_box(adapter: Any, found: Any) -> list[float] | None:
     if len(values) < 6:
         return None
     return [round(float(v) * 1000.0, 3) for v in values[:6]]
+
+
+def detail_refused(view: str, parent: str | None) -> str:
+    """The message for an auxiliary view asked of a detail view."""
+    return (
+        f"An auxiliary view can't be taken from a detail view ({view!r}): "
+        f"SOLIDWORKS lists no edges in it. Use its parent view ({parent!r})."
+    )
+
+
+def edge_ends(adapter: Any, edge: Any) -> list[list[float]] | None:
+    """A straight edge's two end points in model mm, or None (a closed edge)."""
+    from .com_utils import flag
+
+    flag(adapter, edge, "GetStartVertex", "GetEndVertex")
+    ends = []
+    for getter in ("GetStartVertex", "GetEndVertex"):
+        vertex = adapter._attempt(lambda g=getter: getattr(edge, g)(), default=None)
+        if vertex is None:
+            return None
+        flag(adapter, vertex, "GetPoint")
+        point = adapter._attempt(lambda v=vertex: list(v.GetPoint()), default=None)
+        if not point or len(point) < 3:
+            return None
+        ends.append([round(float(c) * 1000.0, 4) for c in point[:3]])
+    return ends
 
 
 def _new_view(adapter: Any, before: list[str], what: str) -> dict[str, Any]:
@@ -664,6 +720,68 @@ class SolidWorksDrawingViewsMixin:
             return _new_view(self, before, "projected view")
 
         return self._drawing_op("create_projected_view", _projected)
+
+    async def create_auxiliary_view(
+        self,
+        view: str,
+        edge_point_mm: list[float],
+        label: str | None = None,
+        flip: bool = False,
+        position_mm: list[float] | None = None,
+    ) -> Any:
+        """See ``SolidWorksAdapter.create_auxiliary_view``."""
+        from .simulation import _invalid
+
+        try:
+            parent_name = view_name(view)
+            point = point_mm(edge_point_mm, "edge_point_mm")
+            position = sheet_point(position_mm)
+        except ValueError as exc:
+            return _invalid(str(exc))
+
+        def _auxiliary() -> dict[str, Any]:
+            from . import drawing_dimensions as dd
+
+            before = names(self)
+            parent = self._parent(parent_name)
+            info = parent["info"]
+            if info["type"] == "detail":
+                raise ValueError(detail_refused(info["name"], info["parent"]))
+            found = find_view(self, info["name"])
+            edge, distance = dd.nearest_edge(self, found, point)
+            if edge is None or distance is None or distance > dd.EDGE_TOLERANCE_MM:
+                raise LookupError(dd.nothing_selected(point, info["name"], distance))
+            ends = edge_ends(self, edge)
+            if ends is None:
+                raise ValueError(
+                    f"The edge at {point} mm is not straight: an auxiliary view needs "
+                    "a straight edge."
+                )
+            a, b = (to_sheet(parent["xform"], e) for e in ends)
+            where = position or along_normal(parent["box"], a, b, parent["half"])
+            text = label or next_label(before)
+            _activate(self, info["name"])
+            model = _model(self)
+            self._attempt(lambda: model.ClearSelection2(True))
+            if not self._attempt(
+                lambda: found.SelectEntity(edge, False), default=False
+            ):
+                raise RuntimeError(
+                    "SOLIDWORKS did not select the edge for the auxiliary view."
+                )
+            drawing = _drawing(self)
+            from .com_utils import flag
+
+            flag(self, drawing, "CreateAuxiliaryViewAt2")
+            self._attempt(
+                lambda: drawing.CreateAuxiliaryViewAt2(
+                    where[0] / 1000, where[1] / 1000, 0, False, text, True, bool(flip)
+                )
+            )
+            self._attempt(lambda: model.ClearSelection2(True))
+            return _new_view(self, before, "auxiliary view")
+
+        return self._drawing_op("create_auxiliary_view", _auxiliary)
 
     async def analyze_drawing_views(self) -> Any:
         """See ``SolidWorksAdapter.analyze_drawing_views``."""

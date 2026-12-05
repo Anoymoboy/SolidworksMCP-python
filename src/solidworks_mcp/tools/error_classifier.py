@@ -282,6 +282,37 @@ DEFAULT_RULES: tuple[ErrorRule, ...] = (
         ),
     ),
     ErrorRule(
+        error_type=INVALID_INPUT,
+        hint=(
+            "Auxiliary views: edge_point_mm is a model point [x, y, z] in mm on a "
+            "straight edge the parent view shows as a line (list_edges); take it "
+            "from a model, projected or section view, not a detail view."
+        ),
+        patterns=(
+            r"auxiliary view needs a straight edge",
+            r"auxiliary view can't be taken from a detail view",
+            r"edge is seen end on in this view",
+        ),
+    ),
+    ErrorRule(
+        error_type=INVALID_INPUT,
+        hint="Balloons: layout is square, circular, top, bottom, left or right.",
+        patterns=(r"layout must be one of",),
+    ),
+    ErrorRule(
+        error_type=OPERATION_FAILED,
+        hint=(
+            "Balloon a model view of an assembly or part; a view whose components "
+            "are all ballooned gets no more (analyze_drawing_annotations lists "
+            "them). For the auxiliary view, check the edge with list_edges."
+        ),
+        patterns=(
+            r"SOLIDWORKS added no balloons to view",
+            r"SOLIDWORKS gave no balloon options",
+            r"SOLIDWORKS did not select the edge for the auxiliary view",
+        ),
+    ),
+    ErrorRule(
         error_type="not_found",
         hint=(
             "Use an entity ID of the open sketch: add_line and the other drawing "

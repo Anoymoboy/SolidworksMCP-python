@@ -169,6 +169,18 @@ class _View:
         self._outline = outline_m
         self._parent = parent
         self.ref: Any = _Part()
+        self.edges: list[_Edge] = [
+            _Edge([0.06, 0.02, 0.01], [0.04, 0.04, 0.01]),  # the 45-degree chamfer
+            _Edge([0.06, 0.04, 0.0], [0.06, 0.04, 0.01]),  # seen end on
+            _Edge([0.03, 0.0, 0.01], [0.03, 0.0, 0.01], closed=True),  # a circle
+        ]
+        self.selectable = True
+
+    def GetVisibleEntities2(self, component: Any, kind: int) -> Any:  # noqa: N802
+        return self.edges
+
+    def SelectEntity(self, edge: Any, append: bool) -> bool:  # noqa: N802
+        return self.selectable
 
     def GetName2(self) -> str:  # noqa: N802
         return self.Name
@@ -188,6 +200,34 @@ class _View:
     @property
     def ReferencedDocument(self) -> Any:  # noqa: N802
         return self.ref
+
+
+class _Vertex:
+    def __init__(self, point: list[float]) -> None:
+        self.point = point
+
+    def GetPoint(self) -> Any:  # noqa: N802
+        return self.point
+
+
+class _Edge:
+    """A straight edge between two model points (m); ``closed`` has no vertices."""
+
+    def __init__(self, a: list[float], b: list[float], closed: bool = False) -> None:
+        self.a, self.b, self.closed = a, b, closed
+
+    def GetClosestPointOn(self, x: float, y: float, z: float) -> Any:  # noqa: N802
+        d = [q - p for p, q in zip(self.a, self.b, strict=True)]
+        span = sum(c * c for c in d) or 1.0
+        t = sum((c - p) * e for c, p, e in zip((x, y, z), self.a, d, strict=True))
+        t = min(max(t / span, 0.0), 1.0)
+        return [p + t * e for p, e in zip(self.a, d, strict=True)]
+
+    def GetStartVertex(self) -> Any:  # noqa: N802
+        return None if self.closed else _Vertex(self.a)
+
+    def GetEndVertex(self) -> Any:  # noqa: N802
+        return None if self.closed else _Vertex(self.b)
 
 
 class _Part:
@@ -285,6 +325,12 @@ class _Drawing:
         if self.selected is None:
             return None
         return self._add(f"Drawing View{len(self.views) + 1}", 4, x, y)
+
+    def CreateAuxiliaryViewAt2(self, x, y, z, not_aligned, label, arrow, flip):  # noqa: N802, ANN001, ANN201
+        self.calls.append(
+            ("auxiliary", round(x * 1000, 3), round(y * 1000, 3), label, flip)
+        )
+        return self._add(f"Drawing View{len(self.views) + 1}", 5, x, y)
 
     def ClearSelection2(self, all_: bool) -> None:  # noqa: N802
         self.selected = None
@@ -564,3 +610,81 @@ async def test_a_detail_of_a_detail_uses_its_outline(sheet: _Mixin) -> None:
     again = await sheet.create_detail_view("Detail View B (2 : 1)", [0, 0, 0], 2, "4:1")
 
     assert again.is_success, again.error
+
+
+# ---- auxiliary views (add-balloons-auxiliary-views) --------------------------------
+
+
+def test_along_normal() -> None:
+    box = [90.0, 110.0, 210.0, 190.0]  # centre (150, 150), 120 mm wide
+    # a vertical edge on the right: straight out to the right
+    assert dv.along_normal(box, [210, 110], [210, 190], 20) == [245.0, 150.0]
+    # the same edge listed the other way round gives the same side
+    assert dv.along_normal(box, [210, 190], [210, 110], 20) == [245.0, 150.0]
+    # the 45-degree chamfer at the top right: out along the diagonal
+    x, y = dv.along_normal(box, [210, 150], [170, 190], 20)
+    assert x - 150 == pytest.approx(y - 150) and x == pytest.approx(150 + 95 / 2**0.5)
+    with pytest.raises(ValueError, match="seen end on"):
+        dv.along_normal(box, [210, 190], [210, 190], 20)
+
+
+@pytest.mark.asyncio
+async def test_auxiliary_view_of_the_chamfer(sheet: _Mixin) -> None:
+    doc = sheet.currentModel
+
+    default = await sheet.create_auxiliary_view("drawing view1", [50, 30, 10])
+    placed = await sheet.create_auxiliary_view(
+        "Drawing View1", [55, 25, 10], "K", True, [300, 250]
+    )
+
+    assert default.data["type"] == "auxiliary"
+    assert default.data["parent"] == "Drawing View1"
+    first = next(c for c in doc.calls if c[0] == "auxiliary")
+    x, y = first[1:3]  # on the chamfer's normal, up and to the right
+    assert first[3:] == ("A", False) and x - 150 == pytest.approx(y - 150)
+    assert x > 210 and ("activate", "Drawing View1") in doc.calls
+    assert ("auxiliary", 300.0, 250.0, "K", True) in doc.calls
+    assert placed.data["views"][-1] == "Drawing View3"
+
+
+@pytest.mark.asyncio
+async def test_auxiliary_refusals(sheet: _Mixin) -> None:
+    doc = sheet.currentModel
+
+    bad_point = await sheet.create_auxiliary_view("Drawing View1", [50, 30])
+    bad_position = await sheet.create_auxiliary_view(
+        "Drawing View1", [50, 30, 10], position_mm=[1]
+    )
+    off_edge = await sheet.create_auxiliary_view("Drawing View1", [10, 10, 10])
+    end_on = await sheet.create_auxiliary_view("Drawing View1", [60, 40, 5])
+    circle = await sheet.create_auxiliary_view("Drawing View1", [30, 0, 10])
+    doc.front.selectable = False
+    unselected = await sheet.create_auxiliary_view("Drawing View1", [50, 30, 10])
+    doc.front.selectable = True
+    doc.front.edges = []
+    no_edges = await sheet.create_auxiliary_view("Drawing View1", [50, 30, 10])
+    await sheet.create_detail_view("Drawing View1", [30, 20, 10], 8)
+    detail = await sheet.create_auxiliary_view("Detail View A (4 : 1)", [50, 30, 10])
+
+    assert "edge_point_mm must be a model point" in (bad_point.error or "")
+    assert "position_mm must be a sheet position" in (bad_position.error or "")
+    assert "is on no edge in view 'Drawing View1'" in (off_edge.error or "")
+    assert "seen end on" in (end_on.error or "")
+    assert "not straight: an auxiliary view needs a straight edge" in (
+        circle.error or ""
+    )
+    assert "did not select the edge for the auxiliary view" in (unselected.error or "")
+    assert "the view shows no edges" in (no_edges.error or "")
+    assert "can't be taken from a detail view" in (detail.error or "")
+    assert not any(c[0] == "auxiliary" for c in doc.calls if isinstance(c, tuple))
+
+
+@pytest.mark.asyncio
+async def test_an_edge_whose_vertex_has_no_point(
+    sheet: _Mixin, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(_Vertex, "GetPoint", lambda self: None)
+
+    result = await sheet.create_auxiliary_view("Drawing View1", [50, 30, 10])
+
+    assert "not straight" in (result.error or "")
