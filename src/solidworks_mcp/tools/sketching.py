@@ -9,10 +9,12 @@ from typing import Any, Literal, TypeVar
 from fastmcp import FastMCP
 from pydantic import BaseModel, Field
 
-from ..adapters.base import SolidWorksAdapter
+from ..adapters.base import AdapterResult, SolidWorksAdapter
+from ..adapters.solidworks import sketch_edits as _se
 from .input_compat import CompatInput
 from .tool_boundary import (
     normalize_input,
+    require_capability,
     require_success,
     with_tool_boundary,
 )
@@ -323,6 +325,87 @@ class CheckSketchDefinitionInput(CompatInput):
         default=None,
         description="Optional sketch name. If omitted, checks the active or last sketch.",
     )
+
+
+class SketchTrimInput(CompatInput):
+    """Input schema for trimming a sketch entity.
+
+    Attributes:
+        entity (str): The entity's ID.
+        point_mm (list[float]): A sketch point on the piece.
+        mode (str): ``closest`` or ``corner``.
+        other (str | None): The second entity for ``corner``.
+    """
+
+    entity: str = Field(
+        description="The entity's ID, e.g. 'Line_1' (as add_line returned it)"
+    )
+    point_mm: list[float] = Field(
+        description="A sketch point [x, y] in mm: on the piece to remove (closest), "
+        "or between the two entities on the side to keep (corner)",
+        json_schema_extra={"items": {"type": "number"}},
+    )
+    mode: str = Field(
+        default="closest",
+        description="'closest' removes the piece at the point up to the nearest "
+        "crossings (a piece crossing nothing is deleted); 'corner' trims or extends "
+        "entity and other until they meet",
+    )
+    other: str | None = Field(
+        default=None, description="The second entity, for 'corner'"
+    )
+
+    def model_post_init(self, __context: Any) -> None:
+        self.entity = _se.entity_id(self.entity)
+        self.point_mm = _se.sketch_point(self.point_mm)
+        self.mode = _se.trim_mode(self.mode)
+        if self.mode == "corner":
+            self.other = _se.entity_id(self.other, "other")
+        elif self.other is not None:
+            raise ValueError("other goes with mode 'corner' only.")
+
+
+class SketchExtendInput(CompatInput):
+    """Input schema for extending a sketch entity.
+
+    Attributes:
+        entity (str): The entity's ID.
+        point_mm (list[float]): A sketch point near the end to extend.
+    """
+
+    entity: str = Field(description="The entity's ID, e.g. 'Line_2'")
+    point_mm: list[float] = Field(
+        description="A sketch point [x, y] in mm near the end to extend",
+        json_schema_extra={"items": {"type": "number"}},
+    )
+
+    def model_post_init(self, __context: Any) -> None:
+        self.entity = _se.entity_id(self.entity)
+        self.point_mm = _se.sketch_point(self.point_mm)
+
+
+class SketchConvertEntitiesInput(CompatInput):
+    """Input schema for converting model edges into the open sketch.
+
+    Attributes:
+        face_point_mm (list[float] | None): A model point on a face.
+        edge_points_mm (list[list[float]] | None): Model points on edges.
+    """
+
+    face_point_mm: list[float] | None = Field(
+        default=None,
+        description="A model point [x, y, z] in mm on a face: all its edges are "
+        "projected (list_faces reports such points)",
+        json_schema_extra={"items": {"type": "number"}},
+    )
+    edge_points_mm: list[list[float]] | None = Field(
+        default=None,
+        description="Model points [x, y, z] in mm, one on each edge to project "
+        "(list_edges)",
+    )
+
+    def model_post_init(self, __context: Any) -> None:
+        _se.convert_request(self.face_point_mm, self.edge_points_mm)
 
 
 async def register_sketching_tools(
@@ -1035,6 +1118,110 @@ async def register_sketching_tools(
             },
             "execution_time": result.execution_time,
         }
+
+    def _edit_reply(result: AdapterResult[Any], what: str) -> dict[str, Any]:
+        data = result.data or {}
+        lines = ", ".join(
+            f"{seg.get('id')} {seg.get('length_mm')} mm"
+            for seg in data.get("segments") or []
+        )
+        return {
+            "status": "success",
+            "message": f"{what}: {lines or 'no segments'}"
+            + (f"; added {', '.join(data['added'])}" if data.get("added") else "")
+            + (
+                f"; removed {', '.join(data['removed'])}" if data.get("removed") else ""
+            ),
+            "data": data,
+            "execution_time": result.execution_time,
+        }
+
+    @mcp.tool()
+    async def sketch_trim(input_data: SketchTrimInput) -> dict[str, Any]:
+        """Trim a sketch entity: cut a piece back to where it crosses others, or make two entities meet at a corner.
+
+        `closest` removes the piece of `entity` at `point_mm` up to the nearest
+        crossings (a piece that crosses nothing is deleted); `corner` trims or
+        extends `entity` and `other` until they meet. Points are sketch mm, as
+        add_line takes them. Needs: an open sketch with the entity. Changes: the
+        sketch. Returns: `data` with every `segments` of the sketch (`id`,
+        `kind`, `start_mm`, `end_mm`, `length_mm`) and the IDs `added` and
+        `removed`; unchanged entities keep their IDs.
+
+        Args:
+            input_data: `entity` and `point_mm` are required; `mode` (closest)
+                and `other` (for corner) are optional.
+
+        Returns:
+            dict[str, Any]: The sketch, read back.
+        """
+        input_data = normalize_input(input_data, SketchTrimInput)
+        require_capability(
+            adapter,
+            "sketch_trim",
+            "The active adapter does not support sketch_trim; the sketch was not changed.",
+        )
+        result = await adapter.sketch_trim(
+            input_data.entity, input_data.point_mm, input_data.mode, input_data.other
+        )
+        require_success(result, context="Failed to trim")
+        return _edit_reply(result, f"Trimmed {input_data.entity} ({input_data.mode})")
+
+    @mcp.tool()
+    async def sketch_extend(input_data: SketchExtendInput) -> dict[str, Any]:
+        """Extend a sketch entity from the end nearest a point until it meets the next entity.
+
+        Points are sketch mm. Needs: an open sketch with the entity and another
+        entity in its way. Changes: the sketch. Returns: `data` with every
+        `segments` (`id`, `kind`, `start_mm`, `end_mm`, `length_mm`), `added`
+        and `removed`.
+
+        Args:
+            input_data: `entity` and `point_mm` are required.
+
+        Returns:
+            dict[str, Any]: The sketch, read back.
+        """
+        input_data = normalize_input(input_data, SketchExtendInput)
+        require_capability(
+            adapter,
+            "sketch_extend",
+            "The active adapter does not support sketch_extend; the sketch was not changed.",
+        )
+        result = await adapter.sketch_extend(input_data.entity, input_data.point_mm)
+        require_success(result, context="Failed to extend")
+        return _edit_reply(result, f"Extended {input_data.entity}")
+
+    @mcp.tool()
+    async def sketch_convert_entities(
+        input_data: SketchConvertEntitiesInput,
+    ) -> dict[str, Any]:
+        """Project a face's outline, or chosen model edges, into the open sketch (Convert Entities).
+
+        Give a model point on a face (all its edges) or one on each edge (mm, as
+        list_faces and list_edges report). The new segments follow the model.
+        An edge already in the sketch is not added twice. Needs: an open sketch
+        and the model. Changes: adds segments. Returns: `data` with every
+        `segments`, the IDs `added` and `skipped_duplicates`.
+
+        Args:
+            input_data: `face_point_mm` or `edge_points_mm`.
+
+        Returns:
+            dict[str, Any]: The sketch, read back.
+        """
+        input_data = normalize_input(input_data, SketchConvertEntitiesInput)
+        require_capability(
+            adapter,
+            "sketch_convert_entities",
+            "The active adapter does not support sketch_convert_entities; nothing "
+            "was added.",
+        )
+        result = await adapter.sketch_convert_entities(
+            input_data.face_point_mm, input_data.edge_points_mm
+        )
+        require_success(result, context="Failed to convert entities")
+        return _edit_reply(result, "Converted entities")
 
     # Additional sketch tools can be added here in the future:
     # - add_arc (3-point arc, center-point arc)

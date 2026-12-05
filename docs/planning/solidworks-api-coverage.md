@@ -336,10 +336,10 @@ Extends `IModelDoc2` for drawings: sheets, views, annotations, BOM tables, revis
 | `CreateCircularSketchStepAndRepeat` | Implemented | `sketch_circular_pattern` |
 | `AddRelation` (via ISketchRelationManager) | Implemented | `add_sketch_constraint` |
 | `AddSmartDimension2` | Implemented | `add_sketch_dimension` |
-| Trim entities (`SketchTrim5`) | **Missing** (High) | Trim/extend sketch geometry |
+| Trim and extend (`SketchTrim`, `SketchExtend`) | Implemented | `sketch_trim` (closest, corner), `sketch_extend` |
 | Split entities (`SketchSplit`) | **Missing** (Medium) | Split a sketch entity at a point |
 | Sketch text (`InsertSketchText`) | **Missing** (Medium) | Emboss/engrave text via sketch |
-| Convert entities (`SketchConvertEntities`) | **Missing** (High) | Project model edges into sketch |
+| Convert entities (`SketchUseEdge3`) | Implemented | `sketch_convert_entities` (a face or edges) |
 | Intersection curve | **Missing** (Medium) | Intersect surfaces/planes with sketch |
 | 3D sketch | Implemented | `create_3d_sketch`, `add_3d_line`, `add_3d_arc`; `add_spline` takes `z` in a 3D sketch and closes with `closed` (`CreateSpline2`) |
 | `ISketch::IsFullyDefined` | Implemented | `check_sketch_fully_defined` |
@@ -844,7 +844,7 @@ Based on impact and dependency order:
 3. **`set_material` / `get_material`** — 1 day
 4. **Feature patterns** (linear, circular, mirror) — 2 days
 5. **Hole Wizard** — 1 day
-6. **`sketch_trim` / `sketch_convert_entities`** — 1 day
+6. ~~**`sketch_trim` / `sketch_convert_entities`**~~ — done (`sketch_trim`, `sketch_extend`, `sketch_convert_entities`)
 7. **Reference plane / axis creation** — 1 day
 8. **Shell feature** — 0.5 days
 9. **Bounding box** — 0.5 days

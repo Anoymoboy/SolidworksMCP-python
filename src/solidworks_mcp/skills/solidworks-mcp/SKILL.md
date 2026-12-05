@@ -47,6 +47,11 @@ Repeat 2-5 for each feature. For holes in a row or a grid, use
 `create_axis` and `pattern_circular` on the cut; `mirror_feature` mirrors a
 cut or a boss.
 
+To fix a profile in the open sketch: `sketch_trim` (cut a piece back to its
+crossings, or `corner` to make two lines meet), `sketch_extend` (run a line on
+to the next one), `sketch_convert_entities` (a face's or edges' outline from
+the model). Each lists the sketch's segments; unchanged IDs stay valid.
+
 Worked sequences for parts, assemblies and drawings:
 [references/workflows.md](references/workflows.md).
 

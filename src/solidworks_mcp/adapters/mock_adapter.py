@@ -234,6 +234,8 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
         # entity1/entity2 the same way the real adapter validates against
         # its sketch-entity registry.
         self._sketch_entity_ids: set[str] = set()
+        # The open sketch's lines by ID: [x1, y1, x2, y2] in mm.
+        self._mock_lines: dict[str, list[float]] = {}
         self._dimensions: dict[str, float] = {}
         # Configurations per document once one is added (add_configuration).
         self._configs_by_doc: dict[str, dict[str, Any]] = {}
@@ -3208,6 +3210,7 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
         sketch_id = f"Sketch{len(self._sketches) + 1}"
         self._sketches[sketch_id] = plane
         self._current_sketch = sketch_id
+        self._mock_lines = {}
 
         return AdapterResult(
             status=AdapterResultStatus.SUCCESS,
@@ -3307,6 +3310,7 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
 
         line_id = f"Line{random.randint(1000, 9999)}"
         self._sketch_entity_ids.add(line_id)
+        self._mock_lines[line_id] = [float(x1), float(y1), float(x2), float(y2)]
 
         return AdapterResult(
             status=AdapterResultStatus.SUCCESS,
@@ -6022,6 +6026,226 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
                     "model_dimensions": len(model_dims),
                 },
             ),
+        )
+
+    # ---- sketch edits (add-sketch-edits) -------------------------------------------
+
+    def _mock_new_line(self, ends: list[float]) -> str:
+        # Lines made by an edit are numbered on their own, so they never clash
+        # with add_line's random four-digit IDs.
+        self._mock_edit_lines = getattr(self, "_mock_edit_lines", 0) + 1
+        name = f"Line_e{self._mock_edit_lines}"
+        self._mock_lines[name] = [float(v) for v in ends]
+        self._sketch_entity_ids.add(name)
+        return name
+
+    def _mock_sketch_reply(
+        self, before: set[str], extra: dict[str, Any]
+    ) -> AdapterResult[dict[str, Any]]:
+        from .solidworks import sketch_edits as _se
+
+        segments = []
+        for name, (x1, y1, x2, y2) in self._mock_lines.items():
+            length = ((x2 - x1) ** 2 + (y2 - y1) ** 2) ** 0.5 / 1000.0
+            seg = _se.segment(
+                0, length, [[x1 / 1000, y1 / 1000], [x2 / 1000, y2 / 1000]]
+            )
+            segments.append({"id": name, **seg})
+        self._operation_count += 1
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data={
+                **extra,
+                "segments": segments,
+                "added": sorted(set(self._mock_lines) - before),
+                "removed": sorted(before - set(self._mock_lines)),
+            },
+        )
+
+    def _mock_sketch_guard(
+        self, names: list[str]
+    ) -> AdapterResult[dict[str, Any]] | None:
+        from .solidworks import sketch_edits as _se
+
+        if not self._current_sketch:
+            return AdapterResult(
+                status=AdapterResultStatus.ERROR,
+                error="No active sketch: open one with create_sketch.",
+            )
+        for name in names:
+            if name not in self._mock_lines:
+                return AdapterResult(
+                    status=AdapterResultStatus.ERROR,
+                    error=_se.unknown_entity(name, sorted(self._mock_lines)),
+                )
+        return None
+
+    @staticmethod
+    def _mock_cross(a: list[float], b: list[float]) -> tuple[float, float] | None:
+        """Where the lines through ``a`` and ``b`` meet, as parameters on each."""
+        ax, ay, bx, by = a[0], a[1], a[2] - a[0], a[3] - a[1]
+        cx, cy, dx, dy = b[0], b[1], b[2] - b[0], b[3] - b[1]
+        den = bx * dy - by * dx
+        if abs(den) < 1e-12:
+            return None
+        t = ((cx - ax) * dy - (cy - ay) * dx) / den
+        u = ((cx - ax) * by - (cy - ay) * bx) / den
+        return t, u
+
+    async def sketch_trim(
+        self,
+        entity: str,
+        point_mm: list[float],
+        mode: str = "closest",
+        other: str | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mock trimming lines: to the nearest crossings, or to a corner."""
+        from .solidworks import sketch_edits as _se
+
+        try:
+            target = _se.entity_id(entity)
+            point = _se.sketch_point(point_mm)
+            how = _se.trim_mode(mode)
+            names = [target]
+            if how == "corner":
+                names.append(_se.entity_id(other, "other"))
+            elif other is not None:
+                raise ValueError("other goes with mode 'corner' only.")
+        except ValueError as exc:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
+        guard = self._mock_sketch_guard(names)
+        if guard is not None:
+            return guard
+        before = set(self._mock_lines)
+        line = self._mock_lines[target]
+        if how == "corner":
+            meet = self._mock_cross(line, self._mock_lines[names[1]])
+            if meet is None:
+                return AdapterResult(
+                    status=AdapterResultStatus.ERROR, error=_se.unchanged("trim")
+                )
+            x = line[0] + meet[0] * (line[2] - line[0])
+            y = line[1] + meet[0] * (line[3] - line[1])
+            for name in names:
+                seg = self._mock_lines[name]
+                near_start = (seg[0] - x) ** 2 + (seg[1] - y) ** 2 < (
+                    seg[2] - x
+                ) ** 2 + (seg[3] - y) ** 2
+                self._mock_lines[name] = (
+                    [x, y, seg[2], seg[3]] if near_start else [seg[0], seg[1], x, y]
+                )
+            return self._mock_sketch_reply(before, {"entity": target, "mode": how})
+        dx, dy = line[2] - line[0], line[3] - line[1]
+        tp = ((point[0] - line[0]) * dx + (point[1] - line[1]) * dy) / (
+            dx * dx + dy * dy
+        )
+        cuts = sorted(
+            hit[0]
+            for name, seg in self._mock_lines.items()
+            if name != target
+            and (hit := self._mock_cross(line, seg)) is not None
+            and 0 < hit[0] < 1
+            and 0 <= hit[1] <= 1
+        )
+        low = max([t for t in cuts if t < tp], default=0.0)
+        high = min([t for t in cuts if t > tp], default=1.0)
+        pieces = [
+            [line[0] + a * dx, line[1] + a * dy, line[0] + b * dx, line[1] + b * dy]
+            for a, b in ((0.0, low), (high, 1.0))
+            if b - a > 1e-9
+        ]
+        if pieces:
+            self._mock_lines[target] = pieces[0]
+            for piece in pieces[1:]:
+                self._mock_new_line(piece)
+        else:
+            del self._mock_lines[target]
+        return self._mock_sketch_reply(before, {"entity": target, "mode": how})
+
+    async def sketch_extend(
+        self, entity: str, point_mm: list[float]
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mock extending a line from its end nearest the point to the next line."""
+        from .solidworks import sketch_edits as _se
+
+        try:
+            target = _se.entity_id(entity)
+            point = _se.sketch_point(point_mm)
+        except ValueError as exc:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
+        guard = self._mock_sketch_guard([target])
+        if guard is not None:
+            return guard
+        before = set(self._mock_lines)
+        line = self._mock_lines[target]
+        from_end = (point[0] - line[2]) ** 2 + (point[1] - line[3]) ** 2 <= (
+            point[0] - line[0]
+        ) ** 2 + (point[1] - line[1]) ** 2
+        hits = [
+            hit[0]
+            for name, seg in self._mock_lines.items()
+            if name != target
+            and (hit := self._mock_cross(line, seg)) is not None
+            and 0 <= hit[1] <= 1
+            and (hit[0] > 1 if from_end else hit[0] < 0)
+        ]
+        if not hits:
+            return AdapterResult(
+                status=AdapterResultStatus.ERROR, error=_se.unchanged("extend")
+            )
+        t = min(hits) if from_end else max(hits)
+        x = line[0] + t * (line[2] - line[0])
+        y = line[1] + t * (line[3] - line[1])
+        self._mock_lines[target] = (
+            [line[0], line[1], x, y] if from_end else [x, y, line[2], line[3]]
+        )
+        return self._mock_sketch_reply(before, {"entity": target})
+
+    async def sketch_convert_entities(
+        self,
+        face_point_mm: list[float] | None = None,
+        edge_points_mm: list[list[float]] | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mock converting the canned block's 60 x 40 face, or a 10 mm line per edge."""
+        from .solidworks import sketch_edits as _se
+
+        try:
+            request = _se.convert_request(face_point_mm, edge_points_mm)
+        except ValueError as exc:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
+        guard = self._mock_sketch_guard([])
+        if guard is not None:
+            return guard
+        before = set(self._mock_lines)
+        if "face" in request:
+            wanted = [[0, 0, 60, 0], [60, 0, 60, 40], [60, 40, 0, 40], [0, 40, 0, 0]]
+        else:
+            wanted = [[p[0] - 5, p[1], p[0] + 5, p[1]] for p in request["edges"]]
+        have = {
+            tuple(sorted([tuple(v[:2]), tuple(v[2:])]))
+            for v in self._mock_lines.values()
+        }
+        skipped = 0
+        for ends in wanted:
+            key = tuple(
+                sorted([tuple(map(float, ends[:2])), tuple(map(float, ends[2:]))])
+            )
+            if key in have:
+                skipped += 1
+                continue
+            self._mock_new_line(ends)
+        if skipped == len(wanted):
+            return AdapterResult(
+                status=AdapterResultStatus.ERROR,
+                error="Convert entities added nothing new to the sketch (every edge is "
+                "already there).",
+            )
+        return self._mock_sketch_reply(
+            before,
+            {
+                "converted": "face" if "face" in request else "edge",
+                "skipped_duplicates": skipped,
+            },
         )
 
     async def list_drawing_views(self) -> AdapterResult[list[str]]:

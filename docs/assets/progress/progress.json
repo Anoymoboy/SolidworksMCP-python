@@ -1,8 +1,8 @@
 {
  "tools": {
-  "total": 259,
+  "total": 262,
   "by_level": {
-   "stable": 199,
+   "stable": 202,
    "beta": 21,
    "experimental": 9,
    "planned": 30
@@ -1682,6 +1682,20 @@
     "summary": "Repeat sketch entities around the sketch origin, e.g. a bolt circle."
    },
    {
+    "name": "sketch_convert_entities",
+    "family": "sketching",
+    "level": "stable",
+    "reason": "",
+    "summary": "Project a face's outline, or chosen model edges, into the open sketch (Convert Entities)."
+   },
+   {
+    "name": "sketch_extend",
+    "family": "sketching",
+    "level": "stable",
+    "reason": "",
+    "summary": "Extend a sketch entity from the end nearest a point until it meets the next entity."
+   },
+   {
     "name": "sketch_linear_pattern",
     "family": "sketching",
     "level": "stable",
@@ -1701,6 +1715,13 @@
     "level": "stable",
     "reason": "",
     "summary": "Offset sketch entities by a distance in mm, outward or inward, e.g. for a wall or a clearance."
+   },
+   {
+    "name": "sketch_trim",
+    "family": "sketching",
+    "level": "stable",
+    "reason": "",
+    "summary": "Trim a sketch entity: cut a piece back to where it crosses others, or make two entities meet at a corner."
    },
    {
     "name": "sketch_tutorial_simple_hole",
@@ -1826,11 +1847,11 @@
  "com": {
   "type_library": "83A33D31-27C5-11CE-BFD4-00400513BB57x0x34x0",
   "core": {
-   "covered": 326,
+   "covered": 330,
    "total": 2838
   },
   "api": {
-   "covered": 404,
+   "covered": 407,
    "total": 5985
   },
   "interfaces": [
@@ -1975,6 +1996,7 @@
      "SketchAddConstraints",
      "SketchMirror",
      "SketchOffset2",
+     "SketchTrim",
      "SketchUseEdge",
      "ViewZoomtofit",
      "ViewZoomtofit2"
@@ -2150,8 +2172,11 @@
      "CreatePolygon",
      "CreateSpline2",
      "InsertSketch",
+     "SketchExtend",
      "SketchOffset2",
-     "SketchUseEdge"
+     "SketchTrim",
+     "SketchUseEdge",
+     "SketchUseEdge3"
     ],
     "total": 83
    },

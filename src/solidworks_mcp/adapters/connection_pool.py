@@ -1175,6 +1175,40 @@ class ConnectionPoolAdapter(SolidWorksAdapter):
             lambda adapter: adapter.validate_drawing_completeness(),
         )
 
+    async def sketch_trim(
+        self,
+        entity: str,
+        point_mm: list[float],
+        mode: str = "closest",
+        other: str | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """sketch_trim using pool."""
+        return await self._execute_with_pool(
+            "sketch_trim",
+            lambda adapter: adapter.sketch_trim(entity, point_mm, mode, other),
+        )
+
+    async def sketch_extend(
+        self, entity: str, point_mm: list[float]
+    ) -> AdapterResult[dict[str, Any]]:
+        """sketch_extend using pool."""
+        return await self._execute_with_pool(
+            "sketch_extend", lambda adapter: adapter.sketch_extend(entity, point_mm)
+        )
+
+    async def sketch_convert_entities(
+        self,
+        face_point_mm: list[float] | None = None,
+        edge_points_mm: list[list[float]] | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """sketch_convert_entities using pool."""
+        return await self._execute_with_pool(
+            "sketch_convert_entities",
+            lambda adapter: adapter.sketch_convert_entities(
+                face_point_mm, edge_points_mm
+            ),
+        )
+
     async def add_hole(
         self,
         points: list[Any],

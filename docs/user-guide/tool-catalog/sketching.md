@@ -4,7 +4,7 @@ Build 2-D sketch geometry (lines, circles, arcs, splines, polygons) and apply ge
 
 > **Prerequisite:** An active part document with an active sketch edit session.
 
-**Total tools in this category: 18**
+**Total tools in this category: 21**
 
 ---
 
@@ -437,6 +437,56 @@ Offset sketch entities by a distance in mm, outward or inward, e.g. for a wall o
 
 ```json
 {}
+```
+
+---
+
+### `sketch_trim`
+
+Trim an entity of the open sketch. `closest` removes the piece at `point_mm` up
+to the nearest crossings (a piece that crosses nothing is deleted); `corner`
+trims or extends `entity` and `other` until they meet. Every reply lists the
+sketch's segments (`id`, `kind`, `start_mm`, `end_mm`, `length_mm`) and the IDs
+`added` and `removed`; unchanged entities keep their IDs.
+
+| Parameter | Type | Required | Default | Description |
+|-----------|------|----------|---------|-------------|
+| `entity` | `str` | ✅ | — | The entity's ID, e.g. `Line_1` |
+| `point_mm` | `List[float]` | ✅ | — | Sketch `[x, y]` in mm on the piece (or between the two, for corner) |
+| `mode` | `str` | — | `closest` | `closest` or `corner` |
+| `other` | `str` | for corner | — | The second entity |
+
+```json
+{"entity": "Line_1", "point_mm": [45, 0]}
+```
+
+---
+
+### `sketch_extend`
+
+Extend an entity from the end nearest `point_mm` until it meets the next
+entity; the sketch is read back as for `sketch_trim`.
+
+| Parameter | Type | Required | Default | Description |
+|-----------|------|----------|---------|-------------|
+| `entity` | `str` | ✅ | — | The entity's ID |
+| `point_mm` | `List[float]` | ✅ | — | Sketch `[x, y]` in mm near the end to extend |
+
+---
+
+### `sketch_convert_entities`
+
+Project a face's outline (a model point on the face) or chosen edges (a model
+point on each) into the open sketch. An edge already in the sketch is not
+added twice (`skipped_duplicates`).
+
+| Parameter | Type | Required | Default | Description |
+|-----------|------|----------|---------|-------------|
+| `face_point_mm` | `List[float]` | one of | — | Model `[x, y, z]` in mm on the face |
+| `edge_points_mm` | `List[List[float]]` | one of | — | Model points, one on each edge |
+
+```json
+{"face_point_mm": [30, 20, 0]}
 ```
 
 ---

@@ -366,6 +366,9 @@ SUPPORT_LEVELS: dict[str, Support] = {
     "sketch_linear_pattern": _STABLE,
     "sketch_mirror": _STABLE,
     "sketch_offset": _STABLE,
+    "sketch_trim": _STABLE,
+    "sketch_extend": _STABLE,
+    "sketch_convert_entities": _STABLE,
     "sketch_tutorial_simple_hole": _beta(
         "suggests a negative-depth extrusion for the hole instead of "
         "`create_cut_extrude`."
