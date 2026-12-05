@@ -373,7 +373,7 @@ class SolidWorksSketchEditsMixin:
         flag(self, manager, "SketchTrim", "SketchExtend")
         self._attempt(lambda: call(manager))
         self._attempt(lambda: self.currentModel.ClearSelection2(True))
-        result = rekey(self, before, names[:1])
+        result = rekey(self, before, names)  # both lines of a corner keep their IDs
         if sorted(signature(s) for s in result["segments"]) == shapes:
             raise RuntimeError(unchanged(what))
         return result

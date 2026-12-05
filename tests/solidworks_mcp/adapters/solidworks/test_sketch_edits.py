@@ -345,7 +345,10 @@ async def test_corner_and_extend(sk: _Adapter) -> None:
     )
     extended = await sk.sketch_extend(c, [38, 20])
 
-    assert [s["length_mm"] for s in joined.data["segments"]] == [60.0, 40.0]
+    assert [(s["id"], s["length_mm"]) for s in joined.data["segments"]] == [
+        (a, 60.0),
+        (b, 40.0),
+    ]
     assert (
         extended.data["entity"] == c
         and extended.data["segments"][2]["length_mm"] == 60.0

@@ -2153,6 +2153,26 @@ Measured on SOLIDWORKS 2025 with a 60 x 40 x 10 mm plate and a 10 mm hole
   `IView.GetDisplayDimensions()` and the `GetFirstAnnotation3` /
   `GetNext3` chain (dimension 4, center mark 13) read every annotation.
 
+## 61. Sketch trim, extend and convert entities
+
+Measured on SOLIDWORKS 2025 on a Top Plane sketch
+(`spikes/sketch_edits/probe_sketch_edits.py`):
+
+- **Select the entity first, then pass a sketch point.** `SketchTrim(option,
+  x, y, 0)` and `SketchExtend(x, y, 0)` do nothing with nothing selected; the
+  point is in sketch metres (not model coordinates).
+- **Don't trust the return.** `SketchTrim(0, ...)` (closest) returned False
+  although it trimmed. Read the sketch back (`GetSketchSegments`).
+- **A piece with nothing to trim back to is deleted**, the whole entity.
+- **Corner (1):** both entities selected, the point between them: they are
+  trimmed or extended to meet.
+- **Convert:** select a face by a model point (`SelectByID2("", "FACE",
+  ...)`), then `SketchUseEdge3(False, False)`. Converting an edge that lies on
+  an existing line adds an overlapping duplicate that breaks the profile.
+- Segments: `ISketch.GetSketchSegments`, `GetType` (0 line, 1 arc),
+  `GetLength`, `GetStartPoint2` / `GetEndPoint2` (sketch metres). Converted
+  segments are not in the adapter's entity registry until registered.
+
 ## Adapter wiring traps — not COM, same silent-failure shape
 
 These are not SolidWorks issues, but they fail the same way: the code imports, the tests

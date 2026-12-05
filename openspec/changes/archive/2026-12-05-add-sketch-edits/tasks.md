@@ -17,20 +17,20 @@ work (ping SOLIDWORKS first, `CLAUDE.md` runbook #14).
 
 ## 2. Build
 
-- [ ] 2.1 Pure helpers in `adapters/solidworks/sketch_edits.py`: inputs,
+- [x] 2.1 Pure helpers in `adapters/solidworks/sketch_edits.py`: inputs,
   segment description, ID matching, messages. Verify: unit tests at 100 %.
-- [ ] 2.2 Every layer, the real adapter and the mock. Verify: base,
+- [x] 2.2 Every layer, the real adapter and the mock. Verify: base,
   wrapper, mock and fake-COM tests.
-- [ ] 2.3 Tools in `tools/sketching.py`; support levels, hints, classifier
+- [x] 2.3 Tools in `tools/sketching.py`; support levels, hints, classifier
   rules, tool counts (259 → 262). Verify: tool tests.
-- [ ] 2.4 Live tests (`tests/live/test_live_sw_sketch_edits.py`): the cross
+- [x] 2.4 Live tests (`tests/live/test_live_sw_sketch_edits.py`): the cross
   trimmed (30 and 40 mm), a corner closed and extruded (hand volume), an
   extended line, a face outline converted and extruded (12 000 mm3), a bad
   ID refused. Verify: passing live.
 
 ## 3. Close-out
 
-- [ ] 3.1 Docs: the sketching catalog page, tool counts, API coverage,
+- [x] 3.1 Docs: the sketching catalog page, tool counts, API coverage,
   pitfalls, `SKILL.md`. Verify: `mkdocs build --strict`, the tool-count
   check, the skill tests.
-- [ ] 3.2 Commit the probe; archive the change and sync the specs.
+- [x] 3.2 Commit the probe; archive the change and sync the specs.
