@@ -222,3 +222,8 @@ Settled live on SOLIDWORKS 2025 with the 60 x 40 x 10 mm plate (pitfall
    referenced part's `Description` shows in the title box. A view's outline
    margin is not fixed (about 5.9 mm a side at 1:2), so views are sized from
    the model box, never the outline.
+10. **Phase D (2026-12-05):** `insert_model_dimensions` falls back to
+    auto-dimensions on SW 2025, which carry their own names, so a model
+    dimension counts as shown when a drawing dimension has its name or its
+    value (0.01). Pictorial and detail views are not asked for dimensions; a
+    view's position on the sheet is judged by its model box, not its outline.

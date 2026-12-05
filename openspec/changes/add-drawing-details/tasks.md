@@ -102,11 +102,11 @@ folder, and a drawing of it with a front view at 1:1.
 
 ## 5. Phase D: completeness
 
-- [ ] 5.1 Every layer and the real adapter: `validate_drawing_completeness`
+- [x] 5.1 Every layer and the real adapter: `validate_drawing_completeness`
   in `adapters/solidworks/drawing_inspect.py` (the findings from the views,
   dimensions, sheet and properties). Verify: unit tests at 100 %.
-- [ ] 5.2 Tool, support level, hint. Verify: tool tests.
-- [ ] 5.3 Live test: a drawing missing a section view's dimensions reports
+- [x] 5.2 Tool, support level, hint. Verify: tool tests.
+- [x] 5.3 Live test: a drawing missing a section view's dimensions reports
   it; fixed, it is complete. Verify: passing live, then the user's
   sign-off.
 
