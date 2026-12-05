@@ -971,6 +971,55 @@ class ConnectionPoolAdapter(SolidWorksAdapter):
             "split_body", lambda adapter: adapter.split_body(plane)
         )
 
+    async def add_configuration(
+        self,
+        name: str,
+        copy_from: str | None = None,
+        description: str | None = None,
+        activate: bool = True,
+    ) -> AdapterResult[dict[str, Any]]:
+        """add_configuration using pool."""
+        return await self._execute_with_pool(
+            "add_configuration",
+            lambda adapter: adapter.add_configuration(
+                name, copy_from, description, activate
+            ),
+        )
+
+    async def activate_configuration(self, name: str) -> AdapterResult[dict[str, Any]]:
+        """activate_configuration using pool."""
+        return await self._execute_with_pool(
+            "activate_configuration",
+            lambda adapter: adapter.activate_configuration(name),
+        )
+
+    async def delete_configuration(self, name: str) -> AdapterResult[dict[str, Any]]:
+        """delete_configuration using pool."""
+        return await self._execute_with_pool(
+            "delete_configuration",
+            lambda adapter: adapter.delete_configuration(name),
+        )
+
+    async def get_dimension_in_configuration(
+        self, name: str, configuration: str
+    ) -> AdapterResult[dict[str, Any]]:
+        """get_dimension_in_configuration using pool."""
+        return await self._execute_with_pool(
+            "get_dimension_in_configuration",
+            lambda adapter: adapter.get_dimension_in_configuration(name, configuration),
+        )
+
+    async def set_dimension_in_configurations(
+        self, name: str, value: float, configurations: Any = None
+    ) -> AdapterResult[dict[str, Any]]:
+        """set_dimension_in_configurations using pool."""
+        return await self._execute_with_pool(
+            "set_dimension_in_configurations",
+            lambda adapter: adapter.set_dimension_in_configurations(
+                name, value, configurations
+            ),
+        )
+
     async def add_hole(
         self,
         points: list[Any],

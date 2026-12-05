@@ -1142,6 +1142,74 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
             error_results_are_failures=False,
         )
 
+    async def add_configuration(
+        self,
+        name: str,
+        copy_from: str | None = None,
+        description: str | None = None,
+        activate: bool = True,
+    ) -> AdapterResult[dict[str, Any]]:
+        """add_configuration through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "add_configuration",
+            lambda: self.adapter.add_configuration(
+                name, copy_from, description, activate
+            ),
+            input_dict={
+                "name": name,
+                "copy_from": copy_from,
+                "description": description,
+                "activate": activate,
+            },
+            error_results_are_failures=False,
+        )
+
+    async def activate_configuration(self, name: str) -> AdapterResult[dict[str, Any]]:
+        """activate_configuration through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "activate_configuration",
+            lambda: self.adapter.activate_configuration(name),
+            input_dict={"name": name},
+            error_results_are_failures=False,
+        )
+
+    async def delete_configuration(self, name: str) -> AdapterResult[dict[str, Any]]:
+        """delete_configuration through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "delete_configuration",
+            lambda: self.adapter.delete_configuration(name),
+            input_dict={"name": name},
+            error_results_are_failures=False,
+        )
+
+    async def get_dimension_in_configuration(
+        self, name: str, configuration: str
+    ) -> AdapterResult[dict[str, Any]]:
+        """get_dimension_in_configuration through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "get_dimension_in_configuration",
+            lambda: self.adapter.get_dimension_in_configuration(name, configuration),
+            input_dict={"name": name, "configuration": configuration},
+            error_results_are_failures=False,
+        )
+
+    async def set_dimension_in_configurations(
+        self, name: str, value: float, configurations: Any = None
+    ) -> AdapterResult[dict[str, Any]]:
+        """set_dimension_in_configurations through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "set_dimension_in_configurations",
+            lambda: self.adapter.set_dimension_in_configurations(
+                name, value, configurations
+            ),
+            input_dict={
+                "name": name,
+                "value": value,
+                "configurations": configurations,
+            },
+            error_results_are_failures=False,
+        )
+
     async def add_hole(
         self,
         points: list[Any],

@@ -24,6 +24,7 @@ from .base import (
     SolidWorksAdapter,
 )
 from .solidworks import (
+    SolidWorksConfigurationsMixin,
     SolidWorksDocumentationMixin,
     SolidWorksDrawingStandardMixin,
     SolidWorksFeaturesMixin,
@@ -1904,6 +1905,7 @@ class PyWin32Adapter(
     SolidWorksSimulationSetupMixin,
     SolidWorksSimulationMeshControlMixin,
     SolidWorksSimulationProbeMixin,
+    SolidWorksConfigurationsMixin,
     SolidWorksPartFeaturesMixin,
     SolidWorksSheetMetalFeaturesMixin,
     SolidWorksSheetMetalConvertMixin,

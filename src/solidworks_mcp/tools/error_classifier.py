@@ -175,6 +175,43 @@ DEFAULT_RULES: tuple[ErrorRule, ...] = (
         patterns=(r"built no feature",),
     ),
     ErrorRule(
+        error_type="not_found",
+        hint=(
+            "Use a configuration the part has: list_configurations lists them "
+            "(names match ignoring case)."
+        ),
+        patterns=(r"No configuration named",),
+    ),
+    ErrorRule(
+        error_type=INVALID_INPUT,
+        hint=(
+            "Configurations: give a new name for add_configuration; to delete "
+            "the active configuration, activate another first; the last one "
+            "cannot be deleted. configurations is 'this', 'all' or a list of "
+            "names."
+        ),
+        patterns=(
+            r"Configuration '.*' already exists",
+            r"is active and cannot be deleted",
+            r"only configuration and cannot be deleted",
+            r"must be a configuration name",
+            r"configurations must be 'this', 'all'",
+        ),
+    ),
+    ErrorRule(
+        error_type=OPERATION_FAILED,
+        hint=(
+            "Read the dimension's state: a driven (reference) dimension cannot be "
+            "set, and one an equation drives keeps the equation's value "
+            "(list_equations). Check list_configurations and retry."
+        ),
+        patterns=(
+            r"SOLIDWORKS refused the value for",
+            r"reads back .* \(an equation may drive it",
+            r"SOLIDWORKS did not (add|activate|delete) configuration",
+        ),
+    ),
+    ErrorRule(
         error_type="feature_not_built",
         hint=(
             "SolidWorks built the feature but it changed nothing, so it was "

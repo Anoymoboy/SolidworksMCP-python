@@ -81,8 +81,10 @@ SHALL be an error that leaves the model as it was.
 The base adapter interface, circuit breaker, connection pool, mock adapter
 and real adapter SHALL each expose `add_configuration`,
 `activate_configuration`, `delete_configuration`, `list_equations`,
-`add_equation`, `edit_equation` and `delete_equation`, and the new
-`get_dimension` / `set_dimension` arguments. The mock SHALL keep
+`add_equation`, `edit_equation` and `delete_equation`, and
+`get_dimension_in_configuration` / `set_dimension_in_configurations`, which
+the `get_dimension` / `set_dimension` tools call when the new argument is
+given (their existing adapter methods are unchanged). The mock SHALL keep
 configurations, per-configuration dimension values and equations in memory
 with the same names and errors, evaluating simple equations (numbers,
 names and `+ - * /`), so tests run without SOLIDWORKS.

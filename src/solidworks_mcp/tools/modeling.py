@@ -17,9 +17,11 @@ from ..adapters.base import (
     SolidWorksAdapter,
     SweepParameters,
 )
+from ..adapters.solidworks.configurations import config_name, normalize_scope
 from .input_compat import CompatInput
 from .tool_boundary import (
     normalize_input,
+    require_capability,
     require_success,
     with_tool_boundary,
 )
@@ -377,6 +379,11 @@ class GetDimensionInput(CompatInput):
         description="Dimension name (e.g., 'D1@Sketch1', 'D1@Boss-Extrude1')",
     )
     dimension_name: str | None = Field(default=None, description="Dimension name alias")
+    configuration: str | None = Field(
+        default=None,
+        description="Read the value in this configuration (list_configurations) "
+        "without changing the active one; the active configuration when omitted",
+    )
 
     def model_post_init(self, __context: Any) -> None:
         """Provide model post init support for the get dimension input.
@@ -394,6 +401,8 @@ class GetDimensionInput(CompatInput):
             self.name = self.dimension_name
         if not self.name:
             raise ValueError("name is required")
+        if self.configuration is not None:
+            self.configuration = config_name(self.configuration, "configuration")
 
 
 class SetDimensionInput(CompatInput):
@@ -413,6 +422,12 @@ class SetDimensionInput(CompatInput):
     dimension_name: str | None = Field(default=None, description="Dimension name alias")
     value: float = Field(description="New dimension value in millimeters")
     units: str | None = Field(default=None, description="Units alias")
+    configurations: str | list[str] | None = Field(
+        default=None,
+        description="Where the value applies: 'this' (the active configuration, "
+        "the default), 'all', or a list of configuration names. The value is read "
+        "back in each one",
+    )
 
     def model_post_init(self, __context: Any) -> None:
         """Provide model post init support for the set dimension input.
@@ -430,6 +445,9 @@ class SetDimensionInput(CompatInput):
             self.name = self.dimension_name
         if not self.name:
             raise ValueError("name is required")
+        if self.configurations is not None:
+            scope, names = normalize_scope(self.configurations)
+            self.configurations = names if scope == "named" else scope
 
 
 class SetUnitsInput(CompatInput):
@@ -1471,18 +1489,44 @@ async def register_modeling_tools(
     async def get_dimension(input_data: GetDimensionInput) -> dict[str, Any]:
         """Read one dimension of the active model by its full name, e.g. "D1@Sketch1".
 
-        Find names with `list_model_dimensions`. Needs: an open part or assembly.
-        Read-only. Returns: `dimension` with `name`, `value` and `units` (mm for a
-        length).
+        Find names with `list_model_dimensions`. Give `configuration` to read the
+        value in another configuration of a part; the active one stays active.
+        Needs: an open part or assembly. Read-only. Returns: `dimension` with
+        `name`, `value` and `units` (mm for a length), plus `configuration` when
+        one was given.
 
         Args:
             input_data: The dimension. Give `name` (or `dimension_name`), e.g.
-                "D1@Boss-Extrude1".
+                "D1@Boss-Extrude1"; `configuration` is optional.
 
         Returns:
             dict[str, Any]: The dimension's value.
         """
         input_data = normalize_input(input_data, GetDimensionInput)
+        if input_data.configuration is not None:
+            require_capability(
+                adapter,
+                "get_dimension_in_configuration",
+                "The active adapter cannot read a dimension in another "
+                "configuration; nothing was done.",
+            )
+            found = await adapter.get_dimension_in_configuration(
+                input_data.name, input_data.configuration
+            )
+            require_success(found, context="Failed to get dimension")
+            data = found.data or {}
+            return {
+                "status": "success",
+                "message": f"Dimension {input_data.name} = {data.get('value')} mm "
+                f"in {data.get('configuration')} (active: {data.get('active')})",
+                "dimension": {
+                    "name": input_data.name,
+                    "value": data.get("value"),
+                    "units": data.get("units", "mm"),
+                    "configuration": data.get("configuration"),
+                },
+                "execution_time": found.execution_time,
+            }
         result = await adapter.get_dimension(input_data.name)
 
         require_success(result, context="Failed to get dimension")
@@ -1506,18 +1550,51 @@ async def register_modeling_tools(
 
         Use it to resize an existing model; find the full name with
         `list_model_dimensions` and check the result with `rebuild_model` or
-        `verify_model`. The value is always millimetres. Needs: an open part or
-        assembly. Changes: the dimension and the geometry it drives. Returns:
-        `dimension_update` with `name`, `old_value` and `new_value`.
+        `verify_model`. The value is always millimetres. In a part with several
+        configurations, `configurations` says where it applies: 'this' (the
+        active one, as by default), 'all', or a list of names; the value is then
+        read back in each. Needs: an open part or assembly. Changes: the
+        dimension and the geometry it drives. Returns: `dimension_update` with
+        `name`, `old_value` and `new_value`, plus `values` per configuration
+        when `configurations` was given.
 
         Args:
             input_data: The change. `value` (mm) is required, with `name` (or
-                `dimension_name`) such as "D1@Sketch1"; `units` is not used.
+                `dimension_name`) such as "D1@Sketch1"; `configurations` is
+                optional; `units` is not used.
 
         Returns:
             dict[str, Any]: The old and new values.
         """
         input_data = normalize_input(input_data, SetDimensionInput)
+        if input_data.configurations is not None:
+            require_capability(
+                adapter,
+                "set_dimension_in_configurations",
+                "The active adapter cannot set a dimension per configuration; "
+                "nothing was done.",
+            )
+            done = await adapter.set_dimension_in_configurations(
+                input_data.name, input_data.value, input_data.configurations
+            )
+            require_success(done, context="Failed to set dimension")
+            data = done.data or {}
+            values = data.get("values") or {}
+            return {
+                "status": "success",
+                "message": f"Set dimension {input_data.name} = {input_data.value} mm "
+                f"in {', '.join(values) or data.get('scope')}",
+                "dimension_update": {
+                    "name": input_data.name,
+                    "old_value": data.get("old_value"),
+                    "new_value": data.get("value", input_data.value),
+                    "units": "mm",
+                    "scope": data.get("scope"),
+                    "values": values,
+                    "active": data.get("active"),
+                },
+                "execution_time": done.execution_time,
+            }
         result = await adapter.set_dimension(input_data.name, input_data.value)
 
         require_success(result, context="Failed to set dimension")

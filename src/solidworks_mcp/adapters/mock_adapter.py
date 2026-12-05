@@ -235,6 +235,8 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
         # its sketch-entity registry.
         self._sketch_entity_ids: set[str] = set()
         self._dimensions: dict[str, float] = {}
+        # Configurations per document once one is added (add_configuration).
+        self._configs_by_doc: dict[str, dict[str, Any]] = {}
         # Assembly components inserted via insert_component, keyed by
         # insertion order. See insert_component/list_components/add_mate.
         self._components: list[str] = []
@@ -2823,8 +2825,12 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
         await asyncio.sleep(self._delays["model_operation"] / 2)
         self._operation_count += 1
 
+        tracked = self._mock_tracked_configs()
         active = self._current_model.configuration or "Default"
-        configs = [active] if active == "Default" else ["Default", active]
+        if tracked is not None:
+            configs = list(tracked["names"])
+        else:
+            configs = [active] if active == "Default" else ["Default", active]
 
         return AdapterResult(
             status=AdapterResultStatus.SUCCESS,
@@ -4157,10 +4163,11 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
         await asyncio.sleep(0.05)  # Very fast operation
         self._operation_count += 1
 
-        if name in self._dimensions:
+        values = self._mock_active_values()
+        if name in values:
             return AdapterResult(
                 status=AdapterResultStatus.SUCCESS,
-                data=self._dimensions[name],
+                data=values[name],
                 execution_time=0.05,
             )
         else:
@@ -4181,7 +4188,11 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
         await asyncio.sleep(0.1)  # Fast operation
         self._operation_count += 1
 
-        self._dimensions[name] = value
+        tracked = self._mock_tracked_configs()
+        if tracked is None:
+            self._dimensions[name] = value
+        else:  # the active configuration only, as SOLIDWORKS does
+            tracked["values"][tracked["active"]][name] = value
 
         return AdapterResult(
             status=AdapterResultStatus.SUCCESS, data=None, execution_time=0.1
@@ -4651,6 +4662,240 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
                     for i in range(have + 1)
                 ],
                 "change": built["change"],
+            },
+        )
+
+    # ---- configurations (add-configurations-equations) -----------------------------
+
+    def _mock_configs(self) -> dict[str, Any]:
+        """The active part's configurations: ``names``, ``active`` and ``values``.
+
+        ``values[config]`` holds the dimensions that differ from the shared
+        ``_dimensions`` table; a new configuration copies its source's values.
+        """
+        model = self._current_model
+        first = getattr(model, "configuration", None) or "Default"
+        return self._configs_by_doc.setdefault(
+            self._mock_doc_key(),
+            {"names": [first], "active": first, "values": {first: {}}},
+        )
+
+    def _mock_tracked_configs(self) -> dict[str, Any] | None:
+        """The active document's configurations, once one was added."""
+        if self._current_model is None:
+            return None
+        return self._configs_by_doc.get(self._mock_doc_key())
+
+    def _mock_active_values(self) -> dict[str, float]:
+        """Every dimension's value in the active configuration."""
+        tracked = self._mock_tracked_configs()
+        if tracked is None:
+            return self._dimensions
+        return self._mock_config_values(tracked, tracked["active"])
+
+    def _mock_config_values(
+        self, configs: dict[str, Any], config: str
+    ) -> dict[str, float]:
+        """Every dimension's value in ``config``."""
+        return {**self._dimensions, **configs["values"][config]}
+
+    def _mock_config_reply(
+        self, configs: dict[str, Any], **data: Any
+    ) -> AdapterResult[dict[str, Any]]:
+        self._operation_count += 1
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data={
+                **data,
+                "configurations": list(configs["names"]),
+                "active": configs["active"],
+            },
+        )
+
+    def _mock_config_guard(self, operation: str) -> AdapterResult[Any] | None:
+        return self._mock_doc_error({"Part"}, operation)
+
+    def _mock_set_active(self, configs: dict[str, Any], name: str) -> None:
+        configs["active"] = name
+        self._current_model.configuration = name
+
+    async def add_configuration(
+        self,
+        name: str,
+        copy_from: str | None = None,
+        description: str | None = None,
+        activate: bool = True,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mock adding a configuration, a copy of the active one or ``copy_from``."""
+        from .solidworks import configurations as _cf
+
+        try:
+            new = _cf.config_name(name)
+            source = (
+                None if copy_from is None else _cf.config_name(copy_from, "copy_from")
+            )
+        except ValueError as exc:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
+        guard = self._mock_config_guard("add_configuration")
+        if guard is not None:
+            return guard
+        configs = self._mock_configs()
+        names = configs["names"]
+        if _cf.match_config(new, names) is not None:
+            return AdapterResult(
+                status=AdapterResultStatus.ERROR,
+                error=f"Configuration {new!r} already exists; the part has: "
+                f"{', '.join(names)}.",
+            )
+        copied = configs["active"]
+        if source is not None:
+            copied = _cf.match_config(source, names)
+            if copied is None:
+                return AdapterResult(
+                    status=AdapterResultStatus.ERROR,
+                    error=_cf.unknown_config(source, names),
+                )
+        names.append(new)
+        configs["values"][new] = dict(configs["values"][copied])
+        if activate:
+            self._mock_set_active(configs, new)
+        return self._mock_config_reply(
+            configs, name=new, copied_from=copied, description=description or ""
+        )
+
+    async def activate_configuration(self, name: str) -> AdapterResult[dict[str, Any]]:
+        """Mock activating a configuration by name."""
+        from .solidworks import configurations as _cf
+
+        try:
+            wanted = _cf.config_name(name)
+        except ValueError as exc:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
+        guard = self._mock_config_guard("activate_configuration")
+        if guard is not None:
+            return guard
+        configs = self._mock_configs()
+        target = _cf.match_config(wanted, configs["names"])
+        if target is None:
+            return AdapterResult(
+                status=AdapterResultStatus.ERROR,
+                error=_cf.unknown_config(wanted, configs["names"]),
+            )
+        previous = configs["active"]
+        self._mock_set_active(configs, target)
+        return self._mock_config_reply(configs, name=target, previous=previous)
+
+    async def delete_configuration(self, name: str) -> AdapterResult[dict[str, Any]]:
+        """Mock deleting a configuration that is not active and not the last."""
+        from .solidworks import configurations as _cf
+
+        try:
+            wanted = _cf.config_name(name)
+        except ValueError as exc:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
+        guard = self._mock_config_guard("delete_configuration")
+        if guard is not None:
+            return guard
+        configs = self._mock_configs()
+        names = configs["names"]
+        target = _cf.match_config(wanted, names)
+        error = None
+        if target is None:
+            error = _cf.unknown_config(wanted, names)
+        elif len(names) == 1:
+            error = (
+                f"Configuration {target!r} is the part's only configuration "
+                "and cannot be deleted."
+            )
+        elif target == configs["active"]:
+            error = (
+                f"Configuration {target!r} is active and cannot be deleted; "
+                "activate another first (activate_configuration)."
+            )
+        if error is not None:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=error)
+        names.remove(target)
+        configs["values"].pop(target)
+        return self._mock_config_reply(configs, name=target)
+
+    async def get_dimension_in_configuration(
+        self, name: str, configuration: str
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mock reading a dimension in a configuration."""
+        from .solidworks import configurations as _cf
+
+        try:
+            wanted = _cf.config_name(configuration, "configuration")
+        except ValueError as exc:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
+        guard = self._mock_config_guard("get_dimension_in_configuration")
+        if guard is not None:
+            return guard
+        configs = self._mock_configs()
+        target = _cf.match_config(wanted, configs["names"])
+        if target is None:
+            return AdapterResult(
+                status=AdapterResultStatus.ERROR,
+                error=_cf.unknown_config(wanted, configs["names"]),
+            )
+        values = self._mock_config_values(configs, target)
+        if name not in values:
+            return AdapterResult(
+                status=AdapterResultStatus.ERROR, error=f"Dimension {name!r} not found"
+            )
+        self._operation_count += 1
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data={
+                "name": name,
+                "configuration": target,
+                "value": values[name],
+                "units": "mm",
+                "active": configs["active"],
+            },
+        )
+
+    async def set_dimension_in_configurations(
+        self, name: str, value: float, configurations: Any = None
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mock setting a dimension in this, all or the named configurations."""
+        from .solidworks import configurations as _cf
+
+        try:
+            scope, wanted = _cf.normalize_scope(configurations)
+        except ValueError as exc:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
+        guard = self._mock_config_guard("set_dimension_in_configurations")
+        if guard is not None:
+            return guard
+        configs = self._mock_configs()
+        try:
+            targets = {
+                "this": [configs["active"]],
+                "all": list(configs["names"]),
+                "named": [],
+            }[scope] or _cf.resolve_names(wanted, configs["names"])
+        except LookupError as exc:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
+        if name not in self._mock_config_values(configs, configs["active"]):
+            return AdapterResult(
+                status=AdapterResultStatus.ERROR, error=f"Dimension {name!r} not found"
+            )
+        old = self._mock_config_values(configs, configs["active"])[name]
+        for config in targets:
+            configs["values"][config][name] = float(value)
+        self._operation_count += 1
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data={
+                "name": name,
+                "value": float(value),
+                "scope": scope,
+                "old_value": old,
+                "values": {
+                    c: self._mock_config_values(configs, c)[name] for c in targets
+                },
+                "active": configs["active"],
             },
         )
 

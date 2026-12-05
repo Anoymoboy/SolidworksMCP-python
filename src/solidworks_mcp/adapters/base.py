@@ -1694,6 +1694,68 @@ class SolidWorksAdapter(ABC):
         """
         return self._not_implemented("split_body")
 
+    async def add_configuration(
+        self,
+        name: str,
+        copy_from: str | None = None,
+        description: str | None = None,
+        activate: bool = True,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Add a configuration to the active part, a copy of ``copy_from``.
+
+        ``copy_from`` defaults to the active configuration; ``activate``
+        leaves the new one active (otherwise the one active before stays).
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``name``, ``copied_from``,
+            ``description``, ``configurations`` and ``active``, read back.
+        """
+        return self._not_implemented("add_configuration")
+
+    async def activate_configuration(self, name: str) -> AdapterResult[dict[str, Any]]:
+        """Activate a configuration of the active part by name.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``name``, ``previous``,
+            ``configurations`` and ``active``, read back.
+        """
+        return self._not_implemented("activate_configuration")
+
+    async def delete_configuration(self, name: str) -> AdapterResult[dict[str, Any]]:
+        """Delete a configuration that is not active (never the last one).
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``name``, ``configurations`` and
+            ``active``, read back.
+        """
+        return self._not_implemented("delete_configuration")
+
+    async def get_dimension_in_configuration(
+        self, name: str, configuration: str
+    ) -> AdapterResult[dict[str, Any]]:
+        """Read a dimension (mm) in a configuration, leaving the active one active.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``name``, ``configuration``,
+            ``value``, ``units`` and ``active``.
+        """
+        return self._not_implemented("get_dimension_in_configuration")
+
+    async def set_dimension_in_configurations(
+        self, name: str, value: float, configurations: Any = None
+    ) -> AdapterResult[dict[str, Any]]:
+        """Set a dimension (mm) in this, all or the named configurations and rebuild.
+
+        ``configurations`` is ``"this"`` (default), ``"all"``, a name or a
+        list of names.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``name``, ``value``, ``scope``,
+            ``old_value`` (the active configuration's), ``values`` (read back
+            in each target configuration) and ``active``.
+        """
+        return self._not_implemented("set_dimension_in_configurations")
+
     async def create_solid_copy(
         self, output_path: str | None = None
     ) -> AdapterResult[dict[str, Any]]:

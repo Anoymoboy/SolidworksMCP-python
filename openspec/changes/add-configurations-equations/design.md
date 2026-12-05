@@ -54,8 +54,10 @@ the probe must settle:
 `SolidWorksConfigurationsMixin`) and `tools/configurations.py` (the seven
 tools), registered beside the file-management tools, which own
 `list_configurations`. `get_dimension` / `set_dimension` stay where they are
-(`io.py`, `modeling.py`) and call a helper from the new module when the new
-argument is given, so their default path is untouched.
+(`io.py`, `modeling.py`); when the new argument is given the tools call two
+new adapter methods, `get_dimension_in_configuration` and
+`set_dimension_in_configurations` (every layer), so the existing adapter
+methods and their default path are untouched.
 
 ### D2. Copying a configuration
 

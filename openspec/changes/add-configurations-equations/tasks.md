@@ -37,15 +37,15 @@ SOLIDWORKS needs a restart.
 
 ## 2. Phase A: configurations and dimensions per configuration
 
-- [ ] 2.1 Pure helpers in `adapters/solidworks/configurations.py`: name
+- [x] 2.1 Pure helpers in `adapters/solidworks/configurations.py`: name
   validation, the scope mapping, messages. Verify: unit tests at 100 %.
-- [ ] 2.2 Every layer: `add_configuration`, `activate_configuration`,
+- [x] 2.2 Every layer: `add_configuration`, `activate_configuration`,
   `delete_configuration`, the `get_dimension` / `set_dimension` arguments
   (base, wrappers, mock with per-configuration values). Verify: base,
   wrapper and mock tests.
-- [ ] 2.3 Real adapter: the calls, read-back of the list, the active name
+- [x] 2.3 Real adapter: the calls, read-back of the list, the active name
   and the values. Verify: fake-COM unit tests.
-- [ ] 2.4 Tools in `tools/configurations.py` and the dimension inputs:
+- [x] 2.4 Tools in `tools/configurations.py` and the dimension inputs:
   support levels (and `list_configurations` checked live), hints,
   classifier rules, tool counts. Verify: tool tests.
 - [ ] 2.5 Live tests (`tests/live/test_live_sw_configurations.py`): the
