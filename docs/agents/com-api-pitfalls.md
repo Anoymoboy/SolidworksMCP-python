@@ -2247,6 +2247,24 @@ Measured on SOLIDWORKS 2025 (`spikes/assembly/probe_mates.py`):
 - `list_components` does not keep insertion order: find the free component
   from what a mate moved, not from its position in the list.
 
+## 66. Drawing sheets
+
+Measured on SOLIDWORKS 2025 (`spikes/drawings/probe_sheets.py`):
+
+- **Add:** `IDrawingDoc.NewSheet4(name, paper, paper, s1, s2, first_angle,
+  "", 0, 0, "Default", 0, 0, 0, 0, 0, 0)` loads the paper's standard
+  format and makes the new sheet current; the next view lands on it. With
+  no name it is `Sheet<n>`; a name in use returns False and adds nothing.
+- **List:** `GetSheetNames()`; `Sheet(name)` gives `ISheet`
+  (`GetProperties2`, `GetViews`). `IDrawingDoc.GetViews()` returns every
+  sheet's views, so the view tools see all sheets.
+- **Delete:** select the sheet (`SelectByID2(name, "SHEET", ...)`), then
+  `IModelDocExtension.DeleteSelection2(0)`. `EditDelete` deletes nothing.
+  Deleting the only sheet makes SOLIDWORKS add a new empty `Sheet<n>`, so
+  refuse it.
+- Placing a view resets the sheet's scale (as on the first sheet): set the
+  scale after the views.
+
 ## Adapter wiring traps — not COM, same silent-failure shape
 
 These are not SolidWorks issues, but they fail the same way: the code imports, the tests

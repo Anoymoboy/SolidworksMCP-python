@@ -80,7 +80,8 @@ cover:
   `create_auxiliary_view` from model points; `add_balloons` on an assembly
   view; `insert_model_dimensions`, then `add_dimension` and
   `add_hole_callout` for what the model's dimensions miss;
-  `update_sheet_format` and `update_title_block`; then
+  `update_sheet_format` and `update_title_block`; more sheets with
+  `add_sheet`, `activate_sheet`, `list_sheets` and `delete_sheet`; then
   `validate_drawing_completeness`, fixing each finding with the tool it
   names, and the analyses to read every value back;
 - reading back after every change, and what a success does and does not

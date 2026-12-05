@@ -198,6 +198,75 @@ def setup_arguments(
     }
 
 
+def sheet_name(value: Any, label: str = "name") -> str:
+    """A sheet's name, stripped.
+
+    Raises:
+        ValueError: For a blank or non-text name.
+    """
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError(
+            f"{label} must be a sheet's name, e.g. 'Sheet2' (list_sheets)."
+        )
+    return value.strip()
+
+
+def new_sheet_request(paper_size: Any, scale: Any, projection: Any) -> dict[str, Any]:
+    """What a new sheet differs in from the current one (may be empty).
+
+    Raises:
+        ValueError: For a bad value or a custom size.
+    """
+    request: dict[str, Any] = {}
+    if paper_size is not None:
+        request["paper"] = paper_code(paper_size)
+        if request["paper"] == PAPER_SIZES["custom"]:
+            raise ValueError(
+                "add_sheet takes a standard paper_size; set a custom size with "
+                "update_sheet_format after."
+            )
+    if scale is not None:
+        request["scale"] = _dv.parse_scale(scale)
+    if projection is not None:
+        request["first_angle"] = (
+            _dv.choice(projection, PROJECTIONS, "projection") == "first"
+        )
+    return request
+
+
+def new_sheet_arguments(
+    current: list[float], request: dict[str, Any]
+) -> dict[str, Any]:
+    """``NewSheet4``'s arguments: the request over the current sheet."""
+    paper = request.get("paper", int(current[0]))
+    custom = paper == PAPER_SIZES["custom"]
+    s1, s2 = request.get("scale", (float(current[2]), float(current[3])))
+    return {
+        "paper": paper,
+        "format": NO_FORMAT if custom else paper,
+        "s1": s1,
+        "s2": s2,
+        "first_angle": request.get("first_angle", bool(current[4])),
+        "width_m": float(current[5]) if custom else 0.0,
+        "height_m": float(current[6]) if custom else 0.0,
+    }
+
+
+def match_sheet(name: str, names: list[str]) -> str:
+    """The sheet ``name`` as the drawing spells it (case ignored).
+
+    Raises:
+        LookupError: Naming the drawing's sheets.
+    """
+    found = next((n for n in names if n.casefold() == name.casefold()), None)
+    if found is None:
+        raise LookupError(
+            f"No sheet named {name!r} in the drawing; it has: "
+            f"{', '.join(names) or 'none'}. Use list_sheets."
+        )
+    return found
+
+
 def describe_sheet(props: list[float], template_name: Any) -> dict[str, Any]:
     """A sheet as the tools report it, from ``GetProperties2``."""
     return {
@@ -436,6 +505,53 @@ def summarize_annotations(items: list[dict[str, Any]]) -> dict[str, Any]:
     }
 
 
+def sheet_names(adapter: Any) -> list[str]:
+    """The drawing's sheet names, in tree order."""
+    from .com_utils import flag
+
+    drawing = _dv._drawing(adapter)
+    flag(adapter, drawing, "GetSheetNames")
+    return [
+        str(n)
+        for n in adapter._attempt(lambda: drawing.GetSheetNames(), default=None) or []
+    ]
+
+
+def list_all(adapter: Any) -> dict[str, Any]:
+    """Every sheet described, its views, and the current one."""
+    from .com_utils import flag
+    from .io import _sw_type_info
+
+    drawing = _dv._drawing(adapter)
+    flag(adapter, drawing, "Sheet")
+    current = adapter._attempt(lambda: str(_sheet(adapter).GetName()), default=None)
+    sheets = []
+    for name in sheet_names(adapter):
+        sheet = adapter._attempt(lambda n=name: drawing.Sheet(n), default=None)
+        entry: dict[str, Any] = {"name": name, "current": name == current}
+        if sheet is not None:
+            sheet = _sw_type_info.flagged(sheet, "ISheet")
+            flag(adapter, sheet, "GetProperties2", "GetTemplateName", "GetViews")
+            props = adapter._attempt(
+                lambda s=sheet: [float(v) for v in s.GetProperties2()], default=None
+            )
+            if props and len(props) >= 7:
+                template = adapter._attempt(lambda s=sheet: s.GetTemplateName())
+                entry.update(describe_sheet(props, template))
+            views = []
+            for view in (
+                adapter._attempt(lambda s=sheet: s.GetViews(), default=None) or []
+            ):
+                view = _sw_type_info.flagged(view, "IView")
+                flag(adapter, view, "GetName2")
+                views.append(
+                    str(adapter._attempt(lambda v=view: v.GetName2(), default=""))
+                )
+            entry["views"] = views
+        sheets.append(entry)
+    return {"sheets": sheets, "current": current, "count": len(sheets)}
+
+
 class SolidWorksDrawingSheetMixin:
     """Sheet size, scale, projection and format; the title block; the annotations."""
 
@@ -503,6 +619,135 @@ class SolidWorksDrawingSheetMixin:
             return {**after, "previous": before["sheet"]}
 
         return self._sheet_op("update_sheet_format", _update)
+
+    async def list_sheets(self) -> Any:
+        """See ``SolidWorksAdapter.list_sheets``."""
+        return self._sheet_op("list_sheets", lambda: list_all(self))
+
+    async def add_sheet(
+        self,
+        name: str | None = None,
+        paper_size: str | None = None,
+        scale: Any = None,
+        projection: str | None = None,
+    ) -> Any:
+        """See ``SolidWorksAdapter.add_sheet``."""
+        from .simulation import _invalid
+
+        try:
+            wanted = None if name is None else sheet_name(name)
+            request = new_sheet_request(paper_size, scale, projection)
+        except ValueError as exc:
+            return _invalid(str(exc))
+
+        def _add() -> dict[str, Any]:
+            from .com_utils import flag
+
+            before = sheet_names(self)
+            if wanted and any(n.casefold() == wanted.casefold() for n in before):
+                raise ValueError(
+                    f"The drawing already has a sheet named {wanted!r}: pick another "
+                    "name."
+                )
+            args = new_sheet_arguments(read_sheet(self)["props"], request)
+            drawing = _dv._drawing(self)
+            flag(self, drawing, "NewSheet4", "ActivateSheet")
+            done = self._attempt(
+                lambda: drawing.NewSheet4(
+                    wanted or "",
+                    args["paper"],
+                    args["format"],
+                    args["s1"],
+                    args["s2"],
+                    args["first_angle"],
+                    "",
+                    args["width_m"],
+                    args["height_m"],
+                    "Default",
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0,
+                    0,
+                ),  # fmt: skip
+                default=False,
+            )
+            added = [n for n in sheet_names(self) if n not in before]
+            if not done or len(added) != 1:
+                raise RuntimeError(
+                    "SOLIDWORKS did not add the sheet (NewSheet4 refused)."
+                )
+            self._attempt(lambda: drawing.ActivateSheet(added[0]))
+            listed = list_all(self)
+            sheet = next(s for s in listed["sheets"] if s["name"] == added[0])
+            return {"sheet": sheet, **listed}
+
+        return self._sheet_op("add_sheet", _add)
+
+    async def activate_sheet(self, name: str) -> Any:
+        """See ``SolidWorksAdapter.activate_sheet``."""
+        from .simulation import _invalid
+
+        try:
+            wanted = sheet_name(name)
+        except ValueError as exc:
+            return _invalid(str(exc))
+
+        def _activate() -> dict[str, Any]:
+            from .com_utils import flag
+
+            found = match_sheet(wanted, sheet_names(self))
+            drawing = _dv._drawing(self)
+            flag(self, drawing, "ActivateSheet")
+            if not self._attempt(lambda: drawing.ActivateSheet(found), default=False):
+                raise RuntimeError(f"SOLIDWORKS did not activate sheet {found!r}.")
+            listed = list_all(self)
+            if listed["current"] != found:
+                raise RuntimeError(f"SOLIDWORKS did not activate sheet {found!r}.")
+            return listed
+
+        return self._sheet_op("activate_sheet", _activate)
+
+    async def delete_sheet(self, name: str) -> Any:
+        """See ``SolidWorksAdapter.delete_sheet``."""
+        from .simulation import _invalid
+
+        try:
+            wanted = sheet_name(name)
+        except ValueError as exc:
+            return _invalid(str(exc))
+
+        def _delete() -> dict[str, Any]:
+            from .com_utils import flag
+
+            names = sheet_names(self)
+            found = match_sheet(wanted, names)
+            if len(names) < 2:
+                raise ValueError(
+                    "A drawing keeps at least one sheet: add another before deleting "
+                    f"{found!r}."
+                )
+            before = list_all(self)
+            views = next(s for s in before["sheets"] if s["name"] == found).get("views")
+            model = _dv._model(self)
+            flag(self, model.Extension, "SelectByID2", "DeleteSelection2")
+            self._attempt(lambda: model.ClearSelection2(True))
+            if not self._attempt(
+                lambda: model.Extension.SelectByID2(
+                    found, "SHEET", 0, 0, 0, False, 0, _dv._null(), 0
+                ),
+                default=False,
+            ):
+                raise RuntimeError(f"SOLIDWORKS did not select sheet {found!r}.")
+            self._attempt(lambda: model.Extension.DeleteSelection2(0))
+            self._attempt(lambda: model.ClearSelection2(True))
+            listed = list_all(self)
+            if any(s["name"] == found for s in listed["sheets"]):
+                raise RuntimeError(f"SOLIDWORKS did not delete sheet {found!r}.")
+            return {"deleted": found, "views_removed": views or [], **listed}
+
+        return self._sheet_op("delete_sheet", _delete)
 
     async def update_title_block(self, fields: dict[str, Any]) -> Any:
         """See ``SolidWorksAdapter.update_title_block``."""

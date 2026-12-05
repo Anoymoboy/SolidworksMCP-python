@@ -1178,6 +1178,37 @@ class ConnectionPoolAdapter(SolidWorksAdapter):
             ),
         )
 
+    async def list_sheets(self) -> AdapterResult[dict[str, Any]]:
+        """list_sheets using pool."""
+        return await self._execute_with_pool(
+            "list_sheets", lambda adapter: adapter.list_sheets()
+        )
+
+    async def add_sheet(
+        self,
+        name: str | None = None,
+        paper_size: str | None = None,
+        scale: Any = None,
+        projection: str | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """add_sheet using pool."""
+        return await self._execute_with_pool(
+            "add_sheet",
+            lambda adapter: adapter.add_sheet(name, paper_size, scale, projection),
+        )
+
+    async def activate_sheet(self, name: str) -> AdapterResult[dict[str, Any]]:
+        """activate_sheet using pool."""
+        return await self._execute_with_pool(
+            "activate_sheet", lambda adapter: adapter.activate_sheet(name)
+        )
+
+    async def delete_sheet(self, name: str) -> AdapterResult[dict[str, Any]]:
+        """delete_sheet using pool."""
+        return await self._execute_with_pool(
+            "delete_sheet", lambda adapter: adapter.delete_sheet(name)
+        )
+
     async def update_title_block(
         self, fields: dict[str, Any]
     ) -> AdapterResult[dict[str, Any]]:

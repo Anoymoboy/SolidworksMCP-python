@@ -436,6 +436,33 @@ DEFAULT_RULES: tuple[ErrorRule, ...] = (
     ),
     ErrorRule(
         error_type="not_found",
+        hint="Use a sheet name list_sheets reports, e.g. 'Sheet1'.",
+        patterns=(r"No sheet named .* in the drawing",),
+    ),
+    ErrorRule(
+        error_type=INVALID_INPUT,
+        hint=(
+            "Sheets: a name from list_sheets; a new sheet's name must be free; "
+            "add_sheet takes a standard paper_size (set a custom one with "
+            "update_sheet_format); a drawing keeps at least one sheet."
+        ),
+        patterns=(
+            r"must be a sheet's name",
+            r"already has a sheet named",
+            r"add_sheet takes a standard paper_size",
+            r"A drawing keeps at least one sheet",
+        ),
+    ),
+    ErrorRule(
+        error_type=OPERATION_FAILED,
+        hint="Check the sheets with list_sheets and try again.",
+        patterns=(
+            r"SOLIDWORKS did not add the sheet",
+            r"SOLIDWORKS did not (activate|select|delete) sheet",
+        ),
+    ),
+    ErrorRule(
+        error_type="not_found",
         hint="Use a mate name list_mates reports, e.g. 'Distance1'.",
         patterns=(r"No mate named .* in the assembly",),
     ),

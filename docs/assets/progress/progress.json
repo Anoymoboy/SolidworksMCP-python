@@ -1,8 +1,8 @@
 {
  "tools": {
-  "total": 273,
+  "total": 277,
   "by_level": {
-   "stable": 213,
+   "stable": 217,
    "beta": 21,
    "experimental": 9,
    "planned": 30
@@ -21,6 +21,13 @@
     "level": "stable",
     "reason": "",
     "summary": "Make an already-open document the active one, so the next tools act on it."
+   },
+   {
+    "name": "activate_sheet",
+    "family": "drawing",
+    "level": "stable",
+    "reason": "",
+    "summary": "Make a sheet of the active drawing current, so new views and notes go on it."
    },
    {
     "name": "add_3d_arc",
@@ -315,6 +322,13 @@
     "level": "stable",
     "reason": "",
     "summary": "Add a rib (a thin web or gusset) to the active part from an open sketch contour."
+   },
+   {
+    "name": "add_sheet",
+    "family": "drawing",
+    "level": "stable",
+    "reason": "",
+    "summary": "Add a sheet to the active drawing and make it current, for more views or parts."
    },
    {
     "name": "add_shell",
@@ -919,6 +933,13 @@
     "summary": "Delete a mate from the active assembly by name."
    },
    {
+    "name": "delete_sheet",
+    "family": "drawing",
+    "level": "stable",
+    "reason": "",
+    "summary": "Delete a sheet of the active drawing, with the views on it."
+   },
+   {
     "name": "discover_solidworks_docs",
     "family": "docs_discovery",
     "level": "stable",
@@ -1358,6 +1379,13 @@
     "level": "stable",
     "reason": "",
     "summary": "List every document open in SolidWorks and say which one is active."
+   },
+   {
+    "name": "list_sheets",
+    "family": "drawing",
+    "level": "stable",
+    "reason": "",
+    "summary": "List the sheets of the active drawing: size, scale, views, and which is current."
    },
    {
     "name": "list_studies",
@@ -1924,11 +1952,11 @@
  "com": {
   "type_library": "83A33D31-27C5-11CE-BFD4-00400513BB57x0x34x0",
   "core": {
-   "covered": 340,
+   "covered": 344,
    "total": 2838
   },
   "api": {
-   "covered": 418,
+   "covered": 422,
    "total": 5985
   },
   "interfaces": [
@@ -2152,6 +2180,7 @@
    {
     "name": "IDrawingDoc",
     "covered": [
+     "ActivateSheet",
      "ActivateView",
      "AddHoleCallout2",
      "AutoBalloon5",
@@ -2170,9 +2199,12 @@
      "FeatureByName",
      "GetCurrentSheet",
      "GetFirstView",
+     "GetSheetNames",
      "GetViews",
      "InsertModelAnnotations3",
-     "SetupSheet5"
+     "NewSheet4",
+     "SetupSheet5",
+     "Sheet"
     ],
     "total": 272
    },

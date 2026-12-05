@@ -1,6 +1,6 @@
 # Tools Overview
 
-The SolidWorks MCP Server provides 273 specialized tools for CAD automation. This page is a navigation map, not a tutorial.
+The SolidWorks MCP Server provides 277 specialized tools for CAD automation. This page is a navigation map, not a tutorial.
 
 ## Read this first
 
@@ -37,7 +37,7 @@ The SolidWorks MCP Server provides 273 specialized tools for CAD automation. Thi
 
     Technical drawing creation, view management, dimensions, and annotations.
 
-    [**18 tools available** :octicons-arrow-right-24:](#drawing-tools)
+    [**22 tools available** :octicons-arrow-right-24:](#drawing-tools)
 
 - :material-chart-line:{ .lg .middle } **Analysis Tools**
 
@@ -159,7 +159,7 @@ The SolidWorks MCP Server provides 273 specialized tools for CAD automation. Thi
 |----------|------------|------------------|------------------|
 | **Modeling** | 35 | High | Part/assembly creation and modification, mates listed, edited and deleted |
 | **Sketching** | 25 | Medium | 2D geometry and constraint management |
-| **Drawing** | 18 | Medium | Technical documentation creation |
+| **Drawing** | 22 | Medium | Technical documentation creation |
 | **Drawing Analysis** | 8 | Medium | Quality assurance and compliance |
 | **Drawing Automation** | 7 | Medium | Model dimensions without overlaps, BOMs, sheet scale, A3 drawing packages, GD&T frames and datum tags |
 | **Engineering Data** | 8 | Medium | Dimensions, measuring, materials and properties |
@@ -175,7 +175,7 @@ The SolidWorks MCP Server provides 273 specialized tools for CAD automation. Thi
 | **Configurations** | 7 | Medium | Variants of a part, dimension values per configuration, and equations, read back |
 | **Simulation** | 19 | High | Static, frequency and buckling studies on parts and assemblies, frames, contacts, bolts and pins, and changing a setup |
 
-**Total: 273 Tools**
+**Total: 277 Tools**
 
 ## Tool Design Principles
 
@@ -445,6 +445,7 @@ await add_dimension(
 | Tool Name | Description | Complexity | Use Case |
 |-----------|-------------|------------|----------|
 | `create_drawing` | Create new drawing document | Low | Technical documentation |
+| `add_sheet` / `list_sheets` / `activate_sheet` / `delete_sheet` | Work with several sheets | Low | Multi-sheet drawings |
 | `insert_model_view` | Insert 3D model view | Medium | Show part/assembly |
 | `create_section_view` | Create section views | High | Internal details |
 | `create_detail_view` | Create detail views | Medium | Magnified areas |

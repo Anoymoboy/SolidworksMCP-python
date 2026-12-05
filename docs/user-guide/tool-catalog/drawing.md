@@ -1,10 +1,10 @@
 # Drawing Tools
 
-Create and edit 2-D technical drawings: add projected/section/detail/auxiliary views, balloons, place dimensions, notes, and annotations, update title blocks and sheet formats, and run drafting standards checks.
+Create and edit 2-D technical drawings: add sheets and projected/section/detail/auxiliary views, balloons, place dimensions, notes, and annotations, update title blocks and sheet formats, and run drafting standards checks.
 
 > **Prerequisite:** An active SolidWorks Drawing (.slddrw) document.
 
-**Total tools in this category: 18**
+**Total tools in this category: 22**
 
 ---
 
@@ -199,6 +199,47 @@ angle: right shows the right side, above the top).
 
 ```json
 {"view": "Drawing View1", "side": "right"}
+```
+
+---
+
+### `list_sheets`
+
+List the drawing's sheets in order: each `name`, `current`, `paper_size`,
+`width_mm`, `height_mm`, `scale`, `projection`, `format_file` and its
+`views`. No parameters.
+
+---
+
+### `add_sheet`
+
+Add a sheet and make it current; new views go on it. The paper size, scale
+and projection are the current sheet's unless given; a standard size loads
+its standard format. Unnamed, it is called `Sheet<n>`.
+
+| Parameter | Type | Required | Default | Description |
+|-----------|------|----------|---------|-------------|
+| `name` | `str` | — | `Sheet<n>` | The sheet's name (must be free) |
+| `paper_size` | `str` | — | the current sheet's | A4, A3, ... (standard sizes) |
+| `scale` | `str` or `float` | — | the current sheet's | E.g. `"1:2"` |
+| `projection` | `str` | — | the current sheet's | `first` or `third` |
+
+```json
+{"name": "Parts", "paper_size": "A4", "scale": "1:2"}
+```
+
+Placing a view can reset the sheet's scale: set it with
+`update_sheet_format` after the views, as on the first sheet.
+
+---
+
+### `activate_sheet` / `delete_sheet`
+
+`activate_sheet` makes a sheet current by `name`. `delete_sheet` deletes a
+sheet and its views (`views_removed`); the only sheet can't be deleted.
+
+```json
+{"name": "Sheet1"}
 ```
 
 ---
