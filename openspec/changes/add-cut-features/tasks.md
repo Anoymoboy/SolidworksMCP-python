@@ -6,7 +6,7 @@ process on scratch documents closed without saving.
 
 ## 1. Probe
 
-- [ ] 1.1 `spikes/cut_features/probe_cut_features.py`: `revolve` (a groove
+- [x] 1.1 `spikes/cut_features/probe_cut_features.py`: `revolve` (a groove
   in a shaft), `sweep` (a profile and a circular profile along a path) and
   `loft` (two square profiles). Verify: findings in `design.md` and the
   pitfalls catalogue, volumes against the hand values.

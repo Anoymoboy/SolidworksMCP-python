@@ -17,6 +17,28 @@ What the probe must settle:
   path marks, `CircularProfile` with no profile selected, and `Direction`;
 - `InsertCutBlend` with two profiles on parallel planes.
 
+## Probe Findings
+
+Measured on SOLIDWORKS 2025, 2026-12-05
+(`spikes/cut_features/probe_cut_features.py`), each against a hand volume:
+
+- **Revolved cut:** the groove sketch (with its own centreline) selected
+  under mark 0, `FeatureRevolve2(True, True, False, True, False, False, 0,
+  0, angle_rad, 0.0, False, False, 0.0, 0.0, 0, 0.0, 0.0, True, False,
+  True)` returns the feature (`Cut-Revolve1`), unlike the boss call. A
+  10 x 2 mm groove in a 20 mm shaft removed 1130.973 mm^3 (hand 1130.973).
+- **Swept cut:** profile under mark 1, path under mark 4 (appended),
+  `InsertCutSwept5(False, False, 0, False, False, 0, 0, False, 0.0, 0.0, 0,
+  0, True, True, 0.0, True, False, False, False, circular, diameter_m, 0)`
+  returns `Cut-Sweep1`. A 6 mm circle along a block's edge removed a
+  quarter cylinder, 424.115 mm^3 (hand 424.115). With `CircularProfile`
+  true, the diameter given and only the path selected, the same cut.
+- **Lofted cut:** profiles under mark 1 in order (the second appended),
+  `InsertCutBlend(False, True, False, 1.0, 0, 0, False, 0.0, 0.0, 0, True,
+  True)` returns `Cut-Loft1`. 20 mm and 10 mm squares 10 mm apart removed
+  2333.333 mm^3 (hand 2333.333).
+- `create_reference_plane` needs the full plane name (`Front Plane`).
+
 ## Goals / Non-Goals
 
 **Goals:** the three cuts from sketches, each judged by the volume removed.
