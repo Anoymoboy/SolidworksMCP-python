@@ -1973,6 +1973,49 @@ class SolidWorksAdapter(ABC):
         """
         return self._not_implemented("validate_drawing_completeness")
 
+    async def sketch_trim(
+        self,
+        entity: str,
+        point_mm: list[float],
+        mode: str = "closest",
+        other: str | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Trim an entity of the open sketch at a sketch point (mm).
+
+        ``closest`` removes the piece at the point up to the nearest
+        intersections; ``corner`` makes ``entity`` and ``other`` meet.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: Every ``segments`` of the sketch
+            (``id``, ``kind``, ``start_mm``, ``end_mm``, ``length_mm``) and the
+            IDs ``added`` and ``removed``.
+        """
+        return self._not_implemented("sketch_trim")
+
+    async def sketch_extend(
+        self, entity: str, point_mm: list[float]
+    ) -> AdapterResult[dict[str, Any]]:
+        """Extend an entity from the end nearest a sketch point to the next entity.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: The sketch's ``segments``, ``added``
+            and ``removed``.
+        """
+        return self._not_implemented("sketch_extend")
+
+    async def sketch_convert_entities(
+        self,
+        face_point_mm: list[float] | None = None,
+        edge_points_mm: list[list[float]] | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Project a face's edges, or chosen edges, into the open sketch.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: The sketch's ``segments``, the IDs
+            ``added`` and ``skipped_duplicates``.
+        """
+        return self._not_implemented("sketch_convert_entities")
+
     async def create_solid_copy(
         self, output_path: str | None = None
     ) -> AdapterResult[dict[str, Any]]:

@@ -1428,6 +1428,53 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
             error_results_are_failures=False,
         )
 
+    async def sketch_trim(
+        self,
+        entity: str,
+        point_mm: list[float],
+        mode: str = "closest",
+        other: str | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """sketch_trim through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "sketch_trim",
+            lambda: self.adapter.sketch_trim(entity, point_mm, mode, other),
+            input_dict={
+                "entity": entity,
+                "point_mm": point_mm,
+                "mode": mode,
+                "other": other,
+            },
+            error_results_are_failures=False,
+        )
+
+    async def sketch_extend(
+        self, entity: str, point_mm: list[float]
+    ) -> AdapterResult[dict[str, Any]]:
+        """sketch_extend through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "sketch_extend",
+            lambda: self.adapter.sketch_extend(entity, point_mm),
+            input_dict={"entity": entity, "point_mm": point_mm},
+            error_results_are_failures=False,
+        )
+
+    async def sketch_convert_entities(
+        self,
+        face_point_mm: list[float] | None = None,
+        edge_points_mm: list[list[float]] | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """sketch_convert_entities through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "sketch_convert_entities",
+            lambda: self.adapter.sketch_convert_entities(face_point_mm, edge_points_mm),
+            input_dict={
+                "face_point_mm": face_point_mm,
+                "edge_points_mm": edge_points_mm,
+            },
+            error_results_are_failures=False,
+        )
+
     async def add_hole(
         self,
         points: list[Any],

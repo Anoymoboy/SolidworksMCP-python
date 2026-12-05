@@ -283,6 +283,43 @@ DEFAULT_RULES: tuple[ErrorRule, ...] = (
     ),
     ErrorRule(
         error_type="not_found",
+        hint=(
+            "Use an entity ID of the open sketch: add_line and the other drawing "
+            "tools return them, and every sketch edit lists the sketch's segments."
+        ),
+        patterns=(r"No sketch entity .* in the open sketch",),
+    ),
+    ErrorRule(
+        error_type=INVALID_INPUT,
+        hint=(
+            "Sketch edits: entity IDs such as 'Line_1'; point_mm a sketch point "
+            "[x, y] in mm; mode closest or corner (corner needs other); convert "
+            "takes face_point_mm or edge_points_mm (model points)."
+        ),
+        patterns=(
+            r"must be a sketch entity ID",
+            r"must be a sketch point \[x, y\]",
+            r"mode must be 'closest' or 'corner'",
+            r"other goes with mode 'corner' only",
+            r"Give face_point_mm \(one face\) or edge_points_mm",
+            r"edge_points_mm must be a list of model points",
+            r"selects no (face|edge): give a model point",
+        ),
+    ),
+    ErrorRule(
+        error_type=OPERATION_FAILED,
+        hint=(
+            "Check the entities with the segments the last sketch edit listed: a "
+            "trim needs a crossing or a corner, an extend another entity in the way."
+        ),
+        patterns=(
+            r"The (trim|extend) changed nothing in the sketch",
+            r"Convert entities added nothing new",
+            r"SOLIDWORKS has no active sketch",
+        ),
+    ),
+    ErrorRule(
+        error_type="not_found",
         hint="Give the full path of an existing .slddrt sheet format file.",
         patterns=(r"Sheet format file not found",),
     ),
