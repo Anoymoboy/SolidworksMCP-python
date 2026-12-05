@@ -112,13 +112,14 @@ SUPPORT_LEVELS: dict[str, Support] = {
     "search_solidworks_api_help": _STABLE,
     # drawing
     "add_annotation": _PLANNED,
-    "add_dimension": _PLANNED,
+    "add_dimension": _STABLE,
+    "add_hole_callout": _STABLE,
     "add_drawing_view": _beta(
         "only ever adds a view, whatever `operation` says; use `create_drawing_view`."
     ),
     "add_note": _STABLE,
     "auto_center_marks": _STABLE,
-    "auto_dimension_view": _PLANNED,
+    "auto_dimension_view": _STABLE,
     "check_drawing_standards": _PLANNED,
     "create_detail_view": _STABLE,
     "create_projected_view": _STABLE,
@@ -134,7 +135,7 @@ SUPPORT_LEVELS: dict[str, Support] = {
     # drawing_analysis
     "analyze_drawing_annotations": _PLANNED,
     "analyze_drawing_comprehensive": _PLANNED,
-    "analyze_drawing_dimensions": _PLANNED,
+    "analyze_drawing_dimensions": _STABLE,
     "analyze_drawing_views": _STABLE,
     "check_drawing_compliance": _PLANNED,
     "compare_drawing_versions": _UNCHECKED,

@@ -4,7 +4,7 @@ Create and edit 2-D technical drawings: add projected/section/detail views, plac
 
 > **Prerequisite:** An active SolidWorks Drawing (.slddrw) document.
 
-**Total tools in this category: 15**
+**Total tools in this category: 16**
 
 ---
 
@@ -38,30 +38,39 @@ Place one named view of a part or assembly on the active drawing sheet.
 
 ### `add_dimension`
 
-Add one dimension between drawing entities at a position on the sheet.
-
-**Prerequisite:** SolidWorks running
-
-**Parameters:**
+Dimension view geometry picked by model points (mm, as `list_edges` reports
+them): two points for a distance or an angle, one on a circle or arc for a
+diameter or radius. The dimension reads the model; its value and text are
+read back. `insert_model_dimensions` brings in the model's own dimensions;
+use this for what they miss. Dimensions go in model, projected and section
+views; a detail view's edges can't be picked, so dimension in its parent.
 
 | Parameter | Type | Required | Default | Description |
 |-----------|------|----------|---------|-------------|
-| `dimension_type` | `str` | ✅ | `` | Type of dimension (linear, radial, angular, diameter) |
-| `entity1` | `str` | ✅ | `` | First entity to dimension (edge, face, point) |
-| `entity2` | `str?` | — | `None` | Second entity for linear/angular dimensions |
-| `position_x` | `float` | ✅ | `` | X position for dimension text |
-| `position_y` | `float` | ✅ | `` | Y position for dimension text |
-| `precision` | `int` | — | `2` | Number of decimal places |
-
-**Sample call:**
+| `view` | `str` | ✅ | — | The view, e.g. `Drawing View1` |
+| `kind` | `str` | ✅ | — | `horizontal`, `vertical`, `aligned`, `diameter`, `radius` or `angle` |
+| `points_mm` | `List[List[float]]` | ✅ | — | Model points `[x, y, z]` on the edges or vertices |
+| `offset_mm` | `float` | — | `10` | How far the text sits from the geometry (sheet mm) |
 
 ```json
-{
-  "dimension_type": "linear",
-  "entity1": "Line1",
-  "position_x": 10.0,
-  "position_y": 10.0
-}
+{"view": "Drawing View1", "kind": "horizontal", "points_mm": [[0, 20, 10], [60, 20, 10]]}
+```
+
+---
+
+### `add_hole_callout`
+
+A hole callout (e.g. `⌀10 THRU`) on a hole, from a model point on its edge as
+the view shows it. Works on Hole Wizard and plain cut holes.
+
+| Parameter | Type | Required | Default | Description |
+|-----------|------|----------|---------|-------------|
+| `view` | `str` | ✅ | — | The view |
+| `point_mm` | `List[float]` | ✅ | — | Model point `[x, y, z]` on the hole's edge |
+| `offset_mm` | `float` | — | `10` | How far the callout sits (sheet mm) |
+
+```json
+{"view": "Drawing View1", "point_mm": [35, 20, 10]}
 ```
 
 ---
@@ -184,14 +193,16 @@ Change the active drawing's sheet format file and title-block fields.
 
 ### `auto_dimension_view`
 
-Dimension a drawing view automatically with SolidWorks' auto-dimension scheme.
+Dimension one view automatically. Every dimension added is read back with its
+value and text.
 
-**Prerequisite:** SolidWorks running
-
-**Sample call:**
+| Parameter | Type | Required | Default | Description |
+|-----------|------|----------|---------|-------------|
+| `view` | `str` | ✅ | — | The view |
+| `scheme` | `str` | — | `baseline` | `baseline`, `chain` or `ordinate` |
 
 ```json
-{}
+{"view": "Drawing View1"}
 ```
 
 ---

@@ -1322,6 +1322,57 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
             error_results_are_failures=False,
         )
 
+    async def add_dimension(
+        self,
+        view: str,
+        kind: str,
+        points_mm: list[list[float]],
+        offset_mm: float = 10.0,
+    ) -> AdapterResult[dict[str, Any]]:
+        """add_dimension through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "add_dimension",
+            lambda: self.adapter.add_dimension(view, kind, points_mm, offset_mm),
+            input_dict={
+                "view": view,
+                "kind": kind,
+                "points_mm": points_mm,
+                "offset_mm": offset_mm,
+            },
+            error_results_are_failures=False,
+        )
+
+    async def auto_dimension_view(
+        self, view: str, scheme: str = "baseline"
+    ) -> AdapterResult[dict[str, Any]]:
+        """auto_dimension_view through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "auto_dimension_view",
+            lambda: self.adapter.auto_dimension_view(view, scheme),
+            input_dict={"view": view, "scheme": scheme},
+            error_results_are_failures=False,
+        )
+
+    async def add_hole_callout(
+        self, view: str, point_mm: list[float], offset_mm: float = 10.0
+    ) -> AdapterResult[dict[str, Any]]:
+        """add_hole_callout through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "add_hole_callout",
+            lambda: self.adapter.add_hole_callout(view, point_mm, offset_mm),
+            input_dict={"view": view, "point_mm": point_mm, "offset_mm": offset_mm},
+            error_results_are_failures=False,
+        )
+
+    async def analyze_drawing_dimensions(self) -> AdapterResult[dict[str, Any]]:
+        """analyze_drawing_dimensions through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "analyze_drawing_dimensions",
+            lambda: self.adapter.analyze_drawing_dimensions(),
+            input_dict={},
+            error_results_are_failures=False,
+        )
+
     async def add_hole(
         self,
         points: list[Any],

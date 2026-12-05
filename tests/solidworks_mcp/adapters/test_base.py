@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import inspect
+import pathlib
 from datetime import datetime
 from types import SimpleNamespace
 
@@ -1167,27 +1168,22 @@ def test_every_capability_is_accounted_for() -> None:
     )
 
 
-def test_dimension_import_is_not_claimed_as_a_capability() -> None:
-    """``auto_dimension_view`` is deliberately absent, and must stay absent.
+def test_auto_dimension_view_is_built_on_auto_dimension_not_model_import() -> None:
+    """``auto_dimension_view`` uses ``IDrawingDoc::AutoDimension``.
 
-    ``IDrawingDoc::InsertModelAnnotations3`` could not be made to insert
-    anything on SW 2025: it returns ``None`` with the view selected and
-    activated, for both ``swInsertDimensions`` and
-    ``swInsertDimensionsMarkedForDrawing``, with ``AllViews`` either way, on
-    front and top views, against a part carrying a real sketch dimension, and
-    after a ``ForceRebuild3``. ``IView::GetDisplayDimensionCount`` stayed 0
-    throughout.
-
-    Shipping it anyway would mean shipping a capability never observed to
-    work — the exact failure this branch exists to correct. This test fails
-    if someone adds it back without live proof.
+    It was kept off the adapter while it was to be built on
+    ``InsertModelAnnotations3``, which inserted nothing on SW 2025. The
+    2026-12-05 probe (com-api-pitfalls #60) found ``AutoDimension`` adds
+    baseline dimensions to the active view, and the live test
+    ``test_live_sw_drawing_dimensions.py`` reads them back. The base default
+    still says the adapter lacks it.
     """
     from solidworks_mcp.adapters.base import SolidWorksAdapter as _Base
+    from solidworks_mcp.adapters.solidworks import drawing_dimensions
 
-    assert not hasattr(_Base, "auto_dimension_view"), (
-        "auto_dimension_view is back on the adapter surface; it must not "
-        "ship until InsertModelAnnotations3 is shown to insert a dimension "
-        "against real SolidWorks"
+    assert hasattr(_Base, "auto_dimension_view")
+    assert "AutoDimension(" in pathlib.Path(drawing_dimensions.__file__).read_text(
+        encoding="utf-8"
     )
 
 

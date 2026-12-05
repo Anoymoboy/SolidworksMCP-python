@@ -38,6 +38,14 @@ class ActiveDrawingInput(CompatInput):
     )
 
 
+class DimensionAnalysisInput(ActiveDrawingInput):
+    """Input schema for reading a drawing's dimensions.
+
+    Attributes:
+        drawing_path (str | None): A drawing to open first.
+    """
+
+
 class DrawingAnalysisInput(CompatInput):
     """Input schema for drawing analysis operations.
 
@@ -59,28 +67,6 @@ class DrawingAnalysisInput(CompatInput):
         default=True, description="Check against drafting standards"
     )
     generate_report: bool = Field(default=True, description="Generate detailed report")
-
-
-class DimensionAnalysisInput(CompatInput):
-    """Input schema for dimension analysis.
-
-    Attributes:
-        check_completeness (bool): The check completeness value.
-        check_precision (bool): The check precision value.
-        check_tolerances (bool): The check tolerances value.
-        drawing_path (str): The drawing path value.
-    """
-
-    drawing_path: str = Field(description="Path to drawing file")
-    check_precision: bool = Field(
-        default=True, description="Check dimension precision consistency"
-    )
-    check_tolerances: bool = Field(
-        default=True, description="Check tolerance formatting"
-    )
-    check_completeness: bool = Field(
-        default=True, description="Check dimension completeness"
-    )
 
 
 class AnnotationAnalysisInput(CompatInput):
@@ -195,35 +181,38 @@ async def register_drawing_analysis_tools(
 
     @mcp.tool()
     async def analyze_drawing_dimensions(
-        input_data: DimensionAnalysisInput,
+        input_data: DimensionAnalysisInput | None = None,
     ) -> dict[str, Any]:
-        """Check a drawing's dimensions for consistent precision, tolerance formatting and completeness.
+        """List every dimension on the active drawing with its view, value and text.
 
-        Not available yet: no adapter implements it, so every call returns an error with
-        `error_type: "not_supported"`. It is planned for a future release. To bring the
-        model's dimensions into a drawing, use `insert_model_dimensions`. Read-only.
-        Returns: once available, the dimension findings under `data`.
+        Use it to check a drawing's sizes against the model and to see which
+        views have no dimensions. Read-only. Needs: an active drawing (or
+        `drawing_path`, opened first). Returns: `data` with `dimensions` (each
+        `view`, `name`, `kind`, `value` in mm or degrees, `units`, `text` and
+        `driven`), `count` and `per_view` counts.
 
         Args:
-            input_data: The drawing to check. `drawing_path` is required; the
-                `check_precision`, `check_tolerances` and `check_completeness`
-                switches default to on.
+            input_data: Optional `drawing_path` to open first.
 
         Returns:
-            dict[str, Any]: The findings, or a `not_supported` error.
+            dict[str, Any]: The dimensions.
         """
+        input_data = normalize_input(input_data or {}, DimensionAnalysisInput)
         require_capability(
             adapter,
             "analyze_drawing_dimensions",
-            "Active adapter does not support analyze_drawing_dimensions; "
-            f"no analysis of {input_data.drawing_path} was performed.",
+            "The active adapter does not support analyze_drawing_dimensions; "
+            "nothing was read.",
         )
-        result = await adapter.analyze_drawing_dimensions(input_data.model_dump())
-        require_success(result, "Failed to analyze dimensions")
+        await _open_drawing(input_data.drawing_path)
+        result = await adapter.analyze_drawing_dimensions()
+        require_success(result, "Failed to read the drawing's dimensions")
+        data = result.data or {}
+        views = ", ".join(f"{k} {v}" for k, v in (data.get("per_view") or {}).items())
         return {
             "status": "success",
-            "message": "Dimension analysis completed",
-            "data": result.data,
+            "message": f"{data.get('count', 0)} dimensions ({views or 'no views'})",
+            "data": data,
             "execution_time": result.execution_time,
         }
 

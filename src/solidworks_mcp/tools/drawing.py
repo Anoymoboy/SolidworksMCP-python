@@ -10,6 +10,7 @@ from fastmcp import FastMCP
 from pydantic import BaseModel, Field
 
 from ..adapters.base import AdapterResult, SolidWorksAdapter
+from ..adapters.solidworks import drawing_dimensions as _dd
 from ..adapters.solidworks import drawing_views as _dv
 from .input_compat import CompatInput
 from .tool_boundary import (
@@ -50,28 +51,79 @@ class CreateDrawingViewInput(BaseModel):
     )
 
 
-class AddDimensionInput(BaseModel):
-    """Input schema for adding dimensions.
+class AddDimensionInput(CompatInput):
+    """Input schema for a dimension on view geometry picked by model points.
 
     Attributes:
-        dimension_type (str): The dimension type value.
-        entity1 (str): The entity1 value.
-        entity2 (str | None): The entity2 value.
-        position_x (float): The position x value.
-        position_y (float): The position y value.
-        precision (int): The precision value.
+        view (str): The view to dimension in.
+        kind (str): The kind of dimension.
+        points_mm (list[list[float]]): Model points on the edges or vertices.
+        offset_mm (float): How far the text sits from the geometry.
     """
 
-    dimension_type: str = Field(
-        description="Type of dimension (linear, radial, angular, diameter)"
+    view: str = Field(description="The view, e.g. 'Drawing View1'")
+    kind: str = Field(
+        description="'horizontal', 'vertical' or 'aligned' (a distance between "
+        "two points), 'diameter' or 'radius' (one point on a circle or arc), "
+        "'angle' (one point on each of two edges)"
     )
-    entity1: str = Field(description="First entity to dimension (edge, face, point)")
-    entity2: str | None = Field(
-        default=None, description="Second entity for linear/angular dimensions"
+    points_mm: list[list[float]] = Field(
+        description="Model points [x, y, z] in mm on the edges or vertices to "
+        "dimension (list_edges reports them), e.g. [[0, 20, 10], [60, 20, 10]]"
     )
-    position_x: float = Field(description="X position for dimension text")
-    position_y: float = Field(description="Y position for dimension text")
-    precision: int = Field(default=2, description="Number of decimal places")
+    offset_mm: float = Field(
+        default=10.0,
+        gt=0,
+        description="How far the text sits from the geometry, in sheet mm",
+    )
+
+    def model_post_init(self, __context: Any) -> None:
+        self.view = _dv.view_name(self.view)
+        self.kind = _dv.choice(self.kind, _dd.KINDS, "kind")
+        self.points_mm = _dd.points_for(self.kind, self.points_mm)
+
+
+class AutoDimensionViewInput(CompatInput):
+    """Input schema for auto-dimensioning one view.
+
+    Attributes:
+        view (str): The view to dimension.
+        scheme (str): The dimensioning scheme.
+    """
+
+    view: str = Field(description="The view, e.g. 'Drawing View1'")
+    scheme: str = Field(
+        default="baseline",
+        description="'baseline' (from one edge), 'chain' (end to end) or 'ordinate'",
+    )
+
+    def model_post_init(self, __context: Any) -> None:
+        self.view = _dv.view_name(self.view)
+        self.scheme = _dv.choice(self.scheme, tuple(_dd.SCHEMES), "scheme")
+
+
+class AddHoleCalloutInput(CompatInput):
+    """Input schema for a hole callout.
+
+    Attributes:
+        view (str): The view the hole shows in.
+        point_mm (list[float]): A model point on the hole's edge.
+        offset_mm (float): How far the callout sits from the hole.
+    """
+
+    view: str = Field(description="The view, e.g. 'Drawing View1'")
+    point_mm: list[float] = Field(
+        description="A model point [x, y, z] in mm on the hole's edge in that view, "
+        "e.g. the centre plus the radius along x",
+        json_schema_extra={"items": {"type": "number"}},
+    )
+    offset_mm: float = Field(
+        default=10.0, gt=0, description="How far the callout sits, in sheet mm"
+    )
+
+    def model_post_init(self, __context: Any) -> None:
+        self.view = _dv.view_name(self.view)
+        self.point_mm = _dv.point_mm(self.point_mm, "point_mm")
 
 
 class AddNoteInput(BaseModel):
@@ -484,39 +536,82 @@ async def register_drawing_tools(
             "execution_time": result.execution_time,
         }
 
+    def _dimension_line(data: dict[str, Any]) -> str:
+        return f"{data.get('text')} ({data.get('value')} {data.get('units')})"
+
     @mcp.tool()
     async def add_dimension(input_data: AddDimensionInput) -> dict[str, Any]:
-        """Add one dimension between drawing entities at a position on the sheet.
+        """Dimension view geometry picked by model points: a distance, a diameter, a radius or an angle.
 
-        Not available yet: no adapter implements it, so every call returns an error with
-        `error_type: "not_supported"`. It is planned for a future release. To bring the
-        model's own dimensions into a drawing today, use `insert_model_dimensions`.
-        Changes: once available, adds a dimension to the drawing. Returns: once
-        available, the dimension under `data`.
+        Give the `view` and model points (mm, as `list_edges` reports them) on
+        the edges or vertices: two for a distance or an angle, one on the
+        circle or arc for a diameter or radius. The dimension reads the model,
+        so its value is read back. `insert_model_dimensions` brings in the
+        model's own dimensions; use this for what they miss. Needs: an active
+        drawing with the view. Changes: adds a dimension. Returns: `data` with
+        `name`, `kind`, `value` (mm, degrees for an angle), `units`, `text`,
+        `driven`, what was `selected`, and a `note` when SOLIDWORKS made
+        another kind than asked.
 
         Args:
-            input_data: The dimension. `dimension_type`, `entity1`, `position_x`
-                and `position_y` are required; `entity2` and `precision` have
-                defaults.
+            input_data: `view`, `kind` and `points_mm` are required;
+                `offset_mm` (10) is optional.
 
         Returns:
-            dict[str, Any]: The dimension, or a `not_supported` error.
+            dict[str, Any]: The dimension, read back.
         """
-        payload = input_data.model_dump()
-        dimension_type = payload["dimension_type"]
-
+        input_data = normalize_input(input_data, AddDimensionInput)
         require_capability(
             adapter,
             "add_dimension",
-            f"Active adapter does not support add_dimension; no "
-            f"{dimension_type} dimension was added.",
+            "The active adapter does not support add_dimension; no dimension was "
+            "added.",
         )
-        result = await adapter.add_dimension(payload)
-        require_success(result, "Failed to add dimension")
+        result = await adapter.add_dimension(
+            input_data.view, input_data.kind, input_data.points_mm, input_data.offset_mm
+        )
+        require_success(result, "Failed to add the dimension")
+        data = result.data or {}
         return {
             "status": "success",
-            "message": "Dimension added successfully",
-            "data": result.data,
+            "message": f"Added {data.get('kind')} dimension {_dimension_line(data)} "
+            f"in {data.get('view')}",
+            "data": data,
+            "execution_time": result.execution_time,
+        }
+
+    @mcp.tool()
+    async def add_hole_callout(input_data: AddHoleCalloutInput) -> dict[str, Any]:
+        """Add a hole callout (diameter and depth, e.g. "⌀10 THRU") on a hole in a drawing view.
+
+        Give the `view` and a model point (mm) on the hole's edge as that view
+        shows it. Works on Hole Wizard holes and plain cut holes. Needs: an
+        active drawing with the view. Changes: adds a callout. Returns: `data`
+        with the callout's `text`, `value` (the diameter, mm) and `name`.
+
+        Args:
+            input_data: `view` and `point_mm` are required; `offset_mm` (10)
+                is optional.
+
+        Returns:
+            dict[str, Any]: The callout, read back.
+        """
+        input_data = normalize_input(input_data, AddHoleCalloutInput)
+        require_capability(
+            adapter,
+            "add_hole_callout",
+            "The active adapter does not support add_hole_callout; no callout was "
+            "added.",
+        )
+        result = await adapter.add_hole_callout(
+            input_data.view, input_data.point_mm, input_data.offset_mm
+        )
+        require_success(result, "Failed to add the hole callout")
+        data = result.data or {}
+        return {
+            "status": "success",
+            "message": f"Added hole callout {data.get('text')} in {data.get('view')}",
+            "data": data,
             "execution_time": result.execution_time,
         }
 
@@ -700,33 +795,38 @@ async def register_drawing_tools(
         }
 
     @mcp.tool()
-    async def auto_dimension_view(input_data: dict[str, Any]) -> dict[str, Any]:
-        """Dimension a drawing view automatically with SolidWorks' auto-dimension scheme.
+    async def auto_dimension_view(input_data: AutoDimensionViewInput) -> dict[str, Any]:
+        """Dimension one drawing view automatically (baseline, chain or ordinate).
 
-        Not available yet: no adapter implements it, so every call returns an error with
-        `error_type: "not_supported"`. It is planned for a future release. Use
-        `insert_model_dimensions` and then `arrange_dimensions` today. Changes: once
-        available, adds dimensions to the view. Returns: once available, the dimensions
-        added under `data`.
+        SOLIDWORKS dimensions every edge it can in the view; read the values
+        back from `data`. For the model's own design dimensions use
+        `insert_model_dimensions`. Needs: an active drawing with the view.
+        Changes: adds dimensions to the view. Returns: `data` with the
+        dimensions `added` (each `name`, `kind`, `value`, `text`), `count` and
+        `dimensions_in_view`.
 
         Args:
-            input_data: A mapping with the `view_name` to dimension.
+            input_data: `view` is required; `scheme` (baseline) is optional.
 
         Returns:
-            dict[str, Any]: The dimensions, or a `not_supported` error.
+            dict[str, Any]: The dimensions added.
         """
+        input_data = normalize_input(input_data, AutoDimensionViewInput)
         require_capability(
             adapter,
             "auto_dimension_view",
-            "Active adapter does not support auto_dimension_view; no "
+            "The active adapter does not support auto_dimension_view; no "
             "dimensions were added.",
         )
-        result = await adapter.auto_dimension_view(input_data)
-        require_success(result, "Failed to auto-dimension view")
+        result = await adapter.auto_dimension_view(input_data.view, input_data.scheme)
+        require_success(result, "Failed to auto-dimension the view")
+        data = result.data or {}
+        values = ", ".join(str(d.get("text")) for d in data.get("added") or [])
         return {
             "status": "success",
-            "message": "Auto-dimensioned drawing view",
-            "data": result.data,
+            "message": f"Added {data.get('count', 0)} dimensions to {data.get('view')}: "
+            f"{values}",
+            "data": data,
             "execution_time": result.execution_time,
         }
 
@@ -951,5 +1051,5 @@ async def register_drawing_tools(
             "execution_time": result.execution_time,
         }
 
-    tool_count = 15  # Number of tools registered
+    tool_count = 16  # Number of tools registered
     return tool_count

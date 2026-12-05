@@ -1,11 +1,11 @@
 {
  "tools": {
-  "total": 258,
+  "total": 259,
   "by_level": {
-   "stable": 189,
+   "stable": 193,
    "beta": 23,
    "experimental": 9,
-   "planned": 37
+   "planned": 34
   },
   "list": [
    {
@@ -116,9 +116,9 @@
    {
     "name": "add_dimension",
     "family": "drawing",
-    "level": "planned",
-    "reason": "no adapter implements it yet.",
-    "summary": "Add one dimension between drawing entities at a position on the sheet."
+    "level": "stable",
+    "reason": "",
+    "summary": "Dimension view geometry picked by model points: a distance, a diameter, a radius or an angle."
    },
    {
     "name": "add_draft",
@@ -217,6 +217,13 @@
     "level": "stable",
     "reason": "",
     "summary": "Drill standard ISO holes in the active part with the Hole Wizard: simple, counterbored, countersunk or tapped, at one or more centres."
+   },
+   {
+    "name": "add_hole_callout",
+    "family": "drawing",
+    "level": "stable",
+    "reason": "",
+    "summary": "Add a hole callout (diameter and depth, e.g. \"⌀10 THRU\") on a hole in a drawing view."
    },
    {
     "name": "add_jog",
@@ -375,9 +382,9 @@
    {
     "name": "analyze_drawing_dimensions",
     "family": "drawing_analysis",
-    "level": "planned",
-    "reason": "no adapter implements it yet.",
-    "summary": "Check a drawing's dimensions for consistent precision, tolerance formatting and completeness."
+    "level": "stable",
+    "reason": "",
+    "summary": "List every dimension on the active drawing with its view, value and text."
    },
    {
     "name": "analyze_drawing_views",
@@ -431,9 +438,9 @@
    {
     "name": "auto_dimension_view",
     "family": "drawing",
-    "level": "planned",
-    "reason": "no adapter implements it yet.",
-    "summary": "Dimension a drawing view automatically with SolidWorks' auto-dimension scheme."
+    "level": "stable",
+    "reason": "",
+    "summary": "Dimension one drawing view automatically (baseline, chain or ordinate)."
    },
    {
     "name": "automation_start_macro_recording",
@@ -1819,11 +1826,11 @@
  "com": {
   "type_library": "83A33D31-27C5-11CE-BFD4-00400513BB57x0x34x0",
   "core": {
-   "covered": 325,
+   "covered": 326,
    "total": 2838
   },
   "api": {
-   "covered": 398,
+   "covered": 402,
    "total": 5985
   },
   "interfaces": [
@@ -2045,6 +2052,7 @@
     "name": "IDrawingDoc",
     "covered": [
      "ActivateView",
+     "AddHoleCallout2",
      "AutoDimension",
      "Create1stAngleViews2",
      "Create3rdAngleViews2",

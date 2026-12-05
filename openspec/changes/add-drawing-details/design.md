@@ -109,7 +109,9 @@ The line is sketched across the parent's outline with a margin.
 `diameter`, `radius`, `angle`), `points_mm` (one model point on a circular
 edge for a diameter or radius, two on edges or vertices otherwise),
 `offset_mm` (how far the text sits from the geometry on the sheet, default
-10). The entities are selected through the view (D1), the dimension added,
+10). The entities are picked through the view by the model point (the
+view's visible edge nearest it, within 0.5 mm, selected with
+`IView.SelectEntity`), the dimension added,
 and its value read back in mm (an angle in degrees) with its text; a
 selection that finds nothing is an error naming the point. A reply value
 that is not what the geometry gives is reported as it is: the dimension
@@ -208,3 +210,8 @@ Settled live on SOLIDWORKS 2025 with the 60 x 40 x 10 mm plate (pitfall
 7. **Inspection (D7):** views walk from `GetFirstView` (the sheet) by
    `GetNextView`; `GetDisplayDimensions` and the annotation chain read every
    dimension (value through `GetDimension2(0).Value`) and annotation type.
+8. **Phase B (2026-12-05):** picking edges by the model point through
+   `GetVisibleEntities2` / `GetClosestPointOn` / `SelectEntity` is exact and
+   needs no sheet coordinates, so it replaced `SelectByID2`. A detail view
+   lists no visible entities and `SelectByID2` finds nothing in it, so a
+   dimension asked for in a detail view is refused, naming the parent view.
