@@ -54,19 +54,19 @@ folder, and a drawing of it with a front view at 1:1.
 
 ## 2. Phase A: views and the view read-back
 
-- [ ] 2.1 Pure helpers in `adapters/solidworks/drawing_views.py`: point
+- [x] 2.1 Pure helpers in `adapters/solidworks/drawing_views.py`: point
   mapping, sides and default positions, label choice, scale parsing, the
   view description, messages. Verify: unit tests at 100 %.
-- [ ] 2.2 Every layer: `create_section_view`, `create_detail_view`,
+- [x] 2.2 Every layer: `create_section_view`, `create_detail_view`,
   `create_projected_view`, `analyze_drawing_views` (base, wrappers, mock
   with views per drawing). Verify: base, wrapper and mock tests.
-- [ ] 2.3 Real adapter: the calls, the view count check, removing a sketch
+- [x] 2.3 Real adapter: the calls, the view count check, removing a sketch
   left behind. Verify: fake-COM unit tests.
-- [ ] 2.4 Tools: new inputs in `tools/drawing.py`, `create_projected_view`
+- [x] 2.4 Tools: new inputs in `tools/drawing.py`, `create_projected_view`
   registered, `analyze_drawing_views` in `drawing_analysis.py`; support
   levels, hints, classifier rules, tool counts (257 → 258). Verify: tool
   tests.
-- [ ] 2.5 Live tests (`tests/live/test_live_sw_drawing_views.py`): the
+- [x] 2.5 Live tests (`tests/live/test_live_sw_drawing_views.py`): the
   section (10 x 40 mm outline at 1:1), the detail at 2:1, a projected view right
   of the front, an unknown parent refused. Verify: passing live, then the
   user's sign-off.

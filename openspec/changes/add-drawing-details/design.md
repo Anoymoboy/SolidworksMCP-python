@@ -66,8 +66,11 @@ frame `list_faces`, `list_edges` and `measure_entities` report). The adapter
 maps it to the sheet with the view's transform (D1 is settled by the probe:
 `ModelToViewTransform` alone or with `Position` and `ScaleDecimal`). Sheet
 positions for new views are optional sheet mm, as in `create_drawing_view`;
-left out, a view goes beside its parent on the side the projection implies,
-clear of the parent's outline.
+left out, a view goes beside its parent on the side the projection implies:
+beside the parent's model box mapped onto the sheet (`GetPartBox`, the box of
+an assembly), not its outline, which grows once a section line is drawn in
+it. The gap is the spacing plus half the model's largest size at the view's
+scale, and the view steps past any view already in its way.
 
 ### D2. Modules
 
