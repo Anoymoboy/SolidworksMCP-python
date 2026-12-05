@@ -801,7 +801,13 @@ def body_at_point(adapter: Any, point: list[float]) -> tuple[Any, str]:
         raise LookupError(
             f"Body point {point} mm is not on a face of a solid body of the part."
         ) from None
-    body = adapter._attempt(lambda: face.handle.GetBody())
+    from .io import _sw_type_info
+
+    body = adapter._attempt(
+        lambda: _sw_type_info.flagged(
+            _sw_type_info.flagged(face.handle, "IFace2").GetBody(), "IBody2"
+        )
+    )
     name = adapter._attempt(lambda: body.Name) if body is not None else None
     if body is None or not name:
         raise LookupError(f"The body at {point} mm could not be read.")

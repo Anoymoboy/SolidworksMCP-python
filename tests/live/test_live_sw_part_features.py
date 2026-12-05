@@ -28,7 +28,7 @@ hand value:
 - two 20 mm cubes overlapping 10 mm, kept as separate bodies: `add` leaves
   one body of 12 000 mm³, `subtract` 4 000 mm³, `common` 4 000 mm³ (0.5 %);
   a 40 x 20 x 20 mm block across the Right Plane splits into two bodies of
-  8 000 mm³; a plane that cuts nothing is refused.
+  8 000 mm³; a plane that cuts nothing is refused (`feature_not_built`).
 
 Run one with::
 
@@ -437,7 +437,8 @@ async def test_split_a_block(scratch):
         {"plane": off.data["name"]},
         "split_body with a plane off the part",
     )
-    assert missed["status"] == "error" and "does not cut" in missed["message"]
+    # SOLIDWORKS builds a split that changes nothing: deleted and reported.
+    assert missed["status"] == "error" and missed["error_type"] == "feature_not_built"
     split = await _call(
         tools["split_body"], {"plane": "Right Plane"}, "split_body Right Plane"
     )
