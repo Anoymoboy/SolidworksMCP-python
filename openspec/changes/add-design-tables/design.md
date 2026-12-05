@@ -90,6 +90,20 @@ per-configuration values of the configurations mock.
 `manage_design_table` never ran; callers move to the four tools. Rollback is
 reverting the change.
 
-## Open Questions
+## Probe Findings (task 1.1, 2026-12-05, partial)
 
-Listed in Context; answered in "Probe Findings" before group 2.
+On this machine Excel's licence has expired, which blocks design tables:
+1. `InsertFamilyTableNew` makes an empty table (row 1 "First Instance", no
+   parameter columns, `Updatable` False); `IDesignTable.SetEntryText` then
+   raises "This command is unavailable because the license to use this
+   application has expired" (Microsoft Excel), and `UpdateModel` returns
+   False: no configuration is made.
+2. A workbook written through Excel (`DispatchEx`, saved as `.xls`) inserts
+   with `InsertFamilyTableOpen` (True), but SOLIDWORKS reads only the title
+   and two configuration names back: no parameter header, no values, no
+   configurations.
+3. `IDesignTable` rows start at 0 (`GetStartRowNumber`); the title sits in
+   row 0 of an opened workbook.
+
+The remaining questions (the working fill route, `UpdateModel` creating
+configurations, delete behaviour) need a licensed Excel.
