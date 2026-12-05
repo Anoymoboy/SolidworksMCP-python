@@ -1,8 +1,8 @@
 {
  "tools": {
-  "total": 279,
+  "total": 280,
   "by_level": {
-   "stable": 219,
+   "stable": 220,
    "beta": 21,
    "experimental": 9,
    "planned": 30
@@ -1267,6 +1267,13 @@
     "level": "stable",
     "reason": "",
     "summary": "Read a solved simulation study's key results: displacement and stress, natural frequencies, or buckling load factors."
+   },
+   {
+    "name": "import_model",
+    "family": "file_management",
+    "level": "stable",
+    "reason": "",
+    "summary": "Open a STEP, IGES or Parasolid file (supplier geometry) as a SOLIDWORKS part or assembly."
    },
    {
     "name": "insert_bom_table",

@@ -255,6 +255,7 @@ SUPPORT_LEVELS: dict[str, Support] = {
     "list_open_documents": _STABLE,
     "load_assembly": _UNCHECKED,
     "load_part": _UNCHECKED,
+    "import_model": _STABLE,
     "manage_file_properties": _PLANNED,
     "pack_and_go_assembly": _UNCHECKED,
     "save_as": _beta("replaces an existing file whatever `overwrite` says."),

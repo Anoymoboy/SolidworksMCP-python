@@ -2282,6 +2282,22 @@ Measured on SOLIDWORKS 2025 (`spikes/drawings/probe_revisions.py`):
 - `CurrentRevision` is unreliable (read `C` with rows A, B, B): use the last
   row.
 
+## 68. Importing STEP, IGES and Parasolid
+
+Measured on SOLIDWORKS 2025 (`spikes/import/probe_import.py`):
+
+- `ISldWorks.LoadFile4(path, "r", GetImportFileData(path), errors)` opens a
+  STEP or IGES file as a part with real geometry (an exported 24 000 mm³
+  block came back as one body of 24 000 mm³). The document is titled after
+  the file and has no path until saved.
+- For Parasolid `GetImportFileData` returns None; passing None raises a
+  type mismatch, a null dispatch (`VARIANT(VT_DISPATCH, None)`) works.
+- 3D Interconnect (user preference toggle 691) did not stop `LoadFile4`
+  importing geometry, but it is turned off for the import (a native import,
+  not a link) and restored.
+- The `OpenDoc6` trap in `src/utils/convert_step_to_sldprt.py`
+  (`swFileRequiresRepairError`) does not apply to `LoadFile4`.
+
 ## Adapter wiring traps — not COM, same silent-failure shape
 
 These are not SolidWorks issues, but they fail the same way: the code imports, the tests

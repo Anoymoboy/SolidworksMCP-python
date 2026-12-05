@@ -4,7 +4,7 @@ Open, save, and manage SolidWorks documents. Load parts and assemblies, save-as 
 
 > **Prerequisite:** SolidWorks running. File-write operations need writable output paths.
 
-**Total tools in this category: 19**
+**Total tools in this category: 20**
 
 ---
 
@@ -224,6 +224,28 @@ Copy, move, rename or delete SolidWorks files on disk in one call.
   "operation": "example"
 }
 ```
+
+---
+
+### `import_model`
+
+Open a STEP (`.step`, `.stp`), IGES (`.igs`, `.iges`) or Parasolid (`.x_t`,
+`.x_b`) file as a SOLIDWORKS part or assembly, with real geometry (3D
+Interconnect is turned off for the import and put back). The reply reads the
+result back so you can check it, and `save_as` writes a `.sldprt` (or
+`.sldasm` for an assembly), for instance to insert it into an assembly.
+
+| Parameter | Type | Required | Default | Description |
+|-----------|------|----------|---------|-------------|
+| `file_path` | `str` | ✅ | — | The neutral file |
+| `save_as` | `str` | — | — | A `.sldprt` / `.sldasm` to save the import as |
+
+```json
+{"file_path": "C:/supplier/bracket.step", "save_as": "C:/work/bracket.sldprt"}
+```
+
+A 60 x 40 x 10 mm block exported to STEP and to IGES imported back as one
+body of 24 000 mm³ with a 60 x 40 x 10 mm box (measured live).
 
 ---
 

@@ -2426,6 +2426,18 @@ class SolidWorksAdapter(ABC):
             error="get_model_geometry_summary is not implemented by this adapter",
         )
 
+    async def import_model(
+        self, file_path: str, save_as: str | None = None
+    ) -> AdapterResult[dict[str, Any]]:
+        """Open a STEP, IGES or Parasolid file as a part or assembly.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``document_type``, ``format``,
+            ``title``, ``solid_body_count``, ``volume_mm3``,
+            ``bounding_box_mm``, ``saved_as`` and ``route``.
+        """
+        return self._not_implemented("import_model")
+
     async def list_mates(self) -> AdapterResult[dict[str, Any]]:
         """List the active assembly's mates.
 

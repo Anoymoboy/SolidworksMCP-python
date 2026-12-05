@@ -220,7 +220,7 @@ Covers operations on the active document regardless of type (part/assembly/drawi
 | `GetAnnotations` (in 3D) | **Missing** (Medium) | 3D annotation / model-based definition |
 | `InsertNote` (3D) | **Missing** (Medium) | 3D annotation notes |
 | `CustomPropertyManager.Get6/Set` | Implemented | `get_custom_properties`, `set_custom_property` |
-| `Extension.CustomPropertyManager` | **Missing** (High) | Per-configuration custom properties |
+| `Extension.CustomPropertyManager` | Implemented | `get_custom_properties` / `set_custom_property` with `configuration` |
 | `SketchManager` (enter sketch) | Implemented | `create_sketch` |
 | `ClearSelection2` | Implemented | Internal — used before multi-edge operations |
 | `FeatureFillet3` | Implemented | `add_fillet` |
@@ -261,7 +261,7 @@ Extends `IModelDoc2` for assemblies: component insertion, mating, explode views,
 |---|---|---|
 | `AddComponent5` — insert component | Implemented | `insert_component` |
 | `GetComponents` — list components | Implemented | `list_components` |
-| `GetComponentByName` | **Missing** (High) | Locate a specific component |
+| `GetComponentByName` | Implemented | `list_components` names them; component tools take those names |
 | `AddMate5` — add mate constraint | Implemented | `add_mate` |
 | List mates (`MateGroup` sub-features, `IMate2`) | Implemented | `list_mates` |
 | Edit and delete mates (`IMate2.DisplayDimension`, `Flipped`, `EditDelete`) | Implemented | `edit_mate`, `delete_mate` |
@@ -269,7 +269,7 @@ Extends `IModelDoc2` for assemblies: component insertion, mating, explode views,
 | `ExplodeView` | **Missing** (Medium) | Create explode view |
 | `UnExplodeView` | **Missing** (Low) | Collapse explode |
 | `AutoExplode` | **Missing** (Low) | Auto-generate explode steps |
-| BOM management (`IBomTable`) | **Missing** (Medium) | Insert/update BOM table |
+| BOM management (`IBomTable`) | Implemented | `insert_bom_table` |
 | Pattern component (`InsertLinearComponentPattern`) | **Missing** (Low) | Linear component array |
 | Pattern component (`InsertCircularComponentPattern`) | **Missing** (Low) | Circular component array |
 | Mirror component (`InsertMirrorComponent`) | **Missing** (Low) | Mirror component |
@@ -344,7 +344,7 @@ Extends `IModelDoc2` for drawings: sheets, views, annotations, BOM tables, revis
 | 3D sketch | Implemented | `create_3d_sketch`, `add_3d_line`, `add_3d_arc`; `add_spline` takes `z` in a 3D sketch and closes with `closed` (`CreateSpline2`) |
 | `ISketch::IsFullyDefined` | Implemented | `check_sketch_fully_defined` |
 | Sketch fillet and chamfer (`CreateFillet`, `CreateChamfer`) | Implemented | `sketch_fillet`, `sketch_chamfer` |
-| `SketchChamfer` | **Missing** (Low) | Sketch-level chamfer |
+| `SketchChamfer` | Implemented | `sketch_chamfer` |
 | Dynamic mirror (live symmetry) | **Missing** (Low) | `ISketchManager::InsertSketchMirror` |
 | Sketch picture / texture | **Missing** (Low) | Import image as sketch reference |
 | 3-point arc | **Missing** (Low) | `CreateArc` 3-point variant |
@@ -457,7 +457,7 @@ Extends `IModelDoc2` for drawings: sheets, views, annotations, BOM tables, revis
 | Center of mass | Implemented | `calculate_mass_properties` |
 | Moments of inertia (Ixx, Iyy, Izz, Ixy, Ixz, Iyz) | Implemented | `calculate_mass_properties` |
 | Principal axes | Implemented | `calculate_mass_properties` |
-| Per-body mass props (multi-body) | **Missing** (Medium) | Multi-body breakdowns |
+| Per-body mass props (multi-body) | Implemented | `get_body_mass_properties` |
 | Per-component mass props (assembly) | **Missing** (Medium) | Assembly component mass rollup |
 | Override mass / center of mass | **Missing** (Low) | Custom mass overrides |
 
@@ -470,11 +470,11 @@ Extends `IModelDoc2` for drawings: sheets, views, annotations, BOM tables, revis
 | `GetFaces` | Implemented | `list_faces` (also `select_face_edges`): every face of every solid body |
 | `IFace2::GetArea` | Implemented | `list_faces`: `area_mm2` |
 | `IFace2::Normal` | Implemented | `list_faces`: outward `normal` of planes (with `ISurface` parameters for cylinders, cones, spheres and tori) |
-| `IEdge::GetCurve` | **Missing** (Medium) | Underlying curve of an edge |
-| `IEdge::GetLength` | **Missing** (Medium) | Edge length |
-| `IVertex::GetPoint` | **Missing** (Medium) | Vertex 3D coordinates |
-| `IBody2::GetMassProperties` | **Missing** (Medium) | Per-body mass properties |
-| Bounding box (`GetBox`) | **Missing** (High) | Model bounding box for packaging |
+| `IEdge::GetCurve` | Implemented | `list_edges` (`curve`) |
+| `IEdge::GetLength` | Implemented | `list_edges` (`length_mm`) |
+| `IVertex::GetPoint` | Implemented | `list_edges` (`start_mm`, `end_mm`) |
+| `IBody2::GetMassProperties` | Implemented | `get_body_mass_properties` |
+| Bounding box (`GetBox`, extreme points) | Implemented | `verify_model` (`bounding_box_mm`), every feature's `measured_change`, `import_model` |
 | Ray intersection | **Missing** (Low) | Raycast for selection helpers |
 | Sheet metal flat pattern geometry | Implemented | `set_sheet_metal_flat`, `check_flat_pattern` (flat extents, outline self-overlap), `export_flat_pattern` |
 
@@ -485,8 +485,8 @@ Extends `IModelDoc2` for drawings: sheets, views, annotations, BOM tables, revis
 | Operation | Status | Tool / Notes |
 |---|---|---|
 | `GetMaterialPropertyName2` | Simulated | `get_material_properties` returns hard-coded data |
-| `SetMaterialPropertyName2` | **Missing** (High) | Assign material to a body |
-| Material library (`ISwAppExt::GetMaterialDatabaseFileNames`) | **Missing** (Medium) | List available materials |
+| `SetMaterialPropertyName2` | Implemented | `set_material` |
+| Material library (`ISwAppExt::GetMaterialDatabaseFileNames`) | Implemented | `list_available_materials` |
 | Custom material creation | **Missing** (Low) | Define new material in library |
 | Material appearance / color | **Missing** (Low) | Visual material properties |
 | `IPartDoc::DeleteMaterialProperty` | **Missing** (Low) | Remove material assignment |
@@ -538,7 +538,7 @@ Extends `IModelDoc2` for drawings: sheets, views, annotations, BOM tables, revis
 | AMF export | **Missing** (Low) | Additive manufacturing format v2 |
 | DXF flat-pattern export | Implemented | `export_flat_pattern` |
 | eDrawings export | **Missing** (Low) | SW viewer format |
-| Import STEP/IGES | **Missing** (Medium) | Open a neutral format file |
+| Import STEP/IGES/Parasolid (`LoadFile4`) | Implemented | `import_model` |
 | Import DXF/DWG | **Missing** (Low) | Import 2D CAD geometry |
 
 ---
@@ -563,7 +563,7 @@ Extends `IModelDoc2` for drawings: sheets, views, annotations, BOM tables, revis
 | Operation | Status | Tool / Notes |
 |---|---|---|
 | Generate VBA code (template) | Implemented | `generate_vba_code` |
-| Run an existing VBA macro | **Missing** (High) | `RunMacro2(path, module, sub)` |
+| Run an existing VBA macro | Implemented | `execute_macro` (`RunMacro2`) |
 | Start/stop macro recording | Simulated | `automation_start_macro_recording` |
 | Export/import macro | **Missing** (Low) | .swp file management |
 
