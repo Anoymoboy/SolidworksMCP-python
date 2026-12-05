@@ -46,7 +46,7 @@ from solidworks_mcp.adapters.solidworks.face_selection import FaceEdgeSelector
 from solidworks_mcp.adapters.solidworks.features import _feature_count, _null_callout
 from solidworks_mcp.adapters.solidworks.io import _sw_type_info
 
-CASES = ("shell", "draft", "rib", "pattern", "hole", "thread", "combine", "split")
+CASES = ("shell", "draft", "rib", "pattern", "hole", "thread", "combine", "split", "holes")
 
 
 def p(*a):
@@ -331,6 +331,7 @@ async def case_hole(a):
     std = 8  # ISO
     table = {
         "simple": (2, std, 143, ["Ø10.0", "Ø10", "10.0", "10"], 1, 0.010, 0.0),
+        "simpleblind": (2, std, 143, ["Ø10.0"], 0, 0.010, 0.012),
         "tapped": (4, std, 147, ["M6x1.0", "M6", "M6 x 1.0"], 0, 0.005, 0.012),
         "cbore": (0, std, 139, ["M6"], 1, 0.0066, 0.0),
         "csink": (1, std, 141, ["M6"], 1, 0.0066, 0.0),
@@ -575,6 +576,66 @@ async def case_split(a):
                 break
     await state(a, "after")
     p("HAND two bodies of 8000")
+
+
+async def case_holes(a):
+    """Two holes from one HoleWizard5: a point added to its position sketch."""
+    await extrude(a, "Top", [("rect", (-30, -20, 30, 20))], 20)
+    before, _n = await state(a, "before")
+    clear(a)
+    p("select top at (-15, 20, 0)", by_id(a, "", "FACE", 0, False, -0.015, 0.020, 0.0))
+    values = [0.0] * 12
+    f = tryp("  HoleWizard5 simple 10 through", lambda: fm(a).HoleWizard5(2, 8, 143, "Ø10.0", 1, 0.010, 0.0, -1.0, *values, "", False, True, True, True, True, False))
+    if f is None:
+        return
+    feat = _sw_type_info.flagged(f, "IFeature")
+    hole_name = a._attempt(lambda: feat.Name)
+    await state(a, "one hole")
+    # the position sketch: the sub-feature sketch holding sketch points
+    subs = []
+    sub = a._attempt(lambda: feat.GetFirstSubFeature())
+    while sub is not None:
+        subs.append(sub)
+        sub = a._attempt(lambda s=sub: _sw_type_info.flagged(s, "IFeature").GetNextSubFeature())
+    position = None
+    for sub in subs:
+        sk = a._attempt(lambda s=sub: _sw_type_info.flagged(_sw_type_info.flagged(s, "IFeature").GetSpecificFeature2(), "ISketch"))
+        pts = a._attempt(lambda k=sk: list(k.GetSketchPoints2() or []), default=[]) if sk is not None else []
+        p("  sub", a._attempt(lambda s=sub: s.Name), "points", len(pts))
+        if pts and position is None:
+            position = (sub, sk)
+    if position is None:
+        p("no position sketch")
+        return
+    sub, sk = position
+    m = model(a)
+    clear(a)
+    p("  select position sketch", a._attempt(lambda: _sw_type_info.flagged(sub, "IFeature").Select2(False, 0), default="X"))
+    p("  EditSketch", tryp("    EditSketch", lambda: m.EditSketch()))
+    xform = a._attempt(lambda: sk.ModelToSketchTransform)
+    import pythoncom
+    from win32com.client import VARIANT
+
+    from solidworks_mcp.adapters.solidworks.com_utils import flag
+
+    math_util = a.swApp.GetMathUtility()
+    flag(a, math_util, "CreatePoint")
+    pt = math_util.CreatePoint(VARIANT(pythoncom.VT_ARRAY | pythoncom.VT_R8, [0.015, 0.020, 0.0]))
+    flag(a, pt, "MultiplyTransform")
+    local = list(pt.MultiplyTransform(xform).ArrayData)
+    p("  model (15, 20, 0) mm -> sketch", [round(c * 1000, 4) for c in local])
+    mgr = _sw_type_info.flagged(m.SketchManager, "ISketchManager")
+    flag(a, mgr, "CreatePoint", "InsertSketch")
+    tryp("  CreatePoint", lambda: mgr.CreatePoint(local[0], local[1], 0.0))
+    tryp("  InsertSketch(True) to exit", lambda: mgr.InsertSketch(True))
+    tryp("  EditRebuild3", lambda: m.EditRebuild3())
+    pts = a._attempt(lambda: list(sk.GetSketchPoints2() or []), default=[])
+    p("  points now", len(pts), [(round(a._attempt(lambda q=q: q.X) * 1000, 3), round(a._attempt(lambda q=q: q.Y) * 1000, 3)) for q in pts])
+    v, _n = await state(a, "two holes")
+    r = await a.get_body_mass_properties()
+    p("  centre of mass", [b.get("center_of_mass_mm") for b in (r.data or {}).get("bodies", [])])
+    p("  feature still", hole_name, newest(a))
+    p("HAND two holes", before - 2 * math.pi * 25 * 20, "COM x 0 if the second hole is at x = 15")
 
 
 async def main(case):

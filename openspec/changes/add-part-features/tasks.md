@@ -75,14 +75,14 @@ followed by `NewDocument` failing, means SOLIDWORKS needs a restart (pitfall
 
 ## 4. Phase C: holes and cosmetic threads
 
-- [ ] 4.0 Probe more than one position per Hole Wizard hole (the hole's
+- [x] 4.0 Probe more than one position per Hole Wizard hole (the hole's
   position sketch) and ANSI sizes; record the result in `design.md`.
-- [ ] 4.1 Helpers: the hole type, standard and size tables from the probe,
+- [x] 4.1 Helpers: the hole type, standard and size tables from the probe,
   end conditions, positions on the face. Verify: unit tests at 100 %.
-- [ ] 4.2 Every layer and the real adapter: `add_hole` (several
+- [x] 4.2 Every layer and the real adapter: `add_hole` (several
   positions, read-back dimensions) and `add_cosmetic_thread`. Verify: base,
   wrapper, mock and fake-COM tests.
-- [ ] 4.3 Tools, support levels, hints, classifier rules, tool counts.
+- [x] 4.3 Tools, support levels, hints, classifier rules, tool counts.
   Verify: tool tests.
 - [ ] 4.4 Live tests: the through hole (0.5 %), two tapped M6 holes (1 %,
   with cosmetic threads), the M20 thread on a shaft (volume unchanged), an

@@ -322,6 +322,8 @@ TOOL_HINTS: dict[str, ToolHints] = {
     "add_draft": _adds("Add Draft"),
     "add_rib": _adds("Add Rib"),
     "pattern_linear": _adds("Linear Pattern"),
+    "add_hole": _adds("Add Hole Wizard Holes"),
+    "add_cosmetic_thread": _adds("Add Cosmetic Thread"),
     "pattern_circular": _adds("Circular Pattern"),
     # sketching
     "create_sketch": _adds("Create Sketch"),

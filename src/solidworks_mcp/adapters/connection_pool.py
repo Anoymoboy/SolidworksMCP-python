@@ -953,6 +953,33 @@ class ConnectionPoolAdapter(SolidWorksAdapter):
             ),
         )
 
+    async def add_hole(
+        self,
+        points: list[Any],
+        hole_type: str = "simple",
+        size: str | None = None,
+        diameter_mm: float | None = None,
+        end: str | None = None,
+        depth_mm: float | None = None,
+        thread_depth_mm: float | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """add_hole using pool."""
+        return await self._execute_with_pool(
+            "add_hole",
+            lambda adapter: adapter.add_hole(
+                points, hole_type, size, diameter_mm, end, depth_mm, thread_depth_mm
+            ),
+        )
+
+    async def add_cosmetic_thread(
+        self, edge: list[float], size: str, length_mm: float
+    ) -> AdapterResult[dict[str, Any]]:
+        """add_cosmetic_thread using pool."""
+        return await self._execute_with_pool(
+            "add_cosmetic_thread",
+            lambda adapter: adapter.add_cosmetic_thread(edge, size, length_mm),
+        )
+
     async def pattern_linear(
         self,
         features: list[str],

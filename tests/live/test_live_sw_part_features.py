@@ -15,7 +15,15 @@ hand value:
   the Right Plane's normal removes 3 more holes, 3·π·3²·5 = 424.1 mm³
   (0.5 %); a 4 x 2 grid along the bottom edge and the Top Plane 7 more;
   along an X axis that points -X the instances fall off the plate, so the
-  pattern is refused and `reverse` makes it; an unknown seed is refused.
+  pattern is refused and `reverse` makes it; an unknown seed is refused;
+- a 60 x 40 x 20 mm block: a 10 mm hole through it removes π·5²·20 =
+  1 570.8 mm³ and an M6 counterbore 1 073.50 mm³ (0.5 %); two M6 tapped
+  holes 12 mm deep from one call remove 2 x 331.84 mm³ (1 %: each cut at the
+  6 mm thread to 12 mm, as SOLIDWORKS cuts a tapped hole), sit exactly at
+  their centres and carry cosmetic threads; an M7 and centres on two faces
+  are refused;
+- an M20 cosmetic thread 30 mm long on a 20 mm shaft's end: no volume
+  change, the callout and length read back.
 
 Run one with::
 
@@ -248,3 +256,125 @@ async def test_pattern_along_an_axis_needs_reverse(scratch):
     assert back["data"]["change"]["volume_delta_mm3"] == pytest.approx(
         -3 * _HOLE_MM3, rel=0.005
     )
+
+
+_BLOCK = (-30, -20, 30, 20)
+
+
+async def _hole_block(adapter: Any) -> None:
+    assert (await adapter.create_part(template=_part_template())).is_success
+    await _block(adapter, "Top", _BLOCK, 20)
+
+
+@pytest.mark.asyncio
+async def test_through_hole_and_counterbore(scratch):
+    adapter = scratch.adapter
+    tools = await _tools(adapter)
+    await _hole_block(adapter)
+
+    simple = await _call(
+        tools["add_hole"],
+        {"points": [[-15.0, 20.0, 0.0]], "hole_type": "simple", "diameter_mm": 10},
+        "add_hole 10 mm through",
+    )
+    assert simple["status"] == "success", simple
+    hand = math.pi * 5**2 * 20
+    delta = simple["data"]["change"]["volume_delta_mm3"]
+    evidence("through hole vs hand", {"delta_mm3": delta, "hand_mm3": -hand})
+    assert delta == pytest.approx(-hand, rel=0.005)
+    assert simple["data"]["centres_mm"][0] == pytest.approx(
+        [-15.0, 20.0, 0.0], abs=1e-3
+    )
+
+    cbore = await _call(
+        tools["add_hole"],
+        {"points": [[15.0, 20.0, 0.0]], "hole_type": "counterbore", "size": "M6"},
+        "add_hole M6 counterbore",
+    )
+    assert cbore["status"] == "success", cbore
+    read = cbore["data"]["read_back"]
+    assert read["counterbore_diameter_mm"] == pytest.approx(11.0)
+    hand_cb = math.pi / 4 * (6.6**2 * (20 - 6.4) + 11.0**2 * 6.4)
+    delta_cb = cbore["data"]["change"]["volume_delta_mm3"]
+    evidence("counterbore vs hand", {"delta_mm3": delta_cb, "hand_mm3": -hand_cb})
+    assert delta_cb == pytest.approx(-hand_cb, rel=0.005)
+
+
+@pytest.mark.asyncio
+async def test_tapped_holes(scratch):
+    adapter = scratch.adapter
+    tools = await _tools(adapter)
+    await _hole_block(adapter)
+
+    m7 = await _call(
+        tools["add_hole"],
+        {
+            "points": [[0.0, 20.0, 0.0]],
+            "hole_type": "tapped",
+            "size": "M7",
+            "end": "blind",
+            "depth_mm": 12,
+        },
+        "add_hole M7 (refused)",
+    )
+    assert m7["status"] == "error" and "ISO metric size" in m7["message"]
+    spread = await _call(
+        tools["add_hole"],
+        {
+            "points": [[0.0, 20.0, 0.0], [30.0, 10.0, 0.0]],
+            "hole_type": "simple",
+            "diameter_mm": 5,
+        },
+        "add_hole on two faces (refused)",
+    )
+    assert spread["status"] == "error"
+
+    tapped = await _call(
+        tools["add_hole"],
+        {
+            "points": [[-15.0, 20.0, 0.0], [15.0, 20.0, 0.0]],
+            "hole_type": "tapped",
+            "size": "M6",
+            "end": "blind",
+            "depth_mm": 12,
+        },
+        "add_hole two M6 tapped",
+    )
+    assert tapped["status"] == "success", tapped
+    data = tapped["data"]
+    assert data["count"] == 2
+    assert data["centres_mm"] == pytest.approx(
+        [[-15.0, 20.0, 0.0], [15.0, 20.0, 0.0]], abs=1e-3
+    )
+    assert data["read_back"]["tap_drill_diameter_mm"] == pytest.approx(5.0)
+    assert data["read_back"]["thread_diameter_mm"] == pytest.approx(6.0)
+    assert data["read_back"]["cosmetic_thread"] is True
+    point = math.pi / 3 * 2.5**2 * 2.5 / math.tan(math.radians(59))
+    each = math.pi * 3**2 * 12 + point  # thread to 12 mm, then the drill point
+    delta = data["change"]["volume_delta_mm3"]
+    evidence("tapped vs hand", {"delta_mm3": delta, "hand_mm3": -2 * each})
+    assert delta == pytest.approx(-2 * each, rel=0.01)
+
+
+@pytest.mark.asyncio
+async def test_cosmetic_thread_on_a_shaft(scratch):
+    adapter = scratch.adapter
+    tools = await _tools(adapter)
+    assert (await adapter.create_part(template=_part_template())).is_success
+    assert (await adapter.create_sketch("Right")).is_success
+    assert (await adapter.add_circle(0, 0, 10)).is_success
+    assert (await adapter.exit_sketch()).is_success
+    from solidworks_mcp.adapters.base import ExtrusionParameters
+
+    assert (await adapter.create_extrusion(ExtrusionParameters(depth=60))).is_success
+
+    thread = await _call(
+        tools["add_cosmetic_thread"],
+        {"edge": [60.0, 10.0, 0.0], "size": "M20", "length_mm": 30},
+        "add_cosmetic_thread M20 x 30",
+    )
+    assert thread["status"] == "success", thread
+    data = thread["data"]
+    assert data["callout"] == "M20" and data["length_mm"] == pytest.approx(30.0)
+    assert data["edge_radius_mm"] == pytest.approx(10.0)
+    assert data["change"]["volume_delta_mm3"] == pytest.approx(0.0, abs=1e-3)

@@ -13,6 +13,14 @@ Measured live on SOLIDWORKS 2025 (``spikes/features/probe_part_features.py``;
 * Rib: the sketch selected at mark 0, then ``IFeatureManager.InsertRib(
   both_sides, False, thickness_m, 0, reverse_material, False, False, 0,
   normal_to_sketch, False)``. It returns nothing either.
+* Hole Wizard (ISO): the face picked at the first centre with
+  ``SelectByID2("", "FACE", x, y, z, ..., mark 0)``, then ``HoleWizard5``.
+  A tapped hole needs ``Value1`` (thread depth) and ``Value6`` (drill angle)
+  and its cosmetic thread set afterwards with ``ModifyDefinition``; a blind
+  simple hole needs ``Value2`` (drill angle). Extra centres are points added
+  to the hole's position sketch (its first sub-feature).
+* Cosmetic thread: the circular edge at mark 0, then
+  ``InsertCosmeticThread3(8, "Machine Threads", size, minor, 0, length, "")``.
 * Linear pattern: the seed features at mark 4, direction 1 at mark 1 and
   direction 2 at mark 2, then ``FeatureLinearPattern5`` with ``DName`` empty
   for an edge, the plane's or axis's name otherwise. Patterns of cuts work.
@@ -202,6 +210,202 @@ def normalize_pattern(
     return request
 
 
+# ---- holes and threads (pure) ------------------------------------------------------
+
+#: ``swWzdGeneralHoleTypes_e`` for each hole type.
+HOLE_TYPES = {"simple": 2, "counterbore": 0, "countersink": 1, "tapped": 4}
+#: ``swWzdHoleStandardFastenerTypes_e`` (ISO) for each hole type.
+ISO_FASTENERS = {"simple": 143, "counterbore": 139, "countersink": 141, "tapped": 147}
+#: ``swWzdHoleStandards_e.swStandardISO``.
+ISO_STANDARD = 8
+#: The end conditions checked live for each hole type.
+HOLE_ENDS = {
+    "simple": ("through_all", "blind"),
+    "counterbore": ("through_all",),
+    "countersink": ("through_all",),
+    "tapped": ("blind",),
+}
+#: ISO metric coarse pitches, mm.
+ISO_PITCH = {
+    "M1.6": 0.35, "M2": 0.4, "M2.5": 0.45, "M3": 0.5, "M4": 0.7, "M5": 0.8,
+    "M6": 1.0, "M8": 1.25, "M10": 1.5, "M12": 1.75, "M14": 2.0, "M16": 2.0,
+    "M20": 2.5, "M24": 3.0, "M30": 3.5,
+}  # fmt: skip
+#: ISO 273 medium clearance holes, mm.
+ISO_CLEARANCE = {
+    "M1.6": 1.8, "M2": 2.4, "M2.5": 2.9, "M3": 3.4, "M4": 4.5, "M5": 5.5,
+    "M6": 6.6, "M8": 9.0, "M10": 11.0, "M12": 13.5, "M14": 15.5, "M16": 17.5,
+    "M20": 22.0, "M24": 26.0, "M30": 33.0,
+}  # fmt: skip
+#: The drill point angle, degrees.
+DRILL_ANGLE_DEG = 118.0
+#: Most centres one hole call takes.
+MAX_HOLE_POINTS = 50
+
+
+def iso_size(value: Any) -> str:
+    """An ISO metric size such as ``M6`` (case and spaces ignored).
+
+    Raises:
+        ValueError: Listing the sizes offered.
+    """
+    text = str(value).strip().upper().replace(" ", "") if value is not None else ""
+    if text.startswith("M") and "X" in text:
+        text = text.split("X", 1)[0]
+    if text not in ISO_PITCH:
+        raise ValueError(
+            f"size must be an ISO metric size: {', '.join(ISO_PITCH)} (got {value!r})."
+        )
+    return text
+
+
+def hole_points(points: Any) -> list[list[float]]:
+    """1 to ``MAX_HOLE_POINTS`` hole centres, ``[x, y, z]`` mm."""
+    if not isinstance(points, (list, tuple)) or not points:
+        raise ValueError(
+            "points must be a non-empty list of [x, y, z] hole centres in mm, on "
+            "one planar face."
+        )
+    if len(points) > MAX_HOLE_POINTS:
+        raise ValueError(
+            f"points takes at most {MAX_HOLE_POINTS} hole centres (got {len(points)})."
+        )
+    if not all(is_point(pt) for pt in points):
+        raise ValueError("Each hole centre must be an [x, y, z] point in mm.")
+    return [[float(c) for c in pt] for pt in points]
+
+
+def normalize_hole(
+    points: Any,
+    hole_type: Any,
+    size: Any,
+    diameter_mm: Any,
+    end: Any,
+    depth_mm: Any,
+    thread_depth_mm: Any,
+) -> dict[str, Any]:
+    """Check an ``add_hole`` request and work out the ``HoleWizard5`` inputs.
+
+    Returns:
+        dict: ``points``, ``hole_type``, ``size``, ``end`` and the call's
+        ``wizard`` arguments (``type``, ``fastener``, ``size``, ``end``,
+        ``diameter_m``, ``depth_m``, ``values``), plus what was asked
+        (``diameter_mm``, ``depth_mm``, ``thread_depth_mm``).
+
+    Raises:
+        ValueError: With a sentence saying what is wrong.
+    """
+    kind = str(hole_type).strip().lower() if hole_type is not None else "simple"
+    if kind not in HOLE_TYPES:
+        raise ValueError(
+            f"hole_type must be one of {', '.join(HOLE_TYPES)} (got {hole_type!r})."
+        )
+    centres = hole_points(points)
+    how = str(end).strip().lower() if end is not None else HOLE_ENDS[kind][0]
+    if how not in HOLE_ENDS[kind]:
+        raise ValueError(
+            f"A {kind} hole takes end {' or '.join(repr(e) for e in HOLE_ENDS[kind])} "
+            f"(got {end!r})."
+        )
+    depth = positive(depth_mm, "depth_mm") if how == "blind" else None
+    values = [0.0] * 12
+    angle = math.radians(DRILL_ANGLE_DEG)
+    thread = None
+    if kind == "simple":
+        if size is not None:
+            raise ValueError("A simple hole takes diameter_mm, not size.")
+        diameter = positive(diameter_mm, "diameter_mm")
+        name = f"Ø{diameter:.1f}"
+        label = name
+        if how == "blind":
+            values[1] = angle
+    else:
+        if diameter_mm is not None:
+            raise ValueError(f"A {kind} hole takes size (e.g. 'M6'), not diameter_mm.")
+        label = iso_size(size)
+        nominal = float(label[1:])
+        if kind == "tapped":
+            assert depth is not None
+            diameter = nominal - ISO_PITCH[label]
+            thread = (
+                positive(thread_depth_mm, "thread_depth_mm")
+                if thread_depth_mm is not None
+                else min(2 * nominal, depth)
+            )
+            if thread > depth:
+                raise ValueError(
+                    f"thread_depth_mm {thread} is deeper than the hole ({depth} mm)."
+                )
+            name = f"{label}x{ISO_PITCH[label]:.1f}"
+            values[0] = thread / 1000.0
+            values[5] = angle
+        else:
+            diameter = ISO_CLEARANCE[label]
+            name = label
+    if thread_depth_mm is not None and kind != "tapped":
+        raise ValueError("thread_depth_mm applies to a tapped hole.")
+    return {
+        "points": centres,
+        "hole_type": kind,
+        "size": label,
+        "end": how,
+        "diameter_mm": round(diameter, 4),
+        "depth_mm": depth,
+        "thread_depth_mm": thread,
+        "wizard": {
+            "type": HOLE_TYPES[kind],
+            "fastener": ISO_FASTENERS[kind],
+            "size": name,
+            "end": 0 if how == "blind" else 1,
+            "diameter_m": diameter / 1000.0,
+            "depth_m": (depth or 0.0) / 1000.0,
+            "values": values,
+        },
+    }
+
+
+#: ``IWizardHoleFeatureData2`` lengths read back, as reply keys (mm).
+_HOLE_READ_BACK = {
+    "ThruHoleDiameter": "diameter_mm",
+    "ThruHoleDepth": "depth_mm",
+    "TapDrillDiameter": "tap_drill_diameter_mm",
+    "TapDrillDepth": "tap_drill_depth_mm",
+    "ThreadDiameter": "thread_diameter_mm",
+    "ThreadDepth": "thread_depth_mm",
+    "CounterBoreDiameter": "counterbore_diameter_mm",
+    "CounterBoreDepth": "counterbore_depth_mm",
+    "CounterSinkDiameter": "countersink_diameter_mm",
+}
+
+
+def hole_read_back(raw: dict[str, Any]) -> dict[str, Any]:
+    """The non-zero lengths SOLIDWORKS holds, in mm, plus angles in degrees."""
+    out: dict[str, Any] = {}
+    for key, name in _HOLE_READ_BACK.items():
+        try:
+            value = float(raw.get(key) or 0.0)
+        except (TypeError, ValueError):
+            continue
+        if value > 0:
+            out[name] = round(value * 1000.0, 4)
+    for key, name in (
+        ("CounterSinkAngle", "countersink_angle_deg"),
+        ("DrillAngle", "drill_angle_deg"),
+    ):
+        try:
+            value = float(raw.get(key) or 0.0)
+        except (TypeError, ValueError):
+            continue
+        if value > 0:
+            out[name] = round(math.degrees(value), 3)
+    return out
+
+
+def thread_minor_mm(size: str) -> float:
+    """An ISO thread's basic minor diameter, D - 1.0825 P (mm)."""
+    return round(float(size[1:]) - 1.0825 * ISO_PITCH[size], 4)
+
+
 def check_shell_thickness(thickness_mm: float, box_size_mm: Any) -> None:
     """Refuse a wall at least half the part's smallest size."""
     try:
@@ -378,6 +582,141 @@ def _select_plane(adapter: Any, name: str, mark: int, append: bool) -> None:
         raise LookupError(f"No reference plane named {name!r}.")
 
 
+def faces_of_points(adapter: Any, points: list[list[float]]) -> Any:
+    """The one planar face all ``points`` lie on.
+
+    Raises:
+        LookupError: For a point on no face.
+        ValueError: When the points span faces, or the face is not flat.
+    """
+    from .face_selection import FaceEdgeSelector
+
+    selector = FaceEdgeSelector(adapter)
+    listed = selector.faces()
+    found = []
+    for point in points:
+        try:
+            found.append(selector.face_at_point(listed, point))
+        except LookupError:
+            raise LookupError(
+                f"Hole centre {point} mm is not on a face of the active part."
+            ) from None
+    if len({face.index for face in found}) > 1:
+        raise ValueError("The hole centres must all lie on one planar face.")
+    if not found[0].is_planar:
+        raise ValueError("Holes go on a planar face; the centres lie on a curved one.")
+    return found[0]
+
+
+def _to_sketch(adapter: Any, transform: Any, point_mm: list[float]) -> list[float]:
+    """A model point (mm) in a sketch's coordinates (m)."""
+    from .com_utils import flag
+    from .simulation import _variant
+
+    maths = adapter.swApp.GetMathUtility()
+    flag(adapter, maths, "CreatePoint")
+    created = maths.CreatePoint(_variant("doubles", [c / 1000.0 for c in point_mm]))
+    flag(adapter, created, "MultiplyTransform")
+    return [float(c) for c in created.MultiplyTransform(transform).ArrayData][:3]
+
+
+def _to_model(adapter: Any, transform: Any, local: list[float]) -> list[float]:
+    """A sketch point (m) back in model coordinates (mm)."""
+    from .com_utils import flag
+    from .simulation import _variant
+
+    maths = adapter.swApp.GetMathUtility()
+    flag(adapter, maths, "CreatePoint")
+    flag(adapter, transform, "Inverse")
+    created = maths.CreatePoint(_variant("doubles", local))
+    flag(adapter, created, "MultiplyTransform")
+    back = created.MultiplyTransform(transform.Inverse()).ArrayData
+    return [round(float(c) * 1000.0, 4) + 0.0 for c in list(back)[:3]]
+
+
+def place_hole_points(
+    adapter: Any, feature: Any, points: list[list[float]]
+) -> list[list[float]]:
+    """Set the hole's centres to ``points`` exactly; the centres read back (mm).
+
+    Raises:
+        RuntimeError: When the position sketch cannot be read or edited.
+    """
+    from .com_utils import flag
+    from .io import _sw_type_info
+
+    target = _sw_type_info.flagged(feature, "IFeature")
+    sub = adapter._attempt(lambda: target.GetFirstSubFeature())
+    sketch = (
+        adapter._attempt(
+            lambda: _sw_type_info.flagged(
+                _sw_type_info.flagged(sub, "IFeature").GetSpecificFeature2(), "ISketch"
+            )
+        )
+        if sub is not None
+        else None
+    )
+    existing = (
+        adapter._attempt(lambda: list(sketch.GetSketchPoints2() or []), default=[])
+        if sketch is not None
+        else []
+    )
+    if sketch is None or not existing:
+        raise RuntimeError("The hole's position sketch could not be read.")
+    model = _sw_type_info.flagged(adapter.currentModel, "IModelDoc2")
+    adapter._attempt(lambda: model.ClearSelection2(True))
+    if not adapter._attempt(
+        lambda: _sw_type_info.flagged(sub, "IFeature").Select2(False, 0), default=False
+    ):
+        raise RuntimeError("The hole's position sketch could not be selected.")
+    model.EditSketch()
+    transform = sketch.ModelToSketchTransform
+    manager = _sw_type_info.flagged(model.SketchManager, "ISketchManager")
+    flag(adapter, manager, "CreatePoint", "InsertSketch")
+    first = _to_sketch(adapter, transform, points[0])
+    flag(adapter, existing[0], "SetCoords")
+    existing[0].SetCoords(first[0], first[1], 0.0)
+    for point in points[1:]:
+        local = _to_sketch(adapter, transform, point)
+        manager.CreatePoint(local[0], local[1], 0.0)
+    manager.InsertSketch(True)
+    adapter._attempt(lambda: model.EditRebuild3())
+    placed = adapter._attempt(lambda: list(sketch.GetSketchPoints2() or []), default=[])
+    return [
+        _to_model(adapter, transform, [float(q.X), float(q.Y), 0.0]) for q in placed
+    ]
+
+
+def read_hole(adapter: Any, feature: Any, cosmetic: bool) -> dict[str, Any]:
+    """The hole's read-back sizes; a tapped hole's cosmetic thread switched on."""
+    from .features import _null_callout
+    from .io import _sw_type_info
+
+    target = _sw_type_info.flagged(feature, "IFeature")
+    data = adapter._attempt(
+        lambda: _sw_type_info.flagged(target.GetDefinition(), "IWizardHoleFeatureData2")
+    )
+    if data is None:
+        return {}
+    if cosmetic:
+        model = adapter.currentModel
+        adapter._attempt(lambda: data.AccessSelections(model, _null_callout()))
+        data.CosmeticThreadType = 1  # swCosmeticThreadWithCallout
+        if not adapter._attempt(
+            lambda: target.ModifyDefinition(data, model, _null_callout()), default=False
+        ):
+            raise RuntimeError(
+                "SOLIDWORKS did not add the tapped hole's cosmetic thread."
+            )
+        data = _sw_type_info.flagged(target.GetDefinition(), "IWizardHoleFeatureData2")
+    keys = [*_HOLE_READ_BACK, "CounterSinkAngle", "DrillAngle", "CosmeticThreadType"]
+    raw = {k: adapter._attempt(lambda k=k: getattr(data, k)) for k in keys}
+    out = hole_read_back(raw)
+    if cosmetic:
+        out["cosmetic_thread"] = raw.get("CosmeticThreadType") == 1
+    return out
+
+
 def _select_direction(adapter: Any, kind: str, value: Any, mark: int) -> str:
     """Select a pattern direction under ``mark``; the ``DName`` to pass.
 
@@ -409,9 +748,12 @@ def _select_direction(adapter: Any, kind: str, value: Any, mark: int) -> str:
 
 
 class SolidWorksPartFeaturesMixin:
-    """Shell, draft and rib on the active part (see the module docstring)."""
+    """Shell, draft, rib, linear pattern, holes and cosmetic threads."""
 
     currentModel: Any
+    swApp: Any
+    _attempt: Any
+    _handle_com_operation: Any
 
     def _part_feature(self, operation: str, fn: Any) -> Any:
         from .simulation import _part_problem
@@ -419,7 +761,7 @@ class SolidWorksPartFeaturesMixin:
         failure = _part_problem(self, operation)
         if failure:
             return failure
-        return self._handle_com_operation(operation, fn)  # type: ignore[attr-defined]
+        return self._handle_com_operation(operation, fn)
 
     async def add_shell(
         self,
@@ -444,11 +786,11 @@ class SolidWorksPartFeaturesMixin:
 
             def build(before: dict[str, Any]) -> None:
                 check_shell_thickness(thickness, before.get("box_size_mm"))
-                self._attempt(lambda: model.ClearSelection2(True))  # type: ignore[attr-defined]
+                self._attempt(lambda: model.ClearSelection2(True))
                 if handles:
                     select_entities(self, handles, _FACE_MARK, False)
                 model.InsertFeatureShell(thickness / 1000.0, bool(outward))
-                self._attempt(lambda: model.ClearSelection2(True))  # type: ignore[attr-defined]
+                self._attempt(lambda: model.ClearSelection2(True))
 
             built = build_feature(
                 self,
@@ -499,7 +841,7 @@ class SolidWorksPartFeaturesMixin:
 
             def build(_before: dict[str, Any]) -> None:
                 model = _sw_type_info.flagged(self.currentModel, "IModelDoc2")
-                self._attempt(lambda: model.ClearSelection2(True))  # type: ignore[attr-defined]
+                self._attempt(lambda: model.ClearSelection2(True))
                 if neutral_face is not None:
                     select_entities(self, [neutral_face], _NEUTRAL_MARK, False)
                 else:
@@ -508,7 +850,7 @@ class SolidWorksPartFeaturesMixin:
                 manager.InsertMultiFaceDraft(
                     math.radians(angle), bool(reverse), False, 0, False, False
                 )
-                self._attempt(lambda: model.ClearSelection2(True))  # type: ignore[attr-defined]
+                self._attempt(lambda: model.ClearSelection2(True))
 
             built = build_feature(
                 self,
@@ -578,7 +920,7 @@ class SolidWorksPartFeaturesMixin:
                     bool(reverse_material), False, False, 0.0, how == "normal", False,
                 )  # fmt: skip
                 model = _sw_type_info.flagged(self.currentModel, "IModelDoc2")
-                self._attempt(lambda: model.ClearSelection2(True))  # type: ignore[attr-defined]
+                self._attempt(lambda: model.ClearSelection2(True))
 
             built = build_feature(
                 self,
@@ -632,7 +974,7 @@ class SolidWorksPartFeaturesMixin:
             model = _sw_type_info.flagged(self.currentModel, "IModelDoc2")
 
             def build(_before: dict[str, Any]) -> None:
-                self._attempt(lambda: model.ClearSelection2(True))  # type: ignore[attr-defined]
+                self._attempt(lambda: model.ClearSelection2(True))
                 kind1, value1 = req["direction"]
                 d1 = _select_direction(self, kind1, value1, _DIR1_MARK)
                 d2 = ""
@@ -650,7 +992,7 @@ class SolidWorksPartFeaturesMixin:
                     False, False, False, False, False, False, False, False,
                     False, False, 0.0, 0.0, False, False,
                 )  # fmt: skip
-                self._attempt(lambda: model.ClearSelection2(True))  # type: ignore[attr-defined]
+                self._attempt(lambda: model.ClearSelection2(True))
 
             built = build_feature(
                 self,
@@ -672,3 +1014,160 @@ class SolidWorksPartFeaturesMixin:
             }
 
         return self._part_feature("pattern_linear", _pattern)
+
+    async def add_hole(
+        self,
+        points: list[Any],
+        hole_type: str = "simple",
+        size: str | None = None,
+        diameter_mm: float | None = None,
+        end: str | None = None,
+        depth_mm: float | None = None,
+        thread_depth_mm: float | None = None,
+    ) -> Any:
+        """See ``SolidWorksAdapter.add_hole``."""
+        from .simulation import _invalid
+
+        try:
+            req = normalize_hole(
+                points, hole_type, size, diameter_mm, end, depth_mm, thread_depth_mm
+            )
+        except ValueError as exc:
+            return _invalid(str(exc))
+
+        def _hole() -> dict[str, Any]:
+            from .com_utils import flag
+            from .features import _null_callout
+            from .io import _sw_type_info
+
+            faces_of_points(self, req["points"])
+            manager = _sw_type_info.flagged(
+                self.currentModel.FeatureManager, "IFeatureManager"
+            )
+            flag(self, manager, "HoleWizard5")
+            model = _sw_type_info.flagged(self.currentModel, "IModelDoc2")
+            wiz = req["wizard"]
+            made: dict[str, Any] = {}
+
+            def build(_before: dict[str, Any]) -> None:
+                x, y, z = (c / 1000.0 for c in req["points"][0])
+                self._attempt(lambda: model.ClearSelection2(True))
+                ext = model.Extension
+                if not ext.SelectByID2(
+                    "", "FACE", x, y, z, False, 0, _null_callout(), 0
+                ):
+                    raise RuntimeError(
+                        "The face under the first hole centre could not be selected."
+                    )
+                feature = manager.HoleWizard5(
+                    wiz["type"], ISO_STANDARD, wiz["fastener"], wiz["size"],
+                    wiz["end"], wiz["diameter_m"], wiz["depth_m"], -1.0,
+                    *wiz["values"], "", False, True, True, True, True, False,
+                )  # fmt: skip
+                if feature is None:
+                    raise RuntimeError(
+                        f"SOLIDWORKS made no {req['size']} {req['hole_type']} hole."
+                    )
+                made["sizes"] = read_hole(self, feature, req["hole_type"] == "tapped")
+                made["centres"] = place_hole_points(self, feature, req["points"])
+
+            built = build_feature(
+                self, build, "Check the hole centres lie on the part."
+            )
+            return {
+                "name": built["name"],
+                "hole_type": req["hole_type"],
+                "size": req["size"],
+                "end": req["end"],
+                "count": len(made["centres"]),
+                "centres_mm": made["centres"],
+                "asked": {
+                    "diameter_mm": req["diameter_mm"],
+                    "depth_mm": req["depth_mm"],
+                    "thread_depth_mm": req["thread_depth_mm"],
+                },
+                "read_back": made["sizes"],
+                "change": built["change"],
+            }
+
+        return self._part_feature("add_hole", _hole)
+
+    async def add_cosmetic_thread(
+        self, edge: list[float], size: str, length_mm: float
+    ) -> Any:
+        """See ``SolidWorksAdapter.add_cosmetic_thread``."""
+        from .simulation import _invalid
+
+        try:
+            if not is_point(edge):
+                raise ValueError(
+                    "edge must be an [x, y, z] point (mm) on a circular edge: a "
+                    f"shaft's end or a hole's rim (got {edge!r})."
+                )
+            label = iso_size(size)
+            length = positive(length_mm, "length_mm")
+        except ValueError as exc:
+            return _invalid(str(exc))
+
+        def _thread() -> dict[str, Any]:
+            from .com_utils import flag
+            from .face_selection import FaceEdgeSelector
+            from .io import _sw_type_info
+            from .simulation_setup import edge_at_point
+
+            point = [float(c) for c in edge]
+            handle, info = edge_at_point(
+                self, FaceEdgeSelector(self).faces(), point, repr(point)
+            )
+            if info.get("curve") != "circular":
+                raise ValueError(
+                    f"The edge at {point} mm is {info.get('curve')}; a cosmetic thread "
+                    "goes on a circular edge (a shaft's end or a hole's rim)."
+                )
+            model = _sw_type_info.flagged(self.currentModel, "IModelDoc2")
+            self._attempt(lambda: model.ClearSelection2(True))
+            select_entities(self, [handle], 0, False)
+            manager = _sw_type_info.flagged(
+                self.currentModel.FeatureManager, "IFeatureManager"
+            )
+            flag(self, manager, "InsertCosmeticThread3")
+            before = snapshot(self)
+            feature = manager.InsertCosmeticThread3(
+                ISO_STANDARD, "Machine Threads", label,
+                thread_minor_mm(label) / 1000.0, 0, length / 1000.0, "",
+            )  # fmt: skip
+            self._attempt(lambda: model.ClearSelection2(True))
+            if feature is None:
+                raise RuntimeError(
+                    f"SOLIDWORKS did not add the {label} cosmetic thread; check the "
+                    "edge is the rim of a shaft or hole of that size."
+                )
+            target = _sw_type_info.flagged(feature, "IFeature")
+            data = self._attempt(
+                lambda: _sw_type_info.flagged(
+                    target.GetDefinition(), "ICosmeticThreadFeatureData"
+                )
+            )
+
+            def read(key: str) -> Any:
+                return (
+                    self._attempt(lambda: getattr(data, key))
+                    if data is not None
+                    else None
+                )
+
+            depth, minor = read("BlindDepth"), read("Diameter")
+            after = snapshot(self)
+            return {
+                "name": self._attempt(lambda: str(target.Name)),
+                "size": label,
+                "callout": read("ThreadCallout"),
+                "length_mm": None if depth is None else round(float(depth) * 1000.0, 4),
+                "minor_diameter_mm": None
+                if minor is None
+                else round(float(minor) * 1000.0, 4),
+                "edge_radius_mm": info.get("radius_mm"),
+                "change": change_payload(before, after),
+            }
+
+        return self._part_feature("add_cosmetic_thread", _thread)
