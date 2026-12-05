@@ -11,6 +11,7 @@ def test_the_skill_folder_ships_with_the_package() -> None:
     references = sorted(p.name for p in (SKILL_DIR / "references").glob("*.md"))
     assert references == [
         "configurations.md",
+        "drawings.md",
         "errors-and-limits.md",
         "selection-and-units.md",
         "simulation.md",

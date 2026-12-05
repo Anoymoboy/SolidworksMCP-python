@@ -1,0 +1,71 @@
+# Drawings
+
+A detail drawing step by step, every result read back. Points are model
+points in mm (the frame `list_faces`, `list_edges` and `measure_entities`
+report); the tools map them onto the sheet through each view. Sheet positions
+(`position_mm`) are sheet mm and optional: a view left without one goes beside
+its parent, clear of the views already there.
+
+## The order
+
+1. Save the part, `create_drawing`, and `create_drawing_view` for the main
+   view (front, top, ...).
+2. `update_sheet_format`: the paper (A4-A0, A-E, or `custom` with
+   `width_mm` and `height_mm`), the `scale` and the `projection` angle. Set it
+   **after** placing the first view: a new drawing is 2:1 and its views take
+   the sheet's scale, while `create_drawing_view`'s own `scale` is ignored. A
+   standard size loads a standard format with a title block; a custom size
+   has none.
+3. More views:
+   - `create_projected_view` with `side` (`right`, `left`, `above`,
+     `below`), aligned with its parent;
+   - `create_section_view` through a model point, `direction` `vertical`
+     (the view goes right) or `horizontal` (below), e.g. through a hole's
+     centre;
+   - `create_detail_view` around a model point with `radius_mm` on the model
+     and `scale` (twice the parent's by default).
+   `analyze_drawing_views` lists every view's name, type, scale and parent.
+4. Dimensions: `insert_model_dimensions` (it may fall back to
+   auto-dimensions), `auto_dimension_view` for one view, then
+   `add_dimension` for what is missing: `horizontal`, `vertical` or
+   `aligned` between two points on edges, `diameter` or `radius` with one
+   point on the circle or arc, `angle` with one point on each edge.
+   `add_hole_callout` with a point on a hole's edge. Each value is read back;
+   `analyze_drawing_dimensions` lists them all.
+5. `auto_center_marks`, `add_note`, `add_gtol`, `add_datum_tag`, and
+   `insert_bom_table` for an assembly; `analyze_drawing_annotations` lists
+   them.
+6. `update_title_block`: `title` (written to the part's Description, which
+   the standard title blocks show; the part then needs saving),
+   `drawn_by`, `date`, `checked_by`, `approved_by`, `revision`, `company`,
+   `drawing_number`. The reply's `not_shown` lists fields this format shows
+   nowhere (the standard formats show the file name as the drawing number).
+7. `validate_drawing_completeness`. Fix each finding with the tool its
+   message names and run it again until `complete` is true:
+
+| Finding | Fix |
+| --- | --- |
+| `no_views` | `create_drawing_view` |
+| `view_without_dimensions` | `add_dimension`, `auto_dimension_view` |
+| `view_off_sheet` | `position_mm`, or a smaller scale or bigger paper |
+| `empty_title_field` | `update_title_block` |
+| `model_dimension_not_shown` | `add_dimension` where a view shows it, or `create_projected_view` |
+
+8. `save_file` with a `.slddrw` path, `export_pdf`.
+
+## Picking points
+
+- A point must lie on an edge the view shows, within 0.5 mm. A hole's edge:
+  its centre plus its radius along x, at the face the view looks at.
+- In a side view, pick the thickness with the two edges that run through it,
+  e.g. `[[60, 20, 0], [60, 20, 10]]` for a 10 mm plate seen from the right.
+- Dimensions can't go in a detail view: dimension the feature in its parent.
+
+## Checks
+
+- A section view's `outline_mm` less its margin is the cut face at the
+  view's scale; the margin is not fixed (about 4.3 mm a side at 1:1, more at
+  1:2), so don't measure sizes off outlines.
+- Compare each dimension's `value` with the model (`list_model_dimensions`,
+  `measure_entities`): a dimension reads the model, so a wrong number means
+  the wrong edge was picked.
