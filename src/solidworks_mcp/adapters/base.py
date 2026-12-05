@@ -1864,6 +1864,57 @@ class SolidWorksAdapter(ABC):
         """
         return self._not_implemented("analyze_drawing_views")
 
+    async def add_dimension(
+        self,
+        view: str,
+        kind: str,
+        points_mm: list[list[float]],
+        offset_mm: float = 10.0,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Dimension view geometry picked by model points (mm).
+
+        ``kind`` is horizontal, vertical, aligned, diameter, radius or angle;
+        a diameter or radius takes one point, the others two.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: The dimension's ``view``, ``name``,
+            ``kind``, ``value`` (mm or degrees), ``units``, ``text``,
+            ``driven``, what was ``selected`` and a ``note`` when the kind
+            differs.
+        """
+        return self._not_implemented("add_dimension")
+
+    async def auto_dimension_view(
+        self, view: str, scheme: str = "baseline"
+    ) -> AdapterResult[dict[str, Any]]:
+        """Auto-dimension one view (``baseline``, ``chain`` or ``ordinate``).
+
+        Returns:
+            AdapterResult[dict[str, Any]]: The dimensions ``added`` and the
+            view's total.
+        """
+        return self._not_implemented("auto_dimension_view")
+
+    async def add_hole_callout(
+        self, view: str, point_mm: list[float], offset_mm: float = 10.0
+    ) -> AdapterResult[dict[str, Any]]:
+        """Add a hole callout on the hole edge at a model point (mm).
+
+        Returns:
+            AdapterResult[dict[str, Any]]: The callout as a dimension, with its
+            ``text``.
+        """
+        return self._not_implemented("add_hole_callout")
+
+    async def analyze_drawing_dimensions(self) -> AdapterResult[dict[str, Any]]:
+        """Every dimension on the active drawing, view by view.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``dimensions``, ``count`` and
+            ``per_view``.
+        """
+        return self._not_implemented("analyze_drawing_dimensions")
+
     async def create_solid_copy(
         self, output_path: str | None = None
     ) -> AdapterResult[dict[str, Any]]:

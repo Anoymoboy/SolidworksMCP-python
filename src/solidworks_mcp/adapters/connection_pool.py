@@ -1098,6 +1098,44 @@ class ConnectionPoolAdapter(SolidWorksAdapter):
             "analyze_drawing_views", lambda adapter: adapter.analyze_drawing_views()
         )
 
+    async def add_dimension(
+        self,
+        view: str,
+        kind: str,
+        points_mm: list[list[float]],
+        offset_mm: float = 10.0,
+    ) -> AdapterResult[dict[str, Any]]:
+        """add_dimension using pool."""
+        return await self._execute_with_pool(
+            "add_dimension",
+            lambda adapter: adapter.add_dimension(view, kind, points_mm, offset_mm),
+        )
+
+    async def auto_dimension_view(
+        self, view: str, scheme: str = "baseline"
+    ) -> AdapterResult[dict[str, Any]]:
+        """auto_dimension_view using pool."""
+        return await self._execute_with_pool(
+            "auto_dimension_view",
+            lambda adapter: adapter.auto_dimension_view(view, scheme),
+        )
+
+    async def add_hole_callout(
+        self, view: str, point_mm: list[float], offset_mm: float = 10.0
+    ) -> AdapterResult[dict[str, Any]]:
+        """add_hole_callout using pool."""
+        return await self._execute_with_pool(
+            "add_hole_callout",
+            lambda adapter: adapter.add_hole_callout(view, point_mm, offset_mm),
+        )
+
+    async def analyze_drawing_dimensions(self) -> AdapterResult[dict[str, Any]]:
+        """analyze_drawing_dimensions using pool."""
+        return await self._execute_with_pool(
+            "analyze_drawing_dimensions",
+            lambda adapter: adapter.analyze_drawing_dimensions(),
+        )
+
     async def add_hole(
         self,
         points: list[Any],

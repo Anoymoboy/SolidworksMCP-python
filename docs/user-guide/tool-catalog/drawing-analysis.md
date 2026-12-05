@@ -36,25 +36,12 @@ Run every drawing check (dimensions, views, annotations, standards) on a drawing
 
 ### `analyze_drawing_dimensions`
 
-Check a drawing's dimensions for consistent precision, tolerance formatting and completeness.
-
-**Prerequisite:** SolidWorks running
-
-**Parameters:**
-
-| Parameter | Type | Required | Default | Description |
-|-----------|------|----------|---------|-------------|
-| `drawing_path` | `str` | ✅ | `` | Path to drawing file |
-| `check_precision` | `bool` | — | `True` | Check dimension precision consistency |
-| `check_tolerances` | `bool` | — | `True` | Check tolerance formatting |
-| `check_completeness` | `bool` | — | `True` | Check dimension completeness |
-
-**Sample call:**
+Every dimension on the active drawing: `view`, `name`, `kind`, `value` (mm,
+degrees for an angle), `units`, `text` and `driven`, with `count` and
+`per_view` counts. Read-only. `drawing_path`, when given, is opened first.
 
 ```json
-{
-  "drawing_path": "C:\\Temp\\mcp_demo\\file.sldprt"
-}
+{}
 ```
 
 ---

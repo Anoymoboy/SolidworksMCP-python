@@ -251,6 +251,8 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
         self._drawing_views: list[str] = []
         # Each view's details (type, parent, scale, outline) by name.
         self._drawing_view_info: dict[str, dict[str, Any]] = {}
+        # Dimensions added to each view (add_dimension and friends).
+        self._drawing_dims: dict[str, list[dict[str, Any]]] = {}
         # Reference planes created via create_reference_plane, in creation
         # order, used to invent sequential "PlaneN" names. Shared feature
         # tree counter with create_axis mirrors the live adapter's
@@ -5639,6 +5641,183 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
         return AdapterResult(
             status=AdapterResultStatus.SUCCESS,
             data={"views": views, "count": len(views)},
+        )
+
+    # ---- drawing dimensions (add-drawing-details, phase B) -------------------------
+
+    def _mock_dim_view(
+        self, operation: str, name: str
+    ) -> dict[str, Any] | AdapterResult[dict[str, Any]]:
+        guard = self._mock_doc_error({"Drawing"}, operation)
+        if guard is not None:
+            return guard
+        raw = self._mock_view(name)
+        if isinstance(raw, str):
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=raw)
+        return raw
+
+    def _mock_hits(self, raw: dict[str, Any], point: list[float]) -> str | None:
+        """None when the point lies on the plate in the view, else the message."""
+        from .solidworks import drawing_dimensions as _dd
+        from .solidworks import drawing_views as _dv
+
+        sheet = self._mock_to_sheet(raw, point)
+        if _dv.inside(_dv.shrink(raw["outline_mm"]), sheet, 0.5):
+            return None
+        return _dd.nothing_selected(point, raw["name"], sheet)
+
+    def _mock_record_dim(
+        self, view: str, kind: str, value: float, prefix: str = "", suffix: str = ""
+    ) -> dict[str, Any]:
+        from .solidworks import drawing_dimensions as _dd
+
+        dims = self._drawing_dims.setdefault(view, [])
+        total = sum(len(d) for d in self._drawing_dims.values())
+        codes = {"linear": 2, "diameter": 6, "radius": 5, "angle": 3}
+        made = _dd.describe(
+            view,
+            {
+                "type": codes[kind],
+                "value": value,
+                "full_name": f"RD{total + 1}@{view}@Draw1.Drawing",
+                "driven": 1,
+                "prefix": prefix,
+                "suffix": suffix,
+            },
+        )
+        dims.append(made)
+        self._operation_count += 1
+        return made
+
+    async def add_dimension(
+        self,
+        view: str,
+        kind: str,
+        points_mm: list[list[float]],
+        offset_mm: float = 10.0,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mock a dimension of the canned plate: distances from the points, the hole's size."""
+        import math
+
+        from .solidworks import drawing_dimensions as _dd
+        from .solidworks import drawing_views as _dv
+
+        try:
+            name = _dv.view_name(view)
+            asked = _dv.choice(kind, _dd.KINDS, "kind")
+            points = _dd.points_for(asked, points_mm)
+            _dd.offset_value(offset_mm)
+        except ValueError as exc:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
+        raw = self._mock_dim_view("add_dimension", name)
+        if isinstance(raw, AdapterResult):
+            return raw
+        for point in points:
+            missed = self._mock_hits(raw, point)
+            if missed:
+                return AdapterResult(status=AdapterResultStatus.ERROR, error=missed)
+        first = points[0]
+        if asked in ("diameter", "radius"):
+            radius = math.hypot(first[0] - 30.0, first[1] - 20.0)
+            made = self._mock_record_dim(
+                raw["name"],
+                asked,
+                2 * radius if asked == "diameter" else radius,
+                "<MOD-DIAM>" if asked == "diameter" else "R",
+            )
+        elif asked == "angle":
+            made = self._mock_record_dim(raw["name"], "angle", 90.0)
+        else:
+            second = points[1]
+            dx, dy = abs(second[0] - first[0]), abs(second[1] - first[1])
+            value = {"horizontal": dx, "vertical": dy}.get(asked, math.hypot(dx, dy))
+            made = self._mock_record_dim(raw["name"], "linear", value)
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data={**made, "selected": ["edge"] * len(points), "note": None},
+        )
+
+    async def auto_dimension_view(
+        self, view: str, scheme: str = "baseline"
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mock auto-dimensioning: the plate's width and height."""
+        from .solidworks import drawing_dimensions as _dd
+        from .solidworks import drawing_views as _dv
+
+        try:
+            name = _dv.view_name(view)
+            chosen = _dv.choice(scheme, tuple(_dd.SCHEMES), "scheme")
+        except ValueError as exc:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
+        raw = self._mock_dim_view("auto_dimension_view", name)
+        if isinstance(raw, AdapterResult):
+            return raw
+        added = [
+            self._mock_record_dim(raw["name"], "linear", 60.0),
+            self._mock_record_dim(raw["name"], "linear", 40.0),
+        ]
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data={
+                "view": raw["name"],
+                "scheme": chosen,
+                "added": added,
+                "count": len(added),
+                "dimensions_in_view": len(self._drawing_dims[raw["name"]]),
+            },
+        )
+
+    async def add_hole_callout(
+        self, view: str, point_mm: list[float], offset_mm: float = 10.0
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mock a callout on the canned plate's 10 mm hole."""
+        import math
+
+        from .solidworks import drawing_dimensions as _dd
+        from .solidworks import drawing_views as _dv
+
+        try:
+            name = _dv.view_name(view)
+            point = _dv.point_mm(point_mm, "point_mm")
+            _dd.offset_value(offset_mm)
+        except ValueError as exc:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
+        raw = self._mock_dim_view("add_hole_callout", name)
+        if isinstance(raw, AdapterResult):
+            return raw
+        missed = self._mock_hits(raw, point)
+        if missed:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=missed)
+        if abs(math.hypot(point[0] - 30.0, point[1] - 20.0) - 5.0) > 0.5:
+            return AdapterResult(
+                status=AdapterResultStatus.ERROR,
+                error="SOLIDWORKS made no hole callout: the point must be on a hole's "
+                "edge (it selected edge).",
+            )
+        made = self._mock_record_dim(
+            raw["name"], "diameter", 10.0, "<MOD-DIAM>", " THRU"
+        )
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS, data={**made, "selected": ["edge"]}
+        )
+
+    async def analyze_drawing_dimensions(self) -> AdapterResult[dict[str, Any]]:
+        """Mock listing every dimension, view by view."""
+        guard = self._mock_doc_error({"Drawing"}, "analyze_drawing_dimensions")
+        if guard is not None:
+            return guard
+        per_view = {n: len(self._drawing_dims.get(n, [])) for n in self._drawing_views}
+        dimensions = [
+            d for n in self._drawing_views for d in self._drawing_dims.get(n, [])
+        ]
+        self._operation_count += 1
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data={
+                "dimensions": dimensions,
+                "count": len(dimensions),
+                "per_view": per_view,
+            },
         )
 
     async def list_drawing_views(self) -> AdapterResult[list[str]]:

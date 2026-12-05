@@ -2,6 +2,7 @@
 
 from .configurations import SolidWorksConfigurationsMixin
 from .documentation import SolidWorksDocumentationMixin
+from .drawing_dimensions import SolidWorksDrawingDimensionsMixin
 from .drawing_standard import SolidWorksDrawingStandardMixin
 from .drawing_views import SolidWorksDrawingViewsMixin
 from .equations import SolidWorksEquationsMixin
@@ -40,6 +41,7 @@ __all__ = [
     "SolidWorksDocumentationMixin",
     "SolidWorksDrawingStandardMixin",
     "SolidWorksDrawingViewsMixin",
+    "SolidWorksDrawingDimensionsMixin",
     "SolidWorksFeaturesMixin",
     "SolidWorksIOMixin",
     "SolidWorksSelectionMixin",

@@ -1,6 +1,6 @@
-# Tool Catalog — All 258 Tools
+# Tool Catalog — All 259 Tools
 
-This reference documents all **258 MCP tools** registered by the SolidWorks MCP server.
+This reference documents all **259 MCP tools** registered by the SolidWorks MCP server.
 Each section covers one functional category with parameter tables and copy-paste sample calls.
 
 ![Tool categories overview — 109 tools across 12 functional areas](../../assets/images/tool-categories-overview.svg)
@@ -13,7 +13,7 @@ Each section covers one functional category with parameter tables and copy-paste
 | [Part Feature Tools](part-features.md) | 8 | Shells, drafts, ribs, linear patterns, Hole Wizard holes, cosmetic threads, and combining and splitting bodies, each judged by the volume change it made (a feature that changes nothing is removed and reported). |
 | [Configuration Tools](configurations.md) | 7 | Variants of a part: add, activate and delete configurations, dimension values kept to one configuration or applied to all, and global variables and equations, each read back.
 | [Sketching Tools](sketching.md) | 19 | Build 2-D sketch geometry (lines, circles, arcs, splines, polygons) and apply geometric constraints and dimensions. |
-| [Drawing Tools](drawing.md) | 15 | Create and edit 2-D technical drawings: section, detail and projected views from model points, notes and annotations. |
+| [Drawing Tools](drawing.md) | 16 | Create and edit 2-D technical drawings: section, detail and projected views from model points, notes and annotations. |
 | [Drawing Analysis Tools](drawing-analysis.md) | 8 | Quality-gate your drawings by analyzing dimensions, annotations, view coverage, standards compliance, and completeness. |
 | [Drawing Automation Tools](drawing-automation.md) | 5 | Model dimensions laid out without overlaps, BOM tables, sheet scale and complete A3 drawings. |
 | [Engineering Data Tools](engineering-data.md) | 8 | Read and edit the data drawings and BOMs are built from: model dimensions by name, measurements, materials, custom properties and sheet-metal flat patterns. |

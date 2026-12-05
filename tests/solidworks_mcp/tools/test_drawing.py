@@ -6,8 +6,8 @@ from unittest.mock import AsyncMock, Mock
 import pytest
 
 from solidworks_mcp.adapters.base import AdapterResult, AdapterResultStatus
+from solidworks_mcp.tools.drawing import AddDimensionInput as DrawingAddDimensionInput
 from solidworks_mcp.tools.drawing import (
-    AddDimensionInput,
     AddNoteInput,
     AnnotationInput,
     AutoCenterMarksInput,
@@ -20,7 +20,6 @@ from solidworks_mcp.tools.drawing import (
     UpdateSheetFormatInput,
     register_drawing_tools,
 )
-from solidworks_mcp.tools.drawing import AddDimensionInput as DrawingAddDimensionInput
 
 
 class TestDrawingTools:
@@ -120,47 +119,6 @@ class TestDrawingTools:
         assert result["data"]["view_name"] == "Detail A"
         assert result["data"]["scale"] == "2:1"
         mock_adapter.add_drawing_view.assert_called_once()
-
-    @pytest.mark.asyncio
-    async def test_add_dimension_success(self, mcp_server, mock_adapter, mock_config):
-        """Test successful dimension addition."""
-        await register_drawing_tools(mcp_server, mock_adapter, mock_config)
-
-        mock_adapter.add_dimension = AsyncMock(
-            return_value=Mock(
-                is_success=True,
-                data={
-                    "dimension_type": "Linear",
-                    "dimension_value": "25.00",
-                    "dimension_unit": "mm",
-                    "position": [75.0, 45.0],
-                    "tolerance": "±0.1",
-                },
-                execution_time=0.3,
-            )
-        )
-
-        input_data = DimensionInput(
-            drawing_path="part_drawing.slddrw",
-            dimension_type="Linear",
-            entities=["Line1", "Line2"],
-            position=[75.0, 45.0],
-            tolerance="±0.1",
-        )
-
-        tool_func = None
-        for tool in await mcp_server.list_tools():
-            if tool.name == "add_dimension":
-                tool_func = tool.fn
-                break
-
-        assert tool_func is not None
-        result = await tool_func(input_data=input_data)
-
-        assert result["status"] == "success"
-        assert result["data"]["dimension_value"] == "25.00"
-        assert result["data"]["tolerance"] == "±0.1"
-        mock_adapter.add_dimension.assert_called_once()
 
     @pytest.mark.asyncio
     async def test_add_annotation_success(self, mcp_server, mock_adapter, mock_config):
@@ -468,57 +426,6 @@ class TestDrawingToolsBranchCoverage:
     # ── add_dimension: simulation path + exception ───────────────────────
 
     @pytest.mark.asyncio
-    async def test_add_dimension_simulation_no_adapter_method(
-        self, mcp_server, mock_adapter, mock_config
-    ):
-        """Add_dimension refuses rather than inventing a dimension when the
-        adapter has no add_dimension capability."""
-        await register_drawing_tools(mcp_server, mock_adapter, mock_config)
-        # Verify adapter does NOT have add_dimension; if it does, delete it.
-        if hasattr(mock_adapter, "add_dimension"):
-            del mock_adapter.add_dimension
-
-        tool_func = next(
-            (t.fn for t in await mcp_server.list_tools() if t.name == "add_dimension"),
-            None,
-        )
-        assert tool_func is not None
-
-        input_data = AddDimensionInput(
-            dimension_type="linear",
-            entity1="Line1",
-            position_x=50.0,
-            position_y=60.0,
-        )
-        result = await tool_func(input_data=input_data)
-        assert result["status"] == "error"
-        assert "does not support add_dimension" in result["message"]
-
-    @pytest.mark.asyncio
-    async def test_add_dimension_adapter_error_path(
-        self, mcp_server, mock_adapter, mock_config
-    ):
-        """Add_dimension returns error when adapter.add_dimension returns is_success=False."""
-        await register_drawing_tools(mcp_server, mock_adapter, mock_config)
-        mock_adapter.add_dimension = AsyncMock(
-            return_value=Mock(is_success=False, error="dim failed", execution_time=0.1)
-        )
-        tool_func = next(
-            (t.fn for t in await mcp_server.list_tools() if t.name == "add_dimension"),
-            None,
-        )
-        input_data = AddDimensionInput(
-            dimension_type="linear",
-            entity1="Line1",
-            position_x=50.0,
-            position_y=60.0,
-        )
-        result = await tool_func(input_data=input_data)
-        assert result["status"] == "error"
-
-    # ── create_technical_drawing: no-adapter path with auto_populate_views=False ──
-
-    @pytest.mark.asyncio
     async def test_create_technical_drawing_reports_the_real_outcome(
         self, mcp_server, mock_adapter, mock_config, monkeypatch
     ):
@@ -812,39 +719,6 @@ class TestDrawingToolsBranchCoverage:
     # ── additional drawing tool branches (legacy tool set) ───────────────
 
     @pytest.mark.asyncio
-    async def test_add_dimension_accepts_a_plain_dict(
-        self, mcp_server, mock_adapter, mock_config
-    ):
-        """A plain dict is validated as AddDimensionInput and reaches the adapter."""
-        await register_drawing_tools(mcp_server, mock_adapter, mock_config)
-
-        mock_adapter.add_dimension = AsyncMock(
-            return_value=Mock(is_success=True, data={"id": "Dim1"}, execution_time=0.1)
-        )
-
-        tool_func = next(
-            (t.fn for t in await mcp_server.list_tools() if t.name == "add_dimension"),
-            None,
-        )
-        result = await tool_func(
-            {
-                "dimension_type": "linear",
-                "entity1": "Edge1",
-                "entity2": "Edge2",
-                "position_x": 11.0,
-                "position_y": 22.0,
-                "precision": 3,
-            }
-        )
-
-        assert result["status"] == "success"
-        called_payload = mock_adapter.add_dimension.call_args.args[0]
-        assert called_payload["entity1"] == "Edge1"
-        assert called_payload["entity2"] == "Edge2"
-        assert called_payload["position_x"] == 11.0
-        assert called_payload["position_y"] == 22.0
-
-    @pytest.mark.asyncio
     async def test_legacy_drawing_tools_no_adapter_support_refuses(
         self, mcp_server, mock_adapter, mock_config
     ):
@@ -876,7 +750,7 @@ class TestDrawingToolsBranchCoverage:
         sheet = await by_name["update_sheet_format"](
             UpdateSheetFormatInput(format_file="fmt.slddrt")
         )
-        auto_dim = await by_name["auto_dimension_view"]({"view_name": "Front"})
+        auto_dim = await by_name["auto_dimension_view"]({"view": "Front"})
         std = await by_name["check_drawing_standards"]({"standard": "ANSI"})
 
         # create_drawing_view and add_note are implemented now, so they reach
@@ -890,8 +764,7 @@ class TestDrawingToolsBranchCoverage:
         assert detail["error_type"] == "wrong_document_type"
         assert sheet["status"] == "error"
         assert "does not support update_sheet_format" in sheet["message"]
-        assert auto_dim["status"] == "error"
-        assert "does not support auto_dimension_view" in auto_dim["message"]
+        assert auto_dim["error_type"] == "wrong_document_type"
         assert std["status"] == "error"
         assert "compliance_score" not in str(std)
 
@@ -928,7 +801,7 @@ class TestDrawingToolsBranchCoverage:
         sheet = await by_name["update_sheet_format"](
             UpdateSheetFormatInput(format_file="fmt.slddrt")
         )
-        auto_dim = await by_name["auto_dimension_view"]({"view_name": "Front"})
+        auto_dim = await by_name["auto_dimension_view"]({"view": "Front"})
 
         assert view["status"] == "success"
         assert view["data"]["view"] == "V1"
@@ -938,6 +811,7 @@ class TestDrawingToolsBranchCoverage:
         assert sheet["data"]["sheet"] == "A3"
         assert auto_dim["status"] == "success"
         assert auto_dim["data"]["dimensions_added"] == 4
+        mock_adapter.auto_dimension_view.assert_awaited_with("Front", "baseline")
 
         mock_adapter.create_drawing_view = AsyncMock(
             return_value=Mock(is_success=False, error="view failed")
@@ -961,7 +835,7 @@ class TestDrawingToolsBranchCoverage:
         sheet_err = await by_name["update_sheet_format"](
             UpdateSheetFormatInput(format_file="fmt.slddrt")
         )
-        auto_dim_err = await by_name["auto_dimension_view"]({"view_name": "Front"})
+        auto_dim_err = await by_name["auto_dimension_view"]({"view": "Front"})
 
         assert view_err["status"] == "error" and "view failed" in view_err["message"]
         assert note_err["status"] == "error" and "note failed" in note_err["message"]
@@ -1018,7 +892,7 @@ async def test_drawing_tools_refuse_without_adapter_support(mcp_server, mock_con
     assert (
         await (await _tool(mcp_server, "add_dimension"))(
             input_data=DrawingAddDimensionInput(
-                dimension_type="linear", entity1="L1", position_x=1, position_y=2
+                view="V", kind="diameter", points_mm=[[0, 0, 0]]
             )
         )
     )["status"] == "error"
@@ -1046,7 +920,7 @@ async def test_drawing_tools_refuse_without_adapter_support(mcp_server, mock_con
     )["status"] == "error"
     assert (
         await (await _tool(mcp_server, "auto_dimension_view"))(
-            input_data={"view_name": "Front"}
+            input_data={"view": "Front"}
         )
     )["status"] == "error"
     assert (

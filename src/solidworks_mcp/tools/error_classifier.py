@@ -252,6 +252,35 @@ DEFAULT_RULES: tuple[ErrorRule, ...] = (
         ),
     ),
     ErrorRule(
+        error_type=INVALID_INPUT,
+        hint=(
+            "Drawing dimensions: points are model points [x, y, z] in mm on edges "
+            "or vertices the view shows (list_edges): two for a distance or an "
+            "angle, one on the circle or arc for a diameter, radius or hole "
+            "callout. kind is horizontal, vertical, aligned, diameter, radius or "
+            "angle; scheme baseline, chain or ordinate."
+        ),
+        patterns=(
+            r"dimension needs (one point|two points) in points_mm",
+            r"offset_mm must be a positive",
+            r"(kind|scheme) must be one of",
+            r"selects nothing in view",
+        ),
+    ),
+    ErrorRule(
+        error_type=OPERATION_FAILED,
+        hint=(
+            "Check the points with list_edges (a hole callout needs a point on the "
+            "hole's edge as the view shows it) and the view with "
+            "analyze_drawing_views; nothing was added."
+        ),
+        patterns=(
+            r"SOLIDWORKS made no dimension from",
+            r"SOLIDWORKS added no dimensions to view",
+            r"SOLIDWORKS made no hole callout",
+        ),
+    ),
+    ErrorRule(
         error_type="not_found",
         hint=(
             "Name an equation the part has: list_equations gives each index and "

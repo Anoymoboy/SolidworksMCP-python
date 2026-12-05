@@ -123,6 +123,7 @@ TOOL_HINTS: dict[str, ToolHints] = {
     # drawing
     "create_drawing_view": _adds("Create Drawing View"),
     "add_dimension": _adds("Add Drawing Dimension"),
+    "add_hole_callout": _adds("Add Hole Callout"),
     "add_note": _adds("Add Drawing Note"),
     "create_section_view": _adds("Create Section View"),
     "create_detail_view": _adds("Create Detail View"),
