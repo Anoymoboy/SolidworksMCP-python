@@ -24,7 +24,7 @@ is missing.
 
 ## What Changes
 
-`manage_design_table` is replaced by four focused tools (259 → 262):
+`manage_design_table` is replaced by four focused tools (280 → 283):
 
 - **`create_design_table`**: a table on the active part from `parameters`
   (dimension full names such as `D1@Boss-Extrude1`) and `rows` (a

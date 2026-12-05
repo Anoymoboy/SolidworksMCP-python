@@ -14,7 +14,7 @@ The probe part: a 60 x 40 x 10 mm block (depth `D1@Boss-Extrude1`).
 
 ## 1. Probe (no tools yet)
 
-- [ ] 1.1 Probe, `spikes/design_tables/probe_design_tables.py`:
+- [x] 1.1 Probe, `spikes/design_tables/probe_design_tables.py`:
   - `new`: `InsertFamilyTableNew`; `GetDesignTable`; `Attach`; the row and
     column counts and every header and cell; `Detach`; whether Excel stays
     open and `CloseFamilyTable` is needed;
@@ -38,7 +38,7 @@ The probe part: a 60 x 40 x 10 mm block (depth `D1@Boss-Extrude1`).
 - [ ] 2.2 Every layer and the real adapter; the mock table. Verify: base,
   wrapper, mock and fake-COM tests.
 - [ ] 2.3 Tools in `tools/design_tables.py`; `manage_design_table` removed;
-  support levels, hints, classifier rules, tool counts (259 → 262). Verify:
+  support levels, hints, classifier rules, tool counts (280 → 283). Verify:
   tool tests.
 - [ ] 2.4 Live tests (`tests/live/test_live_sw_design_tables.py`): three
   lengths (24 000, 48 000, 72 000 mm3), an unknown dimension refused, `Long`

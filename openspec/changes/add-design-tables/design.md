@@ -64,12 +64,14 @@ configuration's dimensions read by activating it and reading `SystemValue`
 (the configuration active before is restored). A value that does not read
 back as written is an error naming the configuration and parameter.
 
-### D4. Creating the table
+### D4. Creating and editing the table
 
-Settled by the probe (D4 is amended with the route that works): the table is
-filled through `IDesignTable` if `InsertFamilyTableNew` gives an editable
-table, else written to a temporary workbook through Excel and inserted with
-`InsertFamilyTableOpen` (the temporary file is removed).
+Settled by the probe: `InsertFamilyTableNew`, then `EditTable2(False)` and
+the cells written straight into `IDesignTable.Worksheet` (header row 2,
+configurations from row 3), then `CloseFamilyTable` and a rebuild. Edits
+open the table the same way and only change cells or append rows; rows are
+never removed (SOLIDWORKS would block on a dialog). Delete selects the
+`DesignTableFeature` and calls `DeleteSelection2(0)`.
 
 ### D5. The mock
 
@@ -90,20 +92,40 @@ per-configuration values of the configurations mock.
 `manage_design_table` never ran; callers move to the four tools. Rollback is
 reverting the change.
 
-## Probe Findings (task 1.1, 2026-12-05, partial)
+## Probe Findings (task 1.1, 2026-12-05)
 
-On this machine Excel's licence has expired, which blocks design tables:
-1. `InsertFamilyTableNew` makes an empty table (row 1 "First Instance", no
-   parameter columns, `Updatable` False); `IDesignTable.SetEntryText` then
-   raises "This command is unavailable because the license to use this
-   application has expired" (Microsoft Excel), and `UpdateModel` returns
-   False: no configuration is made.
-2. A workbook written through Excel (`DispatchEx`, saved as `.xls`) inserts
-   with `InsertFamilyTableOpen` (True), but SOLIDWORKS reads only the title
-   and two configuration names back: no parameter header, no values, no
+First run, with Excel's licence expired: `SetEntryText` raised Excel's
+licence error and nothing could be filled. Re-run the same day with Excel
+licensed (`spikes/design_tables/probe_design_tables.py`), a 60 x 40 x 10 mm
+block whose depth is `D1@Boss-Extrude1`:
+
+1. **Filling cell by cell does not work.** After `InsertFamilyTableNew` and
+   `CloseFamilyTable`, `IDesignTable.SetEntryText` no longer errors, but only
+   one cell sticks, `Updatable` stays False and `UpdateModel` returns False:
+   no configurations.
+2. **A workbook inserted with `InsertFamilyTableOpen`** reads back only
+   column A (title and configuration names): no header, no values, no
    configurations.
-3. `IDesignTable` rows start at 0 (`GetStartRowNumber`); the title sits in
-   row 0 of an opened workbook.
-
-The remaining questions (the working fill route, `UpdateModel` creating
-configurations, delete behaviour) need a licensed Excel.
+3. **Writing into the embedded worksheet works.** `InsertFamilyTableNew`,
+   then `GetDesignTable().EditTable2(False)` opens the table for editing and
+   `IDesignTable.Worksheet` is the Excel worksheet: A1 holds the title,
+   row 2 the parameter names from column B, rows 3+ a configuration name in
+   column A ("First Instance" in A3 is overwritten) and its values (mm) to
+   the right. `CloseFamilyTable` then `EditRebuild3` makes a configuration
+   per row: Short 10, Medium 20, Long 30 mm read back with volumes 24000,
+   48000, 72000 mm^3 (hand values).
+4. **Edit:** `EditTable2(False)` again, change cells and append rows the same
+   way, `CloseFamilyTable`: Long 30 → 40 mm (96000 mm^3) and a new XL row at
+   50 mm (120000 mm^3, a new configuration).
+5. **Removing a row blocks:** SOLIDWORKS shows a modal "Delete
+   Configurations?" dialog for configurations no longer in the table. The
+   tools never remove rows.
+6. **Read back:** `GetEntryText(row, col)` with row 0 the header (parameter
+   names from column 1) and rows 1+ the configurations; `GetEntryValue`
+   gives numbers. `GetHeaderText` returns garbage: not used.
+7. **Delete:** `DeleteDesignTable()` does nothing. Selecting the
+   `DesignTableFeature` (under the `Tables` folder) and
+   `IModelDocExtension.DeleteSelection2(0)` deletes it; the configurations
+   stay with their values. `GetDesignTable()` still returns a stale object
+   afterwards (`Attach` False, `GetRowCount` -2), so the table's existence
+   is judged by the feature tree.
