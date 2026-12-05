@@ -10,6 +10,7 @@ from fastmcp import FastMCP
 from pydantic import BaseModel, Field
 
 from ..adapters.base import AdapterResult, SolidWorksAdapter
+from ..adapters.solidworks import part_features as _pf
 from ..adapters.solidworks import sketch_edits as _se
 from .input_compat import CompatInput
 from .tool_boundary import (
@@ -363,6 +364,76 @@ class SketchTrimInput(CompatInput):
             self.other = _se.entity_id(self.other, "other")
         elif self.other is not None:
             raise ValueError("other goes with mode 'corner' only.")
+
+
+class SketchFilletInput(CompatInput):
+    """Input schema for a sketch fillet.
+
+    Attributes:
+        entity (str): One entity at the corner.
+        other (str): The other entity at the corner.
+        radius_mm (float): The fillet radius.
+    """
+
+    entity: str = Field(description="One entity at the corner, e.g. 'Line_2'")
+    other: str = Field(description="The other entity at the corner, e.g. 'Line_3'")
+    radius_mm: float = Field(description="The fillet radius in mm")
+
+    def model_post_init(self, __context: Any) -> None:
+        self.entity = _se.entity_id(self.entity)
+        self.other = _se.entity_id(self.other, "other")
+        self.radius_mm = _pf.positive(self.radius_mm, "radius_mm")
+
+
+class SketchChamferInput(CompatInput):
+    """Input schema for a sketch chamfer.
+
+    Attributes:
+        entity (str): The entity ``distance_mm`` is measured along.
+        other (str): The other entity at the corner.
+        distance_mm (float): The cut along ``entity``.
+        angle_deg (float | None): The bevel's angle from ``entity``.
+        distance2_mm (float | None): The cut along ``other`` instead of an angle.
+    """
+
+    entity: str = Field(
+        description="The entity distance_mm is measured along (and the angle from)"
+    )
+    other: str = Field(description="The other entity at the corner")
+    distance_mm: float = Field(description="How far the bevel cuts back entity, in mm")
+    angle_deg: float | None = Field(
+        default=None,
+        description="The bevel's angle from entity in degrees (45 when neither this "
+        "nor distance2_mm is given)",
+    )
+    distance2_mm: float | None = Field(
+        default=None,
+        description="How far the bevel cuts back other, in mm, instead of an angle",
+    )
+
+    def model_post_init(self, __context: Any) -> None:
+        self.entity = _se.entity_id(self.entity)
+        self.other = _se.entity_id(self.other, "other")
+        _se.chamfer_request(self.distance_mm, self.angle_deg, self.distance2_mm)
+
+
+class SketchSplitInput(CompatInput):
+    """Input schema for splitting a sketch entity.
+
+    Attributes:
+        entity (str): The entity's ID.
+        point_mm (list[float]): The sketch point to split at.
+    """
+
+    entity: str = Field(description="The open entity to split, e.g. 'Line_1'")
+    point_mm: list[float] = Field(
+        description="A sketch point [x, y] in mm on the entity, where it is split",
+        json_schema_extra={"items": {"type": "number"}},
+    )
+
+    def model_post_init(self, __context: Any) -> None:
+        self.entity = _se.entity_id(self.entity)
+        self.point_mm = _se.sketch_point(self.point_mm)
 
 
 class SketchExtendInput(CompatInput):
@@ -1166,6 +1237,100 @@ async def register_sketching_tools(
         )
         require_success(result, context="Failed to trim")
         return _edit_reply(result, f"Trimmed {input_data.entity} ({input_data.mode})")
+
+    @mcp.tool()
+    async def sketch_fillet(input_data: SketchFilletInput) -> dict[str, Any]:
+        """Round the corner where two sketch entities meet with an arc of a given radius.
+
+        Give the two entity IDs (as add_line returned them) that share the
+        corner. Each is cut back and a tangent arc is added. Needs: an open
+        sketch with both entities meeting. Changes: the sketch. Returns:
+        `data` with every `segments` (`id`, `kind`, `start_mm`, `end_mm`,
+        `length_mm`) and the IDs `added` (the arc) and `removed`.
+
+        Args:
+            input_data: `entity`, `other` and `radius_mm` are required.
+
+        Returns:
+            dict[str, Any]: The sketch, read back.
+        """
+        input_data = normalize_input(input_data, SketchFilletInput)
+        require_capability(
+            adapter,
+            "sketch_fillet",
+            "The active adapter does not support sketch_fillet; the sketch was not "
+            "changed.",
+        )
+        result = await adapter.sketch_fillet(
+            input_data.entity, input_data.other, input_data.radius_mm
+        )
+        require_success(result, context="Failed to fillet")
+        return _edit_reply(
+            result,
+            f"Filleted {input_data.entity} and {input_data.other} "
+            f"(R{input_data.radius_mm:g})",
+        )
+
+    @mcp.tool()
+    async def sketch_chamfer(input_data: SketchChamferInput) -> dict[str, Any]:
+        """Bevel the corner where two sketch entities meet with a straight line.
+
+        `distance_mm` cuts back `entity`; then either `angle_deg` (from
+        `entity`, 45 by default) or `distance2_mm` (along `other`). Needs: an
+        open sketch with both entities meeting. Changes: the sketch. Returns:
+        `data` with every `segments`, `added` (the bevel line) and `removed`.
+
+        Args:
+            input_data: `entity`, `other` and `distance_mm` are required;
+                `angle_deg` or `distance2_mm`, not both.
+
+        Returns:
+            dict[str, Any]: The sketch, read back.
+        """
+        input_data = normalize_input(input_data, SketchChamferInput)
+        require_capability(
+            adapter,
+            "sketch_chamfer",
+            "The active adapter does not support sketch_chamfer; the sketch was not "
+            "changed.",
+        )
+        result = await adapter.sketch_chamfer(
+            input_data.entity,
+            input_data.other,
+            input_data.distance_mm,
+            input_data.angle_deg,
+            input_data.distance2_mm,
+        )
+        require_success(result, context="Failed to chamfer")
+        return _edit_reply(
+            result, f"Chamfered {input_data.entity} and {input_data.other}"
+        )
+
+    @mcp.tool()
+    async def sketch_split(input_data: SketchSplitInput) -> dict[str, Any]:
+        """Split an open sketch entity in two at a point on it.
+
+        The point is sketch mm, as add_line takes them. The entity keeps its
+        ID on one piece and the other piece gets a new ID. Needs: an open
+        sketch with the entity. Changes: the sketch. Returns: `data` with
+        every `segments`, `added` (the new piece) and `removed`.
+
+        Args:
+            input_data: `entity` and `point_mm` are required.
+
+        Returns:
+            dict[str, Any]: The sketch, read back.
+        """
+        input_data = normalize_input(input_data, SketchSplitInput)
+        require_capability(
+            adapter,
+            "sketch_split",
+            "The active adapter does not support sketch_split; the sketch was not "
+            "changed.",
+        )
+        result = await adapter.sketch_split(input_data.entity, input_data.point_mm)
+        require_success(result, context="Failed to split")
+        return _edit_reply(result, f"Split {input_data.entity}")
 
     @mcp.tool()
     async def sketch_extend(input_data: SketchExtendInput) -> dict[str, Any]:

@@ -181,6 +181,7 @@ class _Manager:
         self.on_trim: Any = lambda code, x, y: None
         self.on_extend: Any = lambda x, y: None
         self.on_convert: Any = lambda: None
+        self.on_corner: Any = lambda what, value: None
         self.calls: list[Any] = []
 
     def SketchTrim(self, code: int, x: float, y: float, z: float) -> bool:  # noqa: N802
@@ -197,6 +198,18 @@ class _Manager:
         self.calls.append(("convert", chain, inner))
         self.on_convert()
         return True
+
+    def CreateFillet(self, radius: float, constrained: int) -> Any:  # noqa: N802
+        self.calls.append(("fillet", round(radius * 1000, 3), constrained))
+        return self.on_corner("fillet", radius)
+
+    def CreateChamfer(self, kind: int, first: float, rest: float) -> Any:  # noqa: N802
+        self.calls.append(("chamfer", kind, round(first * 1000, 3), round(rest, 6)))
+        return self.on_corner("chamfer", first)
+
+    def SplitOpenSegment(self, x: float, y: float, z: float) -> Any:  # noqa: N802
+        self.calls.append(("split", round(x * 1000, 3), round(y * 1000, 3)))
+        return self.on_corner("split", x)
 
 
 class _Ext:
@@ -477,3 +490,121 @@ def test_null_is_a_dispatch_null(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setitem(sys.modules, "win32com.client", client)
 
     assert se._null() == "null" and made == [(9, None)]
+
+
+# ---- fillet, chamfer and split (add-sketch-corners) --------------------------------
+
+
+def test_chamfer_requests_and_advice() -> None:
+    import math
+
+    assert se.chamfer_request(10, None, None) == (0, 0.01, math.radians(45))
+    assert se.chamfer_request(10, 30, None) == (0, 0.01, math.radians(30))
+    assert se.chamfer_request(20, None, 10) == (1, 0.02, 0.01)
+    with pytest.raises(ValueError, match="not both"):
+        se.chamfer_request(10, 30, 5)
+    for bad in (0, 90, True, "45"):
+        with pytest.raises(ValueError, match="angle_deg must be between 0 and 90"):
+            se.chamfer_request(10, bad, None)
+    with pytest.raises(ValueError, match="distance2_mm must be a positive number"):
+        se.chamfer_request(10, None, -1)
+    assert "radius fits on both" in se.unchanged("fillet")
+    assert "distances fit" in se.unchanged("chamfer")
+    assert "closed entities can't be split" in se.unchanged("split")
+    assert "cut or extended" in se.unchanged("trim")
+
+
+def _corner(sk: _Adapter) -> tuple[str, str]:
+    right = sk.line(60, 0, 60, 40)
+    top = sk.line(60, 40, 0, 40)
+    return right, top
+
+
+@pytest.mark.asyncio
+async def test_a_fillet_adds_the_arc(sk: _Adapter) -> None:
+    right, top = _corner(sk)
+    manager = sk.currentSketchManager
+
+    def fillet(what: str, radius: float) -> None:
+        assert sk.sketch.selected == [
+            sk._sketch_entities[right],
+            sk._sketch_entities[top],
+        ]
+        sk._sketch_entities[right].ends = (60, 0, 60, 30)
+        sk._sketch_entities[top].ends = (50, 40, 0, 40)
+        sk.sketch.add(1, (60, 30, 50, 40))
+
+    manager.on_corner = fillet
+    result = await sk.sketch_fillet(right, top, 10)
+
+    assert ("fillet", 10.0, 1) in manager.calls
+    assert result.data["radius_mm"] == 10.0 and result.data["added"] == ["Arc_3"]
+    lengths = {s["id"]: s["length_mm"] for s in result.data["segments"]}
+    assert lengths[right] == 30.0 and lengths[top] == 50.0
+
+
+@pytest.mark.asyncio
+async def test_a_chamfer_selects_other_first(sk: _Adapter) -> None:
+    right, top = _corner(sk)
+    manager = sk.currentSketchManager
+    picked: list[list[Any]] = []
+
+    def chamfer(what: str, first: float) -> None:
+        picked.append(list(sk.sketch.selected))
+        cut = len(picked) * 2
+        sk._sketch_entities[right].ends = (60, 0, 60, 40 - 10 * cut)
+        sk._sketch_entities[top].ends = (60 - 5 * cut, 40, 0, 40)
+        sk.sketch.add(0, (60, 40 - 10 * cut, 60 - 5 * cut, 40))
+
+    manager.on_corner = chamfer
+    two = await sk.sketch_chamfer(right, top, 20, distance2_mm=10)
+    angled = await sk.sketch_chamfer(top, right, 5, angle_deg=30)
+
+    seg = sk._sketch_entities
+    assert picked == [[seg[top], seg[right]], [seg[right], seg[top]]]
+    assert ("chamfer", 1, 20.0, 0.01) in manager.calls
+    assert two.data["distance_mm"] == 20.0 and two.data["distance2_mm"] == 10.0
+    assert two.data["angle_deg"] is None and len(two.data["added"]) == 1
+    assert angled.data["angle_deg"] == 30.0 and angled.data["distance2_mm"] is None
+
+
+@pytest.mark.asyncio
+async def test_a_split_keeps_the_id_on_one_piece(sk: _Adapter) -> None:
+    line = sk.line(0, 0, 60, 0)
+    manager = sk.currentSketchManager
+
+    def split(what: str, x: float) -> None:
+        sk._sketch_entities[line].ends = (0, 0, 30, 0)
+        sk.sketch.add(0, (30, 0, 60, 0))
+
+    manager.on_corner = split
+    result = await sk.sketch_split(line, [30, 0])
+
+    assert ("split", 30.0, 0.0) in manager.calls
+    assert result.data["point_mm"] == [30.0, 0.0] and result.data["added"] == ["Line_2"]
+    assert [s["length_mm"] for s in result.data["segments"]] == [30.0, 30.0]
+
+
+@pytest.mark.asyncio
+async def test_corner_refusals(sk: _Adapter) -> None:
+    right, top = _corner(sk)
+
+    errors = [
+        await sk.sketch_fillet(right, top, 0),
+        await sk.sketch_fillet(right, "", 5),
+        await sk.sketch_chamfer(right, top, 10, 30, 5),
+        await sk.sketch_split(right, [1]),
+        await sk.sketch_fillet(right, "Nope", 5),
+        await sk.sketch_fillet(right, top, 5),  # nothing happens in the fake
+        await sk.sketch_chamfer(right, top, 5),
+        await sk.sketch_split(right, [60, 20]),
+    ]
+
+    assert "radius_mm must be a positive number" in (errors[0].error or "")
+    assert "other must be a sketch entity ID" in (errors[1].error or "")
+    assert "not both" in (errors[2].error or "")
+    assert "point_mm must be a sketch point" in (errors[3].error or "")
+    assert "No sketch entity 'Nope'" in (errors[4].error or "")
+    assert "The fillet changed nothing" in (errors[5].error or "")
+    assert "The chamfer changed nothing" in (errors[6].error or "")
+    assert "The split changed nothing" in (errors[7].error or "")

@@ -362,6 +362,9 @@ TOOL_HINTS: dict[str, ToolHints] = {
     "sketch_trim": _sets("Trim Sketch Entities"),
     "sketch_extend": _sets("Extend Sketch Entity"),
     "sketch_convert_entities": _adds("Convert Entities"),
+    "sketch_fillet": _adds("Sketch Fillet"),
+    "sketch_chamfer": _adds("Sketch Chamfer"),
+    "sketch_split": _adds("Split Entities"),
     "sketch_tutorial_simple_hole": _adds("Tutorial: Hole Sketch"),
     "tutorial_simple_hole": _adds("Tutorial: Simple Hole"),
     # template_management

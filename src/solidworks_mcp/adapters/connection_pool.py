@@ -1221,6 +1221,40 @@ class ConnectionPoolAdapter(SolidWorksAdapter):
             "sketch_extend", lambda adapter: adapter.sketch_extend(entity, point_mm)
         )
 
+    async def sketch_fillet(
+        self, entity: str, other: str, radius_mm: float
+    ) -> AdapterResult[dict[str, Any]]:
+        """sketch_fillet using pool."""
+        return await self._execute_with_pool(
+            "sketch_fillet",
+            lambda adapter: adapter.sketch_fillet(entity, other, radius_mm),
+        )
+
+    async def sketch_chamfer(
+        self,
+        entity: str,
+        other: str,
+        distance_mm: float,
+        angle_deg: float | None = None,
+        distance2_mm: float | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """sketch_chamfer using pool."""
+        return await self._execute_with_pool(
+            "sketch_chamfer",
+            lambda adapter: adapter.sketch_chamfer(
+                entity, other, distance_mm, angle_deg, distance2_mm
+            ),
+        )
+
+    async def sketch_split(
+        self, entity: str, point_mm: list[float]
+    ) -> AdapterResult[dict[str, Any]]:
+        """sketch_split using pool."""
+        return await self._execute_with_pool(
+            "sketch_split",
+            lambda adapter: adapter.sketch_split(entity, point_mm),
+        )
+
     async def sketch_convert_entities(
         self,
         face_point_mm: list[float] | None = None,

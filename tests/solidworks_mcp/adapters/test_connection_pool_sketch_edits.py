@@ -13,6 +13,9 @@ _CALLS: dict[str, tuple[Any, ...]] = {
     "sketch_trim": ("Line_1", [45, 0], "corner", "Line_2"),
     "sketch_extend": ("Line_1", [9, 0]),
     "sketch_convert_entities": (None, [[1, 2, 3]]),
+    "sketch_fillet": ("Line_1", "Line_2", 5),
+    "sketch_chamfer": ("Line_1", "Line_2", 5, None, 3),
+    "sketch_split": ("Line_1", [30, 0]),
 }
 
 

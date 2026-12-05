@@ -108,3 +108,65 @@ async def test_edits_need_a_sketch() -> None:
     ]
 
     assert all("No active sketch" in (r.error or "") for r in results)
+
+
+@pytest.mark.asyncio
+async def test_fillet_chamfer_and_split() -> None:
+    adapter = await _sketch()
+    right = await _line(adapter, 60, 0, 60, 40)
+    top = await _line(adapter, 60, 40, 0, 40)
+    left = await _line(adapter, 0, 40, 0, 0)
+
+    fillet = await adapter.sketch_fillet(right, top, 10)
+    chamfer = await adapter.sketch_chamfer(left, top, 20, distance2_mm=10)
+    angled_part = await _sketch()
+    a = await _line(angled_part, 0, 0, 50, 0)
+    b = await _line(angled_part, 50, 0, 50, 30)
+    angled = await angled_part.sketch_chamfer(a, b, 10)
+    split = await adapter.sketch_split(right, [60, 10])
+
+    arc = fillet.data["added"][0]
+    assert arc.startswith("Arc_e") and fillet.data["radius_mm"] == 10.0
+    assert _lengths(fillet)[right] == 30.0 and _lengths(fillet)[top] == 50.0
+    assert _lengths(fillet)[arc] == pytest.approx(15.708, abs=1e-3)
+    assert _lengths(chamfer)[left] == 20.0 and _lengths(chamfer)[top] == 40.0
+    assert _lengths(chamfer)[chamfer.data["added"][0]] == pytest.approx(
+        22.3607, abs=1e-3
+    )
+    assert angled.data["angle_deg"] == 45.0
+    assert _lengths(angled)[a] == 40.0 and _lengths(angled)[b] == 20.0
+    assert _lengths(split)[right] == 10.0 and len(split.data["added"]) == 1
+
+
+@pytest.mark.asyncio
+async def test_corner_refusals() -> None:
+    adapter = await _sketch()
+    a = await _line(adapter, 0, 0, 10, 0)
+    b = await _line(adapter, 10, 0, 10, 10)
+    apart = await _line(adapter, 50, 50, 60, 50)
+
+    errors = [
+        await adapter.sketch_fillet(a, b, -1),
+        await adapter.sketch_fillet(a, "Nope", 1),
+        await adapter.sketch_fillet(a, apart, 1),
+        await adapter.sketch_fillet(a, b, 20),
+        await adapter.sketch_chamfer(a, b, 5, 30, 2),
+        await adapter.sketch_chamfer(a, "Nope", 5),
+        await adapter.sketch_chamfer(a, apart, 5),
+        await adapter.sketch_split(a, [5]),
+        await adapter.sketch_split("Nope", [5, 0]),
+        await adapter.sketch_split(a, [5, 3]),
+        await adapter.sketch_split(a, [10, 0]),
+    ]
+
+    assert "radius_mm must be a positive number" in (errors[0].error or "")
+    assert "No sketch entity 'Nope'" in (errors[1].error or "")
+    assert "The fillet changed nothing" in (errors[2].error or "")
+    assert "The fillet changed nothing" in (errors[3].error or "")  # too big
+    assert "not both" in (errors[4].error or "")
+    assert "No sketch entity 'Nope'" in (errors[5].error or "")
+    assert "The chamfer changed nothing" in (errors[6].error or "")
+    assert "point_mm must be a sketch point" in (errors[7].error or "")
+    assert "No sketch entity 'Nope'" in (errors[8].error or "")
+    assert "The split changed nothing" in (errors[9].error or "")  # off the line
+    assert "The split changed nothing" in (errors[10].error or "")  # at its end

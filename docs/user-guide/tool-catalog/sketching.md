@@ -4,7 +4,7 @@ Build 2-D sketch geometry (lines, circles, arcs, splines, polygons) and apply ge
 
 > **Prerequisite:** An active part document with an active sketch edit session.
 
-**Total tools in this category: 21**
+**Total tools in this category: 24**
 
 ---
 
@@ -471,6 +471,51 @@ entity; the sketch is read back as for `sketch_trim`.
 |-----------|------|----------|---------|-------------|
 | `entity` | `str` | ✅ | — | The entity's ID |
 | `point_mm` | `List[float]` | ✅ | — | Sketch `[x, y]` in mm near the end to extend |
+
+---
+
+### `sketch_fillet`
+
+Round the corner where two entities meet with an arc of `radius_mm`. Each is
+cut back and the arc is added (`added`); the sketch is read back as for
+`sketch_trim`.
+
+| Parameter | Type | Required | Default | Description |
+|-----------|------|----------|---------|-------------|
+| `entity` | `str` | ✅ | — | One entity at the corner |
+| `other` | `str` | ✅ | — | The other entity at the corner |
+| `radius_mm` | `float` | ✅ | — | The fillet radius |
+
+A 60 x 40 mm profile with one corner filleted R10 and extruded 10 mm:
+23 785.4 mm³, as 24 000 − (100 − 25π) × 10 gives (measured live).
+
+---
+
+### `sketch_chamfer`
+
+Bevel the corner where two entities meet. `distance_mm` cuts back `entity`;
+then `angle_deg` from `entity` (45 by default) or `distance2_mm` along
+`other`.
+
+| Parameter | Type | Required | Default | Description |
+|-----------|------|----------|---------|-------------|
+| `entity` | `str` | ✅ | — | The entity `distance_mm` is measured along |
+| `other` | `str` | ✅ | — | The other entity at the corner |
+| `distance_mm` | `float` | ✅ | — | The cut along `entity` |
+| `angle_deg` | `float` | — | 45 | The bevel's angle from `entity` |
+| `distance2_mm` | `float` | — | — | The cut along `other`, instead of an angle |
+
+---
+
+### `sketch_split`
+
+Split an open entity in two at a sketch point on it. The entity keeps its ID
+on one piece; the other piece is `added`.
+
+| Parameter | Type | Required | Default | Description |
+|-----------|------|----------|---------|-------------|
+| `entity` | `str` | ✅ | — | The entity's ID |
+| `point_mm` | `List[float]` | ✅ | — | Sketch `[x, y]` in mm on the entity |
 
 ---
 

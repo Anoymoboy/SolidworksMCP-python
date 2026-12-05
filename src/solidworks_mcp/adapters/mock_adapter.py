@@ -236,6 +236,8 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
         self._sketch_entity_ids: set[str] = set()
         # The open sketch's lines by ID: [x1, y1, x2, y2] in mm.
         self._mock_lines: dict[str, list[float]] = {}
+        # Fillet arcs of the open sketch: ID -> (length mm, [x1, y1, x2, y2]).
+        self._mock_arcs: dict[str, tuple[float, list[float]]] = {}
         self._dimensions: dict[str, float] = {}
         # Configurations per document once one is added (add_configuration).
         self._configs_by_doc: dict[str, dict[str, Any]] = {}
@@ -3212,6 +3214,7 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
         self._sketches[sketch_id] = plane
         self._current_sketch = sketch_id
         self._mock_lines = {}
+        self._mock_arcs = {}
 
         return AdapterResult(
             status=AdapterResultStatus.SUCCESS,
@@ -6269,16 +6272,171 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
                 0, length, [[x1 / 1000, y1 / 1000], [x2 / 1000, y2 / 1000]]
             )
             segments.append({"id": name, **seg})
+        arcs = self._mock_arcs
+        for name, (length_mm, (x1, y1, x2, y2)) in arcs.items():
+            seg = _se.segment(
+                1, length_mm / 1000.0, [[x1 / 1000, y1 / 1000], [x2 / 1000, y2 / 1000]]
+            )
+            segments.append({"id": name, **seg})
+        now = set(self._mock_lines) | set(arcs)
         self._operation_count += 1
         return AdapterResult(
             status=AdapterResultStatus.SUCCESS,
             data={
                 **extra,
                 "segments": segments,
-                "added": sorted(set(self._mock_lines) - before),
-                "removed": sorted(before - set(self._mock_lines)),
+                "added": sorted(now - before),
+                "removed": sorted(before - now),
             },
         )
+
+    def _mock_corner(
+        self, first: str, second: str, cut_first: Any, cut_second: Any
+    ) -> tuple[list[float], list[float], float] | None:
+        """Cut two lines back from the corner they share; the new ends and the angle.
+
+        ``cut_first`` and ``cut_second`` map the corner angle (radians) to how
+        far each line is cut back. None when they share no corner or a cut
+        does not fit.
+        """
+        import math
+
+        a, b = self._mock_lines[first], self._mock_lines[second]
+        ends_a = [(a[0], a[1]), (a[2], a[3])]
+        ends_b = [(b[0], b[1]), (b[2], b[3])]
+        shared = [
+            (i, j)
+            for i, pa in enumerate(ends_a)
+            for j, pb in enumerate(ends_b)
+            if math.dist(pa, pb) < 1e-6
+        ]
+        if not shared:
+            return None
+        i, j = shared[0]
+        corner = ends_a[i]
+        far_a, far_b = ends_a[1 - i], ends_b[1 - j]
+        len_a, len_b = math.dist(corner, far_a), math.dist(corner, far_b)
+        ua = ((far_a[0] - corner[0]) / len_a, (far_a[1] - corner[1]) / len_a)
+        ub = ((far_b[0] - corner[0]) / len_b, (far_b[1] - corner[1]) / len_b)
+        angle = math.acos(max(-1.0, min(1.0, ua[0] * ub[0] + ua[1] * ub[1])))
+        da, db = cut_first(angle), cut_second(angle)
+        if not (0 < da < len_a and 0 < db < len_b):
+            return None
+        pa = [corner[0] + ua[0] * da, corner[1] + ua[1] * da]
+        pb = [corner[0] + ub[0] * db, corner[1] + ub[1] * db]
+        self._mock_lines[first] = [*pa, *far_a] if i == 0 else [*far_a, *pa]
+        self._mock_lines[second] = [*pb, *far_b] if j == 0 else [*far_b, *pb]
+        return pa, pb, angle
+
+    async def sketch_fillet(
+        self, entity: str, other: str, radius_mm: float
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mock a fillet between two lines sharing a corner."""
+        import math
+
+        from .solidworks import sketch_edits as _se
+        from .solidworks.part_features import positive
+
+        try:
+            target, second = _se.entity_id(entity), _se.entity_id(other, "other")
+            radius = positive(radius_mm, "radius_mm")
+        except ValueError as exc:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
+        guard = self._mock_sketch_guard([target, second])
+        if guard is not None:
+            return guard
+        before = set(self._mock_lines) | set(self._mock_arcs)
+        done = self._mock_corner(
+            target,
+            second,
+            lambda t: radius / math.tan(t / 2),
+            lambda t: radius / math.tan(t / 2),
+        )
+        if done is None:
+            return AdapterResult(
+                status=AdapterResultStatus.ERROR, error=_se.unchanged("fillet")
+            )
+        pa, pb, angle = done
+        name = f"Arc_e{len(self._mock_arcs) + 1}"
+        self._mock_arcs[name] = (radius * (math.pi - angle), [*pa, *pb])
+        self._sketch_entity_ids.add(name)
+        return self._mock_sketch_reply(
+            before, {"entity": target, "other": second, "radius_mm": radius}
+        )
+
+    async def sketch_chamfer(
+        self,
+        entity: str,
+        other: str,
+        distance_mm: float,
+        angle_deg: float | None = None,
+        distance2_mm: float | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mock a chamfer between two lines sharing a square corner."""
+        import math
+
+        from .solidworks import sketch_edits as _se
+
+        try:
+            target, second = _se.entity_id(entity), _se.entity_id(other, "other")
+            kind, first, rest = _se.chamfer_request(
+                distance_mm, angle_deg, distance2_mm
+            )
+        except ValueError as exc:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
+        guard = self._mock_sketch_guard([target, second])
+        if guard is not None:
+            return guard
+        before = set(self._mock_lines) | set(self._mock_arcs)
+        d1 = first * 1000.0
+        d2 = rest * 1000.0 if kind else d1 * math.tan(rest)
+        done = self._mock_corner(target, second, lambda t: d1, lambda t: d2)
+        if done is None:
+            return AdapterResult(
+                status=AdapterResultStatus.ERROR, error=_se.unchanged("chamfer")
+            )
+        self._mock_new_line([*done[0], *done[1]])
+        return self._mock_sketch_reply(
+            before,
+            {
+                "entity": target,
+                "other": second,
+                "distance_mm": d1,
+                "angle_deg": None if kind else round(math.degrees(rest), 6),
+                "distance2_mm": d2 if kind else None,
+            },
+        )
+
+    async def sketch_split(
+        self, entity: str, point_mm: list[float]
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mock splitting a line at a point on it."""
+        from .solidworks import sketch_edits as _se
+
+        try:
+            target = _se.entity_id(entity)
+            point = _se.sketch_point(point_mm)
+        except ValueError as exc:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
+        guard = self._mock_sketch_guard([target])
+        if guard is not None:
+            return guard
+        before = set(self._mock_lines) | set(self._mock_arcs)
+        x1, y1, x2, y2 = self._mock_lines[target]
+        dx, dy = x2 - x1, y2 - y1
+        t = ((point[0] - x1) * dx + (point[1] - y1) * dy) / (dx * dx + dy * dy)
+        off = (
+            abs((point[0] - x1) * dy - (point[1] - y1) * dx)
+            / (dx * dx + dy * dy) ** 0.5
+        )
+        if not 0 < t < 1 or off > _se.TOLERANCE_MM:
+            return AdapterResult(
+                status=AdapterResultStatus.ERROR, error=_se.unchanged("split")
+            )
+        x, y = x1 + t * dx, y1 + t * dy
+        self._mock_lines[target] = [x1, y1, x, y]
+        self._mock_new_line([x, y, x2, y2])
+        return self._mock_sketch_reply(before, {"entity": target, "point_mm": point})
 
     def _mock_sketch_guard(
         self, names: list[str]

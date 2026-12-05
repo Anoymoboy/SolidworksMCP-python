@@ -325,9 +325,14 @@ DEFAULT_RULES: tuple[ErrorRule, ...] = (
         hint=(
             "Sketch edits: entity IDs such as 'Line_1'; point_mm a sketch point "
             "[x, y] in mm; mode closest or corner (corner needs other); convert "
-            "takes face_point_mm or edge_points_mm (model points)."
+            "takes face_point_mm or edge_points_mm (model points); a fillet takes "
+            "radius_mm, a chamfer distance_mm and angle_deg (0-90) or "
+            "distance2_mm, not both."
         ),
         patterns=(
+            r"Give angle_deg or distance2_mm, not both",
+            r"angle_deg must be between 0 and 90",
+            r"(radius_mm|distance_mm|distance2_mm) must be a positive number",
             r"must be a sketch entity ID",
             r"must be a sketch point \[x, y\]",
             r"mode must be 'closest' or 'corner'",
@@ -341,10 +346,12 @@ DEFAULT_RULES: tuple[ErrorRule, ...] = (
         error_type=OPERATION_FAILED,
         hint=(
             "Check the entities with the segments the last sketch edit listed: a "
-            "trim needs a crossing or a corner, an extend another entity in the way."
+            "trim needs a crossing or a corner, an extend another entity in the way, "
+            "a fillet or chamfer two entities meeting at a corner with room for the "
+            "size, a split a point on an open entity."
         ),
         patterns=(
-            r"The (trim|extend) changed nothing in the sketch",
+            r"The (trim|extend|fillet|chamfer|split) changed nothing in the sketch",
             r"Convert entities added nothing new",
             r"SOLIDWORKS has no active sketch",
         ),

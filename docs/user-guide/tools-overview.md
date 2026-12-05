@@ -1,6 +1,6 @@
 # Tools Overview
 
-The SolidWorks MCP Server provides 267 specialized tools for CAD automation. This page is a navigation map, not a tutorial.
+The SolidWorks MCP Server provides 270 specialized tools for CAD automation. This page is a navigation map, not a tutorial.
 
 ## Read this first
 
@@ -29,7 +29,7 @@ The SolidWorks MCP Server provides 267 specialized tools for CAD automation. Thi
 
     Complete 2D sketching toolkit with geometry creation, constraints, and dimensions.
 
-    [**22 tools available** :octicons-arrow-right-24:](#sketching-tools)
+    [**25 tools available** :octicons-arrow-right-24:](#sketching-tools)
 
 - :material-technical-draw:{ .lg .middle } **Drawing Tools**
 
@@ -158,7 +158,7 @@ The SolidWorks MCP Server provides 267 specialized tools for CAD automation. Thi
 | Category | Tool Count | Complexity Level | Primary Use Case |
 |----------|------------|------------------|------------------|
 | **Modeling** | 32 | High | Part/assembly creation and modification |
-| **Sketching** | 22 | Medium | 2D geometry and constraint management |
+| **Sketching** | 25 | Medium | 2D geometry and constraint management |
 | **Drawing** | 18 | Medium | Technical documentation creation |
 | **Drawing Analysis** | 8 | Medium | Quality assurance and compliance |
 | **Drawing Automation** | 7 | Medium | Model dimensions without overlaps, BOMs, sheet scale, A3 drawing packages, GD&T frames and datum tags |
@@ -175,7 +175,7 @@ The SolidWorks MCP Server provides 267 specialized tools for CAD automation. Thi
 | **Configurations** | 7 | Medium | Variants of a part, dimension values per configuration, and equations, read back |
 | **Simulation** | 19 | High | Static, frequency and buckling studies on parts and assemblies, frames, contacts, bolts and pins, and changing a setup |
 
-**Total: 267 Tools**
+**Total: 270 Tools**
 
 ## Tool Design Principles
 
