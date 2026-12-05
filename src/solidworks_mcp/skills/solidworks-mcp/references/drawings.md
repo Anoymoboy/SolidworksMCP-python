@@ -55,7 +55,12 @@ its parent, clear of the views already there.
 | `empty_title_field` | `update_title_block` |
 | `model_dimension_not_shown` | `add_dimension` where a view shows it, or `create_projected_view` |
 
-8. `save_file` with a `.slddrw` path, `export_pdf`.
+8. More sheets: `add_sheet` (name, paper size, scale) makes a new sheet
+   current, and new views go on it; `activate_sheet` switches back;
+   `list_sheets` shows each sheet's views; `delete_sheet` removes one with
+   its views. Set each sheet's scale with `update_sheet_format` after its
+   views, as on the first.
+9. `save_file` with a `.slddrw` path, `export_pdf`.
 
 ## Picking points
 

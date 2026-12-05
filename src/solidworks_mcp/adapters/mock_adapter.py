@@ -262,6 +262,13 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
         self._drawing_notes: list[str] = []
         self._mock_sheet_props: list[float] = [0.0, 13.0, 2.0, 1.0, 0.0, 0.2794, 0.2159]
         self._mock_sheet_template = ""
+        # Sheets: the current one's props live in _mock_sheet_props; the others
+        # are kept here. Views remember the sheet they were made on.
+        self._mock_sheets: dict[str, tuple[list[float], str]] = {}
+        self._mock_sheet_order: list[str] = ["Sheet1"]
+        self._mock_current_sheet = "Sheet1"
+        self._mock_sheets_made = 1
+        self._mock_view_sheet: dict[str, str] = {}
         self._mock_drawing_props: dict[str, str] = {}
         self._mock_model_props: dict[str, str] = {}
         # Reference planes created via create_reference_plane, in creation
@@ -5406,6 +5413,7 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
 
         before = len(self._drawing_views)
         self._drawing_views.append(f"Drawing View{before + 1}")
+        self._mock_view_sheet[self._drawing_views[-1]] = self._mock_current_sheet
         self._mock_record_view(
             self._drawing_views[-1],
             float(data.get("position_x", 100.0)),
@@ -5622,6 +5630,7 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
         from .solidworks import drawing_views as _dv
 
         self._drawing_views.append(raw["name"])
+        self._mock_view_sheet[raw["name"]] = self._mock_current_sheet
         self._operation_count += 1
         return AdapterResult(
             status=AdapterResultStatus.SUCCESS,
@@ -6123,6 +6132,160 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
         after = _ds.describe_sheet(self._mock_sheet_props, self._mock_sheet_template)
         return AdapterResult(
             status=AdapterResultStatus.SUCCESS, data={**after, "previous": before}
+        )
+
+    def _mock_sheet_list(self) -> dict[str, Any]:
+        from .solidworks import drawing_sheet as _ds
+
+        self._mock_sheets[self._mock_current_sheet] = (
+            list(self._mock_sheet_props),
+            self._mock_sheet_template,
+        )
+        sheets = []
+        for name in self._mock_sheet_order:
+            props, template = self._mock_sheets[name]
+            sheets.append(
+                {
+                    "name": name,
+                    "current": name == self._mock_current_sheet,
+                    **_ds.describe_sheet(props, template),
+                    "views": [
+                        v
+                        for v in self._drawing_views
+                        if self._mock_view_sheet.get(v, "Sheet1") == name
+                    ],
+                }
+            )
+        return {
+            "sheets": sheets,
+            "current": self._mock_current_sheet,
+            "count": len(sheets),
+        }
+
+    def _mock_switch_sheet(self, name: str) -> None:
+        self._mock_sheet_list()  # keep the current sheet's props
+        self._mock_current_sheet = name
+        props, template = self._mock_sheets[name]
+        self._mock_sheet_props, self._mock_sheet_template = list(props), template
+
+    async def list_sheets(self) -> AdapterResult[dict[str, Any]]:
+        """Mock listing the drawing's sheets."""
+        guard = self._mock_doc_error({"Drawing"}, "list_sheets")
+        if guard is not None:
+            return guard
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS, data=self._mock_sheet_list()
+        )
+
+    async def add_sheet(
+        self,
+        name: str | None = None,
+        paper_size: str | None = None,
+        scale: Any = None,
+        projection: str | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mock adding a sheet (A3/A4/A size standard formats) and making it current."""
+        from .solidworks import drawing_sheet as _ds
+
+        try:
+            wanted = None if name is None else _ds.sheet_name(name)
+            request = _ds.new_sheet_request(paper_size, scale, projection)
+        except ValueError as exc:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
+        guard = self._mock_doc_error({"Drawing"}, "add_sheet")
+        if guard is not None:
+            return guard
+        if wanted and any(
+            n.casefold() == wanted.casefold() for n in self._mock_sheet_order
+        ):
+            return AdapterResult(
+                status=AdapterResultStatus.ERROR,
+                error=f"The drawing already has a sheet named {wanted!r}: pick "
+                "another name.",
+            )
+        args = _ds.new_sheet_arguments(self._mock_sheet_props, request)
+        sizes = {6: (0.297, 0.21), 8: (0.42, 0.297)}
+        width, height = sizes.get(args["paper"], (0.2794, 0.2159))
+        self._mock_sheets_made += 1
+        new = wanted or f"Sheet{self._mock_sheets_made}"
+        self._mock_sheets[new] = (
+            [
+                float(args["paper"]),
+                float(args["format"]),
+                args["s1"],
+                args["s2"],
+                1.0 if args["first_angle"] else 0.0,
+                width,
+                height,
+            ],
+            "",
+        )
+        self._mock_sheet_order.append(new)
+        self._mock_switch_sheet(new)
+        self._operation_count += 1
+        listed = self._mock_sheet_list()
+        sheet = next(s for s in listed["sheets"] if s["name"] == new)
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS, data={"sheet": sheet, **listed}
+        )
+
+    async def activate_sheet(self, name: str) -> AdapterResult[dict[str, Any]]:
+        """Mock making a sheet current."""
+        from .solidworks import drawing_sheet as _ds
+
+        try:
+            wanted = _ds.sheet_name(name)
+        except ValueError as exc:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
+        guard = self._mock_doc_error({"Drawing"}, "activate_sheet")
+        if guard is not None:
+            return guard
+        try:
+            found = _ds.match_sheet(wanted, self._mock_sheet_order)
+        except LookupError as exc:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
+        self._mock_switch_sheet(found)
+        self._operation_count += 1
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS, data=self._mock_sheet_list()
+        )
+
+    async def delete_sheet(self, name: str) -> AdapterResult[dict[str, Any]]:
+        """Mock deleting a sheet and its views."""
+        from .solidworks import drawing_sheet as _ds
+
+        try:
+            wanted = _ds.sheet_name(name)
+        except ValueError as exc:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
+        guard = self._mock_doc_error({"Drawing"}, "delete_sheet")
+        if guard is not None:
+            return guard
+        try:
+            found = _ds.match_sheet(wanted, self._mock_sheet_order)
+        except LookupError as exc:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
+        if len(self._mock_sheet_order) < 2:
+            return AdapterResult(
+                status=AdapterResultStatus.ERROR,
+                error="A drawing keeps at least one sheet: add another before "
+                f"deleting {found!r}.",
+            )
+        views = next(
+            s["views"] for s in self._mock_sheet_list()["sheets"] if s["name"] == found
+        )
+        self._drawing_views = [v for v in self._drawing_views if v not in views]
+        self._mock_sheet_order.remove(found)
+        if found == self._mock_current_sheet:
+            # SOLIDWORKS moves to another sheet; the mock takes the first.
+            self._mock_current_sheet = self._mock_sheet_order[0]
+            props, template = self._mock_sheets[self._mock_current_sheet]
+            self._mock_sheet_props, self._mock_sheet_template = list(props), template
+        del self._mock_sheets[found]
+        self._operation_count += 1
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data={"deleted": found, "views_removed": views, **self._mock_sheet_list()},
         )
 
     async def update_title_block(

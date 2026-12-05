@@ -2016,6 +2016,48 @@ class SolidWorksAdapter(ABC):
         """
         return self._not_implemented("update_sheet_format")
 
+    async def list_sheets(self) -> AdapterResult[dict[str, Any]]:
+        """List the drawing's sheets.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``sheets`` (each ``name``,
+            ``current``, paper size, scale, projection, format and ``views``),
+            ``current`` and ``count``.
+        """
+        return self._not_implemented("list_sheets")
+
+    async def add_sheet(
+        self,
+        name: str | None = None,
+        paper_size: str | None = None,
+        scale: Any = None,
+        projection: str | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Add a sheet (the current sheet's size, scale and projection unless
+        given) and make it current.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: The new ``sheet`` and the sheets.
+        """
+        return self._not_implemented("add_sheet")
+
+    async def activate_sheet(self, name: str) -> AdapterResult[dict[str, Any]]:
+        """Make a sheet current.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: The sheets, as ``list_sheets``.
+        """
+        return self._not_implemented("activate_sheet")
+
+    async def delete_sheet(self, name: str) -> AdapterResult[dict[str, Any]]:
+        """Delete a sheet and its views (not the only sheet).
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``deleted``, ``views_removed`` and
+            the sheets left.
+        """
+        return self._not_implemented("delete_sheet")
+
     async def update_title_block(
         self, fields: dict[str, Any]
     ) -> AdapterResult[dict[str, Any]]:

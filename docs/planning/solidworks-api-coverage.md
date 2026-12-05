@@ -291,7 +291,7 @@ Extends `IModelDoc2` for drawings: sheets, views, annotations, BOM tables, revis
 | `CreateUnfoldedViewAt3` | Implemented | `create_projected_view` |
 | `ActivateView` | Implemented | Internal: section, detail, projected views, dimensions |
 | Sheet setup (`IDrawingDoc::SetupSheet5`, `ISheet::GetProperties2`) | Implemented | `update_sheet_format` |
-| Add/remove sheets | **Missing** (Medium) | Multi-sheet drawings |
+| Add, list, activate and delete sheets (`NewSheet4`, `GetSheetNames`, `ActivateSheet`, `DeleteSelection2`) | Implemented | `add_sheet`, `list_sheets`, `activate_sheet`, `delete_sheet` |
 | Rename/reorder sheets | **Missing** (Low) | Sheet lifecycle |
 | `AddBomTable4` — insert BOM table | Implemented | `insert_bom_table` |
 | Revision table | **Missing** (Medium) | Drawing revision history |

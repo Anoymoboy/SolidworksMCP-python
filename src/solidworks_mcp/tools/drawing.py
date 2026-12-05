@@ -358,6 +358,51 @@ class UpdateSheetFormatInput(CompatInput):
         )
 
 
+class AddSheetInput(CompatInput):
+    """Input schema for a new sheet.
+
+    Attributes:
+        name (str | None): The sheet's name.
+        paper_size (str | None): The paper size.
+        scale (str | float | None): The sheet scale.
+        projection (str | None): First or third angle.
+    """
+
+    name: str | None = Field(
+        default=None, description="The new sheet's name; 'Sheet<n>' when left out"
+    )
+    paper_size: str | None = Field(
+        default=None,
+        description="A4, A3, A2, A1, A0, A, B, C, D, E ('A4 portrait', 'A "
+        "portrait'), with its standard format; the current sheet's when left out",
+    )
+    scale: str | float | None = Field(
+        default=None,
+        description='The sheet scale, e.g. "1:2"; the current sheet\'s when left out',
+    )
+    projection: str | None = Field(
+        default=None, description="'first' or 'third' angle; the current sheet's"
+    )
+
+    def model_post_init(self, __context: Any) -> None:
+        if self.name is not None:
+            self.name = _ds.sheet_name(self.name)
+        _ds.new_sheet_request(self.paper_size, self.scale, self.projection)
+
+
+class SheetNameInput(CompatInput):
+    """Input schema naming a sheet.
+
+    Attributes:
+        name (str): The sheet's name.
+    """
+
+    name: str = Field(description="The sheet's name, e.g. 'Sheet2' (list_sheets)")
+
+    def model_post_init(self, __context: Any) -> None:
+        self.name = _ds.sheet_name(self.name)
+
+
 class UpdateTitleBlockInput(CompatInput):
     """Input schema for the title block fields.
 
@@ -961,6 +1006,123 @@ async def register_drawing_tools(
         require_success(result, "Failed to create the projected view")
         return _view_reply(result, "projected view")
 
+    def _sheets_text(data: dict[str, Any]) -> str:
+        return ", ".join(
+            f"{x['name']}{'*' if x.get('current') else ''} "
+            f"({x.get('paper_size')}, {x.get('scale')}, {len(x.get('views') or [])} view(s))"
+            for x in data.get("sheets", [])
+        )
+
+    def _sheets_reply(result: AdapterResult[Any], what: str) -> dict[str, Any]:
+        data = result.data or {}
+        return {
+            "status": "success",
+            "message": f"{what}: {_sheets_text(data)} (* current)",
+            "data": data,
+            "execution_time": result.execution_time,
+        }
+
+    @mcp.tool()
+    async def list_sheets() -> dict[str, Any]:
+        """List the sheets of the active drawing: size, scale, views, and which is current.
+
+        The view and annotation tools work on the current sheet; switch with
+        `activate_sheet`. Needs: an active drawing. Changes: nothing. Returns:
+        `data` with `sheets` (each `name`, `current`, `paper_size`,
+        `width_mm`, `height_mm`, `scale`, `projection`, `format_file`,
+        `views`), `current` and `count`.
+        """
+        require_capability(
+            adapter, "list_sheets", "The active adapter does not support list_sheets."
+        )
+        result = await adapter.list_sheets()
+        require_success(result, "Failed to list the sheets")
+        return _sheets_reply(result, f"{(result.data or {}).get('count')} sheet(s)")
+
+    @mcp.tool()
+    async def add_sheet(input_data: AddSheetInput) -> dict[str, Any]:
+        """Add a sheet to the active drawing and make it current, for more views or parts.
+
+        The paper size, scale and projection are the current sheet's unless
+        given; a standard size loads its standard format (title block). New
+        views go on the new sheet. Needs: an active drawing. Changes: adds a
+        sheet. Returns: `data` with the new `sheet` and every `sheets` (as
+        `list_sheets`).
+
+        Args:
+            input_data: All optional: `name`, `paper_size`, `scale`,
+                `projection`.
+
+        Returns:
+            dict[str, Any]: The sheets, read back.
+        """
+        input_data = normalize_input(input_data, AddSheetInput)
+        require_capability(
+            adapter,
+            "add_sheet",
+            "The active adapter does not support add_sheet; no sheet was added.",
+        )
+        result = await adapter.add_sheet(
+            input_data.name,
+            input_data.paper_size,
+            input_data.scale,
+            input_data.projection,
+        )
+        require_success(result, "Failed to add the sheet")
+        new = ((result.data or {}).get("sheet") or {}).get("name")
+        return _sheets_reply(result, f"Added {new}")
+
+    @mcp.tool()
+    async def activate_sheet(input_data: SheetNameInput) -> dict[str, Any]:
+        """Make a sheet of the active drawing current, so new views and notes go on it.
+
+        Needs: an active drawing with the sheet. Changes: the current sheet.
+        Returns: `data` with the `sheets` (as `list_sheets`) and `current`.
+
+        Args:
+            input_data: `name` (from `list_sheets`) is required.
+
+        Returns:
+            dict[str, Any]: The sheets, read back.
+        """
+        input_data = normalize_input(input_data, SheetNameInput)
+        require_capability(
+            adapter,
+            "activate_sheet",
+            "The active adapter does not support activate_sheet.",
+        )
+        result = await adapter.activate_sheet(input_data.name)
+        require_success(result, "Failed to activate the sheet")
+        return _sheets_reply(result, f"Now on {(result.data or {}).get('current')}")
+
+    @mcp.tool()
+    async def delete_sheet(input_data: SheetNameInput) -> dict[str, Any]:
+        """Delete a sheet of the active drawing, with the views on it.
+
+        The only sheet can't be deleted. Needs: an active drawing with the
+        sheet. Changes: removes the sheet and its views. Returns: `data` with
+        `deleted`, `views_removed` and the `sheets` left.
+
+        Args:
+            input_data: `name` (from `list_sheets`) is required.
+
+        Returns:
+            dict[str, Any]: The sheets left.
+        """
+        input_data = normalize_input(input_data, SheetNameInput)
+        require_capability(
+            adapter,
+            "delete_sheet",
+            "The active adapter does not support delete_sheet; no sheet was deleted.",
+        )
+        result = await adapter.delete_sheet(input_data.name)
+        require_success(result, "Failed to delete the sheet")
+        data = result.data or {}
+        removed = len(data.get("views_removed") or [])
+        return _sheets_reply(
+            result, f"Deleted {data.get('deleted')} and {removed} view(s); left"
+        )
+
     @mcp.tool()
     async def update_sheet_format(input_data: UpdateSheetFormatInput) -> dict[str, Any]:
         """Set the active drawing's paper size, scale, projection angle or sheet format.
@@ -1271,5 +1433,5 @@ async def register_drawing_tools(
             "execution_time": result.execution_time,
         }
 
-    tool_count = 18  # Number of tools registered
+    tool_count = 22  # Number of tools registered
     return tool_count
