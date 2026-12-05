@@ -130,10 +130,10 @@ SUPPORT_LEVELS: dict[str, Support] = {
         "places three views."
     ),
     "list_drawing_views": _STABLE,
-    "update_sheet_format": _PLANNED,
-    "update_title_block": _PLANNED,
+    "update_sheet_format": _STABLE,
+    "update_title_block": _STABLE,
     # drawing_analysis
-    "analyze_drawing_annotations": _PLANNED,
+    "analyze_drawing_annotations": _STABLE,
     "analyze_drawing_comprehensive": _PLANNED,
     "analyze_drawing_dimensions": _STABLE,
     "analyze_drawing_views": _STABLE,

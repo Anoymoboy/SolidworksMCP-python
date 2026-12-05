@@ -1136,6 +1136,38 @@ class ConnectionPoolAdapter(SolidWorksAdapter):
             lambda adapter: adapter.analyze_drawing_dimensions(),
         )
 
+    async def update_sheet_format(
+        self,
+        paper_size: str | None = None,
+        width_mm: float | None = None,
+        height_mm: float | None = None,
+        scale: Any = None,
+        projection: str | None = None,
+        format_file: str | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """update_sheet_format using pool."""
+        return await self._execute_with_pool(
+            "update_sheet_format",
+            lambda adapter: adapter.update_sheet_format(
+                paper_size, width_mm, height_mm, scale, projection, format_file
+            ),
+        )
+
+    async def update_title_block(
+        self, fields: dict[str, Any]
+    ) -> AdapterResult[dict[str, Any]]:
+        """update_title_block using pool."""
+        return await self._execute_with_pool(
+            "update_title_block", lambda adapter: adapter.update_title_block(fields)
+        )
+
+    async def analyze_drawing_annotations(self) -> AdapterResult[dict[str, Any]]:
+        """analyze_drawing_annotations using pool."""
+        return await self._execute_with_pool(
+            "analyze_drawing_annotations",
+            lambda adapter: adapter.analyze_drawing_annotations(),
+        )
+
     async def add_hole(
         self,
         points: list[Any],

@@ -253,6 +253,12 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
         self._drawing_view_info: dict[str, dict[str, Any]] = {}
         # Dimensions added to each view (add_dimension and friends).
         self._drawing_dims: dict[str, list[dict[str, Any]]] = {}
+        # Notes placed on the sheet (add_note), sheet setup and properties.
+        self._drawing_notes: list[str] = []
+        self._mock_sheet_props: list[float] = [0.0, 13.0, 2.0, 1.0, 0.0, 0.2794, 0.2159]
+        self._mock_sheet_template = ""
+        self._mock_drawing_props: dict[str, str] = {}
+        self._mock_model_props: dict[str, str] = {}
         # Reference planes created via create_reference_plane, in creation
         # order, used to invent sequential "PlaneN" names. Shared feature
         # tree counter with create_axis mirrors the live adapter's
@@ -5391,6 +5397,7 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
             )
 
         self._operation_count += 1
+        self._drawing_notes.append(str(text))
         font_points = float(data.get("font_size") or 0.0)
         return AdapterResult(
             status=AdapterResultStatus.SUCCESS,
@@ -5820,6 +5827,163 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
                 "count": len(dimensions),
                 "per_view": per_view,
             },
+        )
+
+    # ---- sheet and title block (add-drawing-details, phase C) ----------------------
+
+    def _mock_sheet_notes(self) -> list[tuple[str, str]]:
+        """The title block notes a standard format shows (linked, shown)."""
+        if int(self._mock_sheet_props[1]) > 11:  # no format, or a custom file
+            return []
+        from .solidworks import drawing_sheet as _ds
+
+        notes = []
+        for field, (owner, prop) in _ds.TITLE_FIELDS.items():
+            if field == "drawing_number":
+                continue  # the standard formats show the file name there
+            props = (
+                self._mock_model_props if owner == "model" else self._mock_drawing_props
+            )
+            notes.append((_ds.link_for(field), props.get(prop, "")))
+        return notes
+
+    async def update_sheet_format(
+        self,
+        paper_size: str | None = None,
+        width_mm: float | None = None,
+        height_mm: float | None = None,
+        scale: Any = None,
+        projection: str | None = None,
+        format_file: str | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mock setting up the sheet: standard sizes, custom sizes and format files."""
+        from .solidworks import drawing_sheet as _ds
+
+        try:
+            request = _ds.sheet_request(
+                paper_size, width_mm, height_mm, scale, projection, format_file
+            )
+        except ValueError as exc:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
+        guard = self._mock_doc_error({"Drawing"}, "update_sheet_format")
+        if guard is not None:
+            return guard
+        before = _ds.describe_sheet(self._mock_sheet_props, self._mock_sheet_template)
+        args = _ds.setup_arguments(
+            self._mock_sheet_props, self._mock_sheet_template, request
+        )
+        sizes = {
+            6: (0.297, 0.21),
+            8: (0.42, 0.297),
+            9: (0.594, 0.42),
+            0: (0.2794, 0.2159),
+        }
+        paper = args["paper"]
+        width, height = args["width_m"], args["height_m"]
+        if args["format"] == _ds.FORMAT_FILE:
+            paper, (width, height) = 8, sizes[8]  # the file's own size: A3 here
+        elif paper in sizes:
+            width, height = sizes[paper]
+        self._mock_sheet_props = [
+            float(paper),
+            float(args["format"]),
+            args["s1"],
+            args["s2"],
+            1.0 if args["first_angle"] else 0.0,
+            width,
+            height,
+        ]
+        self._mock_sheet_template = args["format_file"]
+        self._operation_count += 1
+        after = _ds.describe_sheet(self._mock_sheet_props, self._mock_sheet_template)
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS, data={**after, "previous": before}
+        )
+
+    async def update_title_block(
+        self, fields: dict[str, Any]
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mock writing title block fields as properties."""
+        from .solidworks import drawing_sheet as _ds
+
+        try:
+            given = _ds.title_request(fields)
+        except ValueError as exc:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
+        guard = self._mock_doc_error({"Drawing"}, "update_title_block")
+        if guard is not None:
+            return guard
+        if "title" in given and not self._drawing_views:
+            return AdapterResult(
+                status=AdapterResultStatus.ERROR,
+                error="title is the model's Description, but the sheet has no view of a "
+                "model: place a view first (create_drawing_view).",
+            )
+        written: dict[str, Any] = {}
+        for field, value in given.items():
+            owner, prop = _ds.TITLE_FIELDS[field]
+            props = (
+                self._mock_model_props if owner == "model" else self._mock_drawing_props
+            )
+            props[prop] = value
+            written[field] = {"property": prop, "on": owner, "value": value}
+        notes = self._mock_sheet_notes()
+        for field, entry in written.items():
+            entry["shown"] = _ds.shown_in(field, notes)
+        self._operation_count += 1
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data={
+                "fields": written,
+                "model_changed": "plate" if "title" in given else None,
+                "not_shown": [f for f, e in written.items() if not e["shown"]],
+            },
+        )
+
+    async def analyze_drawing_annotations(self) -> AdapterResult[dict[str, Any]]:
+        """Mock listing the notes on the sheet and the dimensions in each view."""
+        from .solidworks import drawing_sheet as _ds
+
+        guard = self._mock_doc_error({"Drawing"}, "analyze_drawing_annotations")
+        if guard is not None:
+            return guard
+        items = [
+            {
+                "view": "Sheet1",
+                "type": "note",
+                "name": f"DetailItem{i + 1}",
+                "text": text,
+                "dangling": False,
+                "sheet_format": False,
+            }
+            for i, text in enumerate(self._drawing_notes)
+        ]
+        items += [
+            {
+                "view": "Sheet1",
+                "type": "note",
+                "name": f"Format{i + 1}",
+                "text": text,
+                "dangling": False,
+                "sheet_format": True,
+            }
+            for i, (_, text) in enumerate(self._mock_sheet_notes())
+        ]
+        for view in self._drawing_views:
+            items += [
+                {
+                    "view": view,
+                    "type": "dimension",
+                    "name": d["name"].split("@")[0],
+                    "text": None,
+                    "dangling": False,
+                    "sheet_format": False,
+                }
+                for d in self._drawing_dims.get(view, [])
+            ]
+        self._operation_count += 1
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS, data=_ds.summarize_annotations(items)
         )
 
     async def list_drawing_views(self) -> AdapterResult[list[str]]:

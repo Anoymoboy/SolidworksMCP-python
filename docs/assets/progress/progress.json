@@ -2,10 +2,10 @@
  "tools": {
   "total": 259,
   "by_level": {
-   "stable": 193,
+   "stable": 196,
    "beta": 23,
    "experimental": 9,
-   "planned": 34
+   "planned": 31
   },
   "list": [
    {
@@ -368,9 +368,9 @@
    {
     "name": "analyze_drawing_annotations",
     "family": "drawing_analysis",
-    "level": "planned",
-    "reason": "no adapter implements it yet.",
-    "summary": "Check a drawing's notes, symbols and text styles for consistency."
+    "level": "stable",
+    "reason": "",
+    "summary": "List the notes, symbols, center marks, GD&T, datums and dimensions on the active drawing."
    },
    {
     "name": "analyze_drawing_comprehensive",
@@ -1796,16 +1796,16 @@
    {
     "name": "update_sheet_format",
     "family": "drawing",
-    "level": "planned",
-    "reason": "no adapter implements it yet.",
-    "summary": "Change the active drawing's sheet format file and title-block fields."
+    "level": "stable",
+    "reason": "",
+    "summary": "Set the active drawing's paper size, scale, projection angle or sheet format."
    },
    {
     "name": "update_title_block",
     "family": "drawing",
-    "level": "planned",
-    "reason": "no adapter implements it yet.",
-    "summary": "Fill in the active drawing's title-block fields (title, drawn by, drawing number and so on)."
+    "level": "stable",
+    "reason": "",
+    "summary": "Fill in the title block: title, drawing number, drawn/checked/approved by, date, revision, company."
    },
    {
     "name": "validate_drawing_completeness",
@@ -1830,7 +1830,7 @@
    "total": 2838
   },
   "api": {
-   "covered": 402,
+   "covered": 404,
    "total": 5985
   },
   "interfaces": [

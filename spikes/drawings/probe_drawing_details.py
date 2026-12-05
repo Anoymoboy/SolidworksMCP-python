@@ -49,6 +49,8 @@ CASES = (
     "sheet2",
     "detaildim",
     "entities",
+    "sheet3",
+    "title3",
 )
 SCRATCH = os.path.join(tempfile.gettempdir(), "sw_probe_drawings")
 
@@ -411,6 +413,71 @@ async def case_entities(a):
             if dd is not None:
                 p("    dim", dim_read(a, dd))
                 break
+
+
+async def case_sheet3(a):
+    """Custom paper sizes: no format, and a custom format file."""
+    await setup(a)
+    d = drawing(a)
+    sheet = d.GetCurrentSheet()
+    flag(a, sheet, "GetProperties2", "GetName", "GetTemplateName")
+    name = sheet.GetName()
+    fmt = "C:/ProgramData/SolidWorks/SOLIDWORKS 2025/lang/english/sheetformat/a3 - landscape.slddrt"
+    for size, tmpl, tname, w, h in ((12, 13, "", 0.5, 0.3), (12, 12, fmt, 0.6, 0.35), (8, 12, fmt, 0, 0), (9, 9, "", 0, 0)):
+        ok = tryp(f"  SetupSheet5(size {size}, template {tmpl}, {tname[-22:]!r}, {w}x{h})", lambda s_=size, t=tmpl, n=tname, w_=w, h_=h: d.SetupSheet5(name, s_, t, 1.0, 1.0, False, n, w_, h_, "Default", True))
+        sheet = d.GetCurrentSheet()
+        flag(a, sheet, "GetProperties2", "GetTemplateName")
+        tryp("    GetProperties2()", lambda: [round(x, 4) if isinstance(x, float) else x for x in sheet.GetProperties2()])
+        tryp("    GetTemplateName", lambda: sheet.GetTemplateName())
+
+
+async def case_title3(a):
+    """Title from the model's Description; annotations listed with their text."""
+    from solidworks_mcp.adapters.solidworks.documentation import _read_custom_property
+
+    _, _, front = await setup(a)
+    d = drawing(a)
+    sh = d.GetCurrentSheet()
+    flag(a, sh, "GetName")
+    name = a._attempt(lambda: sh.GetName())
+    d.SetupSheet5(name, 8, 8, 1.0, 1.0, False, "", 0, 0, "Default", True)
+    v = view(a, front)
+    ref = a._attempt(lambda: v.ReferencedDocument)
+    p("  ReferencedDocument", ref is not None)
+    ref = _sw_type_info.flagged(ref, "IModelDoc2")
+    flag(a, ref, "GetTitle")
+    p("  ref title", a._attempt(lambda: ref.GetTitle()))
+    cpm = _sw_type_info.flagged(ref.Extension.CustomPropertyManager(""), "ICustomPropertyManager")
+    tryp("  model Add3 Description", lambda: cpm.Add3("Description", 30, "Plate", 2))
+    p("  model read back", _read_custom_property(a, cpm, "Description"))
+    dcpm = _sw_type_info.flagged(model(a).Extension.CustomPropertyManager(""), "ICustomPropertyManager")
+    tryp("  drawing Add3 DrawnBy", lambda: dcpm.Add3("DrawnBy", 30, "MS", 2))
+    p("  drawing read back", _read_custom_property(a, dcpm, "DrawnBy"))
+    model(a).EditRebuild3()
+    notes(a, d, "after")
+    await a.add_note({"text": "BREAK SHARP EDGES", "position_x": 50, "position_y": 40})
+    await a.add_dimension(front, "diameter", [[35, 20, 10]])
+    await a.auto_center_marks(front)
+    vv = _sw_type_info.flagged(d.GetFirstView(), "IView")
+    while vv is not None:
+        flag(a, vv, "GetName2", "GetFirstAnnotation3", "GetNextView", "GetAnnotationCount", "GetTableAnnotationCount")
+        p("view", a._attempt(lambda: vv.GetName2()), "annotations", a._attempt(lambda: vv.GetAnnotationCount()), "tables", a._attempt(lambda: vv.GetTableAnnotationCount()))
+        ann = a._attempt(lambda: vv.GetFirstAnnotation3())
+        while ann is not None:
+            an = _sw_type_info.flagged(ann, "IAnnotation")
+            flag(a, an, "GetType", "GetName", "GetNext3", "GetSpecificAnnotation", "GetPosition", "IsDangling")
+            kind = a._attempt(lambda: an.GetType())
+            spec = a._attempt(lambda: an.GetSpecificAnnotation())
+            text = None
+            if kind == 6 and spec is not None:
+                nn = _sw_type_info.flagged(spec, "INote")
+                flag(a, nn, "GetText")
+                text = a._attempt(lambda: nn.GetText())
+            p("   ann", kind, a._attempt(lambda: an.GetName()), repr(text), "owner", a._attempt(lambda: an.OwnerType), "dangling", a._attempt(lambda: an.IsDangling()))
+            ann = a._attempt(lambda: an.GetNext3())
+        vv = a._attempt(lambda: vv.GetNextView())
+        if vv is not None:
+            vv = _sw_type_info.flagged(vv, "IView")
 
 
 async def case_projected2(a):

@@ -1373,6 +1373,52 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
             error_results_are_failures=False,
         )
 
+    async def update_sheet_format(
+        self,
+        paper_size: str | None = None,
+        width_mm: float | None = None,
+        height_mm: float | None = None,
+        scale: Any = None,
+        projection: str | None = None,
+        format_file: str | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """update_sheet_format through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "update_sheet_format",
+            lambda: self.adapter.update_sheet_format(
+                paper_size, width_mm, height_mm, scale, projection, format_file
+            ),
+            input_dict={
+                "paper_size": paper_size,
+                "width_mm": width_mm,
+                "height_mm": height_mm,
+                "scale": scale,
+                "projection": projection,
+                "format_file": format_file,
+            },
+            error_results_are_failures=False,
+        )
+
+    async def update_title_block(
+        self, fields: dict[str, Any]
+    ) -> AdapterResult[dict[str, Any]]:
+        """update_title_block through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "update_title_block",
+            lambda: self.adapter.update_title_block(fields),
+            input_dict={"fields": fields},
+            error_results_are_failures=False,
+        )
+
+    async def analyze_drawing_annotations(self) -> AdapterResult[dict[str, Any]]:
+        """analyze_drawing_annotations through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "analyze_drawing_annotations",
+            lambda: self.adapter.analyze_drawing_annotations(),
+            input_dict={},
+            error_results_are_failures=False,
+        )
+
     async def add_hole(
         self,
         points: list[Any],

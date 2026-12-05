@@ -11,6 +11,7 @@ from pydantic import BaseModel, Field
 
 from ..adapters.base import AdapterResult, SolidWorksAdapter
 from ..adapters.solidworks import drawing_dimensions as _dd
+from ..adapters.solidworks import drawing_sheet as _ds
 from ..adapters.solidworks import drawing_views as _dv
 from .input_compat import CompatInput
 from .tool_boundary import (
@@ -257,26 +258,88 @@ class CreateProjectedViewInput(CompatInput):
         self.position_mm = _dv.sheet_point(self.position_mm)
 
 
-class UpdateSheetFormatInput(BaseModel):
-    """Input schema for updating sheet format.
+class UpdateSheetFormatInput(CompatInput):
+    """Input schema for setting up the sheet.
 
     Attributes:
-        approved_by (str): The approved by value.
-        checked_by (str): The checked by value.
-        drawing_number (str): The drawing number value.
-        drawn_by (str): The drawn by value.
-        format_file (str): The format file value.
-        sheet_size (str): The sheet size value.
-        title (str): The title value.
+        paper_size (str | None): The paper size.
+        width_mm (float | None): A custom sheet's width.
+        height_mm (float | None): A custom sheet's height.
+        scale (str | float | None): The sheet scale.
+        projection (str | None): First or third angle.
+        format_file (str | None): A sheet format file.
     """
 
-    format_file: str = Field(description="Path to sheet format template (.slddrt)")
-    sheet_size: str = Field(default="A3", description="Sheet size (A4, A3, A2, A1, A0)")
-    title: str = Field(default="", description="Drawing title")
-    drawn_by: str = Field(default="", description="Drawn by field")
-    checked_by: str = Field(default="", description="Checked by field")
-    approved_by: str = Field(default="", description="Approved by field")
-    drawing_number: str = Field(default="", description="Drawing number")
+    paper_size: str | None = Field(
+        default=None,
+        description="A4, A3, A2, A1, A0, A, B, C, D, E ('A4 portrait', 'A "
+        "portrait'), or 'custom' with width_mm and height_mm; each standard size "
+        "loads its standard sheet format (title block)",
+    )
+    width_mm: float | None = Field(default=None, description="A custom sheet's width")
+    height_mm: float | None = Field(default=None, description="A custom sheet's height")
+    scale: str | float | None = Field(
+        default=None, description='The sheet scale, e.g. "1:2" or 0.5'
+    )
+    projection: str | None = Field(default=None, description="'first' or 'third' angle")
+    format_file: str | None = Field(
+        default=None,
+        description="A sheet format (.slddrt) to load; its own size wins",
+    )
+
+    def model_post_init(self, __context: Any) -> None:
+        _ds.sheet_request(
+            self.paper_size,
+            self.width_mm,
+            self.height_mm,
+            self.scale,
+            self.projection,
+            self.format_file,
+        )
+
+
+class UpdateTitleBlockInput(CompatInput):
+    """Input schema for the title block fields.
+
+    Attributes:
+        title (str | None): The drawing's title (the model's Description).
+        drawing_number (str | None): The drawing number.
+        drawn_by (str | None): Who drew it.
+        date (str | None): The drawn date.
+        checked_by (str | None): Who checked it.
+        approved_by (str | None): Who approved it.
+        revision (str | None): The revision.
+        company (str | None): The company name.
+    """
+
+    title: str | None = Field(
+        default=None,
+        description="The title; written to the model's Description, which the "
+        "standard title blocks show (the part changes)",
+    )
+    drawing_number: str | None = Field(
+        default=None,
+        description="The drawing number (the standard formats show the file name)",
+    )
+    drawn_by: str | None = Field(default=None, description="Drawn by, e.g. initials")
+    date: str | None = Field(default=None, description="The drawn date")
+    checked_by: str | None = Field(default=None, description="Checked by")
+    approved_by: str | None = Field(
+        default=None, description="Approved by (engineering)"
+    )
+    revision: str | None = Field(default=None, description="The revision, e.g. 'A'")
+    company: str | None = Field(default=None, description="The company name")
+
+    def fields(self) -> dict[str, Any]:
+        """The title block fields given (other keys a caller sent are ignored)."""
+        return {
+            k: getattr(self, k)
+            for k in _ds.TITLE_FIELDS
+            if getattr(self, k) is not None
+        }
+
+    def model_post_init(self, __context: Any) -> None:
+        _ds.title_request(self.fields())
 
 
 class AutoCenterMarksInput(CompatInput):
@@ -764,33 +827,45 @@ async def register_drawing_tools(
 
     @mcp.tool()
     async def update_sheet_format(input_data: UpdateSheetFormatInput) -> dict[str, Any]:
-        """Change the active drawing's sheet format file and title-block fields.
+        """Set the active drawing's paper size, scale, projection angle or sheet format.
 
-        Not available yet: no adapter implements it, so every call returns an error with
-        `error_type: "not_supported"`. It is planned for a future release.
-        `generate_drawing_package` sets the sheet format and fills the title block when
-        it creates a drawing. Changes: once available, replaces the sheet format.
-        Returns: once available, the new format under `data`.
+        A standard size (A3, B, ...) loads its standard sheet format with a
+        title block; 'custom' takes width_mm and height_mm and has none; a
+        `format_file` brings its own size. What is left out stays as it is;
+        the views follow the sheet scale. Needs: an active drawing. Changes:
+        the sheet. Returns: `data` with `paper_size`, `width_mm`, `height_mm`,
+        `scale`, `projection` and `format_file` read back, and `previous`.
 
         Args:
-            input_data: The format. `format_file` is required; `sheet_size` and
-                the title-block fields have defaults.
+            input_data: Any of `paper_size` (with `width_mm`/`height_mm` for
+                custom), `scale`, `projection` and `format_file`.
 
         Returns:
-            dict[str, Any]: The format, or a `not_supported` error.
+            dict[str, Any]: The sheet, read back.
         """
+        input_data = normalize_input(input_data, UpdateSheetFormatInput)
         require_capability(
             adapter,
             "update_sheet_format",
-            "Active adapter does not support update_sheet_format; the "
-            "sheet format and title block were not changed.",
+            "The active adapter does not support update_sheet_format; the sheet "
+            "was not changed.",
         )
-        result = await adapter.update_sheet_format(input_data.model_dump())
-        require_success(result, "Failed to update sheet format")
+        result = await adapter.update_sheet_format(
+            input_data.paper_size,
+            input_data.width_mm,
+            input_data.height_mm,
+            input_data.scale,
+            input_data.projection,
+            input_data.format_file,
+        )
+        require_success(result, "Failed to set up the sheet")
+        data = result.data or {}
         return {
             "status": "success",
-            "message": f"Updated sheet format to {input_data.sheet_size}",
-            "data": result.data,
+            "message": f"Sheet {data.get('paper_size')} ({data.get('width_mm')} x "
+            f"{data.get('height_mm')} mm), scale {data.get('scale')}, "
+            f"{data.get('projection')} angle",
+            "data": data,
             "execution_time": result.execution_time,
         }
 
@@ -951,34 +1026,43 @@ async def register_drawing_tools(
         }
 
     @mcp.tool()
-    async def update_title_block(input_data: dict[str, Any]) -> dict[str, Any]:
-        """Fill in the active drawing's title-block fields (title, drawn by, drawing number and so on).
+    async def update_title_block(input_data: UpdateTitleBlockInput) -> dict[str, Any]:
+        """Fill in the title block: title, drawing number, drawn/checked/approved by, date, revision, company.
 
-        Not available yet: no adapter implements it, so every call returns an error with
-        `error_type: "not_supported"`. It is planned for a future release.
-        `generate_drawing_package` fills the title block when it creates a drawing, and
-        `set_custom_property` sets the properties a title block reads. Changes: once
-        available, rewrites the title-block fields. Returns: once available, the fields
-        set under `data`.
+        Each field is written as the property the standard title blocks read
+        and read back; `title` goes to the model's Description (the part
+        changes and needs saving). The reply says which sheet notes show each
+        field; a field shown nowhere (`not_shown`) needs a format that reads
+        it (update_sheet_format with a standard size). Needs: an active
+        drawing (a view of the model for `title`). Changes: the properties.
+        Returns: `data` with `fields` (each `property`, `on`, `value`,
+        `shown`), `model_changed` and `not_shown`.
 
         Args:
-            input_data: A mapping of title-block field names to values.
+            input_data: At least one field.
 
         Returns:
-            dict[str, Any]: The fields, or a `not_supported` error.
+            dict[str, Any]: The fields, read back.
         """
+        input_data = normalize_input(input_data, UpdateTitleBlockInput)
         require_capability(
             adapter,
             "update_title_block",
-            "Active adapter does not support update_title_block; the "
-            "title block was not changed.",
+            "The active adapter does not support update_title_block; the title "
+            "block was not changed.",
         )
-        result = await adapter.update_title_block(input_data)
-        require_success(result, "Failed to update title block")
+        result = await adapter.update_title_block(input_data.fields())
+        require_success(result, "Failed to update the title block")
+        data = result.data or {}
+        fields = ", ".join(
+            f"{k} {v.get('value')!r}" for k, v in (data.get("fields") or {}).items()
+        )
+        hidden = data.get("not_shown") or []
         return {
             "status": "success",
-            "message": "Title block updated successfully",
-            "data": result.data,
+            "message": f"Title block: {fields}"
+            + (f"; not shown on this sheet: {', '.join(hidden)}" if hidden else ""),
+            "data": data,
             "execution_time": result.execution_time,
         }
 
