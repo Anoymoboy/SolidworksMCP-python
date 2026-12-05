@@ -1,6 +1,6 @@
 # Tools Overview
 
-The SolidWorks MCP Server provides 280 specialized tools for CAD automation. This page is a navigation map, not a tutorial.
+The SolidWorks MCP Server provides 283 specialized tools for CAD automation. This page is a navigation map, not a tutorial.
 
 ## Read this first
 
@@ -93,7 +93,7 @@ The SolidWorks MCP Server provides 280 specialized tools for CAD automation. Thi
 
     Workflow orchestration, batch processing, and automated file operations.
 
-    [**8 tools available** :octicons-arrow-right-24:](#automation-tools)
+    [**7 tools available** :octicons-arrow-right-24:](#automation-tools)
 
 - :material-folder-cog:{ .lg .middle } **File Management**
 
@@ -139,9 +139,9 @@ The SolidWorks MCP Server provides 280 specialized tools for CAD automation. Thi
 
     ---
 
-    Variants of a part (configurations added, activated and deleted), dimension values per configuration, and global variables and equations, each read back.
+    Variants of a part (configurations added, activated and deleted), dimension values per configuration, design tables, and global variables and equations, each read back.
 
-    [**7 tools available** :octicons-arrow-right-24:](tool-catalog/configurations.md)
+    [**11 tools available** :octicons-arrow-right-24:](tool-catalog/configurations.md)
 
 - :material-chart-bell-curve:{ .lg .middle } **Simulation**
 
@@ -165,17 +165,17 @@ The SolidWorks MCP Server provides 280 specialized tools for CAD automation. Thi
 | **Engineering Data** | 8 | Medium | Dimensions, measuring, materials and properties |
 | **Analysis** | 6 | High | Engineering validation and analysis |
 | **Export** | 7 | Low | File format conversion and sharing |
-| **Automation** | 8 | High | Workflow orchestration and batch processing |
+| **Automation** | 7 | High | Workflow orchestration and batch processing |
 | **File Management** | 20 | Low | File operations, STEP/IGES/Parasolid import, session, and organization |
 | **VBA Generation** | 10 | Very High | Complex operation automation |
 | **Template Management** | 6 | Medium | Standardization and reuse |
 | **Macro Recording** | 7 | High | Workflow capture and optimization |
 | **Docs Discovery** | 2 | Medium | API and COM discovery workflows |
 | **Part Features** | 11 | Medium | Shells, drafts, ribs, linear patterns, holes, threads, combine and split, revolved, swept and lofted cuts, judged by their measured change |
-| **Configurations** | 7 | Medium | Variants of a part, dimension values per configuration, and equations, read back |
+| **Configurations** | 11 | Medium | Variants of a part, dimension values per configuration, design tables, and equations, read back |
 | **Simulation** | 19 | High | Static, frequency and buckling studies on parts and assemblies, frames, contacts, bolts and pins, and changing a setup |
 
-**Total: 280 Tools**
+**Total: 283 Tools**
 
 ## Tool Design Principles
 

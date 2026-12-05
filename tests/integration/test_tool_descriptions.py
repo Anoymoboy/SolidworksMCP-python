@@ -20,6 +20,7 @@ _MODULES = [
     "analysis",
     "automation",
     "configurations",
+    "design_tables",
     "docs_discovery",
     "drawing",
     "drawing_analysis",

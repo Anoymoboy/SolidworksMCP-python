@@ -2298,6 +2298,29 @@ Measured on SOLIDWORKS 2025 (`spikes/import/probe_import.py`):
 - The `OpenDoc6` trap in `src/utils/convert_step_to_sldprt.py`
   (`swFileRequiresRepairError`) does not apply to `LoadFile4`.
 
+## 69. Design tables
+
+Measured on SOLIDWORKS 2025 with Excel licensed
+(`spikes/design_tables/probe_design_tables.py`):
+
+- **Write the embedded worksheet.** `InsertFamilyTableNew`, then
+  `GetDesignTable().EditTable2(False)`; `IDesignTable.Worksheet` is the Excel
+  worksheet (row 2: parameter names from column B; rows 3+: a configuration
+  in column A, values in mm). `CloseFamilyTable` and `EditRebuild3` make a
+  configuration per row. `SetEntryText` cell by cell, and
+  `InsertFamilyTableOpen` with a workbook written by Excel, both leave the
+  table without values or configurations.
+- **Never remove a row**: SOLIDWORKS asks in a modal "Delete
+  Configurations?" dialog and the call hangs until someone answers.
+- **Read back** with `GetEntryText(row, col)` (row 0 the header from column
+  1). `GetHeaderText` returns garbage.
+- **Delete**: `DeleteDesignTable()` does nothing; select the
+  `DesignTableFeature` (under `Tables`) and `DeleteSelection2(0)`. The
+  configurations keep their values. `GetDesignTable()` returns a stale
+  object afterwards (`Attach` False): check the feature tree.
+- With Excel's licence expired, `SetEntryText` raises Excel's licence
+  error; the tools report `excel_unavailable` when no worksheet opens.
+
 ## Adapter wiring traps — not COM, same silent-failure shape
 
 These are not SolidWorks issues, but they fail the same way: the code imports, the tests

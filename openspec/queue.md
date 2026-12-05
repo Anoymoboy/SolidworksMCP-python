@@ -40,10 +40,10 @@ Found while rewriting the descriptions (39), plus `tutorial_simple_hole`
 - **Drawing (8):** `add_dimension` and `auto_dimension_view` (#102),
   `create_section_view`, `create_detail_view`, `update_sheet_format`,
   `update_title_block`, `add_annotation`, `check_drawing_standards`.
-- **Automation (7):** `automation_start_macro_recording`,
+- **Automation (6):** `automation_start_macro_recording`,
   `automation_stop_macro_recording`, `batch_process_files`,
-  `manage_design_table`, `execute_workflow`, `create_template`,
-  `optimize_performance`.
+  `execute_workflow`, `create_template`, `optimize_performance`
+  (`manage_design_table` was replaced by the design table tools).
 - **Macro recording (6):** `start_macro_recording`,
   `stop_macro_recording`, `analyze_macro`, `batch_execute_macros`,
   `optimize_macro`, `create_macro_library`.

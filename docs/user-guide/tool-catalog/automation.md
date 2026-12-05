@@ -6,14 +6,13 @@ and performance tuning as needed.
 
 > **Prerequisite:** Varies by operation. Batch processing requires writable source and output directories.
 
-**Total tools in this category: 8**
+**Total tools in this category: 7**
 
 ## Recommended order
 
 1. `generate_vba_code` for complex or repetitive operations
 2. `automation_start_macro_recording` and `automation_stop_macro_recording` when capturing a manual workflow
 3. `batch_process_files` for many files
-4. `manage_design_table` for configuration-driven variants
 5. `execute_workflow` for ordered multi-step pipelines
 6. `create_template` for reusable part, assembly, or drawing templates
 7. `optimize_performance` for tuning the SolidWorks environment
@@ -120,35 +119,6 @@ Run one operation (rebuild, save as, export or property update) on every matchin
 {
   "source_directory": "C:\\Temp\\mcp_demo"
 }
-```
-
----
-
-### `manage_design_table`
-
-Create, read or update a design table (an Excel sheet that drives a model's configurations).
-
-**Prerequisite:** SolidWorks running
-
-**Parameters:**
-
-| Parameter | Type | Required | Default | Description |
-|-----------|------|----------|---------|-------------|
-| `table_type` | `str?` | — | `None` | Type of design table (create, update, import) |
-| `model_path` | `str?` | — | `None` | Model path alias |
-| `table_file` | `str?` | — | `None` | Design table file alias |
-| `operation` | `str?` | — | `None` | Operation alias |
-| `auto_update` | `bool` | — | `False` | Auto update alias |
-| `create_configurations` | `bool` | — | `False` | Create configurations alias |
-| `auto_create_configurations` | `bool` | — | `False` | Auto-create alias |
-| `excel_file` | `str?` | — | `None` | Excel file path for import/export |
-| `parameters` | `List[str]` | — | `[]` | Parameters to include in design table |
-| `configurations` | `List[str]` | — | `[]` | Configuration names |
-
-**Sample call:**
-
-```json
-{}
 ```
 
 ---

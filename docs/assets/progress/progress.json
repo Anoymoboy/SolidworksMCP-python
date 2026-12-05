@@ -1,11 +1,11 @@
 {
  "tools": {
-  "total": 280,
+  "total": 283,
   "by_level": {
-   "stable": 220,
+   "stable": 224,
    "beta": 21,
    "experimental": 9,
-   "planned": 30
+   "planned": 29
   },
   "list": [
    {
@@ -695,6 +695,13 @@
     "summary": "Cut the active part by sweeping a closed profile, or a circle, along a path sketch (a channel or slot)."
    },
    {
+    "name": "create_design_table",
+    "family": "design_tables",
+    "level": "stable",
+    "reason": "",
+    "summary": "Make a family of configurations from a design table: one row per variant, one column per dimension."
+   },
+   {
     "name": "create_detail_view",
     "family": "drawing",
     "level": "stable",
@@ -905,6 +912,13 @@
     "summary": "Delete a configuration of the active part (not the active one, never the last)."
    },
    {
+    "name": "delete_design_table",
+    "family": "design_tables",
+    "level": "stable",
+    "reason": "",
+    "summary": "Delete the active part's design table; its configurations stay with their values."
+   },
+   {
     "name": "delete_equation",
     "family": "configurations",
     "level": "stable",
@@ -952,6 +966,13 @@
     "level": "stable",
     "reason": "",
     "summary": "Rebuild the SolidWorks API index on purpose. The lookups don't need it."
+   },
+   {
+    "name": "edit_design_table",
+    "family": "design_tables",
+    "level": "stable",
+    "reason": "",
+    "summary": "Change values in the active part's design table, or add rows (new configurations)."
    },
    {
     "name": "edit_equation",
@@ -1479,13 +1500,6 @@
     "summary": "Update a weldment's cut list and list its folders, or rename a folder, set its properties, exclude it, or switch automatic cut list."
    },
    {
-    "name": "manage_design_table",
-    "family": "automation",
-    "level": "planned",
-    "reason": "no adapter implements it yet.",
-    "summary": "Create, read or update a design table (an Excel sheet that drives a model's configurations)."
-   },
-   {
     "name": "manage_file_properties",
     "family": "file_management",
     "level": "planned",
@@ -1603,6 +1617,13 @@
     "level": "stable",
     "reason": "",
     "summary": "Read the displacement and von Mises stress at given points of a solved static simulation study."
+   },
+   {
+    "name": "read_design_table",
+    "family": "design_tables",
+    "level": "stable",
+    "reason": "",
+    "summary": "Read the active part's design table: its parameters and a row per configuration."
    },
    {
     "name": "rebuild_model",
@@ -1973,11 +1994,11 @@
  "com": {
   "type_library": "83A33D31-27C5-11CE-BFD4-00400513BB57x0x34x0",
   "core": {
-   "covered": 344,
+   "covered": 347,
    "total": 2838
   },
   "api": {
-   "covered": 426,
+   "covered": 435,
    "total": 5985
   },
   "interfaces": [
@@ -2027,6 +2048,7 @@
      "BlankRefGeom",
      "BlankSketch",
      "ClearSelection2",
+     "CloseFamilyTable",
      "Create3PointArc",
      "CreateArc",
      "CreateCenterLine",
@@ -2056,6 +2078,7 @@
      "GetActiveConfiguration",
      "GetActiveSketch2",
      "GetConfigurationNames",
+     "GetDesignTable",
      "GetEquationMgr",
      "GetFeatureCount",
      "GetLineCount",
@@ -2080,6 +2103,7 @@
      "InsertDeleteFace2",
      "InsertDeleteHole",
      "InsertExtendSurface",
+     "InsertFamilyTableNew",
      "InsertFeatureShell",
      "InsertGtol",
      "InsertHelix",

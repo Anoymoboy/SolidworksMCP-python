@@ -15,7 +15,6 @@ from solidworks_mcp.config import (
 )
 from solidworks_mcp.tools.automation import (
     BatchProcessInput,
-    DesignTableInput,
     GenerateVBAInput,
     PerformanceOptimizationInput,
     RecordMacroInput,
@@ -37,7 +36,7 @@ class TestAutomationTools:
         tool_count = await register_automation_tools(
             mcp_server, mock_adapter, mock_config
         )
-        assert tool_count == 8
+        assert tool_count == 7
 
     @pytest.mark.asyncio
     async def test_generate_vba_code_success(
@@ -196,50 +195,6 @@ class TestAutomationTools:
         assert result["data"]["processed_files"] == 9
         assert result["data"]["failed_files"] == 1
         mock_adapter.batch_process_files.assert_called_once()
-
-    @pytest.mark.asyncio
-    async def test_manage_design_table_success(
-        self, mcp_server, mock_adapter, mock_config
-    ):
-        """Test successful design table management."""
-        await register_automation_tools(mcp_server, mock_adapter, mock_config)
-
-        mock_adapter.manage_design_table = AsyncMock(
-            return_value=Mock(
-                is_success=True,
-                data={
-                    "design_table_file": "part_configurations.xls",
-                    "configurations_created": 5,
-                    "parameters_linked": 12,
-                    "operation": "Link Excel table",
-                    "table_rows": 6,  # Including header
-                    "table_columns": 8,
-                },
-                execution_time=1.5,
-            )
-        )
-
-        input_data = DesignTableInput(
-            model_path="configurable_part.sldprt",
-            table_file="part_configurations.xls",
-            operation="Link Excel table",
-            auto_update=True,
-            create_configurations=True,
-        )
-
-        tool_func = None
-        for tool in await mcp_server.list_tools():
-            if tool.name == "manage_design_table":
-                tool_func = tool.fn
-                break
-
-        assert tool_func is not None
-        result = await tool_func(input_data=input_data)
-
-        assert result["status"] == "success"
-        assert result["data"]["configurations_created"] == 5
-        assert result["data"]["parameters_linked"] == 12
-        mock_adapter.manage_design_table.assert_called_once()
 
     @pytest.mark.asyncio
     async def test_execute_workflow_success(
@@ -447,9 +402,6 @@ class TestAutomationTools:
                 file_pattern="*.sldprt",
             )
         )
-        table = await by_name["manage_design_table"](
-            input_data=DesignTableInput(operation="create")
-        )
         workflow = await by_name["execute_workflow"](
             input_data=WorkflowInput(
                 workflow_name="WF",
@@ -473,8 +425,6 @@ class TestAutomationTools:
         assert stop["message"]  # unconditional refusal, no adapter to check
         assert batch["status"] == "error"
         assert "does not support batch_process_files" in batch["message"]
-        assert table["status"] == "error"
-        assert "does not support manage_design_table" in table["message"]
         assert workflow["status"] == "error"
         assert "does not support execute_workflow" in workflow["message"]
         assert template["status"] == "error"
@@ -496,9 +446,6 @@ class TestAutomationTools:
         mock_adapter.batch_process_files = AsyncMock(
             side_effect=RuntimeError("batch boom")
         )
-        mock_adapter.manage_design_table = AsyncMock(
-            side_effect=RuntimeError("table boom")
-        )
         mock_adapter.execute_workflow = AsyncMock(side_effect=RuntimeError("wf boom"))
         mock_adapter.create_template = AsyncMock(side_effect=RuntimeError("tpl boom"))
         mock_adapter.optimize_performance = AsyncMock(
@@ -515,9 +462,6 @@ class TestAutomationTools:
         )
         batch = await by_name["batch_process_files"](
             input_data=BatchProcessInput(source_directory="./parts", operation="export")
-        )
-        table = await by_name["manage_design_table"](
-            input_data=DesignTableInput(operation="create")
         )
         workflow = await by_name["execute_workflow"](
             input_data=WorkflowInput(
@@ -540,8 +484,6 @@ class TestAutomationTools:
         assert start["error_type"] == "internal"
         assert batch["status"] == "error"
         assert batch["error_type"] == "internal"
-        assert table["status"] == "error"
-        assert table["error_type"] == "internal"
         assert workflow["status"] == "error"
         assert workflow["error_type"] == "internal"
         assert template["status"] == "error"
@@ -559,9 +501,6 @@ class TestAutomationTools:
         mock_adapter.batch_process_files = AsyncMock(
             return_value=Mock(is_success=False, error="batch failed")
         )
-        mock_adapter.manage_design_table = AsyncMock(
-            return_value=Mock(is_success=False, error="table failed")
-        )
         mock_adapter.execute_workflow = AsyncMock(
             return_value=Mock(is_success=False, error="workflow failed")
         )
@@ -576,9 +515,6 @@ class TestAutomationTools:
 
         batch = await by_name["batch_process_files"](
             input_data=BatchProcessInput(source_directory="./parts", operation="export")
-        )
-        table = await by_name["manage_design_table"](
-            input_data=DesignTableInput(operation="create")
         )
         workflow = await by_name["execute_workflow"](
             input_data=WorkflowInput(
@@ -596,7 +532,6 @@ class TestAutomationTools:
         )
 
         assert batch["status"] == "error" and "batch failed" in batch["message"]
-        assert table["status"] == "error" and "table failed" in table["message"]
         assert (
             workflow["status"] == "error" and "workflow failed" in workflow["message"]
         )
@@ -755,21 +690,4 @@ class TestAutomationExceptionPaths:
         result = await fn(
             BatchProcessInput(source_directory="/tmp", operation_type="rebuild")
         )
-        assert result["status"] == "error"
-
-    @pytest.mark.asyncio
-    async def test_manage_design_table_exception(self):
-        """Line 506 — exception in manage_design_table."""
-        from solidworks_mcp.tools.automation import (
-            DesignTableInput,
-            register_automation_tools,
-        )
-
-        mcp = _make_mcp()
-        adapter = MockSolidWorksAdapter({})
-        adapter.manage_design_table = AsyncMock(side_effect=RuntimeError("dt boom"))
-        await register_automation_tools(mcp, adapter, _make_config())
-
-        fn = await _get_tool(mcp, "manage_design_table")
-        result = await fn(DesignTableInput(table_type="create", excel_file="test.xlsx"))
         assert result["status"] == "error"

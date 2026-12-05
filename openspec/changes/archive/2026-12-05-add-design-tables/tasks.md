@@ -32,25 +32,25 @@ The probe part: a 60 x 40 x 10 mm block (depth `D1@Boss-Extrude1`).
 
 ## 2. Phase A: the four tools
 
-- [ ] 2.1 Pure helpers in `adapters/solidworks/design_tables.py`: input
+- [x] 2.1 Pure helpers in `adapters/solidworks/design_tables.py`: input
   checks, the sheet layout, the table read-back, messages. Verify: unit
   tests at 100 %.
-- [ ] 2.2 Every layer and the real adapter; the mock table. Verify: base,
+- [x] 2.2 Every layer and the real adapter; the mock table. Verify: base,
   wrapper, mock and fake-COM tests.
-- [ ] 2.3 Tools in `tools/design_tables.py`; `manage_design_table` removed;
+- [x] 2.3 Tools in `tools/design_tables.py`; `manage_design_table` removed;
   support levels, hints, classifier rules, tool counts (280 → 283). Verify:
   tool tests.
-- [ ] 2.4 Live tests (`tests/live/test_live_sw_design_tables.py`): three
+- [x] 2.4 Live tests (`tests/live/test_live_sw_design_tables.py`): three
   lengths (24 000, 48 000, 72 000 mm3), an unknown dimension refused, `Long`
   edited to 40 and `XL` added, the table deleted with the values kept.
   Verify: passing live.
 
 ## 3. Phase B: docs and close-out
 
-- [ ] 3.1 Docs: the configurations catalog page, tool counts, API coverage,
+- [x] 3.1 Docs: the configurations catalog page, tool counts, API coverage,
   pitfalls, `SKILL.md` (a line under Variants) and
   `references/configurations.md`. Verify: `mkdocs build --strict`, the
   tool-count check and the skill tests.
-- [ ] 3.2 Commit the probe; archive the change and sync the specs. Verify:
+- [x] 3.2 Commit the probe; archive the change and sync the specs. Verify:
   `openspec/specs/tools/design-tables/spec.md` exists and the usage-skill
   spec carries the change.

@@ -1,6 +1,6 @@
-# Tool Catalog — All 280 Tools
+# Tool Catalog — All 283 Tools
 
-This reference documents all **280 MCP tools** registered by the SolidWorks MCP server.
+This reference documents all **283 MCP tools** registered by the SolidWorks MCP server.
 Each section covers one functional category with parameter tables and copy-paste sample calls.
 
 ![Tool categories overview — 109 tools across 12 functional areas](../../assets/images/tool-categories-overview.svg)
@@ -11,7 +11,7 @@ Each section covers one functional category with parameter tables and copy-paste
 |----------|-------|-------------|
 | [Modeling Tools](modeling.md) | 33 | Create and manipulate SolidWorks parts, assemblies, and drawings — sketches, extrusions, revolves, dimensions, feature renaming, chamfers/fillets, mates (list, edit, delete), and the document unit system. |
 | [Part Feature Tools](part-features.md) | 11 | Shells, drafts, ribs, linear patterns, Hole Wizard holes, cosmetic threads, combining and splitting bodies, and revolved, swept and lofted cuts, each judged by the volume change it made (a feature that changes nothing is removed and reported). |
-| [Configuration Tools](configurations.md) | 7 | Variants of a part: add, activate and delete configurations, dimension values kept to one configuration or applied to all, and global variables and equations, each read back.
+| [Configuration Tools](configurations.md) | 11 | Variants of a part: add, activate and delete configurations, dimension values kept to one configuration or applied to all, design tables that drive a family of configurations, and global variables and equations, each read back.
 | [Sketching Tools](sketching.md) | 25 | Build 2-D sketch geometry (lines, circles, arcs, splines, polygons), constrain and dimension it, trim, extend, fillet, chamfer or split it, and convert model edges into it. |
 | [Drawing Tools](drawing.md) | 24 | Create and edit 2-D technical drawings: sheets, revision tables, section, detail, projected and auxiliary views from model points, balloons, notes and annotations. |
 | [Drawing Analysis Tools](drawing-analysis.md) | 8 | Quality-gate your drawings by analyzing dimensions, annotations, view coverage, standards compliance, and completeness. |
@@ -23,7 +23,7 @@ Each section covers one functional category with parameter tables and copy-paste
 | [Analysis Tools](analysis.md) | 6 | Check a finished part or assembly against expected values, and extract mass, volume, center of mass, inertia, interference and material metadata. |
 | [Export Tools](export.md) | 7 | Convert SolidWorks models to industry-standard interchange and manufacturing formats such as STEP, IGES, STL, DWG, PDF, and images. |
 | [File Management Tools](file-management.md) | 20 | Open, save, and manage SolidWorks documents; import STEP, IGES and Parasolid files; load parts and assemblies, switch the active document, enumerate what's open, inspect model metadata, classify model families, and read the live UI selection. |
-| [Automation Tools](automation.md) | 8 | Orchestrate multi-step workflows, run batch file processing, manage design tables, and tune performance settings. |
+| [Automation Tools](automation.md) | 7 | Orchestrate multi-step workflows, run batch file processing, and tune performance settings. |
 | [VBA Generation Tools](vba-generation.md) | 10 | Generate and execute VBA macro code for operations that exceed direct COM call complexity or require procedural automation. |
 | [Template Management Tools](template-management.md) | 6 | Create, extract, apply, compare, and manage SolidWorks document templates in a reusable library workflow. |
 | [Macro Recording Tools](macro-recording.md) | 7 | Record, replay, analyze, and optimize SolidWorks VBA macros, including macro libraries and batch execution workflows. |

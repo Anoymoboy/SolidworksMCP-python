@@ -271,6 +271,8 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
         self._mock_view_sheet: dict[str, str] = {}
         # Revision rows of each sheet's revision table, by sheet.
         self._mock_revisions: dict[str, list[dict[str, Any]]] = {}
+        # Design tables by part: parameters and rows ({configuration, values}).
+        self._mock_design_tables: dict[str, dict[str, Any]] = {}
         self._mock_drawing_props: dict[str, str] = {}
         self._mock_model_props: dict[str, str] = {}
         # Reference planes created via create_reference_plane, in creation
@@ -4864,6 +4866,171 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
     def _mock_set_active(self, configs: dict[str, Any], name: str) -> None:
         configs["active"] = name
         self._current_model.configuration = name
+
+    def _mock_table_reply(
+        self, table: dict[str, Any], wanted: dict[str, dict[str, float]]
+    ) -> AdapterResult[dict[str, Any]]:
+        configs = self._mock_configs()
+        for config, row in wanted.items():
+            if config not in configs["names"]:
+                configs["names"].append(config)
+                configs["values"][config] = {}
+            configs["values"][config].update(row)
+        self._operation_count += 1
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data={
+                "table": {
+                    "parameters": list(table["parameters"]),
+                    "rows": [
+                        {
+                            "configuration": r["configuration"],
+                            "values": {p: f"{v:g}" for p, v in r["values"].items()},
+                        }
+                        for r in table["rows"]
+                    ],
+                },
+                "values": {c: dict(v) for c, v in wanted.items()},
+                "configurations": list(configs["names"]),
+            },
+        )
+
+    async def create_design_table(
+        self, parameters: list[str], rows: list[dict[str, Any]]
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mock a design table: a configuration per row on the mock's dimensions."""
+        from .solidworks import design_tables as _dt
+
+        try:
+            params = _dt.parameter_names(parameters)
+            checked = _dt.design_rows(rows, len(params))
+        except ValueError as exc:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
+        guard = self._mock_config_guard("create_design_table")
+        if guard is not None:
+            return guard
+        key = self._mock_doc_key()
+        if key in self._mock_design_tables:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=_dt.HAS_TABLE)
+        for param in params:
+            if param not in self._dimensions:
+                return AdapterResult(
+                    status=AdapterResultStatus.ERROR,
+                    error=f"Dimension {param!r} not found; use list_model_dimensions "
+                    "for full names such as 'D1@Boss-Extrude1'.",
+                )
+        table = {
+            "parameters": params,
+            "rows": [
+                {
+                    "configuration": r["configuration"],
+                    "values": dict(zip(params, r["values"], strict=True)),
+                }
+                for r in checked
+            ],
+        }
+        self._mock_design_tables[key] = table
+        return self._mock_table_reply(
+            table, {r["configuration"]: dict(r["values"]) for r in table["rows"]}
+        )
+
+    async def read_design_table(self) -> AdapterResult[dict[str, Any]]:
+        """Mock reading the design table."""
+        guard = self._mock_config_guard("read_design_table")
+        if guard is not None:
+            return guard
+        table = self._mock_design_tables.get(self._mock_doc_key())
+        if table is None:
+            data: dict[str, Any] = {"exists": False, "parameters": [], "rows": []}
+        else:
+            data = {
+                "exists": True,
+                "parameters": list(table["parameters"]),
+                "rows": [
+                    {
+                        "configuration": r["configuration"],
+                        "values": {p: f"{v:g}" for p, v in r["values"].items()},
+                    }
+                    for r in table["rows"]
+                ],
+            }
+        return AdapterResult(status=AdapterResultStatus.SUCCESS, data=data)
+
+    async def edit_design_table(
+        self,
+        cells: dict[str, dict[str, float]] | None = None,
+        add_rows: list[dict[str, Any]] | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mock changing cells and adding rows."""
+        from .solidworks import design_tables as _dt
+
+        def _error(message: str) -> AdapterResult[dict[str, Any]]:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=message)
+
+        try:
+            edits = _dt.cell_edits(cells)
+            if not edits and not add_rows:
+                raise ValueError("Give cells to change or add_rows: nothing to edit.")
+        except ValueError as exc:
+            return _error(str(exc))
+        guard = self._mock_config_guard("edit_design_table")
+        if guard is not None:
+            return guard
+        table = self._mock_design_tables.get(self._mock_doc_key())
+        if table is None:
+            return _error(_dt.NO_TABLE)
+        params = table["parameters"]
+        rows = {r["configuration"]: r for r in table["rows"]}
+        try:
+            new = _dt.design_rows(add_rows, len(params), "add_rows") if add_rows else []
+        except ValueError as exc:
+            return _error(str(exc))
+        wanted: dict[str, dict[str, float]] = {}
+        for config, row in edits.items():
+            found = _dt.match_name(config, list(rows))
+            if found is None:
+                return _error(
+                    f"No row {config!r} in the design table; it has: {', '.join(rows)}."
+                )
+            for param, value in row.items():
+                column = _dt.match_name(param, params)
+                if column is None:
+                    return _error(
+                        f"No parameter {param!r} in the design table; it has: "
+                        f"{', '.join(params)}."
+                    )
+                wanted.setdefault(found, {})[column] = value
+        for row in new:
+            if _dt.match_name(row["configuration"], list(rows)) is not None:
+                return _error(
+                    f"The design table already has a row {row['configuration']!r}: "
+                    "change it with cells."
+                )
+            wanted[row["configuration"]] = dict(zip(params, row["values"], strict=True))
+        for config, values in wanted.items():
+            if config in rows:
+                rows[config]["values"].update(values)
+            else:
+                table["rows"].append({"configuration": config, "values": dict(values)})
+        return self._mock_table_reply(table, wanted)
+
+    async def delete_design_table(self) -> AdapterResult[dict[str, Any]]:
+        """Mock deleting the design table; the configurations stay."""
+        from .solidworks import design_tables as _dt
+
+        guard = self._mock_config_guard("delete_design_table")
+        if guard is not None:
+            return guard
+        if self._mock_design_tables.pop(self._mock_doc_key(), None) is None:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=_dt.NO_TABLE)
+        self._operation_count += 1
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data={
+                "deleted": True,
+                "configurations": list(self._mock_configs()["names"]),
+            },
+        )
 
     async def add_configuration(
         self,

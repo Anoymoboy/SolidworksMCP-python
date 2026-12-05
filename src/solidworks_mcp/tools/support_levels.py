@@ -102,7 +102,6 @@ SUPPORT_LEVELS: dict[str, Support] = {
     "create_template": _PLANNED,
     "execute_workflow": _PLANNED,
     "generate_vba_code": _UNCHECKED,
-    "manage_design_table": _PLANNED,
     "optimize_performance": _PLANNED,
     # docs_discovery
     "discover_solidworks_docs": _STABLE,
@@ -313,6 +312,10 @@ SUPPORT_LEVELS: dict[str, Support] = {
     "create_cut_sweep": _STABLE,
     "create_cut_loft": _STABLE,
     "add_configuration": _STABLE,
+    "create_design_table": _STABLE,
+    "read_design_table": _STABLE,
+    "edit_design_table": _STABLE,
+    "delete_design_table": _STABLE,
     "activate_configuration": _STABLE,
     "delete_configuration": _STABLE,
     "list_equations": _STABLE,

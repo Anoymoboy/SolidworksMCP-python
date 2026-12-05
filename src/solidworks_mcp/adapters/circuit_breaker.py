@@ -2758,6 +2758,46 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
             input_dict={"count": count},
         )
 
+    async def create_design_table(
+        self, parameters: list[str], rows: list[dict[str, Any]]
+    ) -> AdapterResult[dict[str, Any]]:
+        """create_design_table through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "create_design_table",
+            lambda: self.adapter.create_design_table(parameters, rows),
+            input_dict={"parameters": parameters, "rows": rows},
+            error_results_are_failures=False,
+        )
+
+    async def read_design_table(self) -> AdapterResult[dict[str, Any]]:
+        """read_design_table through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "read_design_table",
+            lambda: self.adapter.read_design_table(),
+            error_results_are_failures=False,
+        )
+
+    async def edit_design_table(
+        self,
+        cells: dict[str, dict[str, float]] | None = None,
+        add_rows: list[dict[str, Any]] | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """edit_design_table through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "edit_design_table",
+            lambda: self.adapter.edit_design_table(cells, add_rows),
+            input_dict={"cells": cells, "add_rows": add_rows},
+            error_results_are_failures=False,
+        )
+
+    async def delete_design_table(self) -> AdapterResult[dict[str, Any]]:
+        """delete_design_table through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "delete_design_table",
+            lambda: self.adapter.delete_design_table(),
+            error_results_are_failures=False,
+        )
+
     async def import_model(
         self, file_path: str, save_as: str | None = None
     ) -> AdapterResult[dict[str, Any]]:

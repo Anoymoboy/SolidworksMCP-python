@@ -8,12 +8,23 @@ The package SHALL include a skill named `solidworks-mcp`: a `SKILL.md` with
 a name and a description in its frontmatter, plus reference files. It SHALL
 cover:
 
+- starting from a supplier's STEP, IGES or Parasolid file with
+  `import_model` (optionally saved as a SOLIDWORKS file), read back;
 - the build order: create or open a document, `create_sketch`, draw,
   `exit_sketch`, then the feature tool; and `verify_model` as the last step;
+- editing the open sketch: `sketch_trim`, `sketch_extend`,
+  `sketch_convert_entities`, `sketch_fillet`, `sketch_chamfer` and
+  `sketch_split`, each reading the sketch back;
+- cutting by revolving, sweeping or lofting sketches: `create_cut_revolve`,
+  `create_cut_sweep` and `create_cut_loft`, each checked by the volume it
+  removes;
 - units: inputs in millimetres and degrees, naming each input that takes
   metres instead;
 - choosing planes, faces and edges, and preferring a whole face over a point
   on an edge;
+- the mates of an assembly: `list_mates` to see them, `edit_mate` to change
+  a distance, an angle or the alignment, `delete_mate` to remove one, each
+  read back;
 - identifying a face from a description by its geometry with `list_faces`
   (surface type, size, convexity, groups) before acting on it, and passing
   its `point_on_face_mm` to the tool that acts on it;
@@ -22,9 +33,9 @@ cover:
   `configurations` (this, all or names) and `get_dimension` with
   `configuration`; global variables and equations with `list_equations`,
   `add_equation`, `edit_equation` and `delete_equation`, each value read
-  back after the rebuild; and a family of variants from a design table with
-  `create_design_table`, `read_design_table`, `edit_design_table` and
-  `delete_design_table`;
+  back after the rebuild; a family of configurations from a design table
+  with `create_design_table`, `read_design_table`, `edit_design_table`
+  and `delete_design_table` (Excel required), each value read back;
 - the part features: `add_shell` (walls and removed faces), `add_draft`
   (neutral face and angle), `add_rib` (an open sketch), `pattern_linear`
   (rows and grids), `add_hole` (standard holes by size, tapped holes with
@@ -68,10 +79,13 @@ cover:
   place (or `component_stress` per component), each checked against a hand
   estimate;
 - the drawing workflow: `create_drawing` and `create_drawing_view`, then
-  `create_section_view`, `create_detail_view` and `create_projected_view`
-  from model points; `insert_model_dimensions`, then `add_dimension` and
+  `create_section_view`, `create_detail_view`, `create_projected_view` and
+  `create_auxiliary_view` from model points; `add_balloons` on an assembly
+  view; `insert_model_dimensions`, then `add_dimension` and
   `add_hole_callout` for what the model's dimensions miss;
-  `update_sheet_format` and `update_title_block`; then
+  `update_sheet_format` and `update_title_block`; more sheets with
+  `add_sheet`, `activate_sheet`, `list_sheets` and `delete_sheet`;
+  revisions with `add_revision` and `list_revisions`; then
   `validate_drawing_completeness`, fixing each finding with the tool it
   names, and the analyses to read every value back;
 - reading back after every change, and what a success does and does not
@@ -163,10 +177,3 @@ cover:
   for the section and the dimension
 - **AND** tells it to finish with `validate_drawing_completeness` and fix
   every finding
-
-#### Scenario: An agent is asked for a family of sizes
-
-- **WHEN** an agent is asked for a part in five lengths
-- **THEN** the skill leads it to `create_design_table` with the length's
-  dimension name and a row per length
-- **AND** tells it to check each configuration's value and volume
