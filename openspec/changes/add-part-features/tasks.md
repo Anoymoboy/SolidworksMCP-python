@@ -70,7 +70,7 @@ followed by `NewDocument` failing, means SOLIDWORKS needs a restart (pitfall
   directions. Verify: base, wrapper, mock and fake-COM tests.
 - [x] 3.3 Tool, support level, hints, classifier rules, tool counts.
   Verify: tool tests.
-- [ ] 3.4 Live tests: the row of holes (0.5 %), the grid, a pattern of an
+- [x] 3.4 Live tests: the row of holes (0.5 %), the grid, a pattern of an
   unknown feature refused. Verify: passing live, then the user's sign-off.
 
 ## 4. Phase C: holes and cosmetic threads
