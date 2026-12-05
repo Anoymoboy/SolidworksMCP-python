@@ -240,7 +240,7 @@ SUPPORT_LEVELS: dict[str, Support] = {
     "get_file_properties": _UNCHECKED,
     "get_model_info": _STABLE,
     "get_selected_entities": _STABLE,
-    "list_configurations": _UNCHECKED,
+    "list_configurations": _STABLE,
     "list_features": _STABLE,
     "list_open_documents": _STABLE,
     "load_assembly": _UNCHECKED,
@@ -286,7 +286,7 @@ SUPPORT_LEVELS: dict[str, Support] = {
     "delete_feature": _beta(
         "on SolidWorks its message doesn't name the dependent features it removed."
     ),
-    "get_dimension": _UNCHECKED,
+    "get_dimension": _STABLE,
     "insert_component": _STABLE,
     "list_components": _STABLE,
     "mirror_feature": _beta("mirroring a cut is reported as an error."),
@@ -295,6 +295,9 @@ SUPPORT_LEVELS: dict[str, Support] = {
     "add_shell": _STABLE,
     "add_draft": _STABLE,
     "add_rib": _STABLE,
+    "add_configuration": _STABLE,
+    "activate_configuration": _STABLE,
+    "delete_configuration": _STABLE,
     "pattern_linear": _STABLE,
     "add_hole": _STABLE,
     "add_cosmetic_thread": _STABLE,

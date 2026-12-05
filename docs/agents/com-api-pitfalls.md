@@ -2051,6 +2051,39 @@ value exactly.
   whole body and `PostSplitBody2` builds a Split that changes nothing. Judge
   the split by the body count.
 
+## 59. Configurations, dimensions per configuration, and equations
+
+- **`AddConfiguration2(name, "", "", 0, "", "", True)`** copies the
+  active configuration and activates the new one; option 128
+  (`DontActivate`) adds it without switching. The copy keeps every
+  dimension value (the volume is unchanged).
+- **`ShowConfiguration2(name)`** returns True, or False for an unknown
+  name. **`DeleteConfiguration2(name)`** returns False (and deletes
+  nothing) for the active configuration, the last one and an unknown name.
+- **`IDimension.SetSystemValue3(value, which, names)`** (1 this, 2 all,
+  3 named, names a `VT_ARRAY|VT_BSTR`) applies as asked and returns 0, but
+  it also returns 0 for an unknown name: check names first.
+- **Do not read back with `GetSystemValue3(3, [name])`.** It returns 0.0
+  for a configuration that needs a rebuild (any configuration a scope-2 set
+  touched) and for an unknown name, while the value is really there. Read
+  in a configuration by activating it, reading `SystemValue`, and switching
+  back.
+- **Equations: use `IEquationMgr.Add2(index, text, True)`**, not `Add3`.
+  `Add3` and `SetEquationAndConfigurationOption` return -1 under late
+  binding with every `ConfigNames` form tried (None, a list, `VT_BSTR` and
+  `VT_VARIANT` arrays, `VT_EMPTY`) and for every scope, so equations are
+  added for all configurations only. `Add2` returns the new index
+  (-1 appends, 0 inserts at the front) or -1 for an unknown name, bad
+  syntax or a circular equation, and then adds nothing.
+- **Edit by putting the indexed `Equation` property:**
+  `eq._oleobj_.Invoke(dispid, 0, DISPATCH_PROPERTYPUT, 0, i, text)`. A bad
+  text is dropped silently (the old text stays): read `Equation(i)` back.
+- **`Value(i)` is in model units** (25.0 for a 25 mm depth). `Delete(i)`
+  returns -1 for a bad index. `EvaluateAll` returns -1 even when every
+  equation is fine, and `Status` echoes the last call's result: neither is
+  a check. `EditRebuild3` alone makes dimensions follow.
+- `GetCount` must be flagged as a method, or it reads as a bound method.
+
 ## Adapter wiring traps — not COM, same silent-failure shape
 
 These are not SolidWorks issues, but they fail the same way: the code imports, the tests
