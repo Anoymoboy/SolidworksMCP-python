@@ -73,15 +73,15 @@ folder, and a drawing of it with a front view at 1:1.
 
 ## 3. Phase B: dimensions and hole callouts
 
-- [ ] 3.1 Helpers in `adapters/solidworks/drawing_dimensions.py`: kinds,
+- [x] 3.1 Helpers in `adapters/solidworks/drawing_dimensions.py`: kinds,
   points, offsets, the dimension description, messages. Verify: unit tests
   at 100 %.
-- [ ] 3.2 Every layer and the real adapter: `add_dimension`,
+- [x] 3.2 Every layer and the real adapter: `add_dimension`,
   `auto_dimension_view`, `add_hole_callout`, `analyze_drawing_dimensions`.
   Verify: base, wrapper, mock and fake-COM tests.
-- [ ] 3.3 Tools, support levels, hints, classifier rules, tool counts
+- [x] 3.3 Tools, support levels, hints, classifier rules, tool counts
   (258 → 259). Verify: tool tests.
-- [ ] 3.4 Live tests (`tests/live/test_live_sw_drawing_dimensions.py`):
+- [x] 3.4 Live tests (`tests/live/test_live_sw_drawing_dimensions.py`):
   60 mm width and 10 mm diameter read back, the hole callout's text, a
   point on nothing refused, auto-dimensioning counted. Verify: passing
   live, then the user's sign-off.

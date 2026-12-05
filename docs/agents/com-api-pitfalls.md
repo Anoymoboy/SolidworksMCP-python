@@ -2117,10 +2117,16 @@ Measured on SOLIDWORKS 2025 with a 60 x 40 x 10 mm plate and a 10 mm hole
   `SelectByID2(name, "DRAWINGVIEW", 0, 0, 0, False, 0, <VT_DISPATCH null>,
   0)` before each `CreateUnfoldedViewAt3(x, y, 0, False)`; the side is where
   the point lies. `Type` 4. Without re-selecting, a second call returns None.
-- **Dimensions:** select edges with `SelectByID2("", "EDGE", sheet_x,
-  sheet_y, 0, ...)` at the mapped point, nudged into the part (a point
-  exactly on the outer edge can miss), then `IModelDoc2.AddDimension2(x, y,
-  0)`: two parallel edges give their distance (`Type2` 2), a circle its
+- **Picking view geometry by a model point:** `IView.GetVisibleEntities2(
+  <VT_DISPATCH null>, 1)` lists the view's edges; the one whose
+  `IEdge.GetClosestPointOn(x, y, z)` (model metres) is nearest the point is
+  exact (0.0 mm on the plate), and `IView.SelectEntity(edge, append)` selects
+  it. `SelectByID2("", "EDGE", sheet_x, sheet_y, ...)` at the mapped point
+  also works but misses a point exactly on an outer edge. **A detail view
+  lists no visible entities, and `SelectByID2` finds nothing in it in sheet
+  or its own coordinates**: dimension in the parent view.
+- **Dimensions:** with the edges selected, `IModelDoc2.AddDimension2(x, y,
+  0)` (sheet metres for the text): two parallel edges give their distance (`Type2` 2), a circle its
   diameter (`Type2` 6, prefix `<MOD-DIAM>`). `IModelDocExtension.AddDimension`
   returned None. Read `GetDimension2(0).Value` (mm). A point off the part
   selects nothing.

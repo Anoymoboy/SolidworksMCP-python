@@ -50,7 +50,9 @@ The server SHALL implement `add_dimension` (`view`, `kind` `horizontal`,
 the edges or vertices to dimension. Each reply SHALL carry what was selected
 and every dimension added with its `value` (mm, or degrees for an angle) and
 `text` as SOLIDWORKS reads them back. A point that selects nothing in the
-view SHALL be an error naming the point, with nothing added.
+view SHALL be an error naming the point, with nothing added. A dimension
+asked for in a detail view SHALL be an error naming its parent view (its
+edges cannot be picked).
 
 #### Scenario: The plate's width and the hole's diameter
 - **WHEN** `add_dimension` is `horizontal` between points on the plate's

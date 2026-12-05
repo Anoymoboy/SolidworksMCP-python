@@ -124,4 +124,4 @@ async def test_callout_auto_and_a_detail(scratch, tmp_path):
         tools["analyze_drawing_dimensions"], {}, "analyze_drawing_dimensions"
     )
     assert listed["data"]["per_view"][detail["data"]["name"]] == 0
-    assert listed["data"]["per_view"][front] == auto["data"]["dimensions_in_view"] + 1
+    assert listed["data"]["per_view"][front] == auto["data"]["dimensions_in_view"]

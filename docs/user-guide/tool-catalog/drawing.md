@@ -42,7 +42,8 @@ Dimension view geometry picked by model points (mm, as `list_edges` reports
 them): two points for a distance or an angle, one on a circle or arc for a
 diameter or radius. The dimension reads the model; its value and text are
 read back. `insert_model_dimensions` brings in the model's own dimensions;
-use this for what they miss.
+use this for what they miss. Dimensions go in model, projected and section
+views; a detail view's edges can't be picked, so dimension in its parent.
 
 | Parameter | Type | Required | Default | Description |
 |-----------|------|----------|---------|-------------|
