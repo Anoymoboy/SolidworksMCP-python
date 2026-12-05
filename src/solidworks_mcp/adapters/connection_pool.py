@@ -953,6 +953,24 @@ class ConnectionPoolAdapter(SolidWorksAdapter):
             ),
         )
 
+    async def combine_bodies(
+        self,
+        operation: str,
+        bodies: list[Any],
+        main_body: list[float] | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """combine_bodies using pool."""
+        return await self._execute_with_pool(
+            "combine_bodies",
+            lambda adapter: adapter.combine_bodies(operation, bodies, main_body),
+        )
+
+    async def split_body(self, plane: str) -> AdapterResult[dict[str, Any]]:
+        """split_body using pool."""
+        return await self._execute_with_pool(
+            "split_body", lambda adapter: adapter.split_body(plane)
+        )
+
     async def add_hole(
         self,
         points: list[Any],

@@ -1666,6 +1666,34 @@ class SolidWorksAdapter(ABC):
         """
         return self._not_implemented("add_cosmetic_thread")
 
+    async def combine_bodies(
+        self,
+        operation: str,
+        bodies: list[Any],
+        main_body: list[float] | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Add, subtract or intersect solid bodies named by a point on each.
+
+        ``add`` and ``common`` take two or more ``bodies``; ``subtract``
+        takes ``main_body`` (kept) and the ``bodies`` taken away from it.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``name``, ``operation``,
+            ``main_body``, ``bodies`` (names), ``bodies_after`` (each body's
+            ``name`` and ``volume_mm3``) and ``change``.
+        """
+        return self._not_implemented("combine_bodies")
+
+    async def split_body(self, plane: str) -> AdapterResult[dict[str, Any]]:
+        """Split the solid bodies a reference plane cuts, keeping every piece.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``name``, ``plane``,
+            ``bodies_after`` (each body's ``name`` and ``volume_mm3``) and
+            ``change``.
+        """
+        return self._not_implemented("split_body")
+
     async def create_solid_copy(
         self, output_path: str | None = None
     ) -> AdapterResult[dict[str, Any]]:

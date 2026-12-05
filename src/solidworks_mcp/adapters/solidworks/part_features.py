@@ -21,6 +21,12 @@ Measured live on SOLIDWORKS 2025 (``spikes/features/probe_part_features.py``;
   to the hole's position sketch (its first sub-feature).
 * Cosmetic thread: the circular edge at mark 0, then
   ``InsertCosmeticThread3(8, "Machine Threads", size, minor, 0, length, "")``.
+* Combine: ``InsertCombineFeature(code, main, bodies)``, 15903 add, 15902
+  subtract, 15901 common. Subtract takes the main body and the others;
+  add and common need a null main body and every body in the array.
+* Split: the plane at mark 1, ``PreSplitBody()`` gives the pieces, then
+  ``PostSplitBody2(pieces, False, origins, paths, "")`` with one null origin
+  and one empty path per piece (empty arrays split nothing).
 * Linear pattern: the seed features at mark 4, direction 1 at mark 1 and
   direction 2 at mark 2, then ``FeatureLinearPattern5`` with ``DName`` empty
   for an edge, the plane's or axis's name otherwise. Patterns of cuts work.
@@ -411,6 +417,64 @@ def thread_minor_mm(size: str) -> float:
     return round(float(size[1:]) - 1.0825 * ISO_PITCH[size], 4)
 
 
+# ---- combining and splitting bodies (pure) -----------------------------------------
+
+#: ``swBodyOperationType_e`` for each operation.
+COMBINE_OPERATIONS = {"add": 15903, "subtract": 15902, "common": 15901}
+
+
+def normalize_combine(operation: Any, bodies: Any, main_body: Any) -> dict[str, Any]:
+    """Check a ``combine_bodies`` request.
+
+    Returns:
+        dict: ``operation``, ``code``, ``bodies`` (points) and ``main_body``
+        (a point, for ``subtract``; None otherwise).
+
+    Raises:
+        ValueError: With a sentence saying what is wrong.
+    """
+    op = str(operation).strip().lower() if operation is not None else ""
+    if op not in COMBINE_OPERATIONS:
+        raise ValueError(
+            f"operation must be one of {', '.join(COMBINE_OPERATIONS)} (got {operation!r})."
+        )
+    if not isinstance(bodies, (list, tuple)) or not all(is_point(b) for b in bodies):
+        raise ValueError(
+            "bodies must be a list of [x, y, z] points (mm), one on a face of each body."
+        )
+    points = [[float(c) for c in b] for b in bodies]
+    if op == "subtract":
+        if not is_point(main_body):
+            raise ValueError(
+                "subtract needs main_body: a point (mm) on the body to keep, and "
+                "bodies: points on the bodies to take away from it."
+            )
+        if not points:
+            raise ValueError("subtract needs at least one body to take away.")
+        main = [float(c) for c in main_body]
+    else:
+        if main_body is not None:
+            raise ValueError(f"main_body applies to subtract; {op} takes only bodies.")
+        if len(points) < 2:
+            raise ValueError(f"{op} needs at least two bodies.")
+        main = None
+    return {
+        "operation": op,
+        "code": COMBINE_OPERATIONS[op],
+        "bodies": points,
+        "main_body": main,
+    }
+
+
+def plane_name(value: Any) -> str:
+    """A reference plane's name, stripped."""
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError(
+            f"plane must be a reference plane's name, e.g. 'Right Plane' (got {value!r})."
+        )
+    return value.strip()
+
+
 def check_shell_thickness(thickness_mm: float, box_size_mm: Any) -> None:
     """Refuse a wall at least half the part's smallest size."""
     try:
@@ -719,6 +783,45 @@ def read_hole(adapter: Any, feature: Any, cosmetic: bool) -> dict[str, Any]:
     out = hole_read_back(raw)
     if cosmetic:
         out["cosmetic_thread"] = raw.get("CosmeticThreadType") == 1
+    return out
+
+
+def body_at_point(adapter: Any, point: list[float]) -> tuple[Any, str]:
+    """The solid body with a face at ``point`` (mm), and its name.
+
+    Raises:
+        LookupError: When the point is on no face of a solid body.
+    """
+    from .face_selection import FaceEdgeSelector
+
+    selector = FaceEdgeSelector(adapter)
+    try:
+        face = selector.face_at_point(selector.faces(), point)
+    except LookupError:
+        raise LookupError(
+            f"Body point {point} mm is not on a face of a solid body of the part."
+        ) from None
+    body = adapter._attempt(lambda: face.handle.GetBody())
+    name = adapter._attempt(lambda: body.Name) if body is not None else None
+    if body is None or not name:
+        raise LookupError(f"The body at {point} mm could not be read.")
+    return body, str(name)
+
+
+def body_volumes(adapter: Any) -> list[dict[str, Any]]:
+    """Every solid body's name and volume (mm3)."""
+    from .io import _bodies_volume_mm3, _solid_bodies, _sw_type_info
+
+    part = _sw_type_info.flagged(adapter.currentModel, "IPartDoc")
+    out = []
+    for body in _solid_bodies(adapter, part) or []:
+        volume = _bodies_volume_mm3(adapter, [body])
+        out.append(
+            {
+                "name": adapter._attempt(lambda b=body: str(b.Name)),
+                "volume_mm3": None if volume is None else round(volume, 4),
+            }
+        )
     return out
 
 
@@ -1176,3 +1279,112 @@ class SolidWorksPartFeaturesMixin:
             }
 
         return self._part_feature("add_cosmetic_thread", _thread)
+
+    async def combine_bodies(
+        self,
+        operation: str,
+        bodies: list[Any],
+        main_body: list[float] | None = None,
+    ) -> Any:
+        """See ``SolidWorksAdapter.combine_bodies``."""
+        from .simulation import _invalid
+
+        try:
+            req = normalize_combine(operation, bodies, main_body)
+        except ValueError as exc:
+            return _invalid(str(exc))
+
+        def _combine() -> dict[str, Any]:
+            from .com_utils import flag
+            from .io import _sw_type_info
+            from .simulation import _variant
+
+            picked = [body_at_point(self, point) for point in req["bodies"]]
+            main = body_at_point(self, req["main_body"]) if req["main_body"] else None
+            names = [name for _body, name in picked]
+            if len(set(names)) != len(names):
+                raise ValueError(
+                    f"Two body points name the same body ({', '.join(names)}); give "
+                    "one point per body."
+                )
+            if main is not None and main[1] in names:
+                raise ValueError(
+                    f"main_body {main[1]!r} is also in bodies; give the bodies to take away."
+                )
+            manager = _sw_type_info.flagged(
+                self.currentModel.FeatureManager, "IFeatureManager"
+            )
+            flag(self, manager, "InsertCombineFeature")
+
+            def build(_before: dict[str, Any]) -> None:
+                tools = _variant("dispatches", [body for body, _name in picked])
+                target = main[0] if main is not None else _variant("dispatch", None)
+                if manager.InsertCombineFeature(req["code"], target, tools) is None:
+                    raise RuntimeError(
+                        f"SOLIDWORKS refused to {req['operation']} the bodies; check "
+                        "they overlap (common, subtract) or touch (add)."
+                    )
+
+            built = build_feature(self, build, "Check the bodies overlap.")
+            return {
+                "name": built["name"],
+                "operation": req["operation"],
+                "main_body": main[1] if main is not None else None,
+                "bodies": names,
+                "bodies_after": body_volumes(self),
+                "change": built["change"],
+            }
+
+        return self._part_feature("combine_bodies", _combine)
+
+    async def split_body(self, plane: str) -> Any:
+        """See ``SolidWorksAdapter.split_body``."""
+        from .simulation import _invalid
+
+        try:
+            name = plane_name(plane)
+        except ValueError as exc:
+            return _invalid(str(exc))
+
+        def _split() -> dict[str, Any]:
+            from .com_utils import flag
+            from .io import _sw_type_info
+            from .simulation import _variant
+
+            manager = _sw_type_info.flagged(
+                self.currentModel.FeatureManager, "IFeatureManager"
+            )
+            flag(self, manager, "PreSplitBody", "PostSplitBody2")
+            model = _sw_type_info.flagged(self.currentModel, "IModelDoc2")
+
+            def build(_before: dict[str, Any]) -> None:
+                self._attempt(lambda: model.ClearSelection2(True))
+                _select_plane(self, name, _NEUTRAL_MARK, False)
+                pieces = list(manager.PreSplitBody() or [])
+                if not pieces:
+                    self._attempt(lambda: model.ClearSelection2(True))
+                    raise ValueError(
+                        f"{name!r} does not cut any solid body of the part."
+                    )
+                result = manager.PostSplitBody2(
+                    _variant("dispatches", pieces),
+                    False,
+                    _variant("dispatches", [None] * len(pieces)),
+                    _variant("strings", [""] * len(pieces)),
+                    "",
+                )
+                self._attempt(lambda: model.ClearSelection2(True))
+                if result is None:
+                    raise RuntimeError(
+                        f"SOLIDWORKS did not split the part with {name!r}."
+                    )
+
+            built = build_feature(self, build, f"Check {name!r} passes through a body.")
+            return {
+                "name": built["name"],
+                "plane": name,
+                "bodies_after": body_volumes(self),
+                "change": built["change"],
+            }
+
+        return self._part_feature("split_body", _split)

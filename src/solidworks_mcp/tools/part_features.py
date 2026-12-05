@@ -1,4 +1,4 @@
-"""Part feature tools: shell, draft, rib, linear pattern, holes and threads (add-part-features).
+"""Part feature tools: shell, draft, rib, pattern, holes, threads, combine and split (add-part-features).
 
 Inputs are in millimetres and degrees. Faces are `face_id`s from
 `list_faces` or `[x, y, z]` points on them, in mm. Every tool reports the
@@ -268,6 +268,55 @@ class AddCosmeticThreadInput(CompatInput):
             )
         self.size = _pf.iso_size(self.size)
         self.length_mm = _pf.positive(self.length_mm, "length_mm")
+
+
+class CombineBodiesInput(CompatInput):
+    """Input schema for combining bodies.
+
+    Attributes:
+        operation (str): add, subtract or common.
+        bodies (list[list[float]]): A point on each body.
+        main_body (list[float] | None): The body to keep (subtract).
+    """
+
+    operation: str = Field(
+        description="'add' (join the bodies into one), 'subtract' (take the bodies "
+        "away from main_body) or 'common' (keep only where they overlap)"
+    )
+    bodies: list[list[float]] = Field(
+        description="A point [x, y, z] in mm on a face of each body: two or more for "
+        "add and common; the bodies to take away for subtract"
+    )
+    main_body: list[float] | None = Field(
+        default=None,
+        description="Subtract only: a point [x, y, z] in mm on the body to keep",
+    )
+
+    def model_post_init(self, __context: Any) -> None:
+        _pf.normalize_combine(self.operation, self.bodies, self.main_body)
+
+
+class SplitBodyInput(CompatInput):
+    """Input schema for splitting bodies.
+
+    Attributes:
+        plane (str): The reference plane to cut with.
+    """
+
+    plane: str = Field(
+        description="The reference plane to split with, e.g. 'Right Plane' or a "
+        "plane made with create_reference_plane"
+    )
+
+    def model_post_init(self, __context: Any) -> None:
+        self.plane = _pf.plane_name(self.plane)
+
+
+def _bodies_text(data: dict[str, Any]) -> str:
+    bodies = data.get("bodies_after") or []
+    volumes = [b.get("volume_mm3") for b in bodies]
+    shown = ", ".join(f"{v} mm³" for v in volumes if v is not None)
+    return f"{len(bodies)} body(ies)" + (f" ({shown})" if shown else "")
 
 
 def _reply(result: AdapterResult[Any], message: str) -> dict[str, Any]:
@@ -555,4 +604,75 @@ async def register_part_feature_tools(
             f"long: {data.get('name')}",
         )
 
-    return 6
+    @mcp.tool()
+    async def combine_bodies(input_data: CombineBodiesInput) -> dict[str, Any]:
+        """Combine solid bodies of the active part: add them into one, subtract some from another, or keep their common volume.
+
+        Name each body by a point on one of its faces (build separate bodies with
+        `create_extrusion` and `merge_result: false`). `add` and `common` take two
+        or more bodies; `subtract` keeps `main_body` and takes the others away.
+        The reply lists the bodies left and their volumes. Needs: an active
+        multi-body part. Changes: adds a Combine feature. Returns: `data` with
+        `name`, `operation`, `main_body`, `bodies`, `bodies_after` (`name`,
+        `volume_mm3`) and `change`, plus `measured_change`.
+
+        Args:
+            input_data: `operation` and `bodies` are required; `main_body` for
+                subtract.
+
+        Returns:
+            dict[str, Any]: The combine built.
+        """
+        input_data = normalize_input(input_data, CombineBodiesInput)
+        _supports("combine_bodies")
+        before = await _read_summary(adapter)
+        result = await adapter.combine_bodies(
+            input_data.operation, input_data.bodies, input_data.main_body
+        )
+        require_success(result, context="Failed to combine the bodies")
+        after = await _read_summary(adapter)
+        data = result.data or {}
+        return _attach_measured_change(
+            _reply(
+                result,
+                f"{str(data.get('operation')).capitalize()}: {data.get('name')}, "
+                f"{_bodies_text(data)} left",
+            ),
+            before,
+            after,
+        )
+
+    @mcp.tool()
+    async def split_body(input_data: SplitBodyInput) -> dict[str, Any]:
+        """Split the solid bodies of the active part with a reference plane, keeping every piece as a body.
+
+        Every body the plane passes through is cut in two; the pieces stay in
+        the part (use `get_body_mass_properties` or the reply's `bodies_after`
+        to see them). Needs: an active part. Changes: adds a Split feature.
+        Returns: `data` with `name`, `plane`, `bodies_after` (`name`,
+        `volume_mm3`) and `change`, plus `measured_change`.
+
+        Args:
+            input_data: `plane` is required.
+
+        Returns:
+            dict[str, Any]: The split built.
+        """
+        input_data = normalize_input(input_data, SplitBodyInput)
+        _supports("split_body")
+        before = await _read_summary(adapter)
+        result = await adapter.split_body(input_data.plane)
+        require_success(result, context="Failed to split the bodies")
+        after = await _read_summary(adapter)
+        data = result.data or {}
+        return _attach_measured_change(
+            _reply(
+                result,
+                f"Split with {data.get('plane')}: {data.get('name')}, "
+                f"{_bodies_text(data)}",
+            ),
+            before,
+            after,
+        )
+
+    return 8

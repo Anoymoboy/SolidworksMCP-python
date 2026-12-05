@@ -993,3 +993,151 @@ async def test_add_cosmetic_thread(
     )
     assert "edge must be an [x, y, z] point" in (bad_edge.error or "")
     assert "size must be an ISO metric size" in (bad_size.error or "")
+
+
+# ---- combining and splitting bodies ---------------------------------------------------
+
+
+def test_normalize_combine_and_plane() -> None:
+    add = pf.normalize_combine(" Add ", [[0, 0, 0], [1, 0, 0]], None)
+    assert add == {
+        "operation": "add",
+        "code": 15903,
+        "bodies": [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0]],
+        "main_body": None,
+    }
+    sub = pf.normalize_combine("subtract", [[1, 0, 0]], [0, 0, 0])
+    assert sub["code"] == 15902 and sub["main_body"] == [0.0, 0.0, 0.0]
+    for args, message in (
+        (("join", [], None), "operation must be one of add"),
+        (("add", "x", None), "bodies must be a list"),
+        (("add", [[0, 0]], None), "bodies must be a list"),
+        (("subtract", [[1, 0, 0]], None), "subtract needs main_body"),
+        (("subtract", [], [0, 0, 0]), "at least one body to take away"),
+        (
+            ("common", [[0, 0, 0], [1, 0, 0]], [0, 0, 0]),
+            "main_body applies to subtract",
+        ),
+        (("common", [[0, 0, 0]], None), "common needs at least two bodies"),
+    ):
+        with pytest.raises(ValueError, match=message):
+            pf.normalize_combine(*args)
+    assert pf.plane_name(" Right Plane ") == "Right Plane"
+    for bad in ("", None):
+        with pytest.raises(ValueError, match="plane must be a reference plane's name"):
+            pf.plane_name(bad)
+
+
+def test_body_at_point_and_volumes(monkeypatch: pytest.MonkeyPatch) -> None:
+    body = SimpleNamespace(Name="Boss-Extrude2")
+
+    class _Selector:
+        def __init__(self, adapter: Any) -> None:
+            pass
+
+        def faces(self) -> list[Any]:
+            return []
+
+        def face_at_point(self, faces: list[Any], point: list[float]) -> Any:
+            if point[0] > 100:
+                raise LookupError("off")
+            target = body if point[0] >= 0 else None
+            return SimpleNamespace(handle=SimpleNamespace(GetBody=lambda: target))
+
+    monkeypatch.setattr(fs, "FaceEdgeSelector", _Selector)
+    adapter = _Adapter()
+    assert pf.body_at_point(adapter, [0.0, 0.0, 0.0]) == (body, "Boss-Extrude2")
+    with pytest.raises(LookupError, match="not on a face of a solid body"):
+        pf.body_at_point(adapter, [500.0, 0.0, 0.0])
+    with pytest.raises(LookupError, match="could not be read"):
+        pf.body_at_point(adapter, [-1.0, 0.0, 0.0])
+
+    bodies = [SimpleNamespace(Name="A"), SimpleNamespace(Name="B")]
+    monkeypatch.setattr(io, "_solid_bodies", lambda adapter, part: bodies)
+    monkeypatch.setattr(
+        io,
+        "_bodies_volume_mm3",
+        lambda adapter, b: 8000.00004 if b[0].Name == "A" else None,
+    )
+    assert pf.body_volumes(adapter) == [
+        {"name": "A", "volume_mm3": 8000.0},
+        {"name": "B", "volume_mm3": None},
+    ]
+
+
+class _BodyManager(_HoleManager):
+    def __init__(self, makes: bool = True, pieces: list[Any] | None = None) -> None:
+        super().__init__(makes)
+        self.pieces = pieces if pieces is not None else ["p1", "p2"]
+
+    def InsertCombineFeature(self, *args: Any) -> Any:  # noqa: N802
+        self.calls.append(("combine", args))
+        return object() if self.makes else None
+
+    def PreSplitBody(self) -> Any:  # noqa: N802
+        return self.pieces
+
+    def PostSplitBody2(self, *args: Any) -> Any:  # noqa: N802
+        self.calls.append(("split", args))
+        return object() if self.makes else None
+
+
+@pytest.fixture
+def _bodies(monkeypatch: pytest.MonkeyPatch, _doubles: None) -> None:
+    monkeypatch.setattr(
+        pf,
+        "body_at_point",
+        lambda adapter, point: (f"body{point[0]:g}", f"B{point[0]:g}"),
+    )
+    monkeypatch.setattr(
+        pf, "body_volumes", lambda adapter: [{"name": "B0", "volume_mm3": 1.0}]
+    )
+
+
+@pytest.mark.asyncio
+@pytest.mark.usefixtures("_bodies")
+async def test_combine_bodies(_part: dict[str, Any]) -> None:
+    adapter = _Mixin()
+    manager = _BodyManager()
+    adapter.currentModel.FeatureManager = manager
+
+    add = await adapter.combine_bodies("add", [[0, 0, 0], [1, 0, 0]])
+    sub = await adapter.combine_bodies("subtract", [[1, 0, 0]], [0, 0, 0])
+    same = await adapter.combine_bodies("add", [[0, 0, 0], [0, 0, 0]])
+    inside = await adapter.combine_bodies("subtract", [[0, 0, 0]], [0, 0, 0])
+    adapter.currentModel.FeatureManager = _BodyManager(makes=False)
+    refused = await adapter.combine_bodies("common", [[0, 0, 0], [1, 0, 0]])
+    bad = await adapter.combine_bodies("join", [], None)
+
+    assert add.data["bodies"] == ["B0", "B1"] and add.data["main_body"] is None
+    assert sub.data["main_body"] == "B0" and sub.data["bodies"] == ["B1"]
+    (_k, add_args), (_k2, sub_args) = manager.calls
+    assert add_args == (15903, None, ["body0", "body1"])
+    assert sub_args == (15902, "body0", ["body1"])
+    assert "name the same body" in (same.error or "")
+    assert "also in bodies" in (inside.error or "")
+    assert "refused to common the bodies" in (refused.error or "")
+    assert "operation must be one of" in (bad.error or "")
+
+
+@pytest.mark.asyncio
+@pytest.mark.usefixtures("_bodies")
+async def test_split_body(_part: dict[str, Any]) -> None:
+    adapter = _Mixin()
+    manager = _BodyManager()
+    adapter.currentModel.FeatureManager = manager
+
+    done = await adapter.split_body(" Right Plane ")
+    adapter.currentModel.FeatureManager = _BodyManager(pieces=[])
+    misses = await adapter.split_body("Top Plane")
+    adapter.currentModel.FeatureManager = _BodyManager(makes=False)
+    refused = await adapter.split_body("Front Plane")
+    bad = await adapter.split_body("")
+
+    assert done.data["plane"] == "Right Plane"
+    assert done.data["bodies_after"] == [{"name": "B0", "volume_mm3": 1.0}]
+    assert manager.calls[0][1] == (["p1", "p2"], False, [None, None], ["", ""], "")
+    assert _part["selected"][0] == ("Right Plane", 1, False)
+    assert "'Top Plane' does not cut any solid body" in (misses.error or "")
+    assert "did not split the part with 'Front Plane'" in (refused.error or "")
+    assert "plane must be a reference plane's name" in (bad.error or "")

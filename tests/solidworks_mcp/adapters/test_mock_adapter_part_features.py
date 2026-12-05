@@ -172,3 +172,48 @@ async def test_mock_cosmetic_thread() -> None:
     assert "edge must be an [x, y, z] point" in (bad.error or "")
     assert not (await no_doc.add_cosmetic_thread([7.0, 5.0, 10.0], "M4", 5)).is_success
     assert not (await no_doc.add_hole([[0.0, 0.0, 0.0]], "simple", None, 2)).is_success
+
+
+async def _two_bodies() -> MockSolidWorksAdapter:
+    adapter = await _block()
+    await adapter.create_sketch("Front")
+    await adapter.add_rectangle(5, 0, 15, 10)
+    await adapter.exit_sketch()
+    await adapter.create_extrusion(ExtrusionParameters(depth=10, merge_result=False))
+    return adapter
+
+
+@pytest.mark.asyncio
+async def test_mock_combine_and_split() -> None:
+    adapter = await _two_bodies()
+    one = await _block()
+
+    add = await adapter.combine_bodies("add", [[0.0, 5.0, 5.0], [10.0, 5.0, 5.0]])
+    split = await adapter.split_body("Right Plane")
+    sub = await adapter.combine_bodies("subtract", [[10.0, 5.0, 5.0]], [0.0, 5.0, 5.0])
+    lonely = await one.combine_bodies("add", [[0.0, 5.0, 5.0], [10.0, 5.0, 5.0]])
+    off = await adapter.combine_bodies("add", [[50.0, 5.0, 5.0], [10.0, 5.0, 5.0]])
+    plane = await adapter.split_body("Side Plane")
+    bad = await adapter.split_body("")
+    bad_op = await adapter.combine_bodies("join", [], None)
+
+    assert add.data["change"]["body_count_before"] == 2
+    assert add.data["change"]["body_count_after"] == 1
+    assert (
+        split.data["change"]["body_count_after"] == 2 and split.data["name"] == "Split1"
+    )
+    assert (
+        sub.data["main_body"] == "Body0" and sub.data["change"]["body_count_after"] == 1
+    )
+    assert "has 1 solid body(ies); add needs 2" in (lonely.error or "")
+    assert "Body point" in (off.error or "")
+    assert "No reference plane named 'Side Plane'" in (plane.error or "")
+    assert "plane must be" in (bad.error or "")
+    assert "operation must be one of" in (bad_op.error or "")
+    bare = MockSolidWorksAdapter({})
+    await bare.connect()
+    assert not (await bare.combine_bodies("add", [[0.0, 0, 0], [1.0, 0, 0]])).is_success
+    assert not (await bare.split_body("Right Plane")).is_success
+    await bare.create_part()
+    empty = await bare.split_body("Right Plane")
+    assert "does not cut any solid body" in (empty.error or "")

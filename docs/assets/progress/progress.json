@@ -1,8 +1,8 @@
 {
  "tools": {
-  "total": 248,
+  "total": 250,
   "by_level": {
-   "stable": 174,
+   "stable": 176,
    "beta": 23,
    "experimental": 11,
    "planned": 40
@@ -518,6 +518,13 @@
     "level": "stable",
     "reason": "",
     "summary": "Close the active document, saving it first only if asked."
+   },
+   {
+    "name": "combine_bodies",
+    "family": "part_features",
+    "level": "stable",
+    "reason": "",
+    "summary": "Combine solid bodies of the active part: add them into one, subtract some from another, or keep their common volume."
    },
    {
     "name": "compare_drawing_versions",
@@ -1640,6 +1647,13 @@
     "summary": "Demonstrate the sketch steps: draw a 5 mm circle at the origin on the Top plane and close the sketch."
    },
    {
+    "name": "split_body",
+    "family": "part_features",
+    "level": "stable",
+    "reason": "",
+    "summary": "Split the solid bodies of the active part with a reference plane, keeping every piece as a body."
+   },
+   {
     "name": "start_macro_recording",
     "family": "macro_recording",
     "level": "planned",
@@ -1749,11 +1763,11 @@
  "com": {
   "type_library": "83A33D31-27C5-11CE-BFD4-00400513BB57x0x34x0",
   "core": {
-   "covered": 314,
+   "covered": 318,
    "total": 2838
   },
   "api": {
-   "covered": 380,
+   "covered": 384,
    "total": 5985
   },
   "interfaces": [
@@ -1943,6 +1957,7 @@
      "GetMaterialPropertyName2",
      "GetPartBox",
      "GetTessTriangles",
+     "InsertCombineFeature",
      "InsertMirrorFeature",
      "IsWeldment",
      "SetMaterialPropertyName2"
@@ -2008,6 +2023,7 @@
      "GetFeatureCount",
      "GetFeatures",
      "HoleWizard5",
+     "InsertCombineFeature",
      "InsertConvertToSheetMetal2",
      "InsertCosmeticThread3",
      "InsertCutSurface",
@@ -2038,7 +2054,9 @@
      "InsertUntrimSurface2",
      "InsertWeldmentFeature",
      "InsertWeldmentTrimFeature2",
+     "PostSplitBody2",
      "PostTrimSurface",
+     "PreSplitBody",
      "PreTrimSurface",
      "SetNetBlendCurveData",
      "SetNetBlendDirectionData"

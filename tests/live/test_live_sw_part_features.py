@@ -24,7 +24,11 @@ hand value:
   their centres and carry cosmetic threads; an M7 and centres on two faces
   are refused;
 - an M20 cosmetic thread 30 mm long on a 20 mm shaft's end: no volume
-  change, the callout and length read back.
+  change, the callout and length read back;
+- two 20 mm cubes overlapping 10 mm, kept as separate bodies: `add` leaves
+  one body of 12 000 mm³, `subtract` 4 000 mm³, `common` 4 000 mm³ (0.5 %);
+  a 40 x 20 x 20 mm block across the Right Plane splits into two bodies of
+  8 000 mm³; a plane that cuts nothing is refused.
 
 Run one with::
 
@@ -378,3 +382,66 @@ async def test_cosmetic_thread_on_a_shaft(scratch):
     assert data["callout"] == "M20" and data["length_mm"] == pytest.approx(30.0)
     assert data["edge_radius_mm"] == pytest.approx(10.0)
     assert data["change"]["volume_delta_mm3"] == pytest.approx(0.0, abs=1e-3)
+
+
+async def _overlapping_cubes(adapter: Any) -> None:
+    """Two 20 mm cubes (Front Plane, +Z), x 0..20 and 10..30, as two bodies."""
+    from solidworks_mcp.adapters.base import ExtrusionParameters
+
+    assert (await adapter.create_part(template=_part_template())).is_success
+    await _block(adapter, "Front", (0, 0, 20, 20), 20)
+    assert (await adapter.create_sketch("Front")).is_success
+    assert (await adapter.add_rectangle(10, 0, 30, 20)).is_success
+    assert (await adapter.exit_sketch()).is_success
+    made = await adapter.create_extrusion(
+        ExtrusionParameters(depth=20, merge_result=False)
+    )
+    assert made.is_success, made.error
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("operation", "volume"),
+    [("add", 12000.0), ("subtract", 4000.0), ("common", 4000.0)],
+)
+async def test_combine_overlapping_cubes(scratch, operation, volume):
+    adapter = scratch.adapter
+    tools = await _tools(adapter)
+    await _overlapping_cubes(adapter)
+    first, second = [5.0, 10.0, 20.0], [25.0, 10.0, 20.0]
+    args: dict[str, Any] = {"operation": operation}
+    if operation == "subtract":
+        args.update(main_body=first, bodies=[second])
+    else:
+        args.update(bodies=[first, second])
+
+    combined = await _call(tools["combine_bodies"], args, f"combine_bodies {operation}")
+    assert combined["status"] == "success", combined
+    left = combined["data"]["bodies_after"]
+    evidence(f"{operation} vs hand", {"bodies_after": left, "hand_mm3": volume})
+    assert len(left) == 1
+    assert left[0]["volume_mm3"] == pytest.approx(volume, rel=0.005)
+
+
+@pytest.mark.asyncio
+async def test_split_a_block(scratch):
+    adapter = scratch.adapter
+    tools = await _tools(adapter)
+    assert (await adapter.create_part(template=_part_template())).is_success
+    await _block(adapter, "Front", (-20, -10, 20, 10), 20)
+    off = await adapter.create_reference_plane("Right Plane", offset=100)
+    assert off.is_success, off.error
+
+    missed = await _call(
+        tools["split_body"],
+        {"plane": off.data["name"]},
+        "split_body with a plane off the part",
+    )
+    assert missed["status"] == "error" and "does not cut" in missed["message"]
+    split = await _call(
+        tools["split_body"], {"plane": "Right Plane"}, "split_body Right Plane"
+    )
+    assert split["status"] == "success", split
+    volumes = sorted(b["volume_mm3"] for b in split["data"]["bodies_after"])
+    evidence("split vs hand", {"volumes_mm3": volumes, "hand_mm3": [8000.0, 8000.0]})
+    assert volumes == pytest.approx([8000.0, 8000.0], rel=0.005)

@@ -16,6 +16,8 @@ _CALLS: dict[str, tuple[Any, ...]] = {
     "pattern_linear": (["C"], "Axis1", 4, 20.0, True, "Top Plane", 2, 15.0, True),
     "add_hole": ([[0.0, 20.0, 0.0]], "tapped", "M6", None, "blind", 12.0, 10.0),
     "add_cosmetic_thread": ([60.0, 10.0, 0.0], "M20", 30.0),
+    "combine_bodies": ("subtract", [[1.0, 0.0, 0.0]], [0.0, 0.0, 0.0]),
+    "split_body": ("Right Plane",),
 }
 
 

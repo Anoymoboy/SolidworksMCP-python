@@ -201,7 +201,9 @@ DEFAULT_RULES: tuple[ErrorRule, ...] = (
             "name, count of 2 or more. Holes: ISO sizes (M3, M6...), centres on "
             "one flat face; simple holes through or blind, counterbores and "
             "countersinks through, tapped holes blind. A cosmetic thread goes on "
-            "a circular edge (a shaft's end or a hole's rim). Faces are face_ids "
+            "a circular edge (a shaft's end or a hole's rim). Combine: one point "
+            "per body (two or more for add and common; main_body and the bodies "
+            "to take away for subtract). Split: a plane through a body. Faces are face_ids "
             "from list_faces "
             "or [x, y, z] points on them, in mm."
         ),
@@ -233,6 +235,16 @@ DEFAULT_RULES: tuple[ErrorRule, ...] = (
             r"Hole centre .* is not on a face",
             r"a cosmetic thread goes on a circular edge",
             r"edge must be an \[x, y, z\] point",
+            r"operation must be one of add",
+            r"bodies must be a list of \[x, y, z\] points",
+            r"subtract needs (main_body|at least one body)",
+            r"main_body (applies to subtract|.* is also in bodies)",
+            r"(add|common) needs at least two bodies",
+            r"Two body points name the same body",
+            r"Body point .* is not on a face",
+            r"The part has \d+ solid body",
+            r"plane must be a reference plane's name",
+            r"does not cut any solid body",
         ),
     ),
     ErrorRule(

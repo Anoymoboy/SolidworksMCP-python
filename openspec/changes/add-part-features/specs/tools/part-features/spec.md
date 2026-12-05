@@ -137,9 +137,10 @@ volume after.
 
 ### Requirement: split_body cuts bodies with a plane
 The server SHALL register `split_body` taking `plane` (a reference plane's
-name) or `surface` (a point on a surface body), and optionally `bodies`
-(points; every solid body when omitted). Every piece SHALL be kept as a body
-in the part. The reply SHALL list the pieces' volumes.
+name); every solid body the plane passes through is split (the call checked
+live; splitting with a surface or choosing bodies is left for later). Every
+piece SHALL be kept as a body in the part. The reply SHALL list the bodies'
+volumes. A plane that cuts no body SHALL be an error.
 
 #### Scenario: Halving a block
 - **WHEN** a 40 x 20 x 20 mm block centred on the Right Plane is split by it
