@@ -2103,8 +2103,10 @@ Measured on SOLIDWORKS 2025 with a 60 x 40 x 10 mm plate and a 10 mm hole
 - **A new drawing from the default template is 2:1 with no sheet format**
   (`GetProperties2` `[0, 13, 2, 1, ...]`), and `create_drawing_view`'s
   `scale` is not applied: set the sheet's scale.
-- **`GetOutline` carries a margin** of about 4.3 mm on each side, and a
-  parent's outline grows once a section line is drawn in it.
+- **`GetOutline` carries a margin** of about 4.3 mm on each side at 1:1 and
+  2:1 but about 5.9 mm at 1:2 (it is not fixed), and a parent's outline
+  grows once a section line is drawn in it: size a view from its model box
+  mapped through the transform, not from its outline.
 - **Section:** `ActivateView(parent)`, `SketchManager.CreateLine` in sheet
   metres across the view (the line stays selected), then
   `CreateSectionViewAt5(x, y, 0, label, 0, None, 0)`; the view's `Type` is 2,

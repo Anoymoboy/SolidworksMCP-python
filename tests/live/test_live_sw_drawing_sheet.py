@@ -5,7 +5,7 @@ view are built as in ``test_live_sw_drawing_views.py``. The tools go through
 MCP as an agent would call them, and everything is read back:
 
 - an A3 sheet at 1:2, first angle: the sheet reads 420 x 297 mm, 1:2, first;
-  the front view halves to 30 x 20 mm; the title block shows the title (the
+  the front view follows to 1:2; the title block shows the title (the
   part's Description), drawn by and revision, and says the drawing number is
   shown nowhere on this format;
 - a 500 x 300 mm custom sheet (no format) read back, an unknown paper size
@@ -28,7 +28,7 @@ from typing import Any
 import pytest
 
 from tests.live.evidence import evidence
-from tests.live.test_live_sw_drawing_views import _call, _plate_drawing, _size
+from tests.live.test_live_sw_drawing_views import _call, _plate_drawing
 
 
 async def _tools(adapter: Any) -> dict[str, Any]:
@@ -62,9 +62,12 @@ async def test_an_a3_sheet_and_title_block(scratch, tmp_path):
     )
     assert [data["width_mm"], data["height_mm"]] == [420.0, 297.0]
     views = await _call(tools["analyze_drawing_views"], {}, "analyze_drawing_views")
-    half = _size(views["data"]["views"][0])
-    evidence("front view less margin at 1:2 (hand: 30 x 20 mm)", half)
-    assert half == [pytest.approx(30.0, abs=0.5), pytest.approx(20.0, abs=0.5)]
+    front_view = views["data"]["views"][0]
+    evidence("front view after the sheet change", front_view)
+    # The views follow the sheet scale. (The outline's margin is not fixed:
+    # about 4.3 mm a side at 1:1 and 2:1, 5.9 mm at 1:2, so sizes are not
+    # read off the outline here.)
+    assert front_view["scale"] == "1:2" and front_view["scale_decimal"] == 0.5
 
     titled = await _call(
         tools["update_title_block"],

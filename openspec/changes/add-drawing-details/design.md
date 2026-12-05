@@ -215,3 +215,10 @@ Settled live on SOLIDWORKS 2025 with the 60 x 40 x 10 mm plate (pitfall
    needs no sheet coordinates, so it replaced `SelectByID2`. A detail view
    lists no visible entities and `SelectByID2` finds nothing in it, so a
    dimension asked for in a detail view is refused, naming the parent view.
+9. **Phase C (2026-12-05):** a custom paper (12) with format 13 (none)
+   takes `width_m` and `height_m`; format 12 with a `.slddrt` loads the file,
+   whose own size wins. `IAnnotation.OwnerType` is 2 for the sheet format's
+   own items, so `analyze_drawing_annotations` counts them apart. Writing the
+   referenced part's `Description` shows in the title box. A view's outline
+   margin is not fixed (about 5.9 mm a side at 1:2), so views are sized from
+   the model box, never the outline.
