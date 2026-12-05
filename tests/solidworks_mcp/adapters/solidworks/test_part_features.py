@@ -478,3 +478,122 @@ async def test_add_rib(_part: dict[str, Any], monkeypatch: pytest.MonkeyPatch) -
     )
     assert "'parallel' or 'normal'" in (bad.error or "")
     assert "There is no sketch for the rib" in (none.error or "")
+
+
+# ---- linear patterns ---------------------------------------------------------------
+
+
+def test_pattern_request() -> None:
+    req = pf.normalize_pattern([" Cut-Extrude1 "], "Right Plane", 4, 20)
+    assert req == {
+        "features": ["Cut-Extrude1"],
+        "direction": ("name", "Right Plane"),
+        "count": 4,
+        "spacing_mm": 20.0,
+        "direction2": None,
+        "count2": 1,
+        "spacing2_mm": None,
+    }
+    grid = pf.normalize_pattern(["C"], [50, 0, 0], 4, 20, "Top Plane", 2, 15)
+    assert grid["direction"] == ("edge", [50.0, 0.0, 0.0]) and grid["count2"] == 2
+    for args, message in (
+        (([], "X", 2, 1), "features must be a non-empty list"),
+        ((["C", ""], "X", 2, 1), "features must be a non-empty list"),
+        (("C", "X", 2, 1), "features must be a non-empty list"),
+        ((["C"], "X", 1, 1), "count must be a whole number of at least 2"),
+        ((["C"], "X", True, 1), "count must be a whole number"),
+        ((["C"], "X", 1001, 1), "count must be at most 1000"),
+        ((["C"], "", 2, 1), "direction must be a point"),
+        ((["C"], "X", 2, 0), "spacing_mm must be a positive number"),
+        ((["C"], "X", 2, 1, "Y"), "needs direction2, count2 and spacing2_mm"),
+        ((["C"], "X", 2, 1, "Y", 1, 1), "count2 must be a whole number"),
+    ):
+        with pytest.raises(ValueError, match=message):
+            pf.normalize_pattern(*args)
+
+
+def test_select_direction(monkeypatch: pytest.MonkeyPatch) -> None:
+    from solidworks_mcp.adapters.solidworks import simulation_setup
+
+    class _Selector:
+        def __init__(self, adapter: Any) -> None:
+            pass
+
+        def faces(self) -> list[str]:
+            return ["faces"]
+
+    curve = {"curve": "linear"}
+    picked: list[Any] = []
+    monkeypatch.setattr(fs, "FaceEdgeSelector", _Selector)
+    monkeypatch.setattr(
+        simulation_setup,
+        "edge_at_point",
+        lambda adapter, faces, point, label: ("edge", curve),
+    )
+    monkeypatch.setattr(
+        pf,
+        "select_entities",
+        lambda adapter, handles, mark, append: picked.append((handles, mark)),
+    )
+    monkeypatch.setattr(
+        features,
+        "_select_named_feature",
+        lambda adapter, name, mark, append: name != "Nope",
+    )
+    adapter = _Adapter()
+
+    assert pf._select_direction(adapter, "edge", [50.0, 0.0, 0.0], 1) == ""
+    assert picked == [(["edge"], 1)]
+    assert pf._select_direction(adapter, "name", "Axis1", 2) == "Axis1"
+    with pytest.raises(LookupError, match="No reference axis or plane named 'Nope'"):
+        pf._select_direction(adapter, "name", "Nope", 1)
+    curve["curve"] = "circular"
+    with pytest.raises(ValueError, match="is circular, not straight"):
+        pf._select_direction(adapter, "edge", [0.0, 0.0, 0.0], 1)
+
+
+class _PatternManager(_Manager):
+    def FeatureLinearPattern5(self, *args: Any) -> Any:  # noqa: N802
+        self.calls.append(("pattern", args))
+        return object()
+
+
+@pytest.mark.asyncio
+async def test_pattern_linear(
+    _part: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    directions: list[tuple[str, Any, int]] = []
+
+    def select_direction(adapter: Any, kind: str, value: Any, mark: int) -> str:
+        directions.append((kind, value, mark))
+        return "" if kind == "edge" else str(value)
+
+    monkeypatch.setattr(pf, "_select_direction", select_direction)
+    monkeypatch.setattr(
+        features,
+        "_select_named_feature",
+        lambda adapter, name, mark, append: name != "Gone",
+    )
+    adapter = _Mixin()
+    adapter.currentModel.FeatureManager = _PatternManager()
+
+    row = await adapter.pattern_linear(["Cut-Extrude1"], [50.0, 0.0, 0.0], 4, 20)
+    grid = await adapter.pattern_linear(
+        ["Cut-Extrude1"], "Axis1", 4, 20, True, "Top Plane", 2, 15, True
+    )
+    gone = await adapter.pattern_linear(["Gone"], "Right Plane", 2, 10)
+    bad = await adapter.pattern_linear(["C"], "Right Plane", 1, 10)
+
+    assert row.data["instances"] == 4 and row.data["count2"] is None
+    assert row.data["reverse2"] is None
+    assert grid.data["instances"] == 8 and grid.data["spacing2_mm"] == 15.0
+    calls = [args for kind, args in adapter.currentModel.FeatureManager.calls]
+    assert calls[0][:8] == (4, 0.02, 1, 0.01, False, False, "", "")
+    assert calls[1][:8] == (4, 0.02, 2, 0.015, True, True, "Axis1", "Top Plane")
+    assert directions[:3] == [
+        ("edge", [50.0, 0.0, 0.0], 1),
+        ("name", "Axis1", 1),
+        ("name", "Top Plane", 2),
+    ]
+    assert "No feature named 'Gone' to pattern" in (gone.error or "")
+    assert "count must be a whole number" in (bad.error or "")

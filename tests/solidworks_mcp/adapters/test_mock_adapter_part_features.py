@@ -86,3 +86,28 @@ async def test_mock_rib_and_documents() -> None:
         no_doc.add_rib(3),
     ):
         assert not (await call).is_success
+
+
+@pytest.mark.asyncio
+async def test_mock_pattern_linear() -> None:
+    adapter = await _block()
+    seed = (await adapter.add_shell([], 1)).data["name"]
+    await adapter.create_axis("x")
+
+    row = await adapter.pattern_linear([seed], "Right Plane", 4, 2)
+    grid = await adapter.pattern_linear(
+        [seed], [10.0, 0.0, 0.0], 3, 2, False, "Axis1", 2, 3
+    )
+    gone = await adapter.pattern_linear(["Nope"], "Right Plane", 2, 2)
+    plane = await adapter.pattern_linear([seed], "Side Plane", 2, 2)
+    bad = await adapter.pattern_linear([seed], "Right Plane", 1, 2)
+
+    assert row.data["name"] == "LPattern1" and row.data["instances"] == 4
+    assert row.data["change"]["volume_delta_mm3"] == -30.0
+    assert grid.data["instances"] == 6 and grid.data["count2"] == 2
+    assert "No feature named 'Nope' to pattern" in (gone.error or "")
+    assert "No reference axis or plane named 'Side Plane'" in (plane.error or "")
+    assert "count must be" in (bad.error or "")
+    no_doc = MockSolidWorksAdapter({})
+    await no_doc.connect()
+    assert not (await no_doc.pattern_linear([seed], "Right Plane", 2, 2)).is_success

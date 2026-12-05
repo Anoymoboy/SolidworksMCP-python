@@ -11,6 +11,7 @@ _CALLS = {
     "add_shell": ([], 2.0),
     "add_draft": (["mock:0"], "Top Plane", 5.0),
     "add_rib": (3.0,),
+    "pattern_linear": (["C"], "Right Plane", 2, 10.0),
 }
 
 

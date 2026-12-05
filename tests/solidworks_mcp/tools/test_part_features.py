@@ -11,6 +11,7 @@ from solidworks_mcp.tools.part_features import (
     AddDraftInput,
     AddRibInput,
     AddShellInput,
+    PatternLinearInput,
     register_part_feature_tools,
 )
 
@@ -27,6 +28,20 @@ def test_inputs_validate() -> None:
         (AddDraftInput, {"faces": ["pr1:a"], "neutral": "", "angle_deg": 5}),
         (AddDraftInput, {"faces": ["pr1:a"], "neutral": "Top Plane", "angle_deg": 90}),
         (AddRibInput, {"thickness_mm": 3, "direction": "up"}),
+        (
+            PatternLinearInput,
+            {"features": ["C"], "direction": "X", "count": 1, "spacing_mm": 5},
+        ),
+        (
+            PatternLinearInput,
+            {
+                "features": ["C"],
+                "direction": "X",
+                "count": 2,
+                "spacing_mm": 5,
+                "count2": 2,
+            },
+        ),
     ):
         with pytest.raises(ValueError):
             model(**kwargs)
@@ -48,8 +63,24 @@ async def test_the_tools(mcp_server, mock_adapter, mock_config) -> None:  # noqa
     )
     rib = await tools["add_rib"]({"thickness_mm": 3})
     thick = await tools["add_shell"]({"thickness_mm": 5})
+    pattern = await tools["pattern_linear"](
+        {
+            "features": ["Shell1"],
+            "direction": "Right Plane",
+            "count": 3,
+            "spacing_mm": 2,
+        }
+    )
+    gone = await tools["pattern_linear"](
+        {"features": ["Nope"], "direction": "Right Plane", "count": 3, "spacing_mm": 2}
+    )
 
-    assert count == 3
+    assert count == 4
+    assert (
+        pattern["message"]
+        == "Patterned Shell1 into 3 instances: LPattern1 (-20.000 mm³)"
+    )
+    assert gone["status"] == "error" and gone["error_type"] == "invalid_input"
     assert shell["message"] == "Shelled to 1.0 mm walls: Shell1 (-576.000 mm³)"
     assert "measured_change" in shell
     assert draft["message"].startswith(

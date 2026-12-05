@@ -295,6 +295,7 @@ SUPPORT_LEVELS: dict[str, Support] = {
     "add_shell": _STABLE,
     "add_draft": _STABLE,
     "add_rib": _STABLE,
+    "pattern_linear": _STABLE,
     "rebuild_model": _STABLE,
     "rename_feature": _STABLE,
     "select_face_edges": _STABLE,

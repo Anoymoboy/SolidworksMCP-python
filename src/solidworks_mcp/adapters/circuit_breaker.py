@@ -1115,6 +1115,46 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
             error_results_are_failures=False,
         )
 
+    async def pattern_linear(
+        self,
+        features: list[str],
+        direction: Any,
+        count: int,
+        spacing_mm: float,
+        reverse: bool = False,
+        direction2: Any = None,
+        count2: int | None = None,
+        spacing2_mm: float | None = None,
+        reverse2: bool = False,
+    ) -> AdapterResult[dict[str, Any]]:
+        """pattern_linear through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "pattern_linear",
+            lambda: self.adapter.pattern_linear(
+                features,
+                direction,
+                count,
+                spacing_mm,
+                reverse,
+                direction2,
+                count2,
+                spacing2_mm,
+                reverse2,
+            ),
+            input_dict={
+                "features": features,
+                "direction": direction,
+                "count": count,
+                "spacing_mm": spacing_mm,
+                "reverse": reverse,
+                "direction2": direction2,
+                "count2": count2,
+                "spacing2_mm": spacing2_mm,
+                "reverse2": reverse2,
+            },
+            error_results_are_failures=False,
+        )
+
     async def add_shell(
         self,
         faces_to_remove: list[Any] | None,

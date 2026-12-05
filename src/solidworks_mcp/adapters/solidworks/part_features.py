@@ -13,6 +13,11 @@ Measured live on SOLIDWORKS 2025 (``spikes/features/probe_part_features.py``;
 * Rib: the sketch selected at mark 0, then ``IFeatureManager.InsertRib(
   both_sides, False, thickness_m, 0, reverse_material, False, False, 0,
   normal_to_sketch, False)``. It returns nothing either.
+* Linear pattern: the seed features at mark 4, direction 1 at mark 1 and
+  direction 2 at mark 2, then ``FeatureLinearPattern5`` with ``DName`` empty
+  for an edge, the plane's or axis's name otherwise. Patterns of cuts work.
+  A reference axis can point the "wrong" way, putting the instances off the
+  part: the pattern then changes nothing and ``reverse`` is the fix.
 
 Every feature is judged by what it changed: one that changes neither the
 volume nor the body count is deleted and reported as an error.
@@ -31,6 +36,9 @@ VOLUME_TOLERANCE_MM3 = 1e-3
 #: Rib directions: along the sketch plane, or normal to it.
 RIB_DIRECTIONS = ("parallel", "normal")
 _FACE_MARK, _NEUTRAL_MARK, _DRAFT_MARK = 0, 1, 2
+_SEED_MARK, _DIR1_MARK, _DIR2_MARK = 4, 1, 2
+#: The most instances one direction may have.
+MAX_PATTERN_COUNT = 1000
 
 
 # ---- pure helpers -----------------------------------------------------------------
@@ -122,6 +130,76 @@ def normalize_rib_direction(value: Any) -> str:
     if text not in RIB_DIRECTIONS:
         raise ValueError(f"direction must be 'parallel' or 'normal' (got {value!r}).")
     return text
+
+
+def feature_names(features: Any) -> list[str]:
+    """Stripped, non-empty feature names (at least one)."""
+    names = (
+        [str(n).strip() for n in features if isinstance(n, str) and n.strip()]
+        if isinstance(features, (list, tuple))
+        else []
+    )
+    if not names or len(names) != len(features):
+        raise ValueError(
+            "features must be a non-empty list of feature names as the tree shows "
+            f"them, e.g. ['Cut-Extrude1'] (got {features!r})."
+        )
+    return names
+
+
+def pattern_count(value: Any, label: str) -> int:
+    """A pattern count: a whole number from 2 to ``MAX_PATTERN_COUNT``."""
+    if isinstance(value, bool) or not isinstance(value, int) or value < 2:
+        raise ValueError(
+            f"{label} must be a whole number of at least 2, the seed included "
+            f"(got {value!r})."
+        )
+    if value > MAX_PATTERN_COUNT:
+        raise ValueError(f"{label} must be at most {MAX_PATTERN_COUNT} (got {value}).")
+    return int(value)
+
+
+def pattern_direction(value: Any, label: str) -> tuple[str, Any]:
+    """``("edge", [x, y, z])`` for a point on an edge, ``("name", text)`` else."""
+    if is_point(value):
+        return "edge", [float(c) for c in value]
+    if isinstance(value, str) and value.strip():
+        return "name", value.strip()
+    raise ValueError(
+        f"{label} must be a point [x, y, z] (mm) on a straight edge, or a "
+        f"reference axis's or plane's name (got {value!r})."
+    )
+
+
+def normalize_pattern(
+    features: Any,
+    direction: Any,
+    count: Any,
+    spacing_mm: Any,
+    direction2: Any = None,
+    count2: Any = None,
+    spacing2_mm: Any = None,
+) -> dict[str, Any]:
+    """Check a ``pattern_linear`` request; the second direction all or nothing."""
+    request: dict[str, Any] = {
+        "features": feature_names(features),
+        "direction": pattern_direction(direction, "direction"),
+        "count": pattern_count(count, "count"),
+        "spacing_mm": positive(spacing_mm, "spacing_mm"),
+        "direction2": None,
+        "count2": 1,
+        "spacing2_mm": None,
+    }
+    given = [v is not None for v in (direction2, count2, spacing2_mm)]
+    if any(given) and not all(given):
+        raise ValueError(
+            "A second direction needs direction2, count2 and spacing2_mm together."
+        )
+    if all(given):
+        request["direction2"] = pattern_direction(direction2, "direction2")
+        request["count2"] = pattern_count(count2, "count2")
+        request["spacing2_mm"] = positive(spacing2_mm, "spacing2_mm")
+    return request
 
 
 def check_shell_thickness(thickness_mm: float, box_size_mm: Any) -> None:
@@ -298,6 +376,36 @@ def _select_plane(adapter: Any, name: str, mark: int, append: bool) -> None:
 
     if not _select_named_feature(adapter, name, mark, append):
         raise LookupError(f"No reference plane named {name!r}.")
+
+
+def _select_direction(adapter: Any, kind: str, value: Any, mark: int) -> str:
+    """Select a pattern direction under ``mark``; the ``DName`` to pass.
+
+    Raises:
+        LookupError: For a point on no edge, or an unknown axis or plane.
+        ValueError: For an edge that is not straight.
+    """
+    from .face_selection import FaceEdgeSelector
+    from .features import _select_named_feature
+    from .simulation_setup import edge_at_point
+
+    if kind == "edge":
+        edge, info = edge_at_point(
+            adapter, FaceEdgeSelector(adapter).faces(), value, repr(value)
+        )
+        if info.get("curve") != "linear":
+            raise ValueError(
+                f"The edge at {value} mm is {info.get('curve')}, not straight; a "
+                "linear pattern runs along a straight edge, an axis or a plane's "
+                "normal."
+            )
+        select_entities(adapter, [edge], mark, True)
+        return ""
+    if not _select_named_feature(adapter, str(value), mark, True):
+        raise LookupError(
+            f"No reference axis or plane named {value!r} to pattern along."
+        )
+    return str(value)
 
 
 class SolidWorksPartFeaturesMixin:
@@ -489,3 +597,78 @@ class SolidWorksPartFeaturesMixin:
             }
 
         return self._part_feature("add_rib", _rib)
+
+    async def pattern_linear(
+        self,
+        features: list[str],
+        direction: Any,
+        count: int,
+        spacing_mm: float,
+        reverse: bool = False,
+        direction2: Any = None,
+        count2: int | None = None,
+        spacing2_mm: float | None = None,
+        reverse2: bool = False,
+    ) -> Any:
+        """See ``SolidWorksAdapter.pattern_linear``."""
+        from .simulation import _invalid
+
+        try:
+            req = normalize_pattern(
+                features, direction, count, spacing_mm, direction2, count2, spacing2_mm
+            )
+        except ValueError as exc:
+            return _invalid(str(exc))
+
+        def _pattern() -> dict[str, Any]:
+            from .com_utils import flag
+            from .features import _select_named_feature
+            from .io import _sw_type_info
+
+            manager = _sw_type_info.flagged(
+                self.currentModel.FeatureManager, "IFeatureManager"
+            )
+            flag(self, manager, "FeatureLinearPattern5")
+            model = _sw_type_info.flagged(self.currentModel, "IModelDoc2")
+
+            def build(_before: dict[str, Any]) -> None:
+                self._attempt(lambda: model.ClearSelection2(True))  # type: ignore[attr-defined]
+                kind1, value1 = req["direction"]
+                d1 = _select_direction(self, kind1, value1, _DIR1_MARK)
+                d2 = ""
+                if req["direction2"] is not None:
+                    kind2, value2 = req["direction2"]
+                    d2 = _select_direction(self, kind2, value2, _DIR2_MARK)
+                for name in req["features"]:
+                    if not _select_named_feature(self, name, _SEED_MARK, True):
+                        raise LookupError(f"No feature named {name!r} to pattern.")
+                spacing2 = req["spacing2_mm"] or 10.0
+                manager.FeatureLinearPattern5(
+                    req["count"], req["spacing_mm"] / 1000.0,
+                    req["count2"], spacing2 / 1000.0,
+                    bool(reverse), bool(reverse2), d1, d2,
+                    False, False, False, False, False, False, False, False,
+                    False, False, 0.0, 0.0, False, False,
+                )  # fmt: skip
+                self._attempt(lambda: model.ClearSelection2(True))  # type: ignore[attr-defined]
+
+            built = build_feature(
+                self,
+                build,
+                "If the instances fell off the part, give reverse (or reverse2) "
+                "to run the other way; check the spacing fits the part.",
+            )
+            return {
+                "name": built["name"],
+                "features": req["features"],
+                "instances": req["count"] * req["count2"],
+                "count": req["count"],
+                "spacing_mm": req["spacing_mm"],
+                "reverse": bool(reverse),
+                "count2": req["count2"] if req["direction2"] else None,
+                "spacing2_mm": req["spacing2_mm"],
+                "reverse2": bool(reverse2) if req["direction2"] else None,
+                "change": built["change"],
+            }
+
+        return self._part_feature("pattern_linear", _pattern)

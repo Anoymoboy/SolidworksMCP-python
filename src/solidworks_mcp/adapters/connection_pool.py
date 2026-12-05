@@ -953,6 +953,34 @@ class ConnectionPoolAdapter(SolidWorksAdapter):
             ),
         )
 
+    async def pattern_linear(
+        self,
+        features: list[str],
+        direction: Any,
+        count: int,
+        spacing_mm: float,
+        reverse: bool = False,
+        direction2: Any = None,
+        count2: int | None = None,
+        spacing2_mm: float | None = None,
+        reverse2: bool = False,
+    ) -> AdapterResult[dict[str, Any]]:
+        """pattern_linear using pool."""
+        return await self._execute_with_pool(
+            "pattern_linear",
+            lambda adapter: adapter.pattern_linear(
+                features,
+                direction,
+                count,
+                spacing_mm,
+                reverse,
+                direction2,
+                count2,
+                spacing2_mm,
+                reverse2,
+            ),
+        )
+
     async def add_shell(
         self,
         faces_to_remove: list[Any] | None,

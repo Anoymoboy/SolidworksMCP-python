@@ -1,8 +1,8 @@
 {
  "tools": {
-  "total": 245,
+  "total": 246,
   "by_level": {
-   "stable": 171,
+   "stable": 172,
    "beta": 23,
    "experimental": 11,
    "planned": 40
@@ -1400,6 +1400,13 @@
     "level": "stable",
     "reason": "",
     "summary": "Repeat a form tool feature in a row (a linear pattern) along a direction at a spacing."
+   },
+   {
+    "name": "pattern_linear",
+    "family": "part_features",
+    "level": "stable",
+    "reason": "",
+    "summary": "Repeat features of the active part in a row, or a grid with a second direction (linear pattern)."
    },
    {
     "name": "probe_study_results",

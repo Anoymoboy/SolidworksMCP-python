@@ -13,6 +13,7 @@ _CALLS: dict[str, tuple[Any, ...]] = {
     "add_shell": (["pr1:a"], 2.0, True),
     "add_draft": (["pr1:a"], "Top Plane", 5.0, True),
     "add_rib": (3.0, False, "normal", True, "Sketch3"),
+    "pattern_linear": (["C"], "Axis1", 4, 20.0, True, "Top Plane", 2, 15.0, True),
 }
 
 

@@ -1,6 +1,6 @@
 # Tools Overview
 
-The SolidWorks MCP Server provides 245 specialized tools for CAD automation. This page is a navigation map, not a tutorial.
+The SolidWorks MCP Server provides 246 specialized tools for CAD automation. This page is a navigation map, not a tutorial.
 
 ## Read this first
 
@@ -131,9 +131,9 @@ The SolidWorks MCP Server provides 245 specialized tools for CAD automation. Thi
 
     ---
 
-    Shells, drafts and ribs on the active part, each judged by the volume change it made.
+    Shells, drafts, ribs and linear patterns on the active part, each judged by the volume change it made.
 
-    [**3 tools available** :octicons-arrow-right-24:](tool-catalog/part-features.md)
+    [**4 tools available** :octicons-arrow-right-24:](tool-catalog/part-features.md)
 
 - :material-chart-bell-curve:{ .lg .middle } **Simulation**
 
@@ -163,10 +163,10 @@ The SolidWorks MCP Server provides 245 specialized tools for CAD automation. Thi
 | **Template Management** | 6 | Medium | Standardization and reuse |
 | **Macro Recording** | 7 | High | Workflow capture and optimization |
 | **Docs Discovery** | 2 | Medium | API and COM discovery workflows |
-| **Part Features** | 3 | Medium | Shells, drafts and ribs, judged by their measured change |
+| **Part Features** | 4 | Medium | Shells, drafts, ribs and linear patterns, judged by their measured change |
 | **Simulation** | 19 | High | Static, frequency and buckling studies on parts and assemblies, frames, contacts, bolts and pins, and changing a setup |
 
-**Total: 245 Tools**
+**Total: 246 Tools**
 
 ## Tool Design Principles
 
