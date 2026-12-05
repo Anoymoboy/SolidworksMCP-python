@@ -191,9 +191,10 @@ class SolidWorksFeaturesMixin:
         returns ``None`` while a selection is active.
 
         Note that instances landing off the parent body are silently dropped
-        by SolidWorks, so the volume rises by less than ``count - 1`` times the
-        seed. That is correct behaviour, not a failure - only *no* growth at
-        all means the pattern did nothing.
+        by SolidWorks, so the volume changes by less than ``count - 1`` times
+        the seed. That is correct behaviour, not a failure - only *no* change
+        at all means the pattern did nothing. A pattern of a cut removes
+        material, so its volume falls; ``change`` says which way it went.
 
         Args:
             features: Names of the features to pattern.
@@ -206,8 +207,9 @@ class SolidWorksFeaturesMixin:
 
         Returns:
             AdapterResult[dict[str, Any]]: What was patterned and the volume
-            before and after. ``ERROR`` when nothing could be selected or the
-            volume did not grow.
+            before and after, and ``change`` (``added`` or ``removed``).
+            ``ERROR`` when nothing could be selected or the volume did not
+            change.
         """
         adapter = self._adapter(self)
         if not adapter.currentModel:
@@ -238,7 +240,7 @@ class SolidWorksFeaturesMixin:
                     "were created is unknown."
                 ),
             )
-        if volume_after <= volume_before * 1.0001:
+        if not _volume_changed(volume_before, volume_after, 1e-4):
             return AdapterResult(
                 status=AdapterResultStatus.ERROR,
                 error=(
@@ -254,6 +256,7 @@ class SolidWorksFeaturesMixin:
         data["volume_before"] = volume_before
         data["volume_after"] = volume_after
         data["volume_ratio"] = round(volume_after / volume_before, 6)
+        data["change"] = "added" if volume_after > volume_before else "removed"
         return AdapterResult(
             status=AdapterResultStatus.SUCCESS,
             data=data,
@@ -271,7 +274,8 @@ class SolidWorksFeaturesMixin:
 
         ``InsertMirrorFeature`` returns a Feature object even when it mirrored
         nothing, so the model's volume is measured before and after and the
-        call is reported as failed if the volume did not grow. That check runs
+        call is reported as failed if the volume did not change (a mirrored
+        cut removes material, so its volume falls). That check runs
         here rather than inside the COM closure because ``get_mass_properties``
         is the read path known to work - reading ``CreateMassProperty().Volume``
         inline returns ``None`` when a plane is still in the selection set,
@@ -292,9 +296,10 @@ class SolidWorksFeaturesMixin:
                 a 1819569 mm^3 wing about the Right Plane gave 3636460 mm^3.
 
         Returns:
-            AdapterResult[dict[str, Any]]: What was mirrored, and the volume
-            before and after. ``ERROR`` when nothing was selected, the call
-            failed, or the volume did not grow.
+            AdapterResult[dict[str, Any]]: What was mirrored, the volume
+            before and after, and ``change`` (``added`` or ``removed``).
+            ``ERROR`` when nothing was selected, the call failed, or the
+            volume did not change.
         """
         adapter = self._adapter(self)
         if not adapter.currentModel:
@@ -325,7 +330,7 @@ class SolidWorksFeaturesMixin:
                     "produced is unknown."
                 ),
             )
-        if volume_after <= volume_before * 1.001:
+        if not _volume_changed(volume_before, volume_after, 1e-3):
             return AdapterResult(
                 status=AdapterResultStatus.ERROR,
                 error=(
@@ -342,11 +347,21 @@ class SolidWorksFeaturesMixin:
         data["volume_before"] = volume_before
         data["volume_after"] = volume_after
         data["volume_ratio"] = round(volume_after / volume_before, 6)
+        data["change"] = "added" if volume_after > volume_before else "removed"
         return AdapterResult(
             status=AdapterResultStatus.SUCCESS,
             data=data,
             execution_time=result.execution_time,
         )
+
+
+def _volume_changed(before: float, after: float, relative: float) -> bool:
+    """Whether a pattern or mirror changed the volume, either way.
+
+    A pattern or mirror of a boss adds material; of a cut it removes it.
+    Only no change beyond ``relative`` of the volume means it did nothing.
+    """
+    return abs(after - before) > abs(before) * relative
 
 
 #: ``end_condition`` spellings accepted by ``create_extrusion``, keyed by the
