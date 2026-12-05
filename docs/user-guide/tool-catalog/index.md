@@ -1,6 +1,6 @@
-# Tool Catalog — All 270 Tools
+# Tool Catalog — All 273 Tools
 
-This reference documents all **270 MCP tools** registered by the SolidWorks MCP server.
+This reference documents all **273 MCP tools** registered by the SolidWorks MCP server.
 Each section covers one functional category with parameter tables and copy-paste sample calls.
 
 ![Tool categories overview — 109 tools across 12 functional areas](../../assets/images/tool-categories-overview.svg)
@@ -9,7 +9,7 @@ Each section covers one functional category with parameter tables and copy-paste
 
 | Category | Count | Description |
 |----------|-------|-------------|
-| [Modeling Tools](modeling.md) | 30 | Create and manipulate SolidWorks parts, assemblies, and drawings — sketches, extrusions, revolves, dimensions, feature renaming, chamfers/fillets, and the document unit system. |
+| [Modeling Tools](modeling.md) | 33 | Create and manipulate SolidWorks parts, assemblies, and drawings — sketches, extrusions, revolves, dimensions, feature renaming, chamfers/fillets, mates (list, edit, delete), and the document unit system. |
 | [Part Feature Tools](part-features.md) | 11 | Shells, drafts, ribs, linear patterns, Hole Wizard holes, cosmetic threads, combining and splitting bodies, and revolved, swept and lofted cuts, each judged by the volume change it made (a feature that changes nothing is removed and reported). |
 | [Configuration Tools](configurations.md) | 7 | Variants of a part: add, activate and delete configurations, dimension values kept to one configuration or applied to all, and global variables and equations, each read back.
 | [Sketching Tools](sketching.md) | 25 | Build 2-D sketch geometry (lines, circles, arcs, splines, polygons), constrain and dimension it, trim, extend, fillet, chamfer or split it, and convert model edges into it. |

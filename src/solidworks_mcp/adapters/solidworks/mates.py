@@ -1,0 +1,387 @@
+"""List, edit and delete assembly mates (add-mate-editing).
+
+Measured live on SOLIDWORKS 2025 (``spikes/assembly/probe_mates.py``;
+``com-api-pitfalls.md`` #65):
+
+- the mates are the sub-features of the ``MateGroup`` feature;
+  ``GetSpecificFeature2`` gives ``IMate2`` (``Type``, ``Alignment``,
+  ``Flipped``, ``MateEntity(i).ReferenceComponent``);
+- a distance or angle mate's value is ``IMate2.DisplayDimension``'s
+  dimension (metres or radians); ``SetSystemValue3(value, 2, None)`` and a
+  rebuild move the components;
+- ``Flipped = True`` and a rebuild put the component on the other side;
+- selecting the mate and ``EditDelete`` removes it, leaving the components
+  where they are.
+"""
+
+from __future__ import annotations
+
+import math
+from typing import Any
+
+#: ``swMateType_e`` by code.
+MATE_TYPES = {
+    0: "coincident",
+    1: "concentric",
+    2: "perpendicular",
+    3: "parallel",
+    4: "tangent",
+    5: "distance",
+    6: "angle",
+    8: "symmetric",
+    9: "cam",
+    10: "gear",
+    11: "width",
+    15: "path",
+    16: "lock",
+    17: "screw",
+    21: "slot",
+    22: "hinge",
+}
+#: ``swMateAlign_e`` by code.
+ALIGNMENTS = {0: "aligned", 1: "anti_aligned", 2: "closest"}
+#: ``swSetValue_InAllConfigurations``.
+ALL_CONFIGURATIONS = 2
+
+# ---- pure helpers ------------------------------------------------------------------
+
+
+def mate_name(value: Any) -> str:
+    """A mate's name, stripped.
+
+    Raises:
+        ValueError: For a blank or non-text name.
+    """
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError("name must be a mate's name, e.g. 'Distance1' (list_mates).")
+    return value.strip()
+
+
+def edit_request(
+    distance_mm: Any, angle_deg: Any, flip: Any
+) -> tuple[float | None, float | None, bool]:
+    """The new distance (mm), angle (degrees) and flip.
+
+    Raises:
+        ValueError: For nothing to change, both values, or bad numbers.
+    """
+    from .part_features import positive
+
+    if distance_mm is None and angle_deg is None and not flip:
+        raise ValueError("Give distance_mm, angle_deg or flip: nothing to change.")
+    if distance_mm is not None and angle_deg is not None:
+        raise ValueError("A mate is a distance or an angle: give one, not both.")
+    distance = None
+    if distance_mm is not None:
+        if (
+            isinstance(distance_mm, bool)
+            or not isinstance(distance_mm, (int, float))
+            or not math.isfinite(distance_mm)
+            or distance_mm < 0
+        ):
+            raise ValueError("distance_mm must be zero or more.")
+        distance = float(distance_mm)
+    angle = None if angle_deg is None else positive(angle_deg, "angle_deg")
+    if angle is not None and angle > 180:
+        raise ValueError("angle_deg must be at most 180 degrees.")
+    return distance, angle, bool(flip)
+
+
+def describe(raw: dict[str, Any]) -> dict[str, Any]:
+    """A mate as the tools report it, from what was read."""
+    kind = MATE_TYPES.get(raw.get("type"), f"type {raw.get('type')}")
+    value = raw.get("value")
+    return {
+        "name": raw.get("name"),
+        "type": kind,
+        "alignment": ALIGNMENTS.get(raw.get("alignment"), raw.get("alignment")),
+        "flipped": raw.get("flipped"),
+        "components": raw.get("components") or [],
+        "distance_mm": round(value * 1000.0, 6)
+        if kind == "distance" and value is not None
+        else None,
+        "angle_deg": round(math.degrees(value), 6)
+        if kind == "angle" and value is not None
+        else None,
+        "suppressed": raw.get("suppressed"),
+    }
+
+
+def unknown_mate(name: str, names: list[str]) -> str:
+    """The message for a mate the assembly does not have."""
+    return (
+        f"No mate named {name!r} in the assembly; it has: "
+        f"{', '.join(names) or 'none'}. Use list_mates."
+    )
+
+
+def _a(word: str) -> str:
+    return f"{'an' if word[:1] in 'aeiou' else 'a'} {word}"
+
+
+def wrong_kind(name: str, kind: str, wanted: str) -> str:
+    """The message for a value the mate does not take."""
+    value = "distance_mm" if wanted == "distance" else "angle_deg"
+    return f"{name!r} is {_a(kind)} mate: only {_a(wanted)} mate takes {value}."
+
+
+def moved(before: dict[str, Any], after: dict[str, Any]) -> list[str]:
+    """Components whose placement changed."""
+    return sorted(n for n, m in after.items() if n in before and before[n] != m)
+
+
+# ---- COM side ---------------------------------------------------------------------
+
+
+def _suppressed(flags: Any) -> bool | None:
+    if isinstance(flags, (list, tuple)):
+        return any(bool(f) for f in flags) if flags else None
+    return None if flags is None else bool(flags)
+
+
+def mate_features(adapter: Any) -> list[Any]:
+    """The mate features of the active assembly, in tree order."""
+    from .com_utils import flag
+    from .io import _sw_type_info
+
+    model = adapter.currentModel
+    flag(adapter, model, "FirstFeature")
+    feature = adapter._attempt(lambda: model.FirstFeature(), default=None)
+    while feature is not None:
+        feature = _sw_type_info.flagged(feature, "IFeature")
+        flag(adapter, feature, "GetTypeName2", "GetNextFeature", "GetFirstSubFeature")
+        if adapter._attempt(lambda f=feature: f.GetTypeName2(), default="") == (
+            "MateGroup"
+        ):
+            found = []
+            sub = adapter._attempt(
+                lambda f=feature: f.GetFirstSubFeature(), default=None
+            )
+            while sub is not None:
+                sub = _sw_type_info.flagged(sub, "IFeature")
+                flag(
+                    adapter,
+                    sub,
+                    "GetNextSubFeature",
+                    "GetSpecificFeature2",
+                    "IsSuppressed2",
+                    "Select2",
+                )
+                found.append(sub)
+                sub = adapter._attempt(
+                    lambda s=sub: s.GetNextSubFeature(), default=None
+                )
+            return found
+        feature = adapter._attempt(lambda f=feature: f.GetNextFeature(), default=None)
+    return []
+
+
+def _mate(adapter: Any, feature: Any) -> Any:
+    from .com_utils import flag
+    from .io import _sw_type_info
+
+    mate = _sw_type_info.flagged(
+        adapter._attempt(lambda: feature.GetSpecificFeature2(), default=None), "IMate2"
+    )
+    flag(adapter, mate, "GetMateEntityCount", "MateEntity")
+    return mate
+
+
+def dimension(adapter: Any, mate: Any) -> Any:
+    """The mate's dimension (a distance or an angle), or None."""
+    from .com_utils import flag
+    from .io import _sw_type_info
+
+    display = adapter._attempt(lambda: mate.DisplayDimension, default=None)
+    if display is None:
+        return None
+    display = _sw_type_info.flagged(display, "IDisplayDimension")
+    flag(adapter, display, "GetDimension2")
+    found = adapter._attempt(lambda: display.GetDimension2(0), default=None)
+    if found is None:
+        return None
+    found = _sw_type_info.flagged(found, "IDimension")
+    flag(adapter, found, "SetSystemValue3")
+    return found
+
+
+def read(adapter: Any, feature: Any) -> dict[str, Any]:
+    """One mate, described."""
+    attempt = adapter._attempt
+    mate = _mate(adapter, feature)
+    count = attempt(lambda: int(mate.GetMateEntityCount()), default=0) or 0
+    components = []
+    for i in range(count):
+        entity = attempt(lambda i=i: mate.MateEntity(i), default=None)
+        component = attempt(lambda e=entity: e.ReferenceComponent, default=None)
+        name = attempt(lambda c=component: c.Name2, default=None)
+        if name:
+            components.append(str(name))
+    dim = dimension(adapter, mate)
+    return describe(
+        {
+            "name": attempt(lambda: str(feature.Name), default=None),
+            "type": attempt(lambda: int(mate.Type), default=None),
+            "alignment": attempt(lambda: int(mate.Alignment), default=None),
+            "flipped": attempt(lambda: bool(mate.Flipped), default=None),
+            "components": components,
+            "value": None
+            if dim is None
+            else attempt(lambda: float(dim.SystemValue), default=None),
+            "suppressed": _suppressed(
+                attempt(lambda: feature.IsSuppressed2(1, None), default=None)
+            ),
+        }
+    )
+
+
+class SolidWorksMatesMixin:
+    """List, edit and delete the mates of the active assembly."""
+
+    currentModel: Any
+    _attempt: Any
+    _handle_com_operation: Any
+
+    def _mate_op(self, operation: str, fn: Any) -> Any:
+        from ..base import AdapterResult, AdapterResultStatus
+        from .io import _doc_type
+
+        if not self.currentModel:
+            return AdapterResult(
+                status=AdapterResultStatus.ERROR, error="No active model"
+            )
+        if _doc_type(self) != 2:
+            return AdapterResult(
+                status=AdapterResultStatus.ERROR,
+                error=f"{operation} requires an active assembly document.",
+            )
+        return self._handle_com_operation(operation, fn)
+
+    def _find_mate(self, name: str) -> tuple[Any, list[Any]]:
+        features = mate_features(self)
+        names = [str(self._attempt(lambda f=f: f.Name, default="")) for f in features]
+        for feature, found in zip(features, names, strict=True):
+            if found.casefold() == name.casefold():
+                return feature, features
+        raise LookupError(unknown_mate(name, names))
+
+    def _positions(self) -> dict[str, Any]:
+        from .io import _component_transforms, _sw_type_info
+
+        return _component_transforms(
+            self, _sw_type_info.flagged(self.currentModel, "IAssemblyDoc")
+        )
+
+    def _rebuild(self) -> bool:
+        from .com_utils import flag
+
+        flag(self, self.currentModel, "EditRebuild3")
+        return bool(
+            self._attempt(lambda: self.currentModel.EditRebuild3(), default=False)
+        )
+
+    async def list_mates(self) -> Any:
+        """See ``SolidWorksAdapter.list_mates``."""
+
+        def _list() -> dict[str, Any]:
+            mates = [read(self, f) for f in mate_features(self)]
+            return {"mates": mates, "count": len(mates)}
+
+        return self._mate_op("list_mates", _list)
+
+    async def edit_mate(
+        self,
+        name: str,
+        distance_mm: float | None = None,
+        angle_deg: float | None = None,
+        flip: bool = False,
+    ) -> Any:
+        """See ``SolidWorksAdapter.edit_mate``."""
+        from .simulation import _invalid
+
+        try:
+            wanted = mate_name(name)
+            distance, angle, flipping = edit_request(distance_mm, angle_deg, flip)
+        except ValueError as exc:
+            return _invalid(str(exc))
+
+        def _edit() -> dict[str, Any]:
+            feature, _ = self._find_mate(wanted)
+            current = read(self, feature)
+            kind = current["type"]
+            if distance is not None and kind != "distance":
+                raise ValueError(wrong_kind(current["name"], kind, "distance"))
+            if angle is not None and kind != "angle":
+                raise ValueError(wrong_kind(current["name"], kind, "angle"))
+            mate = _mate(self, feature)
+            before = self._positions()
+            new_value = (
+                distance / 1000.0
+                if distance is not None
+                else (math.radians(angle) if angle is not None else None)
+            )
+            dim = dimension(self, mate) if new_value is not None else None
+            old_value = (
+                None
+                if dim is None
+                else self._attempt(lambda: float(dim.SystemValue), default=None)
+            )
+            if new_value is not None:
+                if dim is None:
+                    raise RuntimeError(
+                        f"SOLIDWORKS gave no dimension for mate {current['name']!r}."
+                    )
+                self._attempt(
+                    lambda: dim.SetSystemValue3(new_value, ALL_CONFIGURATIONS, None)
+                )
+            if flipping:
+                self._attempt(lambda: setattr(mate, "Flipped", not current["flipped"]))
+            if not self._rebuild():
+                if dim is not None and old_value is not None:
+                    self._attempt(
+                        lambda: dim.SetSystemValue3(old_value, ALL_CONFIGURATIONS, None)
+                    )
+                if flipping:
+                    self._attempt(lambda: setattr(mate, "Flipped", current["flipped"]))
+                self._rebuild()
+                raise RuntimeError(
+                    f"The assembly could not be rebuilt with mate {current['name']!r} "
+                    "changed (the other mates may not allow it), so it was put back."
+                )
+            after = read(self, feature)
+            return {
+                "mate": after,
+                "before": current,
+                "moved_components": moved(before, self._positions()),
+            }
+
+        return self._mate_op("edit_mate", _edit)
+
+    async def delete_mate(self, name: str) -> Any:
+        """See ``SolidWorksAdapter.delete_mate``."""
+        from .simulation import _invalid
+
+        try:
+            wanted = mate_name(name)
+        except ValueError as exc:
+            return _invalid(str(exc))
+
+        def _delete() -> dict[str, Any]:
+            from .com_utils import flag
+            from .io import _sw_type_info
+
+            feature, _ = self._find_mate(wanted)
+            found = str(self._attempt(lambda: feature.Name, default=wanted))
+            model = _sw_type_info.flagged(self.currentModel, "IModelDoc2")
+            flag(self, model, "ClearSelection2", "EditDelete")
+            self._attempt(lambda: model.ClearSelection2(True))
+            if not self._attempt(lambda: feature.Select2(False, 0), default=False):
+                raise RuntimeError(f"SOLIDWORKS did not select mate {found!r}.")
+            self._attempt(lambda: model.EditDelete())
+            self._attempt(lambda: model.ClearSelection2(True))
+            left = [read(self, f) for f in mate_features(self)]
+            if any(m["name"] == found for m in left):
+                raise RuntimeError(f"SOLIDWORKS did not delete mate {found!r}.")
+            return {"deleted": found, "mates": left, "count": len(left)}
+
+        return self._mate_op("delete_mate", _delete)

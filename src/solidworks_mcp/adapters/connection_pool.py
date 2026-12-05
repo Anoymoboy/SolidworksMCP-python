@@ -2257,6 +2257,31 @@ class ConnectionPoolAdapter(SolidWorksAdapter):
             "undo", lambda adapter: adapter.undo(count)
         )
 
+    async def list_mates(self) -> AdapterResult[dict[str, Any]]:
+        """list_mates using pool."""
+        return await self._execute_with_pool(
+            "list_mates", lambda adapter: adapter.list_mates()
+        )
+
+    async def edit_mate(
+        self,
+        name: str,
+        distance_mm: float | None = None,
+        angle_deg: float | None = None,
+        flip: bool = False,
+    ) -> AdapterResult[dict[str, Any]]:
+        """edit_mate using pool."""
+        return await self._execute_with_pool(
+            "edit_mate",
+            lambda adapter: adapter.edit_mate(name, distance_mm, angle_deg, flip),
+        )
+
+    async def delete_mate(self, name: str) -> AdapterResult[dict[str, Any]]:
+        """delete_mate using pool."""
+        return await self._execute_with_pool(
+            "delete_mate", lambda adapter: adapter.delete_mate(name)
+        )
+
     async def set_component_state(
         self,
         component: str,

@@ -1,8 +1,8 @@
 {
  "tools": {
-  "total": 270,
+  "total": 273,
   "by_level": {
-   "stable": 210,
+   "stable": 213,
    "beta": 21,
    "experimental": 9,
    "planned": 30
@@ -912,6 +912,13 @@
     "summary": "Close holes in a surface body so no trace of them is left (select a hole's edge, Delete Hole)."
    },
    {
+    "name": "delete_mate",
+    "family": "modeling",
+    "level": "stable",
+    "reason": "",
+    "summary": "Delete a mate from the active assembly by name."
+   },
+   {
     "name": "discover_solidworks_docs",
     "family": "docs_discovery",
     "level": "stable",
@@ -931,6 +938,13 @@
     "level": "stable",
     "reason": "",
     "summary": "Reshape an existing edge flange: offsets from its edge's ends, length, a new outline (e.g. a trapezoid) or a custom relief."
+   },
+   {
+    "name": "edit_mate",
+    "family": "modeling",
+    "level": "stable",
+    "reason": "",
+    "summary": "Change a distance or angle mate's value, or flip a mate, in the active assembly."
    },
    {
     "name": "edit_structural_member",
@@ -1323,6 +1337,13 @@
     "level": "stable",
     "reason": "",
     "summary": "List the feature tree of the active part or assembly, in order."
+   },
+   {
+    "name": "list_mates",
+    "family": "modeling",
+    "level": "stable",
+    "reason": "",
+    "summary": "List the mates of the active assembly: type, components, distance or angle."
    },
    {
     "name": "list_model_dimensions",
@@ -1907,7 +1928,7 @@
    "total": 2838
   },
   "api": {
-   "covered": 416,
+   "covered": 418,
    "total": 5985
   },
   "interfaces": [

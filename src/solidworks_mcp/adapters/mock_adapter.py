@@ -7003,6 +7003,107 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
             execution_time=self._delays["model_operation"],
         )
 
+    def _mock_mate_view(self, mate: dict[str, Any]) -> dict[str, Any]:
+        return {
+            "name": mate["name"],
+            "type": mate["mate_type"],
+            "alignment": mate["alignment"],
+            "flipped": mate["flipped"],
+            "components": list(mate["components"]),
+            "distance_mm": mate["distance"],
+            "angle_deg": mate["angle"],
+            "suppressed": False,
+        }
+
+    def _mock_find_mate(
+        self, operation: str, name: Any
+    ) -> dict[str, Any] | AdapterResult[dict[str, Any]]:
+        from .solidworks import mates as _mt
+
+        guard = self._mock_doc_error({"Assembly"}, operation)
+        if guard is not None:
+            return guard
+        wanted = name.casefold()
+        found = next((m for m in self._mates if m["name"].casefold() == wanted), None)
+        if found is None:
+            return AdapterResult(
+                status=AdapterResultStatus.ERROR,
+                error=_mt.unknown_mate(name, [m["name"] for m in self._mates]),
+            )
+        return found
+
+    async def list_mates(self) -> AdapterResult[dict[str, Any]]:
+        """Mock listing the mates add_mate made."""
+        guard = self._mock_doc_error({"Assembly"}, "list_mates")
+        if guard is not None:
+            return guard
+        mates = [self._mock_mate_view(m) for m in self._mates]
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data={"mates": mates, "count": len(mates)},
+        )
+
+    async def edit_mate(
+        self,
+        name: str,
+        distance_mm: float | None = None,
+        angle_deg: float | None = None,
+        flip: bool = False,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mock changing a mate's distance or angle, or flipping it."""
+        from .solidworks import mates as _mt
+
+        try:
+            wanted = _mt.mate_name(name)
+            distance, angle, flipping = _mt.edit_request(distance_mm, angle_deg, flip)
+        except ValueError as exc:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
+        mate = self._mock_find_mate("edit_mate", wanted)
+        if isinstance(mate, AdapterResult):
+            return mate
+        before = self._mock_mate_view(mate)
+        for value, kind in ((distance, "distance"), (angle, "angle")):
+            if value is not None and mate["mate_type"] != kind:
+                return AdapterResult(
+                    status=AdapterResultStatus.ERROR,
+                    error=_mt.wrong_kind(mate["name"], mate["mate_type"], kind),
+                )
+        if distance is not None:
+            mate["distance"] = distance
+        if angle is not None:
+            mate["angle"] = angle
+        if flipping:
+            mate["flipped"] = not mate["flipped"]
+        self._operation_count += 1
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data={
+                "mate": self._mock_mate_view(mate),
+                "before": before,
+                # The mock has no geometry to move (see add_mate).
+                "moved_components": [],
+            },
+        )
+
+    async def delete_mate(self, name: str) -> AdapterResult[dict[str, Any]]:
+        """Mock deleting a mate by name."""
+        from .solidworks import mates as _mt
+
+        try:
+            wanted = _mt.mate_name(name)
+        except ValueError as exc:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
+        mate = self._mock_find_mate("delete_mate", wanted)
+        if isinstance(mate, AdapterResult):
+            return mate
+        self._mates.remove(mate)
+        self._operation_count += 1
+        left = [self._mock_mate_view(m) for m in self._mates]
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data={"deleted": mate["name"], "mates": left, "count": len(left)},
+        )
+
     async def set_component_state(
         self,
         component: str,
@@ -7095,8 +7196,17 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
 
         await asyncio.sleep(self._delays["model_operation"])
         self._operation_count += 1
+        count = sum(1 for m in self._mates if m["mate_type"] == mate_type) + 1
         self._mates.append(
-            {"mate_type": mate_type, "components": [component_a, component_b]}
+            {
+                "name": f"{mate_type.capitalize()}{count}",
+                "mate_type": mate_type,
+                "components": [component_a, component_b],
+                "alignment": alignment,
+                "flipped": False,
+                "distance": float(distance) if mate_type == "distance" else None,
+                "angle": float(angle) if mate_type == "angle" else None,
+            }
         )
 
         return AdapterResult(
