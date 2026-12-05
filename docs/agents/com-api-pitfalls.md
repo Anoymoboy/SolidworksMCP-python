@@ -2083,6 +2083,11 @@ value exactly.
   equation is fine, and `Status` echoes the last call's result: neither is
   a check. `EditRebuild3` alone makes dimensions follow.
 - `GetCount` must be flagged as a method, or it reads as a bound method.
+- Two things SOLIDWORKS does not refuse cleanly, so the tools check them
+  first: a second equation for a name that already has one, and deleting a
+  global variable other equations still use (that leaves them broken).
+  `add_equation` also compares the count before and after a refused `Add2`
+  and deletes any entry left behind.
 
 ## Adapter wiring traps — not COM, same silent-failure shape
 

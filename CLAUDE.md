@@ -256,6 +256,18 @@ updated 2026-04-24.
 - **Fix:** Call `model.ForceRebuild3(True)` once before the first `SelectByID2` in a
   feature operation.
 
+### 14. `GetActiveObject("SldWorks.Application")` hangs while SW looks fine
+
+- **Signature:** `connect()` (or any fresh client) blocks in
+  `pythoncom.GetActiveObject` until a timeout; Task Manager shows
+  `SLDWORKS.exe` responding and the window idle.
+- **Check:** a bare ping with a 30 s limit:
+  `python -c "import win32com.client as w; w.GetActiveObject('SldWorks.Application')"`.
+  If that hangs too, SolidWorks' automation side is stuck (seen after about
+  a day of uptime with several clients attached); the code is not at fault.
+- **Fix:** restart SolidWorks (close other programs that drive it first).
+  Restarting the MCP server alone does not help.
+
 > **Full COM pitfall catalogue for LLM agents:** `docs/agents/com-api-pitfalls.md`
 
 ### Decision order when starting a debug session

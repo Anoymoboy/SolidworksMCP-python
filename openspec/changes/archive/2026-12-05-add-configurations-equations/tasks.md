@@ -68,9 +68,9 @@ SOLIDWORKS needs a restart.
 
 ## 4. Phase C: docs and close-out
 
-- [ ] 4.1 Docs: a catalog page, tool counts, API coverage (configuration
+- [x] 4.1 Docs: a catalog page, tool counts, API coverage (configuration
   and equation rows), pitfalls, `SKILL.md` and its references. Verify:
   `mkdocs build --strict`, the tool-count check and the skill tests.
-- [ ] 4.2 Commit the probe; archive the change and sync the specs. Verify:
+- [x] 4.2 Commit the probe; archive the change and sync the specs. Verify:
   `openspec/specs/tools/configurations-equations/spec.md` exists, and the
   usage-skill spec carries the change.

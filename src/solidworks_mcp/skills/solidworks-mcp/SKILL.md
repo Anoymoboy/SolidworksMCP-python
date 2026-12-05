@@ -79,6 +79,25 @@ feature SolidWorks builds that changes nothing is deleted and reported as
   `main_body`, `common`), each body by a point on its face; or
   `split_body` with a plane.
 
+## Variants and driven sizes
+
+- **Variants** (a short and a long version): `add_configuration` copies the
+  active configuration and leaves the copy active; change a size in it
+  alone with `set_dimension` and `configurations: ["Long"]` (`"all"` for
+  every configuration; without it, the active one only). `get_dimension`
+  with `configuration` reads another configuration without switching;
+  `activate_configuration` switches; `delete_configuration` refuses the
+  active one.
+- **Driven sizes**: `add_equation` with `"Width" = 60` (a global variable),
+  then `"D1@Sketch1" = "Width" / 2` (full names from
+  `list_model_dimensions`; names in double quotes, mm). Change the design
+  with `edit_equation` on the variable; `list_equations` reads every value
+  back. Equations apply to every configuration. A dimension an equation
+  drives can't be set with `set_dimension`: edit the equation.
+
+Check each variant's size and volume, not just the reply:
+[references/configurations.md](references/configurations.md).
+
 ## Units
 
 Inputs are millimetres and degrees, with two exceptions that take metres:
