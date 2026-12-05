@@ -2307,6 +2307,14 @@ class ConnectionPoolAdapter(SolidWorksAdapter):
             "undo", lambda adapter: adapter.undo(count)
         )
 
+    async def import_model(
+        self, file_path: str, save_as: str | None = None
+    ) -> AdapterResult[dict[str, Any]]:
+        """import_model using pool."""
+        return await self._execute_with_pool(
+            "import_model", lambda adapter: adapter.import_model(file_path, save_as)
+        )
+
     async def list_mates(self) -> AdapterResult[dict[str, Any]]:
         """list_mates using pool."""
         return await self._execute_with_pool(

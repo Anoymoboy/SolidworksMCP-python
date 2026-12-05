@@ -9,6 +9,8 @@ The package SHALL include a skill named `solidworks-mcp`: a `SKILL.md` with
 a name and a description in its frontmatter, plus reference files. It SHALL
 cover:
 
+- starting from a supplier's STEP, IGES or Parasolid file with
+  `import_model` (optionally saved as a SOLIDWORKS file), read back;
 - the build order: create or open a document, `create_sketch`, draw,
   `exit_sketch`, then the feature tool; and `verify_model` as the last step;
 - editing the open sketch: `sketch_trim`, `sketch_extend`,

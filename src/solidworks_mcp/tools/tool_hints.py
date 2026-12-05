@@ -261,6 +261,7 @@ TOOL_HINTS: dict[str, ToolHints] = {
     "convert_file_format": _overwrites("Convert File Format"),
     "batch_file_operations": _discards("Batch File Operations"),
     "load_part": _sets("Load Part"),
+    "import_model": _adds("Import Model"),
     "load_assembly": _sets("Load Assembly"),
     "save_part": _overwrites("Save Part"),
     "save_assembly": _overwrites("Save Assembly"),

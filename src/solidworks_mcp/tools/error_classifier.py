@@ -462,6 +462,38 @@ DEFAULT_RULES: tuple[ErrorRule, ...] = (
     ),
     ErrorRule(
         error_type="not_found",
+        hint="Give the full path of an existing STEP, IGES or Parasolid file.",
+        patterns=(r"No file to import at",),
+    ),
+    ErrorRule(
+        error_type=INVALID_INPUT,
+        hint=(
+            "import_model reads .step, .stp, .igs, .iges, .x_t and .x_b files "
+            "(open_model opens SOLIDWORKS files); save_as is a .sldprt for a part "
+            "or .sldasm for an assembly."
+        ),
+        patterns=(
+            r"is not a file import_model reads",
+            r"file_path must be the path of a STEP",
+            r"save_as must be a \.sldprt or \.sldasm path",
+            r"imported as an? \w+, so save_as needs",
+        ),
+    ),
+    ErrorRule(
+        error_type=OPERATION_FAILED,
+        hint=(
+            "Open the file in SOLIDWORKS by hand to see the translator's message; "
+            "a file of surfaces only imports with no solid bodies."
+        ),
+        patterns=(
+            r"SOLIDWORKS could not import",
+            r"opened the file but not as a part or assembly",
+            r"imported with no solid bodies",
+            r"SOLIDWORKS did not save the import",
+        ),
+    ),
+    ErrorRule(
+        error_type="not_found",
         hint="Use a sheet name list_sheets reports, e.g. 'Sheet1'.",
         patterns=(r"No sheet named .* in the drawing",),
     ),

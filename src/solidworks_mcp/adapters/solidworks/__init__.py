@@ -14,6 +14,7 @@ from .equations import SolidWorksEquationsMixin
 from .features import SolidWorksFeaturesMixin
 from .io import SolidWorksIOMixin
 from .mates import SolidWorksMatesMixin
+from .model_import import SolidWorksModelImportMixin
 from .part_features import SolidWorksPartFeaturesMixin
 from .selection import SolidWorksSelectionMixin
 from .sheet_metal import SolidWorksSheetMetalMixin
@@ -53,6 +54,7 @@ __all__ = [
     "SolidWorksDrawingRevisionsMixin",
     "SolidWorksCutFeaturesMixin",
     "SolidWorksMatesMixin",
+    "SolidWorksModelImportMixin",
     "SolidWorksDrawingInspectMixin",
     "SolidWorksDrawingSheetMixin",
     "SolidWorksFeaturesMixin",

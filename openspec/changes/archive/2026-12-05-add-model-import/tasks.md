@@ -12,16 +12,16 @@ process on scratch documents closed without saving.
 
 ## 2. Build
 
-- [ ] 2.1 `model_import.py` and the real adapter. Verify: unit tests at
+- [x] 2.1 `model_import.py` and the real adapter. Verify: unit tests at
   100 %.
-- [ ] 2.2 Every layer and the mock. Verify: base, wrapper and mock tests.
-- [ ] 2.3 The tool, level, hints, classifier rules, tool counts
+- [x] 2.2 Every layer and the mock. Verify: base, wrapper and mock tests.
+- [x] 2.3 The tool, level, hints, classifier rules, tool counts
   (279 → 280). Verify: tool tests.
-- [ ] 2.4 Live tests (`tests/live/test_live_sw_model_import.py`). Verify:
+- [x] 2.4 Live tests (`tests/live/test_live_sw_model_import.py`). Verify:
   passing live.
 
 ## 3. Close-out
 
-- [ ] 3.1 Docs, the skill, pitfalls; the API coverage map brought up to
+- [x] 3.1 Docs, the skill, pitfalls; the API coverage map brought up to
   date.
-- [ ] 3.2 Archive the change and sync the specs.
+- [x] 3.2 Archive the change and sync the specs.

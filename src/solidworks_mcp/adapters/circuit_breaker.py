@@ -2758,6 +2758,17 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
             input_dict={"count": count},
         )
 
+    async def import_model(
+        self, file_path: str, save_as: str | None = None
+    ) -> AdapterResult[dict[str, Any]]:
+        """import_model through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "import_model",
+            lambda: self.adapter.import_model(file_path, save_as),
+            input_dict={"file_path": file_path, "save_as": save_as},
+            error_results_are_failures=False,
+        )
+
     async def list_mates(self) -> AdapterResult[dict[str, Any]]:
         """list_mates through circuit breaker."""
         return await self._execute_with_circuit_breaker(

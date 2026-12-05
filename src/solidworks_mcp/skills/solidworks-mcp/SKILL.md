@@ -23,7 +23,8 @@ checking the result, and what doesn't work yet.
 
 A solid feature always comes from a closed sketch:
 
-1. `create_part` (or `open_model` for an existing file).
+1. `create_part` (or `open_model` for an existing file; `import_model` for a
+   STEP, IGES or Parasolid file, checked by its volume and box).
 2. `create_sketch` on a plane: "Front", "Top", "Right", or a plane from
    `create_reference_plane`. Don't pass `sketch_name`; the reply gives
    SolidWorks' own name for the sketch.

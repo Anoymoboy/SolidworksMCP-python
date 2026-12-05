@@ -7228,6 +7228,39 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
             execution_time=self._delays["model_operation"],
         )
 
+    async def import_model(
+        self, file_path: str, save_as: str | None = None
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mock importing a neutral file: the canned 60 x 40 x 10 mm block."""
+        from .solidworks import model_import as _mi
+
+        try:
+            request = _mi.import_request(file_path, save_as)
+        except (ValueError, FileNotFoundError) as exc:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
+        if request["save_as"] and not request["save_as"].casefold().endswith(".sldprt"):
+            return AdapterResult(
+                status=AdapterResultStatus.ERROR,
+                error=_mi.wrong_kind(request["save_as"], "part"),
+            )
+        created = await self.create_part(
+            name=os.path.splitext(os.path.basename(request["path"]))[0]
+        )
+        self._operation_count += 1
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data={
+                "document_type": "part",
+                "format": request["format"],
+                "title": getattr(created.data, "name", None),
+                "solid_body_count": 1,
+                "volume_mm3": 24000.0,
+                "bounding_box_mm": [60.0, 40.0, 10.0],
+                "saved_as": request["save_as"],
+                "route": "LoadFile4",
+            },
+        )
+
     def _mock_mate_view(self, mate: dict[str, Any]) -> dict[str, Any]:
         return {
             "name": mate["name"],

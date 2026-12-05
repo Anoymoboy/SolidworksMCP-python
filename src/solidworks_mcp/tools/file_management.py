@@ -13,6 +13,7 @@ from fastmcp import FastMCP
 from pydantic import Field
 
 from ..adapters.base import SolidWorksAdapter
+from ..adapters.solidworks import model_import as _mi
 from ..utils.feature_tree_classifier import (
     build_component_tree,
     classify_feature_tree_snapshot,
@@ -129,6 +130,27 @@ class LoadPartInput(CompatInput):
     """
 
     file_path: str = Field(description="Full path to the .sldprt file")
+
+
+class ImportModelInput(CompatInput):
+    """Input schema for importing a neutral CAD file.
+
+    Attributes:
+        file_path (str): The STEP, IGES or Parasolid file.
+        save_as (str | None): A SOLIDWORKS file to save the import as.
+    """
+
+    file_path: str = Field(
+        description="Full path to a .step, .stp, .igs, .iges, .x_t or .x_b file"
+    )
+    save_as: str | None = Field(
+        default=None,
+        description="Save the import as this .sldprt (or .sldasm for an assembly)",
+    )
+
+    def model_post_init(self, __context: Any) -> None:
+        checked = _mi.checked_paths(self.file_path, self.save_as)
+        self.file_path, self.save_as = checked["path"], checked["save_as"]
 
 
 class LoadAssemblyInput(CompatInput):
@@ -1024,6 +1046,42 @@ async def register_file_management_tools(
         }
 
     @mcp.tool()
+    async def import_model(input_data: ImportModelInput) -> dict[str, Any]:
+        """Open a STEP, IGES or Parasolid file (supplier geometry) as a SOLIDWORKS part or assembly.
+
+        The geometry is imported (not linked), made the active document, and
+        read back so you can check it: measure it, add features, or save it
+        with `save_as` and insert it into an assembly. Needs: the file on
+        disk. Changes: opens a new document (and writes `save_as` when
+        given). Returns: `data` with `document_type`, `format`, `title`,
+        `solid_body_count`, `volume_mm3`, `bounding_box_mm` and `saved_as`.
+
+        Args:
+            input_data: `file_path` is required; `save_as` is optional.
+
+        Returns:
+            dict[str, Any]: The imported model, read back.
+        """
+        input_data = _coerce_input(ImportModelInput, input_data)
+        require_capability(
+            adapter,
+            "import_model",
+            "The active adapter does not support import_model; nothing was opened.",
+        )
+        result = await adapter.import_model(input_data.file_path, input_data.save_as)
+        require_success(result, context="Failed to import the model")
+        data = result.data or {}
+        return {
+            "status": "success",
+            "message": f"Imported {data.get('format')} as a {data.get('document_type')} "
+            f"({data.get('solid_body_count')} body(ies), {data.get('volume_mm3')} mm³, "
+            f"box {data.get('bounding_box_mm')} mm)"
+            + (f"; saved as {data['saved_as']}" if data.get("saved_as") else ""),
+            "data": data,
+            "execution_time": result.execution_time,
+        }
+
+    @mcp.tool()
     async def load_assembly(input_data: LoadAssemblyInput) -> dict[str, Any]:
         """Open an assembly (.sldasm) from disk and make it the active document.
 
@@ -1343,5 +1401,5 @@ async def register_file_management_tools(
             "execution_time": result.execution_time,
         }
 
-    tool_count = 19  # Total number of registered tools in this module
+    tool_count = 20  # Total number of registered tools in this module
     return tool_count
