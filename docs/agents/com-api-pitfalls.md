@@ -2210,6 +2210,21 @@ each against a hand volume:
   volume, and delete it when nothing was removed.
 - `create_reference_plane` needs the full plane name (`Front Plane`).
 
+## 64. Sketch fillet, chamfer and split
+
+Measured on SOLIDWORKS 2025 (`spikes/sketch_edits/probe_sketch_corners.py`):
+
+- **Fillet:** select both entities, then `ISketchManager.CreateFillet(radius_m,
+  1)`; it returns the arc and cuts both entities back.
+- **Chamfer:** select both entities, then `CreateChamfer(type, d1, d2)`: type
+  0 takes a distance and an angle in **radians**, type 1 two distances. `d1`
+  (and the angle) go to the **second-selected** entity and `d2` to the first,
+  whatever order you meant: select the "other" entity first.
+- **Split:** `SplitOpenSegment(x, y, 0)` in sketch metres needs no
+  selection and returns the two pieces.
+- Lines drawn one by one with shared end points meet at a corner; no
+  coincident relation is needed for the fillet or chamfer.
+
 ## Adapter wiring traps — not COM, same silent-failure shape
 
 These are not SolidWorks issues, but they fail the same way: the code imports, the tests

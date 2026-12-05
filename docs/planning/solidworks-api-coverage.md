@@ -337,13 +337,13 @@ Extends `IModelDoc2` for drawings: sheets, views, annotations, BOM tables, revis
 | `AddRelation` (via ISketchRelationManager) | Implemented | `add_sketch_constraint` |
 | `AddSmartDimension2` | Implemented | `add_sketch_dimension` |
 | Trim and extend (`SketchTrim`, `SketchExtend`) | Implemented | `sketch_trim` (closest, corner), `sketch_extend` |
-| Split entities (`SketchSplit`) | **Missing** (Medium) | Split a sketch entity at a point |
+| Split entities (`SplitOpenSegment`) | Implemented | `sketch_split` |
 | Sketch text (`InsertSketchText`) | **Missing** (Medium) | Emboss/engrave text via sketch |
 | Convert entities (`SketchUseEdge3`) | Implemented | `sketch_convert_entities` (a face or edges) |
 | Intersection curve | **Missing** (Medium) | Intersect surfaces/planes with sketch |
 | 3D sketch | Implemented | `create_3d_sketch`, `add_3d_line`, `add_3d_arc`; `add_spline` takes `z` in a 3D sketch and closes with `closed` (`CreateSpline2`) |
 | `ISketch::IsFullyDefined` | Implemented | `check_sketch_fully_defined` |
-| `SketchFillet` | **Missing** (Medium) | Sketch-level fillet (rounds corner) |
+| Sketch fillet and chamfer (`CreateFillet`, `CreateChamfer`) | Implemented | `sketch_fillet`, `sketch_chamfer` |
 | `SketchChamfer` | **Missing** (Low) | Sketch-level chamfer |
 | Dynamic mirror (live symmetry) | **Missing** (Low) | `ISketchManager::InsertSketchMirror` |
 | Sketch picture / texture | **Missing** (Low) | Import image as sketch reference |
@@ -764,7 +764,7 @@ refuses curved edges with the reason. `export_flat_pattern` writes the DXF.
 | 3D sketch | `ISketchManager::Insert3DSketch` | Space curves |
 | Sketch text | `ISketchManager::InsertSketchText` | Engraved labels |
 | Sketch split | `ISketchManager::SketchSplit` | Split entity at a point |
-| Sketch fillet | `ISketchManager::SketchFillet` | Round corners in sketch |
+| ~~Sketch fillet~~ | `ISketchManager::CreateFillet` | Done: `sketch_fillet` |
 | Display states | `IDisplayStateMgr` | Per-config appearance |
 
 ### 4.2 Low Priority

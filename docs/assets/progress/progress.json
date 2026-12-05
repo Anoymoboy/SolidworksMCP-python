@@ -1,8 +1,8 @@
 {
  "tools": {
-  "total": 267,
+  "total": 270,
   "by_level": {
-   "stable": 207,
+   "stable": 210,
    "beta": 21,
    "experimental": 9,
    "planned": 30
@@ -1710,6 +1710,13 @@
     "summary": "Set the active document's length units: mm, cm, m, in or ft."
    },
    {
+    "name": "sketch_chamfer",
+    "family": "sketching",
+    "level": "stable",
+    "reason": "",
+    "summary": "Bevel the corner where two sketch entities meet with a straight line."
+   },
+   {
     "name": "sketch_circular_pattern",
     "family": "sketching",
     "level": "stable",
@@ -1731,6 +1738,13 @@
     "summary": "Extend a sketch entity from the end nearest a point until it meets the next entity."
    },
    {
+    "name": "sketch_fillet",
+    "family": "sketching",
+    "level": "stable",
+    "reason": "",
+    "summary": "Round the corner where two sketch entities meet with an arc of a given radius."
+   },
+   {
     "name": "sketch_linear_pattern",
     "family": "sketching",
     "level": "stable",
@@ -1750,6 +1764,13 @@
     "level": "stable",
     "reason": "",
     "summary": "Offset sketch entities by a distance in mm, outward or inward, e.g. for a wall or a clearance."
+   },
+   {
+    "name": "sketch_split",
+    "family": "sketching",
+    "level": "stable",
+    "reason": "",
+    "summary": "Split an open sketch entity in two at a point on it."
    },
    {
     "name": "sketch_trim",
@@ -1882,11 +1903,11 @@
  "com": {
   "type_library": "83A33D31-27C5-11CE-BFD4-00400513BB57x0x34x0",
   "core": {
-   "covered": 336,
+   "covered": 340,
    "total": 2838
   },
   "api": {
-   "covered": 413,
+   "covered": 416,
    "total": 5985
   },
   "interfaces": [
@@ -2034,6 +2055,7 @@
      "SketchOffset2",
      "SketchTrim",
      "SketchUseEdge",
+     "SplitOpenSegment",
      "ViewZoomtofit",
      "ViewZoomtofit2"
     ],
@@ -2203,10 +2225,12 @@
      "Create3PointArc",
      "CreateArc",
      "CreateCenterLine",
+     "CreateChamfer",
      "CreateCircleByRadius",
      "CreateCircularSketchStepAndRepeat",
      "CreateCornerRectangle",
      "CreateEllipse",
+     "CreateFillet",
      "CreateLine",
      "CreateLinearSketchStepAndRepeat",
      "CreatePoint",
@@ -2217,7 +2241,8 @@
      "SketchOffset2",
      "SketchTrim",
      "SketchUseEdge",
-     "SketchUseEdge3"
+     "SketchUseEdge3",
+     "SplitOpenSegment"
     ],
     "total": 83
    },

@@ -1,4 +1,4 @@
-"""Trim, extend and convert entities in the open sketch (add-sketch-edits).
+"""Trim, extend, convert, fillet, chamfer and split in the open sketch.
 
 Measured live on SOLIDWORKS 2025 (``spikes/sketch_edits/probe_sketch_edits.py``;
 ``com-api-pitfalls.md`` #61):
@@ -12,6 +12,11 @@ Measured live on SOLIDWORKS 2025 (``spikes/sketch_edits/probe_sketch_edits.py``;
 * ``SketchUseEdge3(False, False)`` with a face selected by a model point adds
   the face's edges; an edge on top of an existing line adds a duplicate that
   breaks the profile, so duplicates are deleted again.
+* ``CreateFillet(radius, 1)`` and ``CreateChamfer(type, d1, d2_or_angle)``
+  act on the two selected entities (#64). A chamfer cuts the second-selected
+  entity by ``d1`` (the angle is measured from it) and the first-selected by
+  ``d2``, so ``other`` is selected first. ``SplitOpenSegment(x, y, 0)``
+  splits at a sketch point.
 
 Entity IDs (``Line_1``...) come from the adapter's sketch registry. After an
 edit the open sketch is rescanned: a segment matching a registered entity's
@@ -24,6 +29,7 @@ COM, unit-tested directly) and the COM side (the mixin).
 
 from __future__ import annotations
 
+import math
 from typing import Any
 
 MODES = ("closest", "corner")
@@ -227,13 +233,48 @@ def unknown_entity(name: str, known: list[str]) -> str:
     )
 
 
+#: What to check when an edit changed nothing, by edit.
+_ADVICE = {
+    "fillet": "check the two entities meet at a corner and the radius fits on both",
+    "chamfer": "check the two entities meet at a corner and the distances fit on both",
+    "split": "give a point (sketch mm) on the entity, away from its ends; "
+    "closed entities can't be split",
+}
+
+
 def unchanged(what: str) -> str:
     """The message for an edit that changed nothing."""
-    return (
-        f"The {what} changed nothing in the sketch: give a point on the entity "
-        "(sketch mm) near where it should be cut or extended, and check the "
-        "entities cross or can meet."
+    advice = _ADVICE.get(
+        what,
+        "give a point on the entity (sketch mm) near where it should be cut or "
+        "extended, and check the entities cross or can meet",
     )
+    return f"The {what} changed nothing in the sketch: {advice}."
+
+
+def chamfer_request(
+    distance_mm: Any, angle_deg: Any, distance2_mm: Any
+) -> tuple[int, float, float]:
+    """The chamfer type (0 distance-angle, 1 two distances) and its two values (m, rad).
+
+    Raises:
+        ValueError: For bad sizes, or an angle and a second distance together.
+    """
+    from .part_features import positive
+
+    first = positive(distance_mm, "distance_mm")
+    if angle_deg is not None and distance2_mm is not None:
+        raise ValueError("Give angle_deg or distance2_mm, not both.")
+    if distance2_mm is not None:
+        return 1, first / 1000.0, positive(distance2_mm, "distance2_mm") / 1000.0
+    angle = 45.0 if angle_deg is None else angle_deg
+    if (
+        isinstance(angle, bool)
+        or not isinstance(angle, (int, float))
+        or not (0 < angle < 90)
+    ):
+        raise ValueError("angle_deg must be between 0 and 90 degrees.")
+    return 0, first / 1000.0, math.radians(angle)
 
 
 # ---- COM side ---------------------------------------------------------------------
@@ -370,7 +411,15 @@ class SolidWorksSketchEditsMixin:
         manager = self.currentSketchManager
         from .com_utils import flag
 
-        flag(self, manager, "SketchTrim", "SketchExtend")
+        flag(
+            self,
+            manager,
+            "SketchTrim",
+            "SketchExtend",
+            "CreateFillet",
+            "CreateChamfer",
+            "SplitOpenSegment",
+        )
         self._attempt(lambda: call(manager))
         self._attempt(lambda: self.currentModel.ClearSelection2(True))
         result = rekey(self, before, names)  # both lines of a corner keep their IDs
@@ -424,6 +473,77 @@ class SolidWorksSketchEditsMixin:
             return {"entity": target, **done}
 
         return self._sketch_edit_op("sketch_extend", _extend)
+
+    async def sketch_fillet(self, entity: str, other: str, radius_mm: float) -> Any:
+        """See ``SolidWorksAdapter.sketch_fillet``."""
+        from .part_features import positive
+        from .simulation import _invalid
+
+        try:
+            target, second = entity_id(entity), entity_id(other, "other")
+            radius = positive(radius_mm, "radius_mm")
+        except ValueError as exc:
+            return _invalid(str(exc))
+
+        def _fillet() -> dict[str, Any]:
+            done = self._edit(
+                [target, second], "fillet", lambda m: m.CreateFillet(radius / 1000.0, 1)
+            )
+            return {"entity": target, "other": second, "radius_mm": radius, **done}
+
+        return self._sketch_edit_op("sketch_fillet", _fillet)
+
+    async def sketch_chamfer(
+        self,
+        entity: str,
+        other: str,
+        distance_mm: float,
+        angle_deg: float | None = None,
+        distance2_mm: float | None = None,
+    ) -> Any:
+        """See ``SolidWorksAdapter.sketch_chamfer``."""
+        from .simulation import _invalid
+
+        try:
+            target, second = entity_id(entity), entity_id(other, "other")
+            kind, first, rest = chamfer_request(distance_mm, angle_deg, distance2_mm)
+        except ValueError as exc:
+            return _invalid(str(exc))
+
+        def _chamfer() -> dict[str, Any]:
+            # other first: the first distance and the angle go to the second pick
+            done = self._edit(
+                [second, target],
+                "chamfer",
+                lambda m: m.CreateChamfer(kind, first, rest),
+            )
+            return {
+                "entity": target,
+                "other": second,
+                "distance_mm": round(first * 1000.0, 6),
+                "angle_deg": None if kind else round(math.degrees(rest), 6),
+                "distance2_mm": round(rest * 1000.0, 6) if kind else None,
+                **done,
+            }
+
+        return self._sketch_edit_op("sketch_chamfer", _chamfer)
+
+    async def sketch_split(self, entity: str, point_mm: list[float]) -> Any:
+        """See ``SolidWorksAdapter.sketch_split``."""
+        from .simulation import _invalid
+
+        try:
+            target = entity_id(entity)
+            point = sketch_point(point_mm)
+        except ValueError as exc:
+            return _invalid(str(exc))
+        x, y = point[0] / 1000.0, point[1] / 1000.0
+
+        def _split() -> dict[str, Any]:
+            done = self._edit([target], "split", lambda m: m.SplitOpenSegment(x, y, 0))
+            return {"entity": target, "point_mm": point, **done}
+
+        return self._sketch_edit_op("sketch_split", _split)
 
     async def sketch_convert_entities(
         self,

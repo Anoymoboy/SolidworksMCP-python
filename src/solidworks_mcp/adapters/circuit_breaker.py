@@ -1498,6 +1498,52 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
             error_results_are_failures=False,
         )
 
+    async def sketch_fillet(
+        self, entity: str, other: str, radius_mm: float
+    ) -> AdapterResult[dict[str, Any]]:
+        """sketch_fillet through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "sketch_fillet",
+            lambda: self.adapter.sketch_fillet(entity, other, radius_mm),
+            input_dict={"entity": entity, "other": other, "radius_mm": radius_mm},
+            error_results_are_failures=False,
+        )
+
+    async def sketch_chamfer(
+        self,
+        entity: str,
+        other: str,
+        distance_mm: float,
+        angle_deg: float | None = None,
+        distance2_mm: float | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """sketch_chamfer through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "sketch_chamfer",
+            lambda: self.adapter.sketch_chamfer(
+                entity, other, distance_mm, angle_deg, distance2_mm
+            ),
+            input_dict={
+                "entity": entity,
+                "other": other,
+                "distance_mm": distance_mm,
+                "angle_deg": angle_deg,
+                "distance2_mm": distance2_mm,
+            },
+            error_results_are_failures=False,
+        )
+
+    async def sketch_split(
+        self, entity: str, point_mm: list[float]
+    ) -> AdapterResult[dict[str, Any]]:
+        """sketch_split through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "sketch_split",
+            lambda: self.adapter.sketch_split(entity, point_mm),
+            input_dict={"entity": entity, "point_mm": point_mm},
+            error_results_are_failures=False,
+        )
+
     async def sketch_convert_entities(
         self,
         face_point_mm: list[float] | None = None,

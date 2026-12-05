@@ -2081,6 +2081,45 @@ class SolidWorksAdapter(ABC):
         """
         return self._not_implemented("sketch_extend")
 
+    async def sketch_fillet(
+        self, entity: str, other: str, radius_mm: float
+    ) -> AdapterResult[dict[str, Any]]:
+        """Round the corner where ``entity`` and ``other`` meet with ``radius_mm``.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: The sketch's ``segments`` (with IDs and
+            lengths), ``added`` and ``removed`` IDs.
+        """
+        return self._not_implemented("sketch_fillet")
+
+    async def sketch_chamfer(
+        self,
+        entity: str,
+        other: str,
+        distance_mm: float,
+        angle_deg: float | None = None,
+        distance2_mm: float | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Bevel the corner of ``entity`` and ``other``.
+
+        ``distance_mm`` along ``entity``, then ``angle_deg`` from it (45 by
+        default) or ``distance2_mm`` along ``other``.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: As ``sketch_fillet``.
+        """
+        return self._not_implemented("sketch_chamfer")
+
+    async def sketch_split(
+        self, entity: str, point_mm: list[float]
+    ) -> AdapterResult[dict[str, Any]]:
+        """Split an open entity in two at a sketch point on it.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: As ``sketch_fillet``.
+        """
+        return self._not_implemented("sketch_split")
+
     async def sketch_convert_entities(
         self,
         face_point_mm: list[float] | None = None,
