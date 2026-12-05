@@ -6801,6 +6801,7 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
                 "volume_before": volume_before,
                 "volume_after": volume_after,
                 "volume_ratio": round(volume_after / volume_before, 6),
+                "change": "added",
             },
             execution_time=self._delays["feature_operation"],
         )
@@ -6903,6 +6904,7 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
                 "volume_before": volume_before,
                 "volume_after": volume_after,
                 "volume_ratio": round(volume_after / volume_before, 6),
+                "change": "added",
             },
             execution_time=self._delays["feature_operation"],
         )

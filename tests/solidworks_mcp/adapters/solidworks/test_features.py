@@ -2455,6 +2455,7 @@ class TestMirrorAndPatternVolumeOutcomes:
             "volume_before": 100.0,
             "volume_after": 250.0,
             "volume_ratio": 2.5,
+            "change": "added",
         }
         assert result.execution_time == 0.5
 
