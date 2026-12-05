@@ -1020,6 +1020,35 @@ class ConnectionPoolAdapter(SolidWorksAdapter):
             ),
         )
 
+    async def list_equations(self) -> AdapterResult[dict[str, Any]]:
+        """list_equations using pool."""
+        return await self._execute_with_pool(
+            "list_equations", lambda adapter: adapter.list_equations()
+        )
+
+    async def add_equation(self, equation: str) -> AdapterResult[dict[str, Any]]:
+        """add_equation using pool."""
+        return await self._execute_with_pool(
+            "add_equation", lambda adapter: adapter.add_equation(equation)
+        )
+
+    async def edit_equation(
+        self, equation: str, index: int | None = None, name: str | None = None
+    ) -> AdapterResult[dict[str, Any]]:
+        """edit_equation using pool."""
+        return await self._execute_with_pool(
+            "edit_equation",
+            lambda adapter: adapter.edit_equation(equation, index, name),
+        )
+
+    async def delete_equation(
+        self, index: int | None = None, name: str | None = None
+    ) -> AdapterResult[dict[str, Any]]:
+        """delete_equation using pool."""
+        return await self._execute_with_pool(
+            "delete_equation", lambda adapter: adapter.delete_equation(index, name)
+        )
+
     async def add_hole(
         self,
         points: list[Any],

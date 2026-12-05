@@ -1,4 +1,4 @@
-"""The base adapter's configuration defaults report a missing capability."""
+"""The base adapter's configuration and equation defaults report a missing capability."""
 
 from __future__ import annotations
 
@@ -13,6 +13,10 @@ _CALLS = {
     "delete_configuration": ("Long",),
     "get_dimension_in_configuration": ("D1@Boss-Extrude1", "Long"),
     "set_dimension_in_configurations": ("D1@Boss-Extrude1", 20.0, "all"),
+    "list_equations": (),
+    "add_equation": ('"Width" = 60',),
+    "edit_equation": ('"Width" = 80', 0),
+    "delete_equation": (None, "Width"),
 }
 
 

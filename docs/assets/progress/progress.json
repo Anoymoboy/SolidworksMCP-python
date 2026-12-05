@@ -1,8 +1,8 @@
 {
  "tools": {
-  "total": 253,
+  "total": 257,
   "by_level": {
-   "stable": 181,
+   "stable": 185,
    "beta": 23,
    "experimental": 9,
    "planned": 40
@@ -154,6 +154,13 @@
     "level": "stable",
     "reason": "",
     "summary": "Close the open end of a weldment tube or pipe member with a plate (end cap)."
+   },
+   {
+    "name": "add_equation",
+    "family": "configurations",
+    "level": "stable",
+    "reason": "",
+    "summary": "Add a global variable or an equation that drives a dimension, then rebuild."
    },
    {
     "name": "add_fillet",
@@ -828,6 +835,13 @@
     "summary": "Delete a configuration of the active part (not the active one, never the last)."
    },
    {
+    "name": "delete_equation",
+    "family": "configurations",
+    "level": "stable",
+    "reason": "",
+    "summary": "Delete a global variable or equation (by index or name)."
+   },
+   {
     "name": "delete_face",
     "family": "surfacing",
     "level": "stable",
@@ -854,6 +868,13 @@
     "level": "stable",
     "reason": "",
     "summary": "Rebuild the SolidWorks API index on purpose. The lookups don't need it."
+   },
+   {
+    "name": "edit_equation",
+    "family": "configurations",
+    "level": "stable",
+    "reason": "",
+    "summary": "Replace the text of a global variable or equation (by index or name), then rebuild."
    },
    {
     "name": "edit_flange_profile",
@@ -1232,6 +1253,13 @@
     "level": "stable",
     "reason": "",
     "summary": "List the edges of the active part's solid and surface bodies, with their geometry."
+   },
+   {
+    "name": "list_equations",
+    "family": "configurations",
+    "level": "stable",
+    "reason": "",
+    "summary": "List the active part's global variables and equations with their evaluated values."
    },
    {
     "name": "list_faces",
@@ -1784,11 +1812,11 @@
  "com": {
   "type_library": "83A33D31-27C5-11CE-BFD4-00400513BB57x0x34x0",
   "core": {
-   "covered": 321,
+   "covered": 322,
    "total": 2838
   },
   "api": {
-   "covered": 387,
+   "covered": 393,
    "total": 5985
   },
   "interfaces": [
@@ -1867,6 +1895,7 @@
      "GetActiveConfiguration",
      "GetActiveSketch2",
      "GetConfigurationNames",
+     "GetEquationMgr",
      "GetFeatureCount",
      "GetLineCount",
      "GetMassProperties",

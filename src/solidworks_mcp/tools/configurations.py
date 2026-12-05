@@ -1,8 +1,10 @@
-"""Configuration tools: add, activate and delete configurations (add-configurations-equations).
+"""Configuration and equation tools (add-configurations-equations).
 
 A configuration is a variant of the part: its own dimension values (set
 them with `set_dimension` and `configurations`). Every reply reads back the
-part's `configurations` and the `active` one.
+part's `configurations` and the `active` one. Global variables and equations
+drive dimensions in every configuration; each change is read back after a
+rebuild.
 """
 
 from __future__ import annotations
@@ -14,6 +16,7 @@ from pydantic import Field
 
 from ..adapters.base import AdapterResult, SolidWorksAdapter
 from ..adapters.solidworks import configurations as _cf
+from ..adapters.solidworks import equations as _eq
 from .input_compat import CompatInput
 from .tool_boundary import (
     normalize_input,
@@ -67,6 +70,60 @@ class ConfigurationNameInput(CompatInput):
         self.name = _cf.config_name(self.name)
 
 
+class AddEquationInput(CompatInput):
+    """Input schema for adding a global variable or equation.
+
+    Attributes:
+        equation (str): The equation in SOLIDWORKS syntax.
+    """
+
+    equation: str = Field(
+        description="SOLIDWORKS syntax, names in double quotes, lengths in mm: "
+        '"Width" = 60 (a global variable) or "D1@Sketch1" = "Width" / 2 (drives '
+        "a dimension; list_model_dimensions gives the names)"
+    )
+
+    def model_post_init(self, __context: Any) -> None:
+        self.equation = _eq.equation_text(self.equation)
+
+
+class EquationTargetInput(CompatInput):
+    """Input schema naming one equation by index or name.
+
+    Attributes:
+        index (int | None): The equation's index (list_equations).
+        name (str | None): The name it sets, e.g. 'Width' or 'D1@Sketch1'.
+    """
+
+    index: int | None = Field(
+        default=None, description="The equation's index (list_equations)"
+    )
+    name: str | None = Field(
+        default=None,
+        description="The name the equation sets, e.g. 'Width' or 'D1@Sketch1' "
+        "(give index or name)",
+    )
+
+    def model_post_init(self, __context: Any) -> None:
+        self.index, self.name = _eq.check_target(self.index, self.name)
+
+
+class EditEquationInput(EquationTargetInput):
+    """Input schema for replacing an equation's text.
+
+    Attributes:
+        equation (str): The new text in SOLIDWORKS syntax.
+    """
+
+    equation: str = Field(
+        description='The new text, e.g. "Width" = 80 (names in double quotes, mm)'
+    )
+
+    def model_post_init(self, __context: Any) -> None:
+        super().model_post_init(__context)
+        self.equation = _eq.equation_text(self.equation)
+
+
 def _reply(result: AdapterResult[Any], message: str) -> dict[str, Any]:
     return {
         "status": "success",
@@ -74,6 +131,10 @@ def _reply(result: AdapterResult[Any], message: str) -> dict[str, Any]:
         "data": result.data,
         "execution_time": result.execution_time,
     }
+
+
+def _equation_line(data: dict[str, Any]) -> str:
+    return f"{data.get('equation')} (value {data.get('value')})"
 
 
 def _listing(data: dict[str, Any]) -> str:
@@ -189,4 +250,99 @@ async def register_configuration_tools(
             result, f"Deleted configuration {data.get('name')}: {_listing(data)}"
         )
 
-    return 3
+    @mcp.tool()
+    async def list_equations() -> dict[str, Any]:
+        """List the active part's global variables and equations with their evaluated values.
+
+        Read-only. Needs: an active part. Returns: `data` with `equations` (each
+        `index`, `equation` text, `name` it sets, `value` in model units, mm
+        for lengths, and `global_variable`) and `count`.
+        """
+        _supports("list_equations")
+        result = await adapter.list_equations()
+        require_success(result, context="Failed to list the equations")
+        data = result.data or {}
+        return _reply(result, f"The part has {data.get('count', 0)} equations")
+
+    @mcp.tool()
+    async def add_equation(input_data: AddEquationInput) -> dict[str, Any]:
+        """Add a global variable or an equation that drives a dimension, then rebuild.
+
+        Syntax: names in double quotes, lengths in mm, e.g. `"Width" = 60` (a
+        global variable) then `"D1@Sketch1" = "Width"` (the sketch dimension
+        follows it); `+ - * /` and brackets work. It applies to every
+        configuration (a value that differs by configuration: `set_dimension`
+        with `configurations`). An unknown name, bad syntax, a circular
+        reference or a second equation for the same name is an error and
+        adds nothing. Needs: an active part. Changes: adds the equation and
+        rebuilds. Returns: `data` with the new entry's `index`, `equation`,
+        `name`, `value`, `global_variable`, and every `equations` entry.
+
+        Args:
+            input_data: `equation` is required.
+
+        Returns:
+            dict[str, Any]: The equation added, read back.
+        """
+        input_data = normalize_input(input_data, AddEquationInput)
+        _supports("add_equation")
+        result = await adapter.add_equation(input_data.equation)
+        require_success(result, context="Failed to add the equation")
+        return _reply(result, f"Added {_equation_line(result.data or {})}")
+
+    @mcp.tool()
+    async def edit_equation(input_data: EditEquationInput) -> dict[str, Any]:
+        """Replace the text of a global variable or equation (by index or name), then rebuild.
+
+        Use it to change a value that drives the model, e.g. `"Width" = 80`.
+        The text is read back: one SOLIDWORKS cannot evaluate is an error and
+        the equation stays as it was. Needs: an active part with the
+        equation (list_equations). Changes: the equation and every dimension
+        it drives. Returns: `data` with the entry read back, `previous` (the
+        old text) and every `equations` entry.
+
+        Args:
+            input_data: `equation` and one of `index` or `name` are required.
+
+        Returns:
+            dict[str, Any]: The equation edited, read back.
+        """
+        input_data = normalize_input(input_data, EditEquationInput)
+        _supports("edit_equation")
+        result = await adapter.edit_equation(
+            input_data.equation, input_data.index, input_data.name
+        )
+        require_success(result, context="Failed to edit the equation")
+        data = result.data or {}
+        return _reply(
+            result, f"Changed {data.get('previous')} to {_equation_line(data)}"
+        )
+
+    @mcp.tool()
+    async def delete_equation(input_data: EquationTargetInput) -> dict[str, Any]:
+        """Delete a global variable or equation (by index or name).
+
+        Dimensions it drove keep their last value. A global variable other
+        equations use is refused: delete or edit those first. Needs: an active
+        part with the equation (list_equations). Changes: removes the
+        equation. Returns: `data` with the deleted entry and the `equations`
+        left.
+
+        Args:
+            input_data: One of `index` or `name` is required.
+
+        Returns:
+            dict[str, Any]: The equation deleted and those left.
+        """
+        input_data = normalize_input(input_data, EquationTargetInput)
+        _supports("delete_equation")
+        result = await adapter.delete_equation(input_data.index, input_data.name)
+        require_success(result, context="Failed to delete the equation")
+        data = result.data or {}
+        return _reply(
+            result,
+            f"Deleted {data.get('equation')}; {len(data.get('equations') or [])} "
+            "equations left",
+        )
+
+    return 7

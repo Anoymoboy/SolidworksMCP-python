@@ -212,6 +212,45 @@ DEFAULT_RULES: tuple[ErrorRule, ...] = (
         ),
     ),
     ErrorRule(
+        error_type="not_found",
+        hint=(
+            "Name an equation the part has: list_equations gives each index and "
+            "the name it sets (names match ignoring case)."
+        ),
+        patterns=(r"No equation (named|at index)",),
+    ),
+    ErrorRule(
+        error_type=INVALID_INPUT,
+        hint=(
+            'Equations read "Name" = expression with names in double quotes, '
+            'e.g. "Width" = 60 or "D1@Sketch1" = "Width" / 2. Give index or name; '
+            "change an existing equation with edit_equation, and delete the "
+            "equations that use a variable before the variable."
+        ),
+        patterns=(
+            r'equation must read "Name" = expression',
+            r"Give the equation's index or its name",
+            r"index must be (a whole number|0 or more)",
+            r"name must be an equation's name",
+            r"already has an equation for",
+            r"is used by .*; delete or edit those first",
+        ),
+    ),
+    ErrorRule(
+        error_type=OPERATION_FAILED,
+        hint=(
+            "Check each quoted name with list_equations (global variables) and "
+            "list_model_dimensions (dimensions such as 'D1@Sketch1'), and that no "
+            "equation refers back to itself; the part is unchanged."
+        ),
+        patterns=(
+            r"SOLIDWORKS refused the equation",
+            r"SOLIDWORKS kept .* and did not apply",
+            r"SOLIDWORKS did not delete equation",
+            r"SOLIDWORKS returned no equation manager",
+        ),
+    ),
+    ErrorRule(
         error_type="feature_not_built",
         hint=(
             "SolidWorks built the feature but it changed nothing, so it was "

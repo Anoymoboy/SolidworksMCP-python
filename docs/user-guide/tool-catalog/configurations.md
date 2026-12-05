@@ -1,12 +1,12 @@
 # Configuration Tools
 
-Variants of one part: add, activate and delete configurations, and keep a
-dimension's value to one configuration or apply it to all. Lengths are
-millimetres.
+Variants of one part: add, activate and delete configurations, keep a
+dimension's value to one configuration or apply it to all, and drive sizes
+with global variables and equations. Lengths are millimetres.
 
 > **Prerequisite:** An active part document.
 
-**Total tools in this category: 3**
+**Total tools in this category: 7**
 
 ## Read back every time
 
@@ -73,3 +73,60 @@ configuration:
 
 A 60 x 40 mm block extruded 10 mm, with the depth set to 20 mm in `Long`
 only, measures 48 000 mm³ in `Long` and 24 000 mm³ in `Default`.
+
+---
+
+## Global variables and equations
+
+An equation reads `"Name" = expression`, names in double quotes and lengths in
+mm. A name without `@` is a global variable (`"Width" = 60`); a dimension's
+full name drives that dimension (`"D1@Sketch1" = "Width"`;
+`list_model_dimensions` gives the names). `+ - * /` and brackets work.
+Equations apply to every configuration; for a value that differs by
+configuration use `set_dimension` with `configurations`.
+
+Each change rebuilds the part and reads the equations back. An equation
+SOLIDWORKS cannot evaluate (an unknown name, bad syntax, a circular
+reference) is an error and leaves the part as it was.
+
+### `list_equations`
+
+Read-only. `equations` lists each entry's `index`, `equation` (its text),
+`name` (what it sets), `value` (evaluated, mm for lengths) and
+`global_variable`; `count` is how many.
+
+### `add_equation`
+
+Add a global variable or an equation, then rebuild. A second equation for the
+same name is refused (change it with `edit_equation`).
+
+| Parameter | Type | Required | Default | Description |
+|-----------|------|----------|---------|-------------|
+| `equation` | `str` | ✅ | — | E.g. `"Width" = 60` |
+
+```json
+{"equation": "\"D1@Sketch1\" = \"Width\""}
+```
+
+### `edit_equation`
+
+Replace an equation's text, by `index` or `name`. The text is read back; one
+SOLIDWORKS drops is an error and the equation is unchanged. `previous` holds
+the old text.
+
+| Parameter | Type | Required | Default | Description |
+|-----------|------|----------|---------|-------------|
+| `equation` | `str` | ✅ | — | The new text, e.g. `"Width" = 80` |
+| `index` | `int` | one of | — | The equation's index |
+| `name` | `str` | one of | — | The name it sets, e.g. `Width` |
+
+### `delete_equation`
+
+Delete an equation by `index` or `name`. Dimensions it drove keep their last
+value. A global variable other equations use is refused; delete or edit those
+first.
+
+| Parameter | Type | Required | Default | Description |
+|-----------|------|----------|---------|-------------|
+| `index` | `int` | one of | — | The equation's index |
+| `name` | `str` | one of | — | The name it sets |

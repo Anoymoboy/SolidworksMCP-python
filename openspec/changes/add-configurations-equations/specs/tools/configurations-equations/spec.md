@@ -57,15 +57,16 @@ entry's `index`, `equation` (its text), `name` (the left-hand side),
 or `"D1@Sketch1" = "Width" / 2`), add it for all configurations, rebuild,
 and read back the new entry's value.
 `edit_equation` and `delete_equation` SHALL take `index` or `name`. An
-equation SOLIDWORKS cannot evaluate (unknown name, bad syntax, circular)
-SHALL be an error that leaves the model as it was.
+equation SOLIDWORKS cannot evaluate (unknown name, bad syntax, circular), a
+second equation for a name that already has one, and deleting a global
+variable other equations use SHALL be errors that leave the model as it was.
 
-#### Scenario: A width that drives a hole
-- **WHEN** a 60 x 40 x 10 mm plate's sketch width is driven by
-  `"D1@Sketch1" = "Width"` with the global variable `"Width" = 60`, then
-  `edit_equation` sets `"Width" = 80`
-- **THEN** `list_equations` reads `Width` 80 and the driven dimension 80,
-  and the volume is 80 x 40 x 10 within 0.1 %
+#### Scenario: A depth driven by a variable
+- **WHEN** a 60 x 40 x 10 mm block's extrusion depth is driven by
+  `"D1@Boss-Extrude1" = "Depth"` with the global variable `"Depth" = 10`,
+  then `edit_equation` sets `"Depth" = 25`
+- **THEN** `list_equations` reads `Depth` 25 and the driven dimension 25,
+  and the volume is 60 x 40 x 25 within 0.1 %
 
 #### Scenario: A bad equation
 - **WHEN** `add_equation` is given `"D9@Nothing" = 5`
@@ -73,9 +74,14 @@ SHALL be an error that leaves the model as it was.
   unchanged
 
 #### Scenario: Deleting the driver
-- **WHEN** the equation driving the width is deleted by `name`
-- **THEN** `list_equations` no longer lists it and the width keeps its last
+- **WHEN** the equation driving the depth is deleted by `name`
+- **THEN** `list_equations` no longer lists it and the depth keeps its last
   value
+
+#### Scenario: A variable still in use
+- **WHEN** `delete_equation` names a global variable another equation uses
+- **THEN** the response has `status: "error"` naming the equations that use
+  it, and nothing is deleted
 
 ### Requirement: Every adapter layer exposes configurations and equations
 The base adapter interface, circuit breaker, connection pool, mock adapter
