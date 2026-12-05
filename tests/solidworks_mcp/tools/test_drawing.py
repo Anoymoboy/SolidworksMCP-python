@@ -850,8 +850,8 @@ class TestDrawingToolsBranchCoverage:
     ):
         """Legacy drawing utility tools refuse rather than inventing a result
         when the adapter has no matching capability (or, for
-        create_section_view/create_detail_view/check_drawing_standards, has
-        no capability at all to compute the answer).
+        check_drawing_standards, has no capability at all to compute the
+        answer). The view tools need a drawing, which the mock has not got.
 
         ``create_drawing_view`` and ``add_note`` are excluded from that list:
         the adapter implements them, so they are asserted to reach it.
@@ -866,20 +866,11 @@ class TestDrawingToolsBranchCoverage:
             AddNoteInput(text="abc", position_x=1.0, position_y=2.0)
         )
         section = await by_name["create_section_view"](
-            CreateSectionViewInput(
-                section_line_start=(0.0, 0.0),
-                section_line_end=(1.0, 1.0),
-                view_position_x=10.0,
-                view_position_y=20.0,
-            )
+            CreateSectionViewInput(view="Drawing View1", through_mm=[30, 20, 5])
         )
         detail = await by_name["create_detail_view"](
             CreateDetailViewInput(
-                center_x=0.0,
-                center_y=0.0,
-                radius=2.0,
-                view_position_x=3.0,
-                view_position_y=4.0,
+                view="Drawing View1", center_mm=[30, 20, 5], radius_mm=2
             )
         )
         sheet = await by_name["update_sheet_format"](
@@ -895,10 +886,8 @@ class TestDrawingToolsBranchCoverage:
         assert "does not support" not in str(view)
         assert note["status"] == "success", note
         assert "does not support" not in str(note)
-        assert section["status"] == "error"
-        assert "section line" in section["message"].lower()
-        assert detail["status"] == "error"
-        assert "detail circle" in detail["message"].lower()
+        assert section["error_type"] == "wrong_document_type"
+        assert detail["error_type"] == "wrong_document_type"
         assert sheet["status"] == "error"
         assert "does not support update_sheet_format" in sheet["message"]
         assert auto_dim["status"] == "error"
@@ -988,10 +977,8 @@ class TestDrawingToolsBranchCoverage:
     ):
         """Covers exception handlers in legacy drawing utility tools.
 
-        create_section_view/create_detail_view/check_drawing_standards no
-        longer touch input_data at all (they refuse unconditionally), so bad
-        input can't crash them — they still report "error", just via the
-        clean refusal path rather than the exception handler.
+        Bad input is reported as an error (an invalid input, or a clean
+        refusal for check_drawing_standards) rather than crashing the tool.
         """
         await register_drawing_tools(mcp_server, mock_adapter, mock_config)
         by_name = {t.name: t.fn for t in await mcp_server.list_tools()}
@@ -1042,18 +1029,13 @@ async def test_drawing_tools_refuse_without_adapter_support(mcp_server, mock_con
     )["status"] == "error"
     assert (
         await (await _tool(mcp_server, "create_section_view"))(
-            input_data=CreateSectionViewInput(
-                section_line_start=(0, 0),
-                section_line_end=(1, 1),
-                view_position_x=1,
-                view_position_y=2,
-            )
+            input_data=CreateSectionViewInput(view="V1", through_mm=[0, 0, 0])
         )
     )["status"] == "error"
     assert (
         await (await _tool(mcp_server, "create_detail_view"))(
             input_data=CreateDetailViewInput(
-                center_x=0, center_y=0, radius=2, view_position_x=3, view_position_y=4
+                view="V1", center_mm=[0, 0, 0], radius_mm=2
             )
         )
     )["status"] == "error"

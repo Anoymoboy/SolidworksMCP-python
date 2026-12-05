@@ -972,7 +972,11 @@ class _DrawingAndAnalysisAdapterStub:
 
     async def analyze_drawing_views(self, *_args, **_kwargs):
         """Test helper for analyze drawing views."""
-        return _ok({"views": 4})
+        return _ok({"views": [], "count": 0})
+
+    async def open_model(self, *_args, **_kwargs):
+        """Test helper for opening the drawing first."""
+        return _ok({})
 
     async def generate_drawing_report(self, *_args, **_kwargs):
         """Test helper for generate drawing report."""

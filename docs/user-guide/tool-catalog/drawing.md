@@ -4,7 +4,7 @@ Create and edit 2-D technical drawings: add projected/section/detail views, plac
 
 > **Prerequisite:** An active SolidWorks Drawing (.slddrw) document.
 
-**Total tools in this category: 14**
+**Total tools in this category: 15**
 
 ---
 
@@ -96,62 +96,60 @@ Place a text note on the active drawing sheet at a position in millimetres.
 
 ### `create_section_view`
 
-Cut a section view along a line across a drawing view.
-
-**Prerequisite:** SolidWorks running
-
-**Parameters:**
+Cut a section view through a model point of a drawing view. Points are model
+millimetres (the frame `list_faces` and `list_edges` report); the tool maps
+them onto the sheet through the view. The view goes beside its parent unless
+`position_mm` is given, and is read back (`name`, `type`, `scale`, `parent`,
+`position_mm`, `outline_mm`).
 
 | Parameter | Type | Required | Default | Description |
 |-----------|------|----------|---------|-------------|
-| `section_line_start` | `List[float]` | ✅ | `` | Start point of section line as [x, y] |
-| `section_line_end` | `List[float]` | ✅ | `` | End point of section line as [x, y] |
-| `view_position_x` | `float` | ✅ | `` | X position for section view |
-| `view_position_y` | `float` | ✅ | `` | Y position for section view |
-| `scale` | `float` | — | `1.0` | Section view scale |
-| `label` | `str` | — | `A` | Section view label |
-
-**Sample call:**
+| `view` | `str` | ✅ | — | The parent view, e.g. `Drawing View1` |
+| `through_mm` | `List[float]` | ✅ | — | Model point `[x, y, z]` the cut passes through |
+| `direction` | `str` | — | `vertical` | The cutting line in the parent: `vertical` (view to the right) or `horizontal` (below) |
+| `label` | `str` | — | next free | The section label |
+| `flip` | `bool` | — | `false` | Look from the other side |
+| `position_mm` | `List[float]` | — | beside the parent | Sheet `[x, y]` in mm |
 
 ```json
-{
-  "section_line_start": [],
-  "section_line_end": [],
-  "view_position_x": 10.0,
-  "view_position_y": 10.0
-}
+{"view": "Drawing View1", "through_mm": [30, 20, 5]}
 ```
 
 ---
 
 ### `create_detail_view`
 
-Magnify a circular area of a drawing view as a detail view.
-
-**Prerequisite:** SolidWorks running
-
-**Parameters:**
+Magnify a circle around a model point of a drawing view. `radius_mm` is
+measured on the model; `scale` defaults to twice the parent's.
 
 | Parameter | Type | Required | Default | Description |
 |-----------|------|----------|---------|-------------|
-| `center_x` | `float` | ✅ | `` | X center of detail circle |
-| `center_y` | `float` | ✅ | `` | Y center of detail circle |
-| `radius` | `float` | ✅ | `` | Radius of detail circle |
-| `view_position_x` | `float` | ✅ | `` | X position for detail view |
-| `view_position_y` | `float` | ✅ | `` | Y position for detail view |
-| `scale` | `float` | — | `2.0` | Detail view scale |
-| `label` | `str` | — | `A` | Detail view label |
-
-**Sample call:**
+| `view` | `str` | ✅ | — | The parent view |
+| `center_mm` | `List[float]` | ✅ | — | Model point `[x, y, z]` at the circle's centre |
+| `radius_mm` | `float` | ✅ | — | The circle's radius on the model |
+| `scale` | `str` or `float` | — | twice the parent's | E.g. `"2:1"` or `2` |
+| `label` | `str` | — | next free | The detail label |
+| `position_mm` | `List[float]` | — | right of the parent | Sheet `[x, y]` in mm |
 
 ```json
-{
-  "center_x": 0.0,
-  "center_y": 0.0,
-  "radius": 15.0,
-  "view_position_x": 10.0,
-  "view_position_y": 10.0
-}
+{"view": "Drawing View1", "center_mm": [30, 20, 10], "radius_mm": 8, "scale": "2:1"}
+```
+
+---
+
+### `create_projected_view`
+
+Project a view to its left, right, above or below, aligned with it (third
+angle: right shows the right side, above the top).
+
+| Parameter | Type | Required | Default | Description |
+|-----------|------|----------|---------|-------------|
+| `view` | `str` | ✅ | — | The parent view |
+| `side` | `str` | ✅ | — | `left`, `right`, `above` or `below` |
+| `position_mm` | `List[float]` | — | beside the parent | Sheet `[x, y]` in mm, on that side |
+
+```json
+{"view": "Drawing View1", "side": "right"}
 ```
 
 ---

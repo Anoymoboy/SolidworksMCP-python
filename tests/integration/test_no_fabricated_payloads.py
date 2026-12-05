@@ -54,8 +54,6 @@ ADAPTER_FREE_TOOLS = {
     "generate_vba_drawing_views",
     "generate_vba_code",  # emits a labelled skeleton and says so
     # These refuse honestly instead of inventing a result.
-    "create_section_view",
-    "create_detail_view",
     "check_drawing_standards",
     "execute_workflow",
     "manage_design_table",
@@ -303,8 +301,8 @@ async def test_standards_check_refuses_instead_of_scoring() -> None:
 
 
 @pytest.mark.asyncio
-async def test_section_and_detail_views_refuse_clearly() -> None:
-    """The view tools that cannot work explain why rather than pretending."""
+async def test_section_and_detail_views_need_a_drawing() -> None:
+    """Without an active drawing the view tools say so rather than pretending."""
     mcp = FastMCP("test")
     adapter = MockSolidWorksAdapter({})
     await adapter.connect()
@@ -313,24 +311,14 @@ async def test_section_and_detail_views_refuse_clearly() -> None:
     tools = {tool.name: tool.fn for tool in await mcp.list_tools()}
 
     section = await tools["create_section_view"](
-        input_data=CreateSectionViewInput(
-            section_line_start=[0.0, 0.0],
-            section_line_end=[10.0, 0.0],
-            view_position_x=100.0,
-            view_position_y=100.0,
-        )
+        input_data=CreateSectionViewInput(view="Drawing View1", through_mm=[30, 20, 5])
     )
-    assert section["status"] == "error"
-    assert "section line" in section["message"].lower()
-
     detail = await tools["create_detail_view"](
         input_data=CreateDetailViewInput(
-            center_x=0.0,
-            center_y=0.0,
-            radius=10.0,
-            view_position_x=100.0,
-            view_position_y=100.0,
+            view="Drawing View1", center_mm=[30, 20, 5], radius_mm=8
         )
     )
-    assert detail["status"] == "error"
-    assert "detail circle" in detail["message"].lower()
+
+    for result in (section, detail):
+        assert result["status"] == "error"
+        assert result["error_type"] == "wrong_document_type"

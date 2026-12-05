@@ -9,7 +9,8 @@ from typing import Any
 from fastmcp import FastMCP
 from pydantic import BaseModel, Field
 
-from ..adapters.base import SolidWorksAdapter
+from ..adapters.base import AdapterResult, SolidWorksAdapter
+from ..adapters.solidworks import drawing_views as _dv
 from .input_compat import CompatInput
 from .tool_boundary import (
     UnsupportedOperationError,
@@ -93,56 +94,115 @@ class AddNoteInput(BaseModel):
     )
 
 
-class CreateSectionViewInput(BaseModel):
-    """Input schema for creating section views.
+class CreateSectionViewInput(CompatInput):
+    """Input schema for a section view through a model point.
 
     Attributes:
-        label (str): The label value.
-        scale (float): The scale value.
-        section_line_end (list[float]): The section line end value.
-        section_line_start (list[float]): The section line start value.
-        view_position_x (float): The view position x value.
-        view_position_y (float): The view position y value.
+        view (str): The parent view's name.
+        through_mm (list[float]): The model point the cut passes through.
+        direction (str): ``vertical`` or ``horizontal`` in the parent.
+        label (str | None): The section label.
+        flip (bool): Look from the other side.
+        position_mm (list[float] | None): Where the view goes on the sheet.
     """
 
-    section_line_start: list[float] = Field(
-        description="Start point of section line as [x, y]",
-        min_length=2,
-        max_length=2,
+    view: str = Field(description="The parent view, e.g. 'Drawing View1'")
+    through_mm: list[float] = Field(
+        description="A model point [x, y, z] in mm the cut passes through (the "
+        "frame list_faces and list_edges report), e.g. a hole's centre",
         json_schema_extra={"items": {"type": "number"}},
     )
-    section_line_end: list[float] = Field(
-        description="End point of section line as [x, y]",
-        min_length=2,
-        max_length=2,
+    direction: str = Field(
+        default="vertical",
+        description="The cutting line in the parent view: 'vertical' (the "
+        "section goes to the right) or 'horizontal' (it goes below)",
+    )
+    label: str | None = Field(
+        default=None, description="The section label, e.g. 'A'; the next free one"
+    )
+    flip: bool = Field(default=False, description="Look from the other side")
+    position_mm: list[float] | None = Field(
+        default=None,
+        description="Sheet position [x, y] in mm for the view's centre; beside "
+        "the parent when left out",
         json_schema_extra={"items": {"type": "number"}},
     )
-    view_position_x: float = Field(description="X position for section view")
-    view_position_y: float = Field(description="Y position for section view")
-    scale: float = Field(default=1.0, description="Section view scale")
-    label: str = Field(default="A", description="Section view label")
+
+    def model_post_init(self, __context: Any) -> None:
+        self.view = _dv.view_name(self.view)
+        self.through_mm = _dv.point_mm(self.through_mm, "through_mm")
+        self.direction = _dv.choice(self.direction, _dv.DIRECTIONS, "direction")
+        self.position_mm = _dv.sheet_point(self.position_mm)
 
 
-class CreateDetailViewInput(BaseModel):
-    """Input schema for creating detail views.
+class CreateDetailViewInput(CompatInput):
+    """Input schema for a detail view around a model point.
 
     Attributes:
-        center_x (float): The center x value.
-        center_y (float): The center y value.
-        label (str): The label value.
-        radius (float): The radius value.
-        scale (float): The scale value.
-        view_position_x (float): The view position x value.
-        view_position_y (float): The view position y value.
+        view (str): The parent view's name.
+        center_mm (list[float]): The model point the circle is centred on.
+        radius_mm (float): The circle's radius on the model.
+        scale (str | float | None): The detail's scale.
+        label (str | None): The detail label.
+        position_mm (list[float] | None): Where the view goes on the sheet.
     """
 
-    center_x: float = Field(description="X center of detail circle")
-    center_y: float = Field(description="Y center of detail circle")
-    radius: float = Field(description="Radius of detail circle")
-    view_position_x: float = Field(description="X position for detail view")
-    view_position_y: float = Field(description="Y position for detail view")
-    scale: float = Field(default=2.0, description="Detail view scale")
-    label: str = Field(default="A", description="Detail view label")
+    view: str = Field(description="The parent view, e.g. 'Drawing View1'")
+    center_mm: list[float] = Field(
+        description="A model point [x, y, z] in mm the detail circle is centred on",
+        json_schema_extra={"items": {"type": "number"}},
+    )
+    radius_mm: float = Field(
+        gt=0, description="The circle's radius on the model, in mm"
+    )
+    scale: str | float | None = Field(
+        default=None,
+        description="The detail's scale, e.g. \"2:1\" or 2; twice the parent's "
+        "when left out",
+    )
+    label: str | None = Field(
+        default=None, description="The detail label, e.g. 'B'; the next free one"
+    )
+    position_mm: list[float] | None = Field(
+        default=None,
+        description="Sheet position [x, y] in mm for the view's centre; right of "
+        "the parent when left out",
+        json_schema_extra={"items": {"type": "number"}},
+    )
+
+    def model_post_init(self, __context: Any) -> None:
+        self.view = _dv.view_name(self.view)
+        self.center_mm = _dv.point_mm(self.center_mm, "center_mm")
+        if self.scale is not None:
+            _dv.parse_scale(self.scale)
+        self.position_mm = _dv.sheet_point(self.position_mm)
+
+
+class CreateProjectedViewInput(CompatInput):
+    """Input schema for a projected view.
+
+    Attributes:
+        view (str): The parent view's name.
+        side (str): Which side of the parent.
+        position_mm (list[float] | None): Where the view goes on the sheet.
+    """
+
+    view: str = Field(description="The parent view, e.g. 'Drawing View1'")
+    side: str = Field(
+        description="Where the projection goes: 'left', 'right', 'above' or "
+        "'below' the parent"
+    )
+    position_mm: list[float] | None = Field(
+        default=None,
+        description="Sheet position [x, y] in mm for the view's centre, on that "
+        "side; beside the parent when left out",
+        json_schema_extra={"items": {"type": "number"}},
+    )
+
+    def model_post_init(self, __context: Any) -> None:
+        self.view = _dv.view_name(self.view)
+        self.side = _dv.choice(self.side, _dv.SIDES, "side")
+        self.position_mm = _dv.sheet_point(self.position_mm)
 
 
 class UpdateSheetFormatInput(BaseModel):
@@ -491,54 +551,121 @@ async def register_drawing_tools(
             "execution_time": result.execution_time,
         }
 
+    def _view_reply(result: AdapterResult[Any], what: str) -> dict[str, Any]:
+        data = result.data or {}
+        return {
+            "status": "success",
+            "message": f"Added {what} {data.get('name')} ({data.get('scale')}) from "
+            f"{data.get('parent')} at {data.get('position_mm')} mm",
+            "data": data,
+            "execution_time": result.execution_time,
+        }
+
     @mcp.tool()
     async def create_section_view(input_data: CreateSectionViewInput) -> dict[str, Any]:
-        """Cut a section view along a line across a drawing view.
+        """Cut a section view through a model point of a drawing view.
 
-        Not available yet: no adapter implements it, so every call returns an error with
-        `error_type: "not_supported"`. It is planned for a future release. Use
-        SolidWorks directly (Insert > Drawing View > Section). Changes: once available,
-        adds a section view. Returns: once available, the view under `data`.
+        Give the parent `view`, a model point the cut passes through (mm, as
+        `list_faces` and `list_edges` report it, e.g. a hole's centre) and the
+        cutting line's `direction` in the parent. The view goes beside the
+        parent unless `position_mm` (sheet mm) is given. Needs: an active
+        drawing with the parent view. Changes: adds a section view. Returns:
+        `data` with the view's `name`, `type`, `scale`, `parent`, `model`,
+        `position_mm`, `outline_mm` (sheet mm) and the sheet's `views`.
 
         Args:
-            input_data: The section. `section_line_start`, `section_line_end`,
-                `view_position_x` and `view_position_y` are required; `scale` and
-                `label` have defaults.
+            input_data: `view` and `through_mm` are required; `direction`
+                (vertical), `label`, `flip` and `position_mm` are optional.
 
         Returns:
-            dict[str, Any]: The view, or a `not_supported` error.
+            dict[str, Any]: The section view, read back.
         """
-        raise UnsupportedOperationError(
-            "No adapter capability exists for cutting a section view "
-            "along a section line; create_section_view cannot compute "
-            "the cut geometry, so no view was created. Use SolidWorks "
-            "directly (Insert > Drawing View > Section) instead."
+        input_data = normalize_input(input_data, CreateSectionViewInput)
+        require_capability(
+            adapter,
+            "create_section_view",
+            "The active adapter does not support create_section_view; no view "
+            "was added.",
         )
+        result = await adapter.create_section_view(
+            input_data.view,
+            input_data.through_mm,
+            input_data.direction,
+            input_data.label,
+            input_data.flip,
+            input_data.position_mm,
+        )
+        require_success(result, "Failed to create the section view")
+        return _view_reply(result, "section view")
 
     @mcp.tool()
     async def create_detail_view(input_data: CreateDetailViewInput) -> dict[str, Any]:
-        """Magnify a circular area of a drawing view as a detail view.
+        """Magnify a circle around a model point of a drawing view as a detail view.
 
-        Not available yet: no adapter implements it, so every call returns an error with
-        `error_type: "not_supported"`. It is planned for a future release. Use
-        SolidWorks directly (Insert > Drawing View > Detail). Changes: once available,
-        adds a detail view. Returns: once available, the view under `data`.
+        Give the parent `view`, the model point the circle is centred on and
+        its radius on the model (mm); `scale` defaults to twice the parent's.
+        The view goes right of the parent unless `position_mm` (sheet mm) is
+        given. Needs: an active drawing with the parent view. Changes: adds a
+        detail view. Returns: `data` with the view's `name`, `type`, `scale`,
+        `parent`, `position_mm`, `outline_mm` and the sheet's `views`.
 
         Args:
-            input_data: The detail. `center_x`, `center_y`, `radius`,
-                `view_position_x` and `view_position_y` are required; `scale` and
-                `label` have defaults.
+            input_data: `view`, `center_mm` and `radius_mm` are required;
+                `scale`, `label` and `position_mm` are optional.
 
         Returns:
-            dict[str, Any]: The view, or a `not_supported` error.
+            dict[str, Any]: The detail view, read back.
         """
-        raise UnsupportedOperationError(
-            "No adapter capability exists for magnifying the "
-            "geometry inside a detail circle; create_detail_view "
-            "cannot compute the detail geometry, so no view was "
-            "created. Use SolidWorks directly (Insert > Drawing "
-            "View > Detail) instead."
+        input_data = normalize_input(input_data, CreateDetailViewInput)
+        require_capability(
+            adapter,
+            "create_detail_view",
+            "The active adapter does not support create_detail_view; no view was "
+            "added.",
         )
+        result = await adapter.create_detail_view(
+            input_data.view,
+            input_data.center_mm,
+            input_data.radius_mm,
+            input_data.scale,
+            input_data.label,
+            input_data.position_mm,
+        )
+        require_success(result, "Failed to create the detail view")
+        return _view_reply(result, "detail view")
+
+    @mcp.tool()
+    async def create_projected_view(
+        input_data: CreateProjectedViewInput,
+    ) -> dict[str, Any]:
+        """Project a drawing view to its left, right, above or below, aligned with it.
+
+        In third-angle projection the view to the right is the right side and
+        the view above is the top; first angle swaps them. The view goes beside
+        the parent unless `position_mm` (sheet mm, on that side) is given.
+        Needs: an active drawing with the parent view. Changes: adds a
+        projected view. Returns: `data` with the view's `name`, `type`,
+        `scale`, `parent`, `position_mm`, `outline_mm` and the sheet's `views`.
+
+        Args:
+            input_data: `view` and `side` are required; `position_mm` is
+                optional.
+
+        Returns:
+            dict[str, Any]: The projected view, read back.
+        """
+        input_data = normalize_input(input_data, CreateProjectedViewInput)
+        require_capability(
+            adapter,
+            "create_projected_view",
+            "The active adapter does not support create_projected_view; no view "
+            "was added.",
+        )
+        result = await adapter.create_projected_view(
+            input_data.view, input_data.side, input_data.position_mm
+        )
+        require_success(result, "Failed to create the projected view")
+        return _view_reply(result, "projected view")
 
     @mcp.tool()
     async def update_sheet_format(input_data: UpdateSheetFormatInput) -> dict[str, Any]:
@@ -824,5 +951,5 @@ async def register_drawing_tools(
             "execution_time": result.execution_time,
         }
 
-    tool_count = 14  # Number of tools registered
+    tool_count = 15  # Number of tools registered
     return tool_count
