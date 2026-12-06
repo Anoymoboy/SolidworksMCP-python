@@ -2809,6 +2809,47 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
             error_results_are_failures=False,
         )
 
+    async def add_explode_step(
+        self, components: list[str], axis: str, distance_mm: float
+    ) -> AdapterResult[dict[str, Any]]:
+        """add_explode_step through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "add_explode_step",
+            lambda: self.adapter.add_explode_step(components, axis, distance_mm),
+            input_dict={
+                "components": components,
+                "axis": axis,
+                "distance_mm": distance_mm,
+            },
+            error_results_are_failures=False,
+        )
+
+    async def list_explode_steps(self) -> AdapterResult[dict[str, Any]]:
+        """list_explode_steps through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "list_explode_steps",
+            lambda: self.adapter.list_explode_steps(),
+            error_results_are_failures=False,
+        )
+
+    async def delete_explode_step(self, name: str) -> AdapterResult[dict[str, Any]]:
+        """delete_explode_step through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "delete_explode_step",
+            lambda: self.adapter.delete_explode_step(name),
+            input_dict={"name": name},
+            error_results_are_failures=False,
+        )
+
+    async def set_exploded(self, exploded: bool) -> AdapterResult[dict[str, Any]]:
+        """set_exploded through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "set_exploded",
+            lambda: self.adapter.set_exploded(exploded),
+            input_dict={"exploded": exploded},
+            error_results_are_failures=False,
+        )
+
     async def list_mates(self) -> AdapterResult[dict[str, Any]]:
         """list_mates through circuit breaker."""
         return await self._execute_with_circuit_breaker(

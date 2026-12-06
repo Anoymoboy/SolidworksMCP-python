@@ -2480,6 +2480,41 @@ class SolidWorksAdapter(ABC):
         """
         return self._not_implemented("import_model")
 
+    async def add_explode_step(
+        self, components: list[str], axis: str, distance_mm: float
+    ) -> AdapterResult[dict[str, Any]]:
+        """Explode ``components`` ``distance_mm`` along an assembly axis.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``steps``, ``exploded``, ``view``,
+            ``added`` and ``moved_mm`` (each component's move).
+        """
+        return self._not_implemented("add_explode_step")
+
+    async def list_explode_steps(self) -> AdapterResult[dict[str, Any]]:
+        """The active configuration's explode steps.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``steps``, ``exploded`` and ``view``.
+        """
+        return self._not_implemented("list_explode_steps")
+
+    async def delete_explode_step(self, name: str) -> AdapterResult[dict[str, Any]]:
+        """Delete an explode step by name.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: The steps left and ``deleted``.
+        """
+        return self._not_implemented("delete_explode_step")
+
+    async def set_exploded(self, exploded: bool) -> AdapterResult[dict[str, Any]]:
+        """Explode or collapse the assembly view.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: As ``list_explode_steps``.
+        """
+        return self._not_implemented("set_exploded")
+
     async def list_mates(self) -> AdapterResult[dict[str, Any]]:
         """List the active assembly's mates.
 

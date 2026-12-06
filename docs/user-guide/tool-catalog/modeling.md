@@ -4,7 +4,7 @@ Create and manipulate SolidWorks parts, assemblies, and drawings. These are the 
 
 > **Prerequisite:** An active SolidWorks session. Most feature tools require an open Part document.
 
-**Total tools in this category: 15**
+**Total tools in this category: 19**
 
 ## Measured change
 
@@ -141,6 +141,32 @@ the mates left.
 ```json
 {"name": "Distance1"}
 ```
+
+---
+
+### `add_explode_step`
+
+Pull components of the active assembly apart for an exploded view: each
+step moves the `components` `distance_mm` along an assembly axis (`x`, `y`,
+`z`, `-x`, `-y`, `-z`). The exploded view is made on the first step and
+shown. The reply reads every step back and how far each component moved.
+
+```json
+{"components": ["bracket-2"], "axis": "x", "distance_mm": 30}
+```
+
+A block pulled 30 mm along x and then 40 mm along -z moved exactly so, and
+the other block stayed put (measured live).
+
+---
+
+### `list_explode_steps` / `delete_explode_step` / `set_exploded`
+
+`list_explode_steps` lists the steps (`name`, `components`, `distance_mm`,
+`move_mm`) and whether the view is exploded. `delete_explode_step` deletes
+one by `name` (its components move back). `set_exploded` explodes
+(`exploded: true`) or collapses the view; positions and mates do not
+change.
 
 ---
 

@@ -583,6 +583,42 @@ DEFAULT_RULES: tuple[ErrorRule, ...] = (
     ),
     ErrorRule(
         error_type="not_found",
+        hint=(
+            "Use component names list_components reports and step names "
+            "list_explode_steps reports."
+        ),
+        patterns=(r"No (component|explode step) named .*; the assembly has",),
+    ),
+    ErrorRule(
+        error_type=INVALID_INPUT,
+        hint=(
+            "Explode steps: components by instance name, axis x, y, z, -x, -y or "
+            "-z, distance_mm positive; set_exploded needs a step first."
+        ),
+        patterns=(
+            r"components must list instance names",
+            r"Each component must be an instance name",
+            r"axis must be one of: x, y, z, -x, -y, -z",
+            r"name must be an explode step's name",
+            r"exploded must be true \(explode\) or false",
+            r"has no exploded view yet",
+        ),
+    ),
+    ErrorRule(
+        error_type=OPERATION_FAILED,
+        hint=(
+            "Check the assembly's planes (Right, Top and Front Plane give the "
+            "axes) and the components with list_components, then try again."
+        ),
+        patterns=(
+            r"SOLIDWORKS did not (add the explode step|select component|delete explode step)",
+            r"The assembly has no .* to explode along",
+            r"The explode step did not move",
+            r"SOLIDWORKS did not (explode|collapse) the view",
+        ),
+    ),
+    ErrorRule(
+        error_type="not_found",
         hint="Use a mate name list_mates reports, e.g. 'Distance1'.",
         patterns=(r"No mate named .* in the assembly",),
     ),

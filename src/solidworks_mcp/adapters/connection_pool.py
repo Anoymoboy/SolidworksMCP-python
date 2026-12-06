@@ -2347,6 +2347,33 @@ class ConnectionPoolAdapter(SolidWorksAdapter):
             "import_model", lambda adapter: adapter.import_model(file_path, save_as)
         )
 
+    async def add_explode_step(
+        self, components: list[str], axis: str, distance_mm: float
+    ) -> AdapterResult[dict[str, Any]]:
+        """add_explode_step using pool."""
+        return await self._execute_with_pool(
+            "add_explode_step",
+            lambda adapter: adapter.add_explode_step(components, axis, distance_mm),
+        )
+
+    async def list_explode_steps(self) -> AdapterResult[dict[str, Any]]:
+        """list_explode_steps using pool."""
+        return await self._execute_with_pool(
+            "list_explode_steps", lambda adapter: adapter.list_explode_steps()
+        )
+
+    async def delete_explode_step(self, name: str) -> AdapterResult[dict[str, Any]]:
+        """delete_explode_step using pool."""
+        return await self._execute_with_pool(
+            "delete_explode_step", lambda adapter: adapter.delete_explode_step(name)
+        )
+
+    async def set_exploded(self, exploded: bool) -> AdapterResult[dict[str, Any]]:
+        """set_exploded using pool."""
+        return await self._execute_with_pool(
+            "set_exploded", lambda adapter: adapter.set_exploded(exploded)
+        )
+
     async def list_mates(self) -> AdapterResult[dict[str, Any]]:
         """list_mates using pool."""
         return await self._execute_with_pool(

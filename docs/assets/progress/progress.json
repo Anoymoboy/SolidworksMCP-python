@@ -1,8 +1,8 @@
 {
  "tools": {
-  "total": 285,
+  "total": 289,
   "by_level": {
-   "stable": 226,
+   "stable": 230,
    "beta": 21,
    "experimental": 9,
    "planned": 29
@@ -175,6 +175,13 @@
     "level": "stable",
     "reason": "",
     "summary": "Add a global variable or an equation that drives a dimension, then rebuild."
+   },
+   {
+    "name": "add_explode_step",
+    "family": "modeling",
+    "level": "stable",
+    "reason": "",
+    "summary": "Pull components of the active assembly apart along an axis, as a step of its exploded view."
    },
    {
     "name": "add_fillet",
@@ -926,6 +933,13 @@
     "summary": "Delete a global variable or equation (by index or name)."
    },
    {
+    "name": "delete_explode_step",
+    "family": "modeling",
+    "level": "stable",
+    "reason": "",
+    "summary": "Delete an explode step of the active assembly by name; its components move back."
+   },
+   {
     "name": "delete_face",
     "family": "surfacing",
     "level": "stable",
@@ -1395,6 +1409,13 @@
     "summary": "List the active part's global variables and equations with their evaluated values."
    },
    {
+    "name": "list_explode_steps",
+    "family": "modeling",
+    "level": "stable",
+    "reason": "",
+    "summary": "List the explode steps of the active assembly and whether it is shown exploded."
+   },
+   {
     "name": "list_faces",
     "family": "modeling",
     "level": "stable",
@@ -1766,6 +1787,13 @@
     "summary": "Change one length dimension of the active model, in mm, and rebuild."
    },
    {
+    "name": "set_exploded",
+    "family": "modeling",
+    "level": "stable",
+    "reason": "",
+    "summary": "Explode or collapse the active assembly's exploded view."
+   },
+   {
     "name": "set_material",
     "family": "engineering_data",
     "level": "stable",
@@ -2008,11 +2036,11 @@
  "com": {
   "type_library": "83A33D31-27C5-11CE-BFD4-00400513BB57x0x34x0",
   "core": {
-   "covered": 347,
+   "covered": 353,
    "total": 2838
   },
   "api": {
-   "covered": 435,
+   "covered": 446,
    "total": 5985
   },
   "interfaces": [
@@ -2140,6 +2168,7 @@
      "InsertSketch2",
      "InsertSketchForEdgeFlange",
      "InsertSplitLineProject",
+     "IsExploded",
      "Lock",
      "Parameter",
      "PostTrimSurface",
@@ -2188,6 +2217,7 @@
      "GetWhatsWrong",
      "GetWhatsWrongCount",
      "InsertBomTable4",
+     "IsExploded",
      "SaveAs",
      "SaveAs2",
      "SaveAs3",
@@ -2201,6 +2231,7 @@
    {
     "name": "IPartDoc",
     "covered": [
+     "CreateExplodedView",
      "ExportToDWG2",
      "FeatureByName",
      "FeatureExtrusion2",
@@ -2226,12 +2257,15 @@
      "AddComponent5",
      "AddMate5",
      "CompConfigProperties5",
+     "CreateExplodedView",
      "FeatureByName",
      "FixComponent",
      "GetBox",
      "GetComponentByName",
      "GetComponentCount",
      "GetComponents",
+     "GetExplodedViewNames2",
+     "ShowExploded2",
      "UnfixComponent"
     ],
     "total": 198

@@ -17,6 +17,7 @@ from ..adapters.base import (
     SolidWorksAdapter,
     SweepParameters,
 )
+from ..adapters.solidworks import exploded_views as _ev
 from ..adapters.solidworks import mates as _mt
 from ..adapters.solidworks.configurations import config_name, normalize_scope
 from .input_compat import CompatInput
@@ -839,6 +840,46 @@ class UndoInput(CompatInput):
     """
 
     count: int = Field(default=1, ge=1, description="Number of operations to undo")
+
+
+class AddExplodeStepInput(CompatInput):
+    """Input schema for an explode step.
+
+    Attributes:
+        components (list[str]): The components to move.
+        axis (str): The assembly axis to move along.
+        distance_mm (float): How far.
+    """
+
+    components: list[str] = Field(
+        description="Component instance names, e.g. ['bracket-1'] (list_components)"
+    )
+    axis: str = Field(description="Assembly axis: x, y, z, -x, -y or -z")
+    distance_mm: float = Field(description="How far to move them, in mm")
+
+    def model_post_init(self, __context: Any) -> None:
+        checked = _ev.step_request(self.components, self.axis, self.distance_mm)
+        self.components, self.axis = checked["components"], checked["axis"]
+
+
+class ExplodeStepNameInput(CompatInput):
+    """Input schema naming an explode step.
+
+    Attributes:
+        name (str): The step's name.
+    """
+
+    name: str = Field(description="The step's name, e.g. 'Explode Step1'")
+
+
+class SetExplodedInput(CompatInput):
+    """Input schema for exploding or collapsing.
+
+    Attributes:
+        exploded (bool): Explode (true) or collapse (false).
+    """
+
+    exploded: bool = Field(description="True to explode the view, false to collapse it")
 
 
 class EditMateInput(CompatInput):
@@ -2096,6 +2137,115 @@ async def register_modeling_tools(
             "data": data,
             "execution_time": result.execution_time,
         }
+
+    def _explode_reply(result: Any, what: str) -> dict[str, Any]:
+        data = result.data or {}
+        steps = "; ".join(
+            f"{s.get('name')}: {', '.join(s.get('components') or [])} "
+            f"{s.get('distance_mm')} mm"
+            for s in data.get("steps", [])
+        )
+        return {
+            "status": "success",
+            "message": f"{what}: {steps or 'no steps'}; "
+            f"{'exploded' if data.get('exploded') else 'collapsed'}",
+            "data": data,
+            "execution_time": result.execution_time,
+        }
+
+    @mcp.tool()
+    async def add_explode_step(input_data: AddExplodeStepInput) -> dict[str, Any]:
+        """Pull components of the active assembly apart along an axis, as a step of its exploded view.
+
+        The exploded view is made on the first step and shown. Each step
+        moves the components `distance_mm` along an assembly axis (x, y, z or
+        negative); the reply reads every step back and how far each
+        component moved. Needs: an open assembly. Changes: adds an explode
+        step (mates are untouched). Returns: `data` with `steps` (each
+        `name`, `components`, `distance_mm`, `move_mm`), `exploded`, `view`,
+        and `moved_mm` per component.
+
+        Args:
+            input_data: `components`, `axis` and `distance_mm` are required.
+
+        Returns:
+            dict[str, Any]: The steps, read back.
+        """
+        input_data = normalize_input(input_data, AddExplodeStepInput)
+        require_capability(
+            adapter,
+            "add_explode_step",
+            "The active adapter does not support add_explode_step; nothing was moved.",
+        )
+        result = await adapter.add_explode_step(
+            input_data.components, input_data.axis, input_data.distance_mm
+        )
+        require_success(result, context="Failed to add the explode step")
+        return _explode_reply(result, "Explode step added")
+
+    @mcp.tool()
+    async def list_explode_steps() -> dict[str, Any]:
+        """List the explode steps of the active assembly and whether it is shown exploded.
+
+        Needs: an open assembly. Changes: nothing. Returns: `data` with
+        `steps` (each `name`, `components`, `distance_mm`, `move_mm`),
+        `exploded` and `view`.
+        """
+        require_capability(
+            adapter,
+            "list_explode_steps",
+            "The active adapter does not support list_explode_steps.",
+        )
+        result = await adapter.list_explode_steps()
+        require_success(result, context="Failed to list the explode steps")
+        return _explode_reply(result, "Explode steps")
+
+    @mcp.tool()
+    async def delete_explode_step(input_data: ExplodeStepNameInput) -> dict[str, Any]:
+        """Delete an explode step of the active assembly by name; its components move back.
+
+        Needs: an open assembly with the step. Changes: removes the step.
+        Returns: `data` with the `steps` left, `exploded` and `deleted`.
+
+        Args:
+            input_data: `name` (from `list_explode_steps`) is required.
+
+        Returns:
+            dict[str, Any]: The steps left.
+        """
+        input_data = normalize_input(input_data, ExplodeStepNameInput)
+        require_capability(
+            adapter,
+            "delete_explode_step",
+            "The active adapter does not support delete_explode_step.",
+        )
+        result = await adapter.delete_explode_step(input_data.name)
+        require_success(result, context="Failed to delete the explode step")
+        return _explode_reply(result, f"Deleted {(result.data or {}).get('deleted')}")
+
+    @mcp.tool()
+    async def set_exploded(input_data: SetExplodedInput) -> dict[str, Any]:
+        """Explode or collapse the active assembly's exploded view.
+
+        Needs: an open assembly with explode steps. Changes: how the assembly
+        is shown (no positions or mates change). Returns: `data` with
+        `steps`, `exploded` and `view`.
+
+        Args:
+            input_data: `exploded` (true to explode, false to collapse).
+
+        Returns:
+            dict[str, Any]: The view's state, read back.
+        """
+        input_data = normalize_input(input_data, SetExplodedInput)
+        require_capability(
+            adapter, "set_exploded", "The active adapter does not support set_exploded."
+        )
+        result = await adapter.set_exploded(input_data.exploded)
+        require_success(result, context="Failed to change the exploded view")
+        return _explode_reply(
+            result, "Exploded" if input_data.exploded else "Collapsed"
+        )
 
     @mcp.tool()
     async def set_component_state(input_data: SetComponentStateInput) -> dict[str, Any]:

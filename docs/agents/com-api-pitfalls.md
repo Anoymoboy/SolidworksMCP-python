@@ -2333,6 +2333,26 @@ Measured on SOLIDWORKS 2025 (`spikes/export/probe_export_formats.py`):
 - A 3MF file is a zip with `3D/3dmodel.model` (`unit="millimeter"`), the
   mesh (`vertex`, `triangle`) and a thumbnail.
 
+## 71. Exploded views
+
+Measured on SOLIDWORKS 2025 (`spikes/assembly/probe_explode.py`):
+
+- `IConfiguration.AddExplodeStep2` fails (error 2) until
+  `IAssemblyDoc.CreateExplodedView()` has made the view; that call also
+  adds an automatic step ("Chain1") that moves parts: delete it with
+  `DeleteExplodeStep("Chain1")`. Don't rely on `CreateExplodedView`'s
+  return either way.
+- Select the components under **mark 1** and a direction entity (an
+  assembly plane) under **mark 2**; with mark 0 for both the step fails
+  (error 3).
+- `ExplDirIndex` picks an axis of the selected entity: **2 is a plane's
+  normal** (Right Plane +x, Top Plane +y, Front Plane +z); 0 is the plane's
+  own x axis (Right Plane's is model -z). `ReverseDir` flips it.
+- `ShowExploded2(show, "Exploded View1")` works; with an empty view name it
+  returns False and does nothing. `IsExploded` follows it, and component
+  `Transform2` follows the exploded positions.
+- `IExplodeStep.GetComponentXform()`'s translation is the step's move.
+
 ## Adapter wiring traps — not COM, same silent-failure shape
 
 These are not SolidWorks issues, but they fail the same way: the code imports, the tests
