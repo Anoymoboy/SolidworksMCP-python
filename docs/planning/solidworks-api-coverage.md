@@ -511,7 +511,7 @@ Extends `IModelDoc2` for drawings: sheets, views, annotations, BOM tables, revis
 
 | Operation | Status | Tool / Notes |
 |---|---|---|
-| Set body color | **Missing** (Medium) | Per-body/face appearance |
+| Set part/body/face colour (`MaterialPropertyValues`) | Implemented | `set_appearance` |
 | Assign material appearance | **Missing** (Low) | Visual texture/finish |
 | Display states | **Missing** (Low) | Per-configuration visual states |
 | `IModelDoc2::ViewZoomtofit2` | **Missing** (Low) | Zoom-to-fit for screenshots |
@@ -783,7 +783,7 @@ refuses curved edges with the reason. `export_flat_pattern` writes the DXF.
 | Explode view | `IAssemblyDoc::ExplodeView` | Exploded assembly view |
 | Auto-explode | `IAssemblyDoc::AutoExplode` | Auto-generate explode |
 | Render (PhotoView) | `ISldWorks::GetAddInObject("SldWorks.Application.PhotoView360")` | High-fidelity render |
-| Set body color | `IModelDocExtension::SetUserPreferenceTextValue` | Appearance |
+| ~~Set body color~~ | `IBody2::MaterialPropertyValues2` | Done: `set_appearance` |
 | eDrawings export | `ISldWorks::RunCommand` | eDrawings publish |
 | OBJ/VRML/AMF export | `IModelDoc2::SaveAs4` | Mesh formats |
 | Dynamic mirror sketch | `ISketchManager::InsertSketchMirror` | Live symmetry |

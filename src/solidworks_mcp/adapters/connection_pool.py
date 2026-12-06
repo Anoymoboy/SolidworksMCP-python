@@ -2565,6 +2565,21 @@ class ConnectionPoolAdapter(SolidWorksAdapter):
             lambda adapter: adapter.get_material(configuration),
         )
 
+    async def set_appearance(
+        self,
+        color: Any,
+        scope: str = "part",
+        point_mm: list[float] | None = None,
+        transparency: float = 0.0,
+    ) -> AdapterResult[dict[str, Any]]:
+        """set_appearance using pool."""
+        return await self._execute_with_pool(
+            "set_appearance",
+            lambda adapter: adapter.set_appearance(
+                color, scope, point_mm, transparency
+            ),
+        )
+
     async def set_material(
         self,
         material_name: str,

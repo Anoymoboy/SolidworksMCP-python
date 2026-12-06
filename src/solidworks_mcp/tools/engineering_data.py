@@ -13,6 +13,7 @@ from fastmcp import FastMCP
 from pydantic import Field
 
 from ..adapters.base import AdapterResult, SolidWorksAdapter
+from ..adapters.solidworks import appearance as _ap
 from .input_compat import CompatInput
 from .tool_boundary import (
     normalize_input,
@@ -91,6 +92,38 @@ class SetMaterialInput(CompatInput):
     configuration: str | None = Field(
         default=None, description="Configuration; all configurations when omitted"
     )
+
+
+class SetAppearanceInput(CompatInput):
+    """Input schema for a colour.
+
+    Attributes:
+        color (str | list[float] | None): ``#RRGGBB``, ``[r, g, b]`` or none.
+        scope (str): ``part``, ``body`` or ``face``.
+        point_mm (list[float] | None): A point on the body or face.
+        transparency (float): 0 opaque to 1 clear.
+    """
+
+    color: str | list[float] | None = Field(
+        description='"#RRGGBB" (e.g. "#C0C0C0"), [r, g, b] from 0 to 255, or '
+        "\"none\" to remove a body's or face's own colour",
+    )
+    scope: str = Field(
+        default="part", description="What to colour: 'part', 'body' or 'face'"
+    )
+    point_mm: list[float] | None = Field(
+        default=None,
+        description="Model point [x, y, z] in mm on the body or face (list_faces "
+        "gives points); not used for the part",
+        json_schema_extra={"items": {"type": "number"}},
+    )
+    transparency: float = Field(default=0.0, description="0 opaque to 1 clear")
+
+    def model_post_init(self, __context: Any) -> None:
+        request = _ap.appearance_request(
+            self.color, self.scope, self.point_mm, self.transparency
+        )
+        self.scope = request["scope"]
 
 
 class ListMaterialsInput(CompatInput):
@@ -316,6 +349,40 @@ async def register_engineering_data_tools(
         return _success(result, f"Assigned {input_data.material_name}")
 
     @mcp.tool()
+    async def set_appearance(input_data: SetAppearanceInput) -> dict[str, Any]:
+        """Colour the active part, one body or one face, e.g. "#C0C0C0" or [200, 30, 30].
+
+        The colour is how the model looks, not its material (set_material). A
+        body or face is picked by a model point on it; "none" removes its own
+        colour so it shows the part's again. The colour is read back. Needs:
+        an open part. Changes: the colour. Returns: `data` with `scope`,
+        `color` (#RRGGBB), `rgb` and `transparency`.
+
+        Args:
+            input_data: `color` is required; `scope` (part), `point_mm` (for a
+                body or face) and `transparency` (0) are optional.
+
+        Returns:
+            dict[str, Any]: The colour, read back.
+        """
+        input_data = normalize_input(input_data, SetAppearanceInput)
+        _supports("set_appearance")
+        result = await adapter.set_appearance(
+            input_data.color,
+            input_data.scope,
+            input_data.point_mm,
+            input_data.transparency,
+        )
+        require_success(result, context="Failed to set the colour")
+        data = result.data or {}
+        what = (
+            f"Coloured the {data.get('scope')} {data.get('color')}"
+            if data.get("color")
+            else f"Removed the {data.get('scope')}'s own colour"
+        )
+        return _success(result, what)
+
+    @mcp.tool()
     async def list_available_materials(
         input_data: ListMaterialsInput | None = None,
     ) -> dict[str, Any]:
@@ -445,4 +512,4 @@ async def register_engineering_data_tools(
         written = (result.data or {}).get("file_path")
         return _success(result, f"Exported the flat pattern to {written}")
 
-    return 9
+    return 10

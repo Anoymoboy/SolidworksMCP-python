@@ -2410,6 +2410,21 @@ Measured on SOLIDWORKS 2025 (`spikes/assembly/probe_component_mass.py`):
 - `IComponent2.GetBodies3(0)` raises "Parameter not optional" under late
   binding.
 
+## 76. Part, body and face colours
+
+Measured on SOLIDWORKS 2025 (`spikes/appearance/probe_appearance.py`):
+
+- `IModelDoc2.MaterialPropertyValues`, `IBody2.MaterialPropertyValues2`
+  and `IFace2.MaterialPropertyValues` are nine numbers 0 to 1: RGB,
+  ambient, diffuse, specular, shininess, transparency, emission.
+- Write them as a typed `VT_ARRAY | VT_R8` (as in #74): a plain tuple
+  through late binding stores all zeros, silently.
+- A body or face with no colour of its own reads `None`;
+  `IBody2.RemoveMaterialProperty(1, None)` /
+  `IFace2.RemoveMaterialProperty2(1, None)` take it off.
+- `IPartDoc.GetBodies2` returns the bodies in a different order after a
+  rebuild: pick a body by a point on it.
+
 ## Adapter wiring traps — not COM, same silent-failure shape
 
 These are not SolidWorks issues, but they fail the same way: the code imports, the tests

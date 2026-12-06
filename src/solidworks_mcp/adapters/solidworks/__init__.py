@@ -1,5 +1,6 @@
 """Grouped SolidWorks mixins for the PyWin32 adapter."""
 
+from .appearance import SolidWorksAppearanceMixin
 from .component_mass import SolidWorksComponentMassMixin
 from .configurations import SolidWorksConfigurationsMixin
 from .cut_features import SolidWorksCutFeaturesMixin
@@ -63,6 +64,7 @@ __all__ = [
     "SolidWorksCutFeaturesMixin",
     "SolidWorksMatesMixin",
     "SolidWorksComponentMassMixin",
+    "SolidWorksAppearanceMixin",
     "SolidWorksExplodedViewsMixin",
     "SolidWorksModelImportMixin",
     "SolidWorksDesignTablesMixin",
