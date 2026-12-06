@@ -374,6 +374,37 @@ class FlowSession:
             raise RuntimeError("Flow Simulation did not take the selected faces.")
         return [str(n) for n in (call(topology, "GetReferencesNames") or ())]
 
+    def result_file(self, project: Any) -> str:
+        """The project's latest results file.
+
+        Raises:
+            LookupError: When the project has not been solved.
+        """
+        from .flow_field import latest_result
+
+        listed = call(project, "EnumFDAResultFiles")
+        files = []
+        if listed is not None:
+            call(listed, "Reset")
+            while True:
+                info = call(listed, "Next")
+                if info is None:
+                    break
+                files.append(
+                    (
+                        str(call(info, "GetPathToFDAResultFile")),
+                        int(
+                            self._try(lambda i=info: call(i, "GetIterationsNumber"), 0)
+                        ),
+                    )
+                )
+        path = latest_result(files)
+        if path is None:
+            raise LookupError(
+                "The flow project has no results: run it with run_flow_project."
+            )
+        return path
+
     def goals(self, project: Any) -> list[dict[str, Any]]:
         """The user goals of the last solve (service goals left out).
 
@@ -597,3 +628,33 @@ class SolidWorksFlowSimulationMixin:
             return {"project": str(call(target, "Name")), "goals": sess.goals(target)}
 
         return self._flow("get_flow_results", _read)
+
+    async def get_flow_field(
+        self,
+        quantities: list[str] | None = None,
+        points_mm: list[list[float]] | None = None,
+        project: str | None = None,
+    ) -> Any:
+        """See ``SolidWorksAdapter.get_flow_field``."""
+        from .flow_field import field_request, run_child
+        from .simulation import _invalid
+
+        try:
+            request = field_request(quantities, points_mm)
+        except ValueError as exc:
+            return _invalid(str(exc))
+        failure = flow_doc_problem(self, "get_flow_field")
+        if failure:
+            return failure
+
+        def _read(sess: FlowSession) -> dict[str, Any]:
+            target = sess.project(project)
+            path = sess.result_file(target)
+            answer = run_child(path, sess.year(), request)
+            return {
+                "project": str(call(target, "Name")),
+                "result_file": path,
+                **answer,
+            }
+
+        return self._flow("get_flow_field", _read)

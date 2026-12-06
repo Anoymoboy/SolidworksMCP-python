@@ -2539,6 +2539,29 @@ Measured on SOLIDWORKS 2025 with Flow Simulation 2025
   to reset the domain and the mesh. `ModelDoc.Rebuild(True, True, False,
   True, False)` first resets both, and then it solves without a dialog.
 
+## 85. Flow Simulation results anywhere: read the file in a child process
+
+Measured on Flow Simulation 2025 (`spikes/simulation/probe_flow_results.py`):
+
+- The project's result handler gives `GetParameterMinMax(marker)` and
+  `GetLocationofParameterMaximum(marker)` (`(code, x, y, z)` in metres) but
+  `CreateParametersEvaluatorAtPoint(...).Evaluate2(marker)` reads
+  `(True, 0.0)` everywhere. A handler from
+  `BaseApiObject.LoadFDAResultFile(path, True)` reads points correctly. The
+  `...4` variants want the parameter UUID
+  (`GetVisualizationParameters().GetParamByMarkerId(m).UUID`), not the
+  marker. Points in a wall or outside the part raise on creating the
+  evaluator.
+- `FDAProject.EnumFDAResultFiles()` lists the files with their iterations:
+  `r_000000.fld` (0, the start) and `1.fld` (the solve).
+- **Loading a results file prints the viewer's log from native code to the
+  process's standard output** (on load and on release, from a logging
+  thread); redirecting file descriptor 1 does not catch it all. In an MCP
+  server on stdio that corrupts the protocol, so the server reads the file
+  in a child process. Reading goals prints nothing.
+- The fluid comes from the template: the global initial conditions have no
+  fluid parameters, and a fluid subdomain lists only the project's fluids.
+
 ## Adapter wiring traps — not COM, same silent-failure shape
 
 These are not SolidWorks issues, but they fail the same way: the code imports, the tests

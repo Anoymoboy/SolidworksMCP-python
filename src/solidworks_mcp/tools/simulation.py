@@ -17,6 +17,7 @@ from fastmcp import FastMCP
 from pydantic import Field
 
 from ..adapters.base import AdapterResult, SolidWorksAdapter
+from ..adapters.solidworks import flow_field as _field
 from ..adapters.solidworks import flow_simulation as _flow
 from ..adapters.solidworks import simulation as _sim
 from ..adapters.solidworks import simulation_assembly as _asm
@@ -691,6 +692,33 @@ class FlowProjectInput(CompatInput):
     """
 
     project: str | None = _PROJECT_FIELD
+
+
+class GetFlowFieldInput(CompatInput):
+    """Input schema for reading flow results anywhere in the fluid.
+
+    Attributes:
+        quantities (list[str] | None): What to read.
+        points_mm (list[list[float]] | None): Model points, mm.
+        project (str | None): Project name.
+    """
+
+    quantities: list[str] | None = Field(
+        default=None,
+        description="pressure, total_pressure, dynamic_pressure (Pa), temperature "
+        "(K), density (kg/m^3), velocity, velocity_x, velocity_y, velocity_z "
+        "(m/s) or vorticity (1/s); pressure and velocity when omitted",
+    )
+    points_mm: list[list[float]] | None = Field(
+        default=None,
+        description="Model points [x, y, z] in mm to read the quantities at "
+        "(at most 200); none for min and max only",
+    )
+    project: str | None = _PROJECT_FIELD
+
+    def model_post_init(self, __context: Any) -> None:
+        request = _field.field_request(self.quantities, self.points_mm)
+        self.quantities, self.points_mm = request["quantities"], request["points_mm"]
 
 
 def _goals_text(goals: list[dict[str, Any]]) -> str:
@@ -1689,4 +1717,43 @@ async def register_simulation_tools(
         data = result.data or {}
         return _success(result, _goals_text(data.get("goals") or []) or "No goals")
 
-    return 20
+    @mcp.tool()
+    async def get_flow_field(
+        input_data: GetFlowFieldInput | None = None,
+    ) -> dict[str, Any]:
+        """Read flow results anywhere in the fluid of a solved flow project.
+
+        Gives each quantity's minimum and maximum over the fluid and where they
+        are (mm), and its value at the points you give (model mm), e.g. the
+        velocity along a pipe's axis or the pressure at two stations. A point
+        in a wall or outside the part comes back `in_fluid` false with no
+        values. Values are SI (Pa absolute, m/s, K). Needs: a project solved
+        with run_flow_project. Changes: nothing. Returns: `data` with
+        `quantities` (`unit`, `min`, `max`, `min_at_mm`, `max_at_mm`) and
+        `points` (`point_mm`, `in_fluid` and a value per quantity).
+
+        Args:
+            input_data: Optional `quantities`, `points_mm` and `project`.
+
+        Returns:
+            dict[str, Any]: The field values.
+        """
+        input_data = normalize_input(
+            input_data or GetFlowFieldInput(), GetFlowFieldInput
+        )
+        _supports("get_flow_field")
+        result = await adapter.get_flow_field(
+            input_data.quantities, input_data.points_mm, input_data.project
+        )
+        require_success(result, context="Failed to read the flow field")
+        data = result.data or {}
+        ranges = "; ".join(
+            f"{name} {q.get('min'):.10g} to {q.get('max'):.10g} {q.get('unit')}"
+            for name, q in (data.get("quantities") or {}).items()
+        )
+        points = data.get("points") or []
+        inside = sum(1 for p in points if p.get("in_fluid"))
+        tail = f"; {inside} of {len(points)} point(s) in the fluid" if points else ""
+        return _success(result, ranges + tail)
+
+    return 21

@@ -13,7 +13,7 @@ throughout.
 > Simulation (SOLIDWORKS Premium, Simulation Standard or higher, or the Student
 > Edition). `create_study` loads the Simulation add-in when it is not loaded.
 
-**Total tools in this category: 25**
+**Total tools in this category: 26**
 
 ## Recommended order
 
@@ -358,6 +358,11 @@ The fluid fills the part's closed inner space, so a pipe or duct needs lids
 faces. Values are SI and pressures absolute. Save the part first: Flow
 Simulation keeps its project beside the file.
 
+The fluid is the template's: `internal_water` is water. For air or another
+fluid, make a project with that fluid once in the Flow Simulation wizard,
+save it as a template (`.fwp`), and give its path as `template`; the API
+cannot change a project's fluid.
+
 ### `create_flow_project`
 
 An internal-flow project on the open part from the installed
@@ -402,6 +407,21 @@ it refuses a project with no pressure opening or no goal.
 
 ```json
 {"project": "Pipe"}
+```
+
+### `get_flow_field`
+
+After a solve: each quantity's minimum and maximum over the fluid and where
+they are (mm), and its value at points you give (model mm). Quantities:
+pressure, total_pressure, dynamic_pressure (Pa), temperature (K), density
+(kg/m^3), velocity and velocity_x/y/z (m/s), vorticity (1/s). A point in a
+wall or outside the part is `in_fluid` false. The default mesh is coarse
+(a few cells across a small bore): profiles come out flatter than theory, so
+refine before trusting peak values. On the pipe above, the axis pressure
+fell 0.155 Pa from y = 100 to 150 mm (hand 0.16 Pa).
+
+```json
+{"quantities": ["velocity", "pressure"], "points_mm": [[0, 100, 0], [0, 150, 0]]}
 ```
 
 ---

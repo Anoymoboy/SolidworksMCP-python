@@ -2152,6 +2152,65 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
             data={"project": entry["name"], "goals": entry["goals"]},
         )
 
+    async def get_flow_field(
+        self,
+        quantities: list[str] | None = None,
+        points_mm: list[list[float]] | None = None,
+        project: str | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mock flow field: canned values, points inside a 5 mm radius are fluid."""
+        from .solidworks.flow_field import QUANTITIES, field_request
+
+        try:
+            request = field_request(quantities, points_mm)
+        except ValueError as exc:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
+        failure = self._mock_flow_check("get_flow_field")
+        if failure:
+            return failure
+        entry, problem = self._mock_flow_project(project)
+        if problem:
+            return problem
+        assert entry is not None
+        if entry["goals"] is None:
+            return AdapterResult(
+                status=AdapterResultStatus.ERROR,
+                error="The flow project has no results: run it with run_flow_project.",
+            )
+        canned = {"Pa": 101325.0, "m/s": 0.02, "K": 293.2, "kg/m^3": 998.2, "1/s": 0.0}
+        fields = {
+            name: {
+                "unit": QUANTITIES[name][1],
+                "min": 0.0,
+                "max": canned[QUANTITIES[name][1]],
+                "min_at_mm": [0.0, 0.0, 0.0],
+                "max_at_mm": [0.0, 100.0, 0.0],
+            }
+            for name in request["quantities"]
+        }
+        points = []
+        for point in request["points_mm"]:
+            inside = point[0] ** 2 + point[2] ** 2 < 25.0
+            points.append(
+                {
+                    "point_mm": point,
+                    "in_fluid": inside,
+                    **{
+                        name: canned[QUANTITIES[name][1]] if inside else None
+                        for name in request["quantities"]
+                    },
+                }
+            )
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data={
+                "project": entry["name"],
+                "result_file": "mock/1/1.fld",
+                "quantities": fields,
+                "points": points,
+            },
+        )
+
     async def add_remote_load(
         self,
         faces: list[Any],

@@ -1,8 +1,8 @@
 {
  "tools": {
-  "total": 313,
+  "total": 314,
   "by_level": {
-   "stable": 254,
+   "stable": 255,
    "beta": 21,
    "experimental": 9,
    "planned": 29
@@ -1323,6 +1323,13 @@
     "level": "experimental",
     "reason": "not yet checked by a live test on real SolidWorks.",
     "summary": "Report the active document's file details: name, path, size, dates, type, configuration and unsaved changes."
+   },
+   {
+    "name": "get_flow_field",
+    "family": "simulation",
+    "level": "stable",
+    "reason": "",
+    "summary": "Read flow results anywhere in the fluid of a solved flow project."
    },
    {
     "name": "get_flow_results",
