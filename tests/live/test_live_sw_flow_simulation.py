@@ -328,3 +328,55 @@ async def test_sphere_drag(scratch, tmp_path, capfd):
     assert abs(side) < 0.05 * drag
     leaked = capfd.readouterr().out
     assert "global objects" not in leaked and "Loading fld" not in leaked
+
+
+@pytest.mark.asyncio
+async def test_pipe_in_an_assembly(scratch, tmp_path, capfd):
+    """The same laminar pipe, inserted into an assembly: faces by component.
+
+    The project, its boundaries and goals sit on the assembly; faces are
+    ``{"component", "point_mm"}`` in the part's own coordinates. The drop is
+    the part's, 0.70 Pa (+-10 %).
+    """
+    from tests.live.test_live_sw_assembly_simulation import _assembly_template
+
+    await _pipe(scratch, tmp_path, "flow_pipe")
+    adapter = scratch.adapter
+    part = str(tmp_path / "flow_pipe.SLDPRT")
+    assert (await adapter.create_assembly(template=_assembly_template())).is_success
+    inserted = await adapter.insert_component(part, 0.0, 0.0, 0.0)
+    assert inserted.is_success, inserted.error
+    name = inserted.data["component"]
+    assembly = str(tmp_path / "flow_assembly.SLDASM")
+    scratch.written_files.append(assembly)
+    assert (await adapter.save_file(assembly)).is_success
+    tools = await _tools(adapter)
+    inlet = {"component": name, "point_mm": _INLET}
+    outlet = {"component": name, "point_mm": _OUTLET}
+
+    await _ok(tools["create_flow_project"], {"name": "Assembly"}, "project")
+    await _ok(
+        tools["add_flow_boundary"],
+        {"faces": [inlet], "condition": "inlet_velocity", "value": _V},
+        "inlet",
+    )
+    await _ok(
+        tools["add_flow_boundary"],
+        {"faces": [outlet], "condition": "environment_pressure", "value": 101325},
+        "outlet",
+    )
+    for face in (inlet, outlet):
+        await _ok(
+            tools["add_flow_goal"],
+            {"faces": [face], "parameter": "static_pressure"},
+            "p",
+        )
+    bare = await tools["add_flow_goal"]({"faces": [_INLET], "parameter": "velocity"})
+    solved = await _ok(tools["run_flow_project"], {}, "solve")
+
+    pressures = [g["value"] for g in solved["goals"] if g["unit"] == "Pa"]
+    hand = 32 * _MU * _L * _V / _D**2 + 1.25 * _RHO * _V**2 / 2
+    assert bare["status"] == "error" and "component" in bare["message"]
+    assert pressures[0] - pressures[1] == pytest.approx(hand, rel=0.10)
+    leaked = capfd.readouterr().out
+    assert "global objects" not in leaked and "Loading fld" not in leaked

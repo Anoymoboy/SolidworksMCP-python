@@ -289,7 +289,8 @@ bond" message, or no results), run the study again: the same setup solves.
   pressure. Adaptive: H-adaptive with default settings only. Mesh controls
   by element size and ratio only (no layers); no plots, reports or section
   clipping; results at points are von Mises and displacement only.
-- Flow: parts only; the template's fluid and analysis type (no API to
+- Flow: parts and assemblies (faces by component on an assembly); the
+  template's fluid and analysis type (no API to
   change them; make templates in the wizard);
   heat by surface sources only (no volume sources, wall coefficients or
   radiation);

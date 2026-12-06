@@ -494,15 +494,38 @@ async def test_the_part_must_be_saved_active_and_flow_must_load(
 async def test_documents_it_works_on(doc: _Doc) -> None:
     none = await _Adapter(model=None).run_flow_project()
     drawing = await _Adapter(_Model(doc_type=3)).get_flow_results()
-    assembly = await _Adapter(_Model(doc_type=2)).add_flow_goal(["f"], "velocity")
+    goal = await _Adapter(_Model(doc_type=3)).add_flow_goal(["f"], "velocity")
     boundary = await _Adapter(model=None).add_flow_boundary(["f"], "inlet_velocity", 1)
     project = await _Adapter(model=None).create_flow_project("P")
 
     assert none.error == "No active model" == boundary.error == project.error
     assert drawing.error == (
-        "get_flow_results works on a part (active document type is 3)."
+        "get_flow_results works on a part or an assembly (active document type is 3)."
     )
-    assert "add_flow_goal works on a part" in assembly.error
+    assert "add_flow_goal works on a part or an assembly" in goal.error
+
+
+@pytest.mark.asyncio
+async def test_an_assembly_takes_component_faces(
+    doc: _Doc, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from solidworks_mcp.adapters.solidworks import simulation_assembly
+
+    monkeypatch.setattr(simulation_assembly, "is_assembly", lambda adapter: True)
+    monkeypatch.setattr(
+        simulation_assembly,
+        "resolve_component_items",
+        lambda adapter, items: ([f"face of {i['component']}" for i in items], []),
+    )
+    adapter = _Adapter(_Model(doc_type=2))
+    await adapter.create_flow_project("Valve")
+    item = {"component": "pipe-1", "point_mm": [2, 0, 1]}
+    made = await adapter.add_flow_boundary([item], "inlet_velocity", 0.01)
+    bare = await adapter.add_flow_goal([[2, 0, 1]], "static_pressure")
+
+    assert made.data["faces"] == ["Revolve1//Face<5>"]
+    assert doc.selected == [["face of pipe-1"]]  # type: ignore[attr-defined]
+    assert "component" in bare.error
 
 
 # ---- boundaries and goals ------------------------------------------------------------

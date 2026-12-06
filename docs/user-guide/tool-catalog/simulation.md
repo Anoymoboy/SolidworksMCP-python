@@ -356,7 +356,9 @@ Needs SOLIDWORKS Flow Simulation (its own licence, or the Student Edition).
 The fluid fills the part's closed inner space, so a pipe or duct needs lids
 (solid caps) over its openings; inlets and outlets go on the lids' inner
 faces. Values are SI and pressures absolute. Save the part first: Flow
-Simulation keeps its project beside the file.
+Simulation keeps its project beside the file. Assemblies work too: faces
+are then `{"component": "pipe-1", "point_mm": [x, y, z]}` with the point in
+that part's own coordinates.
 
 The fluid and the analysis type (internal or external) are the template's:
 `internal_water` is water, internal. The API cannot change either. For air,

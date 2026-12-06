@@ -78,8 +78,8 @@ async def test_documents_it_works_on() -> None:
 
     assert no_model.error == "No active model" == no_project.error == no_goal.error
     assert "has no flow project" in (unmade.error or "")
-    assert "works on a part" in (assembly.error or "")
-    assert "works on a part" in (no_part_field.error or "")
+    assert "has no flow project" in (assembly.error or "")
+    assert "has no flow project" in (no_part_field.error or "")
 
 
 @pytest.mark.asyncio
@@ -195,3 +195,17 @@ async def test_flow_plot(tmp_path) -> None:  # noqa: ANN001
     assert open(out, "rb").read(4) == b"\x89PNG"
     assert "plane must be one of" in (bad.error or "")
     assert no_part.error == "No active model"
+
+
+@pytest.mark.asyncio
+async def test_an_assembly_project() -> None:
+    adapter = MockSolidWorksAdapter({})
+    await adapter.connect()
+    await adapter.create_assembly()
+    await adapter.create_flow_project("Valve")
+    bare = await adapter.add_flow_boundary(["mock:0"], "inlet_velocity", 0.01)
+    await adapter.create_drawing()
+    drawing = await adapter.run_flow_project()
+
+    assert "component" in (bare.error or "")
+    assert "works on a part or an assembly" in (drawing.error or "")
