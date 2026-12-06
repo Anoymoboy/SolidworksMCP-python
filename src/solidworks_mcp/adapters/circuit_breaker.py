@@ -970,6 +970,77 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
             error_results_are_failures=False,
         )
 
+    async def create_flow_project(
+        self,
+        name: str,
+        template: str | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """create_flow_project through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "create_flow_project",
+            lambda: self.adapter.create_flow_project(name, template),
+            input_dict={"name": name},
+            error_results_are_failures=False,
+        )
+
+    async def add_flow_boundary(
+        self,
+        faces: list[Any],
+        condition: str,
+        value: float,
+        project: str | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """add_flow_boundary through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "add_flow_boundary",
+            lambda: self.adapter.add_flow_boundary(faces, condition, value, project),
+            input_dict={"condition": condition, "value": value, "project": project},
+            error_results_are_failures=False,
+        )
+
+    async def add_flow_goal(
+        self,
+        faces: list[Any],
+        parameter: str,
+        calculate: str | None = None,
+        project: str | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """add_flow_goal through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "add_flow_goal",
+            lambda: self.adapter.add_flow_goal(faces, parameter, calculate, project),
+            input_dict={
+                "parameter": parameter,
+                "calculate": calculate,
+                "project": project,
+            },
+            error_results_are_failures=False,
+        )
+
+    async def run_flow_project(
+        self,
+        project: str | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """run_flow_project through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "run_flow_project",
+            lambda: self.adapter.run_flow_project(project),
+            input_dict={"project": project},
+            error_results_are_failures=False,
+        )
+
+    async def get_flow_results(
+        self,
+        project: str | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """get_flow_results through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "get_flow_results",
+            lambda: self.adapter.get_flow_results(project),
+            input_dict={"project": project},
+            error_results_are_failures=False,
+        )
+
     async def add_remote_load(
         self,
         faces: list[Any],

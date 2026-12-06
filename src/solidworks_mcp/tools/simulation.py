@@ -17,6 +17,7 @@ from fastmcp import FastMCP
 from pydantic import Field
 
 from ..adapters.base import AdapterResult, SolidWorksAdapter
+from ..adapters.solidworks import flow_simulation as _flow
 from ..adapters.solidworks import simulation as _sim
 from ..adapters.solidworks import simulation_assembly as _asm
 from ..adapters.solidworks import simulation_beams as _beams
@@ -602,6 +603,101 @@ class StudyInput(CompatInput):
     """
 
     study: str | None = _STUDY_FIELD
+
+
+_PROJECT_FIELD = Field(
+    default=None,
+    description="Flow project name; the active project when omitted "
+    "(create_flow_project makes its project active)",
+)
+
+
+class CreateFlowProjectInput(CompatInput):
+    """Input schema for a new flow project.
+
+    Attributes:
+        name (str): Project name.
+        template (str | None): A .fwp path or template name.
+    """
+
+    name: str = Field(description="Name of the new flow project")
+    template: str | None = Field(
+        default=None,
+        description="Project template: a .fwp path, or a name in Flow "
+        "Simulation's template folder; 'internal_water' (water, internal "
+        "flow) when omitted",
+    )
+
+    def model_post_init(self, __context: Any) -> None:
+        self.name = _flow.project_name(self.name)
+
+
+class AddFlowBoundaryInput(CompatInput):
+    """Input schema for a flow boundary condition.
+
+    Attributes:
+        faces (list[_FaceItem]): Face ids or mm points.
+        condition (str): The boundary condition.
+        value (float): Its value, SI.
+        project (str | None): Project name.
+    """
+
+    faces: list[_FaceItem] = Field(description=_FACES_DESCRIPTION)
+    condition: str = Field(
+        description="inlet_velocity (m/s), inlet_volume_flow (m^3/s), "
+        "inlet_mass_flow (kg/s), outlet_velocity, outlet_volume_flow, "
+        "outlet_mass_flow, environment_pressure, static_pressure or "
+        "total_pressure (Pa, absolute)"
+    )
+    value: float = Field(description="The value in SI units (m/s, m^3/s, kg/s or Pa)")
+    project: str | None = _PROJECT_FIELD
+
+    def model_post_init(self, __context: Any) -> None:
+        self.condition = _flow.boundary_request(self.condition, self.value)["condition"]
+
+
+class AddFlowGoalInput(CompatInput):
+    """Input schema for a flow surface goal.
+
+    Attributes:
+        faces (list[_FaceItem]): Face ids or mm points.
+        parameter (str): What the goal measures.
+        calculate (str | None): Average, minimum, maximum or bulk average.
+        project (str | None): Project name.
+    """
+
+    faces: list[_FaceItem] = Field(description=_FACES_DESCRIPTION)
+    parameter: str = Field(
+        description="static_pressure, total_pressure, dynamic_pressure (Pa), "
+        "velocity (m/s), temperature (K), volume_flow (m^3/s) or mass_flow (kg/s)"
+    )
+    calculate: str | None = Field(
+        default=None,
+        description="average (default), minimum, maximum or bulk_average; leave "
+        "out for volume_flow and mass_flow (totals)",
+    )
+    project: str | None = _PROJECT_FIELD
+
+    def model_post_init(self, __context: Any) -> None:
+        request = _flow.goal_request(self.parameter, self.calculate)
+        self.parameter, self.calculate = request["parameter"], request["calculate"]
+
+
+class FlowProjectInput(CompatInput):
+    """Input schema naming a flow project.
+
+    Attributes:
+        project (str | None): Project name.
+    """
+
+    project: str | None = _PROJECT_FIELD
+
+
+def _goals_text(goals: list[dict[str, Any]]) -> str:
+    return "; ".join(
+        f"{g.get('name')} = {g.get('value'):.10g} {g.get('unit') or ''}".rstrip()
+        for g in goals
+    )
 
 
 def _success(result: AdapterResult[Any], message: str) -> dict[str, Any]:
@@ -1452,4 +1548,145 @@ async def register_simulation_tools(
             f"{data.get('material')})",
         )
 
-    return 15
+    @mcp.tool()
+    async def create_flow_project(input_data: CreateFlowProjectInput) -> dict[str, Any]:
+        """Create a SOLIDWORKS Flow Simulation project for flow inside the open part.
+
+        Use it for a pressure drop or the flow through a pipe, duct or manifold:
+        the fluid fills the part's closed inner space, so openings must be closed
+        by lids (solid caps) whose inner faces then take the inlet and outlet.
+        The default template is water, internal flow. Then `add_flow_boundary`
+        (an inlet and a pressure opening), `add_flow_goal`, `run_flow_project`.
+        Needs: an open part saved to a file (Flow Simulation keeps its project
+        beside it) and Flow Simulation. Changes: adds the project. Returns:
+        `data` with `project`, `template` and `projects`.
+
+        Args:
+            input_data: `name` required; `template` optional.
+
+        Returns:
+            dict[str, Any]: The new project.
+        """
+        input_data = normalize_input(input_data, CreateFlowProjectInput)
+        _supports("create_flow_project")
+        result = await adapter.create_flow_project(input_data.name, input_data.template)
+        require_success(result, context="Failed to create the flow project")
+        data = result.data or {}
+        return _success(result, f"Created flow project {data.get('project')!r}")
+
+    @mcp.tool()
+    async def add_flow_boundary(input_data: AddFlowBoundaryInput) -> dict[str, Any]:
+        """Add an inlet, outlet or pressure opening on faces of a flow project.
+
+        Put conditions on the inner faces of the lids, where the fluid meets
+        them. A project needs one pressure opening (environment_pressure,
+        101325 Pa is the atmosphere) and usually one inlet (a velocity, volume
+        or mass flow). Values are SI; pressures are absolute. Pick faces with
+        `list_faces`. Needs: a flow project (create_flow_project). Changes: adds
+        the condition. Returns: `data` with `name`, `condition`, `value` and
+        `unit` read back, and `faces` as Flow Simulation names them.
+
+        Args:
+            input_data: `faces`, `condition` and `value` required; `project`
+                optional.
+
+        Returns:
+            dict[str, Any]: The condition, read back.
+        """
+        input_data = normalize_input(input_data, AddFlowBoundaryInput)
+        _supports("add_flow_boundary")
+        result = await adapter.add_flow_boundary(
+            input_data.faces, input_data.condition, input_data.value, input_data.project
+        )
+        require_success(result, context="Failed to add the flow boundary")
+        data = result.data or {}
+        return _success(
+            result,
+            f"Added {data.get('name')}: {data.get('value')} {data.get('unit')} on "
+            f"{len(data.get('faces') or [])} face(s)",
+        )
+
+    @mcp.tool()
+    async def add_flow_goal(input_data: AddFlowGoalInput) -> dict[str, Any]:
+        """Add a surface goal on faces of a flow project: the value read after the solve.
+
+        A goal is how a result comes back: e.g. the average static pressure on
+        the inlet and on the outlet lid gives the pressure drop; volume_flow or
+        mass_flow on an outlet gives the flow out (negative = leaving). Pick
+        faces with `list_faces`. Needs: a flow project. Changes: adds the goal.
+        Returns: `data` with `name`, `parameter`, `calculate`, `unit` and
+        `faces`.
+
+        Args:
+            input_data: `faces` and `parameter` required; `calculate` and
+                `project` optional.
+
+        Returns:
+            dict[str, Any]: The goal.
+        """
+        input_data = normalize_input(input_data, AddFlowGoalInput)
+        _supports("add_flow_goal")
+        result = await adapter.add_flow_goal(
+            input_data.faces,
+            input_data.parameter,
+            input_data.calculate,
+            input_data.project,
+        )
+        require_success(result, context="Failed to add the flow goal")
+        data = result.data or {}
+        return _success(
+            result,
+            f"Added goal {data.get('name')} on {len(data.get('faces') or [])} face(s)",
+        )
+
+    @mcp.tool()
+    async def run_flow_project(
+        input_data: FlowProjectInput | None = None,
+    ) -> dict[str, Any]:
+        """Solve a flow project and return its goals.
+
+        Saves the part, resets the computational domain and mesh to the current
+        geometry, and solves (seconds for a small pipe, much longer for big
+        parts). Refuses a project with no pressure opening or no goal. Needs:
+        a flow project with conditions and goals. Changes: writes results beside
+        the part. Returns: `data` with `project`, `conditions` and `goals`
+        (`name`, `value`, `unit`, SI; temperatures in K).
+
+        Args:
+            input_data: Optional `project`.
+
+        Returns:
+            dict[str, Any]: The goals.
+        """
+        input_data = normalize_input(input_data or FlowProjectInput(), FlowProjectInput)
+        _supports("run_flow_project")
+        result = await adapter.run_flow_project(input_data.project)
+        require_success(result, context="Failed to run the flow project")
+        data = result.data or {}
+        return _success(result, f"Solved: {_goals_text(data.get('goals') or [])}")
+
+    @mcp.tool()
+    async def get_flow_results(
+        input_data: FlowProjectInput | None = None,
+    ) -> dict[str, Any]:
+        """Read the goals of a flow project's last solve.
+
+        Use it to read results again without solving (run_flow_project already
+        returns them). Values are SI: Pa, m/s, m^3/s, kg/s, K; a flow leaving
+        the part is negative. Needs: a solved flow project. Changes: nothing.
+        Returns: `data` with `project` and `goals` (`name`, `value`, `unit`).
+
+        Args:
+            input_data: Optional `project`.
+
+        Returns:
+            dict[str, Any]: The goals.
+        """
+        input_data = normalize_input(input_data or FlowProjectInput(), FlowProjectInput)
+        _supports("get_flow_results")
+        result = await adapter.get_flow_results(input_data.project)
+        require_success(result, context="Failed to read the flow results")
+        data = result.data or {}
+        return _success(result, _goals_text(data.get("goals") or []) or "No goals")
+
+    return 20

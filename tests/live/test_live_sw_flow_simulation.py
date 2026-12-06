@@ -1,0 +1,127 @@
+r"""Internal flow with SOLIDWORKS Flow Simulation (add-flow-simulation), live.
+
+A closed pipe revolved about y: bore D = 10 mm from y = 0 to 200 mm (L =
+0.2 m), wall to r = 15 mm, 5 mm end caps; saved first. Water at 20 degC
+(mu = 1.0e-3 Pa.s, rho = 998 kg/m^3) through the internal_water template.
+The tools go through MCP as an agent would call them:
+
+- project ``Velocity``: 0.01 m/s in on the y = 0 cap's inner face,
+  environment pressure 101 325 Pa on the y = 200 cap's; laminar (Re ~ 100),
+  so the pressure drop is 32 mu L V / D^2 = 0.64 Pa plus the entrance,
+  1.25 rho V^2 / 2 = 0.06 Pa: 0.70 Pa (+-10 %). The outlet volume flow is
+  V pi D^2 / 4 = 7.854e-7 m^3/s (+-3 %; leaving is negative);
+- project ``Flow``: the same flow given as an inlet volume flow, a static
+  pressure outlet and a mass flow goal: the same drop, and rho Q =
+  7.84e-4 kg/s out;
+- a run with an inlet but no pressure opening is refused before it solves.
+
+Run with::
+
+    powershell -ExecutionPolicy Bypass -File tests\scripts\live_demo.ps1 `
+        -Test tests/live/test_live_sw_flow_simulation.py::test_laminar_pipe_flow
+
+Collected only with ``SOLIDWORKS_MCP_RUN_REAL_INTEGRATION=1`` on Windows (see
+``tests/live/conftest.py``).
+"""
+
+from __future__ import annotations
+
+import math
+
+import pytest
+
+from tests.live.test_live_sw_static_simulation import _ok, _part_template, _tools
+
+_MU, _RHO = 1.0e-3, 998.0
+_D, _L, _V = 0.01, 0.2, 0.01
+_INLET, _OUTLET = [2.0, 0.0, 1.0], [2.0, 200.0, 1.0]
+_OUTLINE = [(0, -5), (15, -5), (15, 205), (0, 205), (0, 200), (5, 200), (5, 0), (0, 0)]
+
+
+def _goal(goals: list[dict], words: str) -> float:
+    return next(g["value"] for g in goals if words in g["name"])
+
+
+@pytest.mark.asyncio
+async def test_laminar_pipe_flow(scratch, tmp_path):
+    from solidworks_mcp.adapters.base import RevolveParameters
+
+    adapter = scratch.adapter
+    tools = await _tools(adapter)
+    assert (await adapter.create_part(template=_part_template())).is_success
+    assert (await adapter.create_sketch("Front")).is_success
+    assert (await adapter.add_centerline(0, -20, 0, 220)).is_success
+    for (x1, y1), (x2, y2) in zip(_OUTLINE, _OUTLINE[1:] + _OUTLINE[:1], strict=True):
+        assert (await adapter.add_line(x1, y1, x2, y2)).is_success
+    assert (await adapter.exit_sketch()).is_success
+    assert (await adapter.create_revolve(RevolveParameters(angle=360))).is_success
+    path = str(tmp_path / "flow_pipe.SLDPRT")
+    scratch.written_files.append(path)
+    assert (await adapter.save_file(path)).is_success
+    boundary, goal = tools["add_flow_boundary"], tools["add_flow_goal"]
+
+    await _ok(tools["create_flow_project"], {"name": "Velocity"}, "project")
+    inlet = await _ok(
+        boundary,
+        {"faces": [_INLET], "condition": "inlet_velocity", "value": _V},
+        "inlet 0.01 m/s",
+    )
+    refused = await tools["run_flow_project"]({})
+    await _ok(
+        boundary,
+        {"faces": [_OUTLET], "condition": "environment_pressure", "value": 101325},
+        "outlet at 1 atm",
+    )
+    await _ok(goal, {"faces": [_INLET], "parameter": "static_pressure"}, "p in")
+    await _ok(goal, {"faces": [_OUTLET], "parameter": "static_pressure"}, "p out")
+    await _ok(goal, {"faces": [_OUTLET], "parameter": "volume_flow"}, "Q out")
+    velocity = await _ok(tools["run_flow_project"], {}, "solve Velocity")
+
+    area = math.pi * _D**2 / 4
+    await _ok(tools["create_flow_project"], {"name": "Flow"}, "project 2")
+    await _ok(
+        boundary,
+        {
+            "faces": [_INLET],
+            "condition": "inlet_volume_flow",
+            "value": _V * area,
+            "project": "Flow",
+        },
+        "inlet volume flow",
+    )
+    await _ok(
+        boundary,
+        {
+            "faces": [_OUTLET],
+            "condition": "static_pressure",
+            "value": 101325,
+            "project": "Flow",
+        },
+        "outlet static pressure",
+    )
+    for face, parameter in ((_INLET, "static_pressure"), (_OUTLET, "static_pressure")):
+        await _ok(
+            goal, {"faces": [face], "parameter": parameter, "project": "Flow"}, "p"
+        )
+    await _ok(
+        goal,
+        {"faces": [_OUTLET], "parameter": "mass_flow", "project": "Flow"},
+        "mass out",
+    )
+    flow = await _ok(tools["run_flow_project"], {"project": "Flow"}, "solve Flow")
+    again = await _ok(tools["get_flow_results"], {"project": "Velocity"}, "read again")
+
+    hand_drop = 32 * _MU * _L * _V / _D**2 + 1.25 * _RHO * _V**2 / 2
+    pressures = [g["value"] for g in velocity["goals"] if g["unit"] == "Pa"]
+    assert inlet["value"] == pytest.approx(_V) and inlet["unit"] == "m/s"
+    assert refused["status"] == "error" and refused["error_type"] == "invalid_input"
+    assert pressures[0] - pressures[1] == pytest.approx(hand_drop, rel=0.10)
+    assert _goal(velocity["goals"], "Volume Flow") == pytest.approx(
+        -_V * area, rel=0.03
+    )
+    drop = [g["value"] for g in flow["goals"] if g["unit"] == "Pa"]
+    assert drop[0] - drop[1] == pytest.approx(hand_drop, rel=0.10)
+    assert _goal(flow["goals"], "Mass Flow") == pytest.approx(
+        -_RHO * _V * area, rel=0.03
+    )
+    assert again["goals"] == velocity["goals"]

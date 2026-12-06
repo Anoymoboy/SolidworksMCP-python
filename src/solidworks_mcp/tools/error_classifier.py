@@ -81,6 +81,15 @@ DEFAULT_RULES: tuple[ErrorRule, ...] = (
     ),
     # Before not_supported: its "not available" pattern would also match.
     ErrorRule(
+        error_type="flow_simulation_unavailable",
+        hint=(
+            "SOLIDWORKS Flow Simulation is not available. Install it and enable "
+            "it under Tools > Add-ins (it needs a Flow Simulation licence, e.g. "
+            "the Student Edition), then retry."
+        ),
+        patterns=(r"solidworks flow simulation is not available",),
+    ),
+    ErrorRule(
         error_type="simulation_unavailable",
         hint=(
             "SOLIDWORKS Simulation is not available. Enable it under Tools > "
@@ -465,6 +474,50 @@ DEFAULT_RULES: tuple[ErrorRule, ...] = (
             r"is not a thermal study; create one with",
             r"needs a temperature or convection \(add_thermal_load\)",
         ),
+    ),
+    ErrorRule(
+        error_type="not_found",
+        hint=(
+            "Flow projects: create one with create_flow_project; name one the "
+            "part has; run_flow_project before reading results."
+        ),
+        patterns=(
+            r"The part has no flow project",
+            r"No flow project named",
+            r"The flow project has no results",
+        ),
+    ),
+    ErrorRule(
+        error_type=INVALID_INPUT,
+        hint=(
+            "Flow Simulation: save the part first; condition inlet_/outlet_ "
+            "velocity, volume_flow or mass_flow, or environment_, static_ or "
+            "total_pressure, value above 0 in SI; goal parameter and calculate "
+            "(none for flows); a run needs a pressure opening and a goal."
+        ),
+        patterns=(
+            r"Save the part first .*Flow Simulation keeps",
+            r"name must be the new flow project's name",
+            r"template must be a \.fwp path",
+            r"No Flow Simulation template at",
+            r"already has a flow project named",
+            r"condition must be one of: inlet_mass_flow",
+            r"value must be a number above 0 \((kg/s|m\^3/s|m/s|Pa)\)",
+            r"parameter must be one of: static_pressure",
+            r"calculate must be one of: minimum",
+            r"is a total through the faces: leave calculate out",
+            r"The flow project needs",
+            r"works on a part \(active document type",
+            r"The active SOLIDWORKS document is not",
+        ),
+    ),
+    ErrorRule(
+        error_type=OPERATION_FAILED,
+        hint=(
+            "Check the faces (list_faces: inner faces of the lids) and the "
+            "project; a failed solve names Flow Simulation's reason."
+        ),
+        patterns=(r"Flow Simulation (refused|did not|set )",),
     ),
     ErrorRule(
         error_type=OPERATION_FAILED,

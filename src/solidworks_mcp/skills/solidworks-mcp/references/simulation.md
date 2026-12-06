@@ -173,6 +173,17 @@ insulated. `run_study` refuses a study with no temperature or convection.
 Check: a bar held at T0 at one end with power P into the other reaches
 T0 + P L / (k A).
 
+## Flow through a part (Flow Simulation)
+
+For a pressure drop or the flow through a pipe, duct or manifold: close the
+openings with lids (solid caps), save the part, then `create_flow_project`,
+`add_flow_boundary` on the lids' inner faces (an inlet and one pressure
+opening, e.g. environment_pressure 101325 Pa), `add_flow_goal` (static
+pressure on each lid for the drop; volume_flow or mass_flow out), and
+`run_flow_project`. Values are SI, pressures absolute, a flow leaving is
+negative. Check: slow (laminar) flow in a round pipe drops
+32 mu L V / D^2 (plus about 1.25 rho V^2 / 2 at the entrance).
+
 ## Assemblies: contacts, bolts and pins
 
 `create_study`, `set_study_material`, `add_fixture`, `add_load`,
@@ -261,6 +272,9 @@ bond" message, or no results), run the study again: the same setup solves.
   pressure. Adaptive: H-adaptive with default settings only. Mesh controls
   by element size and ratio only (no layers); no plots, reports or section
   clipping; results at points are von Mises and displacement only.
+- Flow: internal flow on parts only; the installed template's fluid (water);
+  no external flow, heat transfer, fans, rotating regions, porous media,
+  volume goals or plots.
 - Items are removed and added, not edited in place.
 - `set_study_material` changes the part's material too (as SOLIDWORKS' Apply
   Material does); Simulation cannot report a study's own material name.

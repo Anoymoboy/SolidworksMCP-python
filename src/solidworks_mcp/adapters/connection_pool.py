@@ -857,6 +857,63 @@ class ConnectionPoolAdapter(SolidWorksAdapter):
             ),
         )
 
+    async def create_flow_project(
+        self,
+        name: str,
+        template: str | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """create_flow_project using pool."""
+        return await self._execute_with_pool(
+            "create_flow_project",
+            lambda adapter: adapter.create_flow_project(name, template),
+        )
+
+    async def add_flow_boundary(
+        self,
+        faces: list[Any],
+        condition: str,
+        value: float,
+        project: str | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """add_flow_boundary using pool."""
+        return await self._execute_with_pool(
+            "add_flow_boundary",
+            lambda adapter: adapter.add_flow_boundary(faces, condition, value, project),
+        )
+
+    async def add_flow_goal(
+        self,
+        faces: list[Any],
+        parameter: str,
+        calculate: str | None = None,
+        project: str | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """add_flow_goal using pool."""
+        return await self._execute_with_pool(
+            "add_flow_goal",
+            lambda adapter: adapter.add_flow_goal(faces, parameter, calculate, project),
+        )
+
+    async def run_flow_project(
+        self,
+        project: str | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """run_flow_project using pool."""
+        return await self._execute_with_pool(
+            "run_flow_project",
+            lambda adapter: adapter.run_flow_project(project),
+        )
+
+    async def get_flow_results(
+        self,
+        project: str | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """get_flow_results using pool."""
+        return await self._execute_with_pool(
+            "get_flow_results",
+            lambda adapter: adapter.get_flow_results(project),
+        )
+
     async def add_remote_load(
         self,
         faces: list[Any],

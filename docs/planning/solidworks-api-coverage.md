@@ -583,7 +583,7 @@ Extends `IModelDoc2` for drawings: sheets, views, annotations, BOM tables, revis
 | Frequency (modal) and buckling studies | **Covered** | `create_study` with `study_type` and `modes`; `get_study_results` gives frequencies and mass participation, or load factors |
 | FEA mesh generation | **Covered** | `mesh_study`, or meshed by `run_study`; `add_mesh_control` on faces or edges |
 | FEA result extraction | **Covered** | `get_study_results`: displacement, von Mises, factor of safety, reactions, beam stresses, connector forces, per-component stress on assemblies; `probe_study_results` at points (nearest node) |
-| Flow simulation | **Missing** (Low) | SW Flow Simulation add-in |
+| Flow simulation | **Covered** | `create_flow_project`, `add_flow_boundary`, `add_flow_goal`, `run_flow_project`, `get_flow_results`: internal flow on parts (no external flow, heat transfer, fans, rotation or plots) |
 | Motion study | **Missing** (Low) | SW Motion add-in |
 | Fatigue / design study | **Missing** (Low) | SW Simulation Premium |
 
@@ -792,7 +792,7 @@ refuses curved edges with the reason. `export_flat_pattern` writes the DXF.
 | Add-in management | `ISldWorks::GetAddInObject` | Add-in integration |
 | ~~FEA stub~~ | SW Simulation COM API | Done for linear static, frequency, buckling and steady-state thermal studies: the `simulation` tools (`create_study` ... `get_study_results`, `add_thermal_load`); transient thermal, nonlinear and dynamic remain |
 | Motion study | SW Motion COM API | Requires Motion license |
-| Flow simulation | SW Flow COM API | Requires Flow license |
+| ~~Flow simulation~~ | Flow Simulation API (`NIKCommonApi2`) | Done for internal flow on parts: the flow tools; external flow, heat transfer and plots remain |
 | Material library management | Filesystem scan + DB | List available materials |
 | Derived configurations | `IModelDoc2::AddConfiguration3` with parent | Config families |
 | Export revision table | `IRevisionTable` | Drawing revision history |
