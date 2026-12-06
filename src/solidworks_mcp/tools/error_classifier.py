@@ -509,6 +509,9 @@ DEFAULT_RULES: tuple[ErrorRule, ...] = (
             r"The flow project needs",
             r"works on a part \(active document type",
             r"The active SOLIDWORKS document is not",
+            r"quantities must be a list of: pressure",
+            r"points_mm\[\d+\] must be a model point",
+            r"points_mm takes at most",
         ),
     ),
     ErrorRule(
@@ -517,7 +520,10 @@ DEFAULT_RULES: tuple[ErrorRule, ...] = (
             "Check the faces (list_faces: inner faces of the lids) and the "
             "project; a failed solve names Flow Simulation's reason."
         ),
-        patterns=(r"Flow Simulation (refused|did not|set )",),
+        patterns=(
+            r"Flow Simulation (refused|did not|set |could not)",
+            r"Reading the flow results took over",
+        ),
     ),
     ErrorRule(
         error_type=OPERATION_FAILED,

@@ -15,6 +15,7 @@ _CALLS: dict[str, tuple[Any, ...]] = {
     "add_flow_goal": (["pr1:a"], "static_pressure", "average", "Pipe"),
     "run_flow_project": ("Pipe",),
     "get_flow_results": ("Pipe",),
+    "get_flow_field": (["velocity"], [[0.0, 150.0, 0.0]], "Pipe"),
 }
 
 

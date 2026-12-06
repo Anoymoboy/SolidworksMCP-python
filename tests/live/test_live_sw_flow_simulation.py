@@ -13,7 +13,14 @@ The tools go through MCP as an agent would call them:
 - project ``Flow``: the same flow given as an inlet volume flow, a static
   pressure outlet and a mass flow goal: the same drop, and rho Q =
   7.84e-4 kg/s out;
-- a run with an inlet but no pressure opening is refused before it solves.
+- a run with an inlet but no pressure opening is refused before it solves;
+- ``get_flow_field`` on ``Velocity``: on the axis at y = 100 and 150 mm the
+  pressure falls between them by the developed gradient, 32 mu V / D^2 x
+  0.05 m = 0.16 Pa (+-15 %; read 0.155). The centre velocity of developed
+  laminar flow is twice the mean, but the default mesh has about five cells
+  across the bore and flattens the profile: it read 0.0170 and 0.0186 m/s,
+  so the check is 1.6 to 2.05 times the mean and rising along the pipe. A
+  point in the wall is outside the fluid.
 
 Run with::
 
@@ -110,6 +117,15 @@ async def test_laminar_pipe_flow(scratch, tmp_path):
     )
     flow = await _ok(tools["run_flow_project"], {"project": "Flow"}, "solve Flow")
     again = await _ok(tools["get_flow_results"], {"project": "Velocity"}, "read again")
+    field = await _ok(
+        tools["get_flow_field"],
+        {
+            "quantities": ["velocity", "pressure"],
+            "points_mm": [[0, 100, 0], [0, 150, 0], [10, 100, 0]],
+            "project": "Velocity",
+        },
+        "axis and wall",
+    )
 
     hand_drop = 32 * _MU * _L * _V / _D**2 + 1.25 * _RHO * _V**2 / 2
     pressures = [g["value"] for g in velocity["goals"] if g["unit"] == "Pa"]
@@ -125,3 +141,11 @@ async def test_laminar_pipe_flow(scratch, tmp_path):
         -_RHO * _V * area, rel=0.03
     )
     assert again["goals"] == velocity["goals"]
+    mid, late, wall = field["points"]
+    assert 1.6 * _V < mid["velocity"] < late["velocity"] < 2.05 * _V
+    gradient = 32 * _MU * _V / _D**2
+    assert mid["pressure"] - late["pressure"] == pytest.approx(
+        gradient * 0.05, rel=0.15
+    )
+    assert wall["in_fluid"] is False and wall["velocity"] is None
+    assert late["velocity"] <= field["quantities"]["velocity"]["max"] < 2.05 * _V

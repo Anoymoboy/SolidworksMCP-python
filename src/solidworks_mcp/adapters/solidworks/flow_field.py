@@ -1,0 +1,205 @@
+"""Flow results anywhere in the fluid, read from a solved project's ``.fld`` file.
+
+Measured live on Flow Simulation 2025 (``spikes/simulation/probe_flow_results.py``;
+``com-api-pitfalls.md`` #85): a result handler from the project gives the
+minimum and maximum of a quantity (``GetParameterMinMax(marker)``) but reads
+0.0 at every point. One loaded from the file
+(``BaseApiObject.LoadFDAResultFile(path, True)``) reads points too:
+``CreateParametersEvaluatorAtPoint(x, y, z, True).Evaluate2(marker)`` returns
+``(True, value)`` in SI. Loading a file prints the viewer's log from native
+code to the process's standard output, which is the MCP server's protocol
+channel, so it is done in a child process (``python -m`` this module) and
+the answer comes back as JSON on the last line.
+"""
+
+from __future__ import annotations
+
+import json
+import math
+import subprocess
+import sys
+from typing import Any
+
+#: quantity -> (``FWVisualizationParametersMarkers``, unit).
+QUANTITIES: dict[str, tuple[int, str]] = {
+    "pressure": (0, "Pa"),
+    "total_pressure": (1, "Pa"),
+    "dynamic_pressure": (2, "Pa"),
+    "temperature": (3, "K"),
+    "density": (4, "kg/m^3"),
+    "velocity": (5, "m/s"),
+    "velocity_x": (6, "m/s"),
+    "velocity_y": (7, "m/s"),
+    "velocity_z": (8, "m/s"),
+    "vorticity": (107, "1/s"),
+}
+#: Where the child prints its answer.
+MARKER = "FLOW_FIELD_JSON "
+TIMEOUT_S = 300
+MAX_POINTS = 200
+
+# ---- pure helpers ------------------------------------------------------------------
+
+
+def field_request(quantities: Any, points_mm: Any) -> dict[str, Any]:
+    """The checked quantities and points.
+
+    Raises:
+        ValueError: For an unknown quantity or a bad point list.
+    """
+    if quantities is None:
+        quantities = ["pressure", "velocity"]
+    if isinstance(quantities, str):
+        quantities = [quantities]
+    if not isinstance(quantities, (list, tuple)) or not quantities:
+        raise ValueError("quantities must be a list of: " + ", ".join(QUANTITIES) + ".")
+    names = []
+    for item in quantities:
+        key = str(item or "").strip().casefold().replace(" ", "_").replace("-", "_")
+        if key not in QUANTITIES:
+            raise ValueError(
+                f"quantities must be a list of: {', '.join(QUANTITIES)} (not {item!r})."
+            )
+        if key not in names:
+            names.append(key)
+    points = []
+    for i, point in enumerate(points_mm or []):
+        if (
+            not isinstance(point, (list, tuple))
+            or len(point) != 3
+            or not all(
+                isinstance(v, (int, float))
+                and not isinstance(v, bool)
+                and math.isfinite(v)
+                for v in point
+            )
+        ):
+            raise ValueError(f"points_mm[{i}] must be a model point [x, y, z] in mm.")
+        points.append([float(v) for v in point])
+    if len(points) > MAX_POINTS:
+        raise ValueError(f"points_mm takes at most {MAX_POINTS} points.")
+    return {"quantities": names, "points_mm": points}
+
+
+def latest_result(files: list[tuple[str, int]]) -> str | None:
+    """The result file of the finished solve: the most iterations wins."""
+    solved = [(iterations, path) for path, iterations in files if iterations > 0]
+    return max(solved)[1] if solved else None
+
+
+def parse_answer(stdout: str) -> dict[str, Any]:
+    """The child's JSON answer from its output.
+
+    Raises:
+        RuntimeError: When it printed none, or reported an error.
+    """
+    for line in reversed(stdout.splitlines()):
+        if line.startswith(MARKER):
+            answer = json.loads(line[len(MARKER) :])
+            if "error" in answer:
+                raise RuntimeError(answer["error"])
+            return answer
+    raise RuntimeError("Flow Simulation did not read the results file.")
+
+
+def _mm(xyz: Any) -> list[float]:
+    return [round(float(v) * 1000.0, 4) for v in xyz]
+
+
+# ---- the child process -------------------------------------------------------------
+
+
+def read_field(
+    api: Any, path: str, year: str, request: dict[str, Any]
+) -> dict[str, Any]:
+    """Min, max and point values from a result file (runs in the child).
+
+    Raises:
+        RuntimeError: When the API or the file does not load.
+    """
+    from .flow_simulation import call
+
+    if not api.LoadProductAPI2("Flow Simulation", year):
+        raise RuntimeError("SOLIDWORKS Flow Simulation is not available.")
+    results = api.LoadFDAResultFile(path, True)
+    if results is None:
+        raise RuntimeError(f"Flow Simulation could not load {path}.")
+    quantities = {}
+    for name in request["quantities"]:
+        marker, unit = QUANTITIES[name]
+        low, high = results.GetParameterMinMax(marker)
+        at_min = results.GetLocationofParameterMinimum(marker)
+        at_max = results.GetLocationofParameterMaximum(marker)
+        quantities[name] = {
+            "unit": unit,
+            "min": float(low),
+            "max": float(high),
+            "min_at_mm": _mm(list(at_min)[-3:]),
+            "max_at_mm": _mm(list(at_max)[-3:]),
+        }
+    points = []
+    for point in request["points_mm"]:
+        row: dict[str, Any] = {"point_mm": point}
+        try:
+            probe = results.CreateParametersEvaluatorAtPoint(
+                *(v / 1000.0 for v in point), True
+            )
+        except Exception:  # noqa: BLE001 - outside the fluid: no evaluator
+            probe = None
+        row["in_fluid"] = probe is not None
+        for name in request["quantities"]:
+            got = None if probe is None else probe.Evaluate2(QUANTITIES[name][0])
+            row[name] = float(got[1]) if got and got[0] else None
+        points.append(row)
+    call(api, "UnloadProductAPI")
+    return {"quantities": quantities, "points": points}
+
+
+def main(argv: list[str]) -> int:
+    """``python -m ...flow_field <path> <year> <request json>``: print the answer."""
+    try:
+        import pythoncom
+        import win32com.client as win32
+
+        pythoncom.CoInitialize()
+        api = win32.Dispatch("NIKCommonApi2.BaseApiObject")
+        answer = read_field(api, argv[0], argv[1], json.loads(argv[2]))
+    except Exception as exc:  # noqa: BLE001 - reported to the parent
+        answer = {"error": f"Flow Simulation could not read the results: {exc}"}
+    sys.stdout.write("\n" + MARKER + json.dumps(answer) + "\n")
+    sys.stdout.flush()
+    return 0
+
+
+def run_child(path: str, year: str, request: dict[str, Any]) -> dict[str, Any]:
+    """Read the field in a child process (its native log stays out of ours).
+
+    Raises:
+        RuntimeError: When the child fails or times out.
+    """
+    try:
+        done = subprocess.run(  # noqa: S603 - our own module, fixed arguments
+            [
+                sys.executable,
+                "-m",
+                "solidworks_mcp.adapters.solidworks.flow_field",
+                path,
+                year,
+                json.dumps(request),
+            ],
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+            timeout=TIMEOUT_S,
+            check=False,
+        )
+    except subprocess.TimeoutExpired:
+        raise RuntimeError(
+            f"Reading the flow results took over {TIMEOUT_S} s."
+        ) from None
+    return parse_answer(done.stdout or "")
+
+
+if __name__ == "__main__":
+    raise SystemExit(main(sys.argv[1:]))

@@ -914,6 +914,18 @@ class ConnectionPoolAdapter(SolidWorksAdapter):
             lambda adapter: adapter.get_flow_results(project),
         )
 
+    async def get_flow_field(
+        self,
+        quantities: list[str] | None = None,
+        points_mm: list[list[float]] | None = None,
+        project: str | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """get_flow_field using pool."""
+        return await self._execute_with_pool(
+            "get_flow_field",
+            lambda adapter: adapter.get_flow_field(quantities, points_mm, project),
+        )
+
     async def add_remote_load(
         self,
         faces: list[Any],

@@ -11,6 +11,7 @@ from solidworks_mcp.tools.simulation import (
     AddFlowBoundaryInput,
     AddFlowGoalInput,
     CreateFlowProjectInput,
+    GetFlowFieldInput,
     register_simulation_tools,
 )
 
@@ -23,7 +24,9 @@ def test_inputs_validate() -> None:
     goal = AddFlowGoalInput(faces=["mock:0"], parameter="Static Pressure")
     assert boundary.condition == "inlet_velocity"
     assert (goal.parameter, goal.calculate) == ("static_pressure", "average")
+    assert GetFlowFieldInput(quantities=["Velocity Y"]).quantities == ["velocity_y"]
     for model, kwargs in (
+        (GetFlowFieldInput, {"quantities": ["swirl"]}),
         (CreateFlowProjectInput, {"name": " "}),
         (AddFlowBoundaryInput, {"faces": ["f"], "condition": "suction", "value": 1}),
         (
@@ -61,12 +64,18 @@ async def test_the_tools(mcp_server, mock_adapter, mock_config) -> None:  # noqa
     )
     ran = await tools["run_flow_project"]({})
     read = await tools["get_flow_results"]({"project": "Pipe"})
+    field = await tools["get_flow_field"](
+        {"quantities": ["velocity"], "points_mm": [[0, 150, 0], [10, 100, 0]]}
+    )
+    ranges = await tools["get_flow_field"]({})
 
     assert made["message"] == "Created flow project 'Pipe'"
     assert inlet["message"] == "Added Inlet Velocity 1: 0.01 m/s on 1 face(s)"
     assert goal["message"] == "Added goal SG Volume Flow 3 on 1 face(s)"
     assert ran["message"] == "Solved: SG Volume Flow 3 = 7.85e-07 m^3/s"
     assert read["message"] == "SG Volume Flow 3 = 7.85e-07 m^3/s"
+    assert field["message"] == "velocity 0 to 0.02 m/s; 1 of 2 point(s) in the fluid"
+    assert ranges["message"] == ("pressure 0 to 101325 Pa; velocity 0 to 0.02 m/s")
 
 
 @pytest.mark.asyncio

@@ -1041,6 +1041,20 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
             error_results_are_failures=False,
         )
 
+    async def get_flow_field(
+        self,
+        quantities: list[str] | None = None,
+        points_mm: list[list[float]] | None = None,
+        project: str | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """get_flow_field through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "get_flow_field",
+            lambda: self.adapter.get_flow_field(quantities, points_mm, project),
+            input_dict={"quantities": quantities, "project": project},
+            error_results_are_failures=False,
+        )
+
     async def add_remote_load(
         self,
         faces: list[Any],

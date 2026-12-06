@@ -183,6 +183,10 @@ pressure on each lid for the drop; volume_flow or mass_flow out), and
 `run_flow_project`. Values are SI, pressures absolute, a flow leaving is
 negative. Check: slow (laminar) flow in a round pipe drops
 32 mu L V / D^2 (plus about 1.25 rho V^2 / 2 at the entrance).
+`get_flow_field` then reads min/max over the fluid and values at points
+(mm); the default mesh is coarse, so peaks read low. The fluid comes from
+the template (water by default); another fluid needs a template saved from
+the Flow Simulation wizard.
 
 ## Assemblies: contacts, bolts and pins
 
@@ -272,7 +276,7 @@ bond" message, or no results), run the study again: the same setup solves.
   pressure. Adaptive: H-adaptive with default settings only. Mesh controls
   by element size and ratio only (no layers); no plots, reports or section
   clipping; results at points are von Mises and displacement only.
-- Flow: internal flow on parts only; the installed template's fluid (water);
+- Flow: internal flow on parts only; the template's fluid (no API to change it);
   no external flow, heat transfer, fans, rotating regions, porous media,
   volume goals or plots.
 - Items are removed and added, not edited in place.

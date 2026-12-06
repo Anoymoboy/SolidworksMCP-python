@@ -1428,6 +1428,22 @@ class SolidWorksAdapter(ABC):
         """
         return self._not_implemented("get_flow_results")
 
+    async def get_flow_field(
+        self,
+        quantities: list[str] | None = None,
+        points_mm: list[list[float]] | None = None,
+        project: str | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Min, max and point values of flow quantities from a solved project.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``project``, ``result_file``,
+            ``quantities`` (each ``unit``, ``min``, ``max``, ``min_at_mm``,
+            ``max_at_mm``) and ``points`` (``point_mm``, ``in_fluid`` and a
+            value per quantity, SI).
+        """
+        return self._not_implemented("get_flow_field")
+
     async def add_remote_load(
         self,
         faces: list[Any],
