@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import math
 import ntpath
+import os
 import struct
 import zlib
 from typing import Any
@@ -63,7 +64,7 @@ def plot_request(
         raise ValueError(f"pixels must be a whole number from 8 to {MAX_PIXELS}.")
     if not isinstance(output_path, str) or not output_path.casefold().endswith(".png"):
         raise ValueError("output_path must be a .png file path.")
-    if not ntpath.isabs(output_path):
+    if not (ntpath.isabs(output_path) or os.path.isabs(output_path)):
         raise ValueError("output_path must be an absolute path.")
     u0, u1, v0, v1 = (float(v) for v in bounds_mm)
     scale = size / max(u1 - u0, v1 - v0)
