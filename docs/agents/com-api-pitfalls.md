@@ -2554,11 +2554,13 @@ Measured on Flow Simulation 2025 (`spikes/simulation/probe_flow_results.py`):
   evaluator.
 - `FDAProject.EnumFDAResultFiles()` lists the files with their iterations:
   `r_000000.fld` (0, the start) and `1.fld` (the solve).
-- **Loading a results file prints the viewer's log from native code to the
-  process's standard output** (on load and on release, from a logging
-  thread); redirecting file descriptor 1 does not catch it all. In an MCP
-  server on stdio that corrupts the protocol, so the server reads the file
-  in a child process. Reading goals prints nothing.
+- **Listing result files (`FDAProject.EnumFDAResultFiles()`) or loading one
+  starts the viewer's native logger, which writes to the process's standard
+  output** ("initializing global objects" ... "releasing global objects",
+  from a logging thread); redirecting file descriptor 1 does not catch it
+  all. In an MCP server on stdio that corrupts the protocol, so the server
+  does both in a child process. Loading the API, attaching, building a
+  project, solving and reading goals print nothing.
 - The fluid comes from the template: the global initial conditions have no
   fluid parameters, and a fluid subdomain lists only the project's fluids.
 
