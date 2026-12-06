@@ -451,6 +451,30 @@ DEFAULT_RULES: tuple[ErrorRule, ...] = (
     ErrorRule(
         error_type=INVALID_INPUT,
         hint=(
+            "Open an assembly first; give component names as list_components "
+            "lists them."
+        ),
+        patterns=(
+            r"components must be a list of component names",
+            r"get_component_mass_properties needs an active assembly",
+        ),
+    ),
+    ErrorRule(
+        error_type="not_found",
+        hint="Use list_components for the assembly's component names.",
+        patterns=(r"No component named .*; the assembly has",),
+    ),
+    ErrorRule(
+        error_type=OPERATION_FAILED,
+        hint="Rebuild the assembly (rebuild_model) and check its components load.",
+        patterns=(
+            r"SOLIDWORKS gave no mass properties for the assembly",
+            r"The assembly has no components to measure",
+        ),
+    ),
+    ErrorRule(
+        error_type=INVALID_INPUT,
+        hint=(
             "View layout: position_mm a sheet point [x, y] in mm; direction "
             "horizontal, vertical or none; to_view another view; scale '2:1', a "
             "number or 'sheet'."

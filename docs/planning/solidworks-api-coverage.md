@@ -458,7 +458,7 @@ Extends `IModelDoc2` for drawings: sheets, views, annotations, BOM tables, revis
 | Moments of inertia (Ixx, Iyy, Izz, Ixy, Ixz, Iyz) | Implemented | `calculate_mass_properties` |
 | Principal axes | Implemented | `calculate_mass_properties` |
 | Per-body mass props (multi-body) | Implemented | `get_body_mass_properties` |
-| Per-component mass props (assembly) | **Missing** (Medium) | Assembly component mass rollup |
+| Per-component mass props (assembly) | Implemented | `get_component_mass_properties` |
 | Override mass / center of mass | **Missing** (Low) | Custom mass overrides |
 
 ---

@@ -1,8 +1,8 @@
 {
  "tools": {
-  "total": 294,
+  "total": 295,
   "by_level": {
-   "stable": 235,
+   "stable": 236,
    "beta": 21,
    "experimental": 9,
    "planned": 29
@@ -1241,6 +1241,13 @@
     "summary": "Measure the mass, volume and centre of mass of chosen bodies, e.g. one weldment member, or list every body's."
    },
    {
+    "name": "get_component_mass_properties",
+    "family": "analysis",
+    "level": "stable",
+    "reason": "",
+    "summary": "Measure each component of the active assembly: mass, volume, density and centre of mass."
+   },
+   {
     "name": "get_custom_properties",
     "family": "engineering_data",
     "level": "stable",
@@ -2071,11 +2078,11 @@
  "com": {
   "type_library": "83A33D31-27C5-11CE-BFD4-00400513BB57x0x34x0",
   "core": {
-   "covered": 355,
+   "covered": 356,
    "total": 2838
   },
   "api": {
-   "covered": 455,
+   "covered": 456,
    "total": 5985
   },
   "interfaces": [
@@ -2446,6 +2453,7 @@
      "FeatureByName",
      "FirstFeature",
      "GetBodies2",
+     "GetBodies3",
      "GetBody",
      "GetBox",
      "GetConfigurationNames",

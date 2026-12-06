@@ -2397,6 +2397,19 @@ Measured on SOLIDWORKS 2025 (`spikes/drawings/probe_view_layout.py`):
 - A view's own scale needs `UseSheetScale = False` before `ScaleRatio`;
   `UseSheetScale = True` puts it back.
 
+## 75. Mass properties of one assembly component
+
+Measured on SOLIDWORKS 2025 (`spikes/assembly/probe_component_mass.py`):
+
+- The assembly's `Extension.CreateMassProperty2()` with `SelectedItems`
+  set to `[component]` (`VT_ARRAY | VT_DISPATCH`) and `Recalculate()` reads
+  that component, centre of mass in assembly coordinates.
+- The selection sticks: a `CreateMassProperty2` made later, even in a
+  later call, still measures the last `SelectedItems`. Measure the whole
+  assembly with every component selected, never with nothing selected.
+- `IComponent2.GetBodies3(0)` raises "Parameter not optional" under late
+  binding.
+
 ## Adapter wiring traps — not COM, same silent-failure shape
 
 These are not SolidWorks issues, but they fail the same way: the code imports, the tests
