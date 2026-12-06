@@ -419,6 +419,8 @@ SUPPORT_LEVELS: dict[str, Support] = {
     "add_fatigue_event": _STABLE,
     "create_motion_study": _STABLE,
     "add_motion_motor": _STABLE,
+    "add_motion_spring": _STABLE,
+    "add_motion_force": _STABLE,
     "run_motion_study": _STABLE,
     "get_motion_results": _STABLE,
     "create_flow_project": _STABLE,

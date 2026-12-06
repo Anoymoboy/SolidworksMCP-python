@@ -409,6 +409,8 @@ TOOL_HINTS: dict[str, ToolHints] = {
     "add_fatigue_event": _adds("Add Fatigue Event"),
     "create_motion_study": _adds("Create Motion Study"),
     "add_motion_motor": _adds("Add Motion Motor"),
+    "add_motion_spring": _adds("Add Motion Spring"),
+    "add_motion_force": _adds("Add Motion Force"),
     "run_motion_study": _sets("Run Motion Study"),
     "get_motion_results": _reads("Get Motion Results"),
     "create_flow_project": _adds("Create Flow Project"),

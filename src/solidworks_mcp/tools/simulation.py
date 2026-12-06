@@ -421,6 +421,72 @@ class AddMotionMotorInput(CompatInput):
         _motion.motor_request(self.component, self.face_point_mm, self.speed_rpm)
 
 
+class AddMotionSpringInput(CompatInput):
+    """Input schema for a linear spring.
+
+    Attributes:
+        component_a (str): One component.
+        face_point_a_mm (list[float]): A point on its face.
+        component_b (str): The other component.
+        face_point_b_mm (list[float]): A point on its face.
+        stiffness_n_mm (float): Spring rate, N/mm.
+        free_length_mm (float): Unloaded length, mm.
+        study (str | None): Motion study name.
+    """
+
+    component_a: str = Field(description="First component instance name")
+    face_point_a_mm: list[float] = Field(
+        description="[x, y, z] mm on the first component's face, in its own part "
+        "coordinates: one end of the spring"
+    )
+    component_b: str = Field(description="Second component instance name")
+    face_point_b_mm: list[float] = Field(
+        description="[x, y, z] mm on the second component's face, in its own part "
+        "coordinates: the other end"
+    )
+    stiffness_n_mm: float = Field(description="Spring rate k, N/mm (above 0)")
+    free_length_mm: float = Field(
+        description="Unloaded length, mm: shorter than the gap pulls the faces "
+        "together, longer pushes them apart"
+    )
+    study: str | None = _MOTION_STUDY_FIELD
+
+    def model_post_init(self, __context: Any) -> None:
+        _motion.spring_request(
+            self.component_a,
+            self.face_point_a_mm,
+            self.component_b,
+            self.face_point_b_mm,
+            self.stiffness_n_mm,
+            self.free_length_mm,
+        )
+
+
+class AddMotionForceInput(CompatInput):
+    """Input schema for a constant force.
+
+    Attributes:
+        component (str): The component it pushes.
+        face_point_mm (list[float]): A point on its flat face.
+        force_n (float): Newtons; negative pushes into the face.
+        study (str | None): Motion study name.
+    """
+
+    component: str = Field(description="Component instance name")
+    face_point_mm: list[float] = Field(
+        description="[x, y, z] mm on the component's flat face, in its own part "
+        "coordinates: the force acts there, along the face's outward normal"
+    )
+    force_n: float = Field(
+        description="Constant force, N: positive pulls out of the face (along "
+        "its outward normal), negative pushes into it"
+    )
+    study: str | None = _MOTION_STUDY_FIELD
+
+    def model_post_init(self, __context: Any) -> None:
+        _motion.force_request(self.component, self.face_point_mm, self.force_n)
+
+
 class MotionStudyInput(CompatInput):
     """Input schema naming a motion study.
 
@@ -1595,6 +1661,82 @@ async def register_simulation_tools(
         )
 
     @mcp.tool()
+    async def add_motion_spring(input_data: AddMotionSpringInput) -> dict[str, Any]:
+        """Add a linear spring between faces of two components in a motion study.
+
+        The spring acts along the line between the two faces' centres: its
+        force is `stiffness_n_mm` x (gap - `free_length_mm`), pulling when the
+        gap is longer than the free length. Give each face by a point in its
+        component's own part coordinates. No damping. Check by hand: a mass
+        m on a spring k swings with period 2 pi sqrt(m / k). Needs: a motion
+        study (`create_motion_study`). Changes: adds a spring. Returns:
+        `data` with `spring`, `components`, `stiffness_n_mm` and
+        `free_length_mm` read back.
+
+        Args:
+            input_data: Both components and face points, `stiffness_n_mm`
+                and `free_length_mm` are required; `study` optional.
+
+        Returns:
+            dict[str, Any]: The spring.
+        """
+        input_data = normalize_input(input_data, AddMotionSpringInput)
+        _supports("add_motion_spring")
+        result = await adapter.add_motion_spring(
+            input_data.component_a,
+            input_data.face_point_a_mm,
+            input_data.component_b,
+            input_data.face_point_b_mm,
+            input_data.stiffness_n_mm,
+            input_data.free_length_mm,
+            input_data.study,
+        )
+        require_success(result, context="Failed to add the spring")
+        data = result.data or {}
+        return _success(
+            result,
+            f"Added {data.get('spring')} between "
+            f"{' and '.join(data.get('components') or [])}: "
+            f"{data.get('stiffness_n_mm')} N/mm, free length "
+            f"{data.get('free_length_mm')} mm",
+        )
+
+    @mcp.tool()
+    async def add_motion_force(input_data: AddMotionForceInput) -> dict[str, Any]:
+        """Add a constant force on a component's flat face in a motion study.
+
+        The force acts on the face along its outward normal (positive
+        `force_n` pulls out of the face, negative pushes into it) and stays
+        fixed to the component as it moves. Check by hand: a free mass m
+        under F moves F t^2 / (2 m) from rest. Needs: a motion study
+        (`create_motion_study`). Changes: adds a force. Returns: `data` with
+        `force`, `component`, `force_n` and `direction` (unit vector in the
+        component's own coordinates).
+
+        Args:
+            input_data: `component`, `face_point_mm` and `force_n` are
+                required; `study` optional.
+
+        Returns:
+            dict[str, Any]: The force.
+        """
+        input_data = normalize_input(input_data, AddMotionForceInput)
+        _supports("add_motion_force")
+        result = await adapter.add_motion_force(
+            input_data.component,
+            input_data.face_point_mm,
+            input_data.force_n,
+            input_data.study,
+        )
+        require_success(result, context="Failed to add the force")
+        data = result.data or {}
+        return _success(
+            result,
+            f"Added {data.get('force')}: {data.get('force_n')} N on "
+            f"{data.get('component')} along {data.get('direction')}",
+        )
+
+    @mcp.tool()
     async def run_motion_study(
         input_data: MotionStudyInput | None = None,
     ) -> dict[str, Any]:
@@ -2518,4 +2660,4 @@ async def register_simulation_tools(
             f"Added {len(lids)} lid(s), {data.get('thickness_mm')} mm thick",
         )
 
-    return 33
+    return 35

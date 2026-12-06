@@ -920,6 +920,45 @@ class ConnectionPoolAdapter(SolidWorksAdapter):
             ),
         )
 
+    async def add_motion_spring(
+        self,
+        component_a: str,
+        face_point_a_mm: list[float],
+        component_b: str,
+        face_point_b_mm: list[float],
+        stiffness_n_mm: float,
+        free_length_mm: float,
+        study: str | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """add_motion_spring using pool."""
+        return await self._execute_with_pool(
+            "add_motion_spring",
+            lambda adapter: adapter.add_motion_spring(
+                component_a,
+                face_point_a_mm,
+                component_b,
+                face_point_b_mm,
+                stiffness_n_mm,
+                free_length_mm,
+                study,
+            ),
+        )
+
+    async def add_motion_force(
+        self,
+        component_name: str,
+        face_point_mm: list[float],
+        force_n: float,
+        study: str | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """add_motion_force using pool."""
+        return await self._execute_with_pool(
+            "add_motion_force",
+            lambda adapter: adapter.add_motion_force(
+                component_name, face_point_mm, force_n, study
+            ),
+        )
+
     async def run_motion_study(
         self, study: str | None = None
     ) -> AdapterResult[dict[str, Any]]:

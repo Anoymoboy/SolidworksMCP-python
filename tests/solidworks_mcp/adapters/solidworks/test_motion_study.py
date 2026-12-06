@@ -56,6 +56,44 @@ def test_motor_request() -> None:
             ms.motor_request(*args)
 
 
+def test_spring_request() -> None:
+    made = ms.spring_request("a-1", [0, 30, 10], " b-1 ", [0, 0, 10], 0.01, 60)
+    assert made == {
+        "ends": [("a-1", [0.0, 30.0, 10.0]), ("b-1", [0.0, 0.0, 10.0])],
+        "stiffness_n_mm": 0.01,
+        "free_length_mm": 60.0,
+    }
+    for args, message in (
+        (("", [0, 0, 0], "b", [0, 0, 0], 1, 0), "component_a must name"),
+        (("a", [0, 0, 0], "", [0, 0, 0], 1, 0), "component_b must name"),
+        (("a", [0, 0], "b", [0, 0, 0], 1, 0), "face_point_a_mm"),
+        (("a", [0, 0, 0], "b", [0], 1, 0), "face_point_b_mm"),
+        (("a", [0, 0, 0], "a", [0, 0, 0], 1, 0), "two components"),
+        (("a", [0, 0, 0], "b", [0, 0, 0], 0, 0), "stiffness_n_mm must be"),
+        (("a", [0, 0, 0], "b", [0, 0, 0], 1, -1), "free_length_mm must be"),
+        (("a", [0, 0, 0], "b", [0, 0, 0], 1, True), "free_length_mm must be"),
+    ):
+        with pytest.raises(ValueError, match=message):
+            ms.spring_request(*args)
+
+
+def test_force_request() -> None:
+    assert ms.force_request(" s-1 ", [0, 30, 10], -2) == {
+        "component": "s-1",
+        "point": [0.0, 30.0, 10.0],
+        "force_n": -2.0,
+    }
+    for args, message in (
+        (("", [0, 0, 0], 1), "component must name the component the force"),
+        (("s", [0, 0], 1), "face_point_mm"),
+        (("s", [0, 0, 0], 0), "force_n must be"),
+        (("s", [0, 0, 0], False), "force_n must be"),
+        (("s", [0, 0, 0], 2e9), "force_n must be"),
+    ):
+        with pytest.raises(ValueError, match=message):
+            ms.force_request(*args)
+
+
 def test_frame_times_and_sampling() -> None:
     assert ms.frame_times(0.5)[:3] == [0.0, round(0.5 / 13, 9), round(1 / 13, 9)]
     assert len(ms.frame_times(1.0)) == 26
@@ -114,6 +152,33 @@ class _Motor:
         self.Velocity = speed + self.drift
 
 
+class _Spring:
+    def __init__(self, drift: float = 0.0) -> None:
+        self.SpringConstant, self.FreeLength, self.drift = 1.0, 0.0, drift
+        self.ends: tuple[Any, ...] = ()
+
+    def __setattr__(self, name: str, value: Any) -> None:
+        if name == "FreeLength" and getattr(self, "drift", 0):
+            value += self.drift
+        object.__setattr__(self, name, value)
+
+    def SetEndPoints(self, a: Any, b: Any) -> None:  # noqa: N802
+        self.ends = (a, b)
+
+
+class _Force:
+    def __init__(self, drift: float = 0.0) -> None:
+        self.FunctionConstantValue, self.drift = 0.0, drift
+        self.ActionLocation = self.ActionDirection = None
+        self.ActionType = self.ForceFunctionType = 0
+        self.ReverseDirection = False
+
+    def __setattr__(self, name: str, value: Any) -> None:
+        if name == "FunctionConstantValue" and getattr(self, "drift", 0):
+            value += self.drift
+        object.__setattr__(self, name, value)
+
+
 class _Component:
     def __init__(self, name: str, fixed: bool = False) -> None:
         self.Name2, self.fixed = name, fixed
@@ -143,6 +208,10 @@ class _Study:
         return True
 
     def CreateDefinition(self, kind: int) -> Any:  # noqa: N802
+        if kind == ms.LINEAR_SPRING:
+            return _Spring(self.owner.spring_drift)
+        if kind == ms.LINEAR_FORCE:
+            return _Force(self.owner.spring_drift)
         return _Gravity() if kind == ms.GRAVITY else _Motor(self.owner.motor_drift)
 
     def CreateFeature(self, data: Any) -> Any:  # noqa: N802
@@ -150,7 +219,9 @@ class _Study:
             return None
         if not self.no_count:
             self.features.append(data)
-        kind = "Gravity" if isinstance(data, _Gravity) else "RotaryMotor1"
+        kind = {_Gravity: "Gravity", _Spring: "LinearSpring1", _Force: "Force1"}.get(
+            type(data), "RotaryMotor1"
+        )
         return _Feature(kind)
 
     def GetMotionFeaturesCount(self) -> int:  # noqa: N802
@@ -207,7 +278,7 @@ class _Assembly:
             n: _Component(n, fixed=n == "base-1")
             for n in ("base-1", "wheel-1", "block-1", "gone-1")
         }
-        self.motor_drift, self.no_motion = 0.0, False
+        self.motor_drift, self.no_motion, self.spring_drift = 0.0, False, 0.0
         self.Extension = SimpleNamespace(GetMotionStudyManager=lambda: _Manager(self))
 
     def study(self, name: str) -> _Study:
@@ -248,7 +319,8 @@ class _Adapter(ms.SolidWorksMotionStudyMixin):
 @pytest.fixture
 def faces(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
     state: dict[str, Any] = {"cylinder": True}
-    face = SimpleNamespace(handle=SimpleNamespace(name="cylinder"))
+    face = SimpleNamespace(handle=SimpleNamespace(name="face"), normal=(0.0, 1.0, 0.0))
+    state["face"] = face
     monkeypatch.setattr(sw_io._sw_type_info, "flagged", lambda obj, *names: obj)
     monkeypatch.setattr(
         face_selection.FaceEdgeSelector, "component_faces", lambda self, comp: [face]
@@ -371,3 +443,88 @@ def test_is_cylinder() -> None:
     surface = SimpleNamespace(IsCylinder=lambda: True)
     assert ms.is_cylinder(adapter, SimpleNamespace(GetSurface=lambda: surface))
     assert not ms.is_cylinder(adapter, SimpleNamespace(GetSurface=lambda: None))
+
+
+@pytest.mark.asyncio
+async def test_a_spring(faces: dict[str, Any]) -> None:
+    adapter = _Adapter()
+    await adapter.create_motion_study("Bounce", 2.0, None)
+
+    made = await adapter.add_motion_spring(
+        "base-1", [0, 30, 10], "block-1", [0, 0, 10], 0.01, 60
+    )
+    bad = await adapter.add_motion_spring(
+        "base-1", [0, 0, 0], "base-1", [0, 0, 0], 1, 0
+    )
+    none = await _Adapter(model=None).add_motion_spring(
+        "a-1", [0, 0, 0], "b-1", [0, 0, 0], 1, 0
+    )
+    ghost = await adapter.add_motion_spring(
+        "base-1", [0, 0, 0], "ghost-1", [0, 0, 0], 1, 0
+    )
+    adapter.currentModel.spring_drift = 0.001
+    drifted = await adapter.add_motion_spring(
+        "base-1", [0, 0, 0], "block-1", [0, 0, 0], 1, 0
+    )
+    adapter.currentModel.spring_drift = 0.0
+    study = adapter.currentModel.study("Bounce")
+    study.no_count = True
+    uncounted = await adapter.add_motion_spring(
+        "base-1", [0, 0, 0], "block-1", [0, 0, 0], 1, 0
+    )
+
+    assert made.data == {
+        "study": "Bounce",
+        "spring": "LinearSpring1",
+        "components": ["base-1", "block-1"],
+        "stiffness_n_mm": 0.01,
+        "free_length_mm": 60.0,
+    }
+    spring = study.features[0]
+    assert spring.SpringConstant == 10.0 and spring.FreeLength == 0.06
+    assert len(spring.ends) == 2
+    assert "two components" in (bad.error or "")
+    assert none.error == "No active model"
+    assert "No component named 'ghost-1'" in (ghost.error or "")
+    assert "set the spring to" in (drifted.error or "")
+    assert "did not add the spring" in (uncounted.error or "")
+
+
+@pytest.mark.asyncio
+async def test_a_force(faces: dict[str, Any]) -> None:
+    adapter = _Adapter()
+    await adapter.create_motion_study("Push", 1.0, None)
+
+    made = await adapter.add_motion_force("block-1", [0, 30, 10], 1)
+    back = await adapter.add_motion_force("block-1", [0, 30, 10], -2)
+    bad = await adapter.add_motion_force("block-1", [0, 30, 10], 0)
+    none = await _Adapter(model=None).add_motion_force("b", [0, 0, 0], 1)
+    ghost = await adapter.add_motion_force("ghost-1", [0, 0, 0], 1)
+    faces["face"].normal = (0.0, 0.0, 0.0)
+    curved = await adapter.add_motion_force("block-1", [0, 0, 0], 1)
+    faces["face"].normal = (0.0, 1.0, 0.0)
+    adapter.currentModel.spring_drift = 0.5
+    drifted = await adapter.add_motion_force("block-1", [0, 30, 10], 1)
+    adapter.currentModel.spring_drift = 0.0
+    study = adapter.currentModel.study("Push")
+    study.no_count = True
+    uncounted = await adapter.add_motion_force("block-1", [0, 30, 10], 1)
+
+    assert made.data == {
+        "study": "Push",
+        "force": "Force1",
+        "component": "block-1",
+        "force_n": 1.0,
+        "direction": [0.0, 1.0, 0.0],
+    }
+    force = study.features[0]
+    assert force.ActionLocation is force.ActionDirection
+    assert force.FunctionConstantValue == 1.0 and not force.ReverseDirection
+    assert back.data["direction"] == [0.0, -1.0, 0.0]
+    assert study.features[1].ReverseDirection
+    assert "force_n must be" in (bad.error or "")
+    assert none.error == "No active model"
+    assert "No component named 'ghost-1'" in (ghost.error or "")
+    assert "is not flat" in (curved.error or "")
+    assert "set the force to" in (drifted.error or "")
+    assert "did not add the force" in (uncounted.error or "")

@@ -1,8 +1,8 @@
 {
  "tools": {
-  "total": 326,
+  "total": 328,
   "by_level": {
-   "stable": 267,
+   "stable": 269,
    "beta": 21,
    "experimental": 9,
    "planned": 29
@@ -338,11 +338,25 @@
     "summary": "Put a note on the 3D part or assembly, optionally with a leader to a face."
    },
    {
+    "name": "add_motion_force",
+    "family": "simulation",
+    "level": "stable",
+    "reason": "",
+    "summary": "Add a constant force on a component's flat face in a motion study."
+   },
+   {
     "name": "add_motion_motor",
     "family": "simulation",
     "level": "stable",
     "reason": "",
     "summary": "Add a constant-speed rotary motor to a motion study, turning a component about a cylinder's axis."
+   },
+   {
+    "name": "add_motion_spring",
+    "family": "simulation",
+    "level": "stable",
+    "reason": "",
+    "summary": "Add a linear spring between faces of two components in a motion study."
    },
    {
     "name": "add_note",
@@ -2299,7 +2313,7 @@
    "total": 2838
   },
   "api": {
-   "covered": 477,
+   "covered": 478,
    "total": 5985
   },
   "interfaces": [

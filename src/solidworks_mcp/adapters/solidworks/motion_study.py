@@ -20,6 +20,17 @@ Measured live on SOLIDWORKS 2025 (``spikes/simulation/probe_motion.py`` and
   (``ceil(25 duration)`` frames) and ``SetTime`` goes to the frame at or
   before ``t``. A block falling 0.5 s dropped 1 225.8 mm (g t^2 / 2); a disc
   on a 60 rad/s motor turned 7.2 rad in 0.12 s.
+* ``CreateDefinition(79)`` is a linear spring
+  (``ISimulationLinearSpringFeatureData``): ``SetEndPoints(face_a, face_b)``,
+  ``SpringConstant`` in N/m and ``FreeLength`` in m (0 by default, not the
+  gap; ``probe_motion_spring.py``). A 0.1872 kg block on a 10 N/m spring
+  stretched 10 mm swung 75 + 10 cos(7.309 t) mm: 65.24 at 0.4 s.
+* ``CreateDefinition(75)`` is a force (``ISimulationForceFeatureData``):
+  ``ActionLocation`` and ``ActionDirection`` a face (the force along its
+  outward normal; ``ReverseDirection`` flips it), ``ActionType`` 0 (action
+  only), ``ForceFunctionType`` 0 (constant), ``FunctionConstantValue`` in N
+  (``probe_motion_force.py``). 1 N on the 0.1872 kg block moved it
+  F t^2 / (2 m): 106.84 mm at 0.2 s, 2 670.9 at 1 s.
 """
 
 from __future__ import annotations
@@ -29,8 +40,8 @@ from typing import Any
 
 #: ``swMotionStudyType_e``: Motion Analysis, Animation.
 MOTION_ANALYSIS, ANIMATION = 4, 1
-#: ``swFeatureNameID_e``: gravity, rotary motor.
-GRAVITY, ROTARY_MOTOR = 74, 78
+#: ``swFeatureNameID_e``: gravity, rotary motor, linear spring.
+GRAVITY, ROTARY_MOTOR, LINEAR_SPRING, LINEAR_FORCE = 74, 78, 79, 75
 #: Motion Analysis output frames per second.
 FPS = 25
 #: Longest study (s), most rows returned per component, most frames tracked.
@@ -104,6 +115,72 @@ def motor_request(component: Any, face_point_mm: Any, speed_rpm: Any) -> dict[st
     ):
         raise ValueError("speed_rpm must be a non-zero number of rpm, at most 1e5.")
     return {"component": name, "point": point, "speed_rpm": float(speed_rpm)}
+
+
+def spring_request(
+    component_a: Any,
+    face_point_a_mm: Any,
+    component_b: Any,
+    face_point_b_mm: Any,
+    stiffness_n_mm: Any,
+    free_length_mm: Any,
+) -> dict[str, Any]:
+    """The checked spring.
+
+    Raises:
+        ValueError: For a missing component, a bad point, stiffness or length.
+    """
+    from .sketch_edits import model_point
+
+    ends = []
+    for label, name, point in (
+        ("component_a", component_a, face_point_a_mm),
+        ("component_b", component_b, face_point_b_mm),
+    ):
+        text = str(name or "").strip()
+        if not text:
+            raise ValueError(f"{label} must name a component the spring joins.")
+        ends.append((text, model_point(point, f"face_point_{label[-1]}_mm")))
+    if ends[0][0] == ends[1][0]:
+        raise ValueError("component_a and component_b must be two components.")
+    stiffness = _positive(stiffness_n_mm, "stiffness_n_mm", 1e6)
+    if (
+        isinstance(free_length_mm, bool)
+        or not isinstance(free_length_mm, (int, float))
+        or not math.isfinite(free_length_mm)
+        or not 0 <= free_length_mm <= 1e5
+    ):
+        raise ValueError("free_length_mm must be a length from 0 to 1e5 mm.")
+    return {
+        "ends": ends,
+        "stiffness_n_mm": stiffness,
+        "free_length_mm": float(free_length_mm),
+    }
+
+
+def force_request(
+    component_name: Any, face_point_mm: Any, force_n: Any
+) -> dict[str, Any]:
+    """The checked force.
+
+    Raises:
+        ValueError: For a missing component, a bad point or force.
+    """
+    from .sketch_edits import model_point
+
+    name = str(component_name or "").strip()
+    if not name:
+        raise ValueError("component must name the component the force pushes.")
+    point = model_point(face_point_mm, "face_point_mm")
+    if (
+        isinstance(force_n, bool)
+        or not isinstance(force_n, (int, float))
+        or not math.isfinite(force_n)
+        or force_n == 0
+        or abs(force_n) > 1e9
+    ):
+        raise ValueError("force_n must be a non-zero number of newtons, at most 1e9.")
+    return {"component": name, "point": point, "force_n": float(force_n)}
 
 
 def frame_times(duration_s: float, max_samples: int = MAX_TRACKED) -> list[float]:
@@ -463,6 +540,154 @@ class SolidWorksMotionStudyMixin:
             }
 
         return run_clean(self, "add_motion_motor", _add)
+
+    async def add_motion_spring(
+        self,
+        component_a: str,
+        face_point_a_mm: list[float],
+        component_b: str,
+        face_point_b_mm: list[float],
+        stiffness_n_mm: float,
+        free_length_mm: float,
+        study: str | None = None,
+    ) -> Any:
+        """See ``SolidWorksAdapter.add_motion_spring``."""
+        from .com_utils import run_clean
+        from .simulation import _invalid
+
+        try:
+            request = spring_request(
+                component_a,
+                face_point_a_mm,
+                component_b,
+                face_point_b_mm,
+                stiffness_n_mm,
+                free_length_mm,
+            )
+        except ValueError as exc:
+            return _invalid(str(exc))
+        failure = self._motion_check("add_motion_spring")
+        if failure:
+            return failure
+
+        def _add() -> dict[str, Any]:
+            from .com_utils import flag
+            from .face_selection import FaceEdgeSelector
+            from .io import _sw_type_info
+
+            target = get_study(self, study)
+            target.Activate()
+            selector = FaceEdgeSelector(self)
+            handles = []
+            for name, point in request["ends"]:
+                comp = component(self, name)
+                handles.append(
+                    selector.face_at_point(selector.component_faces(comp), point).handle
+                )
+            data = _sw_type_info.flagged(
+                target.CreateDefinition(LINEAR_SPRING),
+                "ISimulationLinearSpringFeatureData",
+            )
+            flag(self, data, "SetEndPoints")
+            data.SetEndPoints(handles[0], handles[1])
+            data.SpringConstant = request["stiffness_n_mm"] * 1000.0
+            data.FreeLength = request["free_length_mm"] / 1000.0
+            stiffness = self._attempt(lambda: float(data.SpringConstant) / 1000.0)
+            length = self._attempt(lambda: float(data.FreeLength) * 1000.0)
+            if (
+                stiffness is None
+                or length is None
+                or abs(stiffness - request["stiffness_n_mm"])
+                > 1e-9 * request["stiffness_n_mm"]
+                or abs(length - request["free_length_mm"]) > 1e-6
+            ):
+                raise RuntimeError(
+                    f"SOLIDWORKS set the spring to {stiffness} N/mm, {length} mm, "
+                    f"not {request['stiffness_n_mm']} N/mm, "
+                    f"{request['free_length_mm']} mm."
+                )
+            before = int(self._attempt(lambda: target.GetMotionFeaturesCount(), 0))
+            feature = target.CreateFeature(data)
+            after = int(self._attempt(lambda: target.GetMotionFeaturesCount(), 0))
+            if feature is None or after <= before:
+                raise RuntimeError("SOLIDWORKS did not add the spring.")
+            return {
+                "study": str(self._attempt(lambda: target.Name) or ""),
+                "spring": str(self._attempt(lambda: feature.Name) or "LinearSpring"),
+                "components": [name for name, _point in request["ends"]],
+                "stiffness_n_mm": round(stiffness, 9),
+                "free_length_mm": round(length, 6),
+            }
+
+        return run_clean(self, "add_motion_spring", _add)
+
+    async def add_motion_force(
+        self,
+        component_name: str,
+        face_point_mm: list[float],
+        force_n: float,
+        study: str | None = None,
+    ) -> Any:
+        """See ``SolidWorksAdapter.add_motion_force``."""
+        from .com_utils import run_clean
+        from .simulation import _invalid
+
+        try:
+            request = force_request(component_name, face_point_mm, force_n)
+        except ValueError as exc:
+            return _invalid(str(exc))
+        failure = self._motion_check("add_motion_force")
+        if failure:
+            return failure
+
+        def _add() -> dict[str, Any]:
+            from .face_selection import FaceEdgeSelector
+            from .io import _sw_type_info
+
+            target = get_study(self, study)
+            target.Activate()
+            comp = component(self, request["component"])
+            selector = FaceEdgeSelector(self)
+            face = selector.face_at_point(
+                selector.component_faces(comp), request["point"]
+            )
+            if not any(abs(v) > 1e-9 for v in face.normal):
+                raise ValueError(
+                    f"The face of {request['component']} at {request['point']} mm "
+                    "is not flat: a force acts along a flat face's normal."
+                )
+            data = _sw_type_info.flagged(
+                target.CreateDefinition(LINEAR_FORCE), "ISimulationForceFeatureData"
+            )
+            data.ActionLocation = face.handle
+            data.ActionDirection = face.handle
+            data.ActionType = 0
+            data.ForceFunctionType = 0
+            data.FunctionConstantValue = abs(request["force_n"])
+            if request["force_n"] < 0:
+                data.ReverseDirection = True
+            read = self._attempt(lambda: float(data.FunctionConstantValue))
+            if read is None or abs(read - abs(request["force_n"])) > 1e-9 * abs(
+                request["force_n"]
+            ):
+                raise RuntimeError(
+                    f"SOLIDWORKS set the force to {read} N, not {abs(request['force_n'])}."
+                )
+            before = int(self._attempt(lambda: target.GetMotionFeaturesCount(), 0))
+            feature = target.CreateFeature(data)
+            after = int(self._attempt(lambda: target.GetMotionFeaturesCount(), 0))
+            if feature is None or after <= before:
+                raise RuntimeError("SOLIDWORKS did not add the force.")
+            sign = -1.0 if request["force_n"] < 0 else 1.0
+            return {
+                "study": str(self._attempt(lambda: target.Name) or ""),
+                "force": str(self._attempt(lambda: feature.Name) or "Force"),
+                "component": request["component"],
+                "force_n": request["force_n"],
+                "direction": [round(sign * v, 6) + 0.0 for v in face.normal],
+            }
+
+        return run_clean(self, "add_motion_force", _add)
 
     async def run_motion_study(self, study: str | None = None) -> Any:
         """See ``SolidWorksAdapter.run_motion_study``."""
