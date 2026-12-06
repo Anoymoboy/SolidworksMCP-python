@@ -10,8 +10,10 @@ from solidworks_mcp.adapters.base import ExtrusionParameters
 from solidworks_mcp.tools.simulation import (
     AddFlowBoundaryInput,
     AddFlowGoalInput,
+    AddFlowHeatSourceInput,
     CreateFlowProjectInput,
     GetFlowFieldInput,
+    SetFlowHeatTransferInput,
     register_simulation_tools,
 )
 
@@ -25,7 +27,19 @@ def test_inputs_validate() -> None:
     assert boundary.condition == "inlet_velocity"
     assert (goal.parameter, goal.calculate) == ("static_pressure", "average")
     assert GetFlowFieldInput(quantities=["Velocity Y"]).quantities == ["velocity_y"]
+    assert (
+        SetFlowHeatTransferInput(
+            conduction=True, solid_material=r"Metals\Copper"
+        ).solid_material
+        == r"Pre-Defined\Metals\Copper"
+    )
+    assert SetFlowHeatTransferInput(conduction=False).solid_material is None
+    assert AddFlowHeatSourceInput(faces=["f"], kind="Heat Flux", value=5).kind == (
+        "heat_flux"
+    )
     for model, kwargs in (
+        (SetFlowHeatTransferInput, {"conduction": True, "solid_material": ""}),
+        (AddFlowHeatSourceInput, {"faces": ["f"], "kind": "glow", "value": 1}),
         (GetFlowFieldInput, {"quantities": ["swirl"]}),
         (CreateFlowProjectInput, {"name": " "}),
         (AddFlowBoundaryInput, {"faces": ["f"], "condition": "suction", "value": 1}),
@@ -68,12 +82,22 @@ async def test_the_tools(mcp_server, mock_adapter, mock_config) -> None:  # noqa
         {"quantities": ["velocity"], "points_mm": [[0, 150, 0], [10, 100, 0]]}
     )
     ranges = await tools["get_flow_field"]({})
+    heat = await tools["set_flow_heat_transfer"](
+        {"conduction": True, "solid_material": r"Metals\Aluminum"}
+    )
+    source = await tools["add_flow_heat_source"](
+        {"faces": ["mock:2"], "kind": "power", "value": 1}
+    )
 
     assert made["message"] == "Created flow project 'Pipe'"
     assert inlet["message"] == "Added Inlet Velocity 1: 0.01 m/s on 1 face(s)"
     assert goal["message"] == "Added goal SG Volume Flow 3 on 1 face(s)"
     assert ran["message"] == "Solved: SG Volume Flow 3 = 7.85e-07 m^3/s"
     assert read["message"] == "SG Volume Flow 3 = 7.85e-07 m^3/s"
+    assert heat["message"] == (
+        r"Heat conduction in solids on; solid Pre-Defined\Metals\Aluminum"
+    )
+    assert source["message"] == "Added SS Heat Generation Rate 1: 1.0 W on 1 face(s)"
     assert field["message"] == "velocity 0 to 0.02 m/s; 1 of 2 point(s) in the fluid"
     assert ranges["message"] == ("pressure 0 to 101325 Pa; velocity 0 to 0.02 m/s")
 

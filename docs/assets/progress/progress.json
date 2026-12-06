@@ -1,8 +1,8 @@
 {
  "tools": {
-  "total": 314,
+  "total": 316,
   "by_level": {
-   "stable": 255,
+   "stable": 257,
    "beta": 21,
    "experimental": 9,
    "planned": 29
@@ -217,6 +217,13 @@
     "level": "stable",
     "reason": "",
     "summary": "Add a surface goal on faces of a flow project: the value read after the solve."
+   },
+   {
+    "name": "add_flow_heat_source",
+    "family": "simulation",
+    "level": "stable",
+    "reason": "",
+    "summary": "Put heat into faces of a flow project: a power (W) or a heat flux (W/m^2)."
    },
    {
     "name": "add_fold",
@@ -1955,6 +1962,13 @@
     "summary": "Explode or collapse the active assembly's exploded view."
    },
    {
+    "name": "set_flow_heat_transfer",
+    "family": "simulation",
+    "level": "stable",
+    "reason": "",
+    "summary": "Turn heat conduction through the part's solid on or off in a flow project."
+   },
+   {
     "name": "set_material",
     "family": "engineering_data",
     "level": "stable",
@@ -2215,7 +2229,7 @@
    "total": 2838
   },
   "api": {
-   "covered": 470,
+   "covered": 472,
    "total": 5985
   },
   "interfaces": [

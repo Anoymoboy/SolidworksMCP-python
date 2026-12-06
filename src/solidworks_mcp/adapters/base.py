@@ -1379,6 +1379,7 @@ class SolidWorksAdapter(ABC):
         condition: str,
         value: float,
         project: str | None = None,
+        temperature_k: float | None = None,
     ) -> AdapterResult[dict[str, Any]]:
         """Add an inlet, outlet or pressure opening (SI value) to faces of a flow project.
 
@@ -1443,6 +1444,35 @@ class SolidWorksAdapter(ABC):
             value per quantity, SI).
         """
         return self._not_implemented("get_flow_field")
+
+    async def set_flow_heat_transfer(
+        self,
+        conduction: bool,
+        solid_material: str | None = None,
+        project: str | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Turn heat conduction in solids on or off and set the solid material.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``project``, ``conduction`` and
+            ``solid_material`` read back.
+        """
+        return self._not_implemented("set_flow_heat_transfer")
+
+    async def add_flow_heat_source(
+        self,
+        faces: list[Any],
+        kind: str,
+        value: float,
+        project: str | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Add a surface heat source (W or W/m^2) on faces of a flow project.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``project``, ``name``, ``kind``,
+            ``value`` and ``unit`` read back, and ``faces``.
+        """
+        return self._not_implemented("add_flow_heat_source")
 
     async def add_remote_load(
         self,

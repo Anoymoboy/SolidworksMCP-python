@@ -20,6 +20,7 @@ from .drawing_views import SolidWorksDrawingViewsMixin
 from .equations import SolidWorksEquationsMixin
 from .exploded_views import SolidWorksExplodedViewsMixin
 from .features import SolidWorksFeaturesMixin
+from .flow_heat import SolidWorksFlowHeatMixin
 from .flow_simulation import SolidWorksFlowSimulationMixin
 from .io import SolidWorksIOMixin
 from .mates import SolidWorksMatesMixin
@@ -88,6 +89,7 @@ __all__ = [
     "SolidWorksSimulationMixin",
     "SolidWorksSimulationThermalMixin",
     "SolidWorksFlowSimulationMixin",
+    "SolidWorksFlowHeatMixin",
     "SolidWorksSimulationAssemblyMixin",
     "SolidWorksSimulationConnectorMixin",
     "SolidWorksSimulationSetupMixin",

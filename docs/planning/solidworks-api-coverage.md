@@ -583,7 +583,7 @@ Extends `IModelDoc2` for drawings: sheets, views, annotations, BOM tables, revis
 | Frequency (modal) and buckling studies | **Covered** | `create_study` with `study_type` and `modes`; `get_study_results` gives frequencies and mass participation, or load factors |
 | FEA mesh generation | **Covered** | `mesh_study`, or meshed by `run_study`; `add_mesh_control` on faces or edges |
 | FEA result extraction | **Covered** | `get_study_results`: displacement, von Mises, factor of safety, reactions, beam stresses, connector forces, per-component stress on assemblies; `probe_study_results` at points (nearest node) |
-| Flow simulation | **Covered** | `create_flow_project`, `add_flow_boundary`, `add_flow_goal`, `run_flow_project`, `get_flow_results`, `get_flow_field` (min/max and values at points): internal flow on parts (no external flow, heat transfer, fans, rotation or plots) |
+| Flow simulation | **Covered** | `create_flow_project`, `add_flow_boundary`, `add_flow_goal`, `run_flow_project`, `get_flow_results`, `get_flow_field` (min/max and values at points), `set_flow_heat_transfer`, `add_flow_heat_source`: internal flow and heat transfer on parts (no external flow, heat transfer, fans, rotation or plots) |
 | Motion study | **Missing** (Low) | SW Motion add-in |
 | Fatigue / design study | **Missing** (Low) | SW Simulation Premium |
 

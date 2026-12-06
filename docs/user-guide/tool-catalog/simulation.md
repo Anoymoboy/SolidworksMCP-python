@@ -13,7 +13,7 @@ throughout.
 > Simulation (SOLIDWORKS Premium, Simulation Standard or higher, or the Student
 > Edition). `create_study` loads the Simulation add-in when it is not loaded.
 
-**Total tools in this category: 26**
+**Total tools in this category: 28**
 
 ## Recommended order
 
@@ -384,10 +384,39 @@ needs one pressure opening. The value is read back.
 {"faces": [[2, 200, 1]], "condition": "environment_pressure", "value": 101325}
 ```
 
+`temperature_k` (optional, inlets and pressure openings) sets the
+temperature of the fluid coming in, K (293.2 K from the template).
+
+### `set_flow_heat_transfer`
+
+Heat conduction through the part's solid on or off, with the solid's
+material from the engineering database (`Metals\Aluminum`,
+`Metals\Copper`, `Alloys\Steel Stainless 321`, ...; `Pre-Defined\` is
+added). Conduction needs a material.
+
+```json
+{"conduction": true, "solid_material": "Metals\\Aluminum"}
+```
+
+### `add_flow_heat_source`
+
+Heat into faces: `power` (W) or `heat_flux` (W/m^2); negative cools. On an
+outer face the heat reaches the fluid through the solid, so turn
+conduction on. Read the result with a `temperature` goal (calculate
+`bulk_average` on an outlet: the mixed temperature leaving),
+`solid_temperature` on a face, or `get_flow_field`. On the water pipe at
+0.01 m/s, 1 W on an aluminium pipe's outside warmed the water 0.294 K
+(hand P / (m cp) = 0.309 K).
+
+```json
+{"faces": [[15, 100, 0]], "kind": "power", "value": 1}
+```
+
 ### `add_flow_goal`
 
 A surface goal, the value read after the solve: `static_pressure`,
-`total_pressure`, `dynamic_pressure`, `velocity`, `temperature` (`calculate`
+`total_pressure`, `dynamic_pressure`, `velocity`, `temperature` (the
+fluid), `solid_temperature` (`calculate`
 average, minimum, maximum or bulk_average) or `volume_flow` / `mass_flow`
 (totals; leaving the part is negative).
 
@@ -413,7 +442,8 @@ it refuses a project with no pressure opening or no goal.
 
 After a solve: each quantity's minimum and maximum over the fluid and where
 they are (mm), and its value at points you give (model mm). Quantities:
-pressure, total_pressure, dynamic_pressure (Pa), temperature (K), density
+pressure, total_pressure, dynamic_pressure (Pa), temperature,
+fluid_temperature, solid_temperature (K), density
 (kg/m^3), velocity and velocity_x/y/z (m/s), vorticity (1/s). A point in a
 wall or outside the part is `in_fluid` false. The default mesh is coarse
 (a few cells across a small bore): profiles come out flatter than theory, so

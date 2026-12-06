@@ -187,6 +187,11 @@ negative. Check: slow (laminar) flow in a round pipe drops
 (mm); the default mesh is coarse, so peaks read low. The fluid comes from
 the template (water by default); another fluid needs a template saved from
 the Flow Simulation wizard.
+Heat: `add_flow_boundary` `temperature_k` for the fluid coming in,
+`set_flow_heat_transfer` (conduction on, with a `solid_material` such as
+Metals\Aluminum), `add_flow_heat_source` (W or W/m^2 on faces), then a
+`temperature` goal with calculate bulk_average on the outlet. Check: the
+rise is P / (m cp) (water cp about 4180 J/kg.K).
 
 ## Assemblies: contacts, bolts and pins
 
@@ -277,6 +282,8 @@ bond" message, or no results), run the study again: the same setup solves.
   by element size and ratio only (no layers); no plots, reports or section
   clipping; results at points are von Mises and displacement only.
 - Flow: internal flow on parts only; the template's fluid (no API to change it);
+  heat by surface sources only (no volume sources, wall coefficients or
+  radiation);
   no external flow, heat transfer, fans, rotating regions, porous media,
   volume goals or plots.
 - Items are removed and added, not edited in place.

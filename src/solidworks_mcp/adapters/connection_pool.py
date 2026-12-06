@@ -874,11 +874,14 @@ class ConnectionPoolAdapter(SolidWorksAdapter):
         condition: str,
         value: float,
         project: str | None = None,
+        temperature_k: float | None = None,
     ) -> AdapterResult[dict[str, Any]]:
         """add_flow_boundary using pool."""
         return await self._execute_with_pool(
             "add_flow_boundary",
-            lambda adapter: adapter.add_flow_boundary(faces, condition, value, project),
+            lambda adapter: adapter.add_flow_boundary(
+                faces, condition, value, project, temperature_k
+            ),
         )
 
     async def add_flow_goal(
@@ -924,6 +927,33 @@ class ConnectionPoolAdapter(SolidWorksAdapter):
         return await self._execute_with_pool(
             "get_flow_field",
             lambda adapter: adapter.get_flow_field(quantities, points_mm, project),
+        )
+
+    async def set_flow_heat_transfer(
+        self,
+        conduction: bool,
+        solid_material: str | None = None,
+        project: str | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """set_flow_heat_transfer using pool."""
+        return await self._execute_with_pool(
+            "set_flow_heat_transfer",
+            lambda adapter: adapter.set_flow_heat_transfer(
+                conduction, solid_material, project
+            ),
+        )
+
+    async def add_flow_heat_source(
+        self,
+        faces: list[Any],
+        kind: str,
+        value: float,
+        project: str | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """add_flow_heat_source using pool."""
+        return await self._execute_with_pool(
+            "add_flow_heat_source",
+            lambda adapter: adapter.add_flow_heat_source(faces, kind, value, project),
         )
 
     async def add_remote_load(

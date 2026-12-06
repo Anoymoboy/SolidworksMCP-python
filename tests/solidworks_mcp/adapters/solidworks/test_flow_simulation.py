@@ -43,7 +43,11 @@ def test_requests() -> None:
         "unit": "m/s",
         "role": "inlet",
         "value": 1.0,
+        "temperature_k": None,
     }
+    assert (
+        fs.boundary_request("environment_pressure", 1e5, 350)["temperature_k"] == 350.0
+    )
     assert fs.goal_request("volume-flow")["calculate"] is None
     assert fs.goal_request("velocity")["calculate"] == "average"
     assert fs.goal_request("static pressure", "Bulk Average")["calculate"] == (
@@ -56,6 +60,8 @@ def test_requests() -> None:
         (fs.boundary_request, ("inlet_velocity", True), "above 0 \\(m/s\\)"),
         (fs.boundary_request, ("static_pressure", 0), "above 0 \\(Pa\\)"),
         (fs.boundary_request, ("static_pressure", float("nan")), "above 0"),
+        (fs.boundary_request, ("inlet_velocity", 1, 0), "from 1 to 5000 K"),
+        (fs.boundary_request, ("inlet_velocity", 1, True), "from 1 to 5000 K"),
         (fs.goal_request, ("vorticity",), "parameter must be one of"),
         (fs.goal_request, ("mass_flow", "average"), "leave calculate out"),
         (fs.goal_request, ("velocity", "median"), "calculate must be one of"),
@@ -166,8 +172,9 @@ class _Feature:
     def __init__(self, kind: int) -> None:
         self.Type = kind
         self.Name = ""
+        kinds = {2: (41, 19, 18, 17, 9, 24, 25, 10), 3: (42, 21, 22)}.get(kind)
         self.params: dict[int, _Param] | None = (
-            {p: _Param(p) for p in (41, 19, 18, 17, 9, 24, 25)} if kind == 2 else None
+            {p: _Param(p) for p in kinds} if kinds else None
         )
         self.topology = _Topology()
         self.goal: _Goal | None = _Goal() if kind == 12 else None
@@ -216,15 +223,44 @@ class _Results:
         return _Enum(self.goals)
 
 
+class _StrParam:
+    def __init__(self, kind: int, value: str = "") -> None:
+        self.Type, self.value = kind, value
+
+    def SetStringValue(self, value: str) -> int:  # noqa: N802
+        if not value.startswith("Pre-Defined\\Metals\\"):
+            return 2
+        self.value = value
+        return 0
+
+    def GetStringValue(self) -> tuple[int, str]:  # noqa: N802
+        return (0, self.value)
+
+
+class _Material:
+    def __init__(self) -> None:
+        self.params: list[Any] | None = [_StrParam(32), _Param(33)]
+
+    def EnumParameters(self) -> _Enum | None:  # noqa: N802
+        return None if self.params is None else _Enum(self.params)
+
+
 class _Project:
     def __init__(self, name: str) -> None:
         self.Name = name
+        self.EnableHeatTransferInSolids = False
+        self.material = _Material()
         self.features: list[_Feature] = []
         self.add_ok = True
         self.solves = True
         self.why = ""
         self.results: list[tuple[str, float, bool]] | None = None
         self.next: list[_Feature] = []
+
+    @property
+    def DefaultSolidMaterial(self) -> _Material | None:  # noqa: N802
+        """Only there while conduction is on, as live."""
+        return self.material if self.EnableHeatTransferInSolids else None
 
     def CreateTemporaryFeature(self, kind: int) -> _Feature:  # noqa: N802
         return self.next.pop(0) if self.next else _Feature(kind)
@@ -647,3 +683,32 @@ async def test_get_flow_field(doc: _Doc, monkeypatch: pytest.MonkeyPatch) -> Non
     ]
     assert "not 'swirl'" in bad.error
     assert "get_flow_field works on a part" in drawing.error
+
+
+# ---- inlet temperature ----------------------------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_an_inlet_temperature_is_set_and_read_back(doc: _Doc) -> None:
+    adapter = _Adapter()
+    await adapter.create_flow_project("Pipe")
+    warm = await adapter.add_flow_boundary(
+        [[2, 0, 1]], "inlet_velocity", 0.01, temperature_k=300
+    )
+    project = doc.projects["Pipe"]
+    no_param = _Feature(2)
+    no_param.params.pop(10)
+    project.next.append(no_param)
+    refused = await adapter.add_flow_boundary(
+        [[2, 0, 1]], "inlet_velocity", 0.01, temperature_k=300
+    )
+    outlet = await adapter.add_flow_boundary(
+        [[2, 200, 1]], "outlet_velocity", 0.01, temperature_k=300
+    )
+    plain = await adapter.add_flow_boundary([[2, 200, 1]], "static_pressure", 101325)
+
+    assert warm.data["temperature_k"] == 300.0
+    assert project.features[0].params[10].Value == 300.0
+    assert refused.error == "Flow Simulation refused 300.0 K."
+    assert "not outlets" in outlet.error
+    assert "temperature_k" not in plain.data

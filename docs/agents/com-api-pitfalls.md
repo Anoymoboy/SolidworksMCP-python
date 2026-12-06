@@ -2564,6 +2564,23 @@ Measured on Flow Simulation 2025 (`spikes/simulation/probe_flow_results.py`):
 - The fluid comes from the template: the global initial conditions have no
   fluid parameters, and a fluid subdomain lists only the project's fluids.
 
+## 86. Flow Simulation heat transfer: material first, then conduction
+
+Measured on Flow Simulation 2025 (`spikes/simulation/probe_flow_heat.py`):
+
+- `FDAProject.EnableHeatTransferInSolids = True` alone makes the solve
+  fail: "You have heat conduction in solid but no solid substances was
+  defined". Set the default solid material first.
+- `FDAProject.DefaultSolidMaterial` is **its own parameter list** (it has
+  `EnumParameters()` but no `GetInterface`). Parameter 32 takes an
+  engineering-database path with `SetStringValue`
+  (`Pre-Defined\Metals\Aluminum`); an unknown path returns 2 and the old
+  one stays. `GetStringValue()` returns `(0, path)`.
+- An opening's fluid temperature is boundary parameter 10 (K).
+- A surface heat source is feature 3: kind 42 (0 W in 21; 1 W/m^2 in 22).
+- In one process, a Flow Simulation API object goes stale when another one
+  is released: attach afresh for each operation (the tools do).
+
 ## Adapter wiring traps — not COM, same silent-failure shape
 
 These are not SolidWorks issues, but they fail the same way: the code imports, the tests

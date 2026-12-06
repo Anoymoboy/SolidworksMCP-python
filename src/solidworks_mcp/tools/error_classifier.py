@@ -512,6 +512,13 @@ DEFAULT_RULES: tuple[ErrorRule, ...] = (
             r"quantities must be a list of: pressure",
             r"points_mm\[\d+\] must be a model point",
             r"points_mm takes at most",
+            r"temperature_k (must be a fluid temperature|applies to inlets)",
+            r"solid_material must name a solid",
+            r"Flow Simulation has no solid material",
+            r"Conduction in solids needs a solid_material",
+            r"kind must be one of: power",
+            r"value must be a non-zero number",
+            r"conduction must be true or false",
         ),
     ),
     ErrorRule(
