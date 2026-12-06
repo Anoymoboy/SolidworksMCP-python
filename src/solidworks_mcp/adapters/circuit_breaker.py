@@ -991,6 +991,37 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
             error_results_are_failures=False,
         )
 
+    async def add_fatigue_event(
+        self,
+        static_study: str,
+        cycles: int,
+        loading: str = "fully_reversed",
+        loading_ratio: float | None = None,
+        scale: float = 1.0,
+        strength_reduction_factor: float | None = None,
+        study: str | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """add_fatigue_event through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "add_fatigue_event",
+            lambda: self.adapter.add_fatigue_event(
+                static_study,
+                cycles,
+                loading,
+                loading_ratio,
+                scale,
+                strength_reduction_factor,
+                study,
+            ),
+            input_dict={
+                "static_study": static_study,
+                "cycles": cycles,
+                "loading": loading,
+                "study": study,
+            },
+            error_results_are_failures=False,
+        )
+
     async def create_flow_project(
         self,
         name: str,

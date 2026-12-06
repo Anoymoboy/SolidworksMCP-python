@@ -485,6 +485,29 @@ DEFAULT_RULES: tuple[ErrorRule, ...] = (
         ),
     ),
     ErrorRule(
+        error_type=INVALID_INPUT,
+        hint=(
+            "Fatigue: create_study study_type 'fatigue', then add_fatigue_event "
+            "with a solved static study, whole cycles, loading fully_reversed, "
+            "zero_based or ratio (loading_ratio -1 to below 1), scale above 0 and "
+            "strength_reduction_factor above 0 to 1. The material needs an S-N "
+            "curve: 7075-T6 (SN), Ductile Iron (SN) or Gray Cast Iron (SN)."
+        ),
+        patterns=(
+            r"static_study must name the solved static study",
+            r"cycles must be (a number|a whole number from 1)",
+            r"loading must be one of: fully_reversed, zero_based, ratio",
+            r"loading 'ratio' needs loading_ratio",
+            r"loading_ratio (must be|applies to loading 'ratio' only)",
+            r"scale must be (a number|above 0)",
+            r"strength_reduction_factor must be",
+            r"is not a fatigue study; create one with",
+            r"is not a static study: a fatigue event cycles",
+            r"needs a fatigue event \(add_fatigue_event\)",
+            r"its material has no S-N curve \(NoSNCurve\)",
+        ),
+    ),
+    ErrorRule(
         error_type="not_found",
         hint=(
             "Flow projects: create one with create_flow_project; name one the "

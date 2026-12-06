@@ -2634,6 +2634,27 @@ Measured on SOLIDWORKS 2025 (`spikes/simulation/probe_thermal_transient.py`):
 - The Simulation enums and members are not in the SOLIDWORKS type library:
   read `Simulation\cosworks.tlb` with `pythoncom.LoadTypeLib`.
 
+## 90. Fatigue studies: events on a static study, library S-N curves only
+
+Measured on SOLIDWORKS 2025 (`spikes/simulation/probe_fatigue.py`):
+
+- `CreateNewStudy3(name, 7, 0, err)` is a constant-amplitude fatigue study.
+  `FatigueStudyOptions.AddFatigueEventForConstantAmplitude(static, scale, 1,
+  err)` ties an event to the static study's step 1; set `Cycles`,
+  `LoadingType` (0 fully reversed, 1 zero based, 2 ratio with
+  `LoadingRatio`) between `FatigueEventBeginEdit` / `FatigueEventEndEdit`.
+- The fatigue study is not meshed: it uses the static study's mesh and
+  results. Do not read its `StaticStudyOptions`.
+- `RunAnalysis` 9 (NoSNCurve) when the material has no S-N curve. Only
+  7075-T6 (SN), Ductile Iron (SN) and Gray Cast Iron (SN) have one in the
+  library (`materialcurve type="19"` in the .sldmat). Giving a curve through
+  the API is not possible: `ICWSolidBody.GetSolidBodyMaterial` throws
+  RPC_E_SERVERFAULT.
+- `GetMinMaxFatigue(component, err)`: 0 life, 1 damage in percent, 2 load
+  factor. A life past the curve reads the curve's last cycles.
+- `FatigueStrengthReductionFactor` works (Kf 0.8 reads the curve at
+  S / 0.8). `MeanStressCorrectionOption` reads back but the solve ignores it.
+
 ## Adapter wiring traps — not COM, same silent-failure shape
 
 These are not SolidWorks issues, but they fail the same way: the code imports, the tests

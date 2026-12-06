@@ -13,7 +13,7 @@ throughout.
 > Simulation (SOLIDWORKS Premium, Simulation Standard or higher, or the Student
 > Edition). `create_study` loads the Simulation add-in when it is not loaded.
 
-**Total tools in this category: 33**
+**Total tools in this category: 34**
 
 ## Recommended order
 
@@ -170,9 +170,10 @@ the same setup then solves.
 
 ## Known limits
 
-- Linear static, frequency and buckling studies on parts and assemblies, and
-  steady-state and transient thermal studies (transient on parts only): no
-  nonlinear or dynamic studies. Assemblies: contacts are bonded, no
+- Linear static, frequency and buckling studies on parts and assemblies,
+  steady-state and transient thermal studies (transient on parts only) and
+  constant-amplitude fatigue (materials with a library S-N curve, no
+  mean-stress correction): no nonlinear or dynamic studies. Assemblies: contacts are bonded, no
   penetration or free only (no friction, shrink fit or virtual wall), connectors
   are bolts and pins only (no springs, bearings, rigid, link or weld
   connectors), and there is no contact pressure (per-component maxima are in
@@ -370,6 +371,36 @@ live, a steel bar cooling with a 429 s time constant in 50 s steps read
 
 ```json
 {"total_time_s": 1000, "time_step_s": 50, "initial_temperature_c": 100}
+```
+
+---
+
+### `add_fatigue_event`
+
+Fatigue life under repeated loading. Solve a static study with the load at
+its peak, `create_study` with `study_type` `fatigue`, then add one or more
+constant-amplitude events: the static study's stresses times `scale`,
+repeated `cycles` times, `fully_reversed` (+S to -S), `zero_based` (0 to S)
+or `ratio` (minimum / maximum stress is `loading_ratio`).
+`strength_reduction_factor` (Kf, above 0 to 1) multiplies the S-N curve's
+strengths for the whole study. `run_study` then `get_study_results` gives
+`life_cycles`, `damage_percent` (100 is failure) and `load_factor` (how much
+the stress could grow for the cycles given), each min and max with nodes.
+
+The S-N curve is the material's. Of the library materials only
+`7075-T6 (SN)`, `Ductile Iron (SN)` and `Gray Cast Iron (SN)` have one; set
+one of them on the part before creating the static study. Without one
+`run_study` says so. The API cannot give a material a curve, and the
+mean-stress correction (Goodman, Gerber, Soderberg) is ignored by the solve,
+so it is not offered. A life beyond the curve reads the curve's last cycles.
+
+Live, a 7075-T6 (SN) bar at a uniform 250 MPa for 50 000 cycles read a life
+of 99 774 cycles (the curve: 100 000), damage 50.1 % and load factor 1.0875
+(hand 1.0878).
+
+```json
+{"static_study": "Static", "cycles": 50000}
+{"static_study": "Static", "cycles": 50000, "loading": "zero_based", "strength_reduction_factor": 0.8}
 ```
 
 ---

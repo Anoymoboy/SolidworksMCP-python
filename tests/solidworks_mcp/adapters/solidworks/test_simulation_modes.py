@@ -57,7 +57,8 @@ def test_study_kind() -> None:
         (1, "frequency"),
         (2, "buckling"),
         (3, "thermal"),
-        (7, "other"),
+        (7, "fatigue"),
+        (5, "other"),
     ):
         assert modes.study_kind(sess, SimpleNamespace(AnalysisType=code)) == name
     assert modes.study_kind(sess, SimpleNamespace(AnalysisType="x")) == "other"

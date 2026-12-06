@@ -872,6 +872,30 @@ class ConnectionPoolAdapter(SolidWorksAdapter):
             ),
         )
 
+    async def add_fatigue_event(
+        self,
+        static_study: str,
+        cycles: int,
+        loading: str = "fully_reversed",
+        loading_ratio: float | None = None,
+        scale: float = 1.0,
+        strength_reduction_factor: float | None = None,
+        study: str | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """add_fatigue_event using pool."""
+        return await self._execute_with_pool(
+            "add_fatigue_event",
+            lambda adapter: adapter.add_fatigue_event(
+                static_study,
+                cycles,
+                loading,
+                loading_ratio,
+                scale,
+                strength_reduction_factor,
+                study,
+            ),
+        )
+
     async def create_flow_project(
         self,
         name: str,

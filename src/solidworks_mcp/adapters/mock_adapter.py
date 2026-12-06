@@ -1951,6 +1951,72 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
             data["ambient_c"] = request["ambient_c"]
         return AdapterResult(status=AdapterResultStatus.SUCCESS, data=data)
 
+    async def add_fatigue_event(
+        self,
+        static_study: str,
+        cycles: int,
+        loading: str = "fully_reversed",
+        loading_ratio: float | None = None,
+        scale: float = 1.0,
+        strength_reduction_factor: float | None = None,
+        study: str | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mock a constant-amplitude fatigue event."""
+        from .solidworks.simulation_fatigue import fatigue_request
+
+        try:
+            request = fatigue_request(
+                static_study,
+                cycles,
+                loading,
+                loading_ratio,
+                scale,
+                strength_reduction_factor,
+            )
+        except ValueError as exc:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
+        failure = self._mock_study_doc_check("add_fatigue_event")
+        if failure:
+            return failure
+        entry, problem = self._mock_study(study)
+        if problem:
+            return problem
+        assert entry is not None
+        if entry.get("study_type") != "fatigue":
+            return AdapterResult(
+                status=AdapterResultStatus.ERROR,
+                error=f"Study {entry['name']!r} is not a fatigue study; create one with "
+                "create_study(study_type='fatigue').",
+            )
+        static, problem = self._mock_study(request["static_study"])
+        if problem:
+            return problem
+        assert static is not None
+        if static.get("study_type", "static") != "static":
+            return AdapterResult(
+                status=AdapterResultStatus.ERROR,
+                error=f"Study {static['name']!r} is not a static study: a fatigue "
+                "event cycles a solved static study.",
+            )
+        if request["strength_reduction_factor"] is not None:
+            entry["kf"] = request["strength_reduction_factor"]
+        events = entry.setdefault("events", [])
+        events.append({**request, "static_study": static["name"]})
+        entry["results"] = None
+        reply: dict[str, Any] = {
+            "study": entry["name"],
+            "event": f"Event-{len(events)}",
+            "static_study": static["name"],
+            "cycles": request["cycles"],
+            "loading": request["loading"],
+            "scale": request["scale"],
+        }
+        if request["loading_ratio"] is not None:
+            reply["loading_ratio"] = request["loading_ratio"]
+        reply["strength_reduction_factor"] = entry.get("kf", 1.0)
+        reply["events"] = len(events)
+        return AdapterResult(status=AdapterResultStatus.SUCCESS, data=reply)
+
     @staticmethod
     def _mock_thermal_kinds(entry: dict[str, Any]) -> list[str]:
         from .solidworks.simulation_thermal import THERMAL_LOADS
@@ -2757,6 +2823,10 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
                 [load["kind"] for load in entry["loads"]],
                 entry.get("transient") is not None,
             )
+        elif entry.get("study_type") == "fatigue":
+            from .solidworks.simulation_fatigue import missing_for_fatigue
+
+            missing = missing_for_fatigue(len(entry.get("events", [])))
         else:
             missing = missing_for_run(
                 material,
@@ -2823,6 +2893,8 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
                 entry["results"]["thermal"] = self._mock_transient(
                     entry["transient"], start[0], base
                 )
+        if entry.get("study_type") == "fatigue":
+            entry["results"]["fatigue"] = self._mock_fatigue(entry)
         return AdapterResult(
             status=AdapterResultStatus.SUCCESS,
             data={
@@ -2832,6 +2904,28 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
                 "adaptive": adaptive,
             },
         )
+
+    @staticmethod
+    def _mock_fatigue(entry: dict[str, Any]) -> dict[str, Any]:
+        """Not engineering: 1e5 cycles at scale 1, halved amplitude zero based."""
+        life = 1e5 * entry.get("kf", 1.0) ** 8
+        damage = 0.0
+        for event in entry["events"]:
+            amplitude = event["scale"] * (
+                0.5 if event["loading"] == "zero_based" else 1
+            )
+            damage += event["cycles"] / (life / amplitude**8)
+        cycles = round(min(4e7, life / max(amplitude, 1e-9) ** 8), 4)
+        return {
+            "life_cycles": {"min": cycles, "min_node": 1, "max": cycles, "max_node": 2},
+            "damage_percent": {
+                "min": round(damage * 100, 4),
+                "min_node": 1,
+                "max": round(damage * 100, 4),
+                "max_node": 2,
+            },
+            "load_factor": {"min": 1.0, "min_node": 1, "max": 1.0, "max_node": 2},
+        }
 
     @staticmethod
     def _mock_transient(
@@ -2898,6 +2992,11 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
                 error=f"Study {entry['name']!r} has no results; call run_study first.",
             )
         kind = entry.get("study_type", "static")
+        if kind == "fatigue":
+            return AdapterResult(
+                status=AdapterResultStatus.SUCCESS,
+                data={"study": entry["name"], "study_type": kind, **raw["fatigue"]},
+            )
         if kind == "thermal":
             return AdapterResult(
                 status=AdapterResultStatus.SUCCESS,

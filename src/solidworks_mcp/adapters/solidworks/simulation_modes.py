@@ -19,7 +19,13 @@ import math
 from typing import Any
 
 #: ``swsAnalysisStudyType_e`` values of the study types the tools create.
-ANALYSIS_TYPE_CODES = {"static": 0, "frequency": 1, "buckling": 2, "thermal": 3}
+ANALYSIS_TYPE_CODES = {
+    "static": 0,
+    "frequency": 1,
+    "buckling": 2,
+    "thermal": 3,
+    "fatigue": 7,
+}
 #: Study types that find modes (and take ``modes``).
 MODAL_TYPES = ("frequency", "buckling")
 #: SOLIDWORKS' default mode counts.

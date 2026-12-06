@@ -406,6 +406,7 @@ TOOL_HINTS: dict[str, ToolHints] = {
     "add_arc_3_point": _adds("3 Point Arc"),
     "add_thermal_load": _adds("Add Thermal Load"),
     "set_thermal_transient": _sets("Set Thermal Transient"),
+    "add_fatigue_event": _adds("Add Fatigue Event"),
     "create_flow_project": _adds("Create Flow Project"),
     "add_flow_boundary": _adds("Add Flow Boundary"),
     "add_flow_goal": _adds("Add Flow Goal"),

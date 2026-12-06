@@ -73,7 +73,7 @@ from .simulation_setup import (
 )
 
 #: Study types the tools create (``simulation_modes`` holds the modal ones).
-STUDY_TYPES = ("static", "frequency", "buckling", "thermal")
+STUDY_TYPES = ("static", "frequency", "buckling", "thermal", "fatigue")
 #: Fixture types, with their ``swsRestraintType_e`` values. ``fixed`` locks
 #: every degree of freedom (on shells, rotations too); ``immovable`` locks
 #: translations only, so shell edges stay free to rotate (a pinned edge);
@@ -157,6 +157,8 @@ MESH_ERRORS = {
 }
 #: Run errors that mean the licence or add-in refused the solve.
 UNAVAILABLE_RUN_ERRORS = frozenset({22})
+#: ``swsRunAnalysisError_NoSNCurve``: a fatigue study's material has no S-N curve.
+NO_SN_CURVE = 9
 #: Run errors that mean a body has no material.
 MATERIAL_RUN_ERRORS = frozenset({13, 19, 20})
 
@@ -545,7 +547,13 @@ def error_name(table: dict[int, str], code: Any) -> str:
 
 
 #: ``swsAnalysisStudyType_e`` values this server names (others: ``other``).
-ANALYSIS_TYPES = {0: "static", 1: "frequency", 2: "buckling", 3: "thermal"}
+ANALYSIS_TYPES = {
+    0: "static",
+    1: "frequency",
+    2: "buckling",
+    3: "thermal",
+    7: "fatigue",
+}
 
 
 def study_type_name(analysis_type: Any) -> str:
@@ -1496,6 +1504,10 @@ class SolidWorksSimulationMixin:
                     thermal_kinds(sess, target),
                     transient_times(sess, target) is not None,
                 )
+            elif kind == "fatigue":
+                from .simulation_fatigue import event_count, missing_for_fatigue
+
+                missing = missing_for_fatigue(event_count(sess, target))
             else:
                 missing = missing_for_run(sess.part_material(), fixtures, loads, kind)
             if missing:
@@ -1503,14 +1515,19 @@ class SolidWorksSimulationMixin:
                     f"Study {target.Name!r} needs {', '.join(missing)} before it "
                     "can run."
                 )
-            state = sess._try(lambda: target.Mesh.MeshState)
-            defaulted = state != _MESH_CURRENT
+            # A fatigue study uses its static study's mesh and results; reading
+            # its static options or meshing it is not needed.
+            fatigue = kind == "fatigue"
+            state = None if fatigue else sess._try(lambda: target.Mesh.MeshState)
+            defaulted = not fatigue and state != _MESH_CURRENT
             if defaulted:
                 # Joints before the mesh: recalculating them discards it, and
                 # an unconnected beam opens a modal solver box (pitfall #54).
                 recalculate_joints_if_beams(sess, target)
                 _mesh(sess, target, "high", None)
-            adaptive = sess.adaptive(target)  # live: unreadable right after a run
+            adaptive = (
+                None if fatigue else sess.adaptive(target)
+            )  # unreadable after a run
             started = time.perf_counter()
             code = target.RunAnalysis()
             elapsed = time.perf_counter() - started
@@ -1518,6 +1535,10 @@ class SolidWorksSimulationMixin:
                 raise SimulationUnavailableError(
                     f"the solve was refused: {error_name(RUN_ERRORS, code)}."
                 )
+            if fatigue and code == NO_SN_CURVE:
+                from .simulation_fatigue import no_curve_message
+
+                raise RuntimeError(no_curve_message(target.Name))
             if code in MATERIAL_RUN_ERRORS:
                 raise RuntimeError(
                     f"The solve failed: {error_name(RUN_ERRORS, code)}. The study "
@@ -1575,6 +1596,16 @@ class SolidWorksSimulationMixin:
                         "element_count": sess._try(lambda: int(mesh.ElementCount)),
                     },
                 }
+            if kind == "fatigue":
+                from .simulation_fatigue import read_fatigue_results
+
+                try:
+                    fatigue = read_fatigue_results(sess, results)
+                except LookupError:
+                    raise LookupError(
+                        f"Study {target.Name!r} has no results; call run_study first."
+                    ) from None
+                return {"study": target.Name, "study_type": kind, **fatigue}
             if kind in MODAL_TYPES:
                 try:
                     modal = read_mode_results(sess, results, kind)
