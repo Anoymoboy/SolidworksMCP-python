@@ -507,7 +507,7 @@ DEFAULT_RULES: tuple[ErrorRule, ...] = (
             r"calculate must be one of: minimum",
             r"is a total over the faces: leave calculate out",
             r"The flow project needs",
-            r"works on a part \(active document type",
+            r"works on a part or an assembly",
             r"The active SOLIDWORKS document is not",
             r"quantities must be a list of: pressure",
             r"points_mm\[\d+\] must be a model point",

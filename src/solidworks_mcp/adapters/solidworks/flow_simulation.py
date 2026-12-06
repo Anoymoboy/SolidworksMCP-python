@@ -408,8 +408,20 @@ class FlowSession:
             RuntimeError: When the faces do not attach.
         """
         from .part_features import resolve_faces, select_entities
+        from .simulation_assembly import (
+            check_items_for_document,
+            is_assembly,
+            resolve_component_items,
+        )
 
-        select_entities(self._adapter, resolve_faces(self._adapter, items), 0, False)
+        assembly = is_assembly(self._adapter)
+        check_items_for_document(items, assembly)
+        handles = (
+            resolve_component_items(self._adapter, items)[0]
+            if assembly
+            else resolve_faces(self._adapter, items)
+        )
+        select_entities(self._adapter, handles, 0, False)
         topology = feature.GetInterface("ITopologyBasedFeature")
         taken = self._try(
             lambda: topology.UpdateReferenciesFromSelection(FROM_SELECTION)
@@ -453,16 +465,17 @@ class FlowSession:
 
 
 def flow_doc_problem(adapter: Any, operation: str) -> Any:
-    """ERROR result unless a part is active."""
+    """ERROR result unless a part or an assembly is active."""
     from .io import _doc_type
     from .simulation import _invalid
 
     if not adapter.currentModel:
         return _invalid("No active model")
     doc_type = _doc_type(adapter)
-    if doc_type is not None and doc_type != 1:
+    if doc_type is not None and doc_type not in (1, 2):
         return _invalid(
-            f"{operation} works on a part (active document type is {doc_type})."
+            f"{operation} works on a part or an assembly (active document type "
+            f"is {doc_type})."
         )
     return None
 

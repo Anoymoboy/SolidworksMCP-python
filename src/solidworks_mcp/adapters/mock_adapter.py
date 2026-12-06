@@ -1979,10 +1979,10 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
             return AdapterResult(
                 status=AdapterResultStatus.ERROR, error="No active model"
             )
-        if getattr(self._current_model, "type", "Part") != "Part":
+        if getattr(self._current_model, "type", "Part") not in ("Part", "Assembly"):
             return AdapterResult(
                 status=AdapterResultStatus.ERROR,
-                error=f"{operation} works on a part.",
+                error=f"{operation} works on a part or an assembly.",
             )
         return None
 
