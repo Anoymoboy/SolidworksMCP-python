@@ -13,6 +13,7 @@ from ..adapters.base import AdapterResult, SolidWorksAdapter
 from ..adapters.solidworks import drawing_balloons as _db
 from ..adapters.solidworks import drawing_dimensions as _dd
 from ..adapters.solidworks import drawing_finish as _df
+from ..adapters.solidworks import drawing_layout as _dl
 from ..adapters.solidworks import drawing_revisions as _dr
 from ..adapters.solidworks import drawing_sheet as _ds
 from ..adapters.solidworks import drawing_views as _dv
@@ -318,6 +319,77 @@ class CreateProjectedViewInput(CompatInput):
         self.view = _dv.view_name(self.view)
         self.side = _dv.choice(self.side, _dv.SIDES, "side")
         self.position_mm = _dv.sheet_point(self.position_mm)
+
+
+class MoveDrawingViewInput(CompatInput):
+    """Input schema for moving a drawing view.
+
+    Attributes:
+        view (str): The view's name.
+        position_mm (list[float]): Where its centre goes on the sheet.
+        break_alignment (bool): Free the view from its alignment first.
+    """
+
+    view: str = Field(description="The view to move, e.g. 'Drawing View2'")
+    position_mm: list[float] = Field(
+        description="Sheet point [x, y] in mm for the view's centre",
+        json_schema_extra={"items": {"type": "number"}},
+    )
+    break_alignment: bool = Field(
+        default=False,
+        description="Free a projected view from its parent's alignment first, so "
+        "it can go anywhere",
+    )
+
+    def model_post_init(self, __context: Any) -> None:
+        self.view = _dv.view_name(self.view)
+        self.position_mm = _dv.sheet_point(self.position_mm) or []
+
+
+class AlignDrawingViewInput(CompatInput):
+    """Input schema for aligning a drawing view.
+
+    Attributes:
+        view (str): The view to line up.
+        to_view (str | None): The view to line it up with.
+        direction (str): ``horizontal``, ``vertical`` or ``none``.
+    """
+
+    view: str = Field(description="The view to line up, e.g. 'Drawing View3'")
+    to_view: str | None = Field(
+        default=None,
+        description="The view to line it up with (not needed for direction 'none')",
+    )
+    direction: str = Field(
+        default="horizontal",
+        description="'horizontal' (same height), 'vertical' (same x) or 'none' "
+        "(remove its alignment)",
+    )
+
+    def model_post_init(self, __context: Any) -> None:
+        self.view = _dv.view_name(self.view)
+        self.direction = _dv.choice(self.direction, _dl.DIRECTIONS, "direction")
+        if self.direction != "none":
+            self.to_view = _dv.view_name(self.to_view, "to_view")
+
+
+class SetViewScaleInput(CompatInput):
+    """Input schema for a view's scale.
+
+    Attributes:
+        view (str): The view's name.
+        scale (str | float): A ratio such as ``"2:1"``, a number, or ``"sheet"``.
+    """
+
+    view: str = Field(description="The view, e.g. 'Drawing View3'")
+    scale: str | float = Field(
+        description="The view's own scale, '2:1' or 2 (0.5 is 1:2), or 'sheet' to "
+        "follow the sheet's scale"
+    )
+
+    def model_post_init(self, __context: Any) -> None:
+        self.view = _dv.view_name(self.view)
+        _dl.scale_request(self.scale)
 
 
 class UpdateSheetFormatInput(CompatInput):
@@ -1093,6 +1165,116 @@ async def register_drawing_tools(
         require_success(result, "Failed to create the projected view")
         return _view_reply(result, "projected view")
 
+    def _layout_reply(result: AdapterResult[Any], what: str) -> dict[str, Any]:
+        data = result.data or {}
+        held = data.get("held_by_alignment") or []
+        note = (
+            f"; kept in line with its parent on {', '.join(held)} "
+            "(break_alignment to free it)"
+            if held
+            else ""
+        )
+        return {
+            "status": "success",
+            "message": f"{what} {data.get('name')}: centre {data.get('position_mm')} "
+            f"mm, scale {data.get('scale')}, {data.get('alignment')}{note}",
+            "data": data,
+            "execution_time": result.execution_time,
+        }
+
+    @mcp.tool()
+    async def move_drawing_view(input_data: MoveDrawingViewInput) -> dict[str, Any]:
+        """Move a drawing view so its centre is at a sheet point.
+
+        Views projected from it move with it; a projected view stays in line
+        with its parent unless `break_alignment` is set (the reply's
+        `held_by_alignment` names the axes it was kept on). Needs: an active
+        drawing with the view. Changes: the view's place on the sheet.
+        Returns: `data` with the view read back and every view's centre in
+        `views` (sheet mm).
+
+        Args:
+            input_data: `view` and `position_mm` are required.
+
+        Returns:
+            dict[str, Any]: The view, read back.
+        """
+        input_data = normalize_input(input_data, MoveDrawingViewInput)
+        require_capability(
+            adapter,
+            "move_drawing_view",
+            "The active adapter does not support move_drawing_view; the view was "
+            "not moved.",
+        )
+        result = await adapter.move_drawing_view(
+            input_data.view, input_data.position_mm, input_data.break_alignment
+        )
+        require_success(result, "Failed to move the view")
+        return _layout_reply(result, "Moved")
+
+    @mcp.tool()
+    async def align_drawing_view(input_data: AlignDrawingViewInput) -> dict[str, Any]:
+        """Line a drawing view up with another, or free it from its alignment.
+
+        `horizontal` puts the view's centre at the other's height,
+        `vertical` at its x; the view then stays in line when either moves.
+        `none` removes the view's alignment. Needs: an active drawing with
+        both views. Changes: the view's place and alignment. Returns: `data`
+        with the view read back, `aligned_to` and `direction`.
+
+        Args:
+            input_data: `view` is required; `to_view` unless `direction` is
+                `none`.
+
+        Returns:
+            dict[str, Any]: The view, read back.
+        """
+        input_data = normalize_input(input_data, AlignDrawingViewInput)
+        require_capability(
+            adapter,
+            "align_drawing_view",
+            "The active adapter does not support align_drawing_view; the view was "
+            "not changed.",
+        )
+        result = await adapter.align_drawing_view(
+            input_data.view, input_data.to_view, input_data.direction
+        )
+        require_success(result, "Failed to align the view")
+        data = result.data or {}
+        what = (
+            f"Aligned ({data.get('direction')} with {data.get('aligned_to')})"
+            if data.get("aligned_to")
+            else "Freed"
+        )
+        return _layout_reply(result, what)
+
+    @mcp.tool()
+    async def set_view_scale(input_data: SetViewScaleInput) -> dict[str, Any]:
+        """Give one drawing view its own scale, or put it back on the sheet's.
+
+        `scale` is a ratio such as "2:1" or a number (0.5 is 1:2); "sheet"
+        makes the view follow the sheet scale again (set_sheet_scale changes
+        that). Needs: an active drawing with the view. Changes: the view's
+        scale. Returns: `data` with the view read back and
+        `uses_sheet_scale`.
+
+        Args:
+            input_data: `view` and `scale` are required.
+
+        Returns:
+            dict[str, Any]: The view, read back.
+        """
+        input_data = normalize_input(input_data, SetViewScaleInput)
+        require_capability(
+            adapter,
+            "set_view_scale",
+            "The active adapter does not support set_view_scale; the view was not "
+            "changed.",
+        )
+        result = await adapter.set_view_scale(input_data.view, input_data.scale)
+        require_success(result, "Failed to set the view scale")
+        return _layout_reply(result, "Scaled")
+
     def _sheets_text(data: dict[str, Any]) -> str:
         return ", ".join(
             f"{x['name']}{'*' if x.get('current') else ''} "
@@ -1635,5 +1817,5 @@ async def register_drawing_tools(
             "execution_time": result.execution_time,
         }
 
-    tool_count = 25  # Number of tools registered
+    tool_count = 28  # Number of tools registered
     return tool_count

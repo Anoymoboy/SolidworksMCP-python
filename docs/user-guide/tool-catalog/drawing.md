@@ -4,7 +4,7 @@ Create and edit 2-D technical drawings: add sheets and projected/section/detail/
 
 > **Prerequisite:** An active SolidWorks Drawing (.slddrw) document.
 
-**Total tools in this category: 25**
+**Total tools in this category: 28**
 
 ---
 
@@ -240,6 +240,24 @@ sheet and its views (`views_removed`); the only sheet can't be deleted.
 
 ```json
 {"name": "Sheet1"}
+```
+
+---
+
+### `move_drawing_view` / `align_drawing_view` / `set_view_scale`
+
+Lay out the sheet. `move_drawing_view` puts a view's centre at a sheet
+point (mm); views projected from it move along. A projected view stays in
+line with its parent (`held_by_alignment` names the axis) unless
+`break_alignment` is set. `align_drawing_view` lines a view up
+`horizontal`ly or `vertical`ly with another, or frees it (`none`).
+`set_view_scale` gives one view its own scale (`"2:1"`, 0.5) or puts it
+back on the sheet's (`"sheet"`).
+
+```json
+{"view": "Drawing View2", "position_mm": [230, 100], "break_alignment": true}
+{"view": "Drawing View3", "to_view": "Drawing View1", "direction": "vertical"}
+{"view": "Drawing View3", "scale": "2:1"}
 ```
 
 ---

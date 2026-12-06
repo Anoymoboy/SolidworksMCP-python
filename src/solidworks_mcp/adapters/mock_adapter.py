@@ -6476,6 +6476,153 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
             data={"deleted": found, "views_removed": views, **self._mock_sheet_list()},
         )
 
+    def _mock_layout_view(
+        self, operation: str, name: str
+    ) -> dict[str, Any] | AdapterResult[dict[str, Any]]:
+        guard = self._mock_doc_error({"Drawing"}, operation)
+        if guard is not None:
+            return guard
+        raw = self._mock_view(name)
+        if isinstance(raw, str):
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=raw)
+        return raw
+
+    def _mock_shift(self, raw: dict[str, Any], dx: float, dy: float) -> None:
+        out = raw["outline_mm"]
+        raw["outline_mm"] = [
+            round(out[0] + dx, 3),
+            round(out[1] + dy, 3),
+            round(out[2] + dx, 3),
+            round(out[3] + dy, 3),
+        ]
+
+    def _mock_centres(self) -> dict[str, Any]:
+        from .solidworks import drawing_views as _dv
+
+        return {
+            n: _dv.describe(self._drawing_view_info[n])["position_mm"]
+            for n in self._drawing_views
+            if n in self._drawing_view_info
+        }
+
+    async def move_drawing_view(
+        self, view: str, position_mm: list[float], break_alignment: bool = False
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mock moving a view: free views go where asked."""
+        from .solidworks import drawing_views as _dv
+
+        try:
+            name = _dv.view_name(view)
+            target = _dv.sheet_point(position_mm)
+            if target is None:
+                raise ValueError("position_mm must be a sheet point [x, y] in mm.")
+        except ValueError as exc:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
+        raw = self._mock_layout_view("move_drawing_view", name)
+        if isinstance(raw, AdapterResult):
+            return raw
+        now = _dv.describe(raw)["position_mm"]
+        self._mock_shift(raw, target[0] - now[0], target[1] - now[1])
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data={
+                **_dv.describe(raw),
+                "alignment": "free",
+                "requested_mm": target,
+                "held_by_alignment": [],
+                "views": self._mock_centres(),
+            },
+        )
+
+    async def align_drawing_view(
+        self, view: str, to_view: str | None = None, direction: str = "horizontal"
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mock lining a view up with another."""
+        from .solidworks import drawing_layout as _dl
+        from .solidworks import drawing_views as _dv
+
+        try:
+            name = _dv.view_name(view)
+            way = _dv.choice(direction, _dl.DIRECTIONS, "direction")
+            base = None if way == "none" else _dv.view_name(to_view, "to_view")
+            if base is not None and base.casefold() == name.casefold():
+                raise ValueError("to_view must be another view.")
+        except ValueError as exc:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
+        raw = self._mock_layout_view("align_drawing_view", name)
+        if isinstance(raw, AdapterResult):
+            return raw
+        if base is None:
+            return AdapterResult(
+                status=AdapterResultStatus.SUCCESS,
+                data={
+                    **_dv.describe(raw),
+                    "alignment": "free",
+                    "aligned_to": None,
+                    "direction": "none",
+                },
+            )
+        other = self._mock_layout_view("align_drawing_view", base)
+        if isinstance(other, AdapterResult):
+            return other
+        here, there = (
+            _dv.describe(raw)["position_mm"],
+            _dv.describe(other)["position_mm"],
+        )
+        if way == "horizontal":
+            self._mock_shift(raw, 0.0, there[1] - here[1])
+        else:
+            self._mock_shift(raw, there[0] - here[0], 0.0)
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data={
+                **_dv.describe(raw),
+                "alignment": "aligned",
+                "aligned_to": other["name"],
+                "direction": way,
+                "views": self._mock_centres(),
+            },
+        )
+
+    async def set_view_scale(
+        self, view: str, scale: Any
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mock a view's own scale; the sheet's is 1:1."""
+        from .solidworks import drawing_layout as _dl
+        from .solidworks import drawing_views as _dv
+
+        try:
+            name = _dv.view_name(view)
+            ratio = _dl.scale_request(scale)
+        except ValueError as exc:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
+        raw = self._mock_layout_view("set_view_scale", name)
+        if isinstance(raw, AdapterResult):
+            return raw
+        s1, s2 = ratio or (1.0, 1.0)
+        old, new = raw["scale_decimal"], s1 / s2
+        out = raw["outline_mm"]
+        cx, cy = (out[0] + out[2]) / 2, (out[1] + out[3]) / 2
+        hw, hh = (out[2] - out[0]) / 2 * new / old, (out[3] - out[1]) / 2 * new / old
+        raw.update(
+            scale_ratio=[s1, s2],
+            scale_decimal=new,
+            outline_mm=[
+                round(cx - hw, 3),
+                round(cy - hh, 3),
+                round(cx + hw, 3),
+                round(cy + hh, 3),
+            ],
+        )
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data={
+                **_dv.describe(raw),
+                "alignment": "free",
+                "uses_sheet_scale": ratio is None,
+            },
+        )
+
     async def add_surface_finish(
         self,
         view: str,

@@ -297,8 +297,8 @@ Extends `IModelDoc2` for drawings: sheets, views, annotations, BOM tables, revis
 | Revision table (`InsertRevisionTable2`, `AddRevision`) | Implemented | `add_revision`, `list_revisions` |
 | General table | **Missing** (Low) | Custom tables |
 | `IView::GetOutline`, `ModelToViewTransform` | Implemented | `analyze_drawing_views`; model points mapped onto the sheet |
-| `IView::ScaleX` / `ScaleY` | **Missing** (Medium) | Per-view scale control |
-| Move/align views | **Missing** (Medium) | View layout management |
+| Per-view scale (`IView::ScaleRatio`, `UseSheetScale`) | Implemented | `set_view_scale` |
+| Move/align views (`IView::Position`, `AlignWithView`) | Implemented | `move_drawing_view`, `align_drawing_view` |
 | Break view | **Missing** (Low) | Broken-out section |
 | Crop view | **Missing** (Low) | Cropped view boundary |
 | Dimension in drawing (`AddDimension2`) | Implemented | `add_dimension` (not in detail views) |

@@ -2077,6 +2077,40 @@ class SolidWorksAdapter(ABC):
         """
         return self._not_implemented("add_surface_finish")
 
+    async def move_drawing_view(
+        self, view: str, position_mm: list[float], break_alignment: bool = False
+    ) -> AdapterResult[dict[str, Any]]:
+        """Move a view so its centre is at a sheet point (mm).
+
+        Returns:
+            AdapterResult[dict[str, Any]]: The view read back with its
+            ``alignment``, ``requested_mm``, ``held_by_alignment`` (axes an
+            alignment kept it on) and every view's centre in ``views``.
+        """
+        return self._not_implemented("move_drawing_view")
+
+    async def align_drawing_view(
+        self, view: str, to_view: str | None = None, direction: str = "horizontal"
+    ) -> AdapterResult[dict[str, Any]]:
+        """Line a view up with another (``horizontal``, ``vertical``) or free it (``none``).
+
+        Returns:
+            AdapterResult[dict[str, Any]]: The view read back with
+            ``alignment``, ``aligned_to`` and ``direction``.
+        """
+        return self._not_implemented("align_drawing_view")
+
+    async def set_view_scale(
+        self, view: str, scale: Any
+    ) -> AdapterResult[dict[str, Any]]:
+        """Give a view its own scale (``"2:1"``, 0.5) or the sheet's (``"sheet"``).
+
+        Returns:
+            AdapterResult[dict[str, Any]]: The view read back with
+            ``uses_sheet_scale``.
+        """
+        return self._not_implemented("set_view_scale")
+
     async def list_revisions(self) -> AdapterResult[dict[str, Any]]:
         """The current sheet's revision table.
 

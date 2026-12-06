@@ -1,8 +1,8 @@
 {
  "tools": {
-  "total": 291,
+  "total": 294,
   "by_level": {
-   "stable": 232,
+   "stable": 235,
    "beta": 21,
    "experimental": 9,
    "planned": 29
@@ -413,6 +413,13 @@
     "level": "stable",
     "reason": "",
     "summary": "Unfold some or all bends of a sheet metal part as an Unfold feature, e.g. to cut across a bend while it is flat."
+   },
+   {
+    "name": "align_drawing_view",
+    "family": "drawing",
+    "level": "stable",
+    "reason": "",
+    "summary": "Line a drawing view up with another, or free it from its alignment."
    },
    {
     "name": "analyze_drawing_annotations",
@@ -1598,6 +1605,13 @@
     "summary": "Join two or more weldment members that meet at a sketch point in one mitred corner, e.g. a leg and two rails."
    },
    {
+    "name": "move_drawing_view",
+    "family": "drawing",
+    "level": "stable",
+    "reason": "",
+    "summary": "Move a drawing view so its centre is at a sheet point."
+   },
+   {
     "name": "move_face",
     "family": "surfacing",
     "level": "stable",
@@ -1857,6 +1871,13 @@
     "summary": "Set the active document's length units: mm, cm, m, in or ft."
    },
    {
+    "name": "set_view_scale",
+    "family": "drawing",
+    "level": "stable",
+    "reason": "",
+    "summary": "Give one drawing view its own scale, or put it back on the sheet's."
+   },
+   {
     "name": "sketch_chamfer",
     "family": "sketching",
     "level": "stable",
@@ -2054,7 +2075,7 @@
    "total": 2838
   },
   "api": {
-   "covered": 452,
+   "covered": 455,
    "total": 5985
   },
   "interfaces": [

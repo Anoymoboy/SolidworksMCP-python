@@ -1235,6 +1235,35 @@ class ConnectionPoolAdapter(SolidWorksAdapter):
             ),
         )
 
+    async def move_drawing_view(
+        self, view: str, position_mm: list[float], break_alignment: bool = False
+    ) -> AdapterResult[dict[str, Any]]:
+        """move_drawing_view using pool."""
+        return await self._execute_with_pool(
+            "move_drawing_view",
+            lambda adapter: adapter.move_drawing_view(
+                view, position_mm, break_alignment
+            ),
+        )
+
+    async def align_drawing_view(
+        self, view: str, to_view: str | None = None, direction: str = "horizontal"
+    ) -> AdapterResult[dict[str, Any]]:
+        """align_drawing_view using pool."""
+        return await self._execute_with_pool(
+            "align_drawing_view",
+            lambda adapter: adapter.align_drawing_view(view, to_view, direction),
+        )
+
+    async def set_view_scale(
+        self, view: str, scale: Any
+    ) -> AdapterResult[dict[str, Any]]:
+        """set_view_scale using pool."""
+        return await self._execute_with_pool(
+            "set_view_scale",
+            lambda adapter: adapter.set_view_scale(view, scale),
+        )
+
     async def list_revisions(self) -> AdapterResult[dict[str, Any]]:
         """list_revisions using pool."""
         return await self._execute_with_pool(
