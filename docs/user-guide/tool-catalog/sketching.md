@@ -4,7 +4,7 @@ Build 2-D sketch geometry (lines, circles, arcs, splines, polygons) and apply ge
 
 > **Prerequisite:** An active part document with an active sketch edit session.
 
-**Total tools in this category: 26**
+**Total tools in this category: 27**
 
 ---
 
@@ -536,6 +536,18 @@ outline edge count. An unknown font name is drawn in a substitute font.
 
 ```json
 {"text": "MCP", "x": 10, "y": 15, "height": 8, "font": "Arial"}
+```
+
+---
+
+### `add_arc_3_point`
+
+Draw an arc from `start_mm` to `end_mm` through `through_mm` (sketch mm)
+when you know points on it rather than its centre (`add_arc`). The reply
+gives the centre, radius and length; three points on one line are refused.
+
+```json
+{"start_mm": [-20, 0], "end_mm": [20, 0], "through_mm": [0, 20]}
 ```
 
 ---

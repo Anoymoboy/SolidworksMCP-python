@@ -2259,6 +2259,17 @@ class SolidWorksAdapter(ABC):
         """
         return self._not_implemented("add_sketch_text")
 
+    async def add_arc_3_point(
+        self, start_mm: list[float], end_mm: list[float], through_mm: list[float]
+    ) -> AdapterResult[dict[str, Any]]:
+        """Add an arc from start to end through a third point to the open sketch.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``id``, the points, ``center_mm``,
+            ``radius_mm`` and ``length_mm`` (read back).
+        """
+        return self._not_implemented("add_arc_3_point")
+
     async def sketch_intersection_curve(
         self, face_points_mm: list[list[float]]
     ) -> AdapterResult[dict[str, Any]]:

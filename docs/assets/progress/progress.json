@@ -1,8 +1,8 @@
 {
  "tools": {
-  "total": 306,
+  "total": 307,
   "by_level": {
-   "stable": 247,
+   "stable": 248,
    "beta": 21,
    "experimental": 9,
    "planned": 29
@@ -56,6 +56,13 @@
     "level": "stable",
     "reason": "",
     "summary": "Draw a circular arc in the open sketch from its centre, start point and end point, in mm."
+   },
+   {
+    "name": "add_arc_3_point",
+    "family": "sketching",
+    "level": "stable",
+    "reason": "",
+    "summary": "Draw an arc from a start point to an end point through a third point (3 Point Arc)."
    },
    {
     "name": "add_balloons",

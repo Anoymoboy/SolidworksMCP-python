@@ -2486,6 +2486,19 @@ Measured on SOLIDWORKS 2025 (`spikes/assembly/probe_component_pattern.py`,
   is turned, so compare centres of mass, not origins.
 - `insert_component` takes millimetres.
 
+## 82. 3-point arcs, and the dome that builds nothing
+
+Measured on SOLIDWORKS 2025 (`spikes/sketch_edits/probe_3point_arc.py`,
+`spikes/features/probe_dome.py`):
+
+- `ISketchManager.Create3PointArc(start, end, through)` (sketch metres)
+  draws the arc; with three points on one line it still returns an object
+  and adds nothing, so check the points and read the length back.
+- `IModelDoc2.InsertDome(height, reverse, elliptic)` with a planar face
+  selected returns None, adds no feature and leaves the volume unchanged,
+  elliptic or reversed. `IFeatureManager` has no `InsertDome` and
+  `swFeatureNameID_e` has no dome: there is no route to a dome.
+
 ## Adapter wiring traps — not COM, same silent-failure shape
 
 These are not SolidWorks issues, but they fail the same way: the code imports, the tests

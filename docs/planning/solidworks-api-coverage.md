@@ -248,7 +248,7 @@ Extends `IModelDoc2` for parts: body operations, material assignment, sheet meta
 | Multi-body: `InsertCombineFeature` | Implemented | `combine_bodies` (add, subtract, common; bodies by a point) |
 | `InsertShell` | Implemented | `add_shell` (`IModelDoc2.InsertFeatureShell`) |
 | `InsertRib` | Implemented | `add_rib` |
-| `InsertDome` | **Missing** (Low) | Dome feature |
+| `InsertDome` | No API route | Runs and builds nothing on 2025; no `CreateDefinition` ID (pitfall #82) |
 | `InsertSplit` | Implemented | `split_body` (`PreSplitBody` / `PostSplitBody2`, by a plane) |
 
 ---
@@ -347,7 +347,7 @@ Extends `IModelDoc2` for drawings: sheets, views, annotations, BOM tables, revis
 | `SketchChamfer` | Implemented | `sketch_chamfer` |
 | Dynamic mirror (live symmetry) | **Missing** (Low) | `ISketchManager::InsertSketchMirror` |
 | Sketch picture / texture | **Missing** (Low) | Import image as sketch reference |
-| 3-point arc | **Missing** (Low) | `CreateArc` 3-point variant |
+| 3-point arc (`Create3PointArc`) | Implemented | `add_arc_3_point` |
 | Parabolic / conic arc | **Missing** (Low) | Conic sections |
 
 ---
@@ -371,7 +371,7 @@ Extends `IModelDoc2` for drawings: sheets, views, annotations, BOM tables, revis
 | Cosmetic thread (`InsertCosmeticThread3`) | Implemented (ISO) | `add_cosmetic_thread` |
 | Hole Wizard (`HoleWizard5`) | Implemented (ISO) | `add_hole`: simple, counterbore, countersink, tapped (with cosmetic threads); ANSI sizes not yet |
 | Draft feature (`InsertMultiFaceDraft`) | Implemented (neutral plane) | `add_draft`; parting-line and step drafts not yet |
-| `InsertDome` | **Missing** (Low) | Dome feature |
+| `InsertDome` | No API route | Runs and builds nothing on 2025; no `CreateDefinition` ID (pitfall #82) |
 | `InsertSplit` | Implemented | `split_body` |
 | `InsertScale` | **Missing** (Low) | Scale body |
 | Thicken (`FeatureBossThicken`) | Implemented | `thicken_surface` (side 1, side 2, both, fill volume) |
@@ -772,7 +772,7 @@ refuses curved edges with the reason. `export_flat_pattern` writes the DXF.
 | Feature | SW API Method | Notes |
 |---|---|---|
 | Rib feature | `IFeatureManager::InsertRib` | Plastic-part ribs |
-| Dome feature | `IFeatureManager::InsertDome` | Curved dome |
+| ~~Dome feature~~ | `IModelDoc2::InsertDome` | No API route on 2025 (pitfall #82) |
 | Split body | `IFeatureManager::InsertSplit` | Multi-body splitting |
 | Wrap feature | `IFeatureManager::InsertWrap2` | Wrap sketch on curved surface |
 | Deform feature | `IFeatureManager::InsertDeform` | Flex/deform body |

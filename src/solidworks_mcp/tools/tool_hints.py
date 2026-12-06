@@ -403,6 +403,7 @@ TOOL_HINTS: dict[str, ToolHints] = {
     "pattern_components_linear": _adds("Linear Component Pattern"),
     "pattern_components_circular": _adds("Circular Component Pattern"),
     "mirror_components": _adds("Mirror Components"),
+    "add_arc_3_point": _adds("3 Point Arc"),
     "sketch_tutorial_simple_hole": _adds("Tutorial: Hole Sketch"),
     "tutorial_simple_hole": _adds("Tutorial: Simple Hole"),
     # template_management
