@@ -301,3 +301,36 @@ def test_run_child(monkeypatch: pytest.MonkeyPatch) -> None:
     )
     with pytest.raises(RuntimeError, match="did not read"):
         ff.run_child("1.fld", "2025", {})
+
+
+def test_grid_points_cover_each_plane() -> None:
+    grid = {
+        "plane": "xy",
+        "offset_mm": 5.0,
+        "bounds_mm": [0, 2, 0, 4],
+        "width": 2,
+        "height": 2,
+    }
+    rows = ff.grid_points(grid)
+    assert rows == [
+        [[0.5, 3.0, 5.0], [1.5, 3.0, 5.0]],
+        [[0.5, 1.0, 5.0], [1.5, 1.0, 5.0]],
+    ]
+    assert ff.grid_points({**grid, "plane": "yz"})[0][0] == [5.0, 0.5, 3.0]
+    assert ff.grid_points({**grid, "plane": "xz"})[0][0] == [0.5, 5.0, 3.0]
+
+
+def test_read_field_samples_a_grid() -> None:
+    api = _Api()
+    grid = {
+        "plane": "xy",
+        "offset_mm": 0.0,
+        "bounds_mm": [-12, 4, 0, 2],
+        "width": 2,
+        "height": 1,
+    }
+    request = {**ff.field_request(["velocity"], None), "grid": grid}
+
+    got = ff.read_field(api, PART, "2025", request)
+
+    assert got["grid"] == [[None, 0.02]]

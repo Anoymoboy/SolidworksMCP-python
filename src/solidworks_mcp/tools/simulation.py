@@ -20,6 +20,7 @@ from ..adapters.base import AdapterResult, SolidWorksAdapter
 from ..adapters.solidworks import flow_conditions as _cond
 from ..adapters.solidworks import flow_field as _field
 from ..adapters.solidworks import flow_heat as _heat
+from ..adapters.solidworks import flow_plot as _plot
 from ..adapters.solidworks import flow_simulation as _flow
 from ..adapters.solidworks import simulation as _sim
 from ..adapters.solidworks import simulation_assembly as _asm
@@ -822,6 +823,45 @@ class SetFlowMeshInput(CompatInput):
 
     def model_post_init(self, __context: Any) -> None:
         _cond.mesh_level(self.level)
+
+
+class ExportFlowPlotInput(CompatInput):
+    """Input schema for a colour map of a flow result on a plane.
+
+    Attributes:
+        quantity (str): What to draw.
+        plane (str): xy, yz or xz.
+        offset_mm (float): The plane's position along its normal.
+        bounds_mm (list[float]): [u_min, u_max, v_min, v_max].
+        output_path (str): The .png to write.
+        pixels (int | None): The image's longest side.
+        project (str | None): Project name.
+    """
+
+    quantity: str = Field(
+        description="A get_flow_field quantity: velocity, pressure, temperature, "
+        "velocity_x, ..."
+    )
+    plane: str = Field(
+        description="'xy' (at z = offset_mm), 'yz' (at x = offset_mm) or 'xz' "
+        "(at y = offset_mm)"
+    )
+    offset_mm: float = Field(description="The plane's position along its normal, mm")
+    bounds_mm: list[float] = Field(
+        description="[u_min, u_max, v_min, v_max] in mm on the plane's two axes in "
+        "order (x, y for xy; y, z for yz; x, z for xz)"
+    )
+    output_path: str = Field(description="Absolute path of the .png to write")
+    pixels: int | None = Field(
+        default=None, description="The image's longest side, 8 to 400 (200 by default)"
+    )
+    project: str | None = _PROJECT_FIELD
+
+    def model_post_init(self, __context: Any) -> None:
+        self.quantity = _field.field_request([self.quantity], None)["quantities"][0]
+        self.plane = _plot.plot_request(
+            self.plane, self.offset_mm, self.bounds_mm, self.pixels, self.output_path
+        )["plane"]
 
 
 def _goals_text(goals: list[dict[str, Any]]) -> str:
@@ -1991,4 +2031,42 @@ async def register_simulation_tools(
         data = result.data or {}
         return _success(result, f"Global mesh level {data.get('level')}")
 
-    return 25
+    @mcp.tool()
+    async def export_flow_plot(input_data: ExportFlowPlotInput) -> dict[str, Any]:
+        """Write a colour map of a solved flow result on a plane to a PNG file.
+
+        Samples the quantity on a grid across a plane through the part (e.g.
+        the xy plane at z = 0 through a pipe's axis) and draws it blue (low)
+        to red (high), grey outside the fluid, with a colour bar on the right
+        (top = max). Use it to see where flow speeds up, separates or heats.
+        Needs: a project solved with run_flow_project. Changes: writes the
+        PNG. Returns: `data` with `path`, `quantity`, `unit`, `min` and `max`
+        drawn, `in_fluid_fraction`, the plane and the image size.
+
+        Args:
+            input_data: `quantity`, `plane`, `offset_mm`, `bounds_mm` and
+                `output_path` required; `pixels` and `project` optional.
+
+        Returns:
+            dict[str, Any]: The image and its range.
+        """
+        input_data = normalize_input(input_data, ExportFlowPlotInput)
+        _supports("export_flow_plot")
+        result = await adapter.export_flow_plot(
+            input_data.quantity,
+            input_data.plane,
+            input_data.offset_mm,
+            input_data.bounds_mm,
+            input_data.output_path,
+            input_data.pixels,
+            input_data.project,
+        )
+        require_success(result, context="Failed to export the flow plot")
+        data = result.data or {}
+        return _success(
+            result,
+            f"Wrote {data.get('path')}: {data.get('quantity')} {data.get('min'):.6g} "
+            f"to {data.get('max'):.6g} {data.get('unit')}",
+        )
+
+    return 26

@@ -176,20 +176,63 @@ def read_field(
         }
     points = []
     for point in request["points_mm"]:
-        row: dict[str, Any] = {"point_mm": point}
-        try:
-            probe = results.CreateParametersEvaluatorAtPoint(
-                *(v / 1000.0 for v in point), True
-            )
-        except Exception:  # noqa: BLE001 - outside the fluid: no evaluator
-            probe = None
-        row["in_fluid"] = probe is not None
+        probe = _probe(results, point)
+        row: dict[str, Any] = {"point_mm": point, "in_fluid": probe is not None}
         for name in request["quantities"]:
-            got = None if probe is None else probe.Evaluate2(QUANTITIES[name][0])
-            row[name] = float(got[1]) if got and got[0] else None
+            row[name] = _value(probe, QUANTITIES[name][0])
         points.append(row)
+    answer: dict[str, Any] = {
+        "result_file": path,
+        "quantities": quantities,
+        "points": points,
+    }
+    grid = request.get("grid")
+    if grid:
+        marker = QUANTITIES[request["quantities"][0]][0]
+        answer["grid"] = [
+            [_value(_probe(results, point), marker) for point in row]
+            for row in grid_points(grid)
+        ]
     call(api, "UnloadProductAPI")
-    return {"result_file": path, "quantities": quantities, "points": points}
+    return answer
+
+
+def _probe(results: Any, point_mm: list[float]) -> Any:
+    """The evaluator at a point, or None outside the fluid."""
+    try:
+        return results.CreateParametersEvaluatorAtPoint(
+            *(v / 1000.0 for v in point_mm), True
+        )
+    except Exception:  # noqa: BLE001 - outside the fluid: no evaluator
+        return None
+
+
+def _value(probe: Any, marker: int) -> float | None:
+    got = None if probe is None else probe.Evaluate2(marker)
+    return float(got[1]) if got and got[0] else None
+
+
+#: plane -> (the u axis, the v axis, the fixed axis) as indexes of x, y, z.
+PLANES = {"xy": (0, 1, 2), "yz": (1, 2, 0), "xz": (0, 2, 1)}
+
+
+def grid_points(grid: dict[str, Any]) -> list[list[list[float]]]:
+    """Model points (mm) of an image grid, rows from the top (largest v) down."""
+    u_axis, v_axis, w_axis = PLANES[grid["plane"]]
+    u0, u1, v0, v1 = grid["bounds_mm"]
+    width, height = grid["width"], grid["height"]
+    rows = []
+    for j in range(height):
+        v = v1 - (j + 0.5) * (v1 - v0) / height
+        row = []
+        for i in range(width):
+            point = [0.0, 0.0, 0.0]
+            point[u_axis] = u0 + (i + 0.5) * (u1 - u0) / width
+            point[v_axis] = v
+            point[w_axis] = grid["offset_mm"]
+            row.append(point)
+        rows.append(row)
+    return rows
 
 
 def main(argv: list[str]) -> int:

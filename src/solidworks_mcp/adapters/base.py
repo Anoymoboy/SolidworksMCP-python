@@ -1499,6 +1499,24 @@ class SolidWorksAdapter(ABC):
         """
         return self._not_implemented("set_flow_mesh")
 
+    async def export_flow_plot(
+        self,
+        quantity: str,
+        plane: str,
+        offset_mm: float,
+        bounds_mm: list[float],
+        output_path: str,
+        pixels: int | None = None,
+        project: str | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Write a colour map of a solved flow quantity on a plane as a PNG.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``path``, ``quantity``, ``unit``,
+            ``min``, ``max``, ``in_fluid_fraction``, the plane and the size.
+        """
+        return self._not_implemented("export_flow_plot")
+
     async def add_remote_load(
         self,
         faces: list[Any],

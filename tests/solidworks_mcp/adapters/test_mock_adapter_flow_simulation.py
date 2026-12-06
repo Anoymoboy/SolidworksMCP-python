@@ -170,3 +170,28 @@ async def test_conditions_need_a_part() -> None:
     mesh = await empty.set_flow_mesh(3)
 
     assert ambient.error == "No active model" == mesh.error
+
+
+@pytest.mark.asyncio
+async def test_flow_plot(tmp_path) -> None:  # noqa: ANN001
+    adapter = await _block()
+    out = str(tmp_path / "v.png")
+    none_yet = await adapter.export_flow_plot("velocity", "xy", 0, [0, 1, 0, 1], out)
+    await adapter.create_flow_project("Pipe")
+    await adapter.add_flow_boundary(["mock:0"], "inlet_velocity", 0.01)
+    await adapter.add_flow_boundary(["mock:1"], "environment_pressure", 101325)
+    await adapter.add_flow_goal(["mock:1"], "volume_flow")
+    unsolved = await adapter.export_flow_plot("velocity", "xy", 0, [0, 1, 0, 1], out)
+    await adapter.run_flow_project()
+    made = await adapter.export_flow_plot("Velocity", "yx", 0, [-6, 6, 0, 200], out, 50)
+    bad = await adapter.export_flow_plot("velocity", "ab", 0, [0, 1, 0, 1], out)
+    empty = MockSolidWorksAdapter({})
+    await empty.connect()
+    no_part = await empty.export_flow_plot("velocity", "xy", 0, [0, 1, 0, 1], out)
+
+    assert "has no flow project" in (none_yet.error or "")
+    assert "has no results" in (unsolved.error or "")
+    assert made.data["plane"] == "xy" and made.data["height"] == 50
+    assert open(out, "rb").read(4) == b"\x89PNG"
+    assert "plane must be one of" in (bad.error or "")
+    assert no_part.error == "No active model"

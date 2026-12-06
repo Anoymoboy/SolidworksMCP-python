@@ -980,6 +980,24 @@ class ConnectionPoolAdapter(SolidWorksAdapter):
             lambda adapter: adapter.set_flow_mesh(level, project),
         )
 
+    async def export_flow_plot(
+        self,
+        quantity: str,
+        plane: str,
+        offset_mm: float,
+        bounds_mm: list[float],
+        output_path: str,
+        pixels: int | None = None,
+        project: str | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """export_flow_plot using pool."""
+        return await self._execute_with_pool(
+            "export_flow_plot",
+            lambda adapter: adapter.export_flow_plot(
+                quantity, plane, offset_mm, bounds_mm, output_path, pixels, project
+            ),
+        )
+
     async def add_remote_load(
         self,
         faces: list[Any],

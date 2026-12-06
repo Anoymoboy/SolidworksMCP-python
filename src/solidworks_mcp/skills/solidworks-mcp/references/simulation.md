@@ -197,7 +197,9 @@ once in the Flow Simulation wizard and saved with Project > Create
 Template; external_air on this machine), `set_flow_ambient` with the
 free-stream `velocity_mps`, force goals (force_x for drag) on the part's
 faces, `run_flow_project`. `set_flow_mesh` sets the global mesh level
-(1-7, default 3).
+(1-7, default 3). `export_flow_plot` writes a colour map of a quantity on
+an xy, yz or xz plane to a PNG (blue low, red high, grey outside the
+fluid); its reply gives the range.
 
 ## Assemblies: contacts, bolts and pins
 
