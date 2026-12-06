@@ -3,7 +3,8 @@
 Measured live on Flow Simulation 2025 (``spikes/simulation/probe_flow_results.py``;
 ``com-api-pitfalls.md`` #85): a result handler from the project gives the
 minimum and maximum of a quantity (``GetParameterMinMax(marker)``) but reads
-0.0 at every point. One loaded from the file
+0.0 at every point. Listing the result files (``EnumFDAResultFiles``)
+starts the viewer's logger, which writes to standard output. One loaded from the file
 (``BaseApiObject.LoadFDAResultFile(path, True)``) reads points too:
 ``CreateParametersEvaluatorAtPoint(x, y, z, True).Evaluate2(marker)`` returns
 ``(True, value)`` in SI. Loading a file prints the viewer's log from native
@@ -109,18 +110,52 @@ def _mm(xyz: Any) -> list[float]:
 # ---- the child process -------------------------------------------------------------
 
 
+class NoResultsError(LookupError):
+    """The active flow project has not been solved (told to the agent as is)."""
+
+
+def result_files(project: Any) -> list[tuple[str, int]]:
+    """``(path, iterations)`` of a project's result files (child only: it logs)."""
+    from .flow_simulation import call
+
+    listed = call(project, "EnumFDAResultFiles")
+    files: list[tuple[str, int]] = []
+    if listed is None:
+        return files
+    call(listed, "Reset")
+    while True:
+        info = call(listed, "Next")
+        if info is None:
+            return files
+        try:
+            iterations = int(call(info, "GetIterationsNumber"))
+        except Exception:  # noqa: BLE001 - an unreadable file counts as unsolved
+            iterations = 0
+        files.append((str(call(info, "GetPathToFDAResultFile")), iterations))
+
+
 def read_field(
-    api: Any, path: str, year: str, request: dict[str, Any]
+    api: Any, part_path: str, year: str, request: dict[str, Any]
 ) -> dict[str, Any]:
-    """Min, max and point values from a result file (runs in the child).
+    """Min, max and point values of the active project's last solve (child only).
 
     Raises:
-        RuntimeError: When the API or the file does not load.
+        RuntimeError: When the API or the file does not load, or another
+            document is active.
+        NoResultsError: When the active project has not been solved.
     """
-    from .flow_simulation import call
+    from .flow_simulation import _same_path, call
 
     if not api.LoadProductAPI2("Flow Simulation", year):
         raise RuntimeError("SOLIDWORKS Flow Simulation is not available.")
+    doc = call(call(api, "Attach2RunningObject"), "ActiveDocument")
+    if not _same_path(str(call(doc, "GetPathName") or ""), part_path):
+        raise RuntimeError("The active SOLIDWORKS document changed; retry.")
+    path = latest_result(result_files(call(doc, "GetActiveProject")))
+    if path is None:
+        raise NoResultsError(
+            "The flow project has no results: run it with run_flow_project."
+        )
     results = api.LoadFDAResultFile(path, True)
     if results is None:
         raise RuntimeError(f"Flow Simulation could not load {path}.")
@@ -152,11 +187,11 @@ def read_field(
             row[name] = float(got[1]) if got and got[0] else None
         points.append(row)
     call(api, "UnloadProductAPI")
-    return {"quantities": quantities, "points": points}
+    return {"result_file": path, "quantities": quantities, "points": points}
 
 
 def main(argv: list[str]) -> int:
-    """``python -m ...flow_field <path> <year> <request json>``: print the answer."""
+    """``python -m ...flow_field <part> <year> <request json>``: print the answer."""
     try:
         import pythoncom
         import win32com.client as win32
@@ -164,6 +199,8 @@ def main(argv: list[str]) -> int:
         pythoncom.CoInitialize()
         api = win32.Dispatch("NIKCommonApi2.BaseApiObject")
         answer = read_field(api, argv[0], argv[1], json.loads(argv[2]))
+    except NoResultsError as exc:
+        answer = {"error": str(exc)}
     except Exception as exc:  # noqa: BLE001 - reported to the parent
         answer = {"error": f"Flow Simulation could not read the results: {exc}"}
     sys.stdout.write("\n" + MARKER + json.dumps(answer) + "\n")
@@ -171,8 +208,12 @@ def main(argv: list[str]) -> int:
     return 0
 
 
-def run_child(path: str, year: str, request: dict[str, Any]) -> dict[str, Any]:
-    """Read the field in a child process (its native log stays out of ours).
+def run_child(part_path: str, year: str, request: dict[str, Any]) -> dict[str, Any]:
+    """Read the active project's field in a child process.
+
+    Listing or loading result files makes Flow Simulation's native logger
+    write to standard output, the MCP server's protocol channel; the child's
+    output is captured instead.
 
     Raises:
         RuntimeError: When the child fails or times out.
@@ -183,7 +224,7 @@ def run_child(path: str, year: str, request: dict[str, Any]) -> dict[str, Any]:
                 sys.executable,
                 "-m",
                 "solidworks_mcp.adapters.solidworks.flow_field",
-                path,
+                part_path,
                 year,
                 json.dumps(request),
             ],

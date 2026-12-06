@@ -225,7 +225,6 @@ class _Project:
         self.why = ""
         self.results: list[tuple[str, float, bool]] | None = None
         self.next: list[_Feature] = []
-        self.files: list[Any] | None = []
 
     def CreateTemporaryFeature(self, kind: int) -> _Feature:  # noqa: N802
         return self.next.pop(0) if self.next else _Feature(kind)
@@ -240,9 +239,6 @@ class _Project:
 
     def EnumFeatures(self) -> _Enum:  # noqa: N802
         return _Enum(self.features)
-
-    def EnumFDAResultFiles(self) -> _Enum | None:  # noqa: N802
-        return None if self.files is None else _Enum(self.files)
 
     def Solve2(self, *args: bool) -> bool:  # noqa: N802
         if self.solves:
@@ -621,19 +617,6 @@ async def test_run_refusals(doc: _Doc) -> None:
 # ---- get_flow_field -----------------------------------------------------------------
 
 
-class _FileInfo:
-    def __init__(self, path: str, iterations: Any) -> None:
-        self.path, self.iterations = path, iterations
-
-    def GetPathToFDAResultFile(self) -> str:  # noqa: N802
-        return self.path
-
-    def GetIterationsNumber(self) -> int:  # noqa: N802
-        if self.iterations is None:
-            raise RuntimeError("unreadable")
-        return self.iterations
-
-
 @pytest.mark.asyncio
 async def test_get_flow_field(doc: _Doc, monkeypatch: pytest.MonkeyPatch) -> None:
     from solidworks_mcp.adapters.solidworks import flow_field
@@ -642,27 +625,17 @@ async def test_get_flow_field(doc: _Doc, monkeypatch: pytest.MonkeyPatch) -> Non
     monkeypatch.setattr(
         flow_field,
         "run_child",
-        lambda path, year, request: (
-            sent.append((path, year, request)) or {"quantities": {}, "points": []}
+        lambda part, year, request: (
+            sent.append((part, year, request))
+            or {"result_file": "1.fld", "quantities": {}, "points": []}
         ),
     )
     adapter = _Adapter()
-    project = await _pipe(adapter, doc)
-    unsolved = await adapter.get_flow_field()
-    project.files = [
-        _FileInfo("r_000000.fld", 0),
-        _FileInfo("x.fld", None),
-        _FileInfo("1.fld", 46),
-    ]
+    await _pipe(adapter, doc)
     read = await adapter.get_flow_field(["Velocity"], [[0, 150, 0]], "Pipe")
-    project.files = None
-    none_listed = await adapter.get_flow_field()
     bad = await adapter.get_flow_field(["swirl"])
     drawing = await _Adapter(_Model(doc_type=3)).get_flow_field()
 
-    assert unsolved.error == (
-        "The flow project has no results: run it with run_flow_project."
-    )
     assert read.data == {
         "project": "Pipe",
         "result_file": "1.fld",
@@ -670,12 +643,7 @@ async def test_get_flow_field(doc: _Doc, monkeypatch: pytest.MonkeyPatch) -> Non
         "points": [],
     }
     assert sent == [
-        (
-            "1.fld",
-            "2025",
-            {"quantities": ["velocity"], "points_mm": [[0.0, 150.0, 0.0]]},
-        )
+        (PATH, "2025", {"quantities": ["velocity"], "points_mm": [[0.0, 150.0, 0.0]]})
     ]
-    assert "has no results" in none_listed.error
     assert "not 'swirl'" in bad.error
     assert "get_flow_field works on a part" in drawing.error

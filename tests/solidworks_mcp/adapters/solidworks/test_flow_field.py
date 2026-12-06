@@ -84,28 +84,99 @@ class _Results:
         return _Probe({5: 0.02})
 
 
+class _Info:
+    def __init__(self, path: str, iterations: Any) -> None:
+        self.path, self.iterations = path, iterations
+
+    def GetPathToFDAResultFile(self) -> str:  # noqa: N802
+        return self.path
+
+    def GetIterationsNumber(self) -> int:  # noqa: N802
+        if self.iterations is None:
+            raise RuntimeError("unreadable")
+        return self.iterations
+
+
+class _Enum:
+    def __init__(self, items: list[Any]) -> None:
+        self.items, self.i = list(items), 0
+
+    def Reset(self) -> None:  # noqa: N802
+        self.i = 0
+
+    def Next(self) -> Any:  # noqa: N802
+        self.i += 1
+        return self.items[self.i - 1] if self.i <= len(self.items) else None
+
+
+class _Project:
+    def __init__(self, files: list[_Info] | None) -> None:
+        self.files = files
+
+    def EnumFDAResultFiles(self) -> _Enum | None:  # noqa: N802
+        return None if self.files is None else _Enum(self.files)
+
+
+class _Doc:
+    def __init__(self, path: str, project: _Project) -> None:
+        self.path, self.project = path, project
+
+    def GetPathName(self) -> str:  # noqa: N802
+        return self.path
+
+    def GetActiveProject(self) -> _Project:  # noqa: N802
+        return self.project
+
+
+class _App:
+    def __init__(self, doc: _Doc) -> None:
+        self.doc = doc
+
+    def ActiveDocument(self) -> _Doc:  # noqa: N802
+        return self.doc
+
+
+_SOLVED = [_Info("r_000000.fld", 0), _Info("x.fld", None), _Info("1.fld", 46)]
+
+
 class _Api:
-    def __init__(self, loads: bool = True, results: Any = "default") -> None:
+    def __init__(
+        self,
+        loads: bool = True,
+        results: Any = "default",
+        files: list[_Info] | None = _SOLVED,
+        active: str = "C:\\w\\pipe.SLDPRT",
+    ) -> None:
         self.loads = loads
         self.results = _Results() if results == "default" else results
+        self.doc = _Doc(active, _Project(files))
         self.unloaded = False
+        self.loaded: list[str] = []
 
     def LoadProductAPI2(self, product: str, year: str) -> bool:  # noqa: N802
         return self.loads
 
+    def Attach2RunningObject(self) -> _App:  # noqa: N802
+        return _App(self.doc)
+
     def LoadFDAResultFile(self, path: str, flag: bool) -> Any:  # noqa: N802
+        self.loaded.append(path)
         return self.results
 
     def UnloadProductAPI(self) -> None:  # noqa: N802
         self.unloaded = True
 
 
+PART = "C:\\w\\pipe.SLDPRT"
+
+
 def test_read_field() -> None:
     api = _Api()
     request = ff.field_request(["velocity", "pressure"], [[0, 150, 0], [10, 100, 0]])
 
-    got = ff.read_field(api, "1.fld", "2025", request)
+    got = ff.read_field(api, PART, "2025", request)
 
+    assert got["result_file"] == "1.fld" and api.loaded == ["1.fld"]
     assert got["quantities"]["velocity"] == {
         "unit": "m/s",
         "min": 0.0,
@@ -133,9 +204,14 @@ def test_read_field() -> None:
 def test_read_field_failures() -> None:
     request = ff.field_request(None, None)
     with pytest.raises(RuntimeError, match="not available"):
-        ff.read_field(_Api(loads=False), "1.fld", "2025", request)
+        ff.read_field(_Api(loads=False), PART, "2025", request)
     with pytest.raises(RuntimeError, match="could not load 1.fld"):
-        ff.read_field(_Api(results=None), "1.fld", "2025", request)
+        ff.read_field(_Api(results=None), PART, "2025", request)
+    with pytest.raises(RuntimeError, match="active SOLIDWORKS document changed"):
+        ff.read_field(_Api(active="C:\\w\\other.SLDPRT"), PART, "2025", request)
+    for files in (None, [_Info("r_000000.fld", 0)]):
+        with pytest.raises(ff.NoResultsError, match="has no results"):
+            ff.read_field(_Api(files=files), PART, "2025", request)
 
 
 def _win32(monkeypatch: pytest.MonkeyPatch, api: Any) -> None:
@@ -153,14 +229,20 @@ def test_main_prints_one_answer_line(
     _win32(monkeypatch, _Api())
     request = json.dumps(ff.field_request(["velocity"], [[0, 150, 0]]))
 
-    assert ff.main(["1.fld", "2025", request]) == 0
+    assert ff.main([PART, "2025", request]) == 0
     ok = ff.parse_answer(capsys.readouterr().out)
     _win32(monkeypatch, _Api(loads=False))
-    ff.main(["1.fld", "2025", request])
+    ff.main([PART, "2025", request])
+    failed = capsys.readouterr().out
+    _win32(monkeypatch, _Api(files=None))
+    ff.main([PART, "2025", request])
+    unsolved = capsys.readouterr().out
 
     assert ok["points"][0]["velocity"] == 0.02
     with pytest.raises(RuntimeError, match="could not read the results: SOLIDWORKS"):
-        ff.parse_answer(capsys.readouterr().out)
+        ff.parse_answer(failed)
+    with pytest.raises(RuntimeError, match="^The flow project has no results"):
+        ff.parse_answer(unsolved)
 
 
 def test_run_as_a_module(
@@ -172,7 +254,7 @@ def test_run_as_a_module(
         "argv",
         [
             "flow_field",
-            "1.fld",
+            PART,
             "2025",
             '{"quantities": ["velocity"], "points_mm": []}',
         ],
@@ -199,12 +281,12 @@ def test_run_child(monkeypatch: pytest.MonkeyPatch) -> None:
 
     monkeypatch.setattr(ff.subprocess, "run", run)
 
-    assert ff.run_child("1.fld", "2025", {"quantities": ["velocity"]}) == {"points": []}
+    assert ff.run_child(PART, "2025", {"quantities": ["velocity"]}) == {"points": []}
     sent = calls[0]
     assert sent["args"][1:4] == [
         "-m",
         "solidworks_mcp.adapters.solidworks.flow_field",
-        "1.fld",
+        PART,
     ]
     assert sent["stdin"] is subprocess.DEVNULL and sent["capture_output"] is True
 

@@ -20,7 +20,10 @@ The tools go through MCP as an agent would call them:
   laminar flow is twice the mean, but the default mesh has about five cells
   across the bore and flattens the profile: it read 0.0170 and 0.0186 m/s,
   so the check is 1.6 to 2.05 times the mean and rising along the pipe. A
-  point in the wall is outside the fluid.
+  point in the wall is outside the fluid;
+- nothing Flow Simulation logs reaches this process's standard output (an
+  MCP server's protocol channel): listing or loading result files starts a
+  native logger, so that happens in a child process.
 
 Run with::
 
@@ -50,7 +53,7 @@ def _goal(goals: list[dict], words: str) -> float:
 
 
 @pytest.mark.asyncio
-async def test_laminar_pipe_flow(scratch, tmp_path):
+async def test_laminar_pipe_flow(scratch, tmp_path, capfd):
     from solidworks_mcp.adapters.base import RevolveParameters
 
     adapter = scratch.adapter
@@ -141,6 +144,8 @@ async def test_laminar_pipe_flow(scratch, tmp_path):
         -_RHO * _V * area, rel=0.03
     )
     assert again["goals"] == velocity["goals"]
+    leaked = capfd.readouterr().out
+    assert "global objects" not in leaked and "Loading fld" not in leaked
     mid, late, wall = field["points"]
     assert 1.6 * _V < mid["velocity"] < late["velocity"] < 2.05 * _V
     gradient = 32 * _MU * _V / _D**2
