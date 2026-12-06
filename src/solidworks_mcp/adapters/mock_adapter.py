@@ -2120,6 +2120,7 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
             "m^3/s": 7.85e-7,
             "kg/s": 7.83e-4,
             "K": 293.2,
+            "N": 1.05e-6,
         }
         entry["goals"] = [
             {"name": g["name"], "value": canned[g["unit"]], "unit": g["unit"]}
@@ -2299,6 +2300,66 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
                 "unit": request["unit"],
                 "faces": [f"Body1//Face<{i + 1}>" for i in range(len(resolved))],
             },
+        )
+
+    async def set_flow_ambient(
+        self,
+        velocity_mps: list[float] | None = None,
+        pressure_pa: float | None = None,
+        temperature_k: float | None = None,
+        project: str | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mock ambient conditions."""
+        from .solidworks.flow_conditions import ambient_request
+
+        try:
+            request = ambient_request(velocity_mps, pressure_pa, temperature_k)
+        except ValueError as exc:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
+        failure = self._mock_flow_check("set_flow_ambient")
+        if failure:
+            return failure
+        entry, problem = self._mock_flow_project(project)
+        if problem:
+            return problem
+        assert entry is not None
+        ambient = entry.setdefault(
+            "ambient",
+            {
+                "velocity_mps": [0.0, 0.0, 0.0],
+                "pressure_pa": 101325.0,
+                "temperature_k": 293.2,
+            },
+        )
+        for key, value in request.items():
+            if value is not None:
+                ambient[key] = value
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data={"project": entry["name"], **ambient},
+        )
+
+    async def set_flow_mesh(
+        self, level: int, project: str | None = None
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mock the global mesh level."""
+        from .solidworks.flow_conditions import mesh_level
+
+        try:
+            wanted = mesh_level(level)
+        except ValueError as exc:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
+        failure = self._mock_flow_check("set_flow_mesh")
+        if failure:
+            return failure
+        entry, problem = self._mock_flow_project(project)
+        if problem:
+            return problem
+        assert entry is not None
+        entry["mesh_level"] = wanted
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data={"project": entry["name"], "level": wanted},
         )
 
     async def add_remote_load(

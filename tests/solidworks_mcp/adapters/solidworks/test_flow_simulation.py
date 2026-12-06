@@ -245,9 +245,26 @@ class _Material:
         return None if self.params is None else _Enum(self.params)
 
 
+class _Holder:
+    """A settings object whose parameters come through GetInterface."""
+
+    def __init__(self, params: dict[int, Any] | None) -> None:
+        self.params = params
+
+    def GetInterface(self, name: str) -> Any:  # noqa: N802
+        return _Listing(self.params)
+
+
 class _Project:
     def __init__(self, name: str) -> None:
         self.Name = name
+        self.GlobalInitialConditions = _Holder(
+            {9: _Param(9, 101325.0), 10: _Param(10, 293.2)}
+            | {k: _Param(k) for k in (11, 12, 13)}
+        )
+        mesh = _Param(7)
+        mesh.LongValue = 3
+        self.GlobalMeshSettings = _Holder({7: mesh})
         self.EnableHeatTransferInSolids = False
         self.material = _Material()
         self.features: list[_Feature] = []

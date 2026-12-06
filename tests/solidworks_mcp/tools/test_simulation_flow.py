@@ -13,7 +13,9 @@ from solidworks_mcp.tools.simulation import (
     AddFlowHeatSourceInput,
     CreateFlowProjectInput,
     GetFlowFieldInput,
+    SetFlowAmbientInput,
     SetFlowHeatTransferInput,
+    SetFlowMeshInput,
     register_simulation_tools,
 )
 
@@ -37,7 +39,11 @@ def test_inputs_validate() -> None:
     assert AddFlowHeatSourceInput(faces=["f"], kind="Heat Flux", value=5).kind == (
         "heat_flux"
     )
+    assert SetFlowAmbientInput(velocity_mps=[1, 0, 0]).velocity_mps == [1.0, 0.0, 0.0]
+    assert SetFlowMeshInput(level=5).level == 5
     for model, kwargs in (
+        (SetFlowAmbientInput, {}),
+        (SetFlowMeshInput, {"level": 0}),
         (SetFlowHeatTransferInput, {"conduction": True, "solid_material": ""}),
         (AddFlowHeatSourceInput, {"faces": ["f"], "kind": "glow", "value": 1}),
         (GetFlowFieldInput, {"quantities": ["swirl"]}),
@@ -82,6 +88,8 @@ async def test_the_tools(mcp_server, mock_adapter, mock_config) -> None:  # noqa
         {"quantities": ["velocity"], "points_mm": [[0, 150, 0], [10, 100, 0]]}
     )
     ranges = await tools["get_flow_field"]({})
+    ambient = await tools["set_flow_ambient"]({"temperature_k": 300})
+    mesh = await tools["set_flow_mesh"]({"level": 4})
     heat = await tools["set_flow_heat_transfer"](
         {"conduction": True, "solid_material": r"Metals\Aluminum"}
     )
@@ -94,6 +102,8 @@ async def test_the_tools(mcp_server, mock_adapter, mock_config) -> None:  # noqa
     assert goal["message"] == "Added goal SG Volume Flow 3 on 1 face(s)"
     assert ran["message"] == "Solved: SG Volume Flow 3 = 7.85e-07 m^3/s"
     assert read["message"] == "SG Volume Flow 3 = 7.85e-07 m^3/s"
+    assert ambient["message"] == "Ambient [0.0, 0.0, 0.0] m/s, 101325.0 Pa, 300.0 K"
+    assert mesh["message"] == "Global mesh level 4"
     assert heat["message"] == (
         r"Heat conduction in solids on; solid Pre-Defined\Metals\Aluminum"
     )

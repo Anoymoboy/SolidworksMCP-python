@@ -192,6 +192,12 @@ Heat: `add_flow_boundary` `temperature_k` for the fluid coming in,
 Metals\Aluminum), `add_flow_heat_source` (W or W/m^2 on faces), then a
 `temperature` goal with calculate bulk_average on the outlet. Check: the
 rise is P / (m cp) (water cp about 4180 J/kg.K).
+Flow around a part: `create_flow_project` with an external template (made
+once in the Flow Simulation wizard and saved with Project > Create
+Template; external_air on this machine), `set_flow_ambient` with the
+free-stream `velocity_mps`, force goals (force_x for drag) on the part's
+faces, `run_flow_project`. `set_flow_mesh` sets the global mesh level
+(1-7, default 3).
 
 ## Assemblies: contacts, bolts and pins
 
@@ -281,7 +287,8 @@ bond" message, or no results), run the study again: the same setup solves.
   pressure. Adaptive: H-adaptive with default settings only. Mesh controls
   by element size and ratio only (no layers); no plots, reports or section
   clipping; results at points are von Mises and displacement only.
-- Flow: internal flow on parts only; the template's fluid (no API to change it);
+- Flow: parts only; the template's fluid and analysis type (no API to
+  change them; make templates in the wizard);
   heat by surface sources only (no volume sources, wall coefficients or
   radiation);
   no external flow, heat transfer, fans, rotating regions, porous media,

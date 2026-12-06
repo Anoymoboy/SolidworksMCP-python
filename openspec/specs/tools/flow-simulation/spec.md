@@ -1,7 +1,7 @@
 # tools/flow-simulation Specification
 
 ## Purpose
-Lets an agent find how a fluid flows through a part: an internal-flow
+Lets an agent find how a fluid flows through and around a part: an internal-flow
 project with inlets, outlets and pressure openings, surface goals, solved
 and read back, results read anywhere in the fluid, and heat transfer.
 
@@ -73,3 +73,18 @@ a temperature on an outlet SHALL be errors.
   outer face with conduction on
 - **THEN** the outlet's bulk temperature is 300 K + P / (m cp) (+-8 %) and
   the wall is hotter than the water leaving
+
+### Requirement: External flow, forces, ambient and mesh level
+The server SHALL register `set_flow_ambient` (any of `velocity_mps`,
+`pressure_pa`, `temperature_k`, optional `project`) and `set_flow_mesh`
+(`level` 1-7, optional `project`), each read back. `add_flow_goal` SHALL
+take `force`, `force_x`, `force_y` and `force_z` (N, totals).
+`run_flow_project` SHALL require a pressure opening only when the project
+has inlets or outlets. No ambient value, a bad one, and a mesh level outside
+1-7 SHALL be errors.
+
+#### Scenario: Drag on a sphere
+- **WHEN** air at 0.075 m/s flows past a 20 mm sphere in a project from an
+  external air template
+- **THEN** the X force is the Schiller-Naumann drag 1.167e-6 N (+-15 %)
+  and the side force is under 5 % of it

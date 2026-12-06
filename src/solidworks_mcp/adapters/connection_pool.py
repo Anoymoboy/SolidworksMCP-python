@@ -956,6 +956,30 @@ class ConnectionPoolAdapter(SolidWorksAdapter):
             lambda adapter: adapter.add_flow_heat_source(faces, kind, value, project),
         )
 
+    async def set_flow_ambient(
+        self,
+        velocity_mps: list[float] | None = None,
+        pressure_pa: float | None = None,
+        temperature_k: float | None = None,
+        project: str | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """set_flow_ambient using pool."""
+        return await self._execute_with_pool(
+            "set_flow_ambient",
+            lambda adapter: adapter.set_flow_ambient(
+                velocity_mps, pressure_pa, temperature_k, project
+            ),
+        )
+
+    async def set_flow_mesh(
+        self, level: int, project: str | None = None
+    ) -> AdapterResult[dict[str, Any]]:
+        """set_flow_mesh using pool."""
+        return await self._execute_with_pool(
+            "set_flow_mesh",
+            lambda adapter: adapter.set_flow_mesh(level, project),
+        )
+
     async def add_remote_load(
         self,
         faces: list[Any],

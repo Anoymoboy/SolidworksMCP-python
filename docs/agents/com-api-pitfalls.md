@@ -2581,6 +2581,23 @@ Measured on Flow Simulation 2025 (`spikes/simulation/probe_flow_heat.py`):
 - In one process, a Flow Simulation API object goes stale when another one
   is released: attach afresh for each operation (the tools do).
 
+## 87. Flow Simulation external flow: a template, the ambient, force goals
+
+Measured on Flow Simulation 2025
+(`spikes/simulation/probe_flow_external_drag.py`):
+
+- No documented call switches a project to external analysis, and
+  `ExportParametersToFile` holds no analysis type. Make the project once in
+  the wizard (External, the fluid), Project > Create Template, and create
+  projects from that template.
+- The free stream is the global initial conditions (`GetInterface(
+  "IParametrizedFeature")`): 9 pressure, 10 temperature, 11-13 velocity.
+- Force goals: `SetParameter(10/11/12)` for X/Y/Z, 37 total;
+  `SetValueToCalculate` returns 4 on them (totals).
+- `GlobalMeshSettings` parameter 7 is the global level (`SetLongValue`).
+- A sphere at Re 99 read about 10 % less drag than Schiller-Naumann at
+  levels 3 and 5 alike.
+
 ## Adapter wiring traps — not COM, same silent-failure shape
 
 These are not SolidWorks issues, but they fail the same way: the code imports, the tests

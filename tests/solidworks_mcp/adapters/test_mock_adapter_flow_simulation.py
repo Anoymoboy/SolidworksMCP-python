@@ -134,3 +134,39 @@ async def test_heat_transfer_needs_a_part() -> None:
     source = await empty.add_flow_heat_source(["mock:0"], "power", 1.0)
 
     assert heat.error == "No active model" == source.error
+
+
+@pytest.mark.asyncio
+async def test_external_flow() -> None:
+    adapter = await _block()
+    none_yet = await adapter.set_flow_mesh(4)
+    await adapter.create_flow_project("Drag", "external_air")
+    wind = await adapter.set_flow_ambient([0.075, 0, 0])
+    warm = await adapter.set_flow_ambient(temperature_k=300, project="Drag")
+    bad = await adapter.set_flow_ambient()
+    mesh = await adapter.set_flow_mesh(5)
+    bad_mesh = await adapter.set_flow_mesh(9)
+    gone = await adapter.set_flow_ambient([1, 0, 0], project="Nope")
+    drag = await adapter.add_flow_goal(["mock:0"], "force_x")
+    ran = await adapter.run_flow_project()
+
+    assert "has no flow project" in (none_yet.error or "")
+    assert wind.data["velocity_mps"] == [0.075, 0.0, 0.0]
+    assert warm.data["temperature_k"] == 300.0 and warm.data["velocity_mps"][0] == 0.075
+    assert "Give velocity_mps" in (bad.error or "")
+    assert mesh.data == {"project": "Drag", "level": 5}
+    assert "whole number" in (bad_mesh.error or "")
+    assert "No flow project named 'Nope'" in (gone.error or "")
+    assert drag.data["unit"] == "N" and drag.data["calculate"] is None
+    assert ran.data["conditions"] == [] and ran.data["goals"][0]["value"] == 1.05e-6
+
+
+@pytest.mark.asyncio
+async def test_conditions_need_a_part() -> None:
+    empty = MockSolidWorksAdapter({})
+    await empty.connect()
+
+    ambient = await empty.set_flow_ambient([1, 0, 0])
+    mesh = await empty.set_flow_mesh(3)
+
+    assert ambient.error == "No active model" == mesh.error

@@ -13,7 +13,7 @@ throughout.
 > Simulation (SOLIDWORKS Premium, Simulation Standard or higher, or the Student
 > Edition). `create_study` loads the Simulation add-in when it is not loaded.
 
-**Total tools in this category: 28**
+**Total tools in this category: 30**
 
 ## Recommended order
 
@@ -358,10 +358,13 @@ The fluid fills the part's closed inner space, so a pipe or duct needs lids
 faces. Values are SI and pressures absolute. Save the part first: Flow
 Simulation keeps its project beside the file.
 
-The fluid is the template's: `internal_water` is water. For air or another
-fluid, make a project with that fluid once in the Flow Simulation wizard,
-save it as a template (`.fwp`), and give its path as `template`; the API
-cannot change a project's fluid.
+The fluid and the analysis type (internal or external) are the template's:
+`internal_water` is water, internal. The API cannot change either. For air,
+external flow or another fluid, run the Flow Simulation wizard once on any
+saved part (choose Internal or External and the fluid), then Project >
+Create Template and name it (e.g. `external_air`, `internal_air`); give that
+name as `template`. Templates are saved in Flow Simulation's template folder
+(`C:\ProgramData\COSMOS Applications\Flow Simulation <year>\template`).
 
 ### `create_flow_project`
 
@@ -436,6 +439,30 @@ it refuses a project with no pressure opening or no goal.
 
 ```json
 {"project": "Pipe"}
+```
+
+### `set_flow_ambient` and external flow
+
+For flow around a part, create the project from an external template, set
+the free stream, and put force goals on the part's faces (no inlets or
+outlets: `run_flow_project` then needs none). `force_x`/`force_y`/`force_z`
+(N) are totals on the faces: drag along the stream, lift across it. On an
+internal project the same settings are the starting state.
+
+```json
+{"velocity_mps": [0.075, 0, 0]}
+```
+
+Air at 0.075 m/s past a 20 mm sphere (Re 99) read a drag of 1.04e-6 N;
+the Schiller-Naumann correlation gives 1.17e-6 N (Cd 1.10), about 10 % more.
+
+### `set_flow_mesh`
+
+The global mesh level, 1 (coarse) to 7 (fine), Flow Simulation's default 3.
+Solve at two levels: if a result hardly moves, the mesh is fine enough.
+
+```json
+{"level": 5}
 ```
 
 ### `get_flow_field`

@@ -413,6 +413,8 @@ TOOL_HINTS: dict[str, ToolHints] = {
     "get_flow_field": _reads("Get Flow Field"),
     "set_flow_heat_transfer": _sets("Set Flow Heat Transfer"),
     "add_flow_heat_source": _adds("Add Flow Heat Source"),
+    "set_flow_ambient": _sets("Set Flow Ambient"),
+    "set_flow_mesh": _sets("Set Flow Mesh"),
     "sketch_tutorial_simple_hole": _adds("Tutorial: Hole Sketch"),
     "tutorial_simple_hole": _adds("Tutorial: Simple Hole"),
     # template_management

@@ -1474,6 +1474,31 @@ class SolidWorksAdapter(ABC):
         """
         return self._not_implemented("add_flow_heat_source")
 
+    async def set_flow_ambient(
+        self,
+        velocity_mps: list[float] | None = None,
+        pressure_pa: float | None = None,
+        temperature_k: float | None = None,
+        project: str | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Set a flow project's ambient (free stream) or initial conditions.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``project``, ``velocity_mps``,
+            ``pressure_pa`` and ``temperature_k`` read back.
+        """
+        return self._not_implemented("set_flow_ambient")
+
+    async def set_flow_mesh(
+        self, level: int, project: str | None = None
+    ) -> AdapterResult[dict[str, Any]]:
+        """Set a flow project's global mesh level (1-7).
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``project`` and ``level`` read back.
+        """
+        return self._not_implemented("set_flow_mesh")
+
     async def add_remote_load(
         self,
         faces: list[Any],

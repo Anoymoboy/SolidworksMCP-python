@@ -1,6 +1,6 @@
 # Tools Overview
 
-The SolidWorks MCP Server provides 316 specialized tools for CAD automation. This page is a navigation map, not a tutorial.
+The SolidWorks MCP Server provides 318 specialized tools for CAD automation. This page is a navigation map, not a tutorial.
 
 ## Read this first
 
@@ -29,7 +29,7 @@ The SolidWorks MCP Server provides 316 specialized tools for CAD automation. Thi
 
     Complete 2D sketching toolkit with geometry creation, constraints, and dimensions.
 
-    [**28 tools available** :octicons-arrow-right-24:](#sketching-tools)
+    [**30 tools available** :octicons-arrow-right-24:](#sketching-tools)
 
 - :material-technical-draw:{ .lg .middle } **Drawing Tools**
 
@@ -147,7 +147,7 @@ The SolidWorks MCP Server provides 316 specialized tools for CAD automation. Thi
 
     ---
 
-    SOLIDWORKS Simulation linear static, frequency, buckling and steady-state thermal studies on parts and assemblies: material, fixtures, loads, heat and convection, gravity, frames as beams, contacts, bolts and pins, mesh, solve and results in N, MPa, mm, Hz and degC; and Flow Simulation internal flow and heat transfer through a part (inlets, outlets, pressure openings, heat sources, goals).
+    SOLIDWORKS Simulation linear static, frequency, buckling and steady-state thermal studies on parts and assemblies: material, fixtures, loads, heat and convection, gravity, frames as beams, contacts, bolts and pins, mesh, solve and results in N, MPa, mm, Hz and degC; and Flow Simulation flow through and around a part, and heat transfer (inlets, outlets, pressure openings, free stream, heat sources, forces, goals).
 
     [**28 tools available** :octicons-arrow-right-24:](tool-catalog/simulation.md)
 
@@ -173,9 +173,9 @@ The SolidWorks MCP Server provides 316 specialized tools for CAD automation. Thi
 | **Docs Discovery** | 2 | Medium | API and COM discovery workflows |
 | **Part Features** | 11 | Medium | Shells, drafts, ribs, linear patterns, holes, threads, combine and split, revolved, swept and lofted cuts, judged by their measured change |
 | **Configurations** | 11 | Medium | Variants of a part, dimension values per configuration, design tables, and equations, read back |
-| **Simulation** | 28 | High | Static, frequency, buckling and thermal studies on parts and assemblies, internal flow, frames, contacts, bolts and pins, and changing a setup |
+| **Simulation** | 30 | High | Static, frequency, buckling and thermal studies on parts and assemblies, internal flow, frames, contacts, bolts and pins, and changing a setup |
 
-**Total: 316 Tools**
+**Total: 318 Tools**
 
 ## Tool Design Principles
 

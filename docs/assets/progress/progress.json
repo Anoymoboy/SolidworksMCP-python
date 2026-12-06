@@ -1,8 +1,8 @@
 {
  "tools": {
-  "total": 316,
+  "total": 318,
   "by_level": {
-   "stable": 257,
+   "stable": 259,
    "beta": 21,
    "experimental": 9,
    "planned": 29
@@ -1962,11 +1962,25 @@
     "summary": "Explode or collapse the active assembly's exploded view."
    },
    {
+    "name": "set_flow_ambient",
+    "family": "simulation",
+    "level": "stable",
+    "reason": "",
+    "summary": "Set a flow project's ambient conditions: free-stream velocity, pressure, temperature."
+   },
+   {
     "name": "set_flow_heat_transfer",
     "family": "simulation",
     "level": "stable",
     "reason": "",
     "summary": "Turn heat conduction through the part's solid on or off in a flow project."
+   },
+   {
+    "name": "set_flow_mesh",
+    "family": "simulation",
+    "level": "stable",
+    "reason": "",
+    "summary": "Set a flow project's global mesh level, 1 (coarse) to 7 (fine)."
    },
    {
     "name": "set_material",

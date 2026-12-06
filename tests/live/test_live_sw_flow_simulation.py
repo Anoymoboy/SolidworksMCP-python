@@ -244,3 +244,66 @@ async def test_heated_pipe(scratch, tmp_path, capfd):
     )
     leaked = capfd.readouterr().out
     assert "global objects" not in leaked and "Loading fld" not in leaked
+
+
+_EXTERNAL_AIR = (
+    r"C:\ProgramData\COSMOS Applications\Flow Simulation 2025\template\external_air.fwp"
+)
+
+
+@pytest.mark.asyncio
+async def test_sphere_drag(scratch, tmp_path, capfd):
+    """Air at 0.075 m/s past a 20 mm sphere (Re 99), an external project.
+
+    Needs the ``external_air`` template (made once in the Flow Simulation
+    wizard: external, air; Project > Create Template). Schiller-Naumann
+    gives Cd = 24 / Re (1 + 0.15 Re^0.687) = 1.097 and a drag of 1.167e-6 N;
+    the default mesh read about 10 % less (1.037e-6; 1.047e-6 at level 5),
+    so the check is +-15 %. The side force is near zero.
+    """
+    import math
+    import os
+
+    from solidworks_mcp.adapters.base import RevolveParameters
+
+    if not os.path.exists(_EXTERNAL_AIR):
+        pytest.skip("No external_air Flow Simulation template on this machine.")
+    adapter = scratch.adapter
+    tools = await _tools(adapter)
+    assert (await adapter.create_part(template=_part_template())).is_success
+    assert (await adapter.create_sketch("Front")).is_success
+    assert (await adapter.add_centerline(0, -15, 0, 15)).is_success
+    assert (await adapter.add_arc_3_point([0, -10], [0, 10], [10, 0])).is_success
+    assert (await adapter.add_line(0, 10, 0, -10)).is_success
+    assert (await adapter.exit_sketch()).is_success
+    assert (await adapter.create_revolve(RevolveParameters(angle=360))).is_success
+    path = str(tmp_path / "sphere.SLDPRT")
+    scratch.written_files.append(path)
+    assert (await adapter.save_file(path)).is_success
+    face = [[10.0, 0.0, 0.0]]
+    velocity, nu, rho, diameter = 0.075, 1.516e-5, 1.204, 0.02
+
+    await _ok(
+        tools["create_flow_project"],
+        {"name": "Drag", "template": "external_air"},
+        "external project",
+    )
+    wind = await _ok(
+        tools["set_flow_ambient"], {"velocity_mps": [velocity, 0, 0]}, "wind"
+    )
+    mesh = await _ok(tools["set_flow_mesh"], {"level": 3}, "mesh level")
+    await _ok(tools["add_flow_goal"], {"faces": face, "parameter": "force_x"}, "drag")
+    await _ok(tools["add_flow_goal"], {"faces": face, "parameter": "force_y"}, "side")
+    solved = await _ok(tools["run_flow_project"], {}, "solve")
+
+    reynolds = velocity * diameter / nu
+    cd = 24 / reynolds * (1 + 0.15 * reynolds**0.687)
+    hand = cd * rho * velocity**2 / 2 * math.pi * diameter**2 / 4
+    drag = _goal(solved["goals"], "Force (X)")
+    side = _goal(solved["goals"], "Force (Y)")
+    assert wind["velocity_mps"] == [velocity, 0.0, 0.0] and mesh["level"] == 3
+    assert solved["conditions"] == []
+    assert drag == pytest.approx(hand, rel=0.15)
+    assert abs(side) < 0.05 * drag
+    leaked = capfd.readouterr().out
+    assert "global objects" not in leaked and "Loading fld" not in leaked

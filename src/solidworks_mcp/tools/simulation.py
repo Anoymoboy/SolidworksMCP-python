@@ -17,6 +17,7 @@ from fastmcp import FastMCP
 from pydantic import Field
 
 from ..adapters.base import AdapterResult, SolidWorksAdapter
+from ..adapters.solidworks import flow_conditions as _cond
 from ..adapters.solidworks import flow_field as _field
 from ..adapters.solidworks import flow_heat as _heat
 from ..adapters.solidworks import flow_simulation as _flow
@@ -725,12 +726,13 @@ class AddFlowGoalInput(CompatInput):
     parameter: str = Field(
         description="static_pressure, total_pressure, dynamic_pressure (Pa), "
         "velocity (m/s), temperature (K, the fluid), solid_temperature (K), "
-        "volume_flow (m^3/s) or mass_flow (kg/s)"
+        "volume_flow (m^3/s), mass_flow (kg/s), or force, force_x, force_y, "
+        "force_z (N, the fluid's force on the faces: drag and lift)"
     )
     calculate: str | None = Field(
         default=None,
         description="average (default), minimum, maximum or bulk_average; leave "
-        "out for volume_flow and mass_flow (totals)",
+        "out for volume_flow, mass_flow and the forces (totals)",
     )
     project: str | None = _PROJECT_FIELD
 
@@ -775,6 +777,51 @@ class GetFlowFieldInput(CompatInput):
     def model_post_init(self, __context: Any) -> None:
         request = _field.field_request(self.quantities, self.points_mm)
         self.quantities, self.points_mm = request["quantities"], request["points_mm"]
+
+
+class SetFlowAmbientInput(CompatInput):
+    """Input schema for a flow project's ambient conditions.
+
+    Attributes:
+        velocity_mps (list[float] | None): Free-stream velocity [vx, vy, vz].
+        pressure_pa (float | None): Absolute pressure, Pa.
+        temperature_k (float | None): Temperature, K.
+        project (str | None): Project name.
+    """
+
+    velocity_mps: list[float] | None = Field(
+        default=None,
+        description="Free-stream velocity [vx, vy, vz] in m/s (external flow: the "
+        "wind or current past the part; internal: the starting velocity)",
+    )
+    pressure_pa: float | None = Field(
+        default=None, description="Ambient absolute pressure, Pa (101325 by default)"
+    )
+    temperature_k: float | None = Field(
+        default=None, description="Ambient temperature, K (293.2 by default)"
+    )
+    project: str | None = _PROJECT_FIELD
+
+    def model_post_init(self, __context: Any) -> None:
+        _cond.ambient_request(self.velocity_mps, self.pressure_pa, self.temperature_k)
+
+
+class SetFlowMeshInput(CompatInput):
+    """Input schema for a flow project's global mesh level.
+
+    Attributes:
+        level (int): 1 (coarse) to 7 (fine).
+        project (str | None): Project name.
+    """
+
+    level: int = Field(
+        description="Global mesh level, 1 (coarse, fast) to 7 (fine, slow); "
+        "Flow Simulation's default is 3"
+    )
+    project: str | None = _PROJECT_FIELD
+
+    def model_post_init(self, __context: Any) -> None:
+        _cond.mesh_level(self.level)
 
 
 def _goals_text(goals: list[dict[str, Any]]) -> str:
@@ -1884,4 +1931,64 @@ async def register_simulation_tools(
             f"{len(data.get('faces') or [])} face(s)",
         )
 
-    return 23
+    @mcp.tool()
+    async def set_flow_ambient(input_data: SetFlowAmbientInput) -> dict[str, Any]:
+        """Set a flow project's ambient conditions: free-stream velocity, pressure, temperature.
+
+        For external flow (a project from an external template such as
+        'external_air') this is the wind or current past the part: e.g. air at
+        [10, 0, 0] m/s along X; read drag with a force_x goal on the part's
+        faces. For internal flow it sets the starting state. Give any of the
+        three; the rest stay. Needs: a flow project. Changes: the project's
+        conditions. Returns: `data` with `velocity_mps`, `pressure_pa` and
+        `temperature_k` read back.
+
+        Args:
+            input_data: `velocity_mps`, `pressure_pa`, `temperature_k`
+                (at least one) and optional `project`.
+
+        Returns:
+            dict[str, Any]: The conditions, read back.
+        """
+        input_data = normalize_input(input_data, SetFlowAmbientInput)
+        _supports("set_flow_ambient")
+        result = await adapter.set_flow_ambient(
+            input_data.velocity_mps,
+            input_data.pressure_pa,
+            input_data.temperature_k,
+            input_data.project,
+        )
+        require_success(result, context="Failed to set the ambient conditions")
+        data = result.data or {}
+        return _success(
+            result,
+            f"Ambient {data.get('velocity_mps')} m/s, {data.get('pressure_pa')} Pa, "
+            f"{data.get('temperature_k')} K",
+        )
+
+    @mcp.tool()
+    async def set_flow_mesh(input_data: SetFlowMeshInput) -> dict[str, Any]:
+        """Set a flow project's global mesh level, 1 (coarse) to 7 (fine).
+
+        A finer mesh resolves small passages and boundary layers better and
+        takes longer (each level roughly doubles the cells in each
+        direction). The default 3 is coarse for small bores: velocity peaks
+        read low. Check a result by solving at two levels: if it hardly
+        changes the mesh is fine enough. Needs: a flow project. Changes: the
+        mesh settings (the next run_flow_project remeshes). Returns: `data`
+        with `level` read back.
+
+        Args:
+            input_data: `level` required; `project` optional.
+
+        Returns:
+            dict[str, Any]: The level, read back.
+        """
+        input_data = normalize_input(input_data, SetFlowMeshInput)
+        _supports("set_flow_mesh")
+        result = await adapter.set_flow_mesh(input_data.level, input_data.project)
+        require_success(result, context="Failed to set the mesh level")
+        data = result.data or {}
+        return _success(result, f"Global mesh level {data.get('level')}")
+
+    return 25
