@@ -313,7 +313,7 @@ Extends `IModelDoc2` for drawings: sheets, views, annotations, BOM tables, revis
 | Hole callout (`AddHoleCallout2`) | Implemented | `add_hole_callout` |
 | Note | Implemented | `add_note` |
 | Layer management | **Missing** (Low) | Drawing layers |
-| Print/plot drawing | **Missing** (Medium) | Print to paper/PDF via API |
+| Print/plot drawing (`PrintOut4`) | Implemented | `print_document` |
 | `IDrawingDoc::RebuildAndSave` | **Missing** (Low) | Rebuild drawing views |
 
 ---

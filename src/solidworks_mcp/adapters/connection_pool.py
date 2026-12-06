@@ -2084,6 +2084,21 @@ class ConnectionPoolAdapter(SolidWorksAdapter):
             "export_image", lambda adapter: adapter.export_image(payload)
         )
 
+    async def print_document(
+        self,
+        printer: str | None = None,
+        sheets: Any = "all",
+        copies: int = 1,
+        output_file: str | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """print_document using pool."""
+        return await self._execute_with_pool(
+            "print_document",
+            lambda adapter: adapter.print_document(
+                printer, sheets, copies, output_file
+            ),
+        )
+
     async def export_file(
         self, file_path: str, format_type: str
     ) -> AdapterResult[None]:

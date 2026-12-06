@@ -23,6 +23,7 @@ from .io import SolidWorksIOMixin
 from .mates import SolidWorksMatesMixin
 from .model_import import SolidWorksModelImportMixin
 from .part_features import SolidWorksPartFeaturesMixin
+from .printing import SolidWorksPrintingMixin
 from .selection import SolidWorksSelectionMixin
 from .sheet_metal import SolidWorksSheetMetalMixin
 from .sheet_metal_convert import SolidWorksSheetMetalConvertMixin
@@ -69,6 +70,7 @@ __all__ = [
     "SolidWorksExplodedViewsMixin",
     "SolidWorksModelImportMixin",
     "SolidWorksDocumentReferencesMixin",
+    "SolidWorksPrintingMixin",
     "SolidWorksDesignTablesMixin",
     "SolidWorksDrawingInspectMixin",
     "SolidWorksDrawingSheetMixin",

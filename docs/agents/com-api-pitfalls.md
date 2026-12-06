@@ -2436,6 +2436,19 @@ Measured on SOLIDWORKS 2025 (`spikes/references/probe_references.py`):
   closed document; it returns False when the document is open or does not
   reference `old`, with no other sign.
 
+## 78. Printing without dialogs
+
+Measured on SOLIDWORKS 2025 (`spikes/print/probe_print.py`):
+
+- `IModelDocExtension.PrintOut4(printer, file, spec)` with
+  `GetPrintSpecification()` prints with no dialog, but by default only the
+  current sheet. `ResetPrintRange()` then `AddPrintRange(first, last)`;
+  only the last range added counts.
+- An unknown printer name raises nothing and the job goes to the default
+  printer: check the name against `win32print.EnumPrinters` first.
+- A printer on the `PORTPROMPT:` port (Microsoft Print to PDF) asks where
+  to save unless `PrintOut4` gets a file name.
+
 ## Adapter wiring traps — not COM, same silent-failure shape
 
 These are not SolidWorks issues, but they fail the same way: the code imports, the tests

@@ -2983,6 +2983,22 @@ class SolidWorksAdapter(ABC):
         """
         pass
 
+    async def print_document(
+        self,
+        printer: str | None = None,
+        sheets: Any = "all",
+        copies: int = 1,
+        output_file: str | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Print the active document to an installed printer, without dialogs.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``printer``, ``sheets``, ``copies``,
+            ``output_file`` and, when printed to a file, ``file_size_bytes``
+            and ``pages``.
+        """
+        return self._not_implemented("print_document")
+
     @abstractmethod
     async def export_file(
         self, file_path: str, format_type: str

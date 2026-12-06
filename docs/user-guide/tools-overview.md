@@ -1,6 +1,6 @@
 # Tools Overview
 
-The SolidWorks MCP Server provides 298 specialized tools for CAD automation. This page is a navigation map, not a tutorial.
+The SolidWorks MCP Server provides 299 specialized tools for CAD automation. This page is a navigation map, not a tutorial.
 
 ## Read this first
 
@@ -53,7 +53,7 @@ The SolidWorks MCP Server provides 298 specialized tools for CAD automation. Thi
 
     Multi-format export including STEP, IGES, Parasolid, STL, 3MF, PDF, DWG, and image formats.
 
-    [**9 tools available** :octicons-arrow-right-24:](#export-tools)
+    [**10 tools available** :octicons-arrow-right-24:](#export-tools)
 
 - :material-code-braces:{ .lg .middle } **VBA Generation**
 
@@ -164,7 +164,7 @@ The SolidWorks MCP Server provides 298 specialized tools for CAD automation. Thi
 | **Drawing Automation** | 7 | Medium | Model dimensions without overlaps, BOMs, sheet scale, A3 drawing packages, GD&T frames and datum tags |
 | **Engineering Data** | 10 | Medium | Dimensions, measuring, materials and properties |
 | **Analysis** | 7 | High | Engineering validation and analysis |
-| **Export** | 9 | Low | File format conversion and sharing (Parasolid and 3MF read back) |
+| **Export** | 10 | Low | File format conversion and sharing (Parasolid and 3MF read back) |
 | **Automation** | 7 | High | Workflow orchestration and batch processing |
 | **File Management** | 22 | Low | File operations, STEP/IGES/Parasolid import, session, and organization |
 | **VBA Generation** | 10 | Very High | Complex operation automation |
@@ -175,7 +175,7 @@ The SolidWorks MCP Server provides 298 specialized tools for CAD automation. Thi
 | **Configurations** | 11 | Medium | Variants of a part, dimension values per configuration, design tables, and equations, read back |
 | **Simulation** | 19 | High | Static, frequency and buckling studies on parts and assemblies, frames, contacts, bolts and pins, and changing a setup |
 
-**Total: 298 Tools**
+**Total: 299 Tools**
 
 ## Tool Design Principles
 

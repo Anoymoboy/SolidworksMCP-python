@@ -4121,6 +4121,50 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
             metadata={"mock": True},
         )
 
+    async def print_document(
+        self,
+        printer: str | None = None,
+        sheets: Any = "all",
+        copies: int = 1,
+        output_file: str | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mock printing to "Microsoft Print to PDF"; a file gets one page per sheet."""
+        from .solidworks import printing as _pr
+
+        try:
+            request = _pr.print_request(printer, sheets, copies, output_file)
+            name = _pr.pick_printer(
+                request["printer"], ["Microsoft Print to PDF"], "Microsoft Print to PDF"
+            )
+        except (ValueError, LookupError) as exc:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
+        if not self._current_model:
+            return AdapterResult(
+                status=AdapterResultStatus.ERROR, error="No active model"
+            )
+        if request["output_file"] is None:
+            return AdapterResult(
+                status=AdapterResultStatus.ERROR,
+                error=f"{name!r} prints to a file: give output_file, or it would stop "
+                "to ask where to save.",
+            )
+        wanted = request["sheets"]
+        first, last = (1, 1) if wanted in ("all", "current") else tuple(wanted)
+        pages = (last - first + 1) * request["copies"]
+        with open(request["output_file"], "wb") as handle:
+            handle.write(b"%PDF-1.7 " + b"<< /Type /Page >> " * pages)
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data={
+                "printer": name,
+                "sheets": [first, last],
+                "copies": request["copies"],
+                "output_file": request["output_file"],
+                "file_size_bytes": os.path.getsize(request["output_file"]),
+                "pages": _pr.pdf_pages(request["output_file"]),
+            },
+        )
+
     async def export_file(
         self, file_path: str, format_type: str
     ) -> AdapterResult[None]:
