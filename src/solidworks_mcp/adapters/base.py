@@ -1517,6 +1517,17 @@ class SolidWorksAdapter(ABC):
         """
         return self._not_implemented("export_flow_plot")
 
+    async def add_flow_lids(
+        self, face_points_mm: list[list[float]], thickness_mm: float = 3.0
+    ) -> AdapterResult[dict[str, Any]]:
+        """Close openings with lids (solid caps) for internal flow.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``thickness_mm`` and ``lids``
+            (``face_point_mm``, ``feature``, ``volume_added_mm3``).
+        """
+        return self._not_implemented("add_flow_lids")
+
     async def add_remote_load(
         self,
         faces: list[Any],

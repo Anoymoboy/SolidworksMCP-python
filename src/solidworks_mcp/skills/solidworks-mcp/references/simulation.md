@@ -176,7 +176,8 @@ T0 + P L / (k A).
 ## Flow through a part (Flow Simulation)
 
 For a pressure drop or the flow through a pipe, duct or manifold: close the
-openings with lids (solid caps), save the part, then `create_flow_project`,
+openings with lids (`add_flow_lids`, a point on each flat face around an
+opening), save the part, then `create_flow_project`,
 `add_flow_boundary` on the lids' inner faces (an inlet and one pressure
 opening, e.g. environment_pressure 101325 Pa), `add_flow_goal` (static
 pressure on each lid for the drop; volume_flow or mass_flow out), and
@@ -289,7 +290,8 @@ bond" message, or no results), run the study again: the same setup solves.
   pressure. Adaptive: H-adaptive with default settings only. Mesh controls
   by element size and ratio only (no layers); no plots, reports or section
   clipping; results at points are von Mises and displacement only.
-- Flow: parts and assemblies (faces by component on an assembly); the
+- Flow: no rotating regions, moving walls, fans or porous media (not in
+  the API); parts and assemblies (faces by component on an assembly); the
   template's fluid and analysis type (no API to
   change them; make templates in the wizard);
   heat by surface sources only (no volume sources, wall coefficients or

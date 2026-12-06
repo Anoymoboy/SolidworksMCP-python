@@ -209,3 +209,24 @@ async def test_an_assembly_project() -> None:
 
     assert "component" in (bare.error or "")
     assert "works on a part or an assembly" in (drawing.error or "")
+
+
+@pytest.mark.asyncio
+async def test_lids() -> None:
+    adapter = await _block()
+    made = await adapter.add_flow_lids([[10, 0, 0], [10, 200, 0]], 2)
+    bad = await adapter.add_flow_lids([[10, 0]])
+    empty = MockSolidWorksAdapter({})
+    await empty.connect()
+    none = await empty.add_flow_lids([[10, 0, 0]])
+    await empty.create_assembly()
+    assembly = await empty.add_flow_lids([[10, 0, 0]])
+
+    assert [lid["face_point_mm"] for lid in made.data["lids"]] == [
+        [10.0, 0.0, 0.0],
+        [10.0, 200.0, 0.0],
+    ]
+    assert made.data["lids"][0]["volume_added_mm3"] == 1413.717
+    assert "face_points_mm[0]" in (bad.error or "")
+    assert none.error == "No active model"
+    assert assembly.error == "add_flow_lids works on a part."

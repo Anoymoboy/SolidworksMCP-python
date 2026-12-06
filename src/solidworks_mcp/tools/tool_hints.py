@@ -416,6 +416,7 @@ TOOL_HINTS: dict[str, ToolHints] = {
     "set_flow_ambient": _sets("Set Flow Ambient"),
     "set_flow_mesh": _sets("Set Flow Mesh"),
     "export_flow_plot": _overwrites("Export Flow Plot"),
+    "add_flow_lids": _adds("Add Flow Lids"),
     "sketch_tutorial_simple_hole": _adds("Tutorial: Hole Sketch"),
     "tutorial_simple_hole": _adds("Tutorial: Simple Hole"),
     # template_management

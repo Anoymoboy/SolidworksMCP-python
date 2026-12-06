@@ -2417,6 +2417,43 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
             },
         )
 
+    async def add_flow_lids(
+        self, face_points_mm: list[list[float]], thickness_mm: float = 3.0
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mock lids: each adds a 30 mm disc of the given thickness."""
+        import math
+
+        from .solidworks.flow_lids import lids_request
+
+        try:
+            request = lids_request(face_points_mm, thickness_mm)
+        except ValueError as exc:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
+        if not self._current_model:
+            return AdapterResult(
+                status=AdapterResultStatus.ERROR, error="No active model"
+            )
+        if getattr(self._current_model, "type", "Part") != "Part":
+            return AdapterResult(
+                status=AdapterResultStatus.ERROR, error="add_flow_lids works on a part."
+            )
+        lids = []
+        for point in request["points"]:
+            self._feature_tree_count += 1
+            lids.append(
+                {
+                    "face_point_mm": point,
+                    "feature": f"Boss-Extrude{self._feature_tree_count}",
+                    "volume_added_mm3": round(
+                        math.pi * 15.0**2 * request["thickness_mm"], 3
+                    ),
+                }
+            )
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data={"thickness_mm": request["thickness_mm"], "lids": lids},
+        )
+
     async def add_remote_load(
         self,
         faces: list[Any],

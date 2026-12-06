@@ -380,3 +380,64 @@ async def test_pipe_in_an_assembly(scratch, tmp_path, capfd):
     assert pressures[0] - pressures[1] == pytest.approx(hand, rel=0.10)
     leaked = capfd.readouterr().out
     assert "global objects" not in leaked and "Loading fld" not in leaked
+
+
+@pytest.mark.asyncio
+async def test_open_tube_closed_with_lids(scratch, tmp_path, capfd):
+    """An open tube (bore 10 mm, 200 mm) closed by add_flow_lids, then solved.
+
+    Each lid covers its ring-shaped end face and grows outward 3 mm: one body,
+    pi 15^2 3 = 2120.6 mm^3 more each. The lids' inner faces carry the inlet
+    and the opening, and the drop is the capped pipe's, 0.70 Pa (+-10 %).
+    """
+    import math
+
+    from solidworks_mcp.adapters.base import RevolveParameters
+
+    adapter = scratch.adapter
+    tools = await _tools(adapter)
+    assert (await adapter.create_part(template=_part_template())).is_success
+    assert (await adapter.create_sketch("Front")).is_success
+    assert (await adapter.add_centerline(0, -20, 0, 220)).is_success
+    tube = [(5, 0), (15, 0), (15, 200), (5, 200)]
+    for (x1, y1), (x2, y2) in zip(tube, tube[1:] + tube[:1], strict=True):
+        assert (await adapter.add_line(x1, y1, x2, y2)).is_success
+    assert (await adapter.exit_sketch()).is_success
+    assert (await adapter.create_revolve(RevolveParameters(angle=360))).is_success
+    path = str(tmp_path / "open_tube.SLDPRT")
+    scratch.written_files.append(path)
+    assert (await adapter.save_file(path)).is_success
+
+    curved = await tools["add_flow_lids"]({"face_points_mm": [[15, 100, 0]]})
+    lids = await _ok(
+        tools["add_flow_lids"],
+        {"face_points_mm": [[10, 0, 0], [10, 200, 0]], "thickness_mm": 3},
+        "two lids",
+    )
+    await _ok(tools["create_flow_project"], {"name": "Lidded"}, "project")
+    await _ok(
+        tools["add_flow_boundary"],
+        {"faces": [_INLET], "condition": "inlet_velocity", "value": _V},
+        "inlet on the lid",
+    )
+    await _ok(
+        tools["add_flow_boundary"],
+        {"faces": [_OUTLET], "condition": "environment_pressure", "value": 101325},
+        "opening on the lid",
+    )
+    for face in (_INLET, _OUTLET):
+        await _ok(
+            tools["add_flow_goal"],
+            {"faces": [face], "parameter": "static_pressure"},
+            "p",
+        )
+    solved = await _ok(tools["run_flow_project"], {}, "solve")
+
+    pressures = [g["value"] for g in solved["goals"] if g["unit"] == "Pa"]
+    hand = 32 * _MU * _L * _V / _D**2 + 1.25 * _RHO * _V**2 / 2
+    assert curved["status"] == "error" and curved["error_type"] == "invalid_input"
+    for lid in lids["lids"]:
+        assert lid["volume_added_mm3"] == pytest.approx(math.pi * 15**2 * 3, rel=1e-3)
+    assert pressures[0] - pressures[1] == pytest.approx(hand, rel=0.10)
+    leaked = capfd.readouterr().out
+    assert "global objects" not in leaked and "Loading fld" not in leaked

@@ -1137,6 +1137,17 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
             error_results_are_failures=False,
         )
 
+    async def add_flow_lids(
+        self, face_points_mm: list[list[float]], thickness_mm: float = 3.0
+    ) -> AdapterResult[dict[str, Any]]:
+        """add_flow_lids through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "add_flow_lids",
+            lambda: self.adapter.add_flow_lids(face_points_mm, thickness_mm),
+            input_dict={"face_points_mm": face_points_mm, "thickness_mm": thickness_mm},
+            error_results_are_failures=False,
+        )
+
     async def add_remote_load(
         self,
         faces: list[Any],

@@ -13,7 +13,7 @@ throughout.
 > Simulation (SOLIDWORKS Premium, Simulation Standard or higher, or the Student
 > Edition). `create_study` loads the Simulation add-in when it is not loaded.
 
-**Total tools in this category: 31**
+**Total tools in this category: 32**
 
 ## Recommended order
 
@@ -367,6 +367,18 @@ saved part (choose Internal or External and the fluid), then Project >
 Create Template and name it (e.g. `external_air`, `internal_air`); give that
 name as `template`. Templates are saved in Flow Simulation's template folder
 (`C:\ProgramData\COSMOS Applications\Flow Simulation <year>\template`).
+
+### `add_flow_lids`
+
+Closes openings for internal flow: give a point on each flat face around an
+opening (a pipe's ring-shaped end face). Each lid covers that face and grows
+outward by `thickness_mm` (3 by default); its inner face, in the opening's
+old plane, is where inlets and outlets go. The tool checks the part stays
+one body and grows outward.
+
+```json
+{"face_points_mm": [[10, 0, 0], [10, 200, 0]], "thickness_mm": 3}
+```
 
 ### `create_flow_project`
 
