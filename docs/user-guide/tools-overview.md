@@ -1,6 +1,6 @@
 # Tools Overview
 
-The SolidWorks MCP Server provides 307 specialized tools for CAD automation. This page is a navigation map, not a tutorial.
+The SolidWorks MCP Server provides 308 specialized tools for CAD automation. This page is a navigation map, not a tutorial.
 
 ## Read this first
 
@@ -147,9 +147,9 @@ The SolidWorks MCP Server provides 307 specialized tools for CAD automation. Thi
 
     ---
 
-    SOLIDWORKS Simulation linear static, frequency and buckling studies on parts and assemblies: material, fixtures, loads, gravity, frames as beams, contacts, bolts and pins, mesh, solve and results in N, MPa, mm and Hz.
+    SOLIDWORKS Simulation linear static, frequency, buckling and steady-state thermal studies on parts and assemblies: material, fixtures, loads, heat and convection, gravity, frames as beams, contacts, bolts and pins, mesh, solve and results in N, MPa, mm, Hz and degC.
 
-    [**19 tools available** :octicons-arrow-right-24:](tool-catalog/simulation.md)
+    [**20 tools available** :octicons-arrow-right-24:](tool-catalog/simulation.md)
 
 </div>
 
@@ -173,9 +173,9 @@ The SolidWorks MCP Server provides 307 specialized tools for CAD automation. Thi
 | **Docs Discovery** | 2 | Medium | API and COM discovery workflows |
 | **Part Features** | 11 | Medium | Shells, drafts, ribs, linear patterns, holes, threads, combine and split, revolved, swept and lofted cuts, judged by their measured change |
 | **Configurations** | 11 | Medium | Variants of a part, dimension values per configuration, design tables, and equations, read back |
-| **Simulation** | 19 | High | Static, frequency and buckling studies on parts and assemblies, frames, contacts, bolts and pins, and changing a setup |
+| **Simulation** | 20 | High | Static, frequency, buckling and thermal studies on parts and assemblies, frames, contacts, bolts and pins, and changing a setup |
 
-**Total: 307 Tools**
+**Total: 308 Tools**
 
 ## Tool Design Principles
 

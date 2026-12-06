@@ -162,6 +162,17 @@ Checks:
 Live, the default mesh was within 0.1 % of these on a slender solid bar, and
 within 2 % on a pipe beam standing on a fixed plate (the plate's give).
 
+## Thermal (steady state)
+
+`create_study` with study type thermal, `set_study_material`, then
+`add_thermal_load` instead of fixtures and loads: a temperature (degC) or
+convection (W/m^2.K to an ambient degC) where heat leaves, and heat power
+(W) or heat flux (W/m^2) where it comes in. Faces with nothing on them are
+insulated. `run_study` refuses a study with no temperature or convection.
+`get_study_results` gives the temperatures (degC) and heat flux (W/m^2).
+Check: a bar held at T0 at one end with power P into the other reaches
+T0 + P L / (k A).
+
 ## Assemblies: contacts, bolts and pins
 
 `create_study`, `set_study_material`, `add_fixture`, `add_load`,
@@ -240,7 +251,7 @@ bond" message, or no results), run the study again: the same setup solves.
 
 ## Limits
 
-- Parts and assemblies; static, frequency and buckling studies only (frequency needs a
+- Parts and assemblies; static, frequency, buckling and steady-state thermal studies only (thermal: temperature, heat power, heat flux and convection; no radiation or transient; frequency needs a
   fixture: no free-free modes or soft springs; modes by count only); fixed, immovable, roller,
   hinge and symmetry fixtures; force, pressure, torque, remote force and
   gravity loads, uniform (no bearing loads). Beams: no joint picks or end

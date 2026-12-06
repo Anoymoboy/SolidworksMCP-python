@@ -13,7 +13,7 @@ throughout.
 > Simulation (SOLIDWORKS Premium, Simulation Standard or higher, or the Student
 > Edition). `create_study` loads the Simulation add-in when it is not loaded.
 
-**Total tools in this category: 19**
+**Total tools in this category: 20**
 
 ## Recommended order
 
@@ -330,6 +330,22 @@ study treats as a beam are refused.
   "load_type": "torque",
   "value": 100
 }
+```
+
+---
+
+### `add_thermal_load`
+
+On a thermal study (`create_study` with `study_type` `thermal`, steady
+state): a fixed `temperature` (degC), `heat_power` (W) or `heat_flux`
+(W/m^2) into faces, or `convection` (W/m^2.K) to `ambient_c` degC. A study
+needs at least one temperature or convection before `run_study`; faces with
+nothing on them are insulated. `get_study_results` then gives
+`temperature_c` and `heat_flux_w_m2` (min, max and their nodes).
+
+```json
+{"faces": [[10, 5, 100]], "load_type": "heat_power", "value": 10}
+{"faces": [[10, 5, 100]], "load_type": "convection", "value": 25, "ambient_c": 20}
 ```
 
 ---

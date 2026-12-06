@@ -952,6 +952,24 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
             error_results_are_failures=False,
         )
 
+    async def add_thermal_load(
+        self,
+        faces: list[Any],
+        load_type: str,
+        value: float,
+        ambient_c: float | None = None,
+        study: str | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """add_thermal_load through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "add_thermal_load",
+            lambda: self.adapter.add_thermal_load(
+                faces, load_type, value, ambient_c, study
+            ),
+            input_dict={"load_type": load_type, "value": value, "study": study},
+            error_results_are_failures=False,
+        )
+
     async def add_remote_load(
         self,
         faces: list[Any],

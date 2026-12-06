@@ -1343,6 +1343,23 @@ class SolidWorksAdapter(ABC):
         """
         return self._not_implemented("add_load")
 
+    async def add_thermal_load(
+        self,
+        faces: list[Any],
+        load_type: str,
+        value: float,
+        ambient_c: float | None = None,
+        study: str | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Add a temperature, heat power, heat flux or convection to a thermal study.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``name``, ``load_type``, ``value``
+            and ``unit`` read back (``ambient_c`` for convection), ``faces``
+            and the study's ``thermal_loads``.
+        """
+        return self._not_implemented("add_thermal_load")
+
     async def add_remote_load(
         self,
         faces: list[Any],

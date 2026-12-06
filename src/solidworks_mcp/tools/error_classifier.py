@@ -451,6 +451,33 @@ DEFAULT_RULES: tuple[ErrorRule, ...] = (
     ErrorRule(
         error_type=INVALID_INPUT,
         hint=(
+            "Thermal loads: load_type temperature (degC), heat_power (W), "
+            "heat_flux (W/m^2) or convection (W/m^2.K with ambient_c degC), on a "
+            "thermal study (create_study study_type 'thermal')."
+        ),
+        patterns=(
+            r"load_type must be one of: temperature, heat_power",
+            r"value must be (a number|a temperature above absolute zero|a "
+            r"convection coefficient above 0)",
+            r"convection needs ambient_c",
+            r"ambient_c (applies to convection only|must be above absolute zero|"
+            r"must be a number)",
+            r"is not a thermal study; create one with",
+            r"needs a temperature or convection \(add_thermal_load\)",
+        ),
+    ),
+    ErrorRule(
+        error_type=OPERATION_FAILED,
+        hint="Check the faces (list_faces) and the study (list_studies), then retry.",
+        patterns=(
+            r"SOLIDWORKS did not (add|set) the (temperature|heat power|heat flux|"
+            r"convection)",
+            r"SOLIDWORKS set the (temperature|heat power|heat flux|convection) to",
+        ),
+    ),
+    ErrorRule(
+        error_type=INVALID_INPUT,
+        hint=(
             "3-point arc: start_mm, end_mm and through_mm, three different sketch "
             "points [x, y] in mm not on one line; an open sketch."
         ),

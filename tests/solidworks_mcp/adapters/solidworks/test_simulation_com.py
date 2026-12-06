@@ -419,7 +419,7 @@ async def test_create_study_errors() -> None:
     await adapter.create_study("S")
     assert "already exists" in ((await adapter.create_study("S")).error or "")
     assert "study name is required" in ((await adapter.create_study("")).error or "")
-    assert "study_type" in ((await adapter.create_study("T", "thermal")).error or "")
+    assert "study_type" in ((await adapter.create_study("T", "fatigue")).error or "")
 
     adapter.swApp.manager.create_err = 3
     refused = await adapter.create_study("T")

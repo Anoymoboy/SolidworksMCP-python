@@ -790,7 +790,7 @@ refuses curved edges with the reason. `export_flat_pattern` writes the DXF.
 | Sketch picture | `ISketchManager::InsertSketchPicture` | Image reference |
 | Print drawing | `IModelDoc2::Print3` | Paper/plotter output |
 | Add-in management | `ISldWorks::GetAddInObject` | Add-in integration |
-| ~~FEA stub~~ | SW Simulation COM API | Done for linear static, frequency and buckling studies: the `simulation` tools (`create_study` ... `get_study_results`); thermal, nonlinear and dynamic remain |
+| ~~FEA stub~~ | SW Simulation COM API | Done for linear static, frequency, buckling and steady-state thermal studies: the `simulation` tools (`create_study` ... `get_study_results`, `add_thermal_load`); transient thermal, nonlinear and dynamic remain |
 | Motion study | SW Motion COM API | Requires Motion license |
 | Flow simulation | SW Flow COM API | Requires Flow license |
 | Material library management | Filesystem scan + DB | List available materials |

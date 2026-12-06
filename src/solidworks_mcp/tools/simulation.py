@@ -24,6 +24,7 @@ from ..adapters.solidworks import simulation_connectors as _conn
 from ..adapters.solidworks import simulation_modes as _modes
 from ..adapters.solidworks import simulation_probe as _probe
 from ..adapters.solidworks import simulation_setup as _setup
+from ..adapters.solidworks import simulation_thermal as _th
 from .input_compat import CompatInput
 from .tool_boundary import (
     normalize_input,
@@ -62,8 +63,8 @@ class CreateStudyInput(CompatInput):
     study_type: str = Field(
         default="static",
         description="Analysis type: 'static' (linear static: displacement and "
-        "stress), 'frequency' (natural frequencies) or 'buckling' (buckling load "
-        "factors)",
+        "stress), 'frequency' (natural frequencies), 'buckling' (buckling load "
+        "factors) or 'thermal' (steady-state temperatures and heat flow)",
     )
     adaptive: str = Field(
         default="none",
@@ -252,6 +253,38 @@ class AddPinConnectorInput(CompatInput):
     def model_post_init(self, __context: Any) -> None:
         self.faces_a = _sim.validate_faces(self.faces_a)
         self.faces_b = _sim.validate_faces(self.faces_b)
+
+
+class AddThermalLoadInput(CompatInput):
+    """Input schema for a thermal load.
+
+    Attributes:
+        faces (list[_FaceItem]): Face ids or mm points.
+        load_type (str): temperature, heat_power, heat_flux or convection.
+        value (float): degC, W, W/m^2 or W/m^2.K.
+        ambient_c (float | None): Convection's surrounding temperature, degC.
+        study (str | None): Study name.
+    """
+
+    faces: list[_FaceItem] = Field(description=_FACES_DESCRIPTION)
+    load_type: str = Field(
+        description="'temperature' (faces held at value degC), 'heat_power' "
+        "(value W into the faces), 'heat_flux' (value W/m^2 into the faces) or "
+        "'convection' (value W/m^2.K film coefficient to ambient_c)"
+    )
+    value: float = Field(
+        description="degC for a temperature, W for heat power, W/m^2 for heat "
+        "flux, W/m^2.K for convection"
+    )
+    ambient_c: float | None = Field(
+        default=None,
+        description="Convection only: the surrounding (bulk) temperature, degC",
+    )
+    study: str | None = _STUDY_FIELD
+
+    def model_post_init(self, __context: Any) -> None:
+        request = _th.thermal_request(self.load_type, self.value, self.ambient_c)
+        self.load_type = request["load_type"]
 
 
 class AddLoadInput(CompatInput):
@@ -611,13 +644,15 @@ async def register_simulation_tools(
 
     @mcp.tool()
     async def create_study(input_data: CreateStudyInput) -> dict[str, Any]:
-        """Create a SOLIDWORKS Simulation study (linear static, frequency or buckling) on the active part and make it the active study.
+        """Create a SOLIDWORKS Simulation study (linear static, frequency, buckling or steady-state thermal) on the active part and make it the active study.
 
         The first step of a simulation: then `set_study_material`, `add_fixture`,
         `add_load`, `mesh_study`, `run_study` and `get_study_results`; `list_studies`
         shows what a study has. 'frequency' finds natural frequencies (a load is
         optional and pre-stresses the part); 'buckling' finds the factor by which
-        the applied loads must grow to buckle the part (it needs a load). Loads the Simulation add-in if it is not loaded (a
+        the applied loads must grow to buckle the part (it needs a load);
+        'thermal' takes `add_thermal_load` instead of fixtures and loads.
+        Loads the Simulation add-in if it is not loaded (a
         few seconds the first time). Needs: an open part and a licence that includes
         Simulation. Changes: adds a study. Returns: `data` with `name`, `study_type`,
         `material` (the part's, or null), `adaptive` (`method`; for 'h' also
@@ -629,7 +664,7 @@ async def register_simulation_tools(
 
         Args:
             input_data: The study. `name` is required; `study_type` is 'static'
-                (default), 'frequency' or 'buckling'; `adaptive` 'none' (or 'h',
+                (default), 'frequency', 'buckling' or 'thermal'; `adaptive` 'none' (or 'h',
                 static only); `modes` for frequency and buckling.
 
         Returns:
@@ -913,6 +948,47 @@ async def register_simulation_tools(
         return _success(result, text)
 
     @mcp.tool()
+    async def add_thermal_load(input_data: AddThermalLoadInput) -> dict[str, Any]:
+        """Add a temperature, heat power, heat flux or convection to faces in a thermal study.
+
+        A steady-state thermal study needs at least one 'temperature' or
+        'convection' (where heat leaves); 'heat_power' (W) and 'heat_flux'
+        (W/m^2) put heat in. Faces with nothing on them are insulated. Pick
+        faces with `list_faces`. Needs: a thermal study (create_study with
+        study_type 'thermal'). Changes: adds the load. Returns: `data` with
+        `name`, `load_type`, `value` and `unit` read back (`ambient_c` for
+        convection), `faces` and the study's `thermal_loads`.
+
+        Args:
+            input_data: `faces`, `load_type` and `value` are required;
+                `ambient_c` for convection; `study` optional.
+
+        Returns:
+            dict[str, Any]: The load, read back.
+        """
+        input_data = normalize_input(input_data, AddThermalLoadInput)
+        _supports("add_thermal_load")
+        result = await adapter.add_thermal_load(
+            input_data.faces,
+            input_data.load_type,
+            input_data.value,
+            input_data.ambient_c,
+            input_data.study,
+        )
+        require_success(result, context="Failed to add the thermal load")
+        data = result.data or {}
+        extra = (
+            f" to {data.get('ambient_c')} degC"
+            if data.get("load_type") == "convection"
+            else ""
+        )
+        return _success(
+            result,
+            f"Added {str(data.get('load_type')).replace('_', ' ')} {data.get('value')} "
+            f"{data.get('unit')}{extra} on {len(data.get('faces') or [])} face(s)",
+        )
+
+    @mcp.tool()
     async def add_remote_load(input_data: AddRemoteLoadInput) -> dict[str, Any]:
         """Add a remote load: a force (N, global X/Y/Z) acting at a point, carried to the part through faces.
 
@@ -1092,10 +1168,9 @@ async def register_simulation_tools(
 
     @mcp.tool()
     async def get_study_results(input_data: StudyInput | None = None) -> dict[str, Any]:
-        """Read a solved simulation study's key results: displacement and stress, natural frequencies, or buckling load factors.
+        """Read a solved simulation study's key results: displacement and stress, frequencies, buckling factors or temperatures.
 
-        Use it after `run_study`; check the numbers against a hand estimate before
-        reporting them. Needs: a solved study. Read-only. Returns: `data` with
+        Check them against a hand estimate before reporting. Needs: a solved study. Read-only. Returns: `data` with
         `study_type`, `mesh` and, for a static study, `displacement_mm`
         (`max_resultant`, min/max of `ux`, `uy`, `uz`), `von_mises_mpa`,
         `factor_of_safety` (`min`) and `reaction_force_n` (summed `{x, y, z}`); on
@@ -1109,7 +1184,8 @@ async def register_simulation_tools(
         `cumulative_mass_participation`. A buckling study gives `modes`
         (`load_factor`) and `critical_load_factor`, the lowest positive one: the
         buckling load is the applied loads times it; a negative factor means
-        buckling only under the reversed loads.
+        buckling only under the reversed loads. Thermal: `temperature_c`,
+        `heat_flux_w_m2`.
 
         Args:
             input_data: Optional: `study` (the active one).
@@ -1122,6 +1198,14 @@ async def register_simulation_tools(
         result = await adapter.get_study_results(input_data.study)
         require_success(result, context="Failed to read the study results")
         data = result.data or {}
+        if data.get("study_type") == "thermal":
+            temp = data.get("temperature_c") or {}
+            flux = data.get("heat_flux_w_m2") or {}
+            return _success(
+                result,
+                f"Temperature {temp.get('min')} to {temp.get('max')} degC; max heat "
+                f"flux {flux.get('max')} W/m^2",
+            )
         if data.get("study_type") == "frequency":
             rows = data.get("modes") or []
             return _success(

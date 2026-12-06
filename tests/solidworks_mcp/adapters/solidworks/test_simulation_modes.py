@@ -52,7 +52,13 @@ def test_with_prestress_note() -> None:
 
 def test_study_kind() -> None:
     sess = _Sess()
-    for code, name in ((0, "static"), (1, "frequency"), (2, "buckling"), (3, "other")):
+    for code, name in (
+        (0, "static"),
+        (1, "frequency"),
+        (2, "buckling"),
+        (3, "thermal"),
+        (7, "other"),
+    ):
         assert modes.study_kind(sess, SimpleNamespace(AnalysisType=code)) == name
     assert modes.study_kind(sess, SimpleNamespace(AnalysisType="x")) == "other"
     assert modes.study_kind(sess, SimpleNamespace(AnalysisType=None)) == "other"

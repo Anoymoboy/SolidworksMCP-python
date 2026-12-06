@@ -73,7 +73,7 @@ from .simulation_setup import (
 )
 
 #: Study types the tools create (``simulation_modes`` holds the modal ones).
-STUDY_TYPES = ("static", "frequency", "buckling")
+STUDY_TYPES = ("static", "frequency", "buckling", "thermal")
 #: Fixture types, with their ``swsRestraintType_e`` values. ``fixed`` locks
 #: every degree of freedom (on shells, rotations too); ``immovable`` locks
 #: translations only, so shell edges stay free to rotate (a pinned edge);
@@ -1484,10 +1484,17 @@ class SolidWorksSimulationMixin:
             return failure
 
         def _run(sess: SimulationSession) -> dict[str, Any]:
+            from .simulation_thermal import missing_for_thermal, thermal_kinds
+
             target = sess.study(study)
             fixtures, loads = sess.counts(target)
             kind = study_type_name(sess._try(lambda: target.AnalysisType, 0))
-            missing = missing_for_run(sess.part_material(), fixtures, loads, kind)
+            if kind == "thermal":
+                missing = missing_for_thermal(
+                    sess.part_material(), thermal_kinds(sess, target)
+                )
+            else:
+                missing = missing_for_run(sess.part_material(), fixtures, loads, kind)
             if missing:
                 raise ValueError(
                     f"Study {target.Name!r} needs {', '.join(missing)} before it "
@@ -1543,6 +1550,25 @@ class SolidWorksSimulationMixin:
             target = sess.study(study)
             results = sess._try(lambda: target.Results)
             kind = study_kind(sess, target)
+            if kind == "thermal":
+                from .simulation_thermal import read_thermal_results
+
+                try:
+                    thermal = read_thermal_results(sess, results)
+                except LookupError:
+                    raise LookupError(
+                        f"Study {target.Name!r} has no results; call run_study first."
+                    ) from None
+                mesh = sess._try(lambda: target.Mesh)
+                return {
+                    "study": target.Name,
+                    "study_type": kind,
+                    **thermal,
+                    "mesh": {
+                        "node_count": sess._try(lambda: int(mesh.NodeCount)),
+                        "element_count": sess._try(lambda: int(mesh.ElementCount)),
+                    },
+                }
             if kind in MODAL_TYPES:
                 try:
                     modal = read_mode_results(sess, results, kind)
