@@ -7,7 +7,9 @@ from typing import Any
 import pytest
 
 from solidworks_mcp.tools.simulation import (
+    AddMotionForceInput,
     AddMotionMotorInput,
+    AddMotionSpringInput,
     CreateMotionStudyInput,
     register_simulation_tools,
 )
@@ -26,6 +28,21 @@ def test_inputs_validate() -> None:
         (
             AddMotionMotorInput,
             {"component": "w", "face_point_mm": [0, 0, 0], "speed_rpm": 0},
+        ),
+        (
+            AddMotionForceInput,
+            {"component": "b", "face_point_mm": [0, 0, 0], "force_n": 0},
+        ),
+        (
+            AddMotionSpringInput,
+            {
+                "component_a": "a",
+                "face_point_a_mm": [0, 0, 0],
+                "component_b": "b",
+                "face_point_b_mm": [0, 0, 0],
+                "stiffness_n_mm": 0,
+                "free_length_mm": 1,
+            },
         ),
     ):
         with pytest.raises(ValueError):
@@ -46,6 +63,19 @@ async def test_the_tools(mcp_server, mock_adapter, mock_config) -> None:  # noqa
     motor = await tools["add_motion_motor"](
         {"component": wheel, "face_point_mm": [20, 0, 5], "speed_rpm": 60}
     )
+    spring = await tools["add_motion_spring"](
+        {
+            "component_a": base,
+            "face_point_a_mm": [0, 30, 10],
+            "component_b": block,
+            "face_point_b_mm": [0, 0, 10],
+            "stiffness_n_mm": 0.01,
+            "free_length_mm": 60,
+        }
+    )
+    force = await tools["add_motion_force"](
+        {"component": block, "face_point_mm": [0, 30, 10], "force_n": 1}
+    )
     ran = await tools["run_motion_study"]({})
     read = await tools["get_motion_results"](
         {"components": [wheel, block], "max_samples": 3}
@@ -54,6 +84,10 @@ async def test_the_tools(mcp_server, mock_adapter, mock_config) -> None:  # noqa
 
     assert made["message"] == "Motion study Spin: 1.0 s, gravity -y"
     assert motor["message"] == f"Added RotaryMotor1: {wheel} at 60.0 rpm"
+    assert spring["message"] == (
+        f"Added LinearSpring1 between {base} and {block}: 0.01 N/mm, free length 60.0 mm"
+    )
+    assert force["message"] == f"Added Force1: 1.0 N on {block} along [0.0, 1.0, 0.0]"
     assert ran["message"] == "Calculated Spin: 1.0 s in 25 frames"
     assert read["message"] == (
         f"{wheel} moved [0.0, 0.0, 0.0] mm, turned 360.0 deg; "

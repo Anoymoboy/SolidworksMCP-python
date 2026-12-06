@@ -85,3 +85,52 @@ async def test_mock_motion_refusals() -> None:
     assert "max_samples must be" in (bad_samples.error or "")
     assert "not found" in (unknown.error or "")
     assert still.data["components"][wheel]["displacement_mm"] == [0.0, 0.0, 0.0]
+
+
+@pytest.mark.asyncio
+async def test_a_mock_spring() -> None:
+    adapter = await _assembly()
+    base, _wheel, block = (await adapter.list_components()).data
+    early = await adapter.add_motion_spring(base, [0, 0, 0], block, [0, 0, 0], 1, 0)
+    await adapter.create_motion_study("Bounce", 1.0, None)
+    made = await adapter.add_motion_spring(
+        base, [0, 30, 10], block, [0, 0, 10], 0.01, 60
+    )
+    bad = await adapter.add_motion_spring(base, [0, 0, 0], base, [0, 0, 0], 1, 0)
+    ghost = await adapter.add_motion_spring(base, [0, 0, 0], "ghost-1", [0, 0, 0], 1, 0)
+    ran = await adapter.run_motion_study()
+    empty = MockSolidWorksAdapter({})
+    await empty.connect()
+    nothing = await empty.add_motion_spring("a", [0, 0, 0], "b", [0, 0, 0], 1, 0)
+
+    assert "has: none" in (early.error or "")
+    assert made.data["spring"] == "LinearSpring1"
+    assert made.data["components"] == [base, block]
+    assert "two components" in (bad.error or "")
+    assert "not found" in (ghost.error or "")
+    assert ran.data["features"] == 1
+    assert nothing.error == "No active model"
+
+
+@pytest.mark.asyncio
+async def test_a_mock_force() -> None:
+    adapter = await _assembly()
+    _base, _wheel, block = (await adapter.list_components()).data
+    early = await adapter.add_motion_force(block, [0, 30, 10], 1)
+    await adapter.create_motion_study("Push", 1.0, None)
+    made = await adapter.add_motion_force(block, [0, 30, 10], 1)
+    back = await adapter.add_motion_force(block, [0, 30, 10], -1)
+    bad = await adapter.add_motion_force(block, [0, 30, 10], 0)
+    ghost = await adapter.add_motion_force("ghost-1", [0, 0, 0], 1)
+    ran = await adapter.run_motion_study()
+    empty = MockSolidWorksAdapter({})
+    await empty.connect()
+    nothing = await empty.add_motion_force("a", [0, 0, 0], 1)
+
+    assert "has: none" in (early.error or "")
+    assert made.data["force"] == "Force1" and made.data["direction"] == [0.0, 1.0, 0.0]
+    assert back.data["direction"] == [0.0, -1.0, 0.0]
+    assert "force_n must be" in (bad.error or "")
+    assert "not found" in (ghost.error or "")
+    assert ran.data["features"] == 2
+    assert nothing.error == "No active model"

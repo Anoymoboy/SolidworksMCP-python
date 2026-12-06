@@ -2677,6 +2677,13 @@ Measured on SOLIDWORKS 2025 (`spikes/simulation/probe_motion*.py`):
 - Motion Analysis outputs 25 frames per second (`ceil(25 x duration)`
   frames). `SetTime` goes to the frame at or before `t`. Nudge `t` a little
   past the frame time.
+- `CreateDefinition(79)` is a linear spring: `SetEndPoints(face_a,
+  face_b)`, `SpringConstant` in N/m, `FreeLength` in m. The free length
+  defaults to 0 through the API (the UI uses the current gap), so always
+  set it.
+- `CreateDefinition(75)` is a force: `ActionLocation` and `ActionDirection`
+  the same flat face (along its outward normal; `ReverseDirection` flips
+  it), `ActionType` 0, `ForceFunctionType` 0, `FunctionConstantValue` in N.
 
 ## Adapter wiring traps — not COM, same silent-failure shape
 

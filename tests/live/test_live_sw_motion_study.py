@@ -96,3 +96,137 @@ async def test_a_wheel_turns_and_a_disc_falls(scratch, tmp_path):
     assert got[base]["displacement_mm"] == [0.0, 0.0, 0.0]
     assert got[base]["rotation_deg"] == 0.0
     assert refused["status"] == "error" and refused["error_type"] == "invalid_input"
+
+
+@pytest.mark.asyncio
+async def test_a_spring_swings_a_block(scratch, tmp_path):
+    """A 0.1872 kg steel block on a 0.01 N/mm spring, stretched 10 mm.
+
+    Two 40 x 30 x 20 mm Plain Carbon Steel blocks, the second 100 mm up and
+    mated coincident (Front and Right Planes) so it only slides along y; the
+    spring joins the first's top face to the second's bottom face, 70 mm
+    apart, free length 60 mm; no gravity. Hand: omega = sqrt(k / m) =
+    7.309 rad/s (T = 0.8597 s), y(t) = y0 - 10 + 10 cos(omega t) mm.
+    """
+    import math
+
+    from solidworks_mcp.adapters.base import ExtrusionParameters
+
+    adapter = scratch.adapter
+    tools = await _tools(adapter)
+    block = str(tmp_path / "motion_block.SLDPRT")
+    assert (await adapter.create_part(template=_part_template())).is_success
+    assert (await adapter.create_sketch("Front")).is_success
+    assert (await adapter.add_rectangle(-20, 0, 20, 30)).is_success
+    assert (await adapter.exit_sketch()).is_success
+    assert (await adapter.create_extrusion(ExtrusionParameters(depth=20))).is_success
+    assert (await adapter.set_material("Plain Carbon Steel")).is_success
+    assert (await adapter.save_file(block)).is_success
+    scratch.written_files.append(block)
+    assert (await adapter.create_assembly()).is_success
+    assert (await adapter.insert_component(block, 0.0, 0.0, 0.0)).is_success
+    assert (await adapter.insert_component(block, 0.0, 100.0, 0.0)).is_success
+    base, slider = sorted((await adapter.list_components()).data)
+    for plane in ("Front Plane", "Right Plane"):
+        made = await adapter.add_mate(base, slider, plane, plane, "coincident")
+        assert made.is_success, made.error
+
+    await _ok(
+        tools["create_motion_study"],
+        {"name": "Bounce", "duration_s": 2.0, "gravity": None},
+        "motion study, no gravity",
+    )
+    await _ok(
+        tools["add_motion_spring"],
+        {
+            "component_a": base,
+            "face_point_a_mm": [0, 30, 10],
+            "component_b": slider,
+            "face_point_b_mm": [0, 0, 10],
+            "stiffness_n_mm": 0.01,
+            "free_length_mm": 60,
+        },
+        "spring",
+    )
+    await _ok(tools["run_motion_study"], {}, "run")
+    read = await _ok(
+        tools["get_motion_results"],
+        {"components": [slider], "max_samples": 51},
+        "results",
+    )
+
+    mass = 7800 * 40 * 30 * 20 * 1e-9
+    omega = math.sqrt(10.0 / mass)
+    rows = read["components"][slider]["frames"]
+    y0 = rows[0]["origin_mm"][1]
+    hand = [y0 - 10 + 10 * math.cos(omega * r["time_s"]) for r in rows]
+    evidence(
+        "hand",
+        {"omega_rad_s": round(omega, 4), "period_s": round(2 * math.pi / omega, 4)},
+    )
+    assert len(rows) == 51
+    for row, want in zip(rows, hand, strict=True):
+        assert row["origin_mm"][1] == pytest.approx(want, abs=0.05)
+    assert min(r["origin_mm"][1] for r in rows) == pytest.approx(y0 - 20, abs=0.2)
+
+
+@pytest.mark.asyncio
+async def test_a_force_pushes_a_block(scratch, tmp_path):
+    """1 N along +y on a 0.1872 kg block that slides along y, no gravity.
+
+    The same two blocks as the spring test; the force on the slider's top
+    face (outward normal +y). Hand: y(t) = y0 + F t^2 / (2 m): 106.84 mm at
+    0.2 s, 2 670.9 mm at 1 s. Pushing into the face (-1 N) moves it -y.
+    """
+    from solidworks_mcp.adapters.base import ExtrusionParameters
+
+    adapter = scratch.adapter
+    tools = await _tools(adapter)
+    block = str(tmp_path / "motion_block.SLDPRT")
+    assert (await adapter.create_part(template=_part_template())).is_success
+    assert (await adapter.create_sketch("Front")).is_success
+    assert (await adapter.add_rectangle(-20, 0, 20, 30)).is_success
+    assert (await adapter.exit_sketch()).is_success
+    assert (await adapter.create_extrusion(ExtrusionParameters(depth=20))).is_success
+    assert (await adapter.set_material("Plain Carbon Steel")).is_success
+    assert (await adapter.save_file(block)).is_success
+    scratch.written_files.append(block)
+    assert (await adapter.create_assembly()).is_success
+    assert (await adapter.insert_component(block, 0.0, 0.0, 0.0)).is_success
+    assert (await adapter.insert_component(block, 0.0, 100.0, 0.0)).is_success
+    base, slider = sorted((await adapter.list_components()).data)
+    for plane in ("Front Plane", "Right Plane"):
+        made = await adapter.add_mate(base, slider, plane, plane, "coincident")
+        assert made.is_success, made.error
+
+    async def push(name, force_n):  # noqa: ANN001, ANN202
+        await _ok(
+            tools["create_motion_study"],
+            {"name": name, "duration_s": 1.0, "gravity": None},
+            f"study {name}",
+        )
+        await _ok(
+            tools["add_motion_force"],
+            {"component": slider, "face_point_mm": [0, 30, 10], "force_n": force_n},
+            f"{force_n} N",
+        )
+        await _ok(tools["run_motion_study"], {"study": name}, f"run {name}")
+        read = await _ok(
+            tools["get_motion_results"],
+            {"components": [slider], "study": name, "max_samples": 6},
+            f"results {name}",
+        )
+        return read["components"][slider]
+
+    pulled = await push("Pull", 1.0)
+    pushed = await push("Push", -1.0)
+
+    mass = 7800 * 40 * 30 * 20 * 1e-9
+    hand = {t: 1.0 * t**2 / (2 * mass) * 1000 for t in (0.2, 1.0)}
+    evidence("hand", {f"{t} s": round(v, 2) for t, v in hand.items()})
+    rows = pulled["frames"]
+    y0 = rows[0]["origin_mm"][1]
+    assert rows[1]["time_s"] == pytest.approx(0.2)
+    assert rows[1]["origin_mm"][1] - y0 == pytest.approx(hand[0.2], rel=0.001)
+    assert pulled["displacement_mm"][1] == pytest.approx(hand[1.0], rel=0.001)
+    assert pushed["displacement_mm"][1] == pytest.approx(-hand[1.0], rel=0.001)

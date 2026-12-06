@@ -513,8 +513,10 @@ DEFAULT_RULES: tuple[ErrorRule, ...] = (
             "Motion: create_motion_study on an assembly (duration_s above 0 to "
             "600, gravity -x..+z or null), add_motion_motor with a free "
             "component, a point on its cylindrical face and a non-zero "
-            "speed_rpm, run_motion_study, then get_motion_results with "
-            "component names."
+            "speed_rpm, add_motion_spring between faces of two components "
+            "(stiffness_n_mm above 0, free_length_mm 0 or more), "
+            "add_motion_force on a flat face (non-zero force_n), "
+            "run_motion_study, then get_motion_results with component names."
         ),
         patterns=(
             r"name must name the motion study",
@@ -528,8 +530,17 @@ DEFAULT_RULES: tuple[ErrorRule, ...] = (
             r"is not a Motion Analysis study",
             r"components must name one or more components",
             r"max_samples must be a whole number from 2",
-            r"(create_motion_study|add_motion_motor|run_motion_study|"
-            r"get_motion_results) works on an assembly",
+            r"component_[ab] must name a component the spring joins",
+            r"component_a and component_b must be two components",
+            r"stiffness_n_mm must be a number above 0",
+            r"free_length_mm must be a length from 0",
+            r"face_point_[ab]_mm must be",
+            r"component must name the component the force pushes",
+            r"force_n must be a non-zero number",
+            r"is not flat: a force acts along a flat face",
+            r"(create_motion_study|add_motion_motor|add_motion_spring|"
+            r"add_motion_force|run_motion_study|get_motion_results) works on an "
+            r"assembly",
         ),
     ),
     ErrorRule(

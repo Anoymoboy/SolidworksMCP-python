@@ -13,7 +13,7 @@ throughout.
 > Simulation (SOLIDWORKS Premium, Simulation Standard or higher, or the Student
 > Edition). `create_study` loads the Simulation add-in when it is not loaded.
 
-**Total tools in this category: 38**
+**Total tools in this category: 40**
 
 ## Recommended order
 
@@ -432,6 +432,30 @@ at `speed_rpm` (negative turns the other way). A fixed component is refused.
 {"component": "wheel-1", "face_point_mm": [20, 0, 5], "speed_rpm": 60}
 ```
 
+### `add_motion_spring`
+
+A linear spring between a face of `component_a` and a face of `component_b`
+(points in each component's own part coordinates), rate `stiffness_n_mm`
+and unloaded length `free_length_mm`: shorter than the gap pulls the faces
+together. No damping. Live, a 0.1872 kg block on 0.01 N/mm stretched 10 mm
+swung y0 - 10 + 10 cos(7.309 t) mm within 0.05 mm (T = 2 pi sqrt(m / k) =
+0.86 s).
+
+```json
+{"component_a": "base-1", "face_point_a_mm": [0, 30, 10], "component_b": "slider-1", "face_point_b_mm": [0, 0, 10], "stiffness_n_mm": 0.01, "free_length_mm": 60}
+```
+
+### `add_motion_force`
+
+A constant force of `force_n` newtons on the flat face of `component` at
+`face_point_mm` (its own part coordinates), along the face's outward normal:
+positive pulls out of the face, negative pushes into it. Live, 1 N on a
+0.1872 kg block moved it 2 670.9 mm in 1 s (F t^2 / (2 m)).
+
+```json
+{"component": "slider-1", "face_point_mm": [0, 30, 10], "force_n": 1}
+```
+
 ### `run_motion_study`
 
 Calculates the study: `frames` (25 per second) and `solve_seconds`.
@@ -452,8 +476,8 @@ and a free disc fell 4 903.3 mm in 1 s (g t^2 / 2).
 {"components": ["wheel-1", "block-1"], "max_samples": 10}
 ```
 
-Not available: forces, springs, dampers, contact and mate reaction forces
-(the results interfaces take no settings through the API).
+Not available: torques, dampers, contact and mate reaction forces (the
+results interfaces take no settings through the API).
 
 ---
 

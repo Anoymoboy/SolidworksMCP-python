@@ -12,6 +12,16 @@ from solidworks_mcp.adapters.connection_pool import ConnectionPoolAdapter
 _CALLS: dict[str, tuple[Any, ...]] = {
     "create_motion_study": ("Spin", 1.0, "-y"),
     "add_motion_motor": ("wheel-1", [20.0, 0.0, 5.0], 60.0, "Spin"),
+    "add_motion_spring": (
+        "a-1",
+        [0.0, 30.0, 10.0],
+        "b-1",
+        [0.0, 0.0, 10.0],
+        0.01,
+        60.0,
+        "Spin",
+    ),
+    "add_motion_force": ("b-1", [0.0, 30.0, 10.0], 1.0, "Spin"),
     "run_motion_study": ("Spin",),
     "get_motion_results": (["wheel-1"], "Spin", 10),
 }

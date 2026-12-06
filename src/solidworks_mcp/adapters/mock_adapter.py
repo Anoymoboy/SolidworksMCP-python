@@ -2130,6 +2130,96 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
             },
         )
 
+    async def add_motion_spring(
+        self,
+        component_a: str,
+        face_point_a_mm: list[float],
+        component_b: str,
+        face_point_b_mm: list[float],
+        stiffness_n_mm: float,
+        free_length_mm: float,
+        study: str | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mock a linear spring (recorded; the mock's motion ignores it)."""
+        from .solidworks.motion_study import spring_request
+
+        try:
+            request = spring_request(
+                component_a,
+                face_point_a_mm,
+                component_b,
+                face_point_b_mm,
+                stiffness_n_mm,
+                free_length_mm,
+            )
+        except ValueError as exc:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
+        failure = self._mock_motion_check("add_motion_spring")
+        if failure:
+            return failure
+        entry, problem = self._mock_motion_study(study)
+        if problem:
+            return problem
+        assert entry is not None
+        for name, _point in request["ends"]:
+            problem_text = self._mock_component_problem(name)
+            if problem_text:
+                return AdapterResult(
+                    status=AdapterResultStatus.ERROR, error=problem_text
+                )
+        springs = entry.setdefault("springs", [])
+        springs.append(request)
+        entry["calculated"] = False
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data={
+                "study": entry["name"],
+                "spring": f"LinearSpring{len(springs)}",
+                "components": [name for name, _point in request["ends"]],
+                "stiffness_n_mm": request["stiffness_n_mm"],
+                "free_length_mm": request["free_length_mm"],
+            },
+        )
+
+    async def add_motion_force(
+        self,
+        component_name: str,
+        face_point_mm: list[float],
+        force_n: float,
+        study: str | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mock a constant force (recorded; the mock's motion ignores it)."""
+        from .solidworks.motion_study import force_request
+
+        try:
+            request = force_request(component_name, face_point_mm, force_n)
+        except ValueError as exc:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
+        failure = self._mock_motion_check("add_motion_force")
+        if failure:
+            return failure
+        entry, problem = self._mock_motion_study(study)
+        if problem:
+            return problem
+        assert entry is not None
+        problem_text = self._mock_component_problem(request["component"])
+        if problem_text:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=problem_text)
+        forces = entry.setdefault("forces", [])
+        forces.append(request)
+        entry["calculated"] = False
+        sign = -1.0 if request["force_n"] < 0 else 1.0
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data={
+                "study": entry["name"],
+                "force": f"Force{len(forces)}",
+                "component": request["component"],
+                "force_n": request["force_n"],
+                "direction": [0.0, sign, 0.0],
+            },
+        )
+
     async def run_motion_study(
         self, study: str | None = None
     ) -> AdapterResult[dict[str, Any]]:
@@ -2150,7 +2240,10 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
                 "study": entry["name"],
                 "duration_s": entry["duration_s"],
                 "frames": max(1, math.ceil(entry["duration_s"] * FPS - 1e-9)),
-                "features": len(entry["motors"]) + (entry["gravity"] is not None),
+                "features": len(entry["motors"])
+                + len(entry.get("springs", []))
+                + len(entry.get("forces", []))
+                + (entry["gravity"] is not None),
                 "solve_seconds": 0.01,
             },
         )

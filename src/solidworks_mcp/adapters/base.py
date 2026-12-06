@@ -1422,6 +1422,39 @@ class SolidWorksAdapter(ABC):
         """
         return self._not_implemented("add_motion_motor")
 
+    async def add_motion_spring(
+        self,
+        component_a: str,
+        face_point_a_mm: list[float],
+        component_b: str,
+        face_point_b_mm: list[float],
+        stiffness_n_mm: float,
+        free_length_mm: float,
+        study: str | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Add a linear spring between faces of two components in a motion study.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``study``, ``spring``,
+            ``components``, ``stiffness_n_mm`` and ``free_length_mm``.
+        """
+        return self._not_implemented("add_motion_spring")
+
+    async def add_motion_force(
+        self,
+        component_name: str,
+        face_point_mm: list[float],
+        force_n: float,
+        study: str | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Add a constant force on a component's flat face in a motion study.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``study``, ``force``,
+            ``component``, ``force_n`` and ``direction``.
+        """
+        return self._not_implemented("add_motion_force")
+
     async def run_motion_study(
         self, study: str | None = None
     ) -> AdapterResult[dict[str, Any]]:
