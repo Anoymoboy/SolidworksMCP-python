@@ -2099,11 +2099,11 @@
  "com": {
   "type_library": "83A33D31-27C5-11CE-BFD4-00400513BB57x0x34x0",
   "core": {
-   "covered": 365,
+   "covered": 363,
    "total": 2838
   },
   "api": {
-   "covered": 464,
+   "covered": 460,
    "total": 5985
   },
   "interfaces": [
@@ -2278,7 +2278,6 @@
      "GetObjectByPersistReference3",
      "GetPackAndGo",
      "GetPersistReference3",
-     "GetPrintSpecification",
      "GetUserPreferenceInteger",
      "GetUserPreferenceToggle",
      "GetWhatsWrong",
@@ -2286,7 +2285,6 @@
      "InsertBomTable4",
      "InsertSurfaceFinishSymbol3",
      "IsExploded",
-     "PrintOut4",
      "RemoveMaterialProperty",
      "SaveAs",
      "SaveAs2",
