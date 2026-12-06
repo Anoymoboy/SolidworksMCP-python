@@ -1378,6 +1378,15 @@ class ConnectionPoolAdapter(SolidWorksAdapter):
             ),
         )
 
+    async def sketch_intersection_curve(
+        self, face_points_mm: list[list[float]]
+    ) -> AdapterResult[dict[str, Any]]:
+        """sketch_intersection_curve using pool."""
+        return await self._execute_with_pool(
+            "sketch_intersection_curve",
+            lambda adapter: adapter.sketch_intersection_curve(face_points_mm),
+        )
+
     async def sketch_convert_entities(
         self,
         face_point_mm: list[float] | None = None,
