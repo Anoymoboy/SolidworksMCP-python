@@ -3938,6 +3938,18 @@ class SolidWorksAdapter(ABC):
             error="miter_corner is not implemented by this adapter",
         )
 
+    async def get_component_mass_properties(
+        self, components: list[str] | None = None
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mass, volume, density and centre of mass of each assembly component.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``components`` (each with
+            ``share_pct`` of the assembly), ``listed_mass_kg`` and
+            ``assembly_mass_kg``.
+        """
+        return self._not_implemented("get_component_mass_properties")
+
     async def get_body_mass_properties(
         self,
         body_points_mm: list[list[float]] | None = None,

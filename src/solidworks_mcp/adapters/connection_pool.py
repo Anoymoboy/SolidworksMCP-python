@@ -3078,6 +3078,15 @@ class ConnectionPoolAdapter(SolidWorksAdapter):
             lambda adapter: adapter.miter_corner(sketch_name, segments, gap_mm),
         )
 
+    async def get_component_mass_properties(
+        self, components: list[str] | None = None
+    ) -> AdapterResult[dict[str, Any]]:
+        """get_component_mass_properties using pool."""
+        return await self._execute_with_pool(
+            "get_component_mass_properties",
+            lambda adapter: adapter.get_component_mass_properties(components),
+        )
+
     async def get_body_mass_properties(
         self,
         body_points_mm: list[list[float]] | None = None,

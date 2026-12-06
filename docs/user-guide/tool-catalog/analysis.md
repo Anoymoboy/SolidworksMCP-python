@@ -6,7 +6,7 @@ interference checking, then geometry analysis, then material properties.
 
 > **Prerequisite:** An active model or assembly with solid geometry.
 
-**Total tools in this category: 6**
+**Total tools in this category: 7**
 
 ## Recommended order
 
@@ -60,6 +60,19 @@ Measure the active part or assembly's mass properties: volume, surface area, mas
 
 ```json
 {}
+```
+
+---
+
+### `get_component_mass_properties`
+
+Measure each component of the active assembly: mass, volume, density, the
+part's material and its centre of mass in assembly coordinates, with
+`share_pct` of the assembly's mass and the assembly's total. Give
+`components` (names as `list_components` lists them) to measure only those.
+
+```json
+{"components": ["bracket-1"]}
 ```
 
 ---

@@ -219,7 +219,7 @@ trims, pierce points, custom profiles and the cut list table:
   length (Tools > Measure). `get_mass_properties` gives the whole part's
   mass, after `set_material` (e.g. "1060 Alloy"). `get_body_mass_properties`
   with a point on one member gives that member alone ("select only this
-  segment").
+  segment"); `get_component_mass_properties` each assembly component.
 - **Check the numbers.** A member's volume is its section area times its
   centre-line length when the profile is symmetric:
   - a miter adds as much at the outer corner as it removes at the inner one;

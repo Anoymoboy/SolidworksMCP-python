@@ -391,6 +391,7 @@ TOOL_HINTS: dict[str, ToolHints] = {
     "sketch_chamfer": _adds("Sketch Chamfer"),
     "sketch_split": _adds("Split Entities"),
     "add_sketch_text": _adds("Sketch Text"),
+    "get_component_mass_properties": _reads("Component Mass Properties"),
     "sketch_tutorial_simple_hole": _adds("Tutorial: Hole Sketch"),
     "tutorial_simple_hole": _adds("Tutorial: Simple Hole"),
     # template_management

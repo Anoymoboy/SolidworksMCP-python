@@ -24,6 +24,7 @@ from .base import (
     SolidWorksAdapter,
 )
 from .solidworks import (
+    SolidWorksComponentMassMixin,
     SolidWorksConfigurationsMixin,
     SolidWorksCutFeaturesMixin,
     SolidWorksDesignTablesMixin,
@@ -1934,6 +1935,7 @@ class PyWin32Adapter(
     SolidWorksDrawingLayoutMixin,
     SolidWorksCutFeaturesMixin,
     SolidWorksMatesMixin,
+    SolidWorksComponentMassMixin,
     SolidWorksExplodedViewsMixin,
     SolidWorksDrawingRevisionsMixin,
     SolidWorksModelImportMixin,

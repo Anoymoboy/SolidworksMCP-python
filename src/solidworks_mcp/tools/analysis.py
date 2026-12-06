@@ -59,6 +59,20 @@ class MassPropertiesInput(CompatInput):
             raise ValueError(f"units must be one of {sorted(valid_units)}")
 
 
+class ComponentMassInput(CompatInput):
+    """Input schema for per-component mass properties.
+
+    Attributes:
+        components (list[str] | None): Component names; all when omitted.
+    """
+
+    components: list[str] | None = Field(
+        default=None,
+        description="Top-level component names as list_components gives them, "
+        "e.g. ['bracket-1']; every component when left out",
+    )
+
+
 class InterferenceCheckInput(CompatInput):
     """Input schema for interference checking.
 
@@ -411,6 +425,46 @@ async def register_analysis_tools(
             dict[str, Any]: The mass properties.
         """
         return await calculate_mass_properties(input_data or MassPropertiesInput())
+
+    @mcp.tool()
+    async def get_component_mass_properties(
+        input_data: ComponentMassInput | None = None,
+    ) -> dict[str, Any]:
+        """Measure each component of the active assembly: mass, volume, density and centre of mass.
+
+        Each component is measured whole with its own material (set_material
+        on the part), its centre of mass in assembly coordinates; `share_pct`
+        is its part of the assembly's mass. Use it to find the heavy parts or
+        check a material. Needs: an open assembly. Read-only. Returns: `data`
+        with `components`, `listed_mass_kg` and `assembly_mass_kg`.
+
+        Args:
+            input_data: Optional `components` (names); all when omitted.
+
+        Returns:
+            dict[str, Any]: The components' mass properties.
+        """
+        input_data = normalize_input(
+            input_data or ComponentMassInput(), ComponentMassInput
+        )
+        require_capability(
+            adapter,
+            "get_component_mass_properties",
+            "The active adapter does not support get_component_mass_properties.",
+        )
+        result = await adapter.get_component_mass_properties(input_data.components)
+        require_success(result, context="Failed to measure the components")
+        data = result.data or {}
+        parts = ", ".join(
+            f"{c['name']} {c['mass_g']} g" for c in data.get("components", [])
+        )
+        return {
+            "status": "success",
+            "message": f"{data.get('count')} component(s): {parts}; assembly "
+            f"{data.get('assembly_mass_g')} g",
+            "data": data,
+            "execution_time": result.execution_time,
+        }
 
     @mcp.tool()
     async def check_interference(input_data: InterferenceCheckInput) -> dict[str, Any]:

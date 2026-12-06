@@ -3853,6 +3853,17 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
             },
         )
 
+    async def get_component_mass_properties(
+        self, components: list[str] | None = None
+    ) -> AdapterResult[dict[str, Any]]:
+        """get_component_mass_properties through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "get_component_mass_properties",
+            lambda: self.adapter.get_component_mass_properties(components),
+            input_dict={"components": components},
+            error_results_are_failures=False,
+        )
+
     async def get_body_mass_properties(
         self,
         body_points_mm: list[list[float]] | None = None,

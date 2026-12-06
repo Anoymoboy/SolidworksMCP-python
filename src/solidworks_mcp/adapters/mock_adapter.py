@@ -4403,6 +4403,32 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
             execution_time=self._delays["model_operation"],
         )
 
+    async def get_component_mass_properties(
+        self, components: list[str] | None = None
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mock: every component is the canned 24 000 mm3 block at 1 000 kg/m3."""
+        from .solidworks import component_mass as _cm
+
+        try:
+            wanted = _cm.names_request(components)
+        except ValueError as exc:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
+        guard = self._mock_doc_error({"Assembly"}, "get_component_mass_properties")
+        if guard is not None:
+            return guard
+        try:
+            chosen = _cm.pick(list(self._components), wanted)
+        except LookupError as exc:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
+        rows = [
+            _cm.row(name, None, None, 0.024, 2.4e-5, 1000.0, [0.0, 0.0, 0.0])
+            for name in chosen
+        ]
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data=_cm.summarise(rows, 0.024 * len(self._components)),
+        )
+
     async def list_components(self) -> AdapterResult[list[str]]:
         """Mock listing the top-level components of the active assembly.
 
