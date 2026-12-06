@@ -16,7 +16,7 @@ import pytest
 from solidworks_mcp.adapters.base import AdapterResult, AdapterResultStatus
 from solidworks_mcp.adapters.solidworks import flow_lids as fl
 from solidworks_mcp.adapters.solidworks import io as sw_io
-from solidworks_mcp.adapters.solidworks import part_features
+from solidworks_mcp.adapters.solidworks import part_features, sketch_edits
 
 # ---- pure helpers ------------------------------------------------------------------
 
@@ -171,6 +171,7 @@ def faces(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
         part_features, "resolve_faces", lambda adapter, items: [found["face"]]
     )
     monkeypatch.setattr(sw_io._sw_type_info, "flagged", lambda obj, *names: obj)
+    monkeypatch.setattr(sketch_edits, "_null", lambda: None)  # no pythoncom on Linux
     return found
 
 
