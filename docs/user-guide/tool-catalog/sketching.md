@@ -4,7 +4,7 @@ Build 2-D sketch geometry (lines, circles, arcs, splines, polygons) and apply ge
 
 > **Prerequisite:** An active part document with an active sketch edit session.
 
-**Total tools in this category: 24**
+**Total tools in this category: 25**
 
 ---
 
@@ -516,6 +516,27 @@ on one piece; the other piece is `added`.
 |-----------|------|----------|---------|-------------|
 | `entity` | `str` | ✅ | — | The entity's ID |
 | `point_mm` | `List[float]` | ✅ | — | Sketch `[x, y]` in mm on the entity |
+
+---
+
+### `add_sketch_text`
+
+Write a line of text in the open sketch, starting at a sketch point on its
+baseline. Close the sketch and extrude it to raise the letters, or cut it to
+engrave them. The text is read back: string, position, height, font and its
+outline edge count. An unknown font name is drawn in a substitute font.
+
+| Parameter | Type | Required | Default | Description |
+|-----------|------|----------|---------|-------------|
+| `text` | `str` | ✅ | — | One line, at most 200 characters |
+| `x`, `y` | `float` | ✅ | — | Sketch point in mm where the text starts |
+| `height` | `float` | — | document's | Character height in mm |
+| `font` | `str` | — | document's | Font name, e.g. `Arial` |
+| `bold`, `italic` | `bool` | — | document's | Style |
+
+```json
+{"text": "MCP", "x": 10, "y": 15, "height": 8, "font": "Arial"}
+```
 
 ---
 

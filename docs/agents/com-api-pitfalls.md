@@ -2366,6 +2366,21 @@ Measured on SOLIDWORKS 2025 (`spikes/drawings/probe_surface_finish.py`):
   machining prohibited); `GetText(i)`: 1 allowance, 2 method, 3 sampling
   length, 5 maximum roughness, 6 minimum roughness.
 
+## 73. Sketch text
+
+Measured on SOLIDWORKS 2025 (`spikes/sketch_text/probe_sketch_text.py`):
+
+- `IModelDoc2.InsertSketchText(x, y, 0, text, 0, 0, 0, 100, 100)` (not
+  `ISketchManager`) in an open sketch returns an `ISketchText`: `Text`,
+  `GetCoordinates()` in metres, `GetEdges()` the outline.
+- Height and font live on `GetTextFormat()` (3.175 mm Century Gothic by
+  default): set `CharHeight` (metres), `TypeFaceName`, `Bold`, `Italic` on
+  that object and call `SetTextFormat(False, format)` once.
+- Any font name is accepted and read back as given; Windows draws a
+  substitute for an unknown one.
+- A `ForceRebuild3` between closing the text sketch and extruding it made
+  the extrusion fail; extrude straight away.
+
 ## Adapter wiring traps — not COM, same silent-failure shape
 
 These are not SolidWorks issues, but they fail the same way: the code imports, the tests

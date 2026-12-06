@@ -2206,6 +2206,25 @@ class SolidWorksAdapter(ABC):
         """
         return self._not_implemented("sketch_split")
 
+    async def add_sketch_text(
+        self,
+        text: str,
+        x: float,
+        y: float,
+        height: float | None = None,
+        font: str | None = None,
+        bold: bool | None = None,
+        italic: bool | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Write text in the open sketch at a sketch point (mm).
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``text``, ``position_mm``,
+            ``height_mm``, ``font``, ``bold``, ``italic`` and ``edge_count``,
+            read back.
+        """
+        return self._not_implemented("add_sketch_text")
+
     async def sketch_convert_entities(
         self,
         face_point_mm: list[float] | None = None,

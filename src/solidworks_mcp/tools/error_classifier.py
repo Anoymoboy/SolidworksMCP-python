@@ -449,6 +449,31 @@ DEFAULT_RULES: tuple[ErrorRule, ...] = (
         ),
     ),
     ErrorRule(
+        error_type=INVALID_INPUT,
+        hint=(
+            "Sketch text: one line of characters, x and y as numbers in sketch mm, "
+            "height above 0 mm, a font name, bold and italic true or false."
+        ),
+        patterns=(
+            r"text must be (some characters to write|one line of at most)",
+            r"height must be above 0 and at most",
+            r"font must be a font name",
+            r"(bold|italic) must be true or false",
+        ),
+    ),
+    ErrorRule(
+        error_type=OPERATION_FAILED,
+        hint=(
+            "Open a sketch with create_sketch, then add the text; try a common "
+            "font such as Arial."
+        ),
+        patterns=(
+            r"SOLIDWORKS did not add the sketch text",
+            r"did not give its format, so its height and font were not set",
+            r"has no outline edges to extrude",
+        ),
+    ),
+    ErrorRule(
         error_type=OPERATION_FAILED,
         hint=(
             "Give a model point on an edge the view shows (list_edges); the symbol "

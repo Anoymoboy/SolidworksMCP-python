@@ -12,6 +12,7 @@ from pydantic import BaseModel, Field
 from ..adapters.base import AdapterResult, SolidWorksAdapter
 from ..adapters.solidworks import part_features as _pf
 from ..adapters.solidworks import sketch_edits as _se
+from ..adapters.solidworks import sketch_text as _st
 from .input_compat import CompatInput
 from .tool_boundary import (
     normalize_input,
@@ -434,6 +435,38 @@ class SketchSplitInput(CompatInput):
     def model_post_init(self, __context: Any) -> None:
         self.entity = _se.entity_id(self.entity)
         self.point_mm = _se.sketch_point(self.point_mm)
+
+
+class AddSketchTextInput(CompatInput):
+    """Input schema for text in a sketch.
+
+    Attributes:
+        text (str): The text to write.
+        x (float): Sketch x of the text's start, mm.
+        y (float): Sketch y of the text's baseline, mm.
+        height (float | None): Character height in mm.
+        font (str | None): Font name.
+        bold (bool | None): Bold text.
+        italic (bool | None): Italic text.
+    """
+
+    text: str = Field(description="The text to write, one line, e.g. 'PN-1042'")
+    x: float = Field(description="Sketch x in mm where the text starts")
+    y: float = Field(description="Sketch y in mm of the text's baseline")
+    height: float | None = Field(
+        default=None, description="Character height in mm (default: the document's)"
+    )
+    font: str | None = Field(
+        default=None, description="Font name, e.g. 'Arial' (default: the document's)"
+    )
+    bold: bool | None = Field(default=None, description="Bold text")
+    italic: bool | None = Field(default=None, description="Italic text")
+
+    def model_post_init(self, __context: Any) -> None:
+        request = _st.text_request(
+            self.text, self.x, self.y, self.height, self.font, self.bold, self.italic
+        )
+        self.font = request["format"].get("font")
 
 
 class SketchExtendInput(CompatInput):
@@ -1331,6 +1364,52 @@ async def register_sketching_tools(
         result = await adapter.sketch_split(input_data.entity, input_data.point_mm)
         require_success(result, context="Failed to split")
         return _edit_reply(result, f"Split {input_data.entity}")
+
+    @mcp.tool()
+    async def add_sketch_text(input_data: AddSketchTextInput) -> dict[str, Any]:
+        """Write a line of text in the open sketch, to extrude as raised or engraved lettering.
+
+        x and y are sketch mm, as add_line takes them: where the text starts,
+        on its baseline. Close the sketch and extrude it (create_extrusion to
+        raise it, create_cut_extrude to engrave it). An unknown font name is
+        accepted and drawn in a substitute font. Needs: an open sketch.
+        Changes: the sketch. Returns: `data` with the text read back.
+
+        Args:
+            input_data: `text`, `x` and `y` are required; `height` (mm),
+                `font`, `bold` and `italic` are optional.
+
+        Returns:
+            dict[str, Any]: The text read back: `text`, `position_mm`,
+            `height_mm`, `font`, `bold`, `italic` and `edge_count`.
+        """
+        input_data = normalize_input(input_data, AddSketchTextInput)
+        require_capability(
+            adapter,
+            "add_sketch_text",
+            "The active adapter does not support add_sketch_text; the sketch was "
+            "not changed.",
+        )
+        result = await adapter.add_sketch_text(
+            input_data.text,
+            input_data.x,
+            input_data.y,
+            input_data.height,
+            input_data.font,
+            input_data.bold,
+            input_data.italic,
+        )
+        require_success(result, context="Failed to add the sketch text")
+        data = result.data or {}
+        return {
+            "status": "success",
+            "message": (
+                f"Added sketch text '{data.get('text')}' {data.get('height_mm')} mm "
+                f"{data.get('font')} at {data.get('position_mm')}"
+            ),
+            "data": data,
+            "execution_time": result.execution_time,
+        }
 
     @mcp.tool()
     async def sketch_extend(input_data: SketchExtendInput) -> dict[str, Any]:

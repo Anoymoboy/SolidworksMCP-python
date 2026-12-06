@@ -1331,6 +1331,24 @@ class ConnectionPoolAdapter(SolidWorksAdapter):
             lambda adapter: adapter.sketch_split(entity, point_mm),
         )
 
+    async def add_sketch_text(
+        self,
+        text: str,
+        x: float,
+        y: float,
+        height: float | None = None,
+        font: str | None = None,
+        bold: bool | None = None,
+        italic: bool | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """add_sketch_text using pool."""
+        return await self._execute_with_pool(
+            "add_sketch_text",
+            lambda adapter: adapter.add_sketch_text(
+                text, x, y, height, font, bold, italic
+            ),
+        )
+
     async def sketch_convert_entities(
         self,
         face_point_mm: list[float] | None = None,

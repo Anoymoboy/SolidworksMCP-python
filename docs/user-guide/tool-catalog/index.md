@@ -1,6 +1,6 @@
-# Tool Catalog — All 290 Tools
+# Tool Catalog — All 291 Tools
 
-This reference documents all **290 MCP tools** registered by the SolidWorks MCP server.
+This reference documents all **291 MCP tools** registered by the SolidWorks MCP server.
 Each section covers one functional category with parameter tables and copy-paste sample calls.
 
 ![Tool categories overview — 109 tools across 12 functional areas](../../assets/images/tool-categories-overview.svg)
@@ -12,7 +12,7 @@ Each section covers one functional category with parameter tables and copy-paste
 | [Modeling Tools](modeling.md) | 37 | Create and manipulate SolidWorks parts, assemblies, and drawings — sketches, extrusions, revolves, dimensions, feature renaming, chamfers/fillets, mates (list, edit, delete), exploded views, and the document unit system. |
 | [Part Feature Tools](part-features.md) | 11 | Shells, drafts, ribs, linear patterns, Hole Wizard holes, cosmetic threads, combining and splitting bodies, and revolved, swept and lofted cuts, each judged by the volume change it made (a feature that changes nothing is removed and reported). |
 | [Configuration Tools](configurations.md) | 11 | Variants of a part: add, activate and delete configurations, dimension values kept to one configuration or applied to all, design tables that drive a family of configurations, and global variables and equations, each read back.
-| [Sketching Tools](sketching.md) | 25 | Build 2-D sketch geometry (lines, circles, arcs, splines, polygons), constrain and dimension it, trim, extend, fillet, chamfer or split it, and convert model edges into it. |
+| [Sketching Tools](sketching.md) | 26 | Build 2-D sketch geometry (lines, circles, arcs, splines, polygons, text), constrain and dimension it, trim, extend, fillet, chamfer or split it, and convert model edges into it. |
 | [Drawing Tools](drawing.md) | 25 | Create and edit 2-D technical drawings: sheets, revision tables, surface finish symbols, section, detail, projected and auxiliary views from model points, balloons, notes and annotations. |
 | [Drawing Analysis Tools](drawing-analysis.md) | 8 | Quality-gate your drawings by analyzing dimensions, annotations, view coverage, standards compliance, and completeness. |
 | [Drawing Automation Tools](drawing-automation.md) | 5 | Model dimensions laid out without overlaps, BOM tables, sheet scale and complete A3 drawings. |

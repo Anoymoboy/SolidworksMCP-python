@@ -277,6 +277,7 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
         self._mock_explodes: dict[str, dict[str, Any]] = {}
         # Surface finish symbols by drawing view.
         self._mock_finishes: dict[str, list[dict[str, Any]]] = {}
+        self._mock_texts: list[dict[str, Any]] = []
         self._mock_drawing_props: dict[str, str] = {}
         self._mock_model_props: dict[str, str] = {}
         # Reference planes created via create_reference_plane, in creation
@@ -7032,6 +7033,39 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
             [line[0], line[1], x, y] if from_end else [x, y, line[2], line[3]]
         )
         return self._mock_sketch_reply(before, {"entity": target})
+
+    async def add_sketch_text(
+        self,
+        text: str,
+        x: float,
+        y: float,
+        height: float | None = None,
+        font: str | None = None,
+        bold: bool | None = None,
+        italic: bool | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mock text in the open sketch: 3.175 mm Century Gothic unless set."""
+        from .solidworks import sketch_text as _st
+
+        try:
+            request = _st.text_request(text, x, y, height, font, bold, italic)
+        except ValueError as exc:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
+        if not self._current_sketch:
+            return AdapterResult(
+                status=AdapterResultStatus.ERROR,
+                error="No active sketch: open one with create_sketch.",
+            )
+        fmt = {"height_mm": 3.175, "font": "Century Gothic", "bold": False}
+        fmt = {**fmt, "italic": False, **request["format"]}
+        made = _st.describe(
+            request["text"],
+            [v / 1000.0 for v in request["point_mm"]],
+            {**fmt, "height": fmt["height_mm"] / 1000.0},
+            [None] * (4 * len(request["text"].replace(" ", ""))),
+        )
+        self._mock_texts.append(made)
+        return AdapterResult(status=AdapterResultStatus.SUCCESS, data=made)
 
     async def sketch_convert_entities(
         self,
