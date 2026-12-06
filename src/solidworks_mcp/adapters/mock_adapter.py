@@ -278,6 +278,8 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
         # Surface finish symbols by drawing view.
         self._mock_finishes: dict[str, list[dict[str, Any]]] = {}
         self._mock_texts: list[dict[str, Any]] = []
+        #: Document path -> the paths it references (tests seed it).
+        self._mock_references: dict[str, list[str]] = {}
         self._mock_drawing_props: dict[str, str] = {}
         self._mock_model_props: dict[str, str] = {}
         # Reference planes created via create_reference_plane, in creation
@@ -7664,6 +7666,61 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
                 "tree_changed": before != after,
             },
             execution_time=self._delays["model_operation"],
+        )
+
+    async def list_references(
+        self, document_path: str, all_levels: bool = False
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mock: the references seeded in ``_mock_references``."""
+        import os
+
+        from .solidworks import document_references as _dr
+
+        try:
+            path = _dr.checked_path(document_path)
+            if not os.path.exists(path):
+                raise ValueError(f"document_path {path} does not exist.")
+        except ValueError as exc:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
+        raw = [
+            v
+            for ref in self._mock_references.get(path, [])
+            for v in (os.path.splitext(os.path.basename(ref))[0], ref)
+        ]
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data={"document": path, **_dr.describe(raw)},
+        )
+
+    async def replace_reference(
+        self, document_path: str, old_reference: str, new_reference: str
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mock repointing a seeded reference."""
+        from .solidworks import document_references as _dr
+
+        try:
+            request = _dr.replace_request(document_path, old_reference, new_reference)
+        except ValueError as exc:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
+        refs = self._mock_references.setdefault(request["document"], [])
+        index = next(
+            (i for i, r in enumerate(refs) if _dr.same(r, request["old"])), None
+        )
+        if index is None:
+            return AdapterResult(
+                status=AdapterResultStatus.ERROR,
+                error=f"{request['document']} does not reference {request['old']}; "
+                f"it references: {', '.join(refs) or 'nothing'}.",
+            )
+        refs[index] = request["new"]
+        listed = await self.list_references(request["document"])
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data={
+                **(listed.data or {}),
+                "replaced": request["old"],
+                "with": request["new"],
+            },
         )
 
     async def import_model(

@@ -13,6 +13,7 @@ from fastmcp import FastMCP
 from pydantic import Field
 
 from ..adapters.base import SolidWorksAdapter
+from ..adapters.solidworks import document_references as _dr
 from ..adapters.solidworks import model_import as _mi
 from ..utils.feature_tree_classifier import (
     build_component_tree,
@@ -151,6 +152,52 @@ class ImportModelInput(CompatInput):
     def model_post_init(self, __context: Any) -> None:
         checked = _mi.checked_paths(self.file_path, self.save_as)
         self.file_path, self.save_as = checked["path"], checked["save_as"]
+
+
+class ListReferencesInput(CompatInput):
+    """Input schema for listing a document's references.
+
+    Attributes:
+        document_path (str): The assembly, drawing or part on disk.
+        all_levels (bool): Include references of references.
+    """
+
+    document_path: str = Field(
+        description="Full path of the .sldasm, .slddrw or .sldprt to read"
+    )
+    all_levels: bool = Field(
+        default=False,
+        description="Also list what sub-assemblies reference (default: direct "
+        "references only)",
+    )
+
+    def model_post_init(self, __context: Any) -> None:
+        self.document_path = _dr.checked_path(self.document_path)
+
+
+class ReplaceReferenceInput(CompatInput):
+    """Input schema for repointing a reference.
+
+    Attributes:
+        document_path (str): The closed document to change.
+        old_reference (str): The file it references now.
+        new_reference (str): The file to reference instead.
+    """
+
+    document_path: str = Field(
+        description="Full path of the closed .sldasm or .slddrw to change"
+    )
+    old_reference: str = Field(
+        description="The referenced file to replace, as list_references gives it"
+    )
+    new_reference: str = Field(
+        description="Full path of the file to use instead (same file type)"
+    )
+
+    def model_post_init(self, __context: Any) -> None:
+        self.document_path = _dr.checked_path(self.document_path)
+        self.old_reference = _dr.checked_path(self.old_reference, "old_reference")
+        self.new_reference = _dr.checked_path(self.new_reference, "new_reference")
 
 
 class LoadAssemblyInput(CompatInput):
@@ -1082,6 +1129,81 @@ async def register_file_management_tools(
         }
 
     @mcp.tool()
+    async def list_references(input_data: ListReferencesInput) -> dict[str, Any]:
+        """List the files an assembly, drawing or part on disk references, and which are missing.
+
+        Use it before opening a moved or copied assembly, or to find broken
+        references; `replace_reference` repoints one. Works on a closed
+        file. Needs: the file on disk. Read-only. Returns: `data` with
+        `references` (`name`, `path`, `missing`), `count` and `missing`.
+
+        Args:
+            input_data: `document_path` is required; `all_levels` is optional.
+
+        Returns:
+            dict[str, Any]: The references.
+        """
+        input_data = _coerce_input(ListReferencesInput, input_data)
+        require_capability(
+            adapter,
+            "list_references",
+            "The active adapter does not support list_references.",
+        )
+        result = await adapter.list_references(
+            input_data.document_path, input_data.all_levels
+        )
+        require_success(result, context="Failed to list the references")
+        data = result.data or {}
+        missing = data.get("missing") or []
+        return {
+            "status": "success",
+            "message": f"{data.get('count')} reference(s), {len(missing)} missing"
+            + (f": {', '.join(missing)}" if missing else ""),
+            "data": data,
+            "execution_time": result.execution_time,
+        }
+
+    @mcp.tool()
+    async def replace_reference(input_data: ReplaceReferenceInput) -> dict[str, Any]:
+        """Point a closed assembly or drawing at a different file in place of one it references.
+
+        Repairs a broken reference (a moved or renamed part) or swaps a part
+        for another of the same type. The document must be closed
+        (close_model). Mates to the old part's faces may need fixing after.
+        Needs: the document and the new file on disk. Changes: the document
+        file. Returns: `data` with the references read back, `replaced` and
+        `with`.
+
+        Args:
+            input_data: `document_path`, `old_reference` and `new_reference`
+                are required.
+
+        Returns:
+            dict[str, Any]: The references, read back.
+        """
+        input_data = _coerce_input(ReplaceReferenceInput, input_data)
+        require_capability(
+            adapter,
+            "replace_reference",
+            "The active adapter does not support replace_reference; nothing was "
+            "changed.",
+        )
+        result = await adapter.replace_reference(
+            input_data.document_path,
+            input_data.old_reference,
+            input_data.new_reference,
+        )
+        require_success(result, context="Failed to replace the reference")
+        data = result.data or {}
+        return {
+            "status": "success",
+            "message": f"Replaced {data.get('replaced')} with {data.get('with')} in "
+            f"{data.get('document')}",
+            "data": data,
+            "execution_time": result.execution_time,
+        }
+
+    @mcp.tool()
     async def load_assembly(input_data: LoadAssemblyInput) -> dict[str, Any]:
         """Open an assembly (.sldasm) from disk and make it the active document.
 
@@ -1401,5 +1523,5 @@ async def register_file_management_tools(
             "execution_time": result.execution_time,
         }
 
-    tool_count = 20  # Total number of registered tools in this module
+    tool_count = 22  # Total number of registered tools in this module
     return tool_count

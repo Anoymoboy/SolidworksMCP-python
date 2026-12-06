@@ -5,6 +5,7 @@ from .component_mass import SolidWorksComponentMassMixin
 from .configurations import SolidWorksConfigurationsMixin
 from .cut_features import SolidWorksCutFeaturesMixin
 from .design_tables import SolidWorksDesignTablesMixin
+from .document_references import SolidWorksDocumentReferencesMixin
 from .documentation import SolidWorksDocumentationMixin
 from .drawing_balloons import SolidWorksDrawingBalloonsMixin
 from .drawing_dimensions import SolidWorksDrawingDimensionsMixin
@@ -67,6 +68,7 @@ __all__ = [
     "SolidWorksAppearanceMixin",
     "SolidWorksExplodedViewsMixin",
     "SolidWorksModelImportMixin",
+    "SolidWorksDocumentReferencesMixin",
     "SolidWorksDesignTablesMixin",
     "SolidWorksDrawingInspectMixin",
     "SolidWorksDrawingSheetMixin",

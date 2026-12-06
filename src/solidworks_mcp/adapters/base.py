@@ -2540,6 +2540,28 @@ class SolidWorksAdapter(ABC):
         """
         return self._not_implemented("delete_design_table")
 
+    async def list_references(
+        self, document_path: str, all_levels: bool = False
+    ) -> AdapterResult[dict[str, Any]]:
+        """The files a document on disk references, each flagged when missing.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``document``, ``references``
+            (``name``, ``path``, ``missing``), ``count`` and ``missing``.
+        """
+        return self._not_implemented("list_references")
+
+    async def replace_reference(
+        self, document_path: str, old_reference: str, new_reference: str
+    ) -> AdapterResult[dict[str, Any]]:
+        """Point a closed document at a different file in place of one it references.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: The references read back, with
+            ``replaced`` and ``with``.
+        """
+        return self._not_implemented("replace_reference")
+
     async def import_model(
         self, file_path: str, save_as: str | None = None
     ) -> AdapterResult[dict[str, Any]]:

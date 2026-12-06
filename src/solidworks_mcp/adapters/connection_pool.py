@@ -2412,6 +2412,26 @@ class ConnectionPoolAdapter(SolidWorksAdapter):
             "delete_design_table", lambda adapter: adapter.delete_design_table()
         )
 
+    async def list_references(
+        self, document_path: str, all_levels: bool = False
+    ) -> AdapterResult[dict[str, Any]]:
+        """list_references using pool."""
+        return await self._execute_with_pool(
+            "list_references",
+            lambda adapter: adapter.list_references(document_path, all_levels),
+        )
+
+    async def replace_reference(
+        self, document_path: str, old_reference: str, new_reference: str
+    ) -> AdapterResult[dict[str, Any]]:
+        """replace_reference using pool."""
+        return await self._execute_with_pool(
+            "replace_reference",
+            lambda adapter: adapter.replace_reference(
+                document_path, old_reference, new_reference
+            ),
+        )
+
     async def import_model(
         self, file_path: str, save_as: str | None = None
     ) -> AdapterResult[dict[str, Any]]:

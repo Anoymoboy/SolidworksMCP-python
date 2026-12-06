@@ -2425,6 +2425,17 @@ Measured on SOLIDWORKS 2025 (`spikes/appearance/probe_appearance.py`):
 - `IPartDoc.GetBodies2` returns the bodies in a different order after a
   rebuild: pick a body by a point on it.
 
+## 77. Listing and replacing file references
+
+Measured on SOLIDWORKS 2025 (`spikes/references/probe_references.py`):
+
+- `ISldWorks.GetDocumentDependencies2(path, traverse, search, read_only)`
+  reads a file on disk (open or not) as a flat tuple `(name, path, ...)`.
+  It returns the stored path even when that file is gone: check the disk.
+- `ISldWorks.ReplaceReferencedDocument(document, old, new)` works only on a
+  closed document; it returns False when the document is open or does not
+  reference `old`, with no other sign.
+
 ## Adapter wiring traps — not COM, same silent-failure shape
 
 These are not SolidWorks issues, but they fail the same way: the code imports, the tests

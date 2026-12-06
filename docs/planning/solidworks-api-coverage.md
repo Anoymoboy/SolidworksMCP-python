@@ -552,8 +552,8 @@ Extends `IModelDoc2` for drawings: sheets, views, annotations, BOM tables, revis
 | `IPackAndGo::SetSaveToName` | Implemented | Internal |
 | `IPackAndGo::FlattenToSingleFolder` | Implemented | Internal |
 | `GetDependencies2` (fallback) | Implemented | `save_assembly` include_references |
-| Update file references (`ReplaceReferencedDocument`) | **Missing** (Medium) | Repath a reference |
-| Find and repair broken references | **Missing** (Medium) | Reference repair workflow |
+| Update file references (`ReplaceReferencedDocument`) | Implemented | `replace_reference` |
+| Find and repair broken references (`GetDocumentDependencies2`) | Implemented | `list_references` then `replace_reference` |
 | `IModelDoc2::FileFindReferences` | **Missing** (Low) | List where-used |
 
 ---
@@ -760,7 +760,7 @@ refuses curved edges with the reason. `export_flat_pattern` writes the DXF.
 | Ordinate dimensions (drawing) | `IModelDocExtension::AddOrdinateDimension` | Drawing chain dims |
 | Hole callout (drawing) | `IModelDocExtension::AddHoleCallout` | Auto hole annotation |
 | BOM table | `IDrawingDoc::AddBomTable4` | Assembly documentation |
-| Update file references | `ISldWorks::ReplaceReferencedDocument` | Reference repair |
+| ~~Update file references~~ | `ISldWorks::ReplaceReferencedDocument` | Done: `replace_reference` |
 | 3D sketch | `ISketchManager::Insert3DSketch` | Space curves |
 | ~~Sketch text~~ | `IModelDoc2::InsertSketchText` | Done: `add_sketch_text` |
 | Sketch split | `ISketchManager::SketchSplit` | Split entity at a point |
