@@ -20,6 +20,7 @@ from ..adapters.base import AdapterResult, SolidWorksAdapter
 from ..adapters.solidworks import flow_conditions as _cond
 from ..adapters.solidworks import flow_field as _field
 from ..adapters.solidworks import flow_heat as _heat
+from ..adapters.solidworks import flow_lids as _lids
 from ..adapters.solidworks import flow_plot as _plot
 from ..adapters.solidworks import flow_simulation as _flow
 from ..adapters.solidworks import simulation as _sim
@@ -862,6 +863,26 @@ class ExportFlowPlotInput(CompatInput):
         self.plane = _plot.plot_request(
             self.plane, self.offset_mm, self.bounds_mm, self.pixels, self.output_path
         )["plane"]
+
+
+class AddFlowLidsInput(CompatInput):
+    """Input schema for lids over a part's openings.
+
+    Attributes:
+        face_points_mm (list[list[float]]): A point on each flat face around an opening.
+        thickness_mm (float): Lid thickness.
+    """
+
+    face_points_mm: list[list[float]] = Field(
+        description="A model point [x, y, z] in mm on each flat face around an "
+        "opening (e.g. the ring-shaped end face of a pipe)"
+    )
+    thickness_mm: float = Field(
+        default=3.0, description="Lid thickness in mm, built outward (3 by default)"
+    )
+
+    def model_post_init(self, __context: Any) -> None:
+        _lids.lids_request(self.face_points_mm, self.thickness_mm)
 
 
 def _goals_text(goals: list[dict[str, Any]]) -> str:
@@ -2069,4 +2090,35 @@ async def register_simulation_tools(
             f"to {data.get('max'):.6g} {data.get('unit')}",
         )
 
-    return 26
+    @mcp.tool()
+    async def add_flow_lids(input_data: AddFlowLidsInput) -> dict[str, Any]:
+        """Close a part's openings with lids (solid caps) so it holds a fluid for internal flow.
+
+        Internal flow needs a closed space: give a point on each flat face around
+        an opening (a pipe's ring-shaped end face). Each lid covers that whole
+        face and grows outward by `thickness_mm`; its inner face, where the
+        fluid starts, is then where you put inlets and outlets (the opening's
+        old plane). Checked: the part stays one body and grows outward. Needs:
+        an open part. Changes: adds an extrusion per lid. Returns: `data` with
+        `lids` (`face_point_mm`, `feature`, `volume_added_mm3`).
+
+        Args:
+            input_data: `face_points_mm` required; `thickness_mm` optional.
+
+        Returns:
+            dict[str, Any]: The lids.
+        """
+        input_data = normalize_input(input_data, AddFlowLidsInput)
+        _supports("add_flow_lids")
+        result = await adapter.add_flow_lids(
+            input_data.face_points_mm, input_data.thickness_mm
+        )
+        require_success(result, context="Failed to add the lids")
+        data = result.data or {}
+        lids = data.get("lids") or []
+        return _success(
+            result,
+            f"Added {len(lids)} lid(s), {data.get('thickness_mm')} mm thick",
+        )
+
+    return 27

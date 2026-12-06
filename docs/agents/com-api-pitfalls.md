@@ -2598,6 +2598,23 @@ Measured on Flow Simulation 2025
 - A sphere at Re 99 read about 10 % less drag than Schiller-Naumann at
   levels 3 and 5 alike.
 
+## 88. Flow Simulation lids, and what the API cannot do
+
+Measured on SOLIDWORKS 2025 / Flow Simulation 2025
+(`spikes/simulation/probe_flow_lids.py`, `probe_flow_rotating_wall.py`):
+
+- A lid is a sketch on the face around the opening with the face's **outer**
+  loop copied (`SketchUseEdge3`), extruded outward. Copying only the
+  opening's loop makes a disc that touches the part along a line: a second
+  body. Open the sketch with `ISketchManager.InsertSketch(True)`;
+  `IModelDoc2.InsertSketch` takes other arguments.
+- Rotating regions need a region body disabled in Component Control, and the
+  documented API has no component control.
+- A real wall (boundary type 12) accepts wall angular velocity (27) and
+  translation (11-13) and reads them back, but the solve ignores them: the
+  wall-motion switch is not exposed. Fans and porous media are not feature
+  types at all.
+
 ## Adapter wiring traps — not COM, same silent-failure shape
 
 These are not SolidWorks issues, but they fail the same way: the code imports, the tests

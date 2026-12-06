@@ -530,6 +530,11 @@ DEFAULT_RULES: tuple[ErrorRule, ...] = (
             r"pixels must be a whole number from 8",
             r"output_path must be (a \.png file path|an absolute path)",
             r"The plane does not cut the fluid",
+            r"face_points_mm must be one or more model points",
+            r"thickness_mm must be from",
+            r"is not flat: a lid goes on the flat face",
+            r"has no opening to close",
+            r"add_flow_lids works on a part",
         ),
     ),
     ErrorRule(
@@ -541,6 +546,8 @@ DEFAULT_RULES: tuple[ErrorRule, ...] = (
         patterns=(
             r"Flow Simulation (refused|did not|set |could not)",
             r"Reading the flow results took over",
+            r"The lid on the face at .* is wrong",
+            r"SOLIDWORKS did not copy the outline",
         ),
     ),
     ErrorRule(

@@ -11,6 +11,7 @@ from solidworks_mcp.tools.simulation import (
     AddFlowBoundaryInput,
     AddFlowGoalInput,
     AddFlowHeatSourceInput,
+    AddFlowLidsInput,
     CreateFlowProjectInput,
     ExportFlowPlotInput,
     GetFlowFieldInput,
@@ -50,7 +51,9 @@ def test_inputs_validate() -> None:
         output_path="C:\\o\v.png",
     )
     assert (plot.quantity, plot.plane) == ("velocity", "xy")
+    assert AddFlowLidsInput(face_points_mm=[[10, 0, 0]]).thickness_mm == 3.0
     for model, kwargs in (
+        (AddFlowLidsInput, {"face_points_mm": [[10, 0, 0]], "thickness_mm": 0}),
         (
             ExportFlowPlotInput,
             {
@@ -91,6 +94,7 @@ async def test_the_tools(mcp_server, mock_adapter, mock_config, tmp_path) -> Non
     await mock_adapter.exit_sketch()
     await mock_adapter.create_extrusion(ExtrusionParameters(depth=100))
 
+    lids = await tools["add_flow_lids"]({"face_points_mm": [[10, 5, 0]]})
     made = await tools["create_flow_project"]({"name": "Pipe"})
     inlet = await tools["add_flow_boundary"](
         {"faces": ["mock:0"], "condition": "inlet_velocity", "value": 0.01}
@@ -127,6 +131,7 @@ async def test_the_tools(mcp_server, mock_adapter, mock_config, tmp_path) -> Non
         {"faces": ["mock:2"], "kind": "power", "value": 1}
     )
 
+    assert lids["message"] == "Added 1 lid(s), 3.0 mm thick"
     assert made["message"] == "Created flow project 'Pipe'"
     assert inlet["message"] == "Added Inlet Velocity 1: 0.01 m/s on 1 face(s)"
     assert goal["message"] == "Added goal SG Volume Flow 3 on 1 face(s)"

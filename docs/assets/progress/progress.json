@@ -1,8 +1,8 @@
 {
  "tools": {
-  "total": 319,
+  "total": 320,
   "by_level": {
-   "stable": 260,
+   "stable": 261,
    "beta": 21,
    "experimental": 9,
    "planned": 29
@@ -224,6 +224,13 @@
     "level": "stable",
     "reason": "",
     "summary": "Put heat into faces of a flow project: a power (W) or a heat flux (W/m^2)."
+   },
+   {
+    "name": "add_flow_lids",
+    "family": "simulation",
+    "level": "stable",
+    "reason": "",
+    "summary": "Close a part's openings with lids (solid caps) so it holds a fluid for internal flow."
    },
    {
     "name": "add_fold",
@@ -2250,7 +2257,7 @@
    "total": 2838
   },
   "api": {
-   "covered": 472,
+   "covered": 473,
    "total": 5985
   },
   "interfaces": [

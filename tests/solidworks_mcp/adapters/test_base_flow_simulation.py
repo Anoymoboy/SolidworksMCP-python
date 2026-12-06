@@ -16,6 +16,7 @@ _CALLS: dict[str, tuple[Any, ...]] = {
     "add_flow_heat_source": (["pr1:a"], "power", 1.0, "Pipe"),
     "set_flow_ambient": ([0.075, 0.0, 0.0], 101325.0, 293.2, "Drag"),
     "set_flow_mesh": (5, "Drag"),
+    "add_flow_lids": ([[10.0, 0.0, 0.0]], 3.0),
     "export_flow_plot": (
         "velocity",
         "xy",

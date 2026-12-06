@@ -998,6 +998,15 @@ class ConnectionPoolAdapter(SolidWorksAdapter):
             ),
         )
 
+    async def add_flow_lids(
+        self, face_points_mm: list[list[float]], thickness_mm: float = 3.0
+    ) -> AdapterResult[dict[str, Any]]:
+        """add_flow_lids using pool."""
+        return await self._execute_with_pool(
+            "add_flow_lids",
+            lambda adapter: adapter.add_flow_lids(face_points_mm, thickness_mm),
+        )
+
     async def add_remote_load(
         self,
         faces: list[Any],
