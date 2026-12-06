@@ -131,6 +131,7 @@ TOOL_HINTS: dict[str, ToolHints] = {
     "create_projected_view": _adds("Create Projected View"),
     "update_sheet_format": _sets("Update Sheet Format"),
     "list_revisions": _reads("List Revisions"),
+    "add_surface_finish": _adds("Add Surface Finish"),
     "add_revision": _adds("Add Revision"),
     "list_sheets": _reads("List Sheets"),
     "add_sheet": _adds("Add Sheet"),

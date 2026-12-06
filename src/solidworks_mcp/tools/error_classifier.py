@@ -437,6 +437,31 @@ DEFAULT_RULES: tuple[ErrorRule, ...] = (
     ErrorRule(
         error_type=INVALID_INPUT,
         hint=(
+            "Surface finish: roughness (and roughness_min) as Ra in micrometres; "
+            "machining required, prohibited or any; texts for method, allowance "
+            "and sampling_length."
+        ),
+        patterns=(
+            r"(roughness|roughness_min) must be a positive roughness",
+            r"roughness_min must not be above roughness",
+            r"machining must be one of: required, prohibited, any",
+            r"(method|allowance|sampling_length) must be text",
+        ),
+    ),
+    ErrorRule(
+        error_type=OPERATION_FAILED,
+        hint=(
+            "Give a model point on an edge the view shows (list_edges); the symbol "
+            "attaches to it."
+        ),
+        patterns=(
+            r"SOLIDWORKS did not add the surface finish symbol",
+            r"did not attach it to the edge",
+        ),
+    ),
+    ErrorRule(
+        error_type=INVALID_INPUT,
+        hint=(
             "Revisions: a description of what changed; revision a short label "
             "not yet in the table (or leave it out for the next one); date as "
             "YYYY-MM-DD."

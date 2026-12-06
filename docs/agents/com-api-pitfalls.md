@@ -2353,6 +2353,19 @@ Measured on SOLIDWORKS 2025 (`spikes/assembly/probe_explode.py`):
   `Transform2` follows the exploded positions.
 - `IExplodeStep.GetComponentXform()`'s translation is the step's move.
 
+## 72. Surface finish symbols
+
+Measured on SOLIDWORKS 2025 (`spikes/drawings/probe_surface_finish.py`):
+
+- Select the edge first (as for dimensions), then
+  `IModelDocExtension.InsertSurfaceFinishSymbol3(type, 0, x, y, 0, 0, 0,
+  allowance, other, method, sampling, max_ra, min_ra, spacing)`: the symbol
+  attaches to the edge. With nothing selected it lands unattached at the
+  view's origin, whatever x and y say.
+- `ISFSymbol.GetSymbol()` is the type (0 basic, 1 machining required, 2
+  machining prohibited); `GetText(i)`: 1 allowance, 2 method, 3 sampling
+  length, 5 maximum roughness, 6 minimum roughness.
+
 ## Adapter wiring traps — not COM, same silent-failure shape
 
 These are not SolidWorks issues, but they fail the same way: the code imports, the tests

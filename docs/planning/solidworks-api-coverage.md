@@ -304,7 +304,7 @@ Extends `IModelDoc2` for drawings: sheets, views, annotations, BOM tables, revis
 | Dimension in drawing (`AddDimension2`) | Implemented | `add_dimension` (not in detail views) |
 | Auto-dimension (`AutoDimension`) | Implemented | `auto_dimension_view` (baseline, chain, ordinate) |
 | Geometric tolerance (FCF) | Implemented | `add_gtol` |
-| Surface finish symbol | **Missing** (Medium) | ISO/ANSI surface finish callouts |
+| Surface finish symbol (`InsertSurfaceFinishSymbol3`) | Implemented | `add_surface_finish` |
 | Weld symbol | **Missing** (Low) | Weld annotation |
 | Datum target | **Missing** (Low) | GD&T datum targets |
 | Balloons (`CreateAutoBalloonOptions`, `AutoBalloon5`) | Implemented | `add_balloons` (item numbers read back) |
