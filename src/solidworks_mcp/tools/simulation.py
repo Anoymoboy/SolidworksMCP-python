@@ -23,6 +23,7 @@ from ..adapters.solidworks import flow_heat as _heat
 from ..adapters.solidworks import flow_lids as _lids
 from ..adapters.solidworks import flow_plot as _plot
 from ..adapters.solidworks import flow_simulation as _flow
+from ..adapters.solidworks import motion_study as _motion
 from ..adapters.solidworks import simulation as _sim
 from ..adapters.solidworks import simulation_assembly as _asm
 from ..adapters.solidworks import simulation_beams as _beams
@@ -366,6 +367,87 @@ class AddFatigueEventInput(CompatInput):
             self.strength_reduction_factor,
         )
         self.loading = request["loading"]
+
+
+_MOTION_STUDY_FIELD = Field(
+    default=None,
+    description="Motion study name; omit for the active one (else the first)",
+)
+
+
+class CreateMotionStudyInput(CompatInput):
+    """Input schema for a Motion Analysis study.
+
+    Attributes:
+        name (str): The study's name (an existing one is reused).
+        duration_s (float): How long to simulate, s.
+        gravity (str | None): -x, +x, -y, +y, -z, +z or None.
+    """
+
+    name: str = Field(description="Motion study name, e.g. 'Motion Study 1'")
+    duration_s: float = Field(description="Time to simulate, seconds (up to 600)")
+    gravity: str | None = Field(
+        default="-y",
+        description="Gravity direction in assembly axes: '-y' (default), '+y', "
+        "'-x', '+x', '-z', '+z', or null for none",
+    )
+
+    def model_post_init(self, __context: Any) -> None:
+        request = _motion.motion_request(self.name, self.duration_s, self.gravity)
+        self.gravity = request["gravity"]
+
+
+class AddMotionMotorInput(CompatInput):
+    """Input schema for a rotary motor.
+
+    Attributes:
+        component (str): The component it turns.
+        face_point_mm (list[float]): A point on its cylindrical face.
+        speed_rpm (float): Speed; negative turns the other way.
+        study (str | None): Motion study name.
+    """
+
+    component: str = Field(description="Component instance name, e.g. 'wheel-1'")
+    face_point_mm: list[float] = Field(
+        description="[x, y, z] mm on the component's cylindrical face, in its "
+        "own part coordinates: the cylinder's axis is the turning axis"
+    )
+    speed_rpm: float = Field(
+        description="Constant speed in rpm; negative for the other way"
+    )
+    study: str | None = _MOTION_STUDY_FIELD
+
+    def model_post_init(self, __context: Any) -> None:
+        _motion.motor_request(self.component, self.face_point_mm, self.speed_rpm)
+
+
+class MotionStudyInput(CompatInput):
+    """Input schema naming a motion study.
+
+    Attributes:
+        study (str | None): Motion study name.
+    """
+
+    study: str | None = _MOTION_STUDY_FIELD
+
+
+class GetMotionResultsInput(CompatInput):
+    """Input schema for motion results.
+
+    Attributes:
+        components (list[str]): The components to report.
+        study (str | None): Motion study name.
+        max_samples (int): Most rows per component.
+    """
+
+    components: list[str] = Field(
+        description="Component instance names to report, e.g. ['arm-1']"
+    )
+    study: str | None = _MOTION_STUDY_FIELD
+    max_samples: int = Field(
+        default=50,
+        description="Most time rows per component (2 to 500), evenly spread",
+    )
 
 
 class AddLoadInput(CompatInput):
@@ -1441,6 +1523,142 @@ async def register_simulation_tools(
         )
 
     @mcp.tool()
+    async def create_motion_study(
+        input_data: CreateMotionStudyInput,
+    ) -> dict[str, Any]:
+        """Make a Motion Analysis study on the active assembly: how its parts move over time.
+
+        Use it for mechanisms: a falling or swinging part, a motor turning a
+        wheel. Moving parts follow the mates (a concentric and a coincident
+        mate leave a hinge); fixed components stay put. Then
+        `add_motion_motor`, `run_motion_study` and `get_motion_results`.
+        Reuses a study of the same name. Needs: an open assembly and
+        SOLIDWORKS Motion (Premium or Simulation, the Motion add-in on).
+        Changes: the study's type, duration and gravity. Returns: `data` with
+        `name`, `study_type`, `duration_s` and `gravity` (`direction`,
+        `strength_m_s2`) or null.
+
+        Args:
+            input_data: `name` and `duration_s` are required; `gravity`
+                optional ('-y' by default, null for none).
+
+        Returns:
+            dict[str, Any]: The study.
+        """
+        input_data = normalize_input(input_data, CreateMotionStudyInput)
+        _supports("create_motion_study")
+        result = await adapter.create_motion_study(
+            input_data.name, input_data.duration_s, input_data.gravity
+        )
+        require_success(result, context="Failed to create the motion study")
+        data = result.data or {}
+        gravity = (data.get("gravity") or {}).get("direction")
+        return _success(
+            result,
+            f"Motion study {data.get('name')}: {data.get('duration_s')} s, "
+            f"gravity {gravity or 'off'}",
+        )
+
+    @mcp.tool()
+    async def add_motion_motor(input_data: AddMotionMotorInput) -> dict[str, Any]:
+        """Add a constant-speed rotary motor to a motion study, turning a component about a cylinder's axis.
+
+        Give a point on the component's cylindrical face (its own part
+        coordinates, as `list_faces` on the part reports them); the motor
+        turns it about that cylinder's axis at `speed_rpm`. The component
+        must be free to turn (not fixed; a concentric mate makes a hinge).
+        Needs: a motion study (`create_motion_study`). Changes: adds a motor.
+        Returns: `data` with `motor`, `component`, `speed_rpm` and
+        `speed_rad_s`.
+
+        Args:
+            input_data: `component`, `face_point_mm` and `speed_rpm` are
+                required; `study` optional.
+
+        Returns:
+            dict[str, Any]: The motor.
+        """
+        input_data = normalize_input(input_data, AddMotionMotorInput)
+        _supports("add_motion_motor")
+        result = await adapter.add_motion_motor(
+            input_data.component,
+            input_data.face_point_mm,
+            input_data.speed_rpm,
+            input_data.study,
+        )
+        require_success(result, context="Failed to add the motor")
+        data = result.data or {}
+        return _success(
+            result,
+            f"Added {data.get('motor')}: {data.get('component')} at "
+            f"{data.get('speed_rpm')} rpm",
+        )
+
+    @mcp.tool()
+    async def run_motion_study(
+        input_data: MotionStudyInput | None = None,
+    ) -> dict[str, Any]:
+        """Calculate a Motion Analysis study (gravity, motors and mates over its duration).
+
+        Run it after `create_motion_study` and `add_motion_motor`, then read
+        positions with `get_motion_results`. Needs: a Motion Analysis study.
+        Changes: the study's results. Returns: `data` with `study`,
+        `duration_s`, `frames` (25 per second), `features` and
+        `solve_seconds`.
+
+        Args:
+            input_data: Optional: `study` (the active one).
+
+        Returns:
+            dict[str, Any]: The run.
+        """
+        input_data = normalize_input(input_data or MotionStudyInput(), MotionStudyInput)
+        _supports("run_motion_study")
+        result = await adapter.run_motion_study(input_data.study)
+        require_success(result, context="Failed to calculate the motion study")
+        data = result.data or {}
+        return _success(
+            result,
+            f"Calculated {data.get('study')}: {data.get('duration_s')} s in "
+            f"{data.get('frames')} frames",
+        )
+
+    @mcp.tool()
+    async def get_motion_results(
+        input_data: GetMotionResultsInput,
+    ) -> dict[str, Any]:
+        """Read where components are over a calculated motion study: position and rotation by time.
+
+        For each component: `displacement_mm` (its origin, first to last
+        frame), `rotation_deg` (summed turn, positive the way it first
+        turns), `average_velocity_mm_s`, `average_speed_rpm` and `frames`
+        (`time_s`, `origin_mm` in assembly mm, `rotation_deg`). Frames come
+        25 per second. Check them by hand: a free fall drops g t^2 / 2; a
+        motor turns 6 x rpm degrees per second. Needs: `run_motion_study`
+        done. Read-only. It moves the study's timeline.
+
+        Args:
+            input_data: `components` is required; `study` and `max_samples`
+                optional.
+
+        Returns:
+            dict[str, Any]: The positions over time.
+        """
+        input_data = normalize_input(input_data, GetMotionResultsInput)
+        _supports("get_motion_results")
+        result = await adapter.get_motion_results(
+            input_data.components, input_data.study, input_data.max_samples
+        )
+        require_success(result, context="Failed to read the motion results")
+        data = result.data or {}
+        parts = [
+            f"{name} moved {got.get('displacement_mm')} mm, turned "
+            f"{got.get('rotation_deg')} deg"
+            for name, got in (data.get("components") or {}).items()
+        ]
+        return _success(result, "; ".join(parts) or "No components")
+
+    @mcp.tool()
     async def add_remote_load(input_data: AddRemoteLoadInput) -> dict[str, Any]:
         """Add a remote load: a force (N, global X/Y/Z) acting at a point, carried to the part through faces.
 
@@ -2300,4 +2518,4 @@ async def register_simulation_tools(
             f"Added {len(lids)} lid(s), {data.get('thickness_mm')} mm thick",
         )
 
-    return 29
+    return 33

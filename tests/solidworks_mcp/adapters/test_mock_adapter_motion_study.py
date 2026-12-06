@@ -1,0 +1,87 @@
+"""Mock-adapter parity for motion studies."""
+
+from __future__ import annotations
+
+import pytest
+
+from solidworks_mcp.adapters.mock_adapter import MockSolidWorksAdapter
+
+
+async def _assembly() -> MockSolidWorksAdapter:
+    adapter = MockSolidWorksAdapter({})
+    await adapter.connect()
+    assert (await adapter.create_assembly()).is_success
+    for _ in range(3):
+        assert (await adapter.insert_component("disc.SLDPRT")).is_success
+    return adapter
+
+
+@pytest.mark.asyncio
+async def test_a_wheel_turns_and_a_block_falls() -> None:
+    adapter = await _assembly()
+    base, wheel, block = (await adapter.list_components()).data
+    assert (await adapter.add_mate(base, wheel, mate_type="concentric")).is_success
+
+    made = await adapter.create_motion_study("Spin", 1.0, "-y")
+    motor = await adapter.add_motion_motor(wheel, [20, 0, 5], 60)
+    early = await adapter.get_motion_results([wheel])
+    ran = await adapter.run_motion_study()
+    read = await adapter.get_motion_results([wheel, block, base], max_samples=6)
+
+    assert made.data["gravity"]["direction"] == "-y"
+    assert motor.data["speed_rad_s"] == 6.283185
+    assert "has no results" in (early.error or "")
+    assert ran.data == {
+        "study": "Spin",
+        "duration_s": 1.0,
+        "frames": 25,
+        "features": 2,
+        "solve_seconds": 0.01,
+    }
+    got = read.data["components"]
+    assert got[wheel]["rotation_deg"] == pytest.approx(360.0)
+    assert len(got[wheel]["frames"]) == 6
+    assert got[block]["displacement_mm"][1] == pytest.approx(-4903.3, abs=0.1)
+    assert got[base]["displacement_mm"] == [0.0, 0.0, 0.0]
+
+
+@pytest.mark.asyncio
+async def test_mock_motion_refusals() -> None:
+    empty = MockSolidWorksAdapter({})
+    await empty.connect()
+    nothing = await empty.create_motion_study("S", 1)
+    await empty.create_part()
+    part = await empty.run_motion_study()
+
+    adapter = await _assembly()
+    base, wheel, _block = (await adapter.list_components()).data
+    bad = await adapter.create_motion_study("S", 0)
+    no_study = await adapter.add_motion_motor(wheel, [0, 0, 0], 60)
+    no_run = await adapter.run_motion_study("Nope")
+    no_read = await adapter.get_motion_results([wheel])
+    await adapter.create_motion_study("Off", 0.2, None)
+    fixed = await adapter.add_motion_motor(base, [0, 0, 0], 60)
+    ghost = await adapter.add_motion_motor("ghost-1", [0, 0, 0], 60)
+    bad_motor = await adapter.add_motion_motor(wheel, [0, 0, 0], 0)
+    await adapter.set_component_state(base, fixed=False)
+    floated = await adapter.add_motion_motor(base, [0, 0, 0], 60)
+    await adapter.run_motion_study()
+    no_names = await adapter.get_motion_results([])
+    bad_samples = await adapter.get_motion_results([wheel], max_samples=1)
+    unknown = await adapter.get_motion_results(["ghost-1"])
+    still = await adapter.get_motion_results([wheel])
+
+    assert nothing.error == "No active model"
+    assert part.error == "run_motion_study works on an assembly."
+    assert "duration_s must be" in (bad.error or "")
+    assert "has: none" in (no_study.error or "")
+    assert "No motion study named 'Nope'" in (no_run.error or "")
+    assert no_read.error
+    assert "is fixed" in (fixed.error or "")
+    assert "not found" in (ghost.error or "")
+    assert "speed_rpm must be" in (bad_motor.error or "")
+    assert floated.is_success
+    assert "components must name" in (no_names.error or "")
+    assert "max_samples must be" in (bad_samples.error or "")
+    assert "not found" in (unknown.error or "")
+    assert still.data["components"][wheel]["displacement_mm"] == [0.0, 0.0, 0.0]

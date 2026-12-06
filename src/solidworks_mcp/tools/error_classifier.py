@@ -508,6 +508,50 @@ DEFAULT_RULES: tuple[ErrorRule, ...] = (
         ),
     ),
     ErrorRule(
+        error_type=INVALID_INPUT,
+        hint=(
+            "Motion: create_motion_study on an assembly (duration_s above 0 to "
+            "600, gravity -x..+z or null), add_motion_motor with a free "
+            "component, a point on its cylindrical face and a non-zero "
+            "speed_rpm, run_motion_study, then get_motion_results with "
+            "component names."
+        ),
+        patterns=(
+            r"name must name the motion study",
+            r"duration_s must be a number above 0",
+            r"gravity must be one of: -x, \+x",
+            r"component must name the component the motor turns",
+            r"speed_rpm must be a non-zero number",
+            r"face_point_mm must be",
+            r"is not cylindrical: a rotary motor goes on a cylindrical face",
+            r"is fixed, so a motor cannot turn it",
+            r"is not a Motion Analysis study",
+            r"components must name one or more components",
+            r"max_samples must be a whole number from 2",
+            r"(create_motion_study|add_motion_motor|run_motion_study|"
+            r"get_motion_results) works on an assembly",
+        ),
+    ),
+    ErrorRule(
+        error_type="not_found",
+        hint=(
+            "Motion studies: make one with create_motion_study; name one the "
+            "assembly has; run_motion_study before reading results."
+        ),
+        patterns=(
+            r"No motion study named",
+            r"Motion study .* has no results; call run_motion_study",
+        ),
+    ),
+    ErrorRule(
+        error_type="motion_unavailable",
+        hint=(
+            "Motion Analysis needs SOLIDWORKS Motion (Premium or Simulation) "
+            "with the SOLIDWORKS Motion add-in on under Tools > Add-ins."
+        ),
+        patterns=(r"did not make the study Motion Analysis",),
+    ),
+    ErrorRule(
         error_type="not_found",
         hint=(
             "Flow projects: create one with create_flow_project; name one the "
