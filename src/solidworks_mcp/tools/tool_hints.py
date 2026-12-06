@@ -393,6 +393,8 @@ TOOL_HINTS: dict[str, ToolHints] = {
     "add_sketch_text": _adds("Sketch Text"),
     "get_component_mass_properties": _reads("Component Mass Properties"),
     "set_appearance": _sets("Set Appearance"),
+    "list_references": _reads("List References"),
+    "replace_reference": _overwrites("Replace Reference"),
     "sketch_tutorial_simple_hole": _adds("Tutorial: Hole Sketch"),
     "tutorial_simple_hole": _adds("Tutorial: Simple Hole"),
     # template_management

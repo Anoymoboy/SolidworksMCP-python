@@ -2884,6 +2884,34 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
             error_results_are_failures=False,
         )
 
+    async def list_references(
+        self, document_path: str, all_levels: bool = False
+    ) -> AdapterResult[dict[str, Any]]:
+        """list_references through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "list_references",
+            lambda: self.adapter.list_references(document_path, all_levels),
+            input_dict={"document_path": document_path, "all_levels": all_levels},
+            error_results_are_failures=False,
+        )
+
+    async def replace_reference(
+        self, document_path: str, old_reference: str, new_reference: str
+    ) -> AdapterResult[dict[str, Any]]:
+        """replace_reference through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "replace_reference",
+            lambda: self.adapter.replace_reference(
+                document_path, old_reference, new_reference
+            ),
+            input_dict={
+                "document_path": document_path,
+                "old_reference": old_reference,
+                "new_reference": new_reference,
+            },
+            error_results_are_failures=False,
+        )
+
     async def import_model(
         self, file_path: str, save_as: str | None = None
     ) -> AdapterResult[dict[str, Any]]:

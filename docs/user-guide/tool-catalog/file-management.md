@@ -4,7 +4,7 @@ Open, save, and manage SolidWorks documents. Load parts and assemblies, save-as 
 
 > **Prerequisite:** SolidWorks running. File-write operations need writable output paths.
 
-**Total tools in this category: 20**
+**Total tools in this category: 22**
 
 ---
 
@@ -267,6 +267,22 @@ Open a part (.sldprt) from disk and make it the active document.
 {
   "file_path": "C:\\Temp\\mcp_demo\\part.sldprt"
 }
+```
+
+---
+
+### `list_references` / `replace_reference`
+
+`list_references` lists the files an assembly, drawing or part on disk
+references (open or closed), each flagged `missing` when the file is not
+there. `replace_reference` points a closed assembly or drawing at another
+file of the same type in place of one it references: a moved or renamed
+part, or a swap. Close the document first (`close_model`).
+
+```json
+{"document_path": "C:/work/frame.SLDASM"}
+{"document_path": "C:/work/frame.SLDASM",
+ "old_reference": "C:/old/bracket.SLDPRT", "new_reference": "C:/work/bracket.SLDPRT"}
 ```
 
 ---

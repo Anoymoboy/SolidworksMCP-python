@@ -451,6 +451,34 @@ DEFAULT_RULES: tuple[ErrorRule, ...] = (
     ErrorRule(
         error_type=INVALID_INPUT,
         hint=(
+            "References: full paths of .sldprt, .sldasm or .slddrw files that "
+            "exist; old and new of the same type; list_references gives the "
+            "current paths."
+        ),
+        patterns=(
+            r"(document_path|old_reference|new_reference) must be (the full path|an "
+            r"absolute path|a \.sldprt)",
+            r"(document_path|new_reference) .* does not exist",
+            r"old_reference and new_reference must be the same file type",
+            r"new_reference must be a different file",
+        ),
+    ),
+    ErrorRule(
+        error_type="not_found",
+        hint="list_references gives the paths the document references.",
+        patterns=(r"does not reference .*; it references",),
+    ),
+    ErrorRule(
+        error_type=OPERATION_FAILED,
+        hint="Close the document (close_model), then replace the reference.",
+        patterns=(
+            r"is open in SOLIDWORKS; close it",
+            r"SOLIDWORKS did not replace .* with .* in",
+        ),
+    ),
+    ErrorRule(
+        error_type=INVALID_INPUT,
+        hint=(
             'Colours: color "#RRGGBB" or [r, g, b] 0-255 ("none" removes a body\'s '
             "or face's); scope part, body or face with point_mm on it; "
             "transparency 0 to 1; an open part."

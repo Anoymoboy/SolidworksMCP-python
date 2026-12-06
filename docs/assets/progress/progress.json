@@ -1,8 +1,8 @@
 {
  "tools": {
-  "total": 296,
+  "total": 298,
   "by_level": {
-   "stable": 237,
+   "stable": 239,
    "beta": 21,
    "experimental": 9,
    "planned": 29
@@ -1479,6 +1479,13 @@
     "summary": "List every document open in SolidWorks and say which one is active."
    },
    {
+    "name": "list_references",
+    "family": "file_management",
+    "level": "stable",
+    "reason": "",
+    "summary": "List the files an assembly, drawing or part on disk references, and which are missing."
+   },
+   {
     "name": "list_revisions",
     "family": "drawing",
     "level": "stable",
@@ -1715,6 +1722,13 @@
     "level": "stable",
     "reason": "",
     "summary": "Rename a feature in the active model's feature tree."
+   },
+   {
+    "name": "replace_reference",
+    "family": "file_management",
+    "level": "stable",
+    "reason": "",
+    "summary": "Point a closed assembly or drawing at a different file in place of one it references."
    },
    {
     "name": "reset_circuit_breaker",
@@ -2085,11 +2099,11 @@
  "com": {
   "type_library": "83A33D31-27C5-11CE-BFD4-00400513BB57x0x34x0",
   "core": {
-   "covered": 361,
+   "covered": 363,
    "total": 2838
   },
   "api": {
-   "covered": 458,
+   "covered": 460,
    "total": 5985
   },
   "interfaces": [
@@ -2103,6 +2117,7 @@
      "GetAddInObject",
      "GetConfigurationNames",
      "GetCurrentLanguage",
+     "GetDocumentDependencies2",
      "GetDocuments",
      "GetExecutablePath",
      "GetExportFileData",
@@ -2120,6 +2135,7 @@
      "NewDrawing2",
      "NewPart",
      "OpenDoc6",
+     "ReplaceReferencedDocument",
      "RevisionNumber",
      "RunMacro2",
      "SetUserPreferenceIntegerValue",
