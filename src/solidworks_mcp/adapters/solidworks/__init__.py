@@ -44,6 +44,7 @@ from .simulation import SolidWorksSimulationMixin
 from .simulation_assembly import SolidWorksSimulationAssemblyMixin
 from .simulation_beams import SolidWorksSimulationBeamMixin
 from .simulation_connectors import SolidWorksSimulationConnectorMixin
+from .simulation_fatigue import SolidWorksSimulationFatigueMixin
 from .simulation_probe import SolidWorksSimulationProbeMixin
 from .simulation_setup import (
     SolidWorksSimulationMeshControlMixin,
@@ -93,6 +94,7 @@ __all__ = [
     "SolidWorksSimulationMixin",
     "SolidWorksSimulationThermalMixin",
     "SolidWorksSimulationTransientMixin",
+    "SolidWorksSimulationFatigueMixin",
     "SolidWorksFlowSimulationMixin",
     "SolidWorksFlowHeatMixin",
     "SolidWorksFlowConditionsMixin",

@@ -66,7 +66,7 @@ def test_inputs_validate() -> None:
     assert CreateSolidCopyInput().output_path is None
     for model, kwargs, fragment in (
         (CreateStudyInput, {"name": " "}, "study name"),
-        (CreateStudyInput, {"name": "S", "study_type": "fatigue"}, "study_type"),
+        (CreateStudyInput, {"name": "S", "study_type": "nonlinear"}, "study_type"),
         (AddFixtureInput, {"faces": []}, "non-empty"),
         (
             AddFixtureInput,
@@ -121,7 +121,7 @@ def test_inputs_validate() -> None:
 async def test_the_workflow_through_the_tools(
     mcp_server, mock_adapter, mock_config
 ) -> None:  # noqa: ANN001
-    assert await register_simulation_tools(mcp_server, mock_adapter, mock_config) == 28
+    assert await register_simulation_tools(mcp_server, mock_adapter, mock_config) == 29
     tools = await _tools(mcp_server)
     await _block(mock_adapter)
 

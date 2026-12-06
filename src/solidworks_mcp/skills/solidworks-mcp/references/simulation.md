@@ -181,6 +181,19 @@ backward Euler, so take ten or more steps per time constant. Check: a small
 part cooling by convection follows T_amb + (T0 - T_amb) / (1 + dt / tau)^n
 with tau = rho c V / (h A).
 
+## Fatigue
+
+For a life in cycles or the damage after N cycles: solve a static study
+with the load at its peak, then `create_study` with study type fatigue and
+`add_fatigue_event` naming that static study, the cycles and the loading
+(fully reversed, zero based or a stress ratio). The material needs an S-N
+curve: of the library materials only 7075-T6 (SN), Ductile Iron (SN) and
+Gray Cast Iron (SN) have one, so set one of them before the static study.
+There is no mean-stress correction. `get_study_results` gives the life
+(cycles), the damage (percent; 100 is failure) and the load factor. Check:
+read the S-N curve at the static stress amplitude (log-log between points);
+zero based halves the amplitude.
+
 ## Flow through a part (Flow Simulation)
 
 For a pressure drop or the flow through a pipe, duct or manifold: close the
@@ -288,7 +301,7 @@ bond" message, or no results), run the study again: the same setup solves.
 
 ## Limits
 
-- Parts and assemblies; static, frequency, buckling and steady-state thermal studies only (thermal: temperature, heat power, heat flux and convection, steady or transient on a part; no radiation; frequency needs a
+- Parts and assemblies; static, frequency, buckling and steady-state thermal studies only (thermal: temperature, heat power, heat flux and convection, steady or transient on a part; fatigue: constant amplitude, library S-N curves only; no radiation; frequency needs a
   fixture: no free-free modes or soft springs; modes by count only); fixed, immovable, roller,
   hinge and symmetry fixtures; force, pressure, torque, remote force and
   gravity loads, uniform (no bearing loads). Beams: no joint picks or end

@@ -27,6 +27,7 @@ from ..adapters.solidworks import simulation as _sim
 from ..adapters.solidworks import simulation_assembly as _asm
 from ..adapters.solidworks import simulation_beams as _beams
 from ..adapters.solidworks import simulation_connectors as _conn
+from ..adapters.solidworks import simulation_fatigue as _fat
 from ..adapters.solidworks import simulation_modes as _modes
 from ..adapters.solidworks import simulation_probe as _probe
 from ..adapters.solidworks import simulation_setup as _setup
@@ -71,7 +72,8 @@ class CreateStudyInput(CompatInput):
         default="static",
         description="Analysis type: 'static' (linear static: displacement and "
         "stress), 'frequency' (natural frequencies), 'buckling' (buckling load "
-        "factors) or 'thermal' (steady-state temperatures and heat flow)",
+        "factors), 'thermal' (temperatures and heat flow) or 'fatigue' (life "
+        "under repeated loading of a solved static study)",
     )
     adaptive: str = Field(
         default="none",
@@ -317,6 +319,53 @@ class SetThermalTransientInput(CompatInput):
         _tr.transient_request(
             self.total_time_s, self.time_step_s, self.initial_temperature_c
         )
+
+
+class AddFatigueEventInput(CompatInput):
+    """Input schema for a fatigue event.
+
+    Attributes:
+        static_study (str): The solved static study to cycle.
+        cycles (int): How many cycles.
+        loading (str): fully_reversed, zero_based or ratio.
+        loading_ratio (float | None): Minimum over maximum stress, for ratio.
+        scale (float): The static results times this.
+        strength_reduction_factor (float | None): Kf, 0 to 1, for the study.
+        study (str | None): The fatigue study.
+    """
+
+    static_study: str = Field(
+        description="Name of the solved static study whose stresses are cycled"
+    )
+    cycles: int = Field(description="Number of load cycles, e.g. 100000")
+    loading: str = Field(
+        default="fully_reversed",
+        description="'fully_reversed' (+S to -S, the default), 'zero_based' (0 "
+        "to S) or 'ratio' (minimum / maximum stress is loading_ratio)",
+    )
+    loading_ratio: float | None = Field(
+        default=None, description="For loading 'ratio': from -1 to below 1"
+    )
+    scale: float = Field(
+        default=1.0, description="The static study's stresses are multiplied by this"
+    )
+    strength_reduction_factor: float | None = Field(
+        default=None,
+        description="Kf, above 0 to 1, for the whole study: the S-N curve's "
+        "strengths are multiplied by it (surface finish, notches)",
+    )
+    study: str | None = _STUDY_FIELD
+
+    def model_post_init(self, __context: Any) -> None:
+        request = _fat.fatigue_request(
+            self.static_study,
+            self.cycles,
+            self.loading,
+            self.loading_ratio,
+            self.scale,
+            self.strength_reduction_factor,
+        )
+        self.loading = request["loading"]
 
 
 class AddLoadInput(CompatInput):
@@ -965,7 +1014,8 @@ async def register_simulation_tools(
         shows what a study has. 'frequency' finds natural frequencies (a load is
         optional and pre-stresses the part); 'buckling' finds the factor by which
         the applied loads must grow to buckle the part (it needs a load);
-        'thermal' takes `add_thermal_load` instead of fixtures and loads.
+        'thermal' takes `add_thermal_load` instead of fixtures and loads;
+        'fatigue' takes `add_fatigue_event`.
         Loads the Simulation add-in if it is not loaded (a
         few seconds the first time). Needs: an open part and a licence that includes
         Simulation. Changes: adds a study. Returns: `data` with `name`, `study_type`,
@@ -978,7 +1028,7 @@ async def register_simulation_tools(
 
         Args:
             input_data: The study. `name` is required; `study_type` is 'static'
-                (default), 'frequency', 'buckling' or 'thermal'; `adaptive` 'none' (or 'h',
+                (default), 'frequency', 'buckling', 'thermal' or 'fatigue'; `adaptive` 'none' (or 'h',
                 static only); `modes` for frequency and buckling.
 
         Returns:
@@ -1346,6 +1396,51 @@ async def register_simulation_tools(
         )
 
     @mcp.tool()
+    async def add_fatigue_event(input_data: AddFatigueEventInput) -> dict[str, Any]:
+        """Add a constant-amplitude event to a fatigue study: a solved static study's stresses, repeated.
+
+        Use it for "how many cycles until it fails" or "the damage after N
+        cycles". First solve a static study with the load at its peak, then
+        `create_study` with study_type 'fatigue' and add one or more events.
+        The S-N curve is the material's: of the library materials only 7075-T6
+        (SN), Ductile Iron (SN) and Gray Cast Iron (SN) have one, so set one of
+        them before the static study. Mean-stress correction is not
+        available. `get_study_results` then gives `life_cycles`,
+        `damage_percent` (100 is failure) and `load_factor` (how much the
+        stress could grow for the cycles given). Needs: a fatigue study and a
+        static study. Changes: adds an event. Returns: `data` with `event`,
+        `static_study`, `cycles`, `loading`, `scale`,
+        `strength_reduction_factor` and the study's `events`.
+
+        Args:
+            input_data: `static_study` and `cycles` are required; `loading`,
+                `loading_ratio`, `scale`, `strength_reduction_factor` and
+                `study` optional.
+
+        Returns:
+            dict[str, Any]: The event, read back.
+        """
+        input_data = normalize_input(input_data, AddFatigueEventInput)
+        _supports("add_fatigue_event")
+        result = await adapter.add_fatigue_event(
+            input_data.static_study,
+            input_data.cycles,
+            input_data.loading,
+            input_data.loading_ratio,
+            input_data.scale,
+            input_data.strength_reduction_factor,
+            input_data.study,
+        )
+        require_success(result, context="Failed to add the fatigue event")
+        data = result.data or {}
+        return _success(
+            result,
+            f"Added {data.get('event')}: {data.get('cycles')} cycles "
+            f"{str(data.get('loading')).replace('_', ' ')} of study "
+            f"{data.get('static_study')}",
+        )
+
+    @mcp.tool()
     async def add_remote_load(input_data: AddRemoteLoadInput) -> dict[str, Any]:
         """Add a remote load: a force (N, global X/Y/Z) acting at a point, carried to the part through faces.
 
@@ -1525,7 +1620,7 @@ async def register_simulation_tools(
 
     @mcp.tool()
     async def get_study_results(input_data: StudyInput | None = None) -> dict[str, Any]:
-        """Read a solved simulation study's key results: displacement and stress, frequencies, buckling factors or temperatures.
+        """Read a solved simulation study's key results: displacement and stress, frequencies, buckling factors, temperatures or fatigue life.
 
         Check them against a hand estimate. Needs: a solved study. Read-only. Returns: `data` with
         `study_type`, `mesh` and, for a static study, `displacement_mm`
@@ -1555,6 +1650,14 @@ async def register_simulation_tools(
         result = await adapter.get_study_results(input_data.study)
         require_success(result, context="Failed to read the study results")
         data = result.data or {}
+        if data.get("study_type") == "fatigue":
+            life = data.get("life_cycles") or {}
+            damage = data.get("damage_percent") or {}
+            return _success(
+                result,
+                f"Life {life.get('min')} cycles at the worst node; damage up to "
+                f"{damage.get('max')} %",
+            )
         if data.get("study_type") == "thermal":
             temp = data.get("temperature_c") or {}
             flux = data.get("heat_flux_w_m2") or {}
@@ -2197,4 +2300,4 @@ async def register_simulation_tools(
             f"Added {len(lids)} lid(s), {data.get('thickness_mm')} mm thick",
         )
 
-    return 28
+    return 29

@@ -1376,6 +1376,25 @@ class SolidWorksAdapter(ABC):
         """
         return self._not_implemented("set_thermal_transient")
 
+    async def add_fatigue_event(
+        self,
+        static_study: str,
+        cycles: int,
+        loading: str = "fully_reversed",
+        loading_ratio: float | None = None,
+        scale: float = 1.0,
+        strength_reduction_factor: float | None = None,
+        study: str | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Add a constant-amplitude event, cycling a static study, to a fatigue study.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``study``, ``event``,
+            ``static_study``, ``cycles``, ``loading`` (``loading_ratio``),
+            ``scale``, ``strength_reduction_factor`` and ``events``.
+        """
+        return self._not_implemented("add_fatigue_event")
+
     async def create_flow_project(
         self,
         name: str,

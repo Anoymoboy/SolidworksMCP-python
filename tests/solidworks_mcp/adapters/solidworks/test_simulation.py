@@ -28,7 +28,7 @@ def test_choices_normalise_and_default() -> None:
     assert sim.normalize_study_type(" Frequency ") == "frequency"
     assert sim.normalize_study_type("BUCKLING") == "buckling"
     with pytest.raises(ValueError, match="study_type must be one of static"):
-        sim.normalize_study_type("fatigue")
+        sim.normalize_study_type("nonlinear")
     with pytest.raises(ValueError, match="fixture_type"):
         sim.normalize_fixture_type("cyclic")
     with pytest.raises(ValueError, match="quality"):

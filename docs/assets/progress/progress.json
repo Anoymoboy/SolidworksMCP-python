@@ -1,8 +1,8 @@
 {
  "tools": {
-  "total": 321,
+  "total": 322,
   "by_level": {
-   "stable": 262,
+   "stable": 263,
    "beta": 21,
    "experimental": 9,
    "planned": 29
@@ -189,6 +189,13 @@
     "level": "stable",
     "reason": "",
     "summary": "Pull components of the active assembly apart along an axis, as a step of its exploded view."
+   },
+   {
+    "name": "add_fatigue_event",
+    "family": "simulation",
+    "level": "stable",
+    "reason": "",
+    "summary": "Add a constant-amplitude event to a fatigue study: a solved static study's stresses, repeated."
    },
    {
     "name": "add_fillet",
@@ -1427,7 +1434,7 @@
     "family": "simulation",
     "level": "stable",
     "reason": "",
-    "summary": "Read a solved simulation study's key results: displacement and stress, frequencies, buckling factors or temperatures."
+    "summary": "Read a solved simulation study's key results: displacement and stress, frequencies, buckling factors, temperatures or fatigue life."
    },
    {
     "name": "import_model",
