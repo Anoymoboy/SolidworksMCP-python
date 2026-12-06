@@ -1484,6 +1484,39 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
             error_results_are_failures=False,
         )
 
+    async def add_surface_finish(
+        self,
+        view: str,
+        edge_point_mm: list[float],
+        roughness: float,
+        roughness_min: float | None = None,
+        machining: str = "required",
+        method: str | None = None,
+        allowance: str | None = None,
+        sampling_length: str | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """add_surface_finish through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "add_surface_finish",
+            lambda: self.adapter.add_surface_finish(
+                view,
+                edge_point_mm,
+                roughness,
+                roughness_min,
+                machining,
+                method,
+                allowance,
+                sampling_length,
+            ),
+            input_dict={
+                "view": view,
+                "edge_point_mm": edge_point_mm,
+                "roughness": roughness,
+                "machining": machining,
+            },
+            error_results_are_failures=False,
+        )
+
     async def list_revisions(self) -> AdapterResult[dict[str, Any]]:
         """list_revisions through circuit breaker."""
         return await self._execute_with_circuit_breaker(

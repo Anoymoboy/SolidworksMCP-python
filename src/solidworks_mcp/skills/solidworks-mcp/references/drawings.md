@@ -35,7 +35,8 @@ its parent, clear of the views already there.
    point on the circle or arc, `angle` with one point on each edge.
    `add_hole_callout` with a point on a hole's edge. Each value is read back;
    `analyze_drawing_dimensions` lists them all.
-5. `auto_center_marks`, `add_note`, `add_gtol`, `add_datum_tag`, and
+5. `add_surface_finish` on a machined surface's edge (Ra, machining,
+   method), `auto_center_marks`, `add_note`, `add_gtol`, `add_datum_tag`, and
    `insert_bom_table` and `add_balloons` (item numbers, no BOM needed;
    a second call on the same view adds none and errors) for an assembly;
    `analyze_drawing_annotations` lists them.

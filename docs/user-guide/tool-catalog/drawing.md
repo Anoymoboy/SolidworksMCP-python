@@ -4,7 +4,7 @@ Create and edit 2-D technical drawings: add sheets and projected/section/detail/
 
 > **Prerequisite:** An active SolidWorks Drawing (.slddrw) document.
 
-**Total tools in this category: 24**
+**Total tools in this category: 25**
 
 ---
 
@@ -240,6 +240,20 @@ sheet and its views (`views_removed`); the only sheet can't be deleted.
 
 ```json
 {"name": "Sheet1"}
+```
+
+---
+
+### `add_surface_finish`
+
+Attach a surface finish symbol to the edge of a view nearest a model point:
+`roughness` (maximum Ra, micrometres), `roughness_min`, `machining`
+(`required`, `prohibited` or `any`), `method`, `allowance` and
+`sampling_length`. The symbol is read back.
+
+```json
+{"view": "Drawing View1", "edge_point_mm": [30, 40, 10], "roughness": 3.2,
+ "roughness_min": 1.6, "method": "Milled"}
 ```
 
 ---

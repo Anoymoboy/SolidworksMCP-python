@@ -2058,6 +2058,25 @@ class SolidWorksAdapter(ABC):
         """
         return self._not_implemented("delete_sheet")
 
+    async def add_surface_finish(
+        self,
+        view: str,
+        edge_point_mm: list[float],
+        roughness: float,
+        roughness_min: float | None = None,
+        machining: str = "required",
+        method: str | None = None,
+        allowance: str | None = None,
+        sampling_length: str | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Attach a surface finish symbol to the edge of ``view`` nearest a model point.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: The symbol read back and the view's
+            ``surface_finish_count``.
+        """
+        return self._not_implemented("add_surface_finish")
+
     async def list_revisions(self) -> AdapterResult[dict[str, Any]]:
         """The current sheet's revision table.
 

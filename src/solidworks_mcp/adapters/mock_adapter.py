@@ -275,6 +275,8 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
         self._mock_design_tables: dict[str, dict[str, Any]] = {}
         # Explode steps and the exploded flag, by assembly.
         self._mock_explodes: dict[str, dict[str, Any]] = {}
+        # Surface finish symbols by drawing view.
+        self._mock_finishes: dict[str, list[dict[str, Any]]] = {}
         self._mock_drawing_props: dict[str, str] = {}
         self._mock_model_props: dict[str, str] = {}
         # Reference planes created via create_reference_plane, in creation
@@ -6471,6 +6473,52 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
         return AdapterResult(
             status=AdapterResultStatus.SUCCESS,
             data={"deleted": found, "views_removed": views, **self._mock_sheet_list()},
+        )
+
+    async def add_surface_finish(
+        self,
+        view: str,
+        edge_point_mm: list[float],
+        roughness: float,
+        roughness_min: float | None = None,
+        machining: str = "required",
+        method: str | None = None,
+        allowance: str | None = None,
+        sampling_length: str | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mock a surface finish symbol on an outer edge of the canned plate."""
+        from .solidworks import drawing_dimensions as _dd
+        from .solidworks import drawing_finish as _df
+        from .solidworks import drawing_views as _dv
+
+        try:
+            name = _dv.view_name(view)
+            point = _dv.point_mm(edge_point_mm, "edge_point_mm")
+            request = _df.finish_request(
+                roughness, roughness_min, machining, method, allowance, sampling_length
+            )
+        except ValueError as exc:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
+        raw = self._mock_parent("add_surface_finish", name, None)
+        if isinstance(raw, AdapterResult):
+            return raw
+        x, y = point[0], point[1]
+        on_edge = (
+            min(abs(x), abs(x - 60.0)) <= _dd.EDGE_TOLERANCE_MM and 0 <= y <= 40
+        ) or (min(abs(y), abs(y - 40.0)) <= _dd.EDGE_TOLERANCE_MM and 0 <= x <= 60)
+        if not on_edge:
+            return AdapterResult(
+                status=AdapterResultStatus.ERROR,
+                error=_dd.nothing_selected(point, raw["name"], None),
+            )
+        texts = {_df.FIELDS[k]: v for k, v in request["texts"].items()}
+        made = _df.describe(raw["name"], request["code"], texts, (1,))
+        symbols = self._mock_finishes.setdefault(raw["name"], [])
+        symbols.append(made)
+        self._operation_count += 1
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data={**made, "surface_finish_count": len(symbols)},
         )
 
     def _mock_revision_view(self) -> dict[str, Any]:

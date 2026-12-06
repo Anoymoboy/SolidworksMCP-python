@@ -133,6 +133,7 @@ SUPPORT_LEVELS: dict[str, Support] = {
     "list_drawing_views": _STABLE,
     "update_sheet_format": _STABLE,
     "list_revisions": _STABLE,
+    "add_surface_finish": _STABLE,
     "add_revision": _STABLE,
     "list_sheets": _STABLE,
     "add_sheet": _STABLE,

@@ -1209,6 +1209,32 @@ class ConnectionPoolAdapter(SolidWorksAdapter):
             "delete_sheet", lambda adapter: adapter.delete_sheet(name)
         )
 
+    async def add_surface_finish(
+        self,
+        view: str,
+        edge_point_mm: list[float],
+        roughness: float,
+        roughness_min: float | None = None,
+        machining: str = "required",
+        method: str | None = None,
+        allowance: str | None = None,
+        sampling_length: str | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """add_surface_finish using pool."""
+        return await self._execute_with_pool(
+            "add_surface_finish",
+            lambda adapter: adapter.add_surface_finish(
+                view,
+                edge_point_mm,
+                roughness,
+                roughness_min,
+                machining,
+                method,
+                allowance,
+                sampling_length,
+            ),
+        )
+
     async def list_revisions(self) -> AdapterResult[dict[str, Any]]:
         """list_revisions using pool."""
         return await self._execute_with_pool(

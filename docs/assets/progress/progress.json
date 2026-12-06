@@ -1,8 +1,8 @@
 {
  "tools": {
-  "total": 289,
+  "total": 290,
   "by_level": {
-   "stable": 230,
+   "stable": 231,
    "beta": 21,
    "experimental": 9,
    "planned": 29
@@ -392,6 +392,13 @@
     "level": "stable",
     "reason": "",
     "summary": "Fillet surfaces (Insert > Features > Fillet): edges of a surface body, or between two face sets."
+   },
+   {
+    "name": "add_surface_finish",
+    "family": "drawing",
+    "level": "stable",
+    "reason": "",
+    "summary": "Attach a surface finish symbol (roughness Ra, machining, method) to an edge of a drawing view."
    },
    {
     "name": "add_unfold",
@@ -2036,11 +2043,11 @@
  "com": {
   "type_library": "83A33D31-27C5-11CE-BFD4-00400513BB57x0x34x0",
   "core": {
-   "covered": 353,
+   "covered": 354,
    "total": 2838
   },
   "api": {
-   "covered": 446,
+   "covered": 449,
    "total": 5985
   },
   "interfaces": [
@@ -2217,6 +2224,7 @@
      "GetWhatsWrong",
      "GetWhatsWrongCount",
      "InsertBomTable4",
+     "InsertSurfaceFinishSymbol3",
      "IsExploded",
      "SaveAs",
      "SaveAs2",

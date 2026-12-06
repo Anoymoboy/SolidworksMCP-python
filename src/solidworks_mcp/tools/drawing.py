@@ -12,6 +12,7 @@ from pydantic import BaseModel, Field
 from ..adapters.base import AdapterResult, SolidWorksAdapter
 from ..adapters.solidworks import drawing_balloons as _db
 from ..adapters.solidworks import drawing_dimensions as _dd
+from ..adapters.solidworks import drawing_finish as _df
 from ..adapters.solidworks import drawing_revisions as _dr
 from ..adapters.solidworks import drawing_sheet as _ds
 from ..adapters.solidworks import drawing_views as _dv
@@ -402,6 +403,60 @@ class SheetNameInput(CompatInput):
 
     def model_post_init(self, __context: Any) -> None:
         self.name = _ds.sheet_name(self.name)
+
+
+class AddSurfaceFinishInput(CompatInput):
+    """Input schema for a surface finish symbol.
+
+    Attributes:
+        view (str): The view.
+        edge_point_mm (list[float]): A model point on the edge.
+        roughness (float): Maximum roughness, Ra in micrometres.
+        roughness_min (float | None): Minimum roughness.
+        machining (str): required, prohibited or any.
+        method (str | None): The production method.
+        allowance (str | None): The machining allowance.
+        sampling_length (str | None): The sampling length.
+    """
+
+    view: str = Field(description="The view, e.g. 'Drawing View1'")
+    edge_point_mm: list[float] = Field(
+        description="A model point [x, y, z] in mm on the edge of the surface "
+        "(list_edges gives one)",
+        json_schema_extra={"items": {"type": "number"}},
+    )
+    roughness: float = Field(
+        description="Maximum roughness, Ra in micrometres, e.g. 3.2"
+    )
+    roughness_min: float | None = Field(
+        default=None, description="Minimum roughness, Ra in micrometres"
+    )
+    machining: str = Field(
+        default="required",
+        description="'required' (material removed), 'prohibited' or 'any'",
+    )
+    method: str | None = Field(
+        default=None, description="Production method, e.g. 'Milled'"
+    )
+    allowance: str | None = Field(
+        default=None, description="Machining allowance, e.g. '0.5'"
+    )
+    sampling_length: str | None = Field(
+        default=None, description="Sampling length, e.g. '2.5'"
+    )
+
+    def model_post_init(self, __context: Any) -> None:
+        self.view = _dv.view_name(self.view)
+        self.edge_point_mm = _dv.point_mm(self.edge_point_mm, "edge_point_mm")
+        checked = _df.finish_request(
+            self.roughness,
+            self.roughness_min,
+            self.machining,
+            self.method,
+            self.allowance,
+            self.sampling_length,
+        )
+        self.machining = checked["machining"]
 
 
 class AddRevisionInput(CompatInput):
@@ -1170,6 +1225,54 @@ async def register_drawing_tools(
         }
 
     @mcp.tool()
+    async def add_surface_finish(input_data: AddSurfaceFinishInput) -> dict[str, Any]:
+        """Attach a surface finish symbol (roughness Ra, machining, method) to an edge of a drawing view.
+
+        Give the view and a model point on the edge of the surface (as
+        `add_dimension` takes points); the symbol is attached to that edge.
+        `machining` is 'required' (material removed), 'prohibited' or 'any'.
+        Needs: an active drawing with the view (not a detail view). Changes:
+        adds the symbol. Returns: `data` with the symbol read back (`view`,
+        `machining`, `roughness`, `roughness_min`, `method`, `allowance`,
+        `sampling_length`, `attached`) and the view's
+        `surface_finish_count`.
+
+        Args:
+            input_data: `view`, `edge_point_mm` and `roughness` are required.
+
+        Returns:
+            dict[str, Any]: The symbol, read back.
+        """
+        input_data = normalize_input(input_data, AddSurfaceFinishInput)
+        require_capability(
+            adapter,
+            "add_surface_finish",
+            "The active adapter does not support add_surface_finish; nothing was "
+            "added.",
+        )
+        result = await adapter.add_surface_finish(
+            input_data.view,
+            input_data.edge_point_mm,
+            input_data.roughness,
+            input_data.roughness_min,
+            input_data.machining,
+            input_data.method,
+            input_data.allowance,
+            input_data.sampling_length,
+        )
+        require_success(result, "Failed to add the surface finish symbol")
+        data = result.data or {}
+        return {
+            "status": "success",
+            "message": f"Added surface finish Ra {data.get('roughness')} "
+            f"(machining {data.get('machining')}"
+            + (f", {data['method']}" if data.get("method") else "")
+            + f") on {data.get('view')}",
+            "data": data,
+            "execution_time": result.execution_time,
+        }
+
+    @mcp.tool()
     async def list_revisions() -> dict[str, Any]:
         """List the revision table of the active drawing's current sheet.
 
@@ -1532,5 +1635,5 @@ async def register_drawing_tools(
             "execution_time": result.execution_time,
         }
 
-    tool_count = 24  # Number of tools registered
+    tool_count = 25  # Number of tools registered
     return tool_count
