@@ -2499,6 +2499,20 @@ Measured on SOLIDWORKS 2025 (`spikes/sketch_edits/probe_3point_arc.py`,
   elliptic or reversed. `IFeatureManager` has no `InsertDome` and
   `swFeatureNameID_e` has no dome: there is no route to a dome.
 
+## 83. Steady-state thermal studies
+
+Measured on SOLIDWORKS 2025 (`spikes/simulation/probe_thermal.py`):
+
+- `CreateNewStudy3(name, 3, 0, err)` makes a thermal study (steady state by
+  default). It needs no fixture.
+- `AddTemperature / AddHeatPower / AddHeatFlux / AddConvection(faces, err)`
+  return the load; set its value between `<Kind>BeginEdit()` and
+  `<Kind>EndEdit()`: temperature `Unit = 2` (Celsius) then
+  `TemperatureValue`; `HPValue` W; `HFValue` W/m^2;
+  `ConvectionCoefficient` W/m^2.K and `BulkAmbientTemperature` in **kelvin**.
+- `GetMinMaxThermal(component, 1, null, 2, err)`: steady-state results are
+  **step 1**; step 0 returns None with error 2.
+
 ## Adapter wiring traps — not COM, same silent-failure shape
 
 These are not SolidWorks issues, but they fail the same way: the code imports, the tests

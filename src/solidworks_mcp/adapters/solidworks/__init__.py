@@ -44,6 +44,7 @@ from .simulation_setup import (
     SolidWorksSimulationMeshControlMixin,
     SolidWorksSimulationSetupMixin,
 )
+from .simulation_thermal import SolidWorksSimulationThermalMixin
 from .sketch import SolidWorksSketchMixin
 from .sketch_arcs import SolidWorksSketchArcsMixin
 from .sketch_edits import SolidWorksSketchEditsMixin
@@ -84,6 +85,7 @@ __all__ = [
     "SolidWorksIOMixin",
     "SolidWorksSelectionMixin",
     "SolidWorksSimulationMixin",
+    "SolidWorksSimulationThermalMixin",
     "SolidWorksSimulationAssemblyMixin",
     "SolidWorksSimulationConnectorMixin",
     "SolidWorksSimulationSetupMixin",

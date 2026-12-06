@@ -841,6 +841,22 @@ class ConnectionPoolAdapter(SolidWorksAdapter):
             ),
         )
 
+    async def add_thermal_load(
+        self,
+        faces: list[Any],
+        load_type: str,
+        value: float,
+        ambient_c: float | None = None,
+        study: str | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """add_thermal_load using pool."""
+        return await self._execute_with_pool(
+            "add_thermal_load",
+            lambda adapter: adapter.add_thermal_load(
+                faces, load_type, value, ambient_c, study
+            ),
+        )
+
     async def add_remote_load(
         self,
         faces: list[Any],

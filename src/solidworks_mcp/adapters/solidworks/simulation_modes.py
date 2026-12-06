@@ -19,7 +19,7 @@ import math
 from typing import Any
 
 #: ``swsAnalysisStudyType_e`` values of the study types the tools create.
-ANALYSIS_TYPE_CODES = {"static": 0, "frequency": 1, "buckling": 2}
+ANALYSIS_TYPE_CODES = {"static": 0, "frequency": 1, "buckling": 2, "thermal": 3}
 #: Study types that find modes (and take ``modes``).
 MODAL_TYPES = ("frequency", "buckling")
 #: SOLIDWORKS' default mode counts.
@@ -74,7 +74,7 @@ def check_adaptive(study_type: str, adaptive: str) -> None:
     Raises:
         ValueError: When ``adaptive`` is not ``none`` on a modal study.
     """
-    if study_type in MODAL_TYPES and adaptive != "none":
+    if study_type != "static" and adaptive != "none":
         raise ValueError(
             f"adaptive applies to static studies only; a {study_type} study takes "
             "adaptive 'none'."

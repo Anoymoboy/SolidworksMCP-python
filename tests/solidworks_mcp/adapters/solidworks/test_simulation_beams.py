@@ -416,7 +416,7 @@ async def test_refusals() -> None:
         assert message in result.error
     thermal, _ = _frame(analysis=3)
     result = await thermal.set_study_beams()
-    assert "needs a static, frequency or buckling study; 'Frame' is other" in (
+    assert "needs a static, frequency or buckling study; 'Frame' is thermal" in (
         result.error
     )
     for modal in (1, 2):  # frequency and buckling studies take beams

@@ -414,6 +414,7 @@ SUPPORT_LEVELS: dict[str, Support] = {
     "pattern_components_circular": _STABLE,
     "mirror_components": _STABLE,
     "add_arc_3_point": _STABLE,
+    "add_thermal_load": _STABLE,
     "sketch_tutorial_simple_hole": _beta(
         "suggests a negative-depth extrusion for the hole instead of "
         "`create_cut_extrude`."

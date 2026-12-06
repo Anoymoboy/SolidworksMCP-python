@@ -1892,6 +1892,67 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
         self._feature_tree_count += 1
         return (self._axes[-1], True, geometry), None
 
+    async def add_thermal_load(
+        self,
+        faces: list[Any],
+        load_type: str,
+        value: float,
+        ambient_c: float | None = None,
+        study: str | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mock a thermal load on a thermal study."""
+        from .solidworks.simulation import validate_faces
+        from .solidworks.simulation_thermal import THERMAL_LOADS, thermal_request
+
+        try:
+            validate_faces(faces)
+            request = thermal_request(load_type, value, ambient_c)
+        except ValueError as exc:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
+        failure = self._mock_study_doc_check("add_thermal_load")
+        if failure:
+            return failure
+        entry, problem = self._mock_study(study)
+        if problem:
+            return problem
+        assert entry is not None
+        if entry.get("study_type") != "thermal":
+            return AdapterResult(
+                status=AdapterResultStatus.ERROR,
+                error=f"Study {entry['name']!r} is not a thermal study; create one with "
+                "create_study(study_type='thermal').",
+            )
+        resolved, error = self._mock_resolve_faces(faces)
+        if error:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=error)
+        kind = request["load_type"]
+        name = self._mock_item_name(entry, THERMAL_LOADS[kind][1])
+        entry["loads"].append(
+            {
+                "kind": kind,
+                "force_n": 0.0,
+                "name": name,
+                "entities": len(resolved),
+                "value": request["value"],
+                "ambient_c": request["ambient_c"],
+            }
+        )
+        entry["results"] = None
+        data: dict[str, Any] = {
+            "study": entry["name"],
+            "name": name,
+            "load_type": kind,
+            "value": request["value"],
+            "unit": THERMAL_LOADS[kind][2],
+            "faces": resolved,
+            "thermal_loads": [
+                load["kind"] for load in entry["loads"] if load["kind"] in THERMAL_LOADS
+            ],
+        }
+        if kind == "convection":
+            data["ambient_c"] = request["ambient_c"]
+        return AdapterResult(status=AdapterResultStatus.SUCCESS, data=data)
+
     async def add_remote_load(
         self,
         faces: list[Any],
@@ -2119,12 +2180,19 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
             return problem
         assert entry is not None
         material = self._mock_part_material()
-        missing = missing_for_run(
-            material,
-            len(entry["fixtures"]),
-            len(entry["loads"]),
-            entry.get("study_type", "static"),
-        )
+        if entry.get("study_type") == "thermal":
+            from .solidworks.simulation_thermal import missing_for_thermal
+
+            missing = missing_for_thermal(
+                material, [load["kind"] for load in entry["loads"]]
+            )
+        else:
+            missing = missing_for_run(
+                material,
+                len(entry["fixtures"]),
+                len(entry["loads"]),
+                entry.get("study_type", "static"),
+            )
         if missing:
             return AdapterResult(
                 status=AdapterResultStatus.ERROR,
@@ -2158,6 +2226,27 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
             "fos": [yld / stress, yld / (stress * 0.5)] if yld and stress else None,
         }
         entry["results"].update(self._mock_mode_results(entry, force))
+        if entry.get("study_type") == "thermal":
+            # Not engineering: the canned 20 x 10 x 100 mm steel bar, L / (k A).
+            loads = entry["loads"]
+            fixed = [x["value"] for x in loads if x["kind"] == "temperature"]
+            ambient = [x["ambient_c"] for x in loads if x["kind"] == "convection"]
+            base = (fixed or ambient)[0]
+            power = sum(x["value"] for x in loads if x["kind"] == "heat_power")
+            entry["results"]["thermal"] = {
+                "temperature_c": {
+                    "min": base,
+                    "min_node": 1,
+                    "max": round(base + power * 11.6279, 4),
+                    "max_node": 2,
+                },
+                "heat_flux_w_m2": {
+                    "min": power / 2e-4,
+                    "min_node": 1,
+                    "max": power / 2e-4,
+                    "max_node": 2,
+                },
+            }
         return AdapterResult(
             status=AdapterResultStatus.SUCCESS,
             data={
@@ -2211,6 +2300,19 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
                 error=f"Study {entry['name']!r} has no results; call run_study first.",
             )
         kind = entry.get("study_type", "static")
+        if kind == "thermal":
+            return AdapterResult(
+                status=AdapterResultStatus.SUCCESS,
+                data={
+                    "study": entry["name"],
+                    "study_type": kind,
+                    **raw["thermal"],
+                    "mesh": {
+                        "node_count": entry["mesh"]["node_count"],
+                        "element_count": entry["mesh"]["element_count"],
+                    },
+                },
+            )
         if kind != "static":
             modal = (
                 frequency_payload(raw["frequencies"], raw["participation"])

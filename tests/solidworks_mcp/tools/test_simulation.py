@@ -66,7 +66,7 @@ def test_inputs_validate() -> None:
     assert CreateSolidCopyInput().output_path is None
     for model, kwargs, fragment in (
         (CreateStudyInput, {"name": " "}, "study name"),
-        (CreateStudyInput, {"name": "S", "study_type": "thermal"}, "study_type"),
+        (CreateStudyInput, {"name": "S", "study_type": "fatigue"}, "study_type"),
         (AddFixtureInput, {"faces": []}, "non-empty"),
         (
             AddFixtureInput,
