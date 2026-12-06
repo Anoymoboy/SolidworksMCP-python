@@ -2259,6 +2259,17 @@ class SolidWorksAdapter(ABC):
         """
         return self._not_implemented("add_sketch_text")
 
+    async def sketch_intersection_curve(
+        self, face_points_mm: list[list[float]]
+    ) -> AdapterResult[dict[str, Any]]:
+        """Add the curves where the open sketch's plane cuts the faces at the points.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: As ``sketch_convert_entities``,
+            with ``faces``.
+        """
+        return self._not_implemented("sketch_intersection_curve")
+
     async def sketch_convert_entities(
         self,
         face_point_mm: list[float] | None = None,

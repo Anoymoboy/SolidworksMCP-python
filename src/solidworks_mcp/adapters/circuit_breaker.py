@@ -1704,6 +1704,17 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
             error_results_are_failures=False,
         )
 
+    async def sketch_intersection_curve(
+        self, face_points_mm: list[list[float]]
+    ) -> AdapterResult[dict[str, Any]]:
+        """sketch_intersection_curve through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "sketch_intersection_curve",
+            lambda: self.adapter.sketch_intersection_curve(face_points_mm),
+            input_dict={"face_points_mm": face_points_mm},
+            error_results_are_failures=False,
+        )
+
     async def sketch_convert_entities(
         self,
         face_point_mm: list[float] | None = None,

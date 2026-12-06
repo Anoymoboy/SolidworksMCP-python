@@ -2462,6 +2462,16 @@ Measured on SOLIDWORKS 2025 (`spikes/annotations/probe_model_notes.py`):
 - To delete one, `IAnnotation.Select2(False, 0)` then
   `Extension.DeleteSelection2(0)`; `Select3(False, null)` does not select.
 
+## 80. Intersection curves
+
+Measured on SOLIDWORKS 2025 (`spikes/sketch_edits/probe_intersection.py`):
+
+- `IModelDoc2.Sketch3DIntersections()` adds, to the open sketch, the curves
+  where its plane cuts the selected faces.
+- With the sketch open, `SelectByID2("", "FACE", x, y, z, ...)` at points on
+  the sketch plane picked one face of four. Resolve the faces to `IFace2`
+  handles by point and select them with `IEntity.Select4(append, null)`.
+
 ## Adapter wiring traps — not COM, same silent-failure shape
 
 These are not SolidWorks issues, but they fail the same way: the code imports, the tests

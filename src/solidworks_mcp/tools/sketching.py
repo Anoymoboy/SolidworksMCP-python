@@ -12,6 +12,7 @@ from pydantic import BaseModel, Field
 from ..adapters.base import AdapterResult, SolidWorksAdapter
 from ..adapters.solidworks import part_features as _pf
 from ..adapters.solidworks import sketch_edits as _se
+from ..adapters.solidworks import sketch_intersect as _si
 from ..adapters.solidworks import sketch_text as _st
 from .input_compat import CompatInput
 from .tool_boundary import (
@@ -486,6 +487,23 @@ class SketchExtendInput(CompatInput):
     def model_post_init(self, __context: Any) -> None:
         self.entity = _se.entity_id(self.entity)
         self.point_mm = _se.sketch_point(self.point_mm)
+
+
+class SketchIntersectionCurveInput(CompatInput):
+    """Input schema for intersection curves.
+
+    Attributes:
+        face_points_mm (list[list[float]]): A model point on each face.
+    """
+
+    face_points_mm: list[list[float]] = Field(
+        description="A model point [x, y, z] in mm on each face the sketch plane "
+        "should cut (list_faces gives points)",
+        json_schema_extra={"items": {"type": "array", "items": {"type": "number"}}},
+    )
+
+    def model_post_init(self, __context: Any) -> None:
+        self.face_points_mm = _si.faces_request(self.face_points_mm)
 
 
 class SketchConvertEntitiesInput(CompatInput):
@@ -1466,6 +1484,34 @@ async def register_sketching_tools(
         )
         require_success(result, context="Failed to convert entities")
         return _edit_reply(result, "Converted entities")
+
+    @mcp.tool()
+    async def sketch_intersection_curve(
+        input_data: SketchIntersectionCurveInput,
+    ) -> dict[str, Any]:
+        """Add the curves where the open sketch's plane cuts model faces (Intersection Curve).
+
+        Give a model point on each face (mm, as list_faces reports). Use it to
+        sketch a section outline or a cut path from the model. Needs: an open
+        sketch whose plane cuts the faces. Changes: adds segments. Returns:
+        `data` with every `segments`, the IDs `added` and `faces`.
+
+        Args:
+            input_data: `face_points_mm` is required.
+
+        Returns:
+            dict[str, Any]: The sketch, read back.
+        """
+        input_data = normalize_input(input_data, SketchIntersectionCurveInput)
+        require_capability(
+            adapter,
+            "sketch_intersection_curve",
+            "The active adapter does not support sketch_intersection_curve; nothing "
+            "was added.",
+        )
+        result = await adapter.sketch_intersection_curve(input_data.face_points_mm)
+        require_success(result, context="Failed to add the intersection curve")
+        return _edit_reply(result, "Added intersection curves")
 
     # Additional sketch tools can be added here in the future:
     # - add_arc (3-point arc, center-point arc)

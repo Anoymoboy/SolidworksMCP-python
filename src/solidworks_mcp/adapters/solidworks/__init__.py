@@ -45,6 +45,7 @@ from .simulation_setup import (
 )
 from .sketch import SolidWorksSketchMixin
 from .sketch_edits import SolidWorksSketchEditsMixin
+from .sketch_intersect import SolidWorksSketchIntersectMixin
 from .sketch_text import SolidWorksSketchTextMixin
 from .surface_edits import SolidWorksSurfaceEditsMixin
 from .surface_extras import SolidWorksSurfaceExtrasMixin
@@ -100,6 +101,7 @@ __all__ = [
     "SolidWorksSketchMixin",
     "SolidWorksSketchEditsMixin",
     "SolidWorksSketchTextMixin",
+    "SolidWorksSketchIntersectMixin",
     "SolidWorksWeldmentCornerMixin",
     "SolidWorksSurfaceEditsMixin",
     "SolidWorksSurfaceExtrasMixin",

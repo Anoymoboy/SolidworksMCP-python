@@ -7287,6 +7287,24 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
         self._mock_texts.append(made)
         return AdapterResult(status=AdapterResultStatus.SUCCESS, data=made)
 
+    async def sketch_intersection_curve(
+        self, face_points_mm: list[list[float]]
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mock: each face adds a 40 mm line where the sketch plane cuts it."""
+        from .solidworks import sketch_intersect as _si
+
+        try:
+            points = _si.faces_request(face_points_mm)
+        except ValueError as exc:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
+        guard = self._mock_sketch_guard([])
+        if guard is not None:
+            return guard
+        before = set(self._mock_lines)
+        for point in points:
+            self._mock_new_line([point[1], -20.0, point[1], 20.0])
+        return self._mock_sketch_reply(before, {"faces": len(points)})
+
     async def sketch_convert_entities(
         self,
         face_point_mm: list[float] | None = None,

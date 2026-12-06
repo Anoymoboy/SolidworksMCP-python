@@ -451,6 +451,22 @@ DEFAULT_RULES: tuple[ErrorRule, ...] = (
     ErrorRule(
         error_type=INVALID_INPUT,
         hint=(
+            "Intersection curve: face_points_mm, a model point [x, y, z] in mm on "
+            "each face (list_faces); the open sketch's plane must cut them."
+        ),
+        patterns=(
+            r"face_points_mm must be one or more model points",
+            r"The sketch plane does not cut those faces",
+        ),
+    ),
+    ErrorRule(
+        error_type=OPERATION_FAILED,
+        hint="Close and reopen the sketch, then try again.",
+        patterns=(r"SOLIDWORKS did not select the face at",),
+    ),
+    ErrorRule(
+        error_type=INVALID_INPUT,
+        hint=(
             "Model notes: text, position_mm a model point [x, y, z] in mm, "
             "face_point_mm on a face (list_faces); an open part or assembly."
         ),

@@ -399,6 +399,7 @@ TOOL_HINTS: dict[str, ToolHints] = {
     "add_model_note": _adds("Add Model Note"),
     "list_model_annotations": _reads("List Model Annotations"),
     "delete_model_annotation": _discards("Delete Model Annotation"),
+    "sketch_intersection_curve": _adds("Intersection Curve"),
     "sketch_tutorial_simple_hole": _adds("Tutorial: Hole Sketch"),
     "tutorial_simple_hole": _adds("Tutorial: Simple Hole"),
     # template_management

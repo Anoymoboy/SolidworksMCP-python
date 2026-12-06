@@ -4,7 +4,7 @@ Build 2-D sketch geometry (lines, circles, arcs, splines, polygons) and apply ge
 
 > **Prerequisite:** An active part document with an active sketch edit session.
 
-**Total tools in this category: 25**
+**Total tools in this category: 26**
 
 ---
 
@@ -536,6 +536,18 @@ outline edge count. An unknown font name is drawn in a substitute font.
 
 ```json
 {"text": "MCP", "x": 10, "y": 15, "height": 8, "font": "Arial"}
+```
+
+---
+
+### `sketch_intersection_curve`
+
+Add the curves where the open sketch's plane cuts model faces (Intersection
+Curve): a model point on each face (mm, as `list_faces` reports). The
+sketch is read back like `sketch_convert_entities`.
+
+```json
+{"face_points_mm": [[0, 0, 10], [0, 0, 0], [0, 20, 5], [0, -20, 5]]}
 ```
 
 ---

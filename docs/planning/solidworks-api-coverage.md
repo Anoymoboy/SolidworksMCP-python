@@ -340,7 +340,7 @@ Extends `IModelDoc2` for drawings: sheets, views, annotations, BOM tables, revis
 | Split entities (`SplitOpenSegment`) | Implemented | `sketch_split` |
 | Sketch text (`IModelDoc2::InsertSketchText`) | Implemented | `add_sketch_text` |
 | Convert entities (`SketchUseEdge3`) | Implemented | `sketch_convert_entities` (a face or edges) |
-| Intersection curve | **Missing** (Medium) | Intersect surfaces/planes with sketch |
+| Intersection curve (`Sketch3DIntersections`) | Implemented | `sketch_intersection_curve` |
 | 3D sketch | Implemented | `create_3d_sketch`, `add_3d_line`, `add_3d_arc`; `add_spline` takes `z` in a 3D sketch and closes with `closed` (`CreateSpline2`) |
 | `ISketch::IsFullyDefined` | Implemented | `check_sketch_fully_defined` |
 | Sketch fillet and chamfer (`CreateFillet`, `CreateChamfer`) | Implemented | `sketch_fillet`, `sketch_chamfer` |

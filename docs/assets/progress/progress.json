@@ -1,8 +1,8 @@
 {
  "tools": {
-  "total": 302,
+  "total": 303,
   "by_level": {
-   "stable": 243,
+   "stable": 244,
    "beta": 21,
    "experimental": 9,
    "planned": 29
@@ -1969,6 +1969,13 @@
     "summary": "Round the corner where two sketch entities meet with an arc of a given radius."
    },
    {
+    "name": "sketch_intersection_curve",
+    "family": "sketching",
+    "level": "stable",
+    "reason": "",
+    "summary": "Add the curves where the open sketch's plane cuts model faces (Intersection Curve)."
+   },
+   {
     "name": "sketch_linear_pattern",
     "family": "sketching",
     "level": "stable",
@@ -2127,11 +2134,11 @@
  "com": {
   "type_library": "83A33D31-27C5-11CE-BFD4-00400513BB57x0x34x0",
   "core": {
-   "covered": 365,
+   "covered": 366,
    "total": 2838
   },
   "api": {
-   "covered": 465,
+   "covered": 466,
    "total": 5985
   },
   "interfaces": [
@@ -2281,6 +2288,7 @@
      "SetUserPreferenceToggle",
      "ShowConfiguration2",
      "ShowNamedView2",
+     "Sketch3DIntersections",
      "SketchAddConstraints",
      "SketchMirror",
      "SketchOffset2",
