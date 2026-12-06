@@ -16,7 +16,7 @@ distance, direction), `DeleteExplodeStep`, and
 
 ## What Changes
 
-Three new tools (285 → 288):
+Four new tools (285 → 289):
 
 - **`add_explode_step`**: move one or more components a distance along an
   assembly axis (x, y or z, either way) as a new explode step; the reply
@@ -24,8 +24,8 @@ Three new tools (285 → 288):
 - **`list_explode_steps`**: the active configuration's explode steps (name,
   components, distance, direction) and whether the assembly is shown
   exploded.
-- **`set_exploded`**: explode or collapse the assembly view (and delete a
-  step by name with `delete_step`).
+- **`delete_explode_step`**: delete a step by name; the rest read back.
+- **`set_exploded`**: explode or collapse the assembly view.
 
 Not in this change: rotation steps, radial steps, directions along an edge
 or face, sub-assembly explodes, and explode lines.
