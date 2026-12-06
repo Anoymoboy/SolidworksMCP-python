@@ -451,6 +451,37 @@ DEFAULT_RULES: tuple[ErrorRule, ...] = (
     ErrorRule(
         error_type=INVALID_INPUT,
         hint=(
+            "Printing: sheets 'all', 'current' or [first, last]; copies 1-99; an "
+            "installed printer; output_file (a full path in an existing folder) "
+            "for a printer that prints to a file."
+        ),
+        patterns=(
+            r"sheets must be \"all\", \"current\" or \[first, last\]",
+            r"copies must be a whole number from 1 to 99",
+            r"printer must be a printer's name",
+            r"output_file must be a full file path",
+            r"output_file's folder .* does not exist",
+            r"prints to a file: give output_file",
+            r"sheets applies to drawings",
+            r"asks for more sheets than the drawing's",
+        ),
+    ),
+    ErrorRule(
+        error_type="not_found",
+        hint="Give one of the installed printers the error lists.",
+        patterns=(r"No (printer named .*|default printer); installed:",),
+    ),
+    ErrorRule(
+        error_type=OPERATION_FAILED,
+        hint="Check the printer is ready; Microsoft Print to PDF writes files.",
+        patterns=(
+            r"SOLIDWORKS gave no print specification",
+            r"did not write .*; check the printer prints to a file",
+        ),
+    ),
+    ErrorRule(
+        error_type=INVALID_INPUT,
+        hint=(
             "References: full paths of .sldprt, .sldasm or .slddrw files that "
             "exist; old and new of the same type; list_references gives the "
             "current paths."

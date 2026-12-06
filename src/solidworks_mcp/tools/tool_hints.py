@@ -395,6 +395,7 @@ TOOL_HINTS: dict[str, ToolHints] = {
     "set_appearance": _sets("Set Appearance"),
     "list_references": _reads("List References"),
     "replace_reference": _overwrites("Replace Reference"),
+    "print_document": _adds("Print Document"),
     "sketch_tutorial_simple_hole": _adds("Tutorial: Hole Sketch"),
     "tutorial_simple_hole": _adds("Tutorial: Simple Hole"),
     # template_management

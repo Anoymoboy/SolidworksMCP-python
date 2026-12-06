@@ -4,7 +4,7 @@ Convert SolidWorks models to industry-standard interchange and manufacturing for
 
 > **Prerequisite:** An active document or a valid file path to an existing model.
 
-**Total tools in this category: 9**
+**Total tools in this category: 10**
 
 ---
 
@@ -71,6 +71,21 @@ banner is checked); `import_model` reads it back.
 
 A 60 x 40 x 10 mm block exported to both imported back as one body of
 24 000 mm³ (measured live).
+
+---
+
+### `print_document`
+
+Print the active drawing, part or assembly to an installed printer
+(Windows' default when `printer` is left out), with no dialogs. Drawing
+`sheets` are 'all', 'current' or [first, last]; `copies` 1 to 99. A
+printer that prints to a file (Microsoft Print to PDF) needs `output_file`,
+and the file is read back (size, PDF pages). An unknown printer is refused
+with the installed ones.
+
+```json
+{"printer": "Microsoft Print to PDF", "sheets": [1, 2], "output_file": "C:/out/plate.pdf"}
+```
 
 ---
 

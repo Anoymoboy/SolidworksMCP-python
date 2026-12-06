@@ -67,7 +67,8 @@ its parent, clear of the views already there.
    default to the next one and today) keeps the revision table;
    `list_revisions` reads it back. Write the same revision into the title
    block with `update_title_block` (`revision`).
-10. `save_file` with a `.slddrw` path, `export_pdf`.
+10. `save_file` with a `.slddrw` path, `export_pdf`; `print_document` sends
+    it to a printer (an output file for Microsoft Print to PDF).
 
 ## Picking points
 

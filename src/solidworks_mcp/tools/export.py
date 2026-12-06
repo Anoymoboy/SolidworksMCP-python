@@ -11,6 +11,7 @@ from pydantic import BaseModel, Field
 
 from ..adapters.base import SolidWorksAdapter
 from ..adapters.solidworks import export_formats as _ef
+from ..adapters.solidworks import printing as _pr
 from .input_compat import CompatInput
 from .tool_boundary import (
     InvalidInputError,
@@ -315,6 +316,40 @@ class ExportDWGInput(CompatInput):
             self.file_path = self.output_path
         if self.autocad_version is not None:
             self.version = self.autocad_version
+
+
+class PrintDocumentInput(CompatInput):
+    """Input schema for printing the active document.
+
+    Attributes:
+        printer (str | None): An installed printer; Windows' default when omitted.
+        sheets (str | list[int]): ``all``, ``current`` or ``[first, last]``.
+        copies (int): How many copies.
+        output_file (str | None): The file a file printer writes.
+    """
+
+    printer: str | None = Field(
+        default=None,
+        description="An installed printer's name, e.g. 'Microsoft Print to PDF'; "
+        "Windows' default printer when left out",
+    )
+    sheets: str | list[int] = Field(
+        default="all",
+        description="Drawing sheets: 'all', 'current' or [first, last] from 1",
+    )
+    copies: int = Field(default=1, description="Copies, 1 to 99")
+    output_file: str | None = Field(
+        default=None,
+        description="Full path of the file to write, for a printer that prints to "
+        "a file (required for Microsoft Print to PDF)",
+    )
+
+    def model_post_init(self, __context: Any) -> None:
+        request = _pr.print_request(
+            self.printer, self.sheets, self.copies, self.output_file
+        )
+        self.printer, self.sheets = request["printer"], request["sheets"]
+        self.output_file = request["output_file"]
 
 
 class BatchExportInput(CompatInput):
@@ -786,5 +821,54 @@ async def register_export_tools(
             "execution_time": result.execution_time,
         }
 
-    tool_count = 9  # Number of tools registered
+    @mcp.tool()
+    async def print_document(input_data: PrintDocumentInput) -> dict[str, Any]:
+        """Print the active drawing, part or assembly to an installed printer, with no dialogs.
+
+        Pick drawing `sheets` ('all', 'current' or [first, last]) and
+        `copies`. A printer that prints to a file (Microsoft Print to PDF)
+        needs `output_file`; the file is read back (size, PDF pages). For a
+        PDF of the drawing as SOLIDWORKS saves it, `export_pdf` is the
+        other way. An unknown printer is refused with the installed ones.
+        Needs: an open document. Changes: sends a print job (and writes
+        `output_file`). Returns: `data` with `printer`, `sheets`, `copies`
+        and the file's `file_size_bytes` and `pages`.
+
+        Args:
+            input_data: All optional: `printer`, `sheets`, `copies`,
+                `output_file`.
+
+        Returns:
+            dict[str, Any]: What was printed.
+        """
+        input_data = normalize_input(input_data, PrintDocumentInput)
+        require_capability(
+            adapter,
+            "print_document",
+            "The active adapter does not support print_document; nothing was printed.",
+        )
+        result = await adapter.print_document(
+            input_data.printer,
+            input_data.sheets,
+            input_data.copies,
+            input_data.output_file,
+        )
+        require_success(result, context="Failed to print")
+        data = result.data or {}
+        where = (
+            f" to {data['output_file']} ({data.get('pages')} page(s))"
+            if data.get("output_file")
+            else ""
+        )
+        sheets = data.get("sheets")
+        return {
+            "status": "success",
+            "message": f"Printed {data.get('copies')} copy(ies)"
+            + (f" of sheets {sheets[0]}-{sheets[1]}" if sheets else "")
+            + f" on {data.get('printer')}{where}",
+            "data": data,
+            "execution_time": result.execution_time,
+        }
+
+    tool_count = 10  # Number of tools registered
     return tool_count

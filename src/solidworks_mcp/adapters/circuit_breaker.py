@@ -2509,6 +2509,21 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
             input_dict=payload,
         )
 
+    async def print_document(
+        self,
+        printer: str | None = None,
+        sheets: Any = "all",
+        copies: int = 1,
+        output_file: str | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """print_document through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "print_document",
+            lambda: self.adapter.print_document(printer, sheets, copies, output_file),
+            input_dict={"printer": printer, "sheets": sheets, "copies": copies},
+            error_results_are_failures=False,
+        )
+
     async def export_file(
         self, file_path: str, format_type: str
     ) -> AdapterResult[None]:
