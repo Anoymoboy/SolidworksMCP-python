@@ -405,6 +405,11 @@ TOOL_HINTS: dict[str, ToolHints] = {
     "mirror_components": _adds("Mirror Components"),
     "add_arc_3_point": _adds("3 Point Arc"),
     "add_thermal_load": _adds("Add Thermal Load"),
+    "create_flow_project": _adds("Create Flow Project"),
+    "add_flow_boundary": _adds("Add Flow Boundary"),
+    "add_flow_goal": _adds("Add Flow Goal"),
+    "run_flow_project": _sets("Run Flow Project"),
+    "get_flow_results": _reads("Get Flow Results"),
     "sketch_tutorial_simple_hole": _adds("Tutorial: Hole Sketch"),
     "tutorial_simple_hole": _adds("Tutorial: Simple Hole"),
     # template_management

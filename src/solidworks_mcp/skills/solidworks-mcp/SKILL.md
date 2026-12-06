@@ -337,7 +337,7 @@ Every error carries `error_type` and a `hint`; follow the hint. The common
 ones, and `rebuild_model`, `undo` and what to tell the user:
 [references/errors-and-limits.md](references/errors-and-limits.md).
 
-## Simulation (linear static, frequency, buckling, thermal)
+## Simulation (linear static, frequency, buckling, thermal, flow)
 
 To answer "how far does it move / will it hold" on a part:
 

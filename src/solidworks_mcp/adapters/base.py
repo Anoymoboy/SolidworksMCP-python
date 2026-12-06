@@ -1360,6 +1360,74 @@ class SolidWorksAdapter(ABC):
         """
         return self._not_implemented("add_thermal_load")
 
+    async def create_flow_project(
+        self,
+        name: str,
+        template: str | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Create an internal-flow project (Flow Simulation) on the open, saved part.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``project``, ``template`` (the
+            ``.fwp`` used) and the part's ``projects``.
+        """
+        return self._not_implemented("create_flow_project")
+
+    async def add_flow_boundary(
+        self,
+        faces: list[Any],
+        condition: str,
+        value: float,
+        project: str | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Add an inlet, outlet or pressure opening (SI value) to faces of a flow project.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``project``, ``name``,
+            ``condition``, ``value`` and ``unit`` read back, and ``faces``
+            (the references Flow Simulation took).
+        """
+        return self._not_implemented("add_flow_boundary")
+
+    async def add_flow_goal(
+        self,
+        faces: list[Any],
+        parameter: str,
+        calculate: str | None = None,
+        project: str | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Add a surface goal (pressure, velocity, flow or temperature) on faces of a flow project.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``project``, ``name``,
+            ``parameter``, ``calculate``, ``unit`` and ``faces``.
+        """
+        return self._not_implemented("add_flow_goal")
+
+    async def run_flow_project(
+        self,
+        project: str | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Rebuild (domain and mesh reset) and solve a flow project.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``project``, its ``conditions``
+            and the ``goals`` (``name``, ``value``, ``unit``, SI).
+        """
+        return self._not_implemented("run_flow_project")
+
+    async def get_flow_results(
+        self,
+        project: str | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """The goals of a flow project's last solve.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``project`` and ``goals``
+            (``name``, ``value``, ``unit``, SI).
+        """
+        return self._not_implemented("get_flow_results")
+
     async def add_remote_load(
         self,
         faces: list[Any],

@@ -415,6 +415,11 @@ SUPPORT_LEVELS: dict[str, Support] = {
     "mirror_components": _STABLE,
     "add_arc_3_point": _STABLE,
     "add_thermal_load": _STABLE,
+    "create_flow_project": _STABLE,
+    "add_flow_boundary": _STABLE,
+    "add_flow_goal": _STABLE,
+    "run_flow_project": _STABLE,
+    "get_flow_results": _STABLE,
     "sketch_tutorial_simple_hole": _beta(
         "suggests a negative-depth extrusion for the hole instead of "
         "`create_cut_extrude`."

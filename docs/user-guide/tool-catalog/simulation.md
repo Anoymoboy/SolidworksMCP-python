@@ -13,7 +13,7 @@ throughout.
 > Simulation (SOLIDWORKS Premium, Simulation Standard or higher, or the Student
 > Edition). `create_study` loads the Simulation add-in when it is not loaded.
 
-**Total tools in this category: 20**
+**Total tools in this category: 25**
 
 ## Recommended order
 
@@ -346,6 +346,62 @@ nothing on them are insulated. `get_study_results` then gives
 ```json
 {"faces": [[10, 5, 100]], "load_type": "heat_power", "value": 10}
 {"faces": [[10, 5, 100]], "load_type": "convection", "value": 25, "ambient_c": 20}
+```
+
+---
+
+## Flow Simulation (internal flow)
+
+Needs SOLIDWORKS Flow Simulation (its own licence, or the Student Edition).
+The fluid fills the part's closed inner space, so a pipe or duct needs lids
+(solid caps) over its openings; inlets and outlets go on the lids' inner
+faces. Values are SI and pressures absolute. Save the part first: Flow
+Simulation keeps its project beside the file.
+
+### `create_flow_project`
+
+An internal-flow project on the open part from the installed
+`internal_water` template (or another `.fwp`).
+
+```json
+{"name": "Pipe"}
+```
+
+### `add_flow_boundary`
+
+`inlet_velocity` (m/s), `inlet_volume_flow` (m^3/s), `inlet_mass_flow`
+(kg/s), the same three as `outlet_...`, or a pressure opening:
+`environment_pressure`, `static_pressure` or `total_pressure` (Pa). A project
+needs one pressure opening. The value is read back.
+
+```json
+{"faces": [[2, 0, 1]], "condition": "inlet_velocity", "value": 0.01}
+{"faces": [[2, 200, 1]], "condition": "environment_pressure", "value": 101325}
+```
+
+### `add_flow_goal`
+
+A surface goal, the value read after the solve: `static_pressure`,
+`total_pressure`, `dynamic_pressure`, `velocity`, `temperature` (`calculate`
+average, minimum, maximum or bulk_average) or `volume_flow` / `mass_flow`
+(totals; leaving the part is negative).
+
+```json
+{"faces": [[2, 0, 1]], "parameter": "static_pressure"}
+{"faces": [[2, 200, 1]], "parameter": "volume_flow"}
+```
+
+### `run_flow_project` and `get_flow_results`
+
+`run_flow_project` saves the part, resets the computational domain and mesh
+to the geometry, solves and returns the goals (`name`, `value`, `unit`);
+it refuses a project with no pressure opening or no goal.
+`get_flow_results` reads them again. A 10 mm water pipe, 200 mm long, at
+0.01 m/s read a 0.697 Pa drop (hand: 32 mu L V / D^2 plus the entrance,
+0.70 Pa).
+
+```json
+{"project": "Pipe"}
 ```
 
 ---

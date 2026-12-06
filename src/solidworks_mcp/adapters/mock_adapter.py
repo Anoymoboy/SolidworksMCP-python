@@ -1953,6 +1953,205 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
             data["ambient_c"] = request["ambient_c"]
         return AdapterResult(status=AdapterResultStatus.SUCCESS, data=data)
 
+    def _mock_flow_project(
+        self, project: str | None
+    ) -> tuple[dict[str, Any] | None, AdapterResult[dict[str, Any]] | None]:
+        """The named (or last) mock flow project, or the error result."""
+        projects = getattr(self, "_flow_projects", {})
+        if not projects:
+            return None, AdapterResult(
+                status=AdapterResultStatus.ERROR,
+                error="The part has no flow project: create one with "
+                "create_flow_project.",
+            )
+        if project is None:
+            return list(projects.values())[-1], None
+        if project not in projects:
+            return None, AdapterResult(
+                status=AdapterResultStatus.ERROR,
+                error=f"No flow project named {project!r}; the part has: "
+                f"{', '.join(projects)}.",
+            )
+        return projects[project], None
+
+    def _mock_flow_check(self, operation: str) -> AdapterResult[dict[str, Any]] | None:
+        if not self._current_model:
+            return AdapterResult(
+                status=AdapterResultStatus.ERROR, error="No active model"
+            )
+        if getattr(self._current_model, "type", "Part") != "Part":
+            return AdapterResult(
+                status=AdapterResultStatus.ERROR,
+                error=f"{operation} works on a part.",
+            )
+        return None
+
+    async def create_flow_project(
+        self, name: str, template: str | None = None
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mock an internal-flow project from a template."""
+        from .solidworks.flow_simulation import project_name, template_path
+
+        try:
+            name = project_name(name)
+            path = template_path(template, "2025")
+        except ValueError as exc:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
+        failure = self._mock_flow_check("create_flow_project")
+        if failure:
+            return failure
+        projects = self.__dict__.setdefault("_flow_projects", {})
+        if name in projects:
+            return AdapterResult(
+                status=AdapterResultStatus.ERROR,
+                error=f"The part already has a flow project named {name!r}.",
+            )
+        projects[name] = {"name": name, "features": [], "goals": None}
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data={"project": name, "template": path, "projects": list(projects)},
+        )
+
+    async def add_flow_boundary(
+        self,
+        faces: list[Any],
+        condition: str,
+        value: float,
+        project: str | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mock an inlet, outlet or pressure opening."""
+        from .solidworks.flow_simulation import boundary_request
+
+        try:
+            request = boundary_request(condition, value)
+        except ValueError as exc:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
+        return self._mock_flow_feature(faces, project, "add_flow_boundary", request)
+
+    async def add_flow_goal(
+        self,
+        faces: list[Any],
+        parameter: str,
+        calculate: str | None = None,
+        project: str | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mock a surface goal."""
+        from .solidworks.flow_simulation import goal_request
+
+        try:
+            request = goal_request(parameter, calculate)
+        except ValueError as exc:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
+        return self._mock_flow_feature(faces, project, "add_flow_goal", request)
+
+    def _mock_flow_feature(
+        self,
+        faces: list[Any],
+        project: str | None,
+        operation: str,
+        request: dict[str, Any],
+    ) -> AdapterResult[dict[str, Any]]:
+        failure = self._mock_flow_check(operation)
+        if failure:
+            return failure
+        resolved, error = self._mock_resolve_faces(faces)
+        if error:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=error)
+        entry, problem = self._mock_flow_project(project)
+        if problem:
+            return problem
+        assert entry is not None
+        number = len(entry["features"]) + 1
+        refs = [f"Body1//Face<{i + 1}>" for i in range(len(resolved))]
+        if "condition" in request:
+            label = request["condition"].replace("_", " ").title()
+            data = {
+                "name": f"{label} {number}",
+                "condition": request["condition"],
+                "value": request["value"],
+            }
+        else:
+            how = (request["calculate"] or "").replace("_", " ").title()
+            label = request["parameter"].replace("_", " ").title()
+            data = {
+                "name": " ".join(w for w in ("SG", how, label, str(number)) if w),
+                "parameter": request["parameter"],
+                "calculate": request["calculate"],
+            }
+        entry["features"].append({**data, "unit": request["unit"]})
+        entry["goals"] = None
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data={
+                "project": entry["name"],
+                **data,
+                "unit": request["unit"],
+                "faces": refs,
+            },
+        )
+
+    async def run_flow_project(
+        self, project: str | None = None
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mock a solve: canned goal values."""
+        from .solidworks.flow_simulation import missing_for_run
+
+        failure = self._mock_flow_check("run_flow_project")
+        if failure:
+            return failure
+        entry, problem = self._mock_flow_project(project)
+        if problem:
+            return problem
+        assert entry is not None
+        conditions = [f["condition"] for f in entry["features"] if "condition" in f]
+        goals = [f for f in entry["features"] if "parameter" in f]
+        missing = missing_for_run(conditions, len(goals))
+        if missing:
+            return AdapterResult(
+                status=AdapterResultStatus.ERROR,
+                error="The flow project needs " + "; and ".join(missing) + ".",
+            )
+        canned = {
+            "Pa": 101325.0,
+            "m/s": 0.01,
+            "m^3/s": 7.85e-7,
+            "kg/s": 7.83e-4,
+            "K": 293.2,
+        }
+        entry["goals"] = [
+            {"name": g["name"], "value": canned[g["unit"]], "unit": g["unit"]}
+            for g in goals
+        ]
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data={
+                "project": entry["name"],
+                "conditions": conditions,
+                "goals": entry["goals"],
+            },
+        )
+
+    async def get_flow_results(
+        self, project: str | None = None
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mock reading a flow project's goals."""
+        failure = self._mock_flow_check("get_flow_results")
+        if failure:
+            return failure
+        entry, problem = self._mock_flow_project(project)
+        if problem:
+            return problem
+        assert entry is not None
+        if entry["goals"] is None:
+            return AdapterResult(
+                status=AdapterResultStatus.ERROR,
+                error="The flow project has no results: run it with run_flow_project.",
+            )
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data={"project": entry["name"], "goals": entry["goals"]},
+        )
+
     async def add_remote_load(
         self,
         faces: list[Any],

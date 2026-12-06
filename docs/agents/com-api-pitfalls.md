@@ -2513,6 +2513,32 @@ Measured on SOLIDWORKS 2025 (`spikes/simulation/probe_thermal.py`):
 - `GetMinMaxThermal(component, 1, null, 2, err)`: steady-state results are
   **step 1**; step 0 returns None with error 2.
 
+## 84. Flow Simulation: the documented API, and rebuild before solving
+
+Measured on SOLIDWORKS 2025 with Flow Simulation 2025
+(`spikes/simulation/probe_flow.py`):
+
+- `GetAddInObject("FloWorks.App")` returns an object with no names
+  reachable from Python, and it refuses `IAppApi`. Use the documented API:
+  `Dispatch("NIKCommonApi2.BaseApiObject")`,
+  `LoadProductAPI2("Flow Simulation", "2025")`, `Attach2RunningObject()`,
+  `ActiveDocument()`. **Keep the API object alive** while using what it
+  returned: once it is released, the document handle fails with
+  RPC_E_DISCONNECTED (-2147417848).
+- Its members are late-bound methods or properties: call `Attach2RunningObject()`,
+  `EnumFeatures()`, `GetGoalName()`; read `Name`, `Type`, `Value`.
+- Parameters are found by `Type` in `IParametrizedFeature.EnumParameters()`
+  (41 the condition type, 19 velocity, 18 volume flow, 17 mass flow, 9
+  environment pressure, 24 static, 25 total; SI). Faces:
+  select them, then `ITopologyBasedFeature.UpdateReferenciesFromSelection(0)`
+  (1, `nikFTR_face`, takes nothing).
+- `SetValueToCalculate` on a volume or mass flow goal returns 4: they are
+  totals with no average.
+- `Solve2(True, True, True, False)` returns False at once when the
+  template's computational domain does not fit the part: in the UI, Run asks
+  to reset the domain and the mesh. `ModelDoc.Rebuild(True, True, False,
+  True, False)` first resets both, and then it solves without a dialog.
+
 ## Adapter wiring traps — not COM, same silent-failure shape
 
 These are not SolidWorks issues, but they fail the same way: the code imports, the tests
