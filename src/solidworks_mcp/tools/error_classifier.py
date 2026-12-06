@@ -451,6 +451,32 @@ DEFAULT_RULES: tuple[ErrorRule, ...] = (
     ErrorRule(
         error_type=INVALID_INPUT,
         hint=(
+            "View layout: position_mm a sheet point [x, y] in mm; direction "
+            "horizontal, vertical or none; to_view another view; scale '2:1', a "
+            "number or 'sheet'."
+        ),
+        patterns=(
+            r"position_mm must be a sheet point",
+            r"to_view must be another view",
+        ),
+    ),
+    ErrorRule(
+        error_type=OPERATION_FAILED,
+        hint=(
+            "Read the views with analyze_drawing_views; a projected view stays in "
+            "line with its parent (break_alignment or direction 'none' frees it)."
+        ),
+        patterns=(
+            r"SOLIDWORKS did not move view",
+            r"SOLIDWORKS did not align view",
+            r"SOLIDWORKS did not remove the alignment of view",
+            r"SOLIDWORKS did not (put view .* back on the sheet scale|set view .* to)",
+            r"SOLIDWORKS gave no position for view",
+        ),
+    ),
+    ErrorRule(
+        error_type=INVALID_INPUT,
+        hint=(
             "Sketch text: one line of characters, x and y as numbers in sketch mm, "
             "height above 0 mm, a font name, bold and italic true or false."
         ),

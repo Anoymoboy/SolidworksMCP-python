@@ -2381,6 +2381,22 @@ Measured on SOLIDWORKS 2025 (`spikes/sketch_text/probe_sketch_text.py`):
 - A `ForceRebuild3` between closing the text sketch and extruding it made
   the extrusion fail; extrude straight away.
 
+## 74. Moving, aligning and scaling drawing views
+
+Measured on SOLIDWORKS 2025 (`spikes/drawings/probe_view_layout.py`):
+
+- Write `IView.Position` and `IView.ScaleRatio` as a typed array:
+  `ole.Invoke(ole.GetIDsOfNames("Position"), 0, DISPATCH_PROPERTYPUT, 0,
+  VARIANT(VT_ARRAY | VT_R8, [x, y]))`. A plain tuple through late binding
+  lands shifted ((0.100, 0.160) became (0, 0.100)) with no error.
+- `GetAlignment()`: 1 a parent with projections, 2 a projected view, 0
+  free. Moving a parent carries its projections; a projected view only
+  moves along its free axis until `RemoveAlignment()`.
+- `AlignWithView(1, base)` aligns horizontally, `AlignWithView(3, base)`
+  vertically; `AlignHorizontalTo(name)` does nothing.
+- A view's own scale needs `UseSheetScale = False` before `ScaleRatio`;
+  `UseSheetScale = True` puts it back.
+
 ## Adapter wiring traps — not COM, same silent-failure shape
 
 These are not SolidWorks issues, but they fail the same way: the code imports, the tests

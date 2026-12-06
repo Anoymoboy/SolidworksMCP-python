@@ -1517,6 +1517,39 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
             error_results_are_failures=False,
         )
 
+    async def move_drawing_view(
+        self, view: str, position_mm: list[float], break_alignment: bool = False
+    ) -> AdapterResult[dict[str, Any]]:
+        """move_drawing_view through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "move_drawing_view",
+            lambda: self.adapter.move_drawing_view(view, position_mm, break_alignment),
+            input_dict={"view": view, "position_mm": position_mm},
+            error_results_are_failures=False,
+        )
+
+    async def align_drawing_view(
+        self, view: str, to_view: str | None = None, direction: str = "horizontal"
+    ) -> AdapterResult[dict[str, Any]]:
+        """align_drawing_view through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "align_drawing_view",
+            lambda: self.adapter.align_drawing_view(view, to_view, direction),
+            input_dict={"view": view, "to_view": to_view, "direction": direction},
+            error_results_are_failures=False,
+        )
+
+    async def set_view_scale(
+        self, view: str, scale: Any
+    ) -> AdapterResult[dict[str, Any]]:
+        """set_view_scale through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "set_view_scale",
+            lambda: self.adapter.set_view_scale(view, scale),
+            input_dict={"view": view, "scale": scale},
+            error_results_are_failures=False,
+        )
+
     async def list_revisions(self) -> AdapterResult[dict[str, Any]]:
         """list_revisions through circuit breaker."""
         return await self._execute_with_circuit_breaker(
