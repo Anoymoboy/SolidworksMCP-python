@@ -69,6 +69,10 @@ GOALS: dict[str, tuple[int, str, bool]] = {
     "solid_temperature": (1, "K", False),
     "volume_flow": (17, "m^3/s", True),
     "mass_flow": (6, "kg/s", True),
+    "force": (37, "N", True),
+    "force_x": (10, "N", True),
+    "force_y": (11, "N", True),
+    "force_z": (12, "N", True),
 }
 #: ``nikGoalValueCalculateTypes_e``.
 CALCULATIONS = {"minimum": 0, "maximum": 1, "average": 2, "bulk_average": 3}
@@ -78,6 +82,7 @@ _UNITS_BY_NAME = (
     ("mass flow", "kg/s"),
     ("pressure", "Pa"),
     ("velocity", "m/s"),
+    ("force", "N"),
     ("temperature", "K"),
 )
 
@@ -198,9 +203,7 @@ def goal_request(parameter: Any, calculate: Any = None) -> dict[str, Any]:
     code, unit, total = GOALS[kind]
     if total:
         if calculate is not None:
-            raise ValueError(
-                f"{kind} is a total through the faces: leave calculate out."
-            )
+            raise ValueError(f"{kind} is a total over the faces: leave calculate out.")
         how = None
     else:
         how = _key(calculate or "average", "calculate", CALCULATIONS)
@@ -222,9 +225,13 @@ def unit_of(goal_name: str) -> str | None:
 
 
 def missing_for_run(conditions: list[str], goals: int) -> list[str]:
-    """What a flow project still needs before it can run."""
+    """What a flow project still needs before it can run.
+
+    Flow driven through openings needs one held at a pressure; a project
+    with no openings (external flow, set by ``set_flow_ambient``) needs none.
+    """
     missing = []
-    if not any(BOUNDARIES[c][3] == "pressure" for c in conditions):
+    if conditions and not any(BOUNDARIES[c][3] == "pressure" for c in conditions):
         missing.append(
             "a pressure opening (add_flow_boundary with environment_pressure, "
             "static_pressure or total_pressure): an internal flow needs one"

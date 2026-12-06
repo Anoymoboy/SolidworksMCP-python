@@ -14,6 +14,8 @@ _CALLS: dict[str, tuple[Any, ...]] = {
     "add_flow_boundary": (["pr1:a"], "inlet_velocity", 0.01, "Pipe", 300.0),
     "set_flow_heat_transfer": (True, r"Pre-Defined\Metals\Aluminum", "Pipe"),
     "add_flow_heat_source": (["pr1:a"], "power", 1.0, "Pipe"),
+    "set_flow_ambient": ([0.075, 0.0, 0.0], 101325.0, 293.2, "Drag"),
+    "set_flow_mesh": (5, "Drag"),
     "add_flow_goal": (["pr1:a"], "static_pressure", "average", "Pipe"),
     "run_flow_project": ("Pipe",),
     "get_flow_results": ("Pipe",),

@@ -1089,6 +1089,34 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
             error_results_are_failures=False,
         )
 
+    async def set_flow_ambient(
+        self,
+        velocity_mps: list[float] | None = None,
+        pressure_pa: float | None = None,
+        temperature_k: float | None = None,
+        project: str | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """set_flow_ambient through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "set_flow_ambient",
+            lambda: self.adapter.set_flow_ambient(
+                velocity_mps, pressure_pa, temperature_k, project
+            ),
+            input_dict={"velocity_mps": velocity_mps, "project": project},
+            error_results_are_failures=False,
+        )
+
+    async def set_flow_mesh(
+        self, level: int, project: str | None = None
+    ) -> AdapterResult[dict[str, Any]]:
+        """set_flow_mesh through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "set_flow_mesh",
+            lambda: self.adapter.set_flow_mesh(level, project),
+            input_dict={"level": level, "project": project},
+            error_results_are_failures=False,
+        )
+
     async def add_remote_load(
         self,
         faces: list[Any],

@@ -423,6 +423,8 @@ SUPPORT_LEVELS: dict[str, Support] = {
     "get_flow_field": _STABLE,
     "set_flow_heat_transfer": _STABLE,
     "add_flow_heat_source": _STABLE,
+    "set_flow_ambient": _STABLE,
+    "set_flow_mesh": _STABLE,
     "sketch_tutorial_simple_hole": _beta(
         "suggests a negative-depth extrusion for the hole instead of "
         "`create_cut_extrude`."
