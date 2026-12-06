@@ -11,6 +11,7 @@ from pydantic import BaseModel, Field
 
 from ..adapters.base import AdapterResult, SolidWorksAdapter
 from ..adapters.solidworks import part_features as _pf
+from ..adapters.solidworks import sketch_arcs as _sa
 from ..adapters.solidworks import sketch_edits as _se
 from ..adapters.solidworks import sketch_intersect as _si
 from ..adapters.solidworks import sketch_text as _st
@@ -468,6 +469,35 @@ class AddSketchTextInput(CompatInput):
             self.text, self.x, self.y, self.height, self.font, self.bold, self.italic
         )
         self.font = request["format"].get("font")
+
+
+class AddArc3PointInput(CompatInput):
+    """Input schema for a 3-point arc.
+
+    Attributes:
+        start_mm (list[float]): Where the arc starts.
+        end_mm (list[float]): Where it ends.
+        through_mm (list[float]): A point it passes through.
+    """
+
+    start_mm: list[float] = Field(
+        description="Sketch point [x, y] in mm where the arc starts",
+        json_schema_extra={"items": {"type": "number"}},
+    )
+    end_mm: list[float] = Field(
+        description="Sketch point [x, y] in mm where the arc ends",
+        json_schema_extra={"items": {"type": "number"}},
+    )
+    through_mm: list[float] = Field(
+        description="Sketch point [x, y] in mm the arc passes through, between "
+        "start and end",
+        json_schema_extra={"items": {"type": "number"}},
+    )
+
+    def model_post_init(self, __context: Any) -> None:
+        arc = _sa.arc_through(self.start_mm, self.end_mm, self.through_mm)
+        self.start_mm, self.end_mm = arc["start_mm"], arc["end_mm"]
+        self.through_mm = arc["through_mm"]
 
 
 class SketchExtendInput(CompatInput):
@@ -1425,6 +1455,42 @@ async def register_sketching_tools(
                 f"Added sketch text '{data.get('text')}' {data.get('height_mm')} mm "
                 f"{data.get('font')} at {data.get('position_mm')}"
             ),
+            "data": data,
+            "execution_time": result.execution_time,
+        }
+
+    @mcp.tool()
+    async def add_arc_3_point(input_data: AddArc3PointInput) -> dict[str, Any]:
+        """Draw an arc from a start point to an end point through a third point (3 Point Arc).
+
+        Use it when you know points on the arc rather than its centre
+        (add_arc takes the centre). Points are sketch mm. Three points on one
+        line are refused. Needs: an open sketch. Changes: adds an arc.
+        Returns: `data` with the arc's `id`, `center_mm`, `radius_mm` and
+        `length_mm` (checked against the sketch).
+
+        Args:
+            input_data: `start_mm`, `end_mm` and `through_mm` are required.
+
+        Returns:
+            dict[str, Any]: The arc, read back.
+        """
+        input_data = normalize_input(input_data, AddArc3PointInput)
+        require_capability(
+            adapter,
+            "add_arc_3_point",
+            "The active adapter does not support add_arc_3_point; the sketch was not "
+            "changed.",
+        )
+        result = await adapter.add_arc_3_point(
+            input_data.start_mm, input_data.end_mm, input_data.through_mm
+        )
+        require_success(result, context="Failed to add the arc")
+        data = result.data or {}
+        return {
+            "status": "success",
+            "message": f"Added arc {data.get('id')}: radius {data.get('radius_mm')} "
+            f"mm, centre {data.get('center_mm')}, {data.get('length_mm')} mm long",
             "data": data,
             "execution_time": result.execution_time,
         }

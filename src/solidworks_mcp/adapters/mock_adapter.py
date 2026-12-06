@@ -7287,6 +7287,27 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
         self._mock_texts.append(made)
         return AdapterResult(status=AdapterResultStatus.SUCCESS, data=made)
 
+    async def add_arc_3_point(
+        self, start_mm: list[float], end_mm: list[float], through_mm: list[float]
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mock a 3-point arc: the hand geometry, registered as an arc."""
+        from .solidworks import sketch_arcs as _sa
+
+        try:
+            arc = _sa.arc_through(start_mm, end_mm, through_mm)
+        except ValueError as exc:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
+        if not self._current_sketch:
+            return AdapterResult(
+                status=AdapterResultStatus.ERROR,
+                error="No active sketch: open one with create_sketch.",
+            )
+        arc_id = f"Arc{len(self._sketch_entity_ids) + 1}"
+        self._sketch_entity_ids.add(arc_id)
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS, data={"id": arc_id, **arc}
+        )
+
     async def sketch_intersection_curve(
         self, face_points_mm: list[list[float]]
     ) -> AdapterResult[dict[str, Any]]:

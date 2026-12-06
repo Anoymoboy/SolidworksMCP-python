@@ -451,6 +451,25 @@ DEFAULT_RULES: tuple[ErrorRule, ...] = (
     ErrorRule(
         error_type=INVALID_INPUT,
         hint=(
+            "3-point arc: start_mm, end_mm and through_mm, three different sketch "
+            "points [x, y] in mm not on one line; an open sketch."
+        ),
+        patterns=(
+            r"(start_mm|end_mm|through_mm) must be a sketch point \[x, y\] in mm",
+            r"must be three different points not on one line",
+        ),
+    ),
+    ErrorRule(
+        error_type=OPERATION_FAILED,
+        hint="Close and reopen the sketch, then draw the arc again.",
+        patterns=(
+            r"SOLIDWORKS did not add the arc",
+            r"SOLIDWORKS added an arc .* mm long, not the",
+        ),
+    ),
+    ErrorRule(
+        error_type=INVALID_INPUT,
+        hint=(
             "Component patterns: components as list_components names them; a "
             "point on a component edge (assembly mm); count 2+; spacing and angle "
             "above 0; an open assembly."

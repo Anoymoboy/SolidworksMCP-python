@@ -1704,6 +1704,21 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
             error_results_are_failures=False,
         )
 
+    async def add_arc_3_point(
+        self, start_mm: list[float], end_mm: list[float], through_mm: list[float]
+    ) -> AdapterResult[dict[str, Any]]:
+        """add_arc_3_point through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "add_arc_3_point",
+            lambda: self.adapter.add_arc_3_point(start_mm, end_mm, through_mm),
+            input_dict={
+                "start_mm": start_mm,
+                "end_mm": end_mm,
+                "through_mm": through_mm,
+            },
+            error_results_are_failures=False,
+        )
+
     async def sketch_intersection_curve(
         self, face_points_mm: list[list[float]]
     ) -> AdapterResult[dict[str, Any]]:

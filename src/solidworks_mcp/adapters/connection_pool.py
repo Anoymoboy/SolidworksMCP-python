@@ -1378,6 +1378,15 @@ class ConnectionPoolAdapter(SolidWorksAdapter):
             ),
         )
 
+    async def add_arc_3_point(
+        self, start_mm: list[float], end_mm: list[float], through_mm: list[float]
+    ) -> AdapterResult[dict[str, Any]]:
+        """add_arc_3_point using pool."""
+        return await self._execute_with_pool(
+            "add_arc_3_point",
+            lambda adapter: adapter.add_arc_3_point(start_mm, end_mm, through_mm),
+        )
+
     async def sketch_intersection_curve(
         self, face_points_mm: list[list[float]]
     ) -> AdapterResult[dict[str, Any]]:
