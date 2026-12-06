@@ -25,7 +25,7 @@ from solidworks_mcp.adapters.solidworks import part_features as pf
 from solidworks_mcp.adapters.solidworks.com_utils import flag
 from solidworks_mcp.adapters.solidworks.io import _sw_type_info
 
-CASES = ("plain", "format", "format_once", "format_rebuild", "boss")
+CASES = ("plain", "format", "format_once", "format_rebuild", "font", "boss")
 
 
 def read_text(a, st, label):
@@ -120,6 +120,18 @@ async def case_format_once(a):
 
 async def case_format_rebuild(a):
     await _format_variant(a, True)
+
+
+async def case_font(a):
+    assert (await a.create_part(template=template())).is_success
+    st = await text_in_sketch(a, "Front", "AB")
+    st, tf = read_text(a, st, "before")
+    tf.TypeFaceName = "NoSuchFontXyz"
+    tf.Bold = True
+    tf.Italic = True
+    flag(a, st, "SetTextFormat")
+    tryp("  SetTextFormat(False, tf)", lambda: st.SetTextFormat(False, tf))
+    read_text(a, st, "after unknown font")
 
 
 async def case_boss(a):

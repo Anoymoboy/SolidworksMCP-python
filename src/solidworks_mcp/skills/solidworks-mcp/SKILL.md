@@ -53,7 +53,8 @@ crossings, or `corner` to make two lines meet), `sketch_extend` (run a line on
 to the next one), `sketch_convert_entities` (a face's or edges' outline from
 the model), `sketch_fillet` / `sketch_chamfer` (round or bevel the corner of
 two lines), `sketch_split` (cut a line in two at a point). Each lists the
-sketch's segments; unchanged IDs stay valid.
+sketch's segments; unchanged IDs stay valid. `add_sketch_text` writes
+lettering; extrude or cut the closed sketch to raise or engrave it.
 
 Worked sequences for parts, assemblies and drawings:
 [references/workflows.md](references/workflows.md).

@@ -1,8 +1,8 @@
 {
  "tools": {
-  "total": 290,
+  "total": 291,
   "by_level": {
-   "stable": 231,
+   "stable": 232,
    "beta": 21,
    "experimental": 9,
    "planned": 29
@@ -364,6 +364,13 @@
     "level": "stable",
     "reason": "",
     "summary": "Add a driving dimension to sketch entities: linear, angular, radial or diameter."
+   },
+   {
+    "name": "add_sketch_text",
+    "family": "sketching",
+    "level": "stable",
+    "reason": "",
+    "summary": "Write a line of text in the open sketch, to extrude as raised or engraved lettering."
    },
    {
     "name": "add_sketched_bend",
@@ -2043,11 +2050,11 @@
  "com": {
   "type_library": "83A33D31-27C5-11CE-BFD4-00400513BB57x0x34x0",
   "core": {
-   "covered": 354,
+   "covered": 355,
    "total": 2838
   },
   "api": {
-   "covered": 449,
+   "covered": 452,
    "total": 5985
   },
   "interfaces": [
@@ -2174,6 +2181,7 @@
      "InsertSketch",
      "InsertSketch2",
      "InsertSketchForEdgeFlange",
+     "InsertSketchText",
      "InsertSplitLineProject",
      "IsExploded",
      "Lock",

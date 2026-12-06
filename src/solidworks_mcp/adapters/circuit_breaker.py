@@ -1651,6 +1651,26 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
             error_results_are_failures=False,
         )
 
+    async def add_sketch_text(
+        self,
+        text: str,
+        x: float,
+        y: float,
+        height: float | None = None,
+        font: str | None = None,
+        bold: bool | None = None,
+        italic: bool | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """add_sketch_text through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "add_sketch_text",
+            lambda: self.adapter.add_sketch_text(
+                text, x, y, height, font, bold, italic
+            ),
+            input_dict={"text": text, "x": x, "y": y, "height": height, "font": font},
+            error_results_are_failures=False,
+        )
+
     async def sketch_convert_entities(
         self,
         face_point_mm: list[float] | None = None,

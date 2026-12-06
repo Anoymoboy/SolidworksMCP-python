@@ -21,6 +21,9 @@ Measured on SOLIDWORKS 2025, 2026-12-05
 - Extruding the closed sketch 2 mm makes one body per letter outline
   ("AB": 2 bodies). A 1 mm cut of "MCP" on a 60 x 40 x 10 mm plate removes
   7.7 mm3.
+- An unknown font name (`NoSuchFontXyz`) is accepted and read back as
+  given; Windows draws a substitute (30 edges for "AB"). Bold and italic
+  set the same way read back True.
 - A `ForceRebuild3` between closing the sketch and extruding made the
   extrusion fail; the tool does not rebuild.
 
@@ -37,8 +40,8 @@ sketch edit mixin's guard so it needs an open sketch. The tool goes in
 
 Height, font, bold and italic are set on the text's own format with one
 `SetTextFormat(False, ...)` only when asked; the reply always reads the
-format back. Text with no edges (a font SOLIDWORKS cannot draw) is an
-error, and the text is deleted.
+format back. A font name is not checked (SOLIDWORKS accepts any and
+Windows substitutes); text that comes out with no edges is an error.
 
 ### D3. Reply
 
