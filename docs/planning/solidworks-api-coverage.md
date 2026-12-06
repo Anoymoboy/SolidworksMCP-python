@@ -270,9 +270,9 @@ Extends `IModelDoc2` for assemblies: component insertion, mating, explode views,
 | Collapse / explode (`ShowExploded2`) | Implemented | `set_exploded` |
 | `AutoExplode` | **Missing** (Low) | Auto-generate explode steps |
 | BOM management (`IBomTable`) | Implemented | `insert_bom_table` |
-| Pattern component (`InsertLinearComponentPattern`) | **Missing** (Low) | Linear component array |
-| Pattern component (`InsertCircularComponentPattern`) | **Missing** (Low) | Circular component array |
-| Mirror component (`InsertMirrorComponent`) | **Missing** (Low) | Mirror component |
+| Linear component pattern (`FeatureLinearPattern5` in an assembly) | Implemented | `pattern_components_linear` |
+| Circular component pattern (`FeatureCircularPattern5` in an assembly) | Implemented | `pattern_components_circular` |
+| Mirror component (`IAssemblyDoc::MirrorComponents3`) | Implemented | `mirror_components` (copies) |
 | Smart mates | **Missing** (Low) | Smart-mate via drag |
 | Simulation-ready assembly check | **Missing** (Low) | Pre-simulation validation |
 
@@ -443,7 +443,7 @@ Extends `IModelDoc2` for drawings: sheets, views, annotations, BOM tables, revis
 | `Add2` | Implemented | `add_equation` (all configurations; `Add3` refuses under late binding) |
 | `Delete` | Implemented | `delete_equation` |
 | Global variables (`GlobalVariable`) | Implemented | `add_equation` with `"Name" = value`; `list_equations` flags them |
-| Linked values | **Missing** (Medium) | Read linked dimension values |
+| Linked values | No API route | Nothing in the type library creates one (`IDisplayDimension.IsLinked` / `Unlink` only); use `add_equation` global variables |
 
 ---
 
@@ -779,7 +779,7 @@ refuses curved edges with the reason. `export_flat_pattern` writes the DXF.
 | Freeform surface | `IFeatureManager::InsertFreeform` | Push-pull surface |
 | Weldments | `IFeatureManager::InsertStructuralMember` | Structural member |
 | Component patterns (assembly) | `InsertLinearComponentPattern` | Repeat component |
-| Mirror component (assembly) | `InsertMirrorComponent` | Mirror in assembly |
+| ~~Mirror component (assembly)~~ | `IAssemblyDoc::MirrorComponents3` | Done: `mirror_components` |
 | Explode view | `IAssemblyDoc::ExplodeView` | Exploded assembly view |
 | Auto-explode | `IAssemblyDoc::AutoExplode` | Auto-generate explode |
 | Render (PhotoView) | `ISldWorks::GetAddInObject("SldWorks.Application.PhotoView360")` | High-fidelity render |

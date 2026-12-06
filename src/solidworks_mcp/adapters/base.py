@@ -2585,6 +2585,47 @@ class SolidWorksAdapter(ABC):
         """
         return self._not_implemented("import_model")
 
+    async def pattern_components_linear(
+        self,
+        components: list[str],
+        edge_point_mm: list[float],
+        count: int,
+        spacing_mm: float,
+        reverse: bool = False,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Pattern components along a component edge, ``count`` in all, ``spacing_mm`` apart.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``feature``, ``seed``, ``added``
+            and ``components`` (centres of mass, mm).
+        """
+        return self._not_implemented("pattern_components_linear")
+
+    async def pattern_components_circular(
+        self,
+        components: list[str],
+        axis_edge_point_mm: list[float],
+        count: int,
+        angle_deg: float = 360.0,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Pattern components round a component edge used as the axis.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: As ``pattern_components_linear``.
+        """
+        return self._not_implemented("pattern_components_circular")
+
+    async def mirror_components(
+        self, components: list[str], plane: str
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mirror components about a plane as copies.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``feature``, ``plane``, ``seed``,
+            ``added`` and ``components`` (centres of mass, mm).
+        """
+        return self._not_implemented("mirror_components")
+
     async def add_explode_step(
         self, components: list[str], axis: str, distance_mm: float
     ) -> AdapterResult[dict[str, Any]]:

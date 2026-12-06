@@ -7835,6 +7835,94 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
             "view": "Exploded View1" if state["made"] else None,
         }
 
+    def _mock_copies(
+        self, operation: str, components: list[str], copies: int
+    ) -> AdapterResult[dict[str, Any]]:
+        """Add ``copies`` instances of each component; centres are not modelled."""
+        from .solidworks import component_patterns as _cp
+
+        guard = self._mock_doc_error({"Assembly"}, operation)
+        if guard is not None:
+            return guard
+        try:
+            seed = _cp.pick(list(self._components), components)
+        except LookupError as exc:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
+        added = []
+        for _ in range(copies * len(seed)):
+            self._components.append(f"component-{len(self._components) + 1}")
+            added.append(self._components[-1])
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data={
+                "feature": operation,
+                "seed": seed,
+                "added": dict.fromkeys(added),
+                "components": dict.fromkeys(self._components),
+            },
+        )
+
+    async def pattern_components_linear(
+        self,
+        components: list[str],
+        edge_point_mm: list[float],
+        count: int,
+        spacing_mm: float,
+        reverse: bool = False,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mock a linear component pattern."""
+        from .solidworks import component_patterns as _cp
+
+        try:
+            wanted = _cp.components_request(components)
+            _cp.edge_point(edge_point_mm, "edge_point_mm")
+            number = _cp.count_request(count)
+            spacing = _cp.positive(spacing_mm, "spacing_mm")
+        except ValueError as exc:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
+        result = self._mock_copies("pattern_components_linear", wanted, number - 1)
+        if result.data:
+            result.data.update(count=number, spacing_mm=spacing)
+        return result
+
+    async def pattern_components_circular(
+        self,
+        components: list[str],
+        axis_edge_point_mm: list[float],
+        count: int,
+        angle_deg: float = 360.0,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mock a circular component pattern."""
+        from .solidworks import component_patterns as _cp
+
+        try:
+            wanted = _cp.components_request(components)
+            _cp.edge_point(axis_edge_point_mm, "axis_edge_point_mm")
+            number = _cp.count_request(count)
+            angle = _cp.positive(angle_deg, "angle_deg", 360.0)
+        except ValueError as exc:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
+        result = self._mock_copies("pattern_components_circular", wanted, number - 1)
+        if result.data:
+            result.data.update(count=number, angle_deg=angle)
+        return result
+
+    async def mirror_components(
+        self, components: list[str], plane: str
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mock mirrored copies."""
+        from .solidworks import component_patterns as _cp
+
+        try:
+            wanted = _cp.components_request(components)
+            name = _cp.plane_name(plane)
+        except ValueError as exc:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
+        result = self._mock_copies("mirror_components", wanted, 1)
+        if result.data:
+            result.data["plane"] = name
+        return result
+
     async def add_explode_step(
         self, components: list[str], axis: str, distance_mm: float
     ) -> AdapterResult[dict[str, Any]]:

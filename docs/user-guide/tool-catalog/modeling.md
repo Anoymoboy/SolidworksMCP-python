@@ -4,7 +4,7 @@ Create and manipulate SolidWorks parts, assemblies, and drawings. These are the 
 
 > **Prerequisite:** An active SolidWorks session. Most feature tools require an open Part document.
 
-**Total tools in this category: 19**
+**Total tools in this category: 42**
 
 ## Measured change
 
@@ -140,6 +140,21 @@ the mates left.
 
 ```json
 {"name": "Distance1"}
+```
+
+---
+
+### `pattern_components_linear` / `pattern_components_circular` / `mirror_components`
+
+Repeat assembly components along a component edge (`count` in all,
+`spacing_mm` apart, `reverse` to flip) or round a component edge used as an
+axis (`angle_deg`), or mirror them about a plane as copies of the same
+parts. Each reply gives every new instance's centre of mass (mm).
+
+```json
+{"components": ["bolt-1"], "edge_point_mm": [50, 15, 10], "count": 3, "spacing_mm": 60}
+{"components": ["blade-1"], "axis_edge_point_mm": [70, 15, 0], "count": 4}
+{"components": ["bracket-1"], "plane": "Right Plane"}
 ```
 
 ---
