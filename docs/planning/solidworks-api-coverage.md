@@ -266,8 +266,8 @@ Extends `IModelDoc2` for assemblies: component insertion, mating, explode views,
 | List mates (`MateGroup` sub-features, `IMate2`) | Implemented | `list_mates` |
 | Edit and delete mates (`IMate2.DisplayDimension`, `Flipped`, `EditDelete`) | Implemented | `edit_mate`, `delete_mate` |
 | `CheckInterferences` | Simulated | `check_interference` (real adapter path present) |
-| `ExplodeView` | **Missing** (Medium) | Create explode view |
-| `UnExplodeView` | **Missing** (Low) | Collapse explode |
+| Exploded view and steps (`CreateExplodedView`, `AddExplodeStep2`) | Implemented | `add_explode_step`, `list_explode_steps`, `delete_explode_step` |
+| Collapse / explode (`ShowExploded2`) | Implemented | `set_exploded` |
 | `AutoExplode` | **Missing** (Low) | Auto-generate explode steps |
 | BOM management (`IBomTable`) | Implemented | `insert_bom_table` |
 | Pattern component (`InsertLinearComponentPattern`) | **Missing** (Low) | Linear component array |

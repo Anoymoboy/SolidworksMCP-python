@@ -296,6 +296,10 @@ TOOL_HINTS: dict[str, ToolHints] = {
     "create_loft": _adds("Create Loft"),
     "insert_component": _adds("Insert Component"),
     "add_mate": _adds("Add Mate"),
+    "add_explode_step": _adds("Add Explode Step"),
+    "list_explode_steps": _reads("List Explode Steps"),
+    "delete_explode_step": _discards("Delete Explode Step"),
+    "set_exploded": _sets("Set Exploded"),
     "list_mates": _reads("List Mates"),
     # A flip toggles, so a repeated edit acts again.
     "edit_mate": _discards("Edit Mate"),

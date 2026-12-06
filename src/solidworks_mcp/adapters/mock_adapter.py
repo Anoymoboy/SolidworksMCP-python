@@ -273,6 +273,8 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
         self._mock_revisions: dict[str, list[dict[str, Any]]] = {}
         # Design tables by part: parameters and rows ({configuration, values}).
         self._mock_design_tables: dict[str, dict[str, Any]] = {}
+        # Explode steps and the exploded flag, by assembly.
+        self._mock_explodes: dict[str, dict[str, Any]] = {}
         self._mock_drawing_props: dict[str, str] = {}
         self._mock_model_props: dict[str, str] = {}
         # Reference planes created via create_reference_plane, in creation
@@ -7440,6 +7442,126 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
                 "saved_as": request["save_as"],
                 "route": "LoadFile4",
             },
+        )
+
+    def _mock_explode(self, operation: str) -> dict[str, Any] | AdapterResult[Any]:
+        guard = self._mock_doc_error({"Assembly"}, operation)
+        if guard is not None:
+            return guard
+        return self._mock_explodes.setdefault(
+            self._mock_doc_key(), {"steps": [], "exploded": False, "made": 0}
+        )
+
+    @staticmethod
+    def _mock_explode_state(state: dict[str, Any]) -> dict[str, Any]:
+        return {
+            "steps": [dict(s) for s in state["steps"]],
+            "exploded": state["exploded"],
+            "view": "Exploded View1" if state["made"] else None,
+        }
+
+    async def add_explode_step(
+        self, components: list[str], axis: str, distance_mm: float
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mock an explode step: the components move exactly as asked."""
+        from .solidworks import exploded_views as _ev
+
+        try:
+            request = _ev.step_request(components, axis, distance_mm)
+        except ValueError as exc:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
+        state = self._mock_explode("add_explode_step")
+        if isinstance(state, AdapterResult):
+            return state
+        wanted = []
+        for name in request["components"]:
+            found = _ev.match_name(name, self._components)
+            if found is None:
+                return AdapterResult(
+                    status=AdapterResultStatus.ERROR,
+                    error=_ev.unknown(
+                        "component", name, self._components, "list_components"
+                    ),
+                )
+            wanted.append(found)
+        state["made"] += 1
+        move = _ev.expected_move(request["axis"], request["distance_mm"])
+        state["steps"].append(
+            {
+                "name": f"Explode Step{state['made']}",
+                "components": wanted,
+                "distance_mm": request["distance_mm"],
+                "move_mm": move,
+            }
+        )
+        state["exploded"] = True
+        self._operation_count += 1
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data={
+                **self._mock_explode_state(state),
+                "added": request,
+                "moved_mm": {name: list(move) for name in wanted},
+            },
+        )
+
+    async def list_explode_steps(self) -> AdapterResult[dict[str, Any]]:
+        """Mock listing the explode steps."""
+        state = self._mock_explode("list_explode_steps")
+        if isinstance(state, AdapterResult):
+            return state
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS, data=self._mock_explode_state(state)
+        )
+
+    async def delete_explode_step(self, name: str) -> AdapterResult[dict[str, Any]]:
+        """Mock deleting an explode step."""
+        from .solidworks import exploded_views as _ev
+
+        if not isinstance(name, str) or not name.strip():
+            return AdapterResult(
+                status=AdapterResultStatus.ERROR,
+                error="name must be an explode step's name (list_explode_steps).",
+            )
+        state = self._mock_explode("delete_explode_step")
+        if isinstance(state, AdapterResult):
+            return state
+        names = [s["name"] for s in state["steps"]]
+        found = _ev.match_name(name.strip(), names)
+        if found is None:
+            return AdapterResult(
+                status=AdapterResultStatus.ERROR,
+                error=_ev.unknown(
+                    "explode step", name.strip(), names, "list_explode_steps"
+                ),
+            )
+        state["steps"] = [s for s in state["steps"] if s["name"] != found]
+        self._operation_count += 1
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data={**self._mock_explode_state(state), "deleted": found},
+        )
+
+    async def set_exploded(self, exploded: bool) -> AdapterResult[dict[str, Any]]:
+        """Mock exploding or collapsing the view."""
+        if not isinstance(exploded, bool):
+            return AdapterResult(
+                status=AdapterResultStatus.ERROR,
+                error="exploded must be true (explode) or false (collapse).",
+            )
+        state = self._mock_explode("set_exploded")
+        if isinstance(state, AdapterResult):
+            return state
+        if not state["made"]:
+            return AdapterResult(
+                status=AdapterResultStatus.ERROR,
+                error="The assembly has no exploded view yet: add a step with "
+                "add_explode_step.",
+            )
+        state["exploded"] = exploded
+        self._operation_count += 1
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS, data=self._mock_explode_state(state)
         )
 
     def _mock_mate_view(self, mate: dict[str, Any]) -> dict[str, Any]:

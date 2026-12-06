@@ -91,6 +91,9 @@ To turn a feature off without deleting it, `suppress_feature`. After
    `list_mates` shows the mates; `edit_mate` changes a distance or angle or
    flips a mate (the reply names the components that moved); `delete_mate`
    removes one.
+   For an exploded view: `add_explode_step` (components, an axis such as
+   `x` or `-z`, `distance_mm`), `list_explode_steps`, `set_exploded`
+   (false to collapse) and `delete_explode_step`.
 5. `check_interference`, then `verify_model` with `component_count`,
    `mate_count` and `no_interference: true`.
 6. `save_assembly`, or `pack_and_go_assembly` for a self-contained folder.
