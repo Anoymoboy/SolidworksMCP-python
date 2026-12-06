@@ -1,6 +1,6 @@
-# Tool Catalog — All 295 Tools
+# Tool Catalog — All 296 Tools
 
-This reference documents all **295 MCP tools** registered by the SolidWorks MCP server.
+This reference documents all **296 MCP tools** registered by the SolidWorks MCP server.
 Each section covers one functional category with parameter tables and copy-paste sample calls.
 
 ![Tool categories overview — 109 tools across 12 functional areas](../../assets/images/tool-categories-overview.svg)
@@ -16,7 +16,7 @@ Each section covers one functional category with parameter tables and copy-paste
 | [Drawing Tools](drawing.md) | 28 | Create and edit 2-D technical drawings: sheets, revision tables, surface finish symbols, view layout and scale, section, detail, projected and auxiliary views from model points, balloons, notes and annotations. |
 | [Drawing Analysis Tools](drawing-analysis.md) | 8 | Quality-gate your drawings by analyzing dimensions, annotations, view coverage, standards compliance, and completeness. |
 | [Drawing Automation Tools](drawing-automation.md) | 5 | Model dimensions laid out without overlaps, BOM tables, sheet scale and complete A3 drawings. |
-| [Engineering Data Tools](engineering-data.md) | 8 | Read and edit the data drawings and BOMs are built from: model dimensions by name, measurements, materials, custom properties and sheet-metal flat patterns. |
+| [Engineering Data Tools](engineering-data.md) | 10 | Read and edit the data drawings and BOMs are built from: model dimensions by name, measurements, materials, colours, custom properties and sheet-metal flat patterns. |
 | [Sheet Metal Tools](sheet-metal.md) | 19 | Base flange from a sketch or by converting a solid, bend calculation and gauge tables (also on an existing part), edge and miter flanges (offsets, profile edits, their own bend radius), hems, closed corners, sketched bends, jogs, Unfold/Fold features, forming tools and their patterns, the gauge read back, flatten/fold and a flat pattern overlap check. |
 | [Weldment Tools](weldments.md) | 17 | 3D sketch lines and arcs, sketch lengths, the weldment profile library (and custom profiles saved into it), structural members (build, read, edit) with miter or butt corners, gaps and profile alignment, Trim/Extend, flat plane trims, many-member miters, end caps, gussets, one body's mass, cut list folders and the drawing cut list table. |
 | [Surfacing Tools](surfacing.md) | 22 | Splines in 3D sketches, curves through XYZ points, projected and composite curves, helixes; extruded, revolved, planar, swept, lofted, boundary, filled and offset surfaces, each reported with its area; knit (into solids), trim, untrim, extend and thicken; move, delete and fillet faces; cut with a surface; surface bodies listed with their open edges. |

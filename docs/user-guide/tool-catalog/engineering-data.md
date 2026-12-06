@@ -4,7 +4,7 @@ Read and edit the data drawings, BOMs and analyses are built from: every model d
 
 > **Prerequisite:** An active Part (or Assembly, for dimensions and measuring) document.
 
-**Total tools in this category: 8**
+**Total tools in this category: 10**
 
 ---
 
@@ -78,6 +78,20 @@ Assign a library material to the active part, e.g. "AISI 1020" or "6061-T6 (SS)"
 {
   "material_name": "MCP_Demo_Part"
 }
+```
+
+---
+
+### `set_appearance`
+
+Colour the active part, the body through a model point, or the face through
+a model point. `color` is "#RRGGBB" or [r, g, b] from 0 to 255;
+`transparency` 0 (opaque) to 1; "none" removes a body's or face's own
+colour. The colour is read back. It is how the model looks, not its
+material (`set_material`).
+
+```json
+{"color": "#0000FF", "scope": "body", "point_mm": [50, 10, 10], "transparency": 0.3}
 ```
 
 ---

@@ -451,6 +451,28 @@ DEFAULT_RULES: tuple[ErrorRule, ...] = (
     ErrorRule(
         error_type=INVALID_INPUT,
         hint=(
+            'Colours: color "#RRGGBB" or [r, g, b] 0-255 ("none" removes a body\'s '
+            "or face's); scope part, body or face with point_mm on it; "
+            "transparency 0 to 1; an open part."
+        ),
+        patterns=(
+            r"color must be \"#RRGGBB\"",
+            r"transparency must be from 0",
+            r"scope must be one of: part, body, face",
+            r"point_mm must be a point \[x, y, z\] in mm on the (body|face)",
+            r"A part always has a colour",
+            r"set_appearance needs an active part",
+            r"is not a face of the active part \(use a face_id",
+        ),
+    ),
+    ErrorRule(
+        error_type=OPERATION_FAILED,
+        hint="Rebuild the part (rebuild_model) and try again.",
+        patterns=(r"SOLIDWORKS did not (set|remove) the (part|body|face)'s colour",),
+    ),
+    ErrorRule(
+        error_type=INVALID_INPUT,
+        hint=(
             "Open an assembly first; give component names as list_components "
             "lists them."
         ),

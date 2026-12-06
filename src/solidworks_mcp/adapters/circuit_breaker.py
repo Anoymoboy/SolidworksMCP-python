@@ -3153,6 +3153,21 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
             error_results_are_failures=False,
         )
 
+    async def set_appearance(
+        self,
+        color: Any,
+        scope: str = "part",
+        point_mm: list[float] | None = None,
+        transparency: float = 0.0,
+    ) -> AdapterResult[dict[str, Any]]:
+        """set_appearance through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "set_appearance",
+            lambda: self.adapter.set_appearance(color, scope, point_mm, transparency),
+            input_dict={"color": color, "scope": scope, "point_mm": point_mm},
+            error_results_are_failures=False,
+        )
+
     async def set_material(
         self,
         material_name: str,

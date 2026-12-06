@@ -3076,6 +3076,21 @@ class SolidWorksAdapter(ABC):
             error="get_material is not implemented by this adapter",
         )
 
+    async def set_appearance(
+        self,
+        color: Any,
+        scope: str = "part",
+        point_mm: list[float] | None = None,
+        transparency: float = 0.0,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Colour the active part, the body or the face at a point; ``None`` removes a body's or face's.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``scope``, ``point_mm``, ``color``
+            (``#RRGGBB``), ``rgb`` and ``transparency``, read back.
+        """
+        return self._not_implemented("set_appearance")
+
     async def set_material(
         self,
         material_name: str,

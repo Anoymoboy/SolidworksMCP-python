@@ -8553,6 +8553,33 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
             },
         )
 
+    async def set_appearance(
+        self,
+        color: Any,
+        scope: str = "part",
+        point_mm: list[float] | None = None,
+        transparency: float = 0.0,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mock colours on the canned part; any point is on it."""
+        from .solidworks import appearance as _ap
+
+        try:
+            request = _ap.appearance_request(color, scope, point_mm, transparency)
+        except ValueError as exc:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
+        guard = self._mock_doc_error({"Part"}, "set_appearance")
+        if guard is not None:
+            return guard
+        raw = (
+            None
+            if request["rgb"] is None
+            else _ap.values(request["rgb"], request["transparency"])
+        )
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data=_ap.describe(request["scope"], request["point_mm"], raw),
+        )
+
     async def set_material(
         self,
         material_name: str,
