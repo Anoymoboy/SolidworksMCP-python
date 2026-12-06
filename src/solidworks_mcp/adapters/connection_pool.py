@@ -2464,6 +2464,46 @@ class ConnectionPoolAdapter(SolidWorksAdapter):
             "import_model", lambda adapter: adapter.import_model(file_path, save_as)
         )
 
+    async def pattern_components_linear(
+        self,
+        components: list[str],
+        edge_point_mm: list[float],
+        count: int,
+        spacing_mm: float,
+        reverse: bool = False,
+    ) -> AdapterResult[dict[str, Any]]:
+        """pattern_components_linear using pool."""
+        return await self._execute_with_pool(
+            "pattern_components_linear",
+            lambda adapter: adapter.pattern_components_linear(
+                components, edge_point_mm, count, spacing_mm, reverse
+            ),
+        )
+
+    async def pattern_components_circular(
+        self,
+        components: list[str],
+        axis_edge_point_mm: list[float],
+        count: int,
+        angle_deg: float = 360.0,
+    ) -> AdapterResult[dict[str, Any]]:
+        """pattern_components_circular using pool."""
+        return await self._execute_with_pool(
+            "pattern_components_circular",
+            lambda adapter: adapter.pattern_components_circular(
+                components, axis_edge_point_mm, count, angle_deg
+            ),
+        )
+
+    async def mirror_components(
+        self, components: list[str], plane: str
+    ) -> AdapterResult[dict[str, Any]]:
+        """mirror_components using pool."""
+        return await self._execute_with_pool(
+            "mirror_components",
+            lambda adapter: adapter.mirror_components(components, plane),
+        )
+
     async def add_explode_step(
         self, components: list[str], axis: str, distance_mm: float
     ) -> AdapterResult[dict[str, Any]]:

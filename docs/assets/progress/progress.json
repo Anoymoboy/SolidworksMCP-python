@@ -1,8 +1,8 @@
 {
  "tools": {
-  "total": 303,
+  "total": 306,
   "by_level": {
-   "stable": 244,
+   "stable": 247,
    "beta": 21,
    "experimental": 9,
    "planned": 29
@@ -1619,6 +1619,13 @@
     "summary": "Mesh a simulation study's part with solid elements, at the default or a given element size."
    },
    {
+    "name": "mirror_components",
+    "family": "modeling",
+    "level": "stable",
+    "reason": "",
+    "summary": "Mirror assembly components about a plane as copies of the same parts."
+   },
+   {
     "name": "mirror_feature",
     "family": "modeling",
     "level": "stable",
@@ -1694,6 +1701,20 @@
     "level": "stable",
     "reason": "",
     "summary": "Repeat features of the active part around an axis, e.g. a ring of holes, bosses or ribs."
+   },
+   {
+    "name": "pattern_components_circular",
+    "family": "modeling",
+    "level": "stable",
+    "reason": "",
+    "summary": "Repeat assembly components round an axis given by a component edge."
+   },
+   {
+    "name": "pattern_components_linear",
+    "family": "modeling",
+    "level": "stable",
+    "reason": "",
+    "summary": "Repeat assembly components in a row along a component edge."
    },
    {
     "name": "pattern_forming_tool",
@@ -2134,11 +2155,11 @@
  "com": {
   "type_library": "83A33D31-27C5-11CE-BFD4-00400513BB57x0x34x0",
   "core": {
-   "covered": 366,
+   "covered": 367,
    "total": 2838
   },
   "api": {
-   "covered": 466,
+   "covered": 467,
    "total": 5985
   },
   "interfaces": [
@@ -2371,6 +2392,7 @@
      "GetComponentCount",
      "GetComponents",
      "GetExplodedViewNames2",
+     "MirrorComponents3",
      "ShowExploded2",
      "UnfixComponent"
     ],

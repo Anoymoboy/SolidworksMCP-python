@@ -2,6 +2,7 @@
 
 from .appearance import SolidWorksAppearanceMixin
 from .component_mass import SolidWorksComponentMassMixin
+from .component_patterns import SolidWorksComponentPatternsMixin
 from .configurations import SolidWorksConfigurationsMixin
 from .cut_features import SolidWorksCutFeaturesMixin
 from .design_tables import SolidWorksDesignTablesMixin
@@ -68,6 +69,7 @@ __all__ = [
     "SolidWorksCutFeaturesMixin",
     "SolidWorksMatesMixin",
     "SolidWorksComponentMassMixin",
+    "SolidWorksComponentPatternsMixin",
     "SolidWorksAppearanceMixin",
     "SolidWorksModelNotesMixin",
     "SolidWorksExplodedViewsMixin",

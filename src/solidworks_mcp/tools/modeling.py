@@ -17,6 +17,7 @@ from ..adapters.base import (
     SolidWorksAdapter,
     SweepParameters,
 )
+from ..adapters.solidworks import component_patterns as _cp
 from ..adapters.solidworks import exploded_views as _ev
 from ..adapters.solidworks import mates as _mt
 from ..adapters.solidworks.configurations import config_name, normalize_scope
@@ -840,6 +841,89 @@ class UndoInput(CompatInput):
     """
 
     count: int = Field(default=1, ge=1, description="Number of operations to undo")
+
+
+class PatternComponentsLinearInput(CompatInput):
+    """Input schema for a linear component pattern.
+
+    Attributes:
+        components (list[str]): The components to pattern.
+        edge_point_mm (list[float]): A point on the edge giving the direction.
+        count (int): Instances, the original included.
+        spacing_mm (float): Distance between instances.
+        reverse (bool): Go the other way along the edge.
+    """
+
+    components: list[str] = Field(
+        description="Component instance names, e.g. ['bolt-1'] (list_components)"
+    )
+    edge_point_mm: list[float] = Field(
+        description="Assembly point [x, y, z] in mm on a straight component edge; "
+        "the pattern runs along it",
+        json_schema_extra={"items": {"type": "number"}},
+    )
+    count: int = Field(description="Instances in all, the original included (2+)")
+    spacing_mm: float = Field(description="Distance between instances, mm")
+    reverse: bool = Field(default=False, description="Run the other way along the edge")
+
+    def model_post_init(self, __context: Any) -> None:
+        self.components = _cp.components_request(self.components)
+        self.edge_point_mm = _cp.edge_point(self.edge_point_mm, "edge_point_mm")
+        _cp.count_request(self.count)
+        _cp.positive(self.spacing_mm, "spacing_mm")
+
+
+class PatternComponentsCircularInput(CompatInput):
+    """Input schema for a circular component pattern.
+
+    Attributes:
+        components (list[str]): The components to pattern.
+        axis_edge_point_mm (list[float]): A point on the edge used as the axis.
+        count (int): Instances, the original included.
+        angle_deg (float): The angle they are spread over.
+    """
+
+    components: list[str] = Field(
+        description="Component instance names, e.g. ['blade-1'] (list_components)"
+    )
+    axis_edge_point_mm: list[float] = Field(
+        description="Assembly point [x, y, z] in mm on a straight or circular "
+        "component edge used as the axis",
+        json_schema_extra={"items": {"type": "number"}},
+    )
+    count: int = Field(description="Instances in all, the original included (2+)")
+    angle_deg: float = Field(
+        default=360.0, description="Angle the instances are spread evenly over"
+    )
+
+    def model_post_init(self, __context: Any) -> None:
+        self.components = _cp.components_request(self.components)
+        self.axis_edge_point_mm = _cp.edge_point(
+            self.axis_edge_point_mm, "axis_edge_point_mm"
+        )
+        _cp.count_request(self.count)
+        _cp.positive(self.angle_deg, "angle_deg", 360.0)
+
+
+class MirrorComponentsInput(CompatInput):
+    """Input schema for mirrored component copies.
+
+    Attributes:
+        components (list[str]): The components to mirror.
+        plane (str): The plane to mirror about.
+    """
+
+    components: list[str] = Field(
+        description="Component instance names, e.g. ['bracket-1'] (list_components)"
+    )
+    plane: str = Field(
+        description="Plane to mirror about: 'Front Plane', 'Top Plane', 'Right "
+        "Plane' or a reference plane's name"
+    )
+
+    def model_post_init(self, __context: Any) -> None:
+        self.components = _cp.components_request(self.components)
+        self.plane = _cp.plane_name(self.plane)
 
 
 class AddExplodeStepInput(CompatInput):
@@ -2152,6 +2236,120 @@ async def register_modeling_tools(
             "data": data,
             "execution_time": result.execution_time,
         }
+
+    def _copies_reply(result: Any, what: str) -> dict[str, Any]:
+        data = result.data or {}
+        added = data.get("added") or {}
+        where = ", ".join(
+            f"{name} at {centre} mm" if centre else name
+            for name, centre in added.items()
+        )
+        return {
+            "status": "success",
+            "message": f"{what} {', '.join(data.get('seed') or [])}: {where}",
+            "data": data,
+            "execution_time": result.execution_time,
+        }
+
+    @mcp.tool()
+    async def pattern_components_linear(
+        input_data: PatternComponentsLinearInput,
+    ) -> dict[str, Any]:
+        """Repeat assembly components in a row along a component edge.
+
+        `count` instances in all (the original included), `spacing_mm` apart,
+        along the straight edge through `edge_point_mm`; `reverse` runs the
+        other way. The reply gives every new instance's centre of mass, so
+        check it went the way you meant. Needs: an open assembly. Changes:
+        adds a pattern feature and instances. Returns: `data` with `feature`,
+        `added` (name -> centre, mm) and `components`.
+
+        Args:
+            input_data: `components`, `edge_point_mm`, `count` and
+                `spacing_mm` are required; `reverse` is optional.
+
+        Returns:
+            dict[str, Any]: The new instances, read back.
+        """
+        input_data = normalize_input(input_data, PatternComponentsLinearInput)
+        require_capability(
+            adapter,
+            "pattern_components_linear",
+            "The active adapter does not support pattern_components_linear; nothing "
+            "was added.",
+        )
+        result = await adapter.pattern_components_linear(
+            input_data.components,
+            input_data.edge_point_mm,
+            input_data.count,
+            input_data.spacing_mm,
+            input_data.reverse,
+        )
+        require_success(result, context="Failed to pattern the components")
+        return _copies_reply(result, "Patterned")
+
+    @mcp.tool()
+    async def pattern_components_circular(
+        input_data: PatternComponentsCircularInput,
+    ) -> dict[str, Any]:
+        """Repeat assembly components round an axis given by a component edge.
+
+        `count` instances in all, spread evenly over `angle_deg` (360 for a
+        full circle) about the edge through `axis_edge_point_mm`. The reply
+        gives every new instance's centre of mass. Needs: an open assembly.
+        Changes: adds a pattern feature and instances. Returns: `data` with
+        `feature`, `added` (name -> centre, mm) and `components`.
+
+        Args:
+            input_data: `components`, `axis_edge_point_mm` and `count` are
+                required; `angle_deg` is optional.
+
+        Returns:
+            dict[str, Any]: The new instances, read back.
+        """
+        input_data = normalize_input(input_data, PatternComponentsCircularInput)
+        require_capability(
+            adapter,
+            "pattern_components_circular",
+            "The active adapter does not support pattern_components_circular; "
+            "nothing was added.",
+        )
+        result = await adapter.pattern_components_circular(
+            input_data.components,
+            input_data.axis_edge_point_mm,
+            input_data.count,
+            input_data.angle_deg,
+        )
+        require_success(result, context="Failed to pattern the components")
+        return _copies_reply(result, "Patterned")
+
+    @mcp.tool()
+    async def mirror_components(input_data: MirrorComponentsInput) -> dict[str, Any]:
+        """Mirror assembly components about a plane as copies of the same parts.
+
+        No new part files are made: each copy is the same part placed as the
+        mirror image's position (for a true opposite-hand part, make one).
+        The reply gives every copy's centre of mass. Needs: an open assembly.
+        Changes: adds a mirror feature and copies. Returns: `data` with
+        `feature`, `plane`, `added` (name -> centre, mm) and `components`.
+
+        Args:
+            input_data: `components` and `plane` are required.
+
+        Returns:
+            dict[str, Any]: The copies, read back.
+        """
+        input_data = normalize_input(input_data, MirrorComponentsInput)
+        require_capability(
+            adapter,
+            "mirror_components",
+            "The active adapter does not support mirror_components; nothing was added.",
+        )
+        result = await adapter.mirror_components(
+            input_data.components, input_data.plane
+        )
+        require_success(result, context="Failed to mirror the components")
+        return _copies_reply(result, "Mirrored")
 
     @mcp.tool()
     async def add_explode_step(input_data: AddExplodeStepInput) -> dict[str, Any]:

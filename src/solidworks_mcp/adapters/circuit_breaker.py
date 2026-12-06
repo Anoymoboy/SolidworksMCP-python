@@ -2949,6 +2949,52 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
             error_results_are_failures=False,
         )
 
+    async def pattern_components_linear(
+        self,
+        components: list[str],
+        edge_point_mm: list[float],
+        count: int,
+        spacing_mm: float,
+        reverse: bool = False,
+    ) -> AdapterResult[dict[str, Any]]:
+        """pattern_components_linear through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "pattern_components_linear",
+            lambda: self.adapter.pattern_components_linear(
+                components, edge_point_mm, count, spacing_mm, reverse
+            ),
+            input_dict={"components": components, "count": count},
+            error_results_are_failures=False,
+        )
+
+    async def pattern_components_circular(
+        self,
+        components: list[str],
+        axis_edge_point_mm: list[float],
+        count: int,
+        angle_deg: float = 360.0,
+    ) -> AdapterResult[dict[str, Any]]:
+        """pattern_components_circular through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "pattern_components_circular",
+            lambda: self.adapter.pattern_components_circular(
+                components, axis_edge_point_mm, count, angle_deg
+            ),
+            input_dict={"components": components, "count": count},
+            error_results_are_failures=False,
+        )
+
+    async def mirror_components(
+        self, components: list[str], plane: str
+    ) -> AdapterResult[dict[str, Any]]:
+        """mirror_components through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "mirror_components",
+            lambda: self.adapter.mirror_components(components, plane),
+            input_dict={"components": components, "plane": plane},
+            error_results_are_failures=False,
+        )
+
     async def add_explode_step(
         self, components: list[str], axis: str, distance_mm: float
     ) -> AdapterResult[dict[str, Any]]:

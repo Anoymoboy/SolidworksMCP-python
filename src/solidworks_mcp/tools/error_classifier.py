@@ -451,6 +451,36 @@ DEFAULT_RULES: tuple[ErrorRule, ...] = (
     ErrorRule(
         error_type=INVALID_INPUT,
         hint=(
+            "Component patterns: components as list_components names them; a "
+            "point on a component edge (assembly mm); count 2+; spacing and angle "
+            "above 0; an open assembly."
+        ),
+        patterns=(
+            r"(edge_point_mm|axis_edge_point_mm) must be a point \[x, y, z\] in mm on an edge",
+            r"count must be a whole number from 2",
+            r"(spacing_mm|angle_deg) must be above 0",
+            r"plane must be a plane's name",
+            r"(pattern_components_linear|pattern_components_circular|mirror_components) "
+            r"needs an active assembly",
+            r"is on no edge: give a point on an edge of a component",
+        ),
+    ),
+    ErrorRule(
+        error_type="not_found",
+        hint="list_components gives the names; planes are 'Front Plane', 'Top Plane', 'Right Plane' or a reference plane.",
+        patterns=(r"No plane named .*; use 'Front Plane'",),
+    ),
+    ErrorRule(
+        error_type=OPERATION_FAILED,
+        hint="Check the edge and components (list_components) and try again.",
+        patterns=(
+            r"SOLIDWORKS did not (make the (linear|circular) component pattern|mirror "
+            r"the components|select component)",
+        ),
+    ),
+    ErrorRule(
+        error_type=INVALID_INPUT,
+        hint=(
             "Intersection curve: face_points_mm, a model point [x, y, z] in mm on "
             "each face (list_faces); the open sketch's plane must cut them."
         ),

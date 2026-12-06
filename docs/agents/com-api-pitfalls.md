@@ -2472,6 +2472,20 @@ Measured on SOLIDWORKS 2025 (`spikes/sketch_edits/probe_intersection.py`):
   the sketch plane picked one face of four. Resolve the faces to `IFace2`
   handles by point and select them with `IEntity.Select4(append, null)`.
 
+## 81. Component patterns and mirrors
+
+Measured on SOLIDWORKS 2025 (`spikes/assembly/probe_component_pattern.py`,
+`probe_mirror_component.py`):
+
+- `FeatureLinearPattern5` / `FeatureCircularPattern5` in an assembly
+  pattern the components selected with **mark 1** along / round the edge
+  selected with **mark 2**; the other way round they return None. The
+  direction follows the edge's sense (`FlipDir1` reverses it).
+- `IAssemblyDoc.MirrorComponents3(plane_feature, [comp], [0], False, [],
+  False, None, 0, "", "", 0, False, False, False)` makes a copy; its origin
+  is turned, so compare centres of mass, not origins.
+- `insert_component` takes millimetres.
+
 ## Adapter wiring traps — not COM, same silent-failure shape
 
 These are not SolidWorks issues, but they fail the same way: the code imports, the tests
