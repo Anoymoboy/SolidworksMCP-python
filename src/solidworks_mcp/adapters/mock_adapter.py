@@ -2017,6 +2017,219 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
         reply["events"] = len(events)
         return AdapterResult(status=AdapterResultStatus.SUCCESS, data=reply)
 
+    # ---- motion studies --------------------------------------------------------
+
+    def _mock_motion_check(
+        self, operation: str
+    ) -> AdapterResult[dict[str, Any]] | None:
+        if not self._current_model:
+            return AdapterResult(
+                status=AdapterResultStatus.ERROR, error="No active model"
+            )
+        if getattr(self._current_model, "type", "Part") != "Assembly":
+            return AdapterResult(
+                status=AdapterResultStatus.ERROR,
+                error=f"{operation} works on an assembly.",
+            )
+        return None
+
+    def _mock_motion_study(
+        self, study: str | None
+    ) -> tuple[dict[str, Any] | None, AdapterResult[dict[str, Any]] | None]:
+        studies = getattr(self, "_motion_studies", {})
+        if study is None and studies:
+            return list(studies.values())[-1], None
+        if study in studies:
+            return studies[study], None
+        return None, AdapterResult(
+            status=AdapterResultStatus.ERROR,
+            error=f"No motion study named {study!r}; the assembly has: "
+            f"{', '.join(studies) or 'none'}.",
+        )
+
+    def _mock_is_fixed(self, name: str) -> bool:
+        state = self._component_states.get(name, {})
+        if "fixed" in state:
+            return bool(state["fixed"])
+        return bool(self._components) and name == self._components[0]
+
+    async def create_motion_study(
+        self, name: str, duration_s: float, gravity: str | None = "-y"
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mock a Motion Analysis study."""
+        from .solidworks.motion_study import motion_request
+
+        try:
+            request = motion_request(name, duration_s, gravity)
+        except ValueError as exc:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
+        failure = self._mock_motion_check("create_motion_study")
+        if failure:
+            return failure
+        studies = self.__dict__.setdefault("_motion_studies", {})
+        studies[request["name"]] = {**request, "motors": {}, "calculated": False}
+        gravity_reply = None
+        if request["gravity"] is not None:
+            gravity_reply = {
+                "direction": request["gravity"],
+                "strength_m_s2": 9.80665,
+                "feature": "Gravity",
+            }
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data={
+                "name": request["name"],
+                "study_type": "motion_analysis",
+                "duration_s": request["duration_s"],
+                "gravity": gravity_reply,
+            },
+        )
+
+    async def add_motion_motor(
+        self,
+        component_name: str,
+        face_point_mm: list[float],
+        speed_rpm: float,
+        study: str | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mock a rotary motor (any face counts as its cylinder)."""
+        from .solidworks.motion_study import motor_request
+
+        try:
+            request = motor_request(component_name, face_point_mm, speed_rpm)
+        except ValueError as exc:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
+        failure = self._mock_motion_check("add_motion_motor")
+        if failure:
+            return failure
+        entry, problem = self._mock_motion_study(study)
+        if problem:
+            return problem
+        assert entry is not None
+        problem_text = self._mock_component_problem(request["component"])
+        if problem_text:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=problem_text)
+        if self._mock_is_fixed(request["component"]):
+            return AdapterResult(
+                status=AdapterResultStatus.ERROR,
+                error=f"{request['component']} is fixed, so a motor cannot turn it: "
+                "mate it so it can turn (e.g. concentric) and float it with "
+                "set_component_state.",
+            )
+        entry["motors"][request["component"]] = request["speed_rpm"]
+        entry["calculated"] = False
+        rad_s = request["speed_rpm"] * 2 * math.pi / 60
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data={
+                "study": entry["name"],
+                "motor": f"RotaryMotor{len(entry['motors'])}",
+                "component": request["component"],
+                "speed_rpm": request["speed_rpm"],
+                "speed_rad_s": round(rad_s, 6),
+            },
+        )
+
+    async def run_motion_study(
+        self, study: str | None = None
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mock calculating a motion study."""
+        from .solidworks.motion_study import FPS
+
+        failure = self._mock_motion_check("run_motion_study")
+        if failure:
+            return failure
+        entry, problem = self._mock_motion_study(study)
+        if problem:
+            return problem
+        assert entry is not None
+        entry["calculated"] = True
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data={
+                "study": entry["name"],
+                "duration_s": entry["duration_s"],
+                "frames": max(1, math.ceil(entry["duration_s"] * FPS - 1e-9)),
+                "features": len(entry["motors"]) + (entry["gravity"] is not None),
+                "solve_seconds": 0.01,
+            },
+        )
+
+    async def get_motion_results(
+        self,
+        components: list[str],
+        study: str | None = None,
+        max_samples: int = 50,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mock motion: motored components turn about z, free unmated ones fall."""
+        from .solidworks.motion_study import (
+            GRAVITY_DIRECTIONS,
+            MAX_SAMPLES,
+            frame_times,
+            sample,
+            summary,
+            track,
+        )
+
+        names = [str(c).strip() for c in (components or []) if str(c).strip()]
+        if not names:
+            return AdapterResult(
+                status=AdapterResultStatus.ERROR,
+                error="components must name one or more components.",
+            )
+        if (
+            isinstance(max_samples, bool)
+            or not isinstance(max_samples, int)
+            or not 2 <= max_samples <= MAX_SAMPLES
+        ):
+            return AdapterResult(
+                status=AdapterResultStatus.ERROR,
+                error=f"max_samples must be a whole number from 2 to {MAX_SAMPLES}.",
+            )
+        failure = self._mock_motion_check("get_motion_results")
+        if failure:
+            return failure
+        entry, problem = self._mock_motion_study(study)
+        if problem:
+            return problem
+        assert entry is not None
+        for name in names:
+            problem_text = self._mock_component_problem(name)
+            if problem_text:
+                return AdapterResult(
+                    status=AdapterResultStatus.ERROR, error=problem_text
+                )
+        if not entry["calculated"]:
+            return AdapterResult(
+                status=AdapterResultStatus.ERROR,
+                error=f"Motion study {entry['name']!r} has no results; call "
+                "run_motion_study first.",
+            )
+        mated = {c for mate in self._mates for c in mate["components"]}
+        times = frame_times(entry["duration_s"])
+        results = {}
+        for name in names:
+            transforms = []
+            for t in times:
+                angle = entry["motors"].get(name, 0.0) * 2 * math.pi / 60 * t
+                origin = [0.0, 0.0, 0.0]
+                falls = not self._mock_is_fixed(name) and name not in mated
+                if entry["gravity"] is not None and falls:
+                    axis, reverse = GRAVITY_DIRECTIONS[entry["gravity"]]
+                    origin[axis] = (-1 if reverse else 1) * 9.80665 * t * t / 2
+                c, s = math.cos(angle), math.sin(angle)
+                transforms.append([c, s, 0.0, -s, c, 0.0, 0.0, 0.0, 1.0, *origin])
+            rows = track(transforms, times)
+            results[name] = {**summary(rows), "frames": sample(rows, max_samples)}
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data={
+                "study": entry["name"],
+                "duration_s": entry["duration_s"],
+                "components": results,
+            },
+        )
+
     @staticmethod
     def _mock_thermal_kinds(entry: dict[str, Any]) -> list[str]:
         from .solidworks.simulation_thermal import THERMAL_LOADS

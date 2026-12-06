@@ -896,6 +896,51 @@ class ConnectionPoolAdapter(SolidWorksAdapter):
             ),
         )
 
+    async def create_motion_study(
+        self, name: str, duration_s: float, gravity: str | None = "-y"
+    ) -> AdapterResult[dict[str, Any]]:
+        """create_motion_study using pool."""
+        return await self._execute_with_pool(
+            "create_motion_study",
+            lambda adapter: adapter.create_motion_study(name, duration_s, gravity),
+        )
+
+    async def add_motion_motor(
+        self,
+        component_name: str,
+        face_point_mm: list[float],
+        speed_rpm: float,
+        study: str | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """add_motion_motor using pool."""
+        return await self._execute_with_pool(
+            "add_motion_motor",
+            lambda adapter: adapter.add_motion_motor(
+                component_name, face_point_mm, speed_rpm, study
+            ),
+        )
+
+    async def run_motion_study(
+        self, study: str | None = None
+    ) -> AdapterResult[dict[str, Any]]:
+        """run_motion_study using pool."""
+        return await self._execute_with_pool(
+            "run_motion_study",
+            lambda adapter: adapter.run_motion_study(study),
+        )
+
+    async def get_motion_results(
+        self,
+        components: list[str],
+        study: str | None = None,
+        max_samples: int = 50,
+    ) -> AdapterResult[dict[str, Any]]:
+        """get_motion_results using pool."""
+        return await self._execute_with_pool(
+            "get_motion_results",
+            lambda adapter: adapter.get_motion_results(components, study, max_samples),
+        )
+
     async def create_flow_project(
         self,
         name: str,

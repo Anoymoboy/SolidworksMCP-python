@@ -1395,6 +1395,60 @@ class SolidWorksAdapter(ABC):
         """
         return self._not_implemented("add_fatigue_event")
 
+    async def create_motion_study(
+        self, name: str, duration_s: float, gravity: str | None = "-y"
+    ) -> AdapterResult[dict[str, Any]]:
+        """Make (or reuse) a Motion Analysis study on the assembly, with gravity.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``name``, ``study_type``,
+            ``duration_s`` and ``gravity`` (``direction``, ``strength_m_s2``,
+            ``feature``) or None.
+        """
+        return self._not_implemented("create_motion_study")
+
+    async def add_motion_motor(
+        self,
+        component_name: str,
+        face_point_mm: list[float],
+        speed_rpm: float,
+        study: str | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Add a constant-speed rotary motor on a component's cylindrical face.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``study``, ``motor``,
+            ``component``, ``speed_rpm`` and ``speed_rad_s``.
+        """
+        return self._not_implemented("add_motion_motor")
+
+    async def run_motion_study(
+        self, study: str | None = None
+    ) -> AdapterResult[dict[str, Any]]:
+        """Calculate a Motion Analysis study.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``study``, ``duration_s``,
+            ``frames``, ``features`` and ``solve_seconds``.
+        """
+        return self._not_implemented("run_motion_study")
+
+    async def get_motion_results(
+        self,
+        components: list[str],
+        study: str | None = None,
+        max_samples: int = 50,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Read components' positions and rotations over a calculated motion study.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``study``, ``duration_s`` and
+            ``components``: per name ``displacement_mm``, ``rotation_deg``,
+            the averages and ``frames`` (``time_s``, ``origin_mm``,
+            ``rotation_deg``).
+        """
+        return self._not_implemented("get_motion_results")
+
     async def create_flow_project(
         self,
         name: str,

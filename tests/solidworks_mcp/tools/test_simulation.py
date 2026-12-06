@@ -121,7 +121,7 @@ def test_inputs_validate() -> None:
 async def test_the_workflow_through_the_tools(
     mcp_server, mock_adapter, mock_config
 ) -> None:  # noqa: ANN001
-    assert await register_simulation_tools(mcp_server, mock_adapter, mock_config) == 29
+    assert await register_simulation_tools(mcp_server, mock_adapter, mock_config) == 33
     tools = await _tools(mcp_server)
     await _block(mock_adapter)
 

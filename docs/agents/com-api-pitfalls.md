@@ -2655,6 +2655,29 @@ Measured on SOLIDWORKS 2025 (`spikes/simulation/probe_fatigue.py`):
 - `FatigueStrengthReductionFactor` works (Kf 0.8 reads the curve at
   S / 0.8). `MeanStressCorrectionOption` reads back but the solve ignores it.
 
+## 91. Motion Analysis: study type 4, direction references, results by timeline
+
+Measured on SOLIDWORKS 2025 (`spikes/simulation/probe_motion*.py`):
+
+- `IModelDocExtension.GetMotionStudyManager()`; `IMotionStudy.StudyType`
+  4 is Motion Analysis. It reads back 1 (Animation) without SOLIDWORKS
+  Motion.
+- `CreateDefinition(74)` is gravity (`Axis` 0/1/2, `ReverseDirection` True
+  for the negative way; the default is -Z). `CreateDefinition(78)` is a
+  rotary motor: set `Location` and `DirectionReference` to the same
+  cylindrical face, or `CreateFeature` returns None.
+  `ConstantSpeedMotor(speed)` takes rad/s. A motor on a fixed component
+  makes `CreateFeature` return the gravity feature: check the feature count.
+- `GetResults(4)` is `ICosmosMotionStudyResults`; it and
+  `IMotionStudyResults` live in `swmotionstudy.tlb`, outside the gen_py
+  wrapper. Late binding gives "Unknown name", and the plot axis data take
+  no settings (they read back 0). Read positions instead: `SetTime(t)`, then
+  each component's `Transform2.ArrayData` (rotation 0-8, origin in metres
+  9-11).
+- Motion Analysis outputs 25 frames per second (`ceil(25 x duration)`
+  frames). `SetTime` goes to the frame at or before `t`. Nudge `t` a little
+  past the frame time.
+
 ## Adapter wiring traps — not COM, same silent-failure shape
 
 These are not SolidWorks issues, but they fail the same way: the code imports, the tests

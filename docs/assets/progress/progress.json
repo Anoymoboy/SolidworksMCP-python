@@ -1,8 +1,8 @@
 {
  "tools": {
-  "total": 322,
+  "total": 326,
   "by_level": {
-   "stable": 263,
+   "stable": 267,
    "beta": 21,
    "experimental": 9,
    "planned": 29
@@ -336,6 +336,13 @@
     "level": "stable",
     "reason": "",
     "summary": "Put a note on the 3D part or assembly, optionally with a leader to a face."
+   },
+   {
+    "name": "add_motion_motor",
+    "family": "simulation",
+    "level": "stable",
+    "reason": "",
+    "summary": "Add a constant-speed rotary motor to a motion study, turning a component about a cylinder's axis."
    },
    {
     "name": "add_note",
@@ -861,6 +868,13 @@
     "level": "planned",
     "reason": "no adapter implements it yet.",
     "summary": "Set up a shared folder of categorised, documented macros."
+   },
+   {
+    "name": "create_motion_study",
+    "family": "simulation",
+    "level": "stable",
+    "reason": "",
+    "summary": "Make a Motion Analysis study on the active assembly: how its parts move over time."
    },
    {
     "name": "create_part",
@@ -1395,6 +1409,13 @@
     "summary": "Report the active document's title, path, type, active configuration, unsaved changes, feature count and rebuild status."
    },
    {
+    "name": "get_motion_results",
+    "family": "simulation",
+    "level": "stable",
+    "reason": "",
+    "summary": "Read where components are over a calculated motion study: position and rotation by time."
+   },
+   {
     "name": "get_selected_entities",
     "family": "file_management",
     "level": "stable",
@@ -1871,6 +1892,13 @@
     "summary": "Solve a flow project and return its goals."
    },
    {
+    "name": "run_motion_study",
+    "family": "simulation",
+    "level": "stable",
+    "reason": "",
+    "summary": "Calculate a Motion Analysis study (gravity, motors and mates over its duration)."
+   },
+   {
     "name": "run_study",
     "family": "simulation",
     "level": "stable",
@@ -2267,11 +2295,11 @@
  "com": {
   "type_library": "83A33D31-27C5-11CE-BFD4-00400513BB57x0x34x0",
   "core": {
-   "covered": 369,
+   "covered": 371,
    "total": 2838
   },
   "api": {
-   "covered": 473,
+   "covered": 477,
    "total": 5985
   },
   "interfaces": [
@@ -2402,6 +2430,7 @@
      "InsertSketchForEdgeFlange",
      "InsertSketchText",
      "InsertSplitLineProject",
+     "IsActive",
      "IsExploded",
      "Lock",
      "Parameter",
@@ -2445,6 +2474,7 @@
      "DeleteSelection2",
      "GetAnnotations",
      "GetMassProperties",
+     "GetMotionStudyManager",
      "GetObjectByPersistReference3",
      "GetPackAndGo",
      "GetPersistReference3",

@@ -29,6 +29,7 @@ from .io import SolidWorksIOMixin
 from .mates import SolidWorksMatesMixin
 from .model_import import SolidWorksModelImportMixin
 from .model_notes import SolidWorksModelNotesMixin
+from .motion_study import SolidWorksMotionStudyMixin
 from .part_features import SolidWorksPartFeaturesMixin
 from .printing import SolidWorksPrintingMixin
 from .selection import SolidWorksSelectionMixin
@@ -95,6 +96,7 @@ __all__ = [
     "SolidWorksSimulationThermalMixin",
     "SolidWorksSimulationTransientMixin",
     "SolidWorksSimulationFatigueMixin",
+    "SolidWorksMotionStudyMixin",
     "SolidWorksFlowSimulationMixin",
     "SolidWorksFlowHeatMixin",
     "SolidWorksFlowConditionsMixin",

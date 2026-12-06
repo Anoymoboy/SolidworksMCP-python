@@ -1022,6 +1022,63 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
             error_results_are_failures=False,
         )
 
+    async def create_motion_study(
+        self, name: str, duration_s: float, gravity: str | None = "-y"
+    ) -> AdapterResult[dict[str, Any]]:
+        """create_motion_study through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "create_motion_study",
+            lambda: self.adapter.create_motion_study(name, duration_s, gravity),
+            input_dict={"name": name, "duration_s": duration_s, "gravity": gravity},
+            error_results_are_failures=False,
+        )
+
+    async def add_motion_motor(
+        self,
+        component_name: str,
+        face_point_mm: list[float],
+        speed_rpm: float,
+        study: str | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """add_motion_motor through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "add_motion_motor",
+            lambda: self.adapter.add_motion_motor(
+                component_name, face_point_mm, speed_rpm, study
+            ),
+            input_dict={
+                "component": component_name,
+                "speed_rpm": speed_rpm,
+                "study": study,
+            },
+            error_results_are_failures=False,
+        )
+
+    async def run_motion_study(
+        self, study: str | None = None
+    ) -> AdapterResult[dict[str, Any]]:
+        """run_motion_study through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "run_motion_study",
+            lambda: self.adapter.run_motion_study(study),
+            input_dict={"study": study},
+            error_results_are_failures=False,
+        )
+
+    async def get_motion_results(
+        self,
+        components: list[str],
+        study: str | None = None,
+        max_samples: int = 50,
+    ) -> AdapterResult[dict[str, Any]]:
+        """get_motion_results through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "get_motion_results",
+            lambda: self.adapter.get_motion_results(components, study, max_samples),
+            input_dict={"components": components, "study": study},
+            error_results_are_failures=False,
+        )
+
     async def create_flow_project(
         self,
         name: str,

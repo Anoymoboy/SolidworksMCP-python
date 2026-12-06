@@ -13,7 +13,7 @@ throughout.
 > Simulation (SOLIDWORKS Premium, Simulation Standard or higher, or the Student
 > Edition). `create_study` loads the Simulation add-in when it is not loaded.
 
-**Total tools in this category: 34**
+**Total tools in this category: 38**
 
 ## Recommended order
 
@@ -402,6 +402,58 @@ of 99 774 cycles (the curve: 100 000), damage 50.1 % and load factor 1.0875
 {"static_study": "Static", "cycles": 50000}
 {"static_study": "Static", "cycles": 50000, "loading": "zero_based", "strength_reduction_factor": 0.8}
 ```
+
+---
+
+## Motion Analysis (mechanisms over time)
+
+Needs SOLIDWORKS Motion (Premium or Simulation, the SOLIDWORKS Motion add-in
+on). Works on an assembly: fixed components stay put, the others move as the
+mates allow (a concentric plus a coincident mate is a hinge), under gravity
+and motors.
+
+### `create_motion_study`
+
+A Motion Analysis study of `duration_s` seconds, with `gravity` along an
+assembly axis (`-y` by default, null for none). A study of the same name is
+reused.
+
+```json
+{"name": "Spin", "duration_s": 1.0, "gravity": "-y"}
+```
+
+### `add_motion_motor`
+
+A constant-speed rotary motor turning `component` about the axis of the
+cylindrical face at `face_point_mm` (the component's own part coordinates),
+at `speed_rpm` (negative turns the other way). A fixed component is refused.
+
+```json
+{"component": "wheel-1", "face_point_mm": [20, 0, 5], "speed_rpm": 60}
+```
+
+### `run_motion_study`
+
+Calculates the study: `frames` (25 per second) and `solve_seconds`.
+
+### `get_motion_results`
+
+Each component's `displacement_mm` (its origin, first frame to last),
+`rotation_deg` (summed turn, positive the way it first turns),
+`average_velocity_mm_s`, `average_speed_rpm` and `frames` (`time_s`,
+`origin_mm` in assembly mm, `rotation_deg`), at most `max_samples` rows.
+A component turning close to half a turn per frame (above about 600 rpm)
+gets a `note`: its count may be wrong.
+
+Live, a disc on a 60 rpm motor turned 72 degrees every 0.2 s (360 in 1 s)
+and a free disc fell 4 903.3 mm in 1 s (g t^2 / 2).
+
+```json
+{"components": ["wheel-1", "block-1"], "max_samples": 10}
+```
+
+Not available: forces, springs, dampers, contact and mate reaction forces
+(the results interfaces take no settings through the API).
 
 ---
 

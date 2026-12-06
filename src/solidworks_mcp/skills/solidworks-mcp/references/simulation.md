@@ -194,6 +194,17 @@ There is no mean-stress correction. `get_study_results` gives the life
 read the S-N curve at the static stress amplitude (log-log between points);
 zero based halves the amplitude.
 
+## Motion of an assembly (Motion Analysis)
+
+For a mechanism over time (a part falling or swinging, a motor turning a
+wheel): on an assembly, fix what stays put and mate the rest (concentric and
+coincident make a hinge). `create_motion_study` with a duration and gravity,
+`add_motion_motor` on a cylindrical face of a free component (rpm), then
+`run_motion_study` and `get_motion_results` with the component names. It
+gives each component's origin and summed rotation frame by frame (25 per
+second). Check: a free part falls g t^2 / 2; a motor turns 6 x rpm degrees
+per second. Needs SOLIDWORKS Motion. No forces, springs or reaction forces.
+
 ## Flow through a part (Flow Simulation)
 
 For a pressure drop or the flow through a pipe, duct or manifold: close the
