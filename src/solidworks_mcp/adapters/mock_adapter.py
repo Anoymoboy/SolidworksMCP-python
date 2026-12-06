@@ -280,6 +280,7 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
         self._mock_texts: list[dict[str, Any]] = []
         #: Document path -> the paths it references (tests seed it).
         self._mock_references: dict[str, list[str]] = {}
+        self._mock_model_notes: list[dict[str, Any]] = []
         self._mock_drawing_props: dict[str, str] = {}
         self._mock_model_props: dict[str, str] = {}
         # Reference planes created via create_reference_plane, in creation
@@ -8652,6 +8653,73 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
                 "database": assigned["database"] if assigned else None,
                 "configuration": configuration,
             },
+        )
+
+    def _mock_model_listing(self) -> dict[str, Any]:
+        rows = [dict(r) for r in self._mock_model_notes]
+        return {"annotations": rows, "count": len(rows)}
+
+    async def add_model_note(
+        self,
+        text: str,
+        position_mm: list[float],
+        face_point_mm: list[float] | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mock a note on the model; any face point attaches it."""
+        from .solidworks import model_notes as _mn
+
+        try:
+            request = _mn.note_request(text, position_mm, face_point_mm)
+        except ValueError as exc:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
+        guard = self._mock_doc_error({"Part", "Assembly"}, "add_model_note")
+        if guard is not None:
+            return guard
+        attached = request["face_point_mm"] is not None
+        made = _mn.describe(
+            f"DetailItem{len(self._mock_model_notes) + 1}",
+            _mn.NOTE,
+            request["text"],
+            [v / 1000.0 for v in request["position_mm"]],
+            [2] if attached else None,
+            1 if attached else 0,
+        )
+        self._mock_model_notes.append(made)
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data={**made, "model": self._mock_model_listing()},
+        )
+
+    async def list_model_annotations(self) -> AdapterResult[dict[str, Any]]:
+        """Mock the model's notes."""
+        guard = self._mock_doc_error({"Part", "Assembly"}, "list_model_annotations")
+        if guard is not None:
+            return guard
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS, data=self._mock_model_listing()
+        )
+
+    async def delete_model_annotation(self, name: str) -> AdapterResult[dict[str, Any]]:
+        """Mock deleting a note by name."""
+        from .solidworks import model_notes as _mn
+
+        try:
+            wanted = _mn.annotation_name(name)
+        except ValueError as exc:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
+        guard = self._mock_doc_error({"Part", "Assembly"}, "delete_model_annotation")
+        if guard is not None:
+            return guard
+        for i, row in enumerate(self._mock_model_notes):
+            if row["name"].casefold() == wanted.casefold():
+                del self._mock_model_notes[i]
+                return AdapterResult(
+                    status=AdapterResultStatus.SUCCESS,
+                    data={"deleted": row, **self._mock_model_listing()},
+                )
+        return AdapterResult(
+            status=AdapterResultStatus.ERROR,
+            error=_mn.unknown(wanted, [r["name"] for r in self._mock_model_notes]),
         )
 
     async def set_appearance(

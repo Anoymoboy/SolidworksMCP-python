@@ -4,7 +4,7 @@ Read and edit the data drawings, BOMs and analyses are built from: every model d
 
 > **Prerequisite:** An active Part (or Assembly, for dimensions and measuring) document.
 
-**Total tools in this category: 10**
+**Total tools in this category: 13**
 
 ---
 
@@ -92,6 +92,20 @@ material (`set_material`).
 
 ```json
 {"color": "#0000FF", "scope": "body", "point_mm": [50, 10, 10], "transparency": 0.3}
+```
+
+---
+
+### `add_model_note` / `list_model_annotations` / `delete_model_annotation`
+
+Notes on the 3D part or assembly (model-based definition), not a drawing
+sheet (`add_note`). `add_model_note` puts `text` at a model point
+`position_mm`; with `face_point_mm` it gets a leader to that face.
+`list_model_annotations` lists the model's annotations (name, type, text,
+position, attachment); `delete_model_annotation` removes one by name.
+
+```json
+{"text": "MACHINE THIS FACE", "position_mm": [80, 50, 10], "face_point_mm": [30, 20, 10]}
 ```
 
 ---

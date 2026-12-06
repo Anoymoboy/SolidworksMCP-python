@@ -3114,6 +3114,37 @@ class SolidWorksAdapter(ABC):
             error="get_material is not implemented by this adapter",
         )
 
+    async def add_model_note(
+        self,
+        text: str,
+        position_mm: list[float],
+        face_point_mm: list[float] | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Put a note on the active part's or assembly's 3D model, optionally with a leader to a face.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: The note read back (``name``,
+            ``text``, ``position_mm``, ``attached_to``, ``leaders``) and the
+            model's annotations in ``model``.
+        """
+        return self._not_implemented("add_model_note")
+
+    async def list_model_annotations(self) -> AdapterResult[dict[str, Any]]:
+        """The annotations on the active part's or assembly's 3D model.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``annotations`` and ``count``.
+        """
+        return self._not_implemented("list_model_annotations")
+
+    async def delete_model_annotation(self, name: str) -> AdapterResult[dict[str, Any]]:
+        """Delete an annotation from the 3D model by name.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``deleted`` and the annotations left.
+        """
+        return self._not_implemented("delete_model_annotation")
+
     async def set_appearance(
         self,
         color: Any,

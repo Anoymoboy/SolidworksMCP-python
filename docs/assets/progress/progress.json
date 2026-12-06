@@ -1,8 +1,8 @@
 {
  "tools": {
-  "total": 299,
+  "total": 302,
   "by_level": {
-   "stable": 240,
+   "stable": 243,
    "beta": 21,
    "experimental": 9,
    "planned": 29
@@ -287,6 +287,13 @@
     "level": "stable",
     "reason": "",
     "summary": "Run one flange along a chain of edges, bends included, e.g. to close the end of a channel or box."
+   },
+   {
+    "name": "add_model_note",
+    "family": "engineering_data",
+    "level": "stable",
+    "reason": "",
+    "summary": "Put a note on the 3D part or assembly, optionally with a leader to a face."
    },
    {
     "name": "add_note",
@@ -989,6 +996,13 @@
     "summary": "Delete a mate from the active assembly by name."
    },
    {
+    "name": "delete_model_annotation",
+    "family": "engineering_data",
+    "level": "stable",
+    "reason": "",
+    "summary": "Delete a note or other annotation from the 3D part or assembly by name."
+   },
+   {
     "name": "delete_sheet",
     "family": "drawing",
     "level": "stable",
@@ -1463,6 +1477,13 @@
     "level": "stable",
     "reason": "",
     "summary": "List the mates of the active assembly: type, components, distance or angle."
+   },
+   {
+    "name": "list_model_annotations",
+    "family": "engineering_data",
+    "level": "stable",
+    "reason": "",
+    "summary": "List the notes and other annotations on the 3D part or assembly."
    },
    {
     "name": "list_model_dimensions",
@@ -2110,7 +2131,7 @@
    "total": 2838
   },
   "api": {
-   "covered": 464,
+   "covered": 465,
    "total": 5985
   },
   "interfaces": [

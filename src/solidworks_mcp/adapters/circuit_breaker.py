@@ -3196,6 +3196,38 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
             error_results_are_failures=False,
         )
 
+    async def add_model_note(
+        self,
+        text: str,
+        position_mm: list[float],
+        face_point_mm: list[float] | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """add_model_note through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "add_model_note",
+            lambda: self.adapter.add_model_note(text, position_mm, face_point_mm),
+            input_dict={"text": text, "position_mm": position_mm},
+            error_results_are_failures=False,
+        )
+
+    async def list_model_annotations(self) -> AdapterResult[dict[str, Any]]:
+        """list_model_annotations through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "list_model_annotations",
+            lambda: self.adapter.list_model_annotations(),
+            input_dict={},
+            error_results_are_failures=False,
+        )
+
+    async def delete_model_annotation(self, name: str) -> AdapterResult[dict[str, Any]]:
+        """delete_model_annotation through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "delete_model_annotation",
+            lambda: self.adapter.delete_model_annotation(name),
+            input_dict={"name": name},
+            error_results_are_failures=False,
+        )
+
     async def set_appearance(
         self,
         color: Any,
