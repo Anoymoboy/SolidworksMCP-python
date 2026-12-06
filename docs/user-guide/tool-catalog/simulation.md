@@ -13,7 +13,7 @@ throughout.
 > Simulation (SOLIDWORKS Premium, Simulation Standard or higher, or the Student
 > Edition). `create_study` loads the Simulation add-in when it is not loaded.
 
-**Total tools in this category: 30**
+**Total tools in this category: 31**
 
 ## Recommended order
 
@@ -455,6 +455,20 @@ internal project the same settings are the starting state.
 
 Air at 0.075 m/s past a 20 mm sphere (Re 99) read a drag of 1.04e-6 N;
 the Schiller-Naumann correlation gives 1.17e-6 N (Cd 1.10), about 10 % more.
+
+### `export_flow_plot`
+
+A colour map of a solved quantity on a plane through the part, written as a
+PNG: blue (low) to red (high), grey outside the fluid, a colour bar on the
+right (top = max; the values come back as `min` and `max`). `plane` xy, yz
+or xz at `offset_mm`; `bounds_mm` [u_min, u_max, v_min, v_max] on the
+plane's axes in order; `pixels` the longest side (default 200, at most
+400). Sampling takes about 0.2 ms a pixel.
+
+```json
+{"quantity": "velocity", "plane": "xy", "offset_mm": 0,
+ "bounds_mm": [-6, 6, -2, 202], "output_path": "C:\work\pipe_velocity.png"}
+```
 
 ### `set_flow_mesh`
 

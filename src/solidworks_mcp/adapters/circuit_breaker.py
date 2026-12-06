@@ -1117,6 +1117,26 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
             error_results_are_failures=False,
         )
 
+    async def export_flow_plot(
+        self,
+        quantity: str,
+        plane: str,
+        offset_mm: float,
+        bounds_mm: list[float],
+        output_path: str,
+        pixels: int | None = None,
+        project: str | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """export_flow_plot through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "export_flow_plot",
+            lambda: self.adapter.export_flow_plot(
+                quantity, plane, offset_mm, bounds_mm, output_path, pixels, project
+            ),
+            input_dict={"quantity": quantity, "plane": plane, "project": project},
+            error_results_are_failures=False,
+        )
+
     async def add_remote_load(
         self,
         faces: list[Any],

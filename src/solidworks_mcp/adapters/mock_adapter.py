@@ -2362,6 +2362,61 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
             data={"project": entry["name"], "level": wanted},
         )
 
+    async def export_flow_plot(
+        self,
+        quantity: str,
+        plane: str,
+        offset_mm: float,
+        bounds_mm: list[float],
+        output_path: str,
+        pixels: int | None = None,
+        project: str | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mock a flow plot: a canned map written as a real PNG."""
+        from .solidworks.flow_field import QUANTITIES, field_request
+        from .solidworks.flow_plot import plot_request, png_bytes, render
+
+        try:
+            name = field_request([quantity], None)["quantities"][0]
+            grid = plot_request(plane, offset_mm, bounds_mm, pixels, output_path)
+        except ValueError as exc:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
+        failure = self._mock_flow_check("export_flow_plot")
+        if failure:
+            return failure
+        entry, problem = self._mock_flow_project(project)
+        if problem:
+            return problem
+        assert entry is not None
+        if entry["goals"] is None:
+            return AdapterResult(
+                status=AdapterResultStatus.ERROR,
+                error="The flow project has no results: run it with run_flow_project.",
+            )
+        values = [
+            [None if i == 0 else float(i) for i in range(grid["width"])]
+            for _ in range(grid["height"])
+        ]
+        rows, drawn = render(values)
+        with open(grid["output_path"], "wb") as handle:
+            handle.write(png_bytes(rows))
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data={
+                "project": entry["name"],
+                "path": grid["output_path"],
+                "quantity": name,
+                "unit": QUANTITIES[name][1],
+                **drawn,
+                "plane": grid["plane"],
+                "offset_mm": grid["offset_mm"],
+                "bounds_mm": grid["bounds_mm"],
+                "width": grid["width"],
+                "height": grid["height"],
+                "result_file": "mock/1/1.fld",
+            },
+        )
+
     async def add_remote_load(
         self,
         faces: list[Any],

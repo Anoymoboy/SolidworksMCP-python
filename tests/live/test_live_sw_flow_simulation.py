@@ -23,7 +23,10 @@ The tools go through MCP as an agent would call them:
   point in the wall is outside the fluid;
 - nothing Flow Simulation logs reaches this process's standard output (an
   MCP server's protocol channel): listing or loading result files starts a
-  native logger, so that happens in a child process.
+  native logger, so that happens in a child process;
+- ``export_flow_plot`` draws the velocity on the xy plane through the axis:
+  a PNG whose maximum matches the field's, about 80 % of it fluid (the
+  10 mm bore across a 12 mm wide frame).
 
 Run with::
 
@@ -150,8 +153,26 @@ async def test_laminar_pipe_flow(scratch, tmp_path, capfd):
         -_RHO * _V * area, rel=0.03
     )
     assert again["goals"] == velocity["goals"]
+    picture = str(tmp_path / "pipe_velocity.png")
+    plot = await _ok(
+        tools["export_flow_plot"],
+        {
+            "quantity": "velocity",
+            "plane": "xy",
+            "offset_mm": 0,
+            "bounds_mm": [-6, 6, -2, 202],
+            "output_path": picture,
+            "pixels": 120,
+            "project": "Velocity",
+        },
+        "velocity map",
+    )
     leaked = capfd.readouterr().out
     assert "global objects" not in leaked and "Loading fld" not in leaked
+    with open(picture, "rb") as handle:
+        assert handle.read(4)[1:] == b"PNG"
+    assert plot["max"] == pytest.approx(field["quantities"]["velocity"]["max"], rel=0.1)
+    assert 0.6 < plot["in_fluid_fraction"] < 0.95
     mid, late, wall = field["points"]
     assert 1.6 * _V < mid["velocity"] < late["velocity"] < 2.05 * _V
     gradient = 32 * _MU * _V / _D**2

@@ -12,6 +12,7 @@ from solidworks_mcp.tools.simulation import (
     AddFlowGoalInput,
     AddFlowHeatSourceInput,
     CreateFlowProjectInput,
+    ExportFlowPlotInput,
     GetFlowFieldInput,
     SetFlowAmbientInput,
     SetFlowHeatTransferInput,
@@ -41,7 +42,25 @@ def test_inputs_validate() -> None:
     )
     assert SetFlowAmbientInput(velocity_mps=[1, 0, 0]).velocity_mps == [1.0, 0.0, 0.0]
     assert SetFlowMeshInput(level=5).level == 5
+    plot = ExportFlowPlotInput(
+        quantity="Velocity",
+        plane="YX",
+        offset_mm=0,
+        bounds_mm=[0, 1, 0, 1],
+        output_path="C:\\o\v.png",
+    )
+    assert (plot.quantity, plot.plane) == ("velocity", "xy")
     for model, kwargs in (
+        (
+            ExportFlowPlotInput,
+            {
+                "quantity": "velocity",
+                "plane": "ab",
+                "offset_mm": 0,
+                "bounds_mm": [0, 1, 0, 1],
+                "output_path": "C:\\o\v.png",
+            },
+        ),
         (SetFlowAmbientInput, {}),
         (SetFlowMeshInput, {"level": 0}),
         (SetFlowHeatTransferInput, {"conduction": True, "solid_material": ""}),
@@ -63,7 +82,7 @@ def test_inputs_validate() -> None:
 
 
 @pytest.mark.asyncio
-async def test_the_tools(mcp_server, mock_adapter, mock_config) -> None:  # noqa: ANN001
+async def test_the_tools(mcp_server, mock_adapter, mock_config, tmp_path) -> None:  # noqa: ANN001
     await register_simulation_tools(mcp_server, mock_adapter, mock_config)
     tools: dict[str, Any] = {t.name: t.fn for t in await mcp_server.list_tools()}
     await mock_adapter.create_part()
@@ -88,6 +107,17 @@ async def test_the_tools(mcp_server, mock_adapter, mock_config) -> None:  # noqa
         {"quantities": ["velocity"], "points_mm": [[0, 150, 0], [10, 100, 0]]}
     )
     ranges = await tools["get_flow_field"]({})
+    out = str(tmp_path / "v.png")
+    plot = await tools["export_flow_plot"](
+        {
+            "quantity": "velocity",
+            "plane": "xy",
+            "offset_mm": 0,
+            "bounds_mm": [-6, 6, 0, 200],
+            "output_path": out,
+            "pixels": 40,
+        }
+    )
     ambient = await tools["set_flow_ambient"]({"temperature_k": 300})
     mesh = await tools["set_flow_mesh"]({"level": 4})
     heat = await tools["set_flow_heat_transfer"](
@@ -102,6 +132,7 @@ async def test_the_tools(mcp_server, mock_adapter, mock_config) -> None:  # noqa
     assert goal["message"] == "Added goal SG Volume Flow 3 on 1 face(s)"
     assert ran["message"] == "Solved: SG Volume Flow 3 = 7.85e-07 m^3/s"
     assert read["message"] == "SG Volume Flow 3 = 7.85e-07 m^3/s"
+    assert plot["message"] == f"Wrote {out}: velocity 1 to 1 m/s"
     assert ambient["message"] == "Ambient [0.0, 0.0, 0.0] m/s, 101325.0 Pa, 300.0 K"
     assert mesh["message"] == "Global mesh level 4"
     assert heat["message"] == (

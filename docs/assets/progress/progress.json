@@ -1,8 +1,8 @@
 {
  "tools": {
-  "total": 318,
+  "total": 319,
   "by_level": {
-   "stable": 259,
+   "stable": 260,
    "beta": 21,
    "experimental": 9,
    "planned": 29
@@ -1134,6 +1134,13 @@
     "level": "stable",
     "reason": "",
     "summary": "Export the active sheet-metal part's flat pattern to DXF or DWG, for laser or waterjet cutting."
+   },
+   {
+    "name": "export_flow_plot",
+    "family": "simulation",
+    "level": "stable",
+    "reason": "",
+    "summary": "Write a colour map of a solved flow result on a plane to a PNG file."
    },
    {
     "name": "export_iges",

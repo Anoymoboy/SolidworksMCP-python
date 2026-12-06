@@ -524,6 +524,12 @@ DEFAULT_RULES: tuple[ErrorRule, ...] = (
             r"pressure_pa must be an absolute pressure",
             r"temperature_k must be from 1 to 5000 K",
             r"level must be a whole number from 1 to 7",
+            r"plane must be one of: xy, yz, xz",
+            r"offset_mm must be the plane's position",
+            r"bounds_mm must be \[u_min, u_max, v_min, v_max\]",
+            r"pixels must be a whole number from 8",
+            r"output_path must be (a \.png file path|an absolute path)",
+            r"The plane does not cut the fluid",
         ),
     ),
     ErrorRule(
