@@ -11,6 +11,7 @@ from solidworks_mcp.adapters.connection_pool import ConnectionPoolAdapter
 
 _CALLS: dict[str, tuple[Any, ...]] = {
     "add_thermal_load": (["pr1:a"], "convection", 25.0, 20.0, "Heat"),
+    "set_thermal_transient": (1000.0, 50.0, 100.0, "Heat"),
 }
 
 

@@ -2615,6 +2615,25 @@ Measured on SOLIDWORKS 2025 / Flow Simulation 2025
   wall-motion switch is not exposed. Fans and porous media are not feature
   types at all.
 
+## 89. Transient thermal studies: solution type 0 and an initial temperature
+
+Measured on SOLIDWORKS 2025 (`spikes/simulation/probe_thermal_transient.py`):
+
+- `ICWThermalStudyOptions.SolutionType` 0 is transient (1, the default, is
+  steady state); `TotalTime` and `TimeIncrement` are seconds.
+- The starting temperature is an `AddTemperature` on the solid bodies with
+  `TemperatureType` 0 (`swsTemperatureTypeInital`, spelled so) set inside
+  `TemperatureBeginEdit` / `TemperatureEndEdit`. Left at 1 (fixed), a
+  temperature on the whole body makes `RunAnalysis` return 3.
+- `GetMaximumAvailableSteps` is the step count; `GetMinMaxThermal` reads
+  steps 1 to that (0 and beyond are error 2).
+  `GetTimeOrFrequencyAtEachStep2` errors (4) on a thermal study: a step's
+  time is the step times the increment.
+- The solver is backward Euler: a lumped cool-down reads
+  T_amb + dT0 / (1 + dt / tau)^n, not the exact exponential.
+- The Simulation enums and members are not in the SOLIDWORKS type library:
+  read `Simulation\cosworks.tlb` with `pythoncom.LoadTypeLib`.
+
 ## Adapter wiring traps — not COM, same silent-failure shape
 
 These are not SolidWorks issues, but they fail the same way: the code imports, the tests

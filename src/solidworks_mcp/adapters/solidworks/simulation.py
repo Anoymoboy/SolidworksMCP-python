@@ -1485,13 +1485,16 @@ class SolidWorksSimulationMixin:
 
         def _run(sess: SimulationSession) -> dict[str, Any]:
             from .simulation_thermal import missing_for_thermal, thermal_kinds
+            from .simulation_transient import transient_times
 
             target = sess.study(study)
             fixtures, loads = sess.counts(target)
             kind = study_type_name(sess._try(lambda: target.AnalysisType, 0))
             if kind == "thermal":
                 missing = missing_for_thermal(
-                    sess.part_material(), thermal_kinds(sess, target)
+                    sess.part_material(),
+                    thermal_kinds(sess, target),
+                    transient_times(sess, target) is not None,
                 )
             else:
                 missing = missing_for_run(sess.part_material(), fixtures, loads, kind)
@@ -1552,9 +1555,12 @@ class SolidWorksSimulationMixin:
             kind = study_kind(sess, target)
             if kind == "thermal":
                 from .simulation_thermal import read_thermal_results
+                from .simulation_transient import transient_times
 
                 try:
-                    thermal = read_thermal_results(sess, results)
+                    thermal = read_thermal_results(
+                        sess, results, transient_times(sess, target)
+                    )
                 except LookupError:
                     raise LookupError(
                         f"Study {target.Name!r} has no results; call run_study first."

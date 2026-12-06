@@ -1,8 +1,8 @@
 {
  "tools": {
-  "total": 320,
+  "total": 321,
   "by_level": {
-   "stable": 261,
+   "stable": 262,
    "beta": 21,
    "experimental": 9,
    "planned": 29
@@ -2037,6 +2037,13 @@
     "level": "stable",
     "reason": "",
     "summary": "Apply a library material to a simulation study's bodies and to the part, and report its strength data."
+   },
+   {
+    "name": "set_thermal_transient",
+    "family": "simulation",
+    "level": "stable",
+    "reason": "",
+    "summary": "Make a thermal study transient: temperatures over time from a starting temperature."
    },
    {
     "name": "set_units",

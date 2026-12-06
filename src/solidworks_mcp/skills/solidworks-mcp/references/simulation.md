@@ -173,6 +173,14 @@ insulated. `run_study` refuses a study with no temperature or convection.
 Check: a bar held at T0 at one end with power P into the other reaches
 T0 + P L / (k A).
 
+Over time (a part only): `set_thermal_transient` with the total time, the
+time step and the starting temperature, after the thermal loads. It needs
+no fixed temperature or convection. `get_study_results` adds the history,
+each step's time and lowest and highest temperature. The solver steps
+backward Euler, so take ten or more steps per time constant. Check: a small
+part cooling by convection follows T_amb + (T0 - T_amb) / (1 + dt / tau)^n
+with tau = rho c V / (h A).
+
 ## Flow through a part (Flow Simulation)
 
 For a pressure drop or the flow through a pipe, duct or manifold: close the
@@ -280,7 +288,7 @@ bond" message, or no results), run the study again: the same setup solves.
 
 ## Limits
 
-- Parts and assemblies; static, frequency, buckling and steady-state thermal studies only (thermal: temperature, heat power, heat flux and convection; no radiation or transient; frequency needs a
+- Parts and assemblies; static, frequency, buckling and steady-state thermal studies only (thermal: temperature, heat power, heat flux and convection, steady or transient on a part; no radiation; frequency needs a
   fixture: no free-free modes or soft springs; modes by count only); fixed, immovable, roller,
   hinge and symmetry fixtures; force, pressure, torque, remote force and
   gravity loads, uniform (no bearing loads). Beams: no joint picks or end

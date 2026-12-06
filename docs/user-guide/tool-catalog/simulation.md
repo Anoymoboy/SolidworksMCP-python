@@ -13,7 +13,7 @@ throughout.
 > Simulation (SOLIDWORKS Premium, Simulation Standard or higher, or the Student
 > Edition). `create_study` loads the Simulation add-in when it is not loaded.
 
-**Total tools in this category: 32**
+**Total tools in this category: 33**
 
 ## Recommended order
 
@@ -170,8 +170,9 @@ the same setup then solves.
 
 ## Known limits
 
-- Linear static, frequency and buckling studies on parts and assemblies: no
-  thermal, nonlinear or dynamic studies. Assemblies: contacts are bonded, no
+- Linear static, frequency and buckling studies on parts and assemblies, and
+  steady-state and transient thermal studies (transient on parts only): no
+  nonlinear or dynamic studies. Assemblies: contacts are bonded, no
   penetration or free only (no friction, shrink fit or virtual wall), connectors
   are bolts and pins only (no springs, bearings, rigid, link or weld
   connectors), and there is no contact pressure (per-component maxima are in
@@ -346,6 +347,29 @@ nothing on them are insulated. `get_study_results` then gives
 ```json
 {"faces": [[10, 5, 100]], "load_type": "heat_power", "value": 10}
 {"faces": [[10, 5, 100]], "load_type": "convection", "value": 25, "ambient_c": 20}
+```
+
+---
+
+### `set_thermal_transient`
+
+Makes a thermal study transient: temperatures over `total_time_s` in steps
+of `time_step_s` (at most 1000 steps), with the whole part starting at
+`initial_temperature_c`. Parts only. Add heat and convection with
+`add_thermal_load` as for steady state; a transient study needs no fixed
+temperature or convection (heat into an insulated part is valid). Calling
+it again changes the times and the starting temperature.
+`get_study_results` then gives the last step as `temperature_c` and
+`heat_flux_w_m2`, with `solution` `transient`, `time_s` and `history`
+(each step's `time_s`, `min_c` and `max_c`).
+
+SOLIDWORKS steps backward Euler, so a coarse step lags the exact curve:
+live, a steel bar cooling with a 429 s time constant in 50 s steps read
+28.8 degC at 1000 s, as backward Euler gives, where the exact curve gives
+27.8. Take ten or more steps per time constant.
+
+```json
+{"total_time_s": 1000, "time_step_s": 50, "initial_temperature_c": 100}
 ```
 
 ---

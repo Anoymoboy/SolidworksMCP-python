@@ -1945,13 +1945,81 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
             "value": request["value"],
             "unit": THERMAL_LOADS[kind][2],
             "faces": resolved,
-            "thermal_loads": [
-                load["kind"] for load in entry["loads"] if load["kind"] in THERMAL_LOADS
-            ],
+            "thermal_loads": self._mock_thermal_kinds(entry),
         }
         if kind == "convection":
             data["ambient_c"] = request["ambient_c"]
         return AdapterResult(status=AdapterResultStatus.SUCCESS, data=data)
+
+    @staticmethod
+    def _mock_thermal_kinds(entry: dict[str, Any]) -> list[str]:
+        from .solidworks.simulation_thermal import THERMAL_LOADS
+
+        return [
+            load["kind"]
+            for load in entry["loads"]
+            if load["kind"] in THERMAL_LOADS or load["kind"] == "initial_temperature"
+        ]
+
+    async def set_thermal_transient(
+        self,
+        total_time_s: float,
+        time_step_s: float,
+        initial_temperature_c: float,
+        study: str | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mock making a thermal study transient."""
+        from .solidworks.simulation_transient import transient_request
+
+        try:
+            request = transient_request(
+                total_time_s, time_step_s, initial_temperature_c
+            )
+        except ValueError as exc:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
+        failure = self._mock_study_doc_check("set_thermal_transient")
+        if failure:
+            return failure
+        if getattr(self._current_model, "type", "Part") != "Part":
+            return AdapterResult(
+                status=AdapterResultStatus.ERROR,
+                error="set_thermal_transient works on a part.",
+            )
+        entry, problem = self._mock_study(study)
+        if problem:
+            return problem
+        assert entry is not None
+        if entry.get("study_type") != "thermal":
+            return AdapterResult(
+                status=AdapterResultStatus.ERROR,
+                error=f"Study {entry['name']!r} is not a thermal study; create one with "
+                "create_study(study_type='thermal').",
+            )
+        entry["transient"] = (request["total_time_s"], request["time_step_s"])
+        entry["loads"] = [
+            load for load in entry["loads"] if load["kind"] != "initial_temperature"
+        ] + [
+            {
+                "kind": "initial_temperature",
+                "force_n": 0.0,
+                "name": "Temperature-initial",
+                "entities": 1,
+                "value": request["initial_temperature_c"],
+                "ambient_c": None,
+            }
+        ]
+        entry["results"] = None
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data={
+                "study": entry["name"],
+                "solution": "transient",
+                "total_time_s": request["total_time_s"],
+                "time_step_s": request["time_step_s"],
+                "steps": request["steps"],
+                "initial_temperature_c": request["initial_temperature_c"],
+            },
+        )
 
     def _mock_flow_project(
         self, project: str | None
@@ -2685,7 +2753,9 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
             from .solidworks.simulation_thermal import missing_for_thermal
 
             missing = missing_for_thermal(
-                material, [load["kind"] for load in entry["loads"]]
+                material,
+                [load["kind"] for load in entry["loads"]],
+                entry.get("transient") is not None,
             )
         else:
             missing = missing_for_run(
@@ -2732,7 +2802,8 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
             loads = entry["loads"]
             fixed = [x["value"] for x in loads if x["kind"] == "temperature"]
             ambient = [x["ambient_c"] for x in loads if x["kind"] == "convection"]
-            base = (fixed or ambient)[0]
+            start = [x["value"] for x in loads if x["kind"] == "initial_temperature"]
+            base = (fixed or ambient or start)[0]
             power = sum(x["value"] for x in loads if x["kind"] == "heat_power")
             entry["results"]["thermal"] = {
                 "temperature_c": {
@@ -2748,6 +2819,10 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
                     "max_node": 2,
                 },
             }
+            if entry.get("transient") is not None:
+                entry["results"]["thermal"] = self._mock_transient(
+                    entry["transient"], start[0], base
+                )
         return AdapterResult(
             status=AdapterResultStatus.SUCCESS,
             data={
@@ -2757,6 +2832,28 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
                 "adaptive": adaptive,
             },
         )
+
+    @staticmethod
+    def _mock_transient(
+        times: tuple[float, float], start: float, base: float
+    ) -> dict[str, Any]:
+        """Not engineering: a backward-Euler cool-down with tau 429 s."""
+        from .solidworks.simulation_transient import history_row
+
+        total, step = times
+        steps = max(1, round(total / step))
+        history = []
+        for n in range(1, steps + 1):
+            t = round(base + (start - base) / (1 + step / 429.0) ** n, 4)
+            history.append(history_row(n, step, {"min": t, "max": t}))
+        last = history[-1]["max_c"]
+        return {
+            "solution": "transient",
+            "time_s": round(steps * step, 6),
+            "temperature_c": {"min": last, "min_node": 1, "max": last, "max_node": 2},
+            "heat_flux_w_m2": None,
+            "history": history,
+        }
 
     #: The mock's first natural frequency (Hz) and its Euler load (N); mode n
     #: is n^2 times them. Deterministic stand-ins, not engineering results.

@@ -415,6 +415,7 @@ SUPPORT_LEVELS: dict[str, Support] = {
     "mirror_components": _STABLE,
     "add_arc_3_point": _STABLE,
     "add_thermal_load": _STABLE,
+    "set_thermal_transient": _STABLE,
     "create_flow_project": _STABLE,
     "add_flow_boundary": _STABLE,
     "add_flow_goal": _STABLE,

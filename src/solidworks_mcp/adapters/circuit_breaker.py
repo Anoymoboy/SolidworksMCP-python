@@ -970,6 +970,27 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
             error_results_are_failures=False,
         )
 
+    async def set_thermal_transient(
+        self,
+        total_time_s: float,
+        time_step_s: float,
+        initial_temperature_c: float,
+        study: str | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """set_thermal_transient through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "set_thermal_transient",
+            lambda: self.adapter.set_thermal_transient(
+                total_time_s, time_step_s, initial_temperature_c, study
+            ),
+            input_dict={
+                "total_time_s": total_time_s,
+                "time_step_s": time_step_s,
+                "study": study,
+            },
+            error_results_are_failures=False,
+        )
+
     async def create_flow_project(
         self,
         name: str,

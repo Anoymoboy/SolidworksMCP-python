@@ -31,6 +31,7 @@ from ..adapters.solidworks import simulation_modes as _modes
 from ..adapters.solidworks import simulation_probe as _probe
 from ..adapters.solidworks import simulation_setup as _setup
 from ..adapters.solidworks import simulation_thermal as _th
+from ..adapters.solidworks import simulation_transient as _tr
 from .input_compat import CompatInput
 from .tool_boundary import (
     normalize_input,
@@ -291,6 +292,31 @@ class AddThermalLoadInput(CompatInput):
     def model_post_init(self, __context: Any) -> None:
         request = _th.thermal_request(self.load_type, self.value, self.ambient_c)
         self.load_type = request["load_type"]
+
+
+class SetThermalTransientInput(CompatInput):
+    """Input schema for a transient thermal study.
+
+    Attributes:
+        total_time_s (float): How long to simulate, s.
+        time_step_s (float): The time step, s.
+        initial_temperature_c (float): The part's starting temperature, degC.
+        study (str | None): Study name.
+    """
+
+    total_time_s: float = Field(description="How long to simulate, seconds")
+    time_step_s: float = Field(
+        description="The time step, seconds; at most 1000 steps in total_time_s"
+    )
+    initial_temperature_c: float = Field(
+        description="The whole part's temperature at time 0, degC"
+    )
+    study: str | None = _STUDY_FIELD
+
+    def model_post_init(self, __context: Any) -> None:
+        _tr.transient_request(
+            self.total_time_s, self.time_step_s, self.initial_temperature_c
+        )
 
 
 class AddLoadInput(CompatInput):
@@ -1277,6 +1303,49 @@ async def register_simulation_tools(
         )
 
     @mcp.tool()
+    async def set_thermal_transient(
+        input_data: SetThermalTransientInput,
+    ) -> dict[str, Any]:
+        """Make a thermal study transient: temperatures over time from a starting temperature.
+
+        Use it for "how long until it cools to 40 degC" or "how hot after 10
+        minutes". The whole part starts at `initial_temperature_c`; add heat
+        and convection with `add_thermal_load` as for steady state (a
+        transient study needs no fixed temperature or convection: heat into an
+        insulated part is valid). SOLIDWORKS steps backward Euler, so a coarse
+        step lags the exact curve: take 10 or more steps per time constant.
+        Calling it again changes the times and the starting temperature.
+        Needs: an open part with a thermal study (create_study with study_type
+        'thermal'). Changes: the study's solution type and times, and its
+        starting temperature. Returns: `data` with `solution`, `total_time_s`,
+        `time_step_s`, `steps` and `initial_temperature_c` read back; after
+        `run_study`, `get_study_results` adds `history`.
+
+        Args:
+            input_data: `total_time_s`, `time_step_s` and
+                `initial_temperature_c` are required; `study` optional.
+
+        Returns:
+            dict[str, Any]: The study's transient settings, read back.
+        """
+        input_data = normalize_input(input_data, SetThermalTransientInput)
+        _supports("set_thermal_transient")
+        result = await adapter.set_thermal_transient(
+            input_data.total_time_s,
+            input_data.time_step_s,
+            input_data.initial_temperature_c,
+            input_data.study,
+        )
+        require_success(result, context="Failed to make the study transient")
+        data = result.data or {}
+        return _success(
+            result,
+            f"Study {data.get('study')} is transient: {data.get('total_time_s')} s in "
+            f"{data.get('steps')} steps of {data.get('time_step_s')} s from "
+            f"{data.get('initial_temperature_c')} degC",
+        )
+
+    @mcp.tool()
     async def add_remote_load(input_data: AddRemoteLoadInput) -> dict[str, Any]:
         """Add a remote load: a force (N, global X/Y/Z) acting at a point, carried to the part through faces.
 
@@ -1458,7 +1527,7 @@ async def register_simulation_tools(
     async def get_study_results(input_data: StudyInput | None = None) -> dict[str, Any]:
         """Read a solved simulation study's key results: displacement and stress, frequencies, buckling factors or temperatures.
 
-        Check them against a hand estimate before reporting. Needs: a solved study. Read-only. Returns: `data` with
+        Check them against a hand estimate. Needs: a solved study. Read-only. Returns: `data` with
         `study_type`, `mesh` and, for a static study, `displacement_mm`
         (`max_resultant`, min/max of `ux`, `uy`, `uz`), `von_mises_mpa`,
         `factor_of_safety` (`min`) and `reaction_force_n` (summed `{x, y, z}`); on
@@ -1470,10 +1539,10 @@ async def register_simulation_tools(
         are the solids' (`von_mises_scope`). A frequency study gives `modes`
         (`frequency_hz`, `angular_rad_s`, `period_s`, `mass_participation`) and
         `cumulative_mass_participation`. A buckling study gives `modes`
-        (`load_factor`) and `critical_load_factor`, the lowest positive one: the
-        buckling load is the applied loads times it; a negative factor means
+        (`load_factor`) and `critical_load_factor`, the lowest positive: the
+        buckling load is the loads times it; a negative factor means
         buckling only under the reversed loads. Thermal: `temperature_c`,
-        `heat_flux_w_m2`.
+        `heat_flux_w_m2` (transient: `history`).
 
         Args:
             input_data: Optional: `study` (the active one).
@@ -1489,6 +1558,13 @@ async def register_simulation_tools(
         if data.get("study_type") == "thermal":
             temp = data.get("temperature_c") or {}
             flux = data.get("heat_flux_w_m2") or {}
+            if data.get("solution") == "transient":
+                return _success(
+                    result,
+                    f"At {data.get('time_s')} s: temperature {temp.get('min')} to "
+                    f"{temp.get('max')} degC ({len(data.get('history') or [])} steps "
+                    "in history)",
+                )
             return _success(
                 result,
                 f"Temperature {temp.get('min')} to {temp.get('max')} degC; max heat "
@@ -2121,4 +2197,4 @@ async def register_simulation_tools(
             f"Added {len(lids)} lid(s), {data.get('thickness_mm')} mm thick",
         )
 
-    return 27
+    return 28

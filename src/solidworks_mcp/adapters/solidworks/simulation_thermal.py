@@ -87,12 +87,24 @@ def thermal_request(
     return {"load_type": kind, "value": number, "ambient_c": ambient}
 
 
-def missing_for_thermal(material: str | None, kinds: list[str]) -> list[str]:
-    """What a thermal study still needs before it can run."""
+def missing_for_thermal(
+    material: str | None, kinds: list[str], transient: bool = False
+) -> list[str]:
+    """What a thermal study still needs before it can run.
+
+    A transient study needs a starting temperature instead of a boundary:
+    heat into an insulated part is a valid transient.
+    """
     missing = []
     if not material:
         missing.append("a material (set_study_material)")
-    if not any(k in BOUNDARIES for k in kinds):
+    if transient:
+        if "initial_temperature" not in kinds:
+            missing.append(
+                "a starting temperature (set_thermal_transient with "
+                "initial_temperature_c)"
+            )
+    elif not any(k in BOUNDARIES for k in kinds):
         missing.append(
             "a temperature or convection (add_thermal_load): without one the "
             "temperatures have nothing to settle to"
@@ -118,6 +130,12 @@ def minmax(raw: Any) -> dict[str, Any] | None:
 
 def classify(sess: Any, item: Any) -> str | None:
     """Which thermal load an ``ICWLoadsAndRestraints`` item is (None: not thermal)."""
+    from .simulation_transient import INITIAL
+
+    if sess._try(lambda: item.TemperatureValue) is not None and (
+        sess._try(lambda: int(item.TemperatureType)) == INITIAL
+    ):
+        return "initial_temperature"
     for prop, kind in (
         ("TemperatureValue", "temperature"),
         ("ConvectionCoefficient", "convection"),
@@ -143,29 +161,58 @@ def thermal_kinds(sess: Any, study: Any) -> list[str]:
     return kinds
 
 
-def read_thermal_results(sess: Any, results: Any) -> dict[str, Any]:
+def read_thermal_results(
+    sess: Any, results: Any, transient: tuple[float, float] | None = None
+) -> dict[str, Any]:
     """Temperatures (degC) and normal heat flux (W/m^2) of a solved thermal study.
+
+    A transient study (``transient`` is its total time and time step) gives
+    its last step, the ``solution``, and ``history``: each step's time and
+    minimum and maximum temperature.
 
     Raises:
         LookupError: When there are no results.
     """
     from .simulation import _out_int, _variant
+    from .simulation_transient import history_row
 
     if results is None:
         raise LookupError("no results")
-    sess.flag(results, "GetMinMaxThermal")
+    sess.flag(results, "GetMinMaxThermal", "GetMaximumAvailableSteps")
     null = _variant("dispatch", None)
-    temperature = minmax(
-        sess._try(
-            lambda: results.GetMinMaxThermal(_TEMP, _STEP, null, _CELSIUS, _out_int())
+
+    def temperatures(step: int) -> dict[str, Any] | None:
+        return minmax(
+            sess._try(
+                lambda: results.GetMinMaxThermal(
+                    _TEMP, step, null, _CELSIUS, _out_int()
+                )
+            )
         )
-    )
+
+    last, history = _STEP, None
+    if transient is not None:
+        last = int(sess._try(lambda: results.GetMaximumAvailableSteps(), 0) or 0)
+        history = []
+        for step in range(1, last + 1):
+            got = temperatures(step)
+            if got is not None:
+                history.append(history_row(step, transient[1], got))
+    temperature = temperatures(last) if last >= 1 else None
     if temperature is None:
         raise LookupError("no results")
     flux = minmax(
-        sess._try(lambda: results.GetMinMaxThermal(_HFLUXN, _STEP, null, 0, _out_int()))
+        sess._try(lambda: results.GetMinMaxThermal(_HFLUXN, last, null, 0, _out_int()))
     )
-    return {"temperature_c": temperature, "heat_flux_w_m2": flux}
+    payload: dict[str, Any] = {"temperature_c": temperature, "heat_flux_w_m2": flux}
+    if history is not None:
+        payload = {
+            "solution": "transient",
+            "time_s": round(last * transient[1], 6),  # type: ignore[index]
+            **payload,
+            "history": history,
+        }
+    return payload
 
 
 class SolidWorksSimulationThermalMixin:

@@ -1360,6 +1360,22 @@ class SolidWorksAdapter(ABC):
         """
         return self._not_implemented("add_thermal_load")
 
+    async def set_thermal_transient(
+        self,
+        total_time_s: float,
+        time_step_s: float,
+        initial_temperature_c: float,
+        study: str | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Make a thermal study transient, with a starting temperature on the part.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``study``, ``solution``,
+            ``total_time_s``, ``time_step_s``, ``steps`` and
+            ``initial_temperature_c`` read back.
+        """
+        return self._not_implemented("set_thermal_transient")
+
     async def create_flow_project(
         self,
         name: str,
