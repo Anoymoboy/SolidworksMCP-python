@@ -461,6 +461,23 @@ DEFAULT_RULES: tuple[ErrorRule, ...] = (
         ),
     ),
     ErrorRule(
+        error_type=INVALID_INPUT,
+        hint="export_parasolid writes .x_t or .x_b; export_3mf writes .3mf.",
+        patterns=(r"file_path must (be a path ending|end) in \.(x_t|3mf)",),
+    ),
+    ErrorRule(
+        error_type=OPERATION_FAILED,
+        hint=(
+            "Check the folder can be written and a part or assembly is active "
+            "(get_model_info), then export again."
+        ),
+        patterns=(
+            r"SOLIDWORKS did not write",
+            r"does not read as a Parasolid text file",
+            r"is not a 3MF package|holds no 3D model|3MF file holds no mesh",
+        ),
+    ),
+    ErrorRule(
         error_type="excel_unavailable",
         hint=(
             "Design tables are Excel sheets inside the part: install and license "

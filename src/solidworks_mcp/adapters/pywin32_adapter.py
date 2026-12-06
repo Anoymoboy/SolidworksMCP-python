@@ -2806,6 +2806,8 @@ class PyWin32Adapter(
                 "jpg": 5,  # swSaveAsJPEG
                 "glb": 41,  # swSaveAsGLTF (binary GLTF, SW 2023+)
                 "gltf": 41,  # same enum value, text GLTF
+                "parasolid": 0,  # .x_t / .x_b, inferred from the extension
+                "3mf": 0,  # .3mf, inferred from the extension
             }
 
             format_lower = format_type.lower()

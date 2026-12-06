@@ -241,6 +241,8 @@ SUPPORT_LEVELS: dict[str, Support] = {
     "export_pdf": _EXPORT_FORMAT,
     "export_step": _EXPORT_FORMAT,
     "export_stl": _EXPORT_FORMAT,
+    "export_parasolid": _STABLE,
+    "export_3mf": _STABLE,
     # file_management
     "activate_document": _STABLE,
     "batch_file_operations": _PLANNED,

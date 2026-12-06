@@ -1,8 +1,8 @@
 {
  "tools": {
-  "total": 283,
+  "total": 285,
   "by_level": {
-   "stable": 224,
+   "stable": 226,
    "beta": 21,
    "experimental": 9,
    "planned": 29
@@ -1024,6 +1024,13 @@
     "summary": "Close the open sketch so a feature can use it."
    },
    {
+    "name": "export_3mf",
+    "family": "export",
+    "level": "stable",
+    "reason": "",
+    "summary": "Export the active part or assembly to 3MF for 3D printing, with units, and read the mesh back."
+   },
+   {
     "name": "export_dwg",
     "family": "export",
     "level": "beta",
@@ -1050,6 +1057,13 @@
     "level": "stable",
     "reason": "",
     "summary": "Save a picture of the active model in a standard view, as PNG or JPG, at a chosen size."
+   },
+   {
+    "name": "export_parasolid",
+    "family": "export",
+    "level": "stable",
+    "reason": "",
+    "summary": "Export the active part or assembly to Parasolid (.x_t text or .x_b binary), the native solid format many CAD and CAM tools read."
    },
    {
     "name": "export_pdf",

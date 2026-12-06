@@ -4175,6 +4175,20 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
                 encoding="utf-8",
             )
 
+        if format_lower in ("parasolid", "3mf"):
+            import pathlib
+            import zipfile
+
+            from .solidworks import export_formats as _ef
+
+            out = pathlib.Path(file_path)
+            out.parent.mkdir(parents=True, exist_ok=True)
+            if format_lower == "3mf":
+                with zipfile.ZipFile(out, "w") as package:
+                    package.writestr("3D/3dmodel.model", _ef.box_3mf(60.0, 40.0, 10.0))
+            else:
+                out.write_bytes(b"**ABC**\n**PARASOLID mock block 60 x 40 x 10**\n")
+
         return AdapterResult(
             status=AdapterResultStatus.SUCCESS,
             data=None,
