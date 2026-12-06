@@ -2321,6 +2321,18 @@ Measured on SOLIDWORKS 2025 with Excel licensed
 - With Excel's licence expired, `SetEntryText` raises Excel's licence
   error; the tools report `excel_unavailable` when no worksheet opens.
 
+## 70. Parasolid and 3MF export
+
+Measured on SOLIDWORKS 2025 (`spikes/export/probe_export_formats.py`):
+
+- `SaveAs3(path, 0, Silent)` writes `.x_t`, `.x_b`, `.3mf` (and `.sat`) by
+  the extension, but **returns 0 even when the file is written**: judge the
+  export by the file.
+- A text Parasolid file starts with the `**PARASOLID` banner; both
+  encodings import back with `LoadFile4` (#68).
+- A 3MF file is a zip with `3D/3dmodel.model` (`unit="millimeter"`), the
+  mesh (`vertex`, `triangle`) and a thumbnail.
+
 ## Adapter wiring traps — not COM, same silent-failure shape
 
 These are not SolidWorks issues, but they fail the same way: the code imports, the tests

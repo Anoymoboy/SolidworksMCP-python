@@ -530,10 +530,10 @@ Extends `IModelDoc2` for drawings: sheets, views, annotations, BOM tables, revis
 | PDF export | Implemented | `export_pdf` |
 | DWG/DXF export | Implemented | `export_dwg` |
 | Image export (JPG/PNG) | Implemented | `export_image` |
-| 3MF export | **Missing** (Medium) | Additive manufacturing format |
+| 3MF export (`SaveAs3`, .3mf) | Implemented | `export_3mf` (mesh read back) |
 | OBJ export | **Missing** (Low) | Mesh exchange format |
 | ACIS (SAT) export | **Missing** (Low) | ACIS solid exchange |
-| Parasolid export | **Missing** (Low) | Parasolid kernel exchange |
+| Parasolid export (`SaveAs3`, .x_t / .x_b) | Implemented | `export_parasolid` |
 | VRML export | **Missing** (Low) | Legacy 3D web format |
 | AMF export | **Missing** (Low) | Additive manufacturing format v2 |
 | DXF flat-pattern export | Implemented | `export_flat_pattern` |
@@ -753,7 +753,7 @@ refuses curved edges with the reason. `export_flat_pattern` writes the DXF.
 | ~~Cut-revolve, cut-sweep, cut-loft~~ | `FeatureRevolve2`, `InsertCutSwept5`, `InsertCutBlend` | Done: `create_cut_revolve`, `create_cut_sweep`, `create_cut_loft` |
 | `InsertThicken` | `IFeatureManager::InsertThicken` | Thicken surface to solid |
 | ~~List faces / face area~~ | `IBody2::GetFaces` / `IFace2::GetArea` | Done: `list_faces` |
-| 3MF export | `IModelDoc2::SaveAs4` with 3MF type | 3D printing |
+| ~~3MF export~~ | `SaveAs3` with .3mf | Done: `export_3mf` |
 | Import STEP/IGES | `ISldWorks::OpenDoc6` with neutral format | Receive supplier files |
 | Select active document | `ISldWorks::ActivateDoc3` | Multi-document workflows |
 | List open documents | `ISldWorks::GetDocuments` | Multi-document context |

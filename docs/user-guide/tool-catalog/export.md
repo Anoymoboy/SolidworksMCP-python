@@ -4,7 +4,7 @@ Convert SolidWorks models to industry-standard interchange and manufacturing for
 
 > **Prerequisite:** An active document or a valid file path to an existing model.
 
-**Total tools in this category: 7**
+**Total tools in this category: 9**
 
 ---
 
@@ -55,6 +55,37 @@ Export the active document to IGES, like File > Save As with the IGES type.
   "format_type": "step"
 }
 ```
+
+---
+
+### `export_parasolid`
+
+Export the active part or assembly to Parasolid: `.x_t` (text) or `.x_b`
+(binary), the native solid format many CAD and CAM systems read without a
+translation. The reply gives the file's encoding and size (a text file's
+banner is checked); `import_model` reads it back.
+
+```json
+{"file_path": "C:/out/bracket.x_t"}
+```
+
+A 60 x 40 x 10 mm block exported to both imported back as one body of
+24 000 mm³ (measured live).
+
+---
+
+### `export_3mf`
+
+Export the active part or assembly to 3MF for 3D printing. Unlike STL, 3MF
+carries its unit; the reply reads the package back: `unit`, `objects`,
+`vertices`, `triangles` and the mesh's `bounding_box_mm`.
+
+```json
+{"file_path": "C:/out/bracket.3mf"}
+```
+
+The block read back as 12 triangles and a 60 x 40 x 10 mm box in
+millimetres (measured live).
 
 ---
 

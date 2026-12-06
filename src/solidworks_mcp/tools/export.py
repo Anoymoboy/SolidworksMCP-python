@@ -10,8 +10,11 @@ from fastmcp import FastMCP
 from pydantic import BaseModel, Field
 
 from ..adapters.base import SolidWorksAdapter
+from ..adapters.solidworks import export_formats as _ef
 from .input_compat import CompatInput
 from .tool_boundary import (
+    InvalidInputError,
+    ToolOperationError,
     UnsupportedOperationError,
     normalize_input,
     require_capability,
@@ -45,6 +48,16 @@ class ExportFileInput(CompatInput):
     options: dict[str, Any] | None = Field(
         default=None, description="Format-specific export options"
     )
+
+
+class ExportReadBackInput(CompatInput):
+    """Input schema for an export that is read back.
+
+    Attributes:
+        file_path (str): Where to write the file.
+    """
+
+    file_path: str = Field(description="Full path for the exported file")
 
 
 class ExportImageInput(CompatInput):
@@ -700,5 +713,78 @@ async def register_export_tools(
             "execution_time": result.execution_time,
         }
 
-    tool_count = 7  # Number of tools registered
+    def _checked(file_path: str, kind: str) -> str:
+        try:
+            return _ef.checked_path(file_path, kind)
+        except ValueError as exc:
+            raise InvalidInputError(str(exc)) from exc
+
+    def _read_back(path: str, kind: str) -> dict[str, Any]:
+        try:
+            return (
+                _ef.read_parasolid(path) if kind == "parasolid" else _ef.read_3mf(path)
+            )
+        except RuntimeError as exc:
+            raise ToolOperationError(str(exc)) from exc
+
+    @mcp.tool()
+    async def export_parasolid(input_data: ExportReadBackInput) -> dict[str, Any]:
+        """Export the active part or assembly to Parasolid (.x_t text or .x_b binary), the native solid format many CAD and CAM tools read.
+
+        Use it when the receiver's system is Parasolid-based and should get
+        the solids without a translation through STEP; `import_model` reads
+        it back. Needs: an open, active part or assembly. Changes: writes the
+        file (its folder is made, a file already there is replaced). Returns:
+        `data` with `file_path`, `format`, `encoding` and `file_size_bytes`.
+
+        Args:
+            input_data: `file_path` ending in .x_t or .x_b is required.
+
+        Returns:
+            dict[str, Any]: The file written, read back.
+        """
+        input_data = normalize_input(input_data, ExportReadBackInput)
+        path = _checked(input_data.file_path, "parasolid")
+        result = await adapter.export_file(path, "parasolid")
+        require_success(result, context="Failed to export Parasolid")
+        found = _read_back(path, "parasolid")
+        return {
+            "status": "success",
+            "message": f"Exported Parasolid ({found['encoding']}, "
+            f"{found['file_size_bytes']} bytes): {found['file_path']}",
+            "data": found,
+            "execution_time": result.execution_time,
+        }
+
+    @mcp.tool()
+    async def export_3mf(input_data: ExportReadBackInput) -> dict[str, Any]:
+        """Export the active part or assembly to 3MF for 3D printing, with units, and read the mesh back.
+
+        3MF carries its unit (millimetres here) and a clean triangle mesh,
+        where STL has neither. The reply reads the package back so you can
+        check the size before printing. Needs: an open, active part or
+        assembly. Changes: writes the file. Returns: `data` with `file_path`,
+        `file_size_bytes`, `unit`, `objects`, `vertices`, `triangles` and
+        `bounding_box_mm`.
+
+        Args:
+            input_data: `file_path` ending in .3mf is required.
+
+        Returns:
+            dict[str, Any]: The file written, read back.
+        """
+        input_data = normalize_input(input_data, ExportReadBackInput)
+        path = _checked(input_data.file_path, "3mf")
+        result = await adapter.export_file(path, "3mf")
+        require_success(result, context="Failed to export 3MF")
+        found = _read_back(path, "3mf")
+        return {
+            "status": "success",
+            "message": f"Exported 3MF: {found['triangles']} triangles, box "
+            f"{found['bounding_box_mm']} mm: {found['file_path']}",
+            "data": found,
+            "execution_time": result.execution_time,
+        }
+
+    tool_count = 9  # Number of tools registered
     return tool_count

@@ -1,6 +1,6 @@
 # Tools Overview
 
-The SolidWorks MCP Server provides 283 specialized tools for CAD automation. This page is a navigation map, not a tutorial.
+The SolidWorks MCP Server provides 285 specialized tools for CAD automation. This page is a navigation map, not a tutorial.
 
 ## Read this first
 
@@ -51,9 +51,9 @@ The SolidWorks MCP Server provides 283 specialized tools for CAD automation. Thi
 
     ---
 
-    Multi-format export including STEP, IGES, STL, PDF, DWG, and image formats.
+    Multi-format export including STEP, IGES, Parasolid, STL, 3MF, PDF, DWG, and image formats.
 
-    [**7 tools available** :octicons-arrow-right-24:](#export-tools)
+    [**9 tools available** :octicons-arrow-right-24:](#export-tools)
 
 - :material-code-braces:{ .lg .middle } **VBA Generation**
 
@@ -164,7 +164,7 @@ The SolidWorks MCP Server provides 283 specialized tools for CAD automation. Thi
 | **Drawing Automation** | 7 | Medium | Model dimensions without overlaps, BOMs, sheet scale, A3 drawing packages, GD&T frames and datum tags |
 | **Engineering Data** | 8 | Medium | Dimensions, measuring, materials and properties |
 | **Analysis** | 6 | High | Engineering validation and analysis |
-| **Export** | 7 | Low | File format conversion and sharing |
+| **Export** | 9 | Low | File format conversion and sharing (Parasolid and 3MF read back) |
 | **Automation** | 7 | High | Workflow orchestration and batch processing |
 | **File Management** | 20 | Low | File operations, STEP/IGES/Parasolid import, session, and organization |
 | **VBA Generation** | 10 | Very High | Complex operation automation |
@@ -175,7 +175,7 @@ The SolidWorks MCP Server provides 283 specialized tools for CAD automation. Thi
 | **Configurations** | 11 | Medium | Variants of a part, dimension values per configuration, design tables, and equations, read back |
 | **Simulation** | 19 | High | Static, frequency and buckling studies on parts and assemblies, frames, contacts, bolts and pins, and changing a setup |
 
-**Total: 283 Tools**
+**Total: 285 Tools**
 
 ## Tool Design Principles
 
