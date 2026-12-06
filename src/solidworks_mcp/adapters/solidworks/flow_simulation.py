@@ -40,6 +40,10 @@ TEMPLATE_DIR = r"C:\ProgramData\COSMOS Applications\Flow Simulation {year}\templ
 BOUNDARY_FEATURE, SURFACE_GOAL = 2, 12
 #: ``nikParametersTypes_e``: the boundary condition's type.
 CONDITION_PARAM = 41
+#: ``nikParametersTypes_e``: the fluid temperature at an opening (K).
+TEMPERATURE_PARAM = 10
+#: The fluid temperature range accepted (K).
+_TEMPERATURE_K = (1.0, 5000.0)
 #: ``nikFeatureTopolReferenceTypes_e`` that took the selected faces.
 FROM_SELECTION = 0
 
@@ -62,6 +66,7 @@ GOALS: dict[str, tuple[int, str, bool]] = {
     "dynamic_pressure": (19, "Pa", False),
     "velocity": (21, "m/s", False),
     "temperature": (4, "K", False),
+    "solid_temperature": (1, "K", False),
     "volume_flow": (17, "m^3/s", True),
     "mass_flow": (6, "kg/s", True),
 }
@@ -136,11 +141,14 @@ def template_path(template: Any, year: str) -> str:
     return template
 
 
-def boundary_request(condition: Any, value: Any) -> dict[str, Any]:
+def boundary_request(
+    condition: Any, value: Any, temperature_k: Any = None
+) -> dict[str, Any]:
     """The checked boundary condition.
 
     Raises:
-        ValueError: For an unknown condition or a value that is not above 0.
+        ValueError: For an unknown condition, a value that is not above 0, or
+            a temperature that is out of range or on an outlet.
     """
     kind = _key(condition, "condition", BOUNDARIES)
     if (
@@ -152,6 +160,22 @@ def boundary_request(condition: Any, value: Any) -> dict[str, Any]:
         unit = BOUNDARIES[kind][2]
         raise ValueError(f"value must be a number above 0 ({unit}).")
     code, param, unit, role = BOUNDARIES[kind]
+    temperature = None
+    if temperature_k is not None:
+        low, high = _TEMPERATURE_K
+        if (
+            isinstance(temperature_k, bool)
+            or not isinstance(temperature_k, (int, float))
+            or not low <= temperature_k <= high
+        ):
+            raise ValueError(
+                f"temperature_k must be a fluid temperature from {low:g} to {high:g} K."
+            )
+        if role == "outlet":
+            raise ValueError(
+                "temperature_k applies to inlets and pressure openings, not outlets."
+            )
+        temperature = float(temperature_k)
     return {
         "condition": kind,
         "code": code,
@@ -159,6 +183,7 @@ def boundary_request(condition: Any, value: Any) -> dict[str, Any]:
         "unit": unit,
         "role": role,
         "value": float(value),
+        "temperature_k": temperature,
     }
 
 
@@ -210,6 +235,20 @@ def missing_for_run(conditions: list[str], goals: int) -> list[str]:
 
 
 # ---- COM side ---------------------------------------------------------------------
+
+
+def set_value(param: Any, value: float, unit: str) -> float:
+    """Set a parameter's SI value and return it read back.
+
+    Raises:
+        RuntimeError: When Flow Simulation refuses it or keeps another value.
+    """
+    if param is None or param.SetValue(value) != 0:
+        raise RuntimeError(f"Flow Simulation refused {value} {unit}.")
+    read = float(call(param, "Value"))
+    if abs(read - value) > 1e-9 * max(1.0, abs(value)):
+        raise RuntimeError(f"Flow Simulation set {read}, not {value} {unit}.")
+    return read
 
 
 def _nik() -> Any:
@@ -462,13 +501,14 @@ class SolidWorksFlowSimulationMixin:
         condition: str,
         value: float,
         project: str | None = None,
+        temperature_k: float | None = None,
     ) -> Any:
         """See ``SolidWorksAdapter.add_flow_boundary``."""
         from .simulation import _invalid, validate_faces
 
         try:
             items = validate_faces(faces)
-            request = boundary_request(condition, value)
+            request = boundary_request(condition, value, temperature_k)
         except ValueError as exc:
             return _invalid(str(exc))
         failure = flow_doc_problem(self, "add_flow_boundary")
@@ -481,22 +521,24 @@ class SolidWorksFlowSimulationMixin:
             kind = sess.parameters(feature).get(CONDITION_PARAM)
             if kind is None or kind.SetLongValue(request["code"]) != 0:
                 raise RuntimeError(f"Flow Simulation refused a {request['condition']}.")
-            param = sess.parameters(feature).get(request["param"])
-            if param is None or param.SetValue(request["value"]) != 0:
-                raise RuntimeError(
-                    f"Flow Simulation refused {request['value']} {request['unit']}."
-                )
-            read = float(call(param, "Value"))
-            if abs(read - request["value"]) > 1e-9 * max(1.0, abs(request["value"])):
-                raise RuntimeError(
-                    f"Flow Simulation set {read}, not {request['value']} {request['unit']}."
+            read = set_value(
+                sess.parameters(feature).get(request["param"]),
+                request["value"],
+                request["unit"],
+            )
+            fluid_k = None
+            if request["temperature_k"] is not None:
+                fluid_k = set_value(
+                    sess.parameters(feature).get(TEMPERATURE_PARAM),
+                    request["temperature_k"],
+                    "K",
                 )
             references = sess.take_faces(feature, items)
             if not target.AddTemporaryFeature(feature):
                 raise RuntimeError(
                     "Flow Simulation did not add the boundary condition."
                 )
-            return {
+            reply = {
                 "project": str(call(target, "Name")),
                 "name": str(call(feature, "Name")),
                 "condition": request["condition"],
@@ -504,6 +546,9 @@ class SolidWorksFlowSimulationMixin:
                 "unit": request["unit"],
                 "faces": references,
             }
+            if fluid_k is not None:
+                reply["temperature_k"] = fluid_k
+            return reply
 
         return self._flow("add_flow_boundary", _add)
 

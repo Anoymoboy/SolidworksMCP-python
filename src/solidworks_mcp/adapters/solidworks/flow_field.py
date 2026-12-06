@@ -27,6 +27,8 @@ QUANTITIES: dict[str, tuple[int, str]] = {
     "total_pressure": (1, "Pa"),
     "dynamic_pressure": (2, "Pa"),
     "temperature": (3, "K"),
+    "fluid_temperature": (74, "K"),
+    "solid_temperature": (75, "K"),
     "density": (4, "kg/m^3"),
     "velocity": (5, "m/s"),
     "velocity_x": (6, "m/s"),

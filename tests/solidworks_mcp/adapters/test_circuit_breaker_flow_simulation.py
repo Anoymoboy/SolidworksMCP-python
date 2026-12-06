@@ -11,7 +11,9 @@ from solidworks_mcp.adapters.circuit_breaker import CircuitBreakerAdapter
 
 _CALLS: dict[str, tuple[Any, ...]] = {
     "create_flow_project": ("Pipe", "internal_water"),
-    "add_flow_boundary": (["pr1:a"], "inlet_velocity", 0.01, "Pipe"),
+    "add_flow_boundary": (["pr1:a"], "inlet_velocity", 0.01, "Pipe", 300.0),
+    "set_flow_heat_transfer": (True, r"Pre-Defined\Metals\Aluminum", "Pipe"),
+    "add_flow_heat_source": (["pr1:a"], "power", 1.0, "Pipe"),
     "add_flow_goal": (["pr1:a"], "static_pressure", "average", "Pipe"),
     "run_flow_project": ("Pipe",),
     "get_flow_results": ("Pipe",),

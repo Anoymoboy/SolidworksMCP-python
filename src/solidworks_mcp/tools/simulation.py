@@ -18,6 +18,7 @@ from pydantic import Field
 
 from ..adapters.base import AdapterResult, SolidWorksAdapter
 from ..adapters.solidworks import flow_field as _field
+from ..adapters.solidworks import flow_heat as _heat
 from ..adapters.solidworks import flow_simulation as _flow
 from ..adapters.solidworks import simulation as _sim
 from ..adapters.solidworks import simulation_assembly as _asm
@@ -641,6 +642,7 @@ class AddFlowBoundaryInput(CompatInput):
         condition (str): The boundary condition.
         value (float): Its value, SI.
         project (str | None): Project name.
+        temperature_k (float | None): Fluid temperature at the opening, K.
     """
 
     faces: list[_FaceItem] = Field(description=_FACES_DESCRIPTION)
@@ -652,9 +654,61 @@ class AddFlowBoundaryInput(CompatInput):
     )
     value: float = Field(description="The value in SI units (m/s, m^3/s, kg/s or Pa)")
     project: str | None = _PROJECT_FIELD
+    temperature_k: float | None = Field(
+        default=None,
+        description="Inlets and pressure openings: the temperature of the fluid "
+        "coming in, K (the template's 293.2 K when omitted)",
+    )
 
     def model_post_init(self, __context: Any) -> None:
-        self.condition = _flow.boundary_request(self.condition, self.value)["condition"]
+        self.condition = _flow.boundary_request(
+            self.condition, self.value, self.temperature_k
+        )["condition"]
+
+
+class SetFlowHeatTransferInput(CompatInput):
+    """Input schema for heat transfer in solids.
+
+    Attributes:
+        conduction (bool): Heat conduction in the part's solid.
+        solid_material (str | None): Engineering-database solid.
+        project (str | None): Project name.
+    """
+
+    conduction: bool = Field(
+        description="True: heat conducts through the part's solid as well as the "
+        "fluid (needed for heat sources on outer faces); false: walls only"
+    )
+    solid_material: str | None = Field(
+        default=None,
+        description="The part's solid in Flow Simulation's engineering database, "
+        "e.g. 'Metals\\Aluminum', 'Metals\\Copper' or 'Alloys\\Steel Stainless 321' "
+        "('Pre-Defined\\' is added)",
+    )
+    project: str | None = _PROJECT_FIELD
+
+    def model_post_init(self, __context: Any) -> None:
+        if self.solid_material is not None:
+            self.solid_material = _heat.material_path(self.solid_material)
+
+
+class AddFlowHeatSourceInput(CompatInput):
+    """Input schema for a surface heat source.
+
+    Attributes:
+        faces (list[_FaceItem]): Face ids or mm points.
+        kind (str): power or heat_flux.
+        value (float): W or W/m^2; negative takes heat out.
+        project (str | None): Project name.
+    """
+
+    faces: list[_FaceItem] = Field(description=_FACES_DESCRIPTION)
+    kind: str = Field(description="'power' (W over the faces) or 'heat_flux' (W/m^2)")
+    value: float = Field(description="W or W/m^2; negative takes heat out")
+    project: str | None = _PROJECT_FIELD
+
+    def model_post_init(self, __context: Any) -> None:
+        self.kind = _heat.source_request(self.kind, self.value)["kind"]
 
 
 class AddFlowGoalInput(CompatInput):
@@ -670,7 +724,8 @@ class AddFlowGoalInput(CompatInput):
     faces: list[_FaceItem] = Field(description=_FACES_DESCRIPTION)
     parameter: str = Field(
         description="static_pressure, total_pressure, dynamic_pressure (Pa), "
-        "velocity (m/s), temperature (K), volume_flow (m^3/s) or mass_flow (kg/s)"
+        "velocity (m/s), temperature (K, the fluid), solid_temperature (K), "
+        "volume_flow (m^3/s) or mass_flow (kg/s)"
     )
     calculate: str | None = Field(
         default=None,
@@ -705,9 +760,10 @@ class GetFlowFieldInput(CompatInput):
 
     quantities: list[str] | None = Field(
         default=None,
-        description="pressure, total_pressure, dynamic_pressure (Pa), temperature "
-        "(K), density (kg/m^3), velocity, velocity_x, velocity_y, velocity_z "
-        "(m/s) or vorticity (1/s); pressure and velocity when omitted",
+        description="pressure, total_pressure, dynamic_pressure (Pa), temperature, "
+        "fluid_temperature, solid_temperature (K), density (kg/m^3), velocity, "
+        "velocity_x, velocity_y, velocity_z (m/s) or vorticity (1/s); pressure "
+        "and velocity when omitted",
     )
     points_mm: list[list[float]] | None = Field(
         default=None,
@@ -1624,7 +1680,11 @@ async def register_simulation_tools(
         input_data = normalize_input(input_data, AddFlowBoundaryInput)
         _supports("add_flow_boundary")
         result = await adapter.add_flow_boundary(
-            input_data.faces, input_data.condition, input_data.value, input_data.project
+            input_data.faces,
+            input_data.condition,
+            input_data.value,
+            input_data.project,
+            input_data.temperature_k,
         )
         require_success(result, context="Failed to add the flow boundary")
         data = result.data or {}
@@ -1756,4 +1816,72 @@ async def register_simulation_tools(
         tail = f"; {inside} of {len(points)} point(s) in the fluid" if points else ""
         return _success(result, ranges + tail)
 
-    return 21
+    @mcp.tool()
+    async def set_flow_heat_transfer(
+        input_data: SetFlowHeatTransferInput,
+    ) -> dict[str, Any]:
+        """Turn heat conduction through the part's solid on or off in a flow project.
+
+        With conduction on, heat put into outer faces (`add_flow_heat_source`)
+        travels through the walls into the fluid, and the solid gets
+        temperatures too; it needs the solid's material from Flow
+        Simulation's engineering database (`solid_material`, e.g.
+        'Metals\\Aluminum'). Needs: a flow project. Changes: the project's
+        heat settings. Returns: `data` with `conduction` and `solid_material`
+        read back.
+
+        Args:
+            input_data: `conduction` required; `solid_material` and `project`
+                optional.
+
+        Returns:
+            dict[str, Any]: The settings, read back.
+        """
+        input_data = normalize_input(input_data, SetFlowHeatTransferInput)
+        _supports("set_flow_heat_transfer")
+        result = await adapter.set_flow_heat_transfer(
+            input_data.conduction, input_data.solid_material, input_data.project
+        )
+        require_success(result, context="Failed to set heat transfer")
+        data = result.data or {}
+        state = "on" if data.get("conduction") else "off"
+        return _success(
+            result,
+            f"Heat conduction in solids {state}; solid {data.get('solid_material')}",
+        )
+
+    @mcp.tool()
+    async def add_flow_heat_source(
+        input_data: AddFlowHeatSourceInput,
+    ) -> dict[str, Any]:
+        """Put heat into faces of a flow project: a power (W) or a heat flux (W/m^2).
+
+        For a heated pipe, a hot chip or a cooled plate; a negative value takes
+        heat out. On an outer face the heat reaches the fluid only through the
+        solid, so turn conduction on first (`set_flow_heat_transfer`). Then
+        read temperatures with `add_flow_goal` (temperature with calculate
+        'bulk_average' on an outlet: the mixed fluid temperature;
+        solid_temperature on a face) or `get_flow_field`. Needs: a flow
+        project. Changes: adds the source. Returns: `data` with `name`,
+        `kind`, `value` and `unit` read back, and `faces`.
+
+        Args:
+            input_data: `faces`, `kind` and `value` required; `project` optional.
+
+        Returns:
+            dict[str, Any]: The source, read back.
+        """
+        input_data = normalize_input(input_data, AddFlowHeatSourceInput)
+        _supports("add_flow_heat_source")
+        result = await adapter.add_flow_heat_source(
+            input_data.faces, input_data.kind, input_data.value, input_data.project
+        )
+        require_success(result, context="Failed to add the heat source")
+        data = result.data or {}
+        return _success(
+            result,
+            f"Added {data.get('name')}: {data.get('value')} {data.get('unit')} on "
+            f"{len(data.get('faces') or [])} face(s)",
+        )
+
+    return 23

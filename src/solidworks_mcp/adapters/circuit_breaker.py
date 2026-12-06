@@ -989,11 +989,14 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
         condition: str,
         value: float,
         project: str | None = None,
+        temperature_k: float | None = None,
     ) -> AdapterResult[dict[str, Any]]:
         """add_flow_boundary through circuit breaker."""
         return await self._execute_with_circuit_breaker(
             "add_flow_boundary",
-            lambda: self.adapter.add_flow_boundary(faces, condition, value, project),
+            lambda: self.adapter.add_flow_boundary(
+                faces, condition, value, project, temperature_k
+            ),
             input_dict={"condition": condition, "value": value, "project": project},
             error_results_are_failures=False,
         )
@@ -1052,6 +1055,37 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
             "get_flow_field",
             lambda: self.adapter.get_flow_field(quantities, points_mm, project),
             input_dict={"quantities": quantities, "project": project},
+            error_results_are_failures=False,
+        )
+
+    async def set_flow_heat_transfer(
+        self,
+        conduction: bool,
+        solid_material: str | None = None,
+        project: str | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """set_flow_heat_transfer through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "set_flow_heat_transfer",
+            lambda: self.adapter.set_flow_heat_transfer(
+                conduction, solid_material, project
+            ),
+            input_dict={"conduction": conduction, "solid_material": solid_material},
+            error_results_are_failures=False,
+        )
+
+    async def add_flow_heat_source(
+        self,
+        faces: list[Any],
+        kind: str,
+        value: float,
+        project: str | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """add_flow_heat_source through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "add_flow_heat_source",
+            lambda: self.adapter.add_flow_heat_source(faces, kind, value, project),
+            input_dict={"kind": kind, "value": value, "project": project},
             error_results_are_failures=False,
         )
 

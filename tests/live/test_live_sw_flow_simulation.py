@@ -52,8 +52,8 @@ def _goal(goals: list[dict], words: str) -> float:
     return next(g["value"] for g in goals if words in g["name"])
 
 
-@pytest.mark.asyncio
-async def test_laminar_pipe_flow(scratch, tmp_path, capfd):
+async def _pipe(scratch, tmp_path, name):  # noqa: ANN001, ANN202
+    """The closed pipe, saved; the tools."""
     from solidworks_mcp.adapters.base import RevolveParameters
 
     adapter = scratch.adapter
@@ -65,9 +65,15 @@ async def test_laminar_pipe_flow(scratch, tmp_path, capfd):
         assert (await adapter.add_line(x1, y1, x2, y2)).is_success
     assert (await adapter.exit_sketch()).is_success
     assert (await adapter.create_revolve(RevolveParameters(angle=360))).is_success
-    path = str(tmp_path / "flow_pipe.SLDPRT")
+    path = str(tmp_path / f"{name}.SLDPRT")
     scratch.written_files.append(path)
     assert (await adapter.save_file(path)).is_success
+    return tools
+
+
+@pytest.mark.asyncio
+async def test_laminar_pipe_flow(scratch, tmp_path, capfd):
+    tools = await _pipe(scratch, tmp_path, "flow_pipe")
     boundary, goal = tools["add_flow_boundary"], tools["add_flow_goal"]
 
     await _ok(tools["create_flow_project"], {"name": "Velocity"}, "project")
@@ -154,3 +160,87 @@ async def test_laminar_pipe_flow(scratch, tmp_path, capfd):
     )
     assert wall["in_fluid"] is False and wall["velocity"] is None
     assert late["velocity"] <= field["quantities"]["velocity"]["max"] < 2.05 * _V
+
+
+_CP = 4180.0  # water at 300 K, J/kg.K
+
+
+@pytest.mark.asyncio
+async def test_heated_pipe(scratch, tmp_path, capfd):
+    """Water in at 300 K, 1 W on the outer face of an aluminium pipe.
+
+    With conduction in the solid, all of it reaches the water (the outer
+    faces are otherwise insulated): the outlet's bulk temperature rises by
+    P / (m cp) with m the solved mass flow (+-8 %; the probe read 0.294 K
+    against 0.309 K: some heat conducts back out through the inlet).
+    """
+    tools = await _pipe(scratch, tmp_path, "flow_heat")
+    boundary, goal = tools["add_flow_boundary"], tools["add_flow_goal"]
+
+    await _ok(tools["create_flow_project"], {"name": "Heat"}, "project")
+    warm = await _ok(
+        boundary,
+        {
+            "faces": [_INLET],
+            "condition": "inlet_velocity",
+            "value": _V,
+            "temperature_k": 300,
+        },
+        "inlet at 300 K",
+    )
+    await _ok(
+        boundary,
+        {"faces": [_OUTLET], "condition": "environment_pressure", "value": 101325},
+        "outlet",
+    )
+    refused = await tools["set_flow_heat_transfer"]({"conduction": True})
+    heat = await _ok(
+        tools["set_flow_heat_transfer"],
+        {"conduction": True, "solid_material": r"Metals\Aluminum"},
+        "conduction, aluminium",
+    )
+    source = await _ok(
+        tools["add_flow_heat_source"],
+        {"faces": [[15.0, 100.0, 0.0]], "kind": "power", "value": 1.0},
+        "1 W on the outside",
+    )
+    for face, label in ((_OUTLET, "T out"), (_INLET, "T in")):
+        await _ok(
+            goal,
+            {"faces": [face], "parameter": "temperature", "calculate": "bulk_average"},
+            label,
+        )
+    await _ok(goal, {"faces": [_OUTLET], "parameter": "mass_flow"}, "m out")
+    await _ok(
+        goal,
+        {
+            "faces": [[15.0, 100.0, 0.0]],
+            "parameter": "solid_temperature",
+            "calculate": "maximum",
+        },
+        "wall max",
+    )
+    solved = await _ok(tools["run_flow_project"], {}, "solve")
+    field = await _ok(
+        tools["get_flow_field"],
+        {"quantities": ["solid_temperature", "fluid_temperature"]},
+        "temperatures",
+    )
+
+    goals = solved["goals"]
+    t_out = _goal(goals, "Temperature (Fluid) 1")
+    t_in = _goal(goals, "Temperature (Fluid) 2")
+    mass = abs(_goal(goals, "Mass Flow"))
+    wall = _goal(goals, "Temperature (Solid)")
+    assert warm["temperature_k"] == 300.0
+    assert refused["status"] == "error" and refused["error_type"] == "invalid_input"
+    assert heat["solid_material"] == r"Pre-Defined\Metals\Aluminum"
+    assert source["value"] == 1.0 and source["unit"] == "W"
+    assert t_in == pytest.approx(300.0, abs=1e-3)
+    assert t_out - t_in == pytest.approx(1.0 / (mass * _CP), rel=0.08)
+    assert wall > t_out
+    assert field["quantities"]["solid_temperature"]["max"] == pytest.approx(
+        wall, abs=0.05
+    )
+    leaked = capfd.readouterr().out
+    assert "global objects" not in leaked and "Loading fld" not in leaked

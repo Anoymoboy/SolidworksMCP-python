@@ -411,6 +411,8 @@ TOOL_HINTS: dict[str, ToolHints] = {
     "run_flow_project": _sets("Run Flow Project"),
     "get_flow_results": _reads("Get Flow Results"),
     "get_flow_field": _reads("Get Flow Field"),
+    "set_flow_heat_transfer": _sets("Set Flow Heat Transfer"),
+    "add_flow_heat_source": _adds("Add Flow Heat Source"),
     "sketch_tutorial_simple_hole": _adds("Tutorial: Hole Sketch"),
     "tutorial_simple_hole": _adds("Tutorial: Simple Hole"),
     # template_management

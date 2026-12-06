@@ -2018,12 +2018,13 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
         condition: str,
         value: float,
         project: str | None = None,
+        temperature_k: float | None = None,
     ) -> AdapterResult[dict[str, Any]]:
         """Mock an inlet, outlet or pressure opening."""
         from .solidworks.flow_simulation import boundary_request
 
         try:
-            request = boundary_request(condition, value)
+            request = boundary_request(condition, value, temperature_k)
         except ValueError as exc:
             return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
         return self._mock_flow_feature(faces, project, "add_flow_boundary", request)
@@ -2070,6 +2071,8 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
                 "condition": request["condition"],
                 "value": request["value"],
             }
+            if request["temperature_k"] is not None:
+                data["temperature_k"] = request["temperature_k"]
         else:
             how = (request["calculate"] or "").replace("_", " ").title()
             label = request["parameter"].replace("_", " ").title()
@@ -2208,6 +2211,93 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
                 "result_file": "mock/1/1.fld",
                 "quantities": fields,
                 "points": points,
+            },
+        )
+
+    async def set_flow_heat_transfer(
+        self,
+        conduction: bool,
+        solid_material: str | None = None,
+        project: str | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mock heat conduction in solids and the solid material."""
+        from .solidworks.flow_heat import material_path
+
+        if not isinstance(conduction, bool):
+            return AdapterResult(
+                status=AdapterResultStatus.ERROR,
+                error="conduction must be true or false.",
+            )
+        try:
+            path = None if solid_material is None else material_path(solid_material)
+        except ValueError as exc:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
+        failure = self._mock_flow_check("set_flow_heat_transfer")
+        if failure:
+            return failure
+        entry, problem = self._mock_flow_project(project)
+        if problem:
+            return problem
+        assert entry is not None
+        if path is not None:
+            entry["solid_material"] = path
+        material = entry.get("solid_material")
+        if conduction and not material:
+            return AdapterResult(
+                status=AdapterResultStatus.ERROR,
+                error="Conduction in solids needs a solid_material (e.g. "
+                r"'Metals\Aluminum').",
+            )
+        entry["conduction"] = conduction
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data={
+                "project": entry["name"],
+                "conduction": conduction,
+                "solid_material": material,
+            },
+        )
+
+    async def add_flow_heat_source(
+        self,
+        faces: list[Any],
+        kind: str,
+        value: float,
+        project: str | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mock a surface heat source."""
+        from .solidworks.flow_heat import source_request
+
+        try:
+            request = source_request(kind, value)
+        except ValueError as exc:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
+        failure = self._mock_flow_check("add_flow_heat_source")
+        if failure:
+            return failure
+        resolved, error = self._mock_resolve_faces(faces)
+        if error:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=error)
+        entry, problem = self._mock_flow_project(project)
+        if problem:
+            return problem
+        assert entry is not None
+        sources = entry.setdefault("sources", [])
+        sources.append(request)
+        label = (
+            "Heat Generation Rate"
+            if request["kind"] == "power"
+            else "Surface Heat Generation Rate"
+        )
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data={
+                "project": entry["name"],
+                "name": f"SS {label} {len(sources)}",
+                "kind": request["kind"],
+                "value": request["value"],
+                "unit": request["unit"],
+                "faces": [f"Body1//Face<{i + 1}>" for i in range(len(resolved))],
             },
         )
 

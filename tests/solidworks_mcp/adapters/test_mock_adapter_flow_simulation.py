@@ -80,3 +80,57 @@ async def test_documents_it_works_on() -> None:
     assert "has no flow project" in (unmade.error or "")
     assert "works on a part" in (assembly.error or "")
     assert "works on a part" in (no_part_field.error or "")
+
+
+@pytest.mark.asyncio
+async def test_heat_transfer() -> None:
+    adapter = await _block()
+    none_yet = await adapter.set_flow_heat_transfer(False)
+    await adapter.create_flow_project("Heat")
+    bare = await adapter.set_flow_heat_transfer(True)
+    made = await adapter.set_flow_heat_transfer(True, r"Metals\Aluminum")
+    off = await adapter.set_flow_heat_transfer(False, project="Heat")
+    not_bool = await adapter.set_flow_heat_transfer("on")
+    bad_name = await adapter.set_flow_heat_transfer(True, "")
+    warm = await adapter.add_flow_boundary(
+        ["mock:0"], "inlet_velocity", 0.01, None, 300
+    )
+    cold = await adapter.add_flow_boundary(["mock:1"], "static_pressure", 101325)
+    power = await adapter.add_flow_heat_source(["mock:1"], "power", 1.0)
+    flux = await adapter.add_flow_heat_source(["mock:1"], "Heat Flux", 500)
+    bad_kind = await adapter.add_flow_heat_source(["mock:1"], "glow", 1.0)
+    off_part = await adapter.add_flow_heat_source(["mock:99"], "power", 1.0)
+    gone = await adapter.add_flow_heat_source(["mock:1"], "power", 1.0, "Nope")
+    goal = await adapter.add_flow_goal(["mock:0"], "solid_temperature", "maximum")
+    run = await adapter.run_flow_project()
+    field = await adapter.get_flow_field(["solid_temperature", "fluid_temperature"])
+
+    assert "has no flow project" in (none_yet.error or "")
+    assert "needs a solid_material" in (bare.error or "")
+    assert made.data == {
+        "project": "Heat",
+        "conduction": True,
+        "solid_material": r"Pre-Defined\Metals\Aluminum",
+    }
+    assert off.data["conduction"] is False
+    assert not_bool.error == "conduction must be true or false."
+    assert "solid_material must name" in (bad_name.error or "")
+    assert warm.data["temperature_k"] == 300.0 and "temperature_k" not in cold.data
+    assert power.data["name"] == "SS Heat Generation Rate 1"
+    assert flux.data["name"] == "SS Surface Heat Generation Rate 2"
+    assert "kind must be one of" in (bad_kind.error or "")
+    assert off_part.error and "No flow project named 'Nope'" in (gone.error or "")
+    assert goal.data["unit"] == "K"
+    assert run.data["goals"][0]["value"] == 293.2
+    assert field.data["quantities"]["solid_temperature"]["unit"] == "K"
+
+
+@pytest.mark.asyncio
+async def test_heat_transfer_needs_a_part() -> None:
+    empty = MockSolidWorksAdapter({})
+    await empty.connect()
+
+    heat = await empty.set_flow_heat_transfer(False)
+    source = await empty.add_flow_heat_source(["mock:0"], "power", 1.0)
+
+    assert heat.error == "No active model" == source.error
