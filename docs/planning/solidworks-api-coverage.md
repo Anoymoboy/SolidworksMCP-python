@@ -217,8 +217,8 @@ Covers operations on the active document regardless of type (part/assembly/drawi
 | `AddConfiguration2` | Implemented | `add_configuration` (a copy of the active configuration or `copy_from`) |
 | `CopyConfiguration` | Implemented (indirectly) | `add_configuration` with `copy_from` |
 | `DeleteConfiguration2` | Implemented | `delete_configuration` |
-| `GetAnnotations` (in 3D) | **Missing** (Medium) | 3D annotation / model-based definition |
-| `InsertNote` (3D) | **Missing** (Medium) | 3D annotation notes |
+| `GetAnnotations` (in 3D) | Implemented | `list_model_annotations`, `delete_model_annotation` |
+| `InsertNote` (3D) | Implemented | `add_model_note` |
 | `CustomPropertyManager.Get6/Set` | Implemented | `get_custom_properties`, `set_custom_property` |
 | `Extension.CustomPropertyManager` | Implemented | `get_custom_properties` / `set_custom_property` with `configuration` |
 | `SketchManager` (enter sketch) | Implemented | `create_sketch` |

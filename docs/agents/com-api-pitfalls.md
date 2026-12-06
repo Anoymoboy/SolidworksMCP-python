@@ -2449,6 +2449,19 @@ Measured on SOLIDWORKS 2025 (`spikes/print/probe_print.py`):
 - A printer on the `PORTPROMPT:` port (Microsoft Print to PDF) asks where
   to save unless `PrintOut4` gets a file name.
 
+## 79. Notes on the 3D model
+
+Measured on SOLIDWORKS 2025 (`spikes/annotations/probe_model_notes.py`):
+
+- `IModelDoc2.InsertNote(text)` in a part makes a note in "Unassigned
+  Items"; with a face selected first it gets a leader to the face.
+  `IAnnotation.SetPosition(x, y, z)` takes model metres (an attached note
+  stays in its face's plane).
+- `IEntity.Select4(False, None)` is a type mismatch: pass a null
+  `VT_DISPATCH` (as #11).
+- To delete one, `IAnnotation.Select2(False, 0)` then
+  `Extension.DeleteSelection2(0)`; `Select3(False, null)` does not select.
+
 ## Adapter wiring traps — not COM, same silent-failure shape
 
 These are not SolidWorks issues, but they fail the same way: the code imports, the tests

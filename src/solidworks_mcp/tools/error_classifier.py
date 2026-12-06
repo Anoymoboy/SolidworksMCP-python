@@ -451,6 +451,33 @@ DEFAULT_RULES: tuple[ErrorRule, ...] = (
     ErrorRule(
         error_type=INVALID_INPUT,
         hint=(
+            "Model notes: text, position_mm a model point [x, y, z] in mm, "
+            "face_point_mm on a face (list_faces); an open part or assembly."
+        ),
+        patterns=(
+            r"text must be the note's words",
+            r"(position_mm|face_point_mm) must be a model point \[x, y, z\] in mm\.",
+            r"name must be an annotation's name",
+            r"needs an active part or assembly; on a drawing use add_note",
+        ),
+    ),
+    ErrorRule(
+        error_type="not_found",
+        hint="list_model_annotations gives the annotations' names.",
+        patterns=(r"No annotation named .*; the model has",),
+    ),
+    ErrorRule(
+        error_type=OPERATION_FAILED,
+        hint="Rebuild the model (rebuild_model) and try again.",
+        patterns=(
+            r"SOLIDWORKS did not (select the face for the note|add the note|"
+            r"delete annotation)",
+            r"added the note but (it does not read back|did not attach it)",
+        ),
+    ),
+    ErrorRule(
+        error_type=INVALID_INPUT,
+        hint=(
             "Printing: sheets 'all', 'current' or [first, last]; copies 1-99; an "
             "installed printer; output_file (a full path in an existing folder) "
             "for a printer that prints to a file."

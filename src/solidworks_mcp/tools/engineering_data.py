@@ -14,6 +14,7 @@ from pydantic import Field
 
 from ..adapters.base import AdapterResult, SolidWorksAdapter
 from ..adapters.solidworks import appearance as _ap
+from ..adapters.solidworks import model_notes as _mn
 from .input_compat import CompatInput
 from .tool_boundary import (
     normalize_input,
@@ -124,6 +125,52 @@ class SetAppearanceInput(CompatInput):
             self.color, self.scope, self.point_mm, self.transparency
         )
         self.scope = request["scope"]
+
+
+class AddModelNoteInput(CompatInput):
+    """Input schema for a note on the 3D model.
+
+    Attributes:
+        text (str): The note.
+        position_mm (list[float]): Where the note sits, model mm.
+        face_point_mm (list[float] | None): A point on the face to point at.
+    """
+
+    text: str = Field(description="The note, e.g. 'MACHINE THIS FACE'")
+    position_mm: list[float] = Field(
+        description="Model point [x, y, z] in mm where the note text sits",
+        json_schema_extra={"items": {"type": "number"}},
+    )
+    face_point_mm: list[float] | None = Field(
+        default=None,
+        description="Model point [x, y, z] in mm on a face: the note gets a leader "
+        "to it (list_faces gives points)",
+        json_schema_extra={"items": {"type": "number"}},
+    )
+
+    def model_post_init(self, __context: Any) -> None:
+        request = _mn.note_request(self.text, self.position_mm, self.face_point_mm)
+        self.text = request["text"]
+
+
+class ListModelAnnotationsInput(CompatInput):
+    """Input schema for listing model annotations (nothing to give)."""
+
+
+class DeleteModelAnnotationInput(CompatInput):
+    """Input schema for deleting a model annotation.
+
+    Attributes:
+        name (str): The annotation's name.
+    """
+
+    name: str = Field(
+        description="The annotation's name, as list_model_annotations gives it, "
+        "e.g. 'DetailItem1'"
+    )
+
+    def model_post_init(self, __context: Any) -> None:
+        self.name = _mn.annotation_name(self.name)
 
 
 class ListMaterialsInput(CompatInput):
@@ -383,6 +430,84 @@ async def register_engineering_data_tools(
         return _success(result, what)
 
     @mcp.tool()
+    async def add_model_note(input_data: AddModelNoteInput) -> dict[str, Any]:
+        """Put a note on the 3D part or assembly, optionally with a leader to a face.
+
+        For notes that live on the model rather than a drawing (model-based
+        definition): "MACHINE THIS FACE", a part number. On a drawing sheet
+        use `add_note`. Needs: an open part or assembly. Changes: adds a
+        note. Returns: `data` with the note read back (`name`, `text`,
+        `position_mm`, `attached_to`, `leaders`) and every model annotation
+        in `model`.
+
+        Args:
+            input_data: `text` and `position_mm` are required;
+                `face_point_mm` is optional.
+
+        Returns:
+            dict[str, Any]: The note, read back.
+        """
+        input_data = normalize_input(input_data, AddModelNoteInput)
+        _supports("add_model_note")
+        result = await adapter.add_model_note(
+            input_data.text, input_data.position_mm, input_data.face_point_mm
+        )
+        require_success(result, context="Failed to add the note")
+        data = result.data or {}
+        leader = " with a leader to the face" if data.get("leaders") else ""
+        return _success(
+            result, f"Added note {data.get('name')}{leader}: {data.get('text')}"
+        )
+
+    @mcp.tool()
+    async def list_model_annotations(
+        input_data: ListModelAnnotationsInput | None = None,
+    ) -> dict[str, Any]:
+        """List the notes and other annotations on the 3D part or assembly.
+
+        Needs: an open part or assembly. Read-only. Returns: `data` with
+        `annotations` (`name`, `type`, `text`, `position_mm`, `attached_to`,
+        `leaders`) and `count`.
+
+        Args:
+            input_data: Nothing is required.
+
+        Returns:
+            dict[str, Any]: The annotations.
+        """
+        normalize_input(input_data, ListModelAnnotationsInput)
+        _supports("list_model_annotations")
+        result = await adapter.list_model_annotations()
+        require_success(result, context="Failed to list the annotations")
+        data = result.data or {}
+        return _success(result, f"{data.get('count')} annotation(s) on the model")
+
+    @mcp.tool()
+    async def delete_model_annotation(
+        input_data: DeleteModelAnnotationInput,
+    ) -> dict[str, Any]:
+        """Delete a note or other annotation from the 3D part or assembly by name.
+
+        Needs: an open part or assembly with the annotation. Changes: deletes
+        it. Returns: `data` with `deleted` and the annotations left.
+
+        Args:
+            input_data: `name` is required.
+
+        Returns:
+            dict[str, Any]: What was deleted and what is left.
+        """
+        input_data = normalize_input(input_data, DeleteModelAnnotationInput)
+        _supports("delete_model_annotation")
+        result = await adapter.delete_model_annotation(input_data.name)
+        require_success(result, context="Failed to delete the annotation")
+        data = result.data or {}
+        return _success(
+            result,
+            f"Deleted {data.get('deleted', {}).get('name')}; {data.get('count')} left",
+        )
+
+    @mcp.tool()
     async def list_available_materials(
         input_data: ListMaterialsInput | None = None,
     ) -> dict[str, Any]:
@@ -512,4 +637,4 @@ async def register_engineering_data_tools(
         written = (result.data or {}).get("file_path")
         return _success(result, f"Exported the flat pattern to {written}")
 
-    return 10
+    return 13

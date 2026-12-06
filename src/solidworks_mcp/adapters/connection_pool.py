@@ -2600,6 +2600,32 @@ class ConnectionPoolAdapter(SolidWorksAdapter):
             lambda adapter: adapter.get_material(configuration),
         )
 
+    async def add_model_note(
+        self,
+        text: str,
+        position_mm: list[float],
+        face_point_mm: list[float] | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """add_model_note using pool."""
+        return await self._execute_with_pool(
+            "add_model_note",
+            lambda adapter: adapter.add_model_note(text, position_mm, face_point_mm),
+        )
+
+    async def list_model_annotations(self) -> AdapterResult[dict[str, Any]]:
+        """list_model_annotations using pool."""
+        return await self._execute_with_pool(
+            "list_model_annotations",
+            lambda adapter: adapter.list_model_annotations(),
+        )
+
+    async def delete_model_annotation(self, name: str) -> AdapterResult[dict[str, Any]]:
+        """delete_model_annotation using pool."""
+        return await self._execute_with_pool(
+            "delete_model_annotation",
+            lambda adapter: adapter.delete_model_annotation(name),
+        )
+
     async def set_appearance(
         self,
         color: Any,

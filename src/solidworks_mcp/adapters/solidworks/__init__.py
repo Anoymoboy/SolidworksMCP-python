@@ -22,6 +22,7 @@ from .features import SolidWorksFeaturesMixin
 from .io import SolidWorksIOMixin
 from .mates import SolidWorksMatesMixin
 from .model_import import SolidWorksModelImportMixin
+from .model_notes import SolidWorksModelNotesMixin
 from .part_features import SolidWorksPartFeaturesMixin
 from .printing import SolidWorksPrintingMixin
 from .selection import SolidWorksSelectionMixin
@@ -67,6 +68,7 @@ __all__ = [
     "SolidWorksMatesMixin",
     "SolidWorksComponentMassMixin",
     "SolidWorksAppearanceMixin",
+    "SolidWorksModelNotesMixin",
     "SolidWorksExplodedViewsMixin",
     "SolidWorksModelImportMixin",
     "SolidWorksDocumentReferencesMixin",

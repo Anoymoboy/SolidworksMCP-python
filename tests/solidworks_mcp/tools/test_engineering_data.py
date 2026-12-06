@@ -30,6 +30,9 @@ _TOOLS = (
     "get_material",
     "set_material",
     "set_appearance",
+    "add_model_note",
+    "list_model_annotations",
+    "delete_model_annotation",
     "list_available_materials",
     "get_custom_properties",
     "get_cut_list_properties",
@@ -236,6 +239,8 @@ async def test_missing_adapter_method_is_reported(
         "measure_entities": {"entities": ["Edge<1>"]},
         "set_material": {"material_name": "AISI 1020"},
         "set_appearance": {"color": "#FF0000"},
+        "add_model_note": {"text": "A", "position_mm": [0, 0, 0]},
+        "delete_model_annotation": {"name": "DetailItem1"},
         "set_custom_property": {"name": "PartNo", "value": "1"},
         "export_flat_pattern": {"file_path": "C:/out/flat.dxf"},
     }.get(tool, {})
