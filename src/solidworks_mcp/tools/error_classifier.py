@@ -462,7 +462,10 @@ DEFAULT_RULES: tuple[ErrorRule, ...] = (
         hint=(
             "Thermal loads: load_type temperature (degC), heat_power (W), "
             "heat_flux (W/m^2) or convection (W/m^2.K with ambient_c degC), on a "
-            "thermal study (create_study study_type 'thermal')."
+            "thermal study (create_study study_type 'thermal'). Transient: "
+            "set_thermal_transient with time_step_s above 0, total_time_s at "
+            "least one step and at most 1000 steps, and initial_temperature_c, "
+            "on a part."
         ),
         patterns=(
             r"load_type must be one of: temperature, heat_power",
@@ -473,6 +476,12 @@ DEFAULT_RULES: tuple[ErrorRule, ...] = (
             r"must be a number)",
             r"is not a thermal study; create one with",
             r"needs a temperature or convection \(add_thermal_load\)",
+            r"needs .*a starting temperature \(set_thermal_transient",
+            r"(total_time_s|time_step_s) must be a number of seconds above 0",
+            r"total_time_s must be at least time_step_s",
+            r"total_time_s / time_step_s is \d+ steps",
+            r"initial_temperature_c must be (a number|a temperature above)",
+            r"set_thermal_transient works on a part",
         ),
     ),
     ErrorRule(
