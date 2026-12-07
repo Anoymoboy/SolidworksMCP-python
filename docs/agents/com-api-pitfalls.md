@@ -2786,6 +2786,24 @@ Measured on SOLIDWORKS 2025
   mated 30 mm apart moved 33.2 mm along z. Read the move from the
   components' `Transform2`, not the step.
 
+## 98. Wrap needs marks 4 and 1; flex does nothing
+
+Measured on SOLIDWORKS 2025 (`spikes/features/probe_wrap.py`,
+`probe_flex.py`):
+
+- `IFeatureManager.InsertWrapFeature2(type, thickness_m, reverse, 0, 10)`
+  wants the sketch under mark 4 and the face under mark 1; marks 0/0 and
+  1/2 return None. Type 0 embosses, 1 debosses, 2 scribes. A scribe sent a
+  thickness of 0 is not built: send any positive value.
+- Top Plane's sketch y is model -z: a square drawn at sketch y -35 to -25
+  lands over z 25 to 35. A sketch that does not project onto the face
+  either returns None or builds a wrap that changes nothing.
+- `InsertFlexFeature(...)` (bending, twisting, tapering, stretching, with
+  the body selected under mark 1) returned a Flex feature for most inputs,
+  but the bar's volume and box never changed, and the API has no flex
+  feature-data interface to inspect or edit it. Treat flex as having no
+  API route.
+
 ## Adapter wiring traps — not COM, same silent-failure shape
 
 These are not SolidWorks issues, but they fail the same way: the code imports, the tests

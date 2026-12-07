@@ -1957,6 +1957,20 @@ class ConnectionPoolAdapter(SolidWorksAdapter):
             ),
         )
 
+    async def add_wrap(
+        self,
+        face: Any,
+        kind: str = "emboss",
+        thickness_mm: float = 1.0,
+        reverse: bool = False,
+        sketch: str | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """add_wrap using pool."""
+        return await self._execute_with_pool(
+            "add_wrap",
+            lambda adapter: adapter.add_wrap(face, kind, thickness_mm, reverse, sketch),
+        )
+
     async def create_cut_revolve(
         self,
         angle_deg: float = 360.0,

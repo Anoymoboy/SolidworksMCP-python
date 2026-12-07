@@ -6,7 +6,7 @@ active part. Inputs are millimetres and degrees; faces are `face_id`s from
 
 > **Prerequisite:** An active part document.
 
-**Total tools in this category: 12**
+**Total tools in this category: 13**
 
 ## Judged by the change they make
 
@@ -71,6 +71,34 @@ built, try `reverse_material`.
 | `direction` | `str` | ❌ | `parallel` | `parallel` or `normal` |
 | `reverse_material` | `bool` | ❌ | `false` | Grow the other way |
 | `sketch` | `str` | ❌ | the last sketch | The sketch with the rib's line |
+
+---
+
+### `add_wrap`
+
+Wrap a closed sketch onto a face, keeping its size measured along the face:
+a label or logo on a cylinder. Draw the contours on a plane facing the face
+(Top Plane over a cylinder lying along z), close the sketch, then give a
+point on the face. `emboss` stands out, `deboss` sinks in and `scribe` only
+splits the face. An emboss or deboss is judged by the volume change, a
+scribe by the face it adds; a wrap that changes nothing is deleted and
+reported.
+
+| Parameter | Type | Required | Default | Description |
+|-----------|------|----------|---------|-------------|
+| `face` | `str` or `[x, y, z]` | ✅ | — | A face_id from `list_faces` or a point on the face, mm |
+| `kind` | `str` | ❌ | `emboss` | `emboss`, `deboss` or `scribe` |
+| `thickness_mm` | `float` | ❌ | `1` | How far an emboss stands out or a deboss sinks in |
+| `reverse` | `bool` | ❌ | `false` | Wrap the other way |
+| `sketch` | `str` | ❌ | the last sketch | The sketch to wrap |
+
+```json
+{"face": [0, 20, 30], "kind": "emboss", "thickness_mm": 2}
+```
+
+A 10 x 10 mm square on a 20 mm-radius cylinder, 2 mm: emboss added 210.000
+mm³ and deboss removed 190.000 mm³ (hand 10 x 0.5 rad x (22² − 20²) / 2 and
+10 x 0.5 x (20² − 18²) / 2); scribe split the face (measured live).
 
 ---
 

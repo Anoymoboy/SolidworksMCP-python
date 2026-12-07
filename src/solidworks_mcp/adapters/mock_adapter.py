@@ -5900,6 +5900,54 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
             return AdapterResult(status=AdapterResultStatus.ERROR, error=absent)
         return self._mock_part_feature(kind, parameters, -100.0)
 
+    async def add_wrap(
+        self,
+        face: Any,
+        kind: str = "emboss",
+        thickness_mm: float = 1.0,
+        reverse: bool = False,
+        sketch: str | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mock a wrap from the last sketch: +-20 mm^3 per mm, or 1 face more."""
+        from .solidworks import wrap_feature as _wf
+
+        try:
+            request = _wf.wrap_request(face, kind, thickness_mm)
+        except ValueError as exc:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
+        guard = self._mock_doc_error({"Part"}, "add_wrap")
+        if guard is not None:
+            return guard
+        names = list(self._sketches)
+        wanted = sketch if sketch is not None else (names[-1] if names else None)
+        if wanted is None or wanted not in names:
+            return AdapterResult(
+                status=AdapterResultStatus.ERROR,
+                error="There is no sketch to wrap: draw closed contours on a plane "
+                "facing the face, close the sketch, then call add_wrap."
+                if sketch is None
+                else f"No sketch {sketch!r} to wrap (sketches: "
+                f"{', '.join(names) or 'none'}).",
+            )
+        sign = {"emboss": 1.0, "deboss": -1.0, "scribe": 0.0}[request["kind"]]
+        built = self._mock_part_feature(
+            "Wrap",
+            {"sketch": wanted, "kind": request["kind"]},
+            sign * 20.0 * request["thickness_mm"],
+        )
+        out = {
+            "name": built["name"],
+            "sketch": wanted,
+            "kind": request["kind"],
+            "thickness_mm": request["thickness_mm"],
+            "reverse": bool(reverse),
+        }
+        if request["kind"] == "scribe":
+            out.update(faces_before=6, faces_after=7)
+        else:
+            out["change"] = built["change"]
+        return AdapterResult(status=AdapterResultStatus.SUCCESS, data=out)
+
     async def create_cut_revolve(
         self,
         angle_deg: float = 360.0,

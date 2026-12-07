@@ -90,6 +90,7 @@ from .solidworks import (
     SolidWorksWeldmentCornerMixin,
     SolidWorksWeldmentCutListMixin,
     SolidWorksWeldmentsMixin,
+    SolidWorksWrapMixin,
     bitmap,
 )
 from .solidworks.features import _null_callout, _select_feature_by_name
@@ -1933,6 +1934,7 @@ class _FeatureSelectionService:
 class PyWin32Adapter(
     SolidWorksDrawingStandardMixin,
     SolidWorksDisplayStatesMixin,
+    SolidWorksWrapMixin,
     SolidWorksDocumentationMixin,
     SolidWorksSketchMixin,
     SolidWorksFeaturesMixin,

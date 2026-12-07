@@ -11,6 +11,7 @@ from solidworks_mcp.adapters.connection_pool import ConnectionPoolAdapter
 
 _CALLS: dict[str, tuple[Any, ...]] = {
     "scale_body": ([1.0, 2.0, 3.0], "centroid"),
+    "add_wrap": ([0.0, 20.0, 30.0], "deboss", 2.0, True, "Sketch2"),
     "rename_sheet": ("Sheet2", "Details"),
     "reorder_sheets": (["Details", "Sheet1"],),
     "add_general_table": ([["Item", "Qty"]], [30.0, 250.0]),

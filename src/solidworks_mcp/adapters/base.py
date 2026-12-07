@@ -1941,6 +1941,26 @@ class SolidWorksAdapter(ABC):
         """
         return self._not_implemented("add_rib")
 
+    async def add_wrap(
+        self,
+        face: Any,
+        kind: str = "emboss",
+        thickness_mm: float = 1.0,
+        reverse: bool = False,
+        sketch: str | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Wrap a closed sketch onto a face: ``emboss``, ``deboss`` or ``scribe``.
+
+        ``face`` is a face_id or an [x, y, z] mm point on it; the sketch is the
+        last one closed by default.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``name``, ``sketch``, ``kind``,
+            ``thickness_mm``, ``reverse``, and ``change`` (emboss, deboss) or
+            ``faces_before`` / ``faces_after`` (scribe).
+        """
+        return self._not_implemented("add_wrap")
+
     async def create_cut_revolve(
         self,
         angle_deg: float = 360.0,

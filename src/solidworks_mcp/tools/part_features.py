@@ -19,6 +19,7 @@ from ..adapters.base import AdapterResult, SolidWorksAdapter
 from ..adapters.solidworks import body_scale as _bs
 from ..adapters.solidworks import cut_features as _cf
 from ..adapters.solidworks import part_features as _pf
+from ..adapters.solidworks import wrap_feature as _wf
 from .input_compat import CompatInput
 from .modeling import _attach_measured_change, _read_summary
 from .tool_boundary import (
@@ -124,6 +125,45 @@ class AddRibInput(CompatInput):
     def model_post_init(self, __context: Any) -> None:
         self.thickness_mm = _pf.positive(self.thickness_mm, "thickness_mm")
         self.direction = _pf.normalize_rib_direction(self.direction)
+
+
+class AddWrapInput(CompatInput):
+    """Input schema for wrapping a sketch onto a face.
+
+    Attributes:
+        face (str | list[float]): The face: a face_id or a point on it (mm).
+        kind (str): emboss, deboss or scribe.
+        thickness_mm (float): How far an emboss stands out or a deboss sinks in.
+        reverse (bool): Wrap the other way.
+        sketch (str | None): The sketch to wrap.
+    """
+
+    face: str | list[float] = Field(
+        description="The face to wrap onto: a face_id from list_faces or an "
+        "[x, y, z] point on it in mm (a cylinder's side, or a flat face)"
+    )
+    kind: str = Field(
+        default="emboss",
+        description="'emboss' (raised), 'deboss' (sunk in) or 'scribe' (only "
+        "split lines on the face)",
+    )
+    thickness_mm: float = Field(
+        default=1.0,
+        description="How far an emboss stands out or a deboss sinks in, mm "
+        "(ignored for scribe)",
+    )
+    reverse: bool = Field(
+        default=False, description="Wrap the other way when nothing is built"
+    )
+    sketch: str | None = Field(
+        default=None,
+        description="The sketch with the closed contours, e.g. 'Sketch2'; the "
+        "sketch closed last when omitted",
+    )
+
+    def model_post_init(self, __context: Any) -> None:
+        checked = _wf.wrap_request(self.face, self.kind, self.thickness_mm)
+        self.face, self.kind = checked["face"], checked["kind"]
 
 
 _DIRECTION = (
@@ -573,6 +613,52 @@ async def register_part_feature_tools(
         )
 
     @mcp.tool()
+    async def add_wrap(input_data: AddWrapInput) -> dict[str, Any]:
+        """Wrap a closed sketch onto a face of the active part: raised (emboss), sunk in (deboss) or split lines (scribe).
+
+        For a label or logo on a cylinder: draw closed contours on a plane
+        facing the face (Top Plane over a cylinder lying along z), close the
+        sketch, then call this with a point on the face. The sketch keeps its
+        size measured along the curved face. An emboss or deboss is judged
+        by the volume change and a scribe by the faces it adds: a wrap that
+        changes nothing is deleted and reported. Needs: an active part and
+        the sketch. Changes: adds a Wrap feature. Returns: `data` with
+        `name`, `sketch`, `kind`, `thickness_mm`, `reverse`, and `change`
+        (emboss, deboss) or `faces_before` and `faces_after` (scribe), plus
+        `measured_change`.
+
+        Args:
+            input_data: `face` is required; `kind` ('emboss'),
+                `thickness_mm` (1), `reverse` (off) and `sketch` (the last
+                one) are optional.
+
+        Returns:
+            dict[str, Any]: The wrap built.
+        """
+        input_data = normalize_input(input_data, AddWrapInput)
+        _supports("add_wrap")
+        before = await _read_summary(adapter)
+        result = await adapter.add_wrap(
+            input_data.face,
+            input_data.kind,
+            input_data.thickness_mm,
+            input_data.reverse,
+            input_data.sketch,
+        )
+        require_success(result, context="Failed to wrap the sketch")
+        after = await _read_summary(adapter)
+        data = result.data or {}
+        return _attach_measured_change(
+            _reply(
+                result,
+                f"Wrapped {data.get('sketch')} onto the face ({data.get('kind')}): "
+                f"{data.get('name')}{_delta_text(data)}",
+            ),
+            before,
+            after,
+        )
+
+    @mcp.tool()
     async def pattern_linear(input_data: PatternLinearInput) -> dict[str, Any]:
         """Repeat features of the active part in a row, or a grid with a second direction (linear pattern).
 
@@ -888,4 +974,4 @@ async def register_part_feature_tools(
         require_success(result, context="Failed to cut by lofting")
         return await _cut_reply(result, "by lofting", before)
 
-    return 12
+    return 13

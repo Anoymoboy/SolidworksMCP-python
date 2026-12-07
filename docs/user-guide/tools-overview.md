@@ -1,6 +1,6 @@
 # Tools Overview
 
-The SolidWorks MCP Server provides 351 specialized tools for CAD automation. This page is a navigation map, not a tutorial.
+The SolidWorks MCP Server provides 352 specialized tools for CAD automation. This page is a navigation map, not a tutorial.
 
 ## Read this first
 
@@ -131,9 +131,9 @@ The SolidWorks MCP Server provides 351 specialized tools for CAD automation. Thi
 
     ---
 
-    Shells, drafts, ribs, linear patterns, Hole Wizard holes, cosmetic threads, combining and splitting bodies, and revolved, swept and lofted cuts, each judged by the change it made.
+    Shells, drafts, ribs, wraps, linear patterns, Hole Wizard holes, cosmetic threads, combining and splitting bodies, and revolved, swept and lofted cuts, each judged by the change it made.
 
-    [**12 tools available** :octicons-arrow-right-24:](tool-catalog/part-features.md)
+    [**13 tools available** :octicons-arrow-right-24:](tool-catalog/part-features.md)
 
 - :material-layers-triple-outline:{ .lg .middle } **Configurations**
 
@@ -171,11 +171,11 @@ The SolidWorks MCP Server provides 351 specialized tools for CAD automation. Thi
 | **Template Management** | 6 | Medium | Standardization and reuse |
 | **Macro Recording** | 7 | High | Workflow capture and optimization |
 | **Docs Discovery** | 2 | Medium | API and COM discovery workflows |
-| **Part Features** | 12 | Medium | Shells, drafts, ribs, scaling, linear patterns, holes, threads, combine and split, revolved, swept and lofted cuts, judged by their measured change |
+| **Part Features** | 13 | Medium | Shells, drafts, ribs, wraps, scaling, linear patterns, holes, threads, combine and split, revolved, swept and lofted cuts, judged by their measured change |
 | **Configurations** | 15 | Medium | Variants of a part, dimension values per configuration, design tables, and equations, read back |
 | **Simulation** | 42 | High | Static, frequency, buckling, steady and transient thermal, fatigue and motion studies on parts and assemblies, internal flow, frames, contacts, bolts and pins, and changing a setup |
 
-**Total: 351 Tools**
+**Total: 352 Tools**
 
 ## Tool Design Principles
 

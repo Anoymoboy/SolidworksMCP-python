@@ -1,8 +1,8 @@
 {
  "tools": {
-  "total": 351,
+  "total": 352,
   "by_level": {
-   "stable": 292,
+   "stable": 293,
    "beta": 21,
    "experimental": 9,
    "planned": 29
@@ -546,6 +546,13 @@
     "level": "stable",
     "reason": "",
     "summary": "Add a weld symbol (ANSI) on an edge of a drawing view: type, size, length, side, field and all-around."
+   },
+   {
+    "name": "add_wrap",
+    "family": "part_features",
+    "level": "stable",
+    "reason": "",
+    "summary": "Wrap a closed sketch onto a face of the active part: raised (emboss), sunk in (deboss) or split lines (scribe)."
    },
    {
     "name": "align_drawing_view",
@@ -2470,11 +2477,11 @@
  "com": {
   "type_library": "83A33D31-27C5-11CE-BFD4-00400513BB57x0x34x0",
   "core": {
-   "covered": 385,
+   "covered": 386,
    "total": 2838
   },
   "api": {
-   "covered": 512,
+   "covered": 513,
    "total": 5985
   },
   "interfaces": [
@@ -2815,6 +2822,7 @@
      "InsertUntrimSurface2",
      "InsertWeldmentFeature",
      "InsertWeldmentTrimFeature2",
+     "InsertWrapFeature2",
      "PostSplitBody2",
      "PostTrimSurface",
      "PreSplitBody",

@@ -385,6 +385,7 @@ TOOL_HINTS: dict[str, ToolHints] = {
     "add_cosmetic_thread": _adds("Add Cosmetic Thread"),
     "combine_bodies": _adds("Combine Bodies"),
     "scale_body": _adds("Scale Body"),
+    "add_wrap": _adds("Add Wrap"),
     "split_body": _adds("Split Bodies"),
     "pattern_circular": _adds("Circular Pattern"),
     # sketching
