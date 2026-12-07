@@ -1,6 +1,6 @@
 # Tools Overview
 
-The SolidWorks MCP Server provides 353 specialized tools for CAD automation. This page is a navigation map, not a tutorial.
+The SolidWorks MCP Server provides 354 specialized tools for CAD automation. This page is a navigation map, not a tutorial.
 
 ## Read this first
 
@@ -21,7 +21,7 @@ The SolidWorks MCP Server provides 353 specialized tools for CAD automation. Thi
 
     Core 3D modeling operations including part creation, features, assemblies, and configurations.
 
-    [**42 tools available** :octicons-arrow-right-24:](#modeling-tools)
+    [**44 tools available** :octicons-arrow-right-24:](#modeling-tools)
 
 - :material-pencil:{ .lg .middle } **Sketching Tools**
 
@@ -157,7 +157,7 @@ The SolidWorks MCP Server provides 353 specialized tools for CAD automation. Thi
 
 | Category | Tool Count | Complexity Level | Primary Use Case |
 |----------|------------|------------------|------------------|
-| **Modeling** | 43 | High | Part/assembly creation and modification, mates listed, edited and deleted, exploded views, component patterns and mirrors |
+| **Modeling** | 44 | High | Part/assembly creation and modification, mates listed, edited and deleted, exploded views, component patterns and mirrors |
 | **Sketching** | 28 | Medium | 2D geometry and constraint management |
 | **Drawing** | 38 | Medium | Technical documentation creation |
 | **Drawing Analysis** | 8 | Medium | Quality assurance and compliance |
@@ -175,7 +175,7 @@ The SolidWorks MCP Server provides 353 specialized tools for CAD automation. Thi
 | **Configurations** | 15 | Medium | Variants of a part, dimension values per configuration, design tables, and equations, read back |
 | **Simulation** | 42 | High | Static, frequency, buckling, steady and transient thermal, fatigue and motion studies on parts and assemblies, internal flow, frames, contacts, bolts and pins, and changing a setup |
 
-**Total: 353 Tools**
+**Total: 354 Tools**
 
 ## Tool Design Principles
 
@@ -371,6 +371,7 @@ Minimal analysis tools for public interfaces:
 | `rename_feature` | Rename a feature on the tree (read-back verified) | Low | Design-variant / cleanup workflows |
 | `set_units` | Set the document linear unit system (mm/cm/m/in/ft) | Low | Aligning a model to a target unit system |
 | `create_reference_point` | Reference point along an edge or at a face centre | Medium | Driving patterns / mates off construction geometry |
+| `add_bounding_box` | Bounding box (best fit or square to a plane) with its size kept as properties | Low | Stock size, packaging |
 
 ### Example Usage
 

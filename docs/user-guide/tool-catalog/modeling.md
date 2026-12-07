@@ -4,7 +4,7 @@ Create and manipulate SolidWorks parts, assemblies, and drawings. These are the 
 
 > **Prerequisite:** An active SolidWorks session. Most feature tools require an open Part document.
 
-**Total tools in this category: 43**
+**Total tools in this category: 44**
 
 ## Measured change
 
@@ -548,6 +548,29 @@ Add a reference point on an edge (at a distance or percentage along it) or at th
   "x": 25, "y": 0, "z": 10,
   "percent": 50
 }
+```
+
+---
+
+### `add_bounding_box`
+
+Add a bounding box around the active part's bodies (Insert > Reference
+Geometry > Bounding Box). Left without a `plane`, SOLIDWORKS fits the
+smallest box; with one (`"Top Plane"`, or just `"Top"`), the box sits square
+to it. The box's length, width, thickness and volume become configuration
+properties ("Total Bounding Box Length" and so on) that update with the
+model; the tool reads them back. A part holds one box: delete it with
+`delete_feature` to fit another. A 40 x 10 x 5 mm bar turned 30 degrees reads
+40 x 10 x 5 best fit and 39.64 x 28.66 x 5 square to Top Plane.
+
+**Prerequisite:** Active part with a solid body
+
+```json
+{}
+```
+
+```json
+{"plane": "Top Plane", "include_hidden_bodies": false, "include_surfaces": false}
 ```
 
 ---

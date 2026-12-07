@@ -503,7 +503,7 @@ Extends `IModelDoc2` for drawings: sheets, views, annotations, BOM tables, revis
 | `InsertReferencePoint` | Implemented | `create_reference_point` — along an edge (distance / %) or at a face centre |
 | Mate references | **Missing** (Low) | Persistent mate references on a model |
 | Mate references | **Missing** (Low) | Persistent mate references on a model |
-| Bounding box reference | **Missing** (Low) | Auto bounding box reference geometry |
+| Bounding box reference (`InsertGlobalBoundingBox`) | Implemented | `add_bounding_box` (best fit or square to a plane; the size read back from its configuration properties) |
 
 ---
 
@@ -819,14 +819,14 @@ refuses curved edges with the reason. `export_flat_pattern` writes the DXF.
 | Mass Properties (`IMassProperty`) | 10 | 8 | 0 | 2 | 80% |
 | Geometry / Topology (`IFace2`, `IEdge`) | 20 | 3 | 0 | 17 | 15% |
 | Materials (`IMaterial`) | 10 | 0 | 1 | 9 | 0% |
-| Reference Geometry | 10 | 1 | 0 | 9 | 10% |
+| Reference Geometry | 10 | 2 | 0 | 8 | 20% |
 | Appearances / Display | 15 | 0 | 0 | 15 | 0% |
 | Export formats | 20 | 6 | 1 | 13 | 30% |
 | Import formats | 10 | 0 | 0 | 10 | 0% |
 | Pack and Go / References | 10 | 5 | 0 | 5 | 50% |
 | Macros / VBA | 8 | 0 | 3 | 5 | 0% |
 | Simulation / FEA / Flow | 20 | 9 | 0 | 11 | 45% |
-| **TOTAL** | **~433** | **~120** | **~15** | **~298** | **~28%** |
+| **TOTAL** | **~433** | **~121** | **~15** | **~297** | **~28%** |
 
 > **Note on "simulated":** Tools marked simulated accept parameters and return plausible-looking responses but do not make any COM calls to SolidWorks. They will not modify a real document. These are stubs awaiting a real implementation.
 

@@ -1190,6 +1190,29 @@ class CreateAxisInput(CompatInput):
             raise ValueError("reference is required")
 
 
+class AddBoundingBoxInput(CompatInput):
+    """Input schema for a bounding box reference feature.
+
+    Attributes:
+        plane (str | None): Plane to fit the box to; the best fit when omitted.
+        include_hidden_bodies (bool): Count hidden bodies.
+        include_surfaces (bool): Count surface bodies.
+    """
+
+    plane: str | None = Field(
+        default=None,
+        description="Plane the box's base lies parallel to, e.g. 'Top Plane' "
+        "(or 'Top', 'Front', 'Right'); left out, SOLIDWORKS fits the smallest "
+        "box (best fit)",
+    )
+    include_hidden_bodies: bool = Field(
+        default=False, description="Count hidden bodies too"
+    )
+    include_surfaces: bool = Field(
+        default=False, description="Count surface bodies too"
+    )
+
+
 class CreateReferencePointInput(CompatInput):
     """Input schema for creating a reference point.
 
@@ -2929,6 +2952,57 @@ async def register_modeling_tools(
             "status": "success",
             "message": f"Created a reference point at {where}",
             "point": data,
+            "execution_time": result.execution_time,
+        }
+
+    @mcp.tool()
+    async def add_bounding_box(
+        input_data: AddBoundingBoxInput | None = None,
+    ) -> dict[str, Any]:
+        """Add a bounding box around the active part's bodies (Insert > Reference Geometry > Bounding Box).
+
+        Use it for stock size or packaging: SOLIDWORKS fits the smallest box
+        (or one square to `plane`) and keeps its length, width, thickness and
+        volume as configuration properties that update with the model. A part
+        holds one box; delete it with `delete_feature` to fit another. Needs:
+        an open part with a solid body. Changes: adds a "Bounding Box"
+        feature and four configuration properties. Returns: `data` with
+        `name`, `fit`, `length_mm`, `width_mm`, `thickness_mm` and
+        `volume_mm3`, read back from those properties.
+
+        Args:
+            input_data: Optional `plane`, `include_hidden_bodies`,
+                `include_surfaces`; the best fit when omitted.
+
+        Returns:
+            dict[str, Any]: The box's name and size.
+        """
+        input_data = normalize_input(
+            input_data or AddBoundingBoxInput(), AddBoundingBoxInput
+        )
+        require_capability(
+            adapter,
+            "add_bounding_box",
+            "The active adapter does not support add_bounding_box.",
+        )
+        result = await adapter.add_bounding_box(
+            input_data.plane,
+            input_data.include_hidden_bodies,
+            input_data.include_surfaces,
+        )
+        require_success(result, context="Failed to add the bounding box")
+        data = result.data or {}
+        fit = (
+            "best fit"
+            if data.get("fit") == "best_fit"
+            else f"square to {data.get('fit')}"
+        )
+        return {
+            "status": "success",
+            "message": f"{data.get('name')} ({fit}): {data.get('length_mm')} x "
+            f"{data.get('width_mm')} x {data.get('thickness_mm')} mm, "
+            f"{data.get('volume_mm3')} mm^3",
+            "data": data,
             "execution_time": result.execution_time,
         }
 

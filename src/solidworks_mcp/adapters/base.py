@@ -4664,6 +4664,22 @@ class SolidWorksAdapter(ABC):
         """
         return self._not_implemented("override_mass_properties")
 
+    async def add_bounding_box(
+        self,
+        plane: str | None = None,
+        include_hidden_bodies: bool = False,
+        include_surfaces: bool = False,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Add a bounding box reference feature to the active part.
+
+        The best fit when ``plane`` is left out, else fitted to that plane.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``name``, ``fit``, ``length_mm``,
+            ``width_mm``, ``thickness_mm`` and ``volume_mm3``.
+        """
+        return self._not_implemented("add_bounding_box")
+
     async def get_body_mass_properties(
         self,
         body_points_mm: list[list[float]] | None = None,
