@@ -1,8 +1,8 @@
 {
  "tools": {
-  "total": 341,
+  "total": 342,
   "by_level": {
-   "stable": 282,
+   "stable": 283,
    "beta": 21,
    "experimental": 9,
    "planned": 29
@@ -1554,6 +1554,13 @@
     "level": "stable",
     "reason": "",
     "summary": "Read a solved simulation study's key results: displacement and stress, frequencies, buckling factors, temperatures or fatigue life."
+   },
+   {
+    "name": "import_dxf",
+    "family": "file_management",
+    "level": "stable",
+    "reason": "",
+    "summary": "Import a 2-D DXF or DWG file into a new part as a sketch, ready to extrude."
    },
    {
     "name": "import_model",

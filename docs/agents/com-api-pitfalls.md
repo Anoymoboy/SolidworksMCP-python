@@ -2737,6 +2737,20 @@ part, `SaveAs3(path, 0, Silent)`:
   to export) and `.eprt` (eDrawings: which configurations). They block
   SOLIDWORKS until someone clicks, so never call them through the API.
 
+## 95. DXF/DWG import: sheet-keyed properties
+
+Measured on SOLIDWORKS 2025 (`spikes/import/probe_dxf.py`):
+
+- `GetImportFileData(path)` returns an `IImportDxfDwgData`. `ImportMethod`
+  and `LengthUnit` (and `ImportDimensions`, `AddSketchConstraints`) take a
+  sheet name: late-bound assignment fails ("can not be set") and reading
+  gives a bound method. Put them with `Invoke(dispid, 0, PROPERTYPUT, 0,
+  "", value)`: DISPID 1 `ImportMethod`, 2 `LengthUnit`. Defaults: 1 (into a
+  drawing), -1.
+- `ImportMethod` 2 (part sketch), `LengthUnit` 0 (mm), then `LoadFile4(path,
+  "", data, err)`: a new part with a sketch "Model", no dialog.
+- The new sketch is not selected: select it before `FeatureExtrusion`.
+
 ## Adapter wiring traps — not COM, same silent-failure shape
 
 These are not SolidWorks issues, but they fail the same way: the code imports, the tests

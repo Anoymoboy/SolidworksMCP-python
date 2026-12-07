@@ -41,3 +41,30 @@ async def test_the_tool(mcp_server, mock_adapter, mock_config, tmp_path: Any) ->
     )
     assert saved["message"].endswith("bracket.sldprt")
     assert missing["status"] == "error" and missing["error_type"] == "not_found"
+
+
+@pytest.mark.asyncio
+async def test_the_dxf_tool(
+    mcp_server, mock_adapter, mock_config, tmp_path: Any
+) -> None:  # noqa: ANN001
+    from solidworks_mcp.tools.file_management import ImportDxfInput
+
+    await register_file_management_tools(mcp_server, mock_adapter, mock_config)
+    tools: dict[str, Any] = {t.name: t.fn for t in await mcp_server.list_tools()}
+    dxf = tmp_path / "plate.dxf"
+    dxf.write_text("0\nSECTION\n")
+
+    plain = await tools["import_dxf"]({"file_path": str(dxf)})
+    saved = await tools["import_dxf"](
+        {"file_path": str(dxf), "unit": "IN", "save_as": str(tmp_path / "p.sldprt")}
+    )
+    missing = await tools["import_dxf"]({"file_path": str(tmp_path / "gone.dxf")})
+
+    assert (
+        plain["message"]
+        == "Imported DXF into sketch Model: 5 segments, [60.0, 40.0] mm"
+    )
+    assert saved["data"]["unit"] == "in" and saved["message"].endswith("p.sldprt")
+    assert missing["status"] == "error" and missing["error_type"] == "not_found"
+    with pytest.raises(ValueError):
+        ImportDxfInput(file_path="a.dxf", unit="yd")

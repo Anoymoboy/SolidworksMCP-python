@@ -4,7 +4,7 @@ Open, save, and manage SolidWorks documents. Load parts and assemblies, save-as 
 
 > **Prerequisite:** SolidWorks running. File-write operations need writable output paths.
 
-**Total tools in this category: 22**
+**Total tools in this category: 23**
 
 ---
 
@@ -246,6 +246,29 @@ result back so you can check it, and `save_as` writes a `.sldprt` (or
 
 A 60 x 40 x 10 mm block exported to STEP and to IGES imported back as one
 body of 24 000 mm³ with a 60 x 40 x 10 mm box (measured live).
+
+---
+
+### `import_dxf`
+
+Import a 2-D DXF or DWG file into a new part as a sketch (on the Front
+Plane), in the file's `unit` (mm, cm, m, in or ft). The reply counts the
+segments by kind and gives the sketch's `size_mm`; the sketch is selected,
+so `create_extrusion` builds from it next. `save_as` writes a `.sldprt`.
+
+| Parameter | Type | Required | Default | Description |
+|-----------|------|----------|---------|-------------|
+| `file_path` | `str` | ✅ | — | The `.dxf` or `.dwg` file |
+| `unit` | `str` | — | `mm` | The file's unit |
+| `save_as` | `str` | — | — | A `.sldprt` to save the part as |
+
+```json
+{"file_path": "C:/cad/plate.dxf", "unit": "mm"}
+```
+
+Live, a DXF of a 60 x 40 mm rectangle with an r 5 mm circle came in as 4
+lines and 1 arc, 60 x 40 mm (1 524 x 1 016 mm read in inches), and
+extruded 10 mm to 23 214.6 mm³ (hand 24 000 - 785.4).
 
 ---
 

@@ -2881,6 +2881,15 @@ class ConnectionPoolAdapter(SolidWorksAdapter):
             ),
         )
 
+    async def import_dxf(
+        self, file_path: str, unit: str = "mm", save_as: str | None = None
+    ) -> AdapterResult[dict[str, Any]]:
+        """import_dxf using pool."""
+        return await self._execute_with_pool(
+            "import_dxf",
+            lambda adapter: adapter.import_dxf(file_path, unit, save_as),
+        )
+
     async def import_model(
         self, file_path: str, save_as: str | None = None
     ) -> AdapterResult[dict[str, Any]]:

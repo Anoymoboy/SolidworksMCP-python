@@ -9226,6 +9226,42 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
             },
         )
 
+    async def import_dxf(
+        self, file_path: str, unit: str = "mm", save_as: str | None = None
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mock a DXF import: a 60 x 40 mm rectangle and a circle in a part sketch."""
+        from .solidworks import dxf_import as _dx
+
+        try:
+            request = _dx.dxf_request(file_path, unit, save_as)
+        except ValueError as exc:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
+        if not os.path.isfile(request["path"]):
+            return AdapterResult(
+                status=AdapterResultStatus.ERROR,
+                error=f"No file to import at {request['path']!r}.",
+            )
+        created = await self.create_part(
+            name=os.path.splitext(os.path.basename(request["path"]))[0]
+        )
+        scale = {"mm": 1.0, "cm": 10.0, "m": 1000.0, "in": 25.4, "ft": 304.8}[
+            request["unit"]
+        ]
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data={
+                "title": getattr(created.data, "name", None),
+                "format": request["format"],
+                "unit": request["unit"],
+                "sketch": "Model",
+                "saved_as": request["save_as"],
+                "segments": {"line": 4, "arc": 1},
+                "segment_count": 5,
+                "size_mm": [round(60.0 * scale, 4), round(40.0 * scale, 4)],
+                "selected": True,
+            },
+        )
+
     async def import_model(
         self, file_path: str, save_as: str | None = None
     ) -> AdapterResult[dict[str, Any]]:

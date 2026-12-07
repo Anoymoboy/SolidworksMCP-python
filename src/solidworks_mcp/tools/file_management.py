@@ -14,6 +14,7 @@ from pydantic import Field
 
 from ..adapters.base import SolidWorksAdapter
 from ..adapters.solidworks import document_references as _dr
+from ..adapters.solidworks import dxf_import as _dx
 from ..adapters.solidworks import model_import as _mi
 from ..utils.feature_tree_classifier import (
     build_component_tree,
@@ -152,6 +153,32 @@ class ImportModelInput(CompatInput):
     def model_post_init(self, __context: Any) -> None:
         checked = _mi.checked_paths(self.file_path, self.save_as)
         self.file_path, self.save_as = checked["path"], checked["save_as"]
+
+
+class ImportDxfInput(CompatInput):
+    """Input schema for importing a DXF or DWG file.
+
+    Attributes:
+        file_path (str): The .dxf or .dwg file.
+        unit (str): The file's unit.
+        save_as (str | None): A .sldprt to save the part as.
+    """
+
+    file_path: str = Field(description="Full path to a .dxf or .dwg file")
+    unit: str = Field(
+        default="mm", description="The file's unit: mm (default), cm, m, in or ft"
+    )
+    save_as: str | None = Field(
+        default=None, description="Save the new part as this .sldprt"
+    )
+
+    def model_post_init(self, __context: Any) -> None:
+        checked = _dx.dxf_request(self.file_path, self.unit, self.save_as)
+        self.file_path, self.unit, self.save_as = (
+            checked["path"],
+            checked["unit"],
+            checked["save_as"],
+        )
 
 
 class ListReferencesInput(CompatInput):
@@ -1129,6 +1156,45 @@ async def register_file_management_tools(
         }
 
     @mcp.tool()
+    async def import_dxf(input_data: ImportDxfInput) -> dict[str, Any]:
+        """Import a 2-D DXF or DWG file into a new part as a sketch, ready to extrude.
+
+        For a profile drawn in another CAD tool: the lines, arcs and splines
+        land in a sketch of a new part (on the Front Plane), in the file's
+        `unit`. Check `size_mm` against the drawing, then `create_extrusion`
+        uses the sketch. Needs: the file on disk. Changes: opens a new part
+        (and writes `save_as` when given). Returns: `data` with `sketch`,
+        `segments` (counts by kind), `segment_count`, `size_mm` (width,
+        height), `title` and `saved_as`.
+
+        Args:
+            input_data: `file_path` is required; `unit` and `save_as`
+                optional.
+
+        Returns:
+            dict[str, Any]: The imported sketch, read back.
+        """
+        input_data = _coerce_input(ImportDxfInput, input_data)
+        require_capability(
+            adapter,
+            "import_dxf",
+            "The active adapter does not support import_dxf; nothing was opened.",
+        )
+        result = await adapter.import_dxf(
+            input_data.file_path, input_data.unit, input_data.save_as
+        )
+        require_success(result, context="Failed to import the DXF")
+        data = result.data or {}
+        return {
+            "status": "success",
+            "message": f"Imported {data.get('format')} into sketch {data.get('sketch')}: "
+            f"{data.get('segment_count')} segments, {data.get('size_mm')} mm"
+            + (f"; saved as {data['saved_as']}" if data.get("saved_as") else ""),
+            "data": data,
+            "execution_time": result.execution_time,
+        }
+
+    @mcp.tool()
     async def list_references(input_data: ListReferencesInput) -> dict[str, Any]:
         """List the files an assembly, drawing or part on disk references, and which are missing.
 
@@ -1523,5 +1589,5 @@ async def register_file_management_tools(
             "execution_time": result.execution_time,
         }
 
-    tool_count = 22  # Total number of registered tools in this module
+    tool_count = 23  # Total number of registered tools in this module
     return tool_count

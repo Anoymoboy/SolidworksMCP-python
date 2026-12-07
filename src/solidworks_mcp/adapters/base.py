@@ -3027,6 +3027,18 @@ class SolidWorksAdapter(ABC):
         """
         return self._not_implemented("import_model")
 
+    async def import_dxf(
+        self, file_path: str, unit: str = "mm", save_as: str | None = None
+    ) -> AdapterResult[dict[str, Any]]:
+        """Import a DXF or DWG file into a new part as a sketch.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``title``, ``format``, ``unit``,
+            ``sketch``, ``segments`` (counts by kind), ``segment_count``,
+            ``size_mm`` and ``saved_as``.
+        """
+        return self._not_implemented("import_dxf")
+
     async def pattern_components_linear(
         self,
         components: list[str],

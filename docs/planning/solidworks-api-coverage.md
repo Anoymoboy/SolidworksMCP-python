@@ -539,7 +539,7 @@ Extends `IModelDoc2` for drawings: sheets, views, annotations, BOM tables, revis
 | DXF flat-pattern export | Implemented | `export_flat_pattern` |
 | eDrawings export | **No API route** | `SaveAs3` to `.eprt` opens a modal configurations dialog |
 | Import STEP/IGES/Parasolid (`LoadFile4`) | Implemented | `import_model` |
-| Import DXF/DWG | **Missing** (Low) | Import 2D CAD geometry |
+| Import DXF/DWG | **Covered** | `import_dxf` (into a new part sketch; segments and size read back) |
 
 ---
 
