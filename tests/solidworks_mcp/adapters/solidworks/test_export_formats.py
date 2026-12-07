@@ -1,4 +1,4 @@
-"""Reading back Parasolid and 3MF exports (``export_formats``)."""
+"""Reading back Parasolid, 3MF, ACIS, AMF, IFC and VDA-FS exports (``export_formats``)."""
 
 from __future__ import annotations
 
@@ -68,3 +68,59 @@ def test_3mf(tmp_path: Any) -> None:
         ef.read_3mf(str(empty))
     with pytest.raises(RuntimeError, match="is not a 3MF package"):
         ef.read_3mf(str(junk))
+
+
+def test_sat_amf_ifc_vda(tmp_path: Any) -> None:
+    paths = {}
+    for kind, ext in (
+        ("sat", "a.sat"),
+        ("amf", "a.amf"),
+        ("ifc", "a.ifc"),
+        ("vda", "a.vda"),
+    ):
+        path = tmp_path / ext
+        path.write_bytes(ef.mock_file(kind))
+        paths[kind] = str(path)
+
+    assert ef.READERS["sat"](paths["sat"])["acis_version"] == "33.0.1"
+    amf = ef.READERS["amf"](paths["amf"])
+    assert amf["bounding_box_mm"] == [60.0, 40.0, 10.0]
+    assert amf["vertices"] == 8 and amf["triangles"] == 12 and amf["objects"] == 1
+    assert ef.READERS["ifc"](paths["ifc"])["schema"] == "IFC2X3"
+    assert ef.READERS["vda"](paths["vda"])["vda_version"] == "2.0"
+    assert ef.checked_path("b.AMF", "amf") == "b.AMF"
+
+
+def test_read_back_refusals(tmp_path: Any) -> None:
+    def write(name: str, data: bytes) -> str:
+        path = tmp_path / name
+        path.write_bytes(data)
+        return str(path)
+
+    cases = (
+        (ef.read_sat, write("x.sat", b"not acis"), "does not read as ACIS text"),
+        (ef.read_amf, write("x.amf", b"<amf"), "is not an AMF file"),
+        (ef.read_amf, write("y.amf", b"<model/>"), "is not an AMF file"),
+        (ef.read_amf, write("z.amf", b"<amf unit='inch'/>"), "holds no mesh"),
+        (ef.read_ifc, write("x.ifc", b"nope"), "does not read as IFC"),
+        (ef.read_vda, write("x.vda", b"nope\n"), "does not read as VDA-FS"),
+        (ef.read_sat, str(tmp_path / "missing.sat"), "did not write"),
+    )
+    for reader, path, message in cases:
+        with pytest.raises(RuntimeError, match=message):
+            reader(path)
+    bare = ef.read_sat(write("w.sat", b"700 0 1 0\nwriter without version\n"))
+    assert bare["acis_version"] is None
+    plain = ef.read_ifc(write("w.ifc", b"ISO-10303-21;\nFILE_SCHEMA\n"))
+    assert plain["schema"] is None
+    old = ef.read_vda(write("w.vda", b"X = HEADER / 1\nVDAFS VERSION 1\n"))
+    assert old["vda_version"] is None
+    inch = ef.read_amf(
+        write(
+            "i.amf",
+            b"<amf unit='inch'><object><mesh><vertices><vertex><coordinates><x>1</x>"
+            b"<y>0</y><z>0</z></coordinates></vertex><vertex><coordinates><x>0</x>"
+            b"<y>0</y><z>0</z></coordinates></vertex></vertices></mesh></object></amf>",
+        )
+    )
+    assert inch["bounding_box_mm"] == [25.4, 0.0, 0.0]

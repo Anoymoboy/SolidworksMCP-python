@@ -1,4 +1,4 @@
-"""The Parasolid and 3MF export tools on the mock adapter."""
+"""The Parasolid, 3MF, ACIS, AMF, IFC and VDA-FS export tools on the mock adapter."""
 
 from __future__ import annotations
 
@@ -46,3 +46,25 @@ async def test_a_file_not_written(
 
     assert result["status"] == "error" and result["error_type"] == "operation_failed"
     assert "did not write 'gone.x_b'" in result["message"]
+
+
+@pytest.mark.asyncio
+async def test_sat_amf_ifc_vda(
+    mcp_server, mock_adapter, mock_config, tmp_path: Any
+) -> None:  # noqa: ANN001
+    tools = await _tools(mcp_server, mock_adapter, mock_config)
+    await mock_adapter.create_part()
+
+    sat = await tools["export_sat"]({"file_path": str(tmp_path / "a.sat")})
+    amf = await tools["export_amf"]({"file_path": str(tmp_path / "a.amf")})
+    ifc = await tools["export_ifc"]({"file_path": str(tmp_path / "a.ifc")})
+    vda = await tools["export_vda"]({"file_path": str(tmp_path / "a.vda")})
+    wrong = await tools["export_amf"]({"file_path": str(tmp_path / "a.obj")})
+
+    assert sat["message"].startswith("Exported ACIS 33.0.1 (")
+    assert amf["message"].startswith(
+        "Exported AMF: 12 triangles, box [60.0, 40.0, 10.0] mm"
+    )
+    assert ifc["message"].startswith("Exported IFC (IFC2X3, ")
+    assert vda["message"].startswith("Exported VDA-FS 2.0 (")
+    assert wrong["status"] == "error" and wrong["error_type"] == "invalid_input"

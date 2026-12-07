@@ -4,7 +4,7 @@ Convert SolidWorks models to industry-standard interchange and manufacturing for
 
 > **Prerequisite:** An active document or a valid file path to an existing model.
 
-**Total tools in this category: 10**
+**Total tools in this category: 14**
 
 ---
 
@@ -101,6 +101,25 @@ carries its unit; the reply reads the package back: `unit`, `objects`,
 
 The block read back as 12 triangles and a 60 x 40 x 10 mm box in
 millimetres (measured live).
+
+---
+
+### `export_sat`, `export_amf`, `export_ifc`, `export_vda`
+
+Export the active part or assembly to ACIS (`.sat`), AMF (`.amf`, a mesh
+with its unit, for additive manufacturing), IFC (`.ifc`, IFC2x3 for BIM) or
+VDA-FS (`.vda`, automotive surfaces), each read back from the file: the
+ACIS version, the AMF unit, mesh counts and `bounding_box_mm`, the IFC
+schema, the VDA-FS version.
+
+```json
+{"file_path": "C:/out/bracket.amf"}
+```
+
+Live, the 60 x 40 x 10 mm block wrote ACIS 33.0.1, an AMF mesh of 12
+triangles and a 60 x 40 x 10 mm box, IFC2X3 and VDA-FS 2.0. OBJ, VRML and
+eDrawings are not offered: SOLIDWORKS does not write OBJ through the API,
+and VRML and eDrawings open dialogs that stall it.
 
 ---
 

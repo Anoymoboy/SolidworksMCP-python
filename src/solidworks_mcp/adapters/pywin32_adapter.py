@@ -2854,6 +2854,10 @@ class PyWin32Adapter(
                 "gltf": 41,  # same enum value, text GLTF
                 "parasolid": 0,  # .x_t / .x_b, inferred from the extension
                 "3mf": 0,  # .3mf, inferred from the extension
+                "sat": 0,  # .sat (ACIS), inferred from the extension
+                "amf": 0,  # .amf
+                "ifc": 0,  # .ifc
+                "vda": 0,  # .vda (VDA-FS)
             }
 
             format_lower = format_type.lower()

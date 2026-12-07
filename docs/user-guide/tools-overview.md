@@ -1,6 +1,6 @@
 # Tools Overview
 
-The SolidWorks MCP Server provides 337 specialized tools for CAD automation. This page is a navigation map, not a tutorial.
+The SolidWorks MCP Server provides 341 specialized tools for CAD automation. This page is a navigation map, not a tutorial.
 
 ## Read this first
 
@@ -164,7 +164,7 @@ The SolidWorks MCP Server provides 337 specialized tools for CAD automation. Thi
 | **Drawing Automation** | 7 | Medium | Model dimensions without overlaps, BOMs, sheet scale, A3 drawing packages, GD&T frames and datum tags |
 | **Engineering Data** | 13 | Medium | Dimensions, measuring, materials and properties |
 | **Analysis** | 7 | High | Engineering validation and analysis |
-| **Export** | 10 | Low | File format conversion and sharing (Parasolid and 3MF read back) |
+| **Export** | 14 | Low | File format conversion and sharing (Parasolid, 3MF, ACIS, AMF, IFC and VDA-FS read back) |
 | **Automation** | 7 | High | Workflow orchestration and batch processing |
 | **File Management** | 22 | Low | File operations, STEP/IGES/Parasolid import, session, and organization |
 | **VBA Generation** | 10 | Very High | Complex operation automation |
@@ -175,7 +175,7 @@ The SolidWorks MCP Server provides 337 specialized tools for CAD automation. Thi
 | **Configurations** | 11 | Medium | Variants of a part, dimension values per configuration, design tables, and equations, read back |
 | **Simulation** | 42 | High | Static, frequency, buckling, steady and transient thermal, fatigue and motion studies on parts and assemblies, internal flow, frames, contacts, bolts and pins, and changing a setup |
 
-**Total: 337 Tools**
+**Total: 341 Tools**
 
 ## Tool Design Principles
 
