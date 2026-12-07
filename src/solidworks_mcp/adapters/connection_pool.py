@@ -3729,6 +3729,20 @@ class ConnectionPoolAdapter(SolidWorksAdapter):
             lambda adapter: adapter.get_component_mass_properties(components),
         )
 
+    async def override_mass_properties(
+        self,
+        mass_kg: float | None = None,
+        center_of_mass_mm: list[float] | None = None,
+        clear: bool = False,
+    ) -> AdapterResult[dict[str, Any]]:
+        """override_mass_properties using pool."""
+        return await self._execute_with_pool(
+            "override_mass_properties",
+            lambda adapter: adapter.override_mass_properties(
+                mass_kg, center_of_mass_mm, clear
+            ),
+        )
+
     async def get_body_mass_properties(
         self,
         body_points_mm: list[list[float]] | None = None,

@@ -459,7 +459,7 @@ Extends `IModelDoc2` for drawings: sheets, views, annotations, BOM tables, revis
 | Principal axes | Implemented | `calculate_mass_properties` |
 | Per-body mass props (multi-body) | Implemented | `get_body_mass_properties` |
 | Per-component mass props (assembly) | Implemented | `get_component_mass_properties` |
-| Override mass / center of mass | **Missing** (Low) | Custom mass overrides |
+| Override mass / center of mass | Implemented | `override_mass_properties` (active configuration; `clear` restores the computed values) |
 
 ---
 
@@ -816,7 +816,7 @@ refuses curved edges with the reason. `export_flat_pattern` writes the DXF.
 | Configuration (`IConfiguration`) | 20 | 7 | 1 | 12 | 35% |
 | Selection (`ISelectionMgr`) | 15 | 5 | 0 | 10 | 33% |
 | Equations (`IEquationMgr`) | 10 | 6 | 0 | 4 | 60% |
-| Mass Properties (`IMassProperty`) | 10 | 7 | 0 | 3 | 70% |
+| Mass Properties (`IMassProperty`) | 10 | 8 | 0 | 2 | 80% |
 | Geometry / Topology (`IFace2`, `IEdge`) | 20 | 3 | 0 | 17 | 15% |
 | Materials (`IMaterial`) | 10 | 0 | 1 | 9 | 0% |
 | Reference Geometry | 10 | 1 | 0 | 9 | 10% |
@@ -826,7 +826,7 @@ refuses curved edges with the reason. `export_flat_pattern` writes the DXF.
 | Pack and Go / References | 10 | 5 | 0 | 5 | 50% |
 | Macros / VBA | 8 | 0 | 3 | 5 | 0% |
 | Simulation / FEA / Flow | 20 | 9 | 0 | 11 | 45% |
-| **TOTAL** | **~433** | **~119** | **~15** | **~299** | **~27%** |
+| **TOTAL** | **~433** | **~120** | **~15** | **~298** | **~28%** |
 
 > **Note on "simulated":** Tools marked simulated accept parameters and return plausible-looking responses but do not make any COM calls to SolidWorks. They will not modify a real document. These are stubs awaiting a real implementation.
 

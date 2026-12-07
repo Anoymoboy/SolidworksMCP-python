@@ -414,6 +414,7 @@ TOOL_HINTS: dict[str, ToolHints] = {
     "sketch_split": _adds("Split Entities"),
     "add_sketch_text": _adds("Sketch Text"),
     "get_component_mass_properties": _reads("Component Mass Properties"),
+    "override_mass_properties": _sets("Override Mass Properties"),
     "set_appearance": _sets("Set Appearance"),
     "list_references": _reads("List References"),
     "replace_reference": _overwrites("Replace Reference"),

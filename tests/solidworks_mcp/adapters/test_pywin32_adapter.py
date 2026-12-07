@@ -1161,3 +1161,20 @@ class TestComThreadAffinity:
         result = adapter._handle_com_operation("noop", lambda: 1)
 
         assert result.is_success
+
+
+def test_every_exported_mixin_is_a_base_of_the_real_adapter() -> None:
+    """A mixin imported but left out of ``PyWin32Adapter``'s bases is unreachable.
+
+    Its methods then resolve to the base adapter's "not implemented" default
+    while every mock and layer test still passes (found adding
+    ``SolidWorksMassOverrideMixin``: both edits landed in the import list).
+    """
+    pytest.importorskip("win32com", reason="pywin32 is Windows-only")
+    from solidworks_mcp.adapters import solidworks
+    from solidworks_mcp.adapters.pywin32_adapter import PyWin32Adapter
+
+    exported = {n for n in solidworks.__all__ if n.endswith("Mixin")}
+    missing = sorted(exported - {k.__name__ for k in PyWin32Adapter.__mro__})
+
+    assert missing == []

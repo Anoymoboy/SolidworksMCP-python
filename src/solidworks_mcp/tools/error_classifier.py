@@ -899,6 +899,28 @@ DEFAULT_RULES: tuple[ErrorRule, ...] = (
     ErrorRule(
         error_type=INVALID_INPUT,
         hint=(
+            "Open a part or assembly; give mass_kg (> 0) and/or "
+            "center_of_mass_mm [x, y, z], or clear=true on its own."
+        ),
+        patterns=(
+            r"clear removes both overrides",
+            r"Give mass_kg, center_of_mass_mm or both",
+            r"mass_kg must be a positive number of kilograms",
+            r"center_of_mass_mm must be \[x, y, z\] in millimetres",
+            r"mass overrides belong to parts and assemblies",
+        ),
+    ),
+    ErrorRule(
+        error_type=OPERATION_FAILED,
+        hint="Rebuild the model (rebuild_model) and set the override again.",
+        patterns=(
+            r"SOLIDWORKS (did not keep|refused) the mass override",
+            r"SOLIDWORKS gave no mass (properties for the model|override options)",
+        ),
+    ),
+    ErrorRule(
+        error_type=INVALID_INPUT,
+        hint=(
             "View layout: position_mm a sheet point [x, y] in mm; direction "
             "horizontal, vertical or none; to_view another view; scale '2:1', a "
             "number or 'sheet'."

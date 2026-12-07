@@ -5672,6 +5672,52 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
             data=_cm.summarise(rows, 0.024 * len(self._components)),
         )
 
+    async def override_mass_properties(
+        self,
+        mass_kg: float | None = None,
+        center_of_mass_mm: list[float] | None = None,
+        clear: bool = False,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mock: the canned 24 000 mm3 block, 24 g at (20, 15, 10) mm."""
+        from .solidworks import mass_override as _mo
+
+        try:
+            request = _mo.override_request(mass_kg, center_of_mass_mm, clear)
+        except ValueError as exc:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
+        guard = self._mock_doc_error({"Part", "Assembly"}, "override_mass_properties")
+        if guard is not None:
+            return guard
+        held: dict[str, Any] = self.__dict__.setdefault(
+            "_mock_mass_override", {}
+        ).setdefault(self._mock_doc_key(), {})
+
+        def reading() -> dict[str, Any]:
+            return _mo.state(
+                held.get("mass", 0.024),
+                [c / 1000.0 for c in held.get("centre", [20.0, 15.0, 10.0])],
+                2.4e-5,
+                "mass" in held,
+                "centre" in held,
+            )
+
+        before = reading()
+        if request["clear"]:
+            held.clear()
+        if request["mass_kg"] is not None:
+            held["mass"] = request["mass_kg"]
+        if request["center_of_mass_mm"] is not None:
+            held["centre"] = list(request["center_of_mass_mm"])
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data={
+                "cleared": request["clear"],
+                "configuration": "active",
+                "before": before,
+                "after": reading(),
+            },
+        )
+
     async def list_components(self) -> AdapterResult[list[str]]:
         """Mock listing the top-level components of the active assembly.
 

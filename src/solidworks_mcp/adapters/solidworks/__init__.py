@@ -32,6 +32,7 @@ from .flow_lids import SolidWorksFlowLidsMixin
 from .flow_plot import SolidWorksFlowPlotMixin
 from .flow_simulation import SolidWorksFlowSimulationMixin
 from .io import SolidWorksIOMixin
+from .mass_override import SolidWorksMassOverrideMixin
 from .mates import SolidWorksMatesMixin
 from .model_import import SolidWorksModelImportMixin
 from .model_notes import SolidWorksModelNotesMixin
@@ -111,6 +112,7 @@ __all__ = [
     "SolidWorksDrawingTablesMixin",
     "SolidWorksDisplayStatesMixin",
     "SolidWorksWrapMixin",
+    "SolidWorksMassOverrideMixin",
     "SolidWorksFlowSimulationMixin",
     "SolidWorksFlowHeatMixin",
     "SolidWorksFlowConditionsMixin",

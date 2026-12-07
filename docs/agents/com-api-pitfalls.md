@@ -2804,6 +2804,28 @@ Measured on SOLIDWORKS 2025 (`spikes/features/probe_wrap.py`,
   feature-data interface to inspect or edit it. Treat flex as having no
   API route.
 
+## 99. Mass overrides: set through the options, clear the mass at 0
+
+Measured on SOLIDWORKS 2025 (`spikes/mass/probe_mass_override.py`), a
+40 x 30 x 20 mm block:
+
+- `IMassProperty2.GetOverrideOptions()` gives an
+  `IMassPropertyOverrideOptions`. Set `OverrideMass = True` and
+  `SetOverrideMassValue(kg)`, `OverrideCenterOfMass = True` and
+  `SetOverrideCenterOfMassValue(VT_ARRAY | VT_R8 metres, "")`, then
+  `IMassProperty2.SetOverrideOptions(options, 1, None)` (1 = this
+  configuration). Every later `CreateMassProperty2` reads the new mass and
+  centre; the volume does not change.
+- The centre as a plain Python list raises "Parameter not optional";
+  `GetOverrideCenterOfMassValue()` raises the same under late binding, so
+  read the centre from `CenterOfMass` instead.
+- Clearing: `OverrideMass = False` on its own does not stick (the flag reads
+  back True). Set the mass value to 0 first. The computed centre of mass
+  only comes back after `ForceRebuild3`.
+- `SetOverrideOptions(None, ...)` is a type mismatch, and
+  `IModelDocExtension.CreateMassProperty` (the old interface) is "Member not
+  found" under late binding.
+
 ## Adapter wiring traps — not COM, same silent-failure shape
 
 These are not SolidWorks issues, but they fail the same way: the code imports, the tests
