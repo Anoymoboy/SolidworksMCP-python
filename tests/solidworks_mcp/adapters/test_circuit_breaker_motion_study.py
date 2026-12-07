@@ -22,6 +22,15 @@ _CALLS: dict[str, tuple[Any, ...]] = {
         "Spin",
     ),
     "add_motion_force": ("b-1", [0.0, 30.0, 10.0], 1.0, "Spin"),
+    "add_motion_torque": ("d-1", [20.0, 0.0, 5.0], 0.001, "Spin"),
+    "add_motion_damper": (
+        "a-1",
+        [0.0, 30.0, 10.0],
+        "b-1",
+        [0.0, 0.0, 10.0],
+        5e-4,
+        "Spin",
+    ),
     "run_motion_study": ("Spin",),
     "get_motion_results": (["wheel-1"], "Spin", 10),
 }

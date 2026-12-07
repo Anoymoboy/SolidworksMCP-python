@@ -516,6 +516,8 @@ DEFAULT_RULES: tuple[ErrorRule, ...] = (
             "speed_rpm, add_motion_spring between faces of two components "
             "(stiffness_n_mm above 0, free_length_mm 0 or more), "
             "add_motion_force on a flat face (non-zero force_n), "
+            "add_motion_torque on a cylindrical face (non-zero torque_n_m), "
+            "add_motion_damper (damping_n_s_mm above 0), "
             "run_motion_study, then get_motion_results with component names."
         ),
         patterns=(
@@ -538,9 +540,14 @@ DEFAULT_RULES: tuple[ErrorRule, ...] = (
             r"component must name the component the force pushes",
             r"force_n must be a non-zero number",
             r"is not flat: a force acts along a flat face",
+            r"component must name the component the torque turns",
+            r"torque_n_m must be a non-zero number",
+            r"not cylindrical: a torque turns about",
+            r"component_[ab] must name a component the damper joins",
+            r"damping_n_s_mm must be a number above 0",
             r"(create_motion_study|add_motion_motor|add_motion_spring|"
-            r"add_motion_force|run_motion_study|get_motion_results) works on an "
-            r"assembly",
+            r"add_motion_force|add_motion_torque|add_motion_damper|"
+            r"run_motion_study|get_motion_results) works on an assembly",
         ),
     ),
     ErrorRule(

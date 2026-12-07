@@ -134,3 +134,30 @@ async def test_a_mock_force() -> None:
     assert "not found" in (ghost.error or "")
     assert ran.data["features"] == 2
     assert nothing.error == "No active model"
+
+
+@pytest.mark.asyncio
+async def test_a_mock_torque_and_damper() -> None:
+    adapter = await _assembly()
+    base, wheel, block = (await adapter.list_components()).data
+    early = await adapter.add_motion_torque(wheel, [20, 0, 5], 1)
+    await adapter.create_motion_study("Load", 1.0, None)
+    torque = await adapter.add_motion_torque(wheel, [20, 0, 5], 0.001)
+    damper = await adapter.add_motion_damper(base, [0, 30, 10], block, [0, 0, 10], 5e-4)
+    bad = await adapter.add_motion_torque(wheel, [20, 0, 5], 0)
+    bad_damper = await adapter.add_motion_damper(base, [0, 0, 0], block, [0, 0, 0], 0)
+    ghost = await adapter.add_motion_torque("ghost-1", [0, 0, 0], 1)
+    ghost_damper = await adapter.add_motion_damper(
+        base, [0, 0, 0], "ghost-1", [0, 0, 0], 1
+    )
+    ran = await adapter.run_motion_study()
+
+    assert "has: none" in (early.error or "")
+    assert torque.data["torque"] == "Torque1"
+    assert damper.data["damper"] == "LinearDamper1"
+    assert "torque_n_m must be" in (bad.error or "")
+    assert "damping_n_s_mm must be" in (bad_damper.error or "")
+    assert "not found" in (ghost.error or "") and "not found" in (
+        ghost_damper.error or ""
+    )
+    assert ran.data["features"] == 2

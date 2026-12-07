@@ -2684,6 +2684,12 @@ Measured on SOLIDWORKS 2025 (`spikes/simulation/probe_motion*.py`):
 - `CreateDefinition(75)` is a force: `ActionLocation` and `ActionDirection`
   the same flat face (along its outward normal; `ReverseDirection` flips
   it), `ActionType` 0, `ForceFunctionType` 0, `FunctionConstantValue` in N.
+  `CreateDefinition(76)` is a torque (the same data, on a cylindrical face,
+  N.m); `CreateDefinition(83)` a linear damper (`SetEndPoints`,
+  `DampingConstant` in N.s/m).
+- `CreateFeature` can return an older feature (the spring, when adding a
+  damper): take a new feature's name from `GetMotionFeatures`, the name that
+  was not there before.
 
 ## Adapter wiring traps — not COM, same silent-failure shape
 

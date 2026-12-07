@@ -13,7 +13,7 @@ throughout.
 > Simulation (SOLIDWORKS Premium, Simulation Standard or higher, or the Student
 > Edition). `create_study` loads the Simulation add-in when it is not loaded.
 
-**Total tools in this category: 40**
+**Total tools in this category: 42**
 
 ## Recommended order
 
@@ -456,6 +456,27 @@ positive pulls out of the face, negative pushes into it. Live, 1 N on a
 {"component": "slider-1", "face_point_mm": [0, 30, 10], "force_n": 1}
 ```
 
+### `add_motion_torque`
+
+A constant torque of `torque_n_m` turning `component` about the axis of the
+cylindrical face at `face_point_mm` (negative for the other way). Unlike a
+motor it speeds the part up: live, 0.001 N.m on a hinged 0.098 kg steel
+disc (r 20 mm) turned it alpha t^2 / 2, 1 461.4 degrees in 1 s.
+
+```json
+{"component": "wheel-1", "face_point_mm": [20, 0, 5], "torque_n_m": 0.001}
+```
+
+### `add_motion_damper`
+
+A linear damper between faces of two components, `damping_n_s_mm`. With a
+spring it gives a damped swing: live, 5e-4 N.s/mm beside the 0.01 N/mm
+spring (damping ratio 0.18) followed the hand curve within 0.05 mm.
+
+```json
+{"component_a": "base-1", "face_point_a_mm": [0, 30, 10], "component_b": "slider-1", "face_point_b_mm": [0, 0, 10], "damping_n_s_mm": 0.0005}
+```
+
 ### `run_motion_study`
 
 Calculates the study: `frames` (25 per second) and `solve_seconds`.
@@ -476,8 +497,8 @@ and a free disc fell 4 903.3 mm in 1 s (g t^2 / 2).
 {"components": ["wheel-1", "block-1"], "max_samples": 10}
 ```
 
-Not available: torques, dampers, contact and mate reaction forces (the
-results interfaces take no settings through the API).
+Not available: contact and mate reaction forces (the results interfaces
+take no settings through the API), torsional springs and time-varying loads.
 
 ---
 

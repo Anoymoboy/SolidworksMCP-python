@@ -1455,6 +1455,38 @@ class SolidWorksAdapter(ABC):
         """
         return self._not_implemented("add_motion_force")
 
+    async def add_motion_torque(
+        self,
+        component_name: str,
+        face_point_mm: list[float],
+        torque_n_m: float,
+        study: str | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Add a constant torque about a component's cylindrical face's axis.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``study``, ``torque``,
+            ``component`` and ``torque_n_m``.
+        """
+        return self._not_implemented("add_motion_torque")
+
+    async def add_motion_damper(
+        self,
+        component_a: str,
+        face_point_a_mm: list[float],
+        component_b: str,
+        face_point_b_mm: list[float],
+        damping_n_s_mm: float,
+        study: str | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Add a linear damper between faces of two components.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``study``, ``damper``,
+            ``components`` and ``damping_n_s_mm``.
+        """
+        return self._not_implemented("add_motion_damper")
+
     async def run_motion_study(
         self, study: str | None = None
     ) -> AdapterResult[dict[str, Any]]:

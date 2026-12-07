@@ -487,6 +487,66 @@ class AddMotionForceInput(CompatInput):
         _motion.force_request(self.component, self.face_point_mm, self.force_n)
 
 
+class AddMotionTorqueInput(CompatInput):
+    """Input schema for a constant torque.
+
+    Attributes:
+        component (str): The component it turns.
+        face_point_mm (list[float]): A point on its cylindrical face.
+        torque_n_m (float): N.m; negative turns the other way.
+        study (str | None): Motion study name.
+    """
+
+    component: str = Field(description="Component instance name")
+    face_point_mm: list[float] = Field(
+        description="[x, y, z] mm on the component's cylindrical face, in its own "
+        "part coordinates: the torque turns it about that cylinder's axis"
+    )
+    torque_n_m: float = Field(
+        description="Constant torque, N.m; negative for the other way"
+    )
+    study: str | None = _MOTION_STUDY_FIELD
+
+    def model_post_init(self, __context: Any) -> None:
+        _motion.torque_request(self.component, self.face_point_mm, self.torque_n_m)
+
+
+class AddMotionDamperInput(CompatInput):
+    """Input schema for a linear damper.
+
+    Attributes:
+        component_a (str): One component.
+        face_point_a_mm (list[float]): A point on its face.
+        component_b (str): The other component.
+        face_point_b_mm (list[float]): A point on its face.
+        damping_n_s_mm (float): Damping, N.s/mm.
+        study (str | None): Motion study name.
+    """
+
+    component_a: str = Field(description="First component instance name")
+    face_point_a_mm: list[float] = Field(
+        description="[x, y, z] mm on the first component's face (its own part "
+        "coordinates): one end"
+    )
+    component_b: str = Field(description="Second component instance name")
+    face_point_b_mm: list[float] = Field(
+        description="[x, y, z] mm on the second component's face: the other end"
+    )
+    damping_n_s_mm: float = Field(
+        description="Damping coefficient c, N.s/mm (force = c x closing speed)"
+    )
+    study: str | None = _MOTION_STUDY_FIELD
+
+    def model_post_init(self, __context: Any) -> None:
+        _motion.damper_request(
+            self.component_a,
+            self.face_point_a_mm,
+            self.component_b,
+            self.face_point_b_mm,
+            self.damping_n_s_mm,
+        )
+
+
 class MotionStudyInput(CompatInput):
     """Input schema naming a motion study.
 
@@ -1737,6 +1797,76 @@ async def register_simulation_tools(
         )
 
     @mcp.tool()
+    async def add_motion_torque(input_data: AddMotionTorqueInput) -> dict[str, Any]:
+        """Add a constant torque turning a component about a cylindrical face's axis in a motion study.
+
+        Unlike a motor (fixed speed), a torque speeds the part up: check by
+        hand that a free disc turns alpha t^2 / 2 with alpha = T / I. The
+        component must be free to turn (a concentric mate makes a hinge).
+        Needs: a motion study (`create_motion_study`). Changes: adds a
+        torque. Returns: `data` with `torque`, `component` and `torque_n_m`.
+
+        Args:
+            input_data: `component`, `face_point_mm` and `torque_n_m` are
+                required; `study` optional.
+
+        Returns:
+            dict[str, Any]: The torque.
+        """
+        input_data = normalize_input(input_data, AddMotionTorqueInput)
+        _supports("add_motion_torque")
+        result = await adapter.add_motion_torque(
+            input_data.component,
+            input_data.face_point_mm,
+            input_data.torque_n_m,
+            input_data.study,
+        )
+        require_success(result, context="Failed to add the torque")
+        data = result.data or {}
+        return _success(
+            result,
+            f"Added {data.get('torque')}: {data.get('torque_n_m')} N.m on "
+            f"{data.get('component')}",
+        )
+
+    @mcp.tool()
+    async def add_motion_damper(input_data: AddMotionDamperInput) -> dict[str, Any]:
+        """Add a linear damper between faces of two components in a motion study.
+
+        Its force is `damping_n_s_mm` times how fast the faces close or part,
+        resisting it; pair it with `add_motion_spring` for a damped swing
+        (damping ratio c / (2 sqrt(k m))). Give each face by a point in its
+        component's own part coordinates. Needs: a motion study
+        (`create_motion_study`). Changes: adds a damper. Returns: `data` with
+        `damper`, `components` and `damping_n_s_mm` read back.
+
+        Args:
+            input_data: Both components and face points and
+                `damping_n_s_mm` are required; `study` optional.
+
+        Returns:
+            dict[str, Any]: The damper.
+        """
+        input_data = normalize_input(input_data, AddMotionDamperInput)
+        _supports("add_motion_damper")
+        result = await adapter.add_motion_damper(
+            input_data.component_a,
+            input_data.face_point_a_mm,
+            input_data.component_b,
+            input_data.face_point_b_mm,
+            input_data.damping_n_s_mm,
+            input_data.study,
+        )
+        require_success(result, context="Failed to add the damper")
+        data = result.data or {}
+        return _success(
+            result,
+            f"Added {data.get('damper')} between "
+            f"{' and '.join(data.get('components') or [])}: "
+            f"{data.get('damping_n_s_mm')} N.s/mm",
+        )
+
+    @mcp.tool()
     async def run_motion_study(
         input_data: MotionStudyInput | None = None,
     ) -> dict[str, Any]:
@@ -2660,4 +2790,4 @@ async def register_simulation_tools(
             f"Added {len(lids)} lid(s), {data.get('thickness_mm')} mm thick",
         )
 
-    return 35
+    return 37

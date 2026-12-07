@@ -1,8 +1,8 @@
 {
  "tools": {
-  "total": 328,
+  "total": 330,
   "by_level": {
-   "stable": 269,
+   "stable": 271,
    "beta": 21,
    "experimental": 9,
    "planned": 29
@@ -338,6 +338,13 @@
     "summary": "Put a note on the 3D part or assembly, optionally with a leader to a face."
    },
    {
+    "name": "add_motion_damper",
+    "family": "simulation",
+    "level": "stable",
+    "reason": "",
+    "summary": "Add a linear damper between faces of two components in a motion study."
+   },
+   {
     "name": "add_motion_force",
     "family": "simulation",
     "level": "stable",
@@ -357,6 +364,13 @@
     "level": "stable",
     "reason": "",
     "summary": "Add a linear spring between faces of two components in a motion study."
+   },
+   {
+    "name": "add_motion_torque",
+    "family": "simulation",
+    "level": "stable",
+    "reason": "",
+    "summary": "Add a constant torque turning a component about a cylindrical face's axis in a motion study."
    },
    {
     "name": "add_note",

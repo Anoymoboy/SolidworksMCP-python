@@ -201,13 +201,15 @@ wheel): on an assembly, fix what stays put and mate the rest (concentric and
 coincident make a hinge). `create_motion_study` with a duration and gravity,
 `add_motion_motor` on a cylindrical face of a free component (rpm),
 `add_motion_spring` between faces of two components (N/mm, free length),
-`add_motion_force` on a flat face (N, along its outward normal), then
+`add_motion_force` on a flat face (N, along its outward normal),
+`add_motion_torque` on a cylindrical face (N.m), `add_motion_damper` between
+faces of two components (N.s/mm), then
 `run_motion_study` and `get_motion_results` with the component names. It
 gives each component's origin and summed rotation frame by frame (25 per
 second). Check: a free part falls g t^2 / 2; a motor turns 6 x rpm degrees
 per second; a mass on a spring swings with period 2 pi sqrt(m / k); a free
-mass under a force moves F t^2 / (2 m). Needs SOLIDWORKS Motion. No
-torques, dampers or reaction forces.
+mass under a force moves F t^2 / (2 m); a torque turns alpha t^2 / 2 with
+alpha = T / I. Needs SOLIDWORKS Motion. No reaction forces.
 
 ## Flow through a part (Flow Simulation)
 

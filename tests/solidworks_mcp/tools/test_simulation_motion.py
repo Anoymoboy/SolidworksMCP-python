@@ -7,9 +7,11 @@ from typing import Any
 import pytest
 
 from solidworks_mcp.tools.simulation import (
+    AddMotionDamperInput,
     AddMotionForceInput,
     AddMotionMotorInput,
     AddMotionSpringInput,
+    AddMotionTorqueInput,
     CreateMotionStudyInput,
     register_simulation_tools,
 )
@@ -32,6 +34,20 @@ def test_inputs_validate() -> None:
         (
             AddMotionForceInput,
             {"component": "b", "face_point_mm": [0, 0, 0], "force_n": 0},
+        ),
+        (
+            AddMotionTorqueInput,
+            {"component": "w", "face_point_mm": [0, 0, 0], "torque_n_m": 0},
+        ),
+        (
+            AddMotionDamperInput,
+            {
+                "component_a": "a",
+                "face_point_a_mm": [0, 0, 0],
+                "component_b": "b",
+                "face_point_b_mm": [0, 0, 0],
+                "damping_n_s_mm": 0,
+            },
         ),
         (
             AddMotionSpringInput,
@@ -76,6 +92,18 @@ async def test_the_tools(mcp_server, mock_adapter, mock_config) -> None:  # noqa
     force = await tools["add_motion_force"](
         {"component": block, "face_point_mm": [0, 30, 10], "force_n": 1}
     )
+    torque = await tools["add_motion_torque"](
+        {"component": wheel, "face_point_mm": [20, 0, 5], "torque_n_m": 0.001}
+    )
+    damper = await tools["add_motion_damper"](
+        {
+            "component_a": base,
+            "face_point_a_mm": [0, 30, 10],
+            "component_b": block,
+            "face_point_b_mm": [0, 0, 10],
+            "damping_n_s_mm": 0.0005,
+        }
+    )
     ran = await tools["run_motion_study"]({})
     read = await tools["get_motion_results"](
         {"components": [wheel, block], "max_samples": 3}
@@ -88,6 +116,10 @@ async def test_the_tools(mcp_server, mock_adapter, mock_config) -> None:  # noqa
         f"Added LinearSpring1 between {base} and {block}: 0.01 N/mm, free length 60.0 mm"
     )
     assert force["message"] == f"Added Force1: 1.0 N on {block} along [0.0, 1.0, 0.0]"
+    assert torque["message"] == f"Added Torque1: 0.001 N.m on {wheel}"
+    assert damper["message"] == (
+        f"Added LinearDamper1 between {base} and {block}: 0.0005 N.s/mm"
+    )
     assert ran["message"] == "Calculated Spin: 1.0 s in 25 frames"
     assert read["message"] == (
         f"{wheel} moved [0.0, 0.0, 0.0] mm, turned 360.0 deg; "
