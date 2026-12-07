@@ -15,6 +15,8 @@ _CALLS: dict[str, tuple[Any, ...]] = {
     "add_bounding_box": ("Top Plane", True, False),
     "set_model_section": ("Front Plane", 5.0, True),
     "clear_model_section": (),
+    "set_view": ("top", False, "wireframe"),
+    "get_view": (),
     "remove_material": ("Default",),
 }
 

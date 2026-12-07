@@ -53,7 +53,7 @@ The SolidWorks MCP Server provides 357 specialized tools for CAD automation. Thi
 
     Multi-format export including STEP, IGES, Parasolid, STL, 3MF, PDF, DWG, and image formats.
 
-    [**16 tools available** :octicons-arrow-right-24:](#export-tools)
+    [**18 tools available** :octicons-arrow-right-24:](#export-tools)
 
 - :material-code-braces:{ .lg .middle } **VBA Generation**
 
@@ -164,7 +164,7 @@ The SolidWorks MCP Server provides 357 specialized tools for CAD automation. Thi
 | **Drawing Automation** | 7 | Medium | Model dimensions without overlaps, BOMs, sheet scale, A3 drawing packages, GD&T frames and datum tags |
 | **Engineering Data** | 14 | Medium | Dimensions, measuring, materials and properties |
 | **Analysis** | 8 | High | Engineering validation and analysis |
-| **Export** | 16 | Low | File format conversion and sharing (Parasolid, 3MF, ACIS, AMF, IFC and VDA-FS read back) |
+| **Export** | 18 | Low | File format conversion and sharing (Parasolid, 3MF, ACIS, AMF, IFC and VDA-FS read back) |
 | **Automation** | 7 | High | Workflow orchestration and batch processing |
 | **File Management** | 23 | Low | File operations, STEP/IGES/Parasolid and DXF/DWG import, session, and organization |
 | **VBA Generation** | 10 | Very High | Complex operation automation |
@@ -175,7 +175,7 @@ The SolidWorks MCP Server provides 357 specialized tools for CAD automation. Thi
 | **Configurations** | 15 | Medium | Variants of a part, dimension values per configuration, design tables, and equations, read back |
 | **Simulation** | 42 | High | Static, frequency, buckling, steady and transient thermal, fatigue and motion studies on parts and assemblies, internal flow, frames, contacts, bolts and pins, and changing a setup |
 
-**Total: 358 Tools**
+**Total: 360 Tools**
 
 ## Tool Design Principles
 
@@ -517,6 +517,7 @@ volume = props.data["volume"]
 | `export_dxf` | Export 2D DXF files | Medium | 2D fabrication |
 | `export_images` | Export to image formats | Low | Presentations |
 | `set_model_section` / `clear_model_section` | Cut the model on screen with a plane, and take the cut off | Low | Pictures of the inside |
+| `set_view` / `get_view` | Turn the model to a standard view, zoom to fit, set the display mode; read it back | Low | Looking at the model, printing |
 | `batch_export` | Export multiple files | High | Mass conversion |
 
 ### Example Usage

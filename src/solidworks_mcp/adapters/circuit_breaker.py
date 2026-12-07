@@ -4745,6 +4745,33 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
             error_results_are_failures=False,
         )
 
+    async def set_view(
+        self,
+        orientation: str | None = None,
+        zoom_to_fit: bool = True,
+        display_mode: str | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """set_view through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "set_view",
+            lambda: self.adapter.set_view(orientation, zoom_to_fit, display_mode),
+            input_dict={
+                "orientation": orientation,
+                "zoom_to_fit": zoom_to_fit,
+                "display_mode": display_mode,
+            },
+            error_results_are_failures=False,
+        )
+
+    async def get_view(self) -> AdapterResult[dict[str, Any]]:
+        """get_view through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "get_view",
+            lambda: self.adapter.get_view(),
+            input_dict={},
+            error_results_are_failures=False,
+        )
+
     async def get_body_mass_properties(
         self,
         body_points_mm: list[list[float]] | None = None,

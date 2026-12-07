@@ -3790,6 +3790,24 @@ class ConnectionPoolAdapter(SolidWorksAdapter):
             lambda adapter: adapter.clear_model_section(),
         )
 
+    async def set_view(
+        self,
+        orientation: str | None = None,
+        zoom_to_fit: bool = True,
+        display_mode: str | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """set_view using pool."""
+        return await self._execute_with_pool(
+            "set_view",
+            lambda adapter: adapter.set_view(orientation, zoom_to_fit, display_mode),
+        )
+
+    async def get_view(self) -> AdapterResult[dict[str, Any]]:
+        """get_view using pool."""
+        return await self._execute_with_pool(
+            "get_view", lambda adapter: adapter.get_view()
+        )
+
     async def get_body_mass_properties(
         self,
         body_points_mm: list[list[float]] | None = None,

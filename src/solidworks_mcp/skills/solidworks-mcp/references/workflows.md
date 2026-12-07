@@ -133,3 +133,6 @@ document; the file extension decides the format, so name it to match.
 `export_image` saves a picture in a chosen view: useful to show the user the
 result. To show the inside, cut the view first with `set_model_section`
 (a plane and an offset; the model is not changed), then `clear_model_section`.
+`set_view` turns the model on screen to a standard view, zooms to fit and
+sets the display mode (wireframe, hidden lines, shaded); `get_view` reads
+it.
