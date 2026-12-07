@@ -95,6 +95,18 @@ class SetMaterialInput(CompatInput):
     )
 
 
+class RemoveMaterialInput(CompatInput):
+    """Input schema for removing a material.
+
+    Attributes:
+        configuration (str | None): Configuration name.
+    """
+
+    configuration: str | None = Field(
+        default=None, description="Configuration; all configurations when omitted"
+    )
+
+
 class SetAppearanceInput(CompatInput):
     """Input schema for a colour.
 
@@ -396,6 +408,37 @@ async def register_engineering_data_tools(
         return _success(result, f"Assigned {input_data.material_name}")
 
     @mcp.tool()
+    async def remove_material(
+        input_data: RemoveMaterialInput | None = None,
+    ) -> dict[str, Any]:
+        """Take the material off the active part, so it has none again.
+
+        The mass then comes from the default density, 1000 kg/m^3, and a
+        title block's Material field is empty. The removal is read back.
+        Needs: an open, active part. Changes: the part's material. Returns:
+        `data` with `removed` (the material it had, or null), `material`
+        (null) and `configuration`.
+
+        Args:
+            input_data: Optional `configuration`; all configurations when
+                omitted.
+
+        Returns:
+            dict[str, Any]: The material removed.
+        """
+        input_data = normalize_input(
+            input_data or RemoveMaterialInput(), RemoveMaterialInput
+        )
+        _supports("remove_material")
+        result = await adapter.remove_material(input_data.configuration)
+        require_success(result, context="Failed to remove the material")
+        removed = (result.data or {}).get("removed")
+        return _success(
+            result,
+            f"Removed {removed}" if removed else "The part had no material; none now",
+        )
+
+    @mcp.tool()
     async def set_appearance(input_data: SetAppearanceInput) -> dict[str, Any]:
         """Colour the active part, one body or one face, e.g. "#C0C0C0" or [200, 30, 30].
 
@@ -637,4 +680,4 @@ async def register_engineering_data_tools(
         written = (result.data or {}).get("file_path")
         return _success(result, f"Exported the flat pattern to {written}")
 
-    return 13
+    return 14

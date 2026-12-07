@@ -939,6 +939,11 @@ DEFAULT_RULES: tuple[ErrorRule, ...] = (
     ),
     ErrorRule(
         error_type=OPERATION_FAILED,
+        hint="Rebuild the part (rebuild_model), then remove the material again.",
+        patterns=(r"SOLIDWORKS did not remove the material",),
+    ),
+    ErrorRule(
+        error_type=OPERATION_FAILED,
         hint="Rebuild the model (rebuild_model) and set the override again.",
         patterns=(
             r"SOLIDWORKS (did not keep|refused) the mass override",

@@ -29,6 +29,7 @@ _TOOLS = (
     "measure_entities",
     "get_material",
     "set_material",
+    "remove_material",
     "set_appearance",
     "add_model_note",
     "list_model_annotations",

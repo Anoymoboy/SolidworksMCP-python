@@ -180,6 +180,7 @@ TOOL_HINTS: dict[str, ToolHints] = {
     "measure_entities": _reads("Measure Entities"),
     "get_material": _reads("Get Material"),
     "set_material": _sets("Set Material"),
+    "remove_material": _sets("Remove Material"),
     "list_available_materials": _reads("List Available Materials"),
     "get_custom_properties": _reads("Get Custom Properties"),
     "get_cut_list_properties": _reads("Get Cut List Properties"),

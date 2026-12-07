@@ -4,7 +4,7 @@ Read and edit the data drawings, BOMs and analyses are built from: every model d
 
 > **Prerequisite:** An active Part (or Assembly, for dimensions and measuring) document.
 
-**Total tools in this category: 13**
+**Total tools in this category: 14**
 
 ---
 
@@ -78,6 +78,25 @@ Assign a library material to the active part, e.g. "AISI 1020" or "6061-T6 (SS)"
 {
   "material_name": "MCP_Demo_Part"
 }
+```
+
+---
+
+### `remove_material`
+
+Take the material off the active part, so it has none again: the mass then
+comes from the default density (1000 kg/m^3) and a title block's Material
+field is empty. `removed` names the material it had (null when it had none).
+A 187.2 g steel block weighs 24 g afterwards.
+
+**Prerequisite:** An open part
+
+```json
+{}
+```
+
+```json
+{"configuration": "Default"}
 ```
 
 ---

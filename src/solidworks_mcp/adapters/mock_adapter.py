@@ -10797,6 +10797,23 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
             },
         )
 
+    async def remove_material(
+        self, configuration: str | None = None
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mock taking the material off the active part."""
+        guard = self._mock_doc_error({"Part"}, "remove_material")
+        if guard is not None:
+            return guard
+        held = getattr(self, "_materials", {}).pop(self._mock_doc_key(), None)
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data={
+                "removed": held["name"] if held else None,
+                "material": None,
+                "configuration": configuration,
+            },
+        )
+
     async def list_available_materials(
         self, search: str | None = None
     ) -> AdapterResult[list[dict[str, str]]]:
