@@ -56,7 +56,7 @@ def match_config(name: str, names: list[str]) -> str | None:
 def unknown_config(name: str, names: list[str]) -> str:
     """The message for a configuration that does not exist."""
     return (
-        f"No configuration named {name!r}; the part has: "
+        f"No configuration named {name!r}; the model has: "
         f"{', '.join(names) or 'none'}. Use list_configurations."
     )
 
@@ -137,8 +137,27 @@ def _model(adapter: Any) -> Any:
     return model
 
 
+def _model_problem(adapter: Any, operation: str) -> Any:
+    """ERROR result unless a part or an assembly is active."""
+    from ..base import AdapterResult, AdapterResultStatus
+    from .io import _doc_type
+
+    if not adapter.currentModel:
+        return AdapterResult(status=AdapterResultStatus.ERROR, error="No active model")
+    doc_type = _doc_type(adapter)
+    if doc_type is not None and doc_type not in (1, 2):
+        return AdapterResult(
+            status=AdapterResultStatus.ERROR,
+            error=(
+                f"{operation} requires an active part or assembly document "
+                f"(active document type is {doc_type})."
+            ),
+        )
+    return None
+
+
 def config_names(adapter: Any) -> list[str]:
-    """The part's configuration names, in tree order."""
+    """The model's configuration names, in tree order."""
     model = _model(adapter)
     raw = adapter._attempt(lambda: model.GetConfigurationNames(), default=None)
     if raw is None:
@@ -256,11 +275,17 @@ class SolidWorksConfigurationsMixin:
     _attempt: Any
     _handle_com_operation: Any
 
-    def _configuration_op(self, operation: str, fn: Any) -> Any:
+    def _configuration_op(
+        self, operation: str, fn: Any, assembly_ok: bool = False
+    ) -> Any:
         from .com_utils import run_clean
         from .simulation import _part_problem
 
-        failure = _part_problem(self, operation)
+        failure = (
+            _model_problem(self, operation)
+            if assembly_ok
+            else _part_problem(self, operation)
+        )
         if failure:
             return failure
         return run_clean(self, operation, fn)
@@ -287,7 +312,7 @@ class SolidWorksConfigurationsMixin:
             names = config_names(self)
             if match_config(new, names) is not None:
                 raise ValueError(
-                    f"Configuration {new!r} already exists; the part has: "
+                    f"Configuration {new!r} already exists; the model has: "
                     f"{', '.join(names)}."
                 )
             original = active_config(self)
@@ -317,7 +342,7 @@ class SolidWorksConfigurationsMixin:
             now = state(self)
             if added is None or new not in now["configurations"]:
                 raise RuntimeError(
-                    f"SOLIDWORKS did not add configuration {new!r}; the part has: "
+                    f"SOLIDWORKS did not add configuration {new!r}; the model has: "
                     f"{', '.join(now['configurations'])}."
                 )
             parent, note = lineage(self, added)
@@ -335,7 +360,7 @@ class SolidWorksConfigurationsMixin:
                 **now,
             }
 
-        return self._configuration_op("add_configuration", _add)
+        return self._configuration_op("add_configuration", _add, assembly_ok=True)
 
     async def activate_configuration(self, name: str) -> Any:
         """See ``SolidWorksAdapter.activate_configuration``."""
@@ -362,7 +387,9 @@ class SolidWorksConfigurationsMixin:
                 )
             return {"name": target, "previous": previous, **now}
 
-        return self._configuration_op("activate_configuration", _activate)
+        return self._configuration_op(
+            "activate_configuration", _activate, assembly_ok=True
+        )
 
     async def delete_configuration(self, name: str) -> Any:
         """See ``SolidWorksAdapter.delete_configuration``."""
@@ -380,7 +407,7 @@ class SolidWorksConfigurationsMixin:
                 raise LookupError(unknown_config(wanted, names))
             if len(names) == 1:
                 raise ValueError(
-                    f"Configuration {target!r} is the part's only configuration "
+                    f"Configuration {target!r} is the model's only configuration "
                     "and cannot be deleted."
                 )
             if target == active_config(self):
@@ -397,7 +424,7 @@ class SolidWorksConfigurationsMixin:
                 )
             return {"name": target, **now}
 
-        return self._configuration_op("delete_configuration", _delete)
+        return self._configuration_op("delete_configuration", _delete, assembly_ok=True)
 
     async def get_dimension_in_configuration(
         self, name: str, configuration: str

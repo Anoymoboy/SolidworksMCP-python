@@ -45,11 +45,15 @@ async def test_the_tools(mcp_server, mock_adapter, mock_config) -> None:  # noqa
 
     assert empty["message"] == "Explode steps: no steps; collapsed"
     assert (
-        added["message"] == f"Explode step added: Explode Step1: {b} 30.0 mm; exploded"
+        added["message"]
+        == f"Explode step added: Explode Step1: {b} 30.0 mm; exploded (Exploded View1)"
     )
-    assert collapsed["message"].endswith("; collapsed")
+    assert collapsed["message"].endswith("; collapsed (Exploded View1)")
     assert exploded["message"].startswith("Exploded:")
-    assert deleted["message"] == "Deleted Explode Step1: no steps; exploded"
+    assert (
+        deleted["message"]
+        == "Deleted Explode Step1: no steps; exploded (Exploded View1)"
+    )
     assert unknown["status"] == "error" and unknown["error_type"] == "not_found"
 
 

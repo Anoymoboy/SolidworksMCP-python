@@ -81,9 +81,17 @@ class _Step:
 
 
 class _Config:
-    def __init__(self, doc: _Assembly) -> None:
-        self.doc = doc
-        self.steps: list[_Step] = []
+    def __init__(self, doc: _Assembly, name: str) -> None:
+        self.doc, self.Name = doc, name
+
+    @property
+    def steps(self) -> list[_Step]:
+        view = self.doc.current.get(self.Name)
+        return self.doc.views[view]["steps"] if view else []
+
+    @steps.setter
+    def steps(self, value: list[_Step]) -> None:
+        self.doc.views[self.doc.current[self.Name]]["steps"] = value
 
     def GetNumberOfExplodeSteps(self) -> int:  # noqa: N802
         return len(self.steps)
@@ -99,7 +107,7 @@ class _Config:
 
     def AddExplodeStep2(self, dist, index, reverse, *rest) -> Any:  # noqa: N802, ANN001
         doc = self.doc
-        if doc.refuse or not doc.view:
+        if doc.refuse or self.Name not in doc.current:
             return None
         parts = [n for n, m in doc.selected if m == 1]
         plane = next(n for n, m in doc.selected if m == 2)
@@ -125,22 +133,47 @@ class _Ext:
 
 
 class _Assembly:
+    """Exploded views per configuration, as probed (#71, #103)."""
+
     def __init__(self) -> None:
-        self.view = False
+        self.views: dict[str, dict[str, Any]] = {}
+        self.current: dict[str, str] = {}
+        self.made = 0
         self.shown = False
         self.selected: list[tuple[str, int]] = []
         self.refuse = False
         self.stuck = False
         self.scale = 1.0  # how far a step really moves, relative to asked
         self.show_ok = True
+        self.create_ok = True
         self.unselectable: set[str] = set()
         self.auto_ok = True
         self.auto_moves: dict[str, list[float]] = {}
-        self.config = _Config(self)
+        self.configs = {"Default": _Config(self, "Default")}
+        self.active = "Default"
         self.Extension = _Ext(self)
+
+    @property
+    def config(self) -> _Config:
+        return self.configs[self.active]
+
+    def _new_view(self, steps: list[_Step]) -> None:
+        self.made += 1
+        name = f"Exploded View{self.made}"
+        self.views[name] = {"config": self.active, "steps": steps}
+        self.current[self.active] = name
 
     def GetActiveConfiguration(self) -> _Config:  # noqa: N802
         return self.config
+
+    def GetConfigurationNames(self) -> tuple[str, ...]:  # noqa: N802
+        return tuple(self.configs)
+
+    def ShowConfiguration2(self, name: str) -> bool:  # noqa: N802
+        if name not in self.configs:
+            return False
+        self.active, self.shown = name, False
+        return True
 
     def ClearSelection2(self, all_: bool) -> None:  # noqa: N802
         self.selected = []
@@ -155,23 +188,31 @@ class _Assembly:
         return True
 
     def CreateExplodedView(self) -> bool:  # noqa: N802
-        self.view, self.shown = True, True
-        self.config.steps.append(_Step("Chain1", ["a-1", "b-1"], 0.0, [0, 0, 0.029]))
+        if self.create_ok:
+            self._new_view([_Step("Chain1", ["a-1", "b-1"], 0.0, [0, 0, 0.029])])
+            self.shown = True
         return True
 
     def ShowExploded2(self, show: bool, name: str) -> bool:  # noqa: N802
-        if self.show_ok and name == "Exploded View1":
-            self.shown = show
-        return self.show_ok
+        view = self.views.get(name)
+        if not self.show_ok or view is None or view["config"] != self.active:
+            return False
+        if show:
+            self.current[self.active] = name
+            self.shown = True
+        elif self.current.get(self.active) == name:
+            self.shown = False
+        return True
 
     def GetExplodedViewNames2(self, config: str) -> Any:  # noqa: N802
-        return ("Exploded View1",) if self.view else None
+        names = tuple(v for v, d in self.views.items() if d["config"] == config)
+        return names or None
 
     def AutoExplode(self) -> bool:  # noqa: N802
         if not self.auto_ok:
             return False
-        self.view = True  # shown only after ShowExploded2, to cover that path
-        self.config.steps.append(_Step("Chain1", ["a-1", "b-1"], 0.0, [0, 0, 0]))
+        # shown only after ShowExploded2, to cover that path
+        self._new_view([_Step("Chain1", ["a-1", "b-1"], 0.0, [0, 0, 0])])
         self.auto_moves = {"b-1": [0.0, 0.0, 0.033]}
         return True
 
@@ -238,7 +279,14 @@ async def test_steps_list_show_and_delete(asm: _Mixin) -> None:
     exploded = await asm.set_exploded(True)
     deleted = await asm.delete_explode_step("explode step1")
 
-    assert empty.data == {"steps": [], "exploded": False, "view": None}
+    assert empty.data == {
+        "steps": [],
+        "exploded": False,
+        "configuration": "Default",
+        "view": None,
+        "views": [],
+        "views_by_configuration": {"Default": []},
+    }
     assert first.data["moved_mm"] == {"b-1": [30.0, 0.0, 0.0]}
     assert [s["name"] for s in first.data["steps"]] == ["Explode Step1"]  # Chain1 gone
     assert first.data["view"] == "Exploded View1" and first.data["exploded"] is True
@@ -322,11 +370,87 @@ async def test_needs_an_assembly(asm: _Mixin, monkeypatch: pytest.MonkeyPatch) -
     assert none.error == "No active model"
 
 
-def test_view_names_as_a_string(asm: _Mixin) -> None:
-    doc = asm.currentModel
-    doc.GetExplodedViewNames2 = lambda config: "Exploded View1"
+def test_view_helpers() -> None:
+    assert ev.view_list(None) == [] and ev.view_list("V1") == ["V1"]
+    assert ev.view_list(("V1", "V2")) == ["V1", "V2"]
+    assert ev.current_view("V2", ["V1", "V2"]) == "V2"
+    assert ev.current_view("Gone", ["V1"]) == "V1"
+    assert ev.current_view(None, ["V1", "V2"]) is None
+    assert ev.view_request(None) is None and ev.view_request(" V1 ") == "V1"
+    for bad in ("", 3):
+        with pytest.raises(ValueError, match="view must be an exploded view's name"):
+            ev.view_request(bad)
 
-    assert asm._explode_view(doc) == "Exploded View1"
+
+@pytest.mark.asyncio
+async def test_two_views_and_a_second_configuration(asm: _Mixin) -> None:
+    doc = asm.currentModel
+    await asm.add_explode_step(["b-1"], "x", 30)
+    second = await asm.add_exploded_view()
+    await asm.add_explode_step(["b-1"], "y", 20)
+    first_again = await asm.set_exploded(True, "exploded view1")
+    doc.configs["Spread"] = _Config(doc, "Spread")
+    doc.ShowConfiguration2("Spread")
+    third = await asm.add_exploded_view()
+    await asm.add_explode_step(["b-1"], "z", 40)
+    collapsed = await asm.set_exploded(False)
+    across = await asm.set_exploded(True, "Exploded View2")
+
+    assert second.data["added"] == "Exploded View2" and second.data["steps"] == []
+    assert second.data["views"] == ["Exploded View1", "Exploded View2"]
+    assert first_again.data["view"] == "Exploded View1"
+    assert [s["move_mm"] for s in first_again.data["steps"]] == [[30.0, 0.0, 0.0]]
+    assert third.data["configuration"] == "Spread"
+    assert third.data["views_by_configuration"] == {
+        "Default": ["Exploded View1", "Exploded View2"],
+        "Spread": ["Exploded View3"],
+    }
+    assert collapsed.data["exploded"] is False
+    assert across.data["configuration"] == "Default"  # switched for the view
+    assert across.data["view"] == "Exploded View2" and doc.active == "Default"
+    assert [s["move_mm"] for s in across.data["steps"]] == [[0.0, 20.0, 0.0]]
+
+
+@pytest.mark.asyncio
+async def test_view_refusals(asm: _Mixin) -> None:
+    doc = asm.currentModel
+    bad = await asm.set_exploded(True, " ")
+    unknown = await asm.set_exploded(True, "Exploded View9")
+    doc.create_ok = False
+    not_made = await asm.add_exploded_view()
+    doc.create_ok = True
+    await asm.add_explode_step(["a-1"], "x", 5)
+    doc.stuck = True  # the chain step will not delete
+    not_current = await asm.add_exploded_view()
+
+    assert "view must be an exploded view's name" in (bad.error or "")
+    assert "No exploded view named 'Exploded View9'" in (unknown.error or "")
+    assert "did not add an exploded view to Default" in (not_made.error or "")
+    assert "but it is not the current, empty view" in (not_current.error or "")
+
+
+@pytest.mark.asyncio
+async def test_collapse_finds_the_shown_view(asm: _Mixin) -> None:
+    doc = asm.currentModel
+    await asm.add_explode_step(["a-1"], "x", 5)
+    await asm.add_exploded_view()
+    asm._explode_shown = {}  # nothing remembered, two views: current unknown
+
+    listed = await asm.list_explode_steps()
+    collapsed = await asm.set_exploded(False)
+    shown = await asm.set_exploded(True)
+
+    assert listed.data["view"] is None
+    assert collapsed.data["exploded"] is False  # tried each view in turn
+    assert shown.data["view"] == "Exploded View1" and doc.shown is True
+
+
+def test_no_configuration_names(asm: _Mixin) -> None:
+    doc = asm.currentModel
+    doc.GetConfigurationNames = lambda: None
+
+    assert asm._explode_state()["views_by_configuration"] == {}
+    assert asm._explode_state()["views"] == []
 
 
 def test_null_is_a_dispatch_null(monkeypatch: pytest.MonkeyPatch) -> None:

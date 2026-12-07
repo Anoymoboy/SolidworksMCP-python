@@ -4,7 +4,7 @@ Create and manipulate SolidWorks parts, assemblies, and drawings. These are the 
 
 > **Prerequisite:** An active SolidWorks session. Most feature tools require an open Part document.
 
-**Total tools in this category: 44**
+**Total tools in this category: 45**
 
 ## Measured change
 
@@ -181,7 +181,26 @@ the other block stayed put (measured live).
 `move_mm`) and whether the view is exploded. `delete_explode_step` deletes
 one by `name` (its components move back). `set_exploded` explodes
 (`exploded: true`) or collapses the view; positions and mates do not
-change.
+change. Give `view` to show a particular exploded view; one of another
+configuration activates that configuration first.
+
+Every explode reply carries `configuration`, the current `view` (null when
+it cannot be told), `views` (this configuration's) and
+`views_by_configuration`. The steps are the current view's.
+
+---
+
+### `add_exploded_view`
+
+Add a new, empty exploded view to the active configuration and show it; the
+next `add_explode_step` calls fill it. An assembly can hold several views
+(a full explode and a partial one), and each configuration has its own
+(make configurations of an assembly with `add_configuration`).
+
+Two blocks, measured live: View 1 moved one 30 mm along x, View 2 20 mm
+along y, a second configuration's view 40 mm along z; showing View 1 from
+the second configuration switched back to Default and moved the block 30 mm
+along x again.
 
 ---
 

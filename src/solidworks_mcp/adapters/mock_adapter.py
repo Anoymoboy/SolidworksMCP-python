@@ -64,6 +64,9 @@ from .solidworks.sheet_metal_gauge import check_gauge_inputs
 from .solidworks.sheet_metal_hems import check_hem_width_inputs
 from .solidworks.sketch import ARC_DIRECTIONS, RELATION_NAME_MAP
 
+#: Documents whose configurations can be added, activated and deleted.
+_PART_OR_ASSEMBLY: frozenset[str] = frozenset({"Part", "Assembly"})
+
 #: Orientations the mock accepts for a drawing view. Kept in step with
 #: ``_NAMED_VIEWS`` in ``adapters/solidworks/io.py`` by a test — the two lists
 #: are maintained separately, and an orientation accepted live but rejected
@@ -6365,8 +6368,10 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
             },
         )
 
-    def _mock_config_guard(self, operation: str) -> AdapterResult[Any] | None:
-        return self._mock_doc_error({"Part"}, operation)
+    def _mock_config_guard(
+        self, operation: str, kinds: frozenset[str] = frozenset({"Part"})
+    ) -> AdapterResult[Any] | None:
+        return self._mock_doc_error(set(kinds), operation)
 
     def _mock_set_active(self, configs: dict[str, Any], name: str) -> None:
         configs["active"] = name
@@ -6556,7 +6561,7 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
             )
         except ValueError as exc:
             return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
-        guard = self._mock_config_guard("add_configuration")
+        guard = self._mock_config_guard("add_configuration", _PART_OR_ASSEMBLY)
         if guard is not None:
             return guard
         configs = self._mock_configs()
@@ -6564,7 +6569,7 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
         if _cf.match_config(new, names) is not None:
             return AdapterResult(
                 status=AdapterResultStatus.ERROR,
-                error=f"Configuration {new!r} already exists; the part has: "
+                error=f"Configuration {new!r} already exists; the model has: "
                 f"{', '.join(names)}.",
             )
         copied = configs["active"]
@@ -6596,7 +6601,7 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
             wanted = _cf.config_name(name)
         except ValueError as exc:
             return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
-        guard = self._mock_config_guard("activate_configuration")
+        guard = self._mock_config_guard("activate_configuration", _PART_OR_ASSEMBLY)
         if guard is not None:
             return guard
         configs = self._mock_configs()
@@ -6618,7 +6623,7 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
             wanted = _cf.config_name(name)
         except ValueError as exc:
             return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
-        guard = self._mock_config_guard("delete_configuration")
+        guard = self._mock_config_guard("delete_configuration", _PART_OR_ASSEMBLY)
         if guard is not None:
             return guard
         configs = self._mock_configs()
@@ -6629,7 +6634,7 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
             error = _cf.unknown_config(wanted, names)
         elif len(names) == 1:
             error = (
-                f"Configuration {target!r} is the part's only configuration "
+                f"Configuration {target!r} is the model's only configuration "
                 "and cannot be deleted."
             )
         elif target == configs["active"]:
@@ -9621,15 +9626,46 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
         if guard is not None:
             return guard
         return self._mock_explodes.setdefault(
-            self._mock_doc_key(), {"steps": [], "exploded": False, "made": 0}
+            self._mock_doc_key(),
+            {"views": {}, "current": {}, "exploded": False, "made": 0, "count": 0},
         )
 
+    def _mock_explode_configs(self) -> tuple[str, list[str]]:
+        """The active configuration and every configuration of the assembly."""
+        tracked = self._mock_tracked_configs()
+        if tracked is not None:
+            return tracked["active"], list(tracked["names"])
+        active = getattr(self._current_model, "configuration", None) or "Default"
+        return active, [active]
+
     @staticmethod
-    def _mock_explode_state(state: dict[str, Any]) -> dict[str, Any]:
+    def _mock_views_of(state: dict[str, Any], config: str) -> list[str]:
+        return [v for v, data in state["views"].items() if data["config"] == config]
+
+    def _mock_steps(self, state: dict[str, Any]) -> list[dict[str, Any]]:
+        """The current view's steps (an empty, unsaved list when there is none)."""
+        view = state["current"].get(self._mock_explode_configs()[0])
+        return state["views"][view]["steps"] if view else []
+
+    def _mock_new_view(self, state: dict[str, Any]) -> str:
+        active = self._mock_explode_configs()[0]
+        state["count"] += 1
+        name = f"Exploded View{state['count']}"
+        state["views"][name] = {"config": active, "steps": []}
+        state["current"][active] = name
+        return name
+
+    def _mock_explode_state(self, state: dict[str, Any]) -> dict[str, Any]:
+        active, configs = self._mock_explode_configs()
         return {
-            "steps": [dict(s) for s in state["steps"]],
+            "steps": [dict(s) for s in self._mock_steps(state)],
             "exploded": state["exploded"],
-            "view": "Exploded View1" if state["made"] else None,
+            "configuration": active,
+            "view": state["current"].get(active),
+            "views": self._mock_views_of(state, active),
+            "views_by_configuration": {
+                c: self._mock_views_of(state, c) for c in configs
+            },
         }
 
     def _mock_copies(
@@ -9744,9 +9780,11 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
                     ),
                 )
             wanted.append(found)
+        if state["current"].get(self._mock_explode_configs()[0]) is None:
+            self._mock_new_view(state)
         state["made"] += 1
         move = _ev.expected_move(request["axis"], request["distance_mm"])
-        state["steps"].append(
+        self._mock_steps(state).append(
             {
                 "name": f"Explode Step{state['made']}",
                 "components": wanted,
@@ -9786,7 +9824,8 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
         state = self._mock_explode("delete_explode_step")
         if isinstance(state, AdapterResult):
             return state
-        names = [s["name"] for s in state["steps"]]
+        steps = self._mock_steps(state)
+        names = [s["name"] for s in steps]
         found = _ev.match_name(name.strip(), names)
         if found is None:
             return AdapterResult(
@@ -9795,7 +9834,7 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
                     "explode step", name.strip(), names, "list_explode_steps"
                 ),
             )
-        state["steps"] = [s for s in state["steps"] if s["name"] != found]
+        steps[:] = [s for s in steps if s["name"] != found]
         self._operation_count += 1
         return AdapterResult(
             status=AdapterResultStatus.SUCCESS,
@@ -9916,7 +9955,7 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
         state = self._mock_explode("auto_explode")
         if isinstance(state, AdapterResult):
             return state
-        if state["steps"]:
+        if self._mock_steps(state):
             return AdapterResult(
                 status=AdapterResultStatus.ERROR,
                 error="The assembly already has explode steps; delete them with "
@@ -9928,8 +9967,9 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
                 error="SOLIDWORKS did not explode the assembly (no step, or no "
                 "component moved).",
             )
-        state["made"] += 1
-        state["steps"].append(
+        if state["current"].get(self._mock_explode_configs()[0]) is None:
+            self._mock_new_view(state)
+        self._mock_steps(state).append(
             {
                 "name": "Chain1",
                 "components": list(self._components),
@@ -9952,26 +9992,70 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
             },
         )
 
-    async def set_exploded(self, exploded: bool) -> AdapterResult[dict[str, Any]]:
-        """Mock exploding or collapsing the view."""
+    async def set_exploded(
+        self, exploded: bool, view: str | None = None
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mock exploding or collapsing a view, switching configuration for it."""
+        from .solidworks import exploded_views as _ev
+
         if not isinstance(exploded, bool):
             return AdapterResult(
                 status=AdapterResultStatus.ERROR,
                 error="exploded must be true (explode) or false (collapse).",
             )
+        try:
+            wanted = _ev.view_request(view)
+        except ValueError as exc:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
         state = self._mock_explode("set_exploded")
         if isinstance(state, AdapterResult):
             return state
-        if not state["made"]:
+        active = self._mock_explode_configs()[0]
+        found = None
+        if wanted is not None:
+            every = list(state["views"])
+            found = _ev.match_name(wanted, every)
+            if found is None:
+                return AdapterResult(
+                    status=AdapterResultStatus.ERROR,
+                    error=_ev.unknown(
+                        "exploded view", wanted, every, "list_explode_steps"
+                    ),
+                )
+            owner = state["views"][found]["config"]
+            if owner != active:
+                tracked = self._mock_tracked_configs()
+                if tracked is not None:
+                    self._mock_set_active(tracked, owner)
+                else:
+                    self._current_model.configuration = owner
+                active = owner
+        views = self._mock_views_of(state, active)
+        if not views:
             return AdapterResult(
                 status=AdapterResultStatus.ERROR,
                 error="The assembly has no exploded view yet: add a step with "
                 "add_explode_step.",
             )
+        if exploded:
+            state["current"][active] = found or state["current"].get(active) or views[0]
         state["exploded"] = exploded
         self._operation_count += 1
         return AdapterResult(
             status=AdapterResultStatus.SUCCESS, data=self._mock_explode_state(state)
+        )
+
+    async def add_exploded_view(self) -> AdapterResult[dict[str, Any]]:
+        """Mock a new, empty exploded view in the active configuration, shown."""
+        state = self._mock_explode("add_exploded_view")
+        if isinstance(state, AdapterResult):
+            return state
+        added = self._mock_new_view(state)
+        state["exploded"] = True
+        self._operation_count += 1
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data={**self._mock_explode_state(state), "added": added},
         )
 
     def _mock_mate_view(self, mate: dict[str, Any]) -> dict[str, Any]:

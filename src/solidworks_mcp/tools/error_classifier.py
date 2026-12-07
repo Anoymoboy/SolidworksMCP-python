@@ -1195,10 +1195,12 @@ DEFAULT_RULES: tuple[ErrorRule, ...] = (
     ErrorRule(
         error_type="not_found",
         hint=(
-            "Use component names list_components reports and step names "
-            "list_explode_steps reports."
+            "Use component names list_components reports, and step and view "
+            "names list_explode_steps reports."
         ),
-        patterns=(r"No (component|explode step) named .*; the assembly has",),
+        patterns=(
+            r"No (component|explode step|exploded view) named .*; the assembly has",
+        ),
     ),
     ErrorRule(
         error_type=INVALID_INPUT,
@@ -1212,6 +1214,7 @@ DEFAULT_RULES: tuple[ErrorRule, ...] = (
             r"axis must be one of: x, y, z, -x, -y, -z",
             r"name must be an explode step's name",
             r"exploded must be true \(explode\) or false",
+            r"view must be an exploded view's name",
             r"has no exploded view yet",
             r"already has explode steps; delete them",
         ),
@@ -1228,6 +1231,8 @@ DEFAULT_RULES: tuple[ErrorRule, ...] = (
             r"The explode step did not move",
             r"SOLIDWORKS did not (explode|collapse) the view",
             r"SOLIDWORKS did not explode the assembly",
+            r"SOLIDWORKS did not add an exploded view",
+            r"but it is not the current, empty view",
         ),
     ),
     ErrorRule(

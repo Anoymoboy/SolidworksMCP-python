@@ -13,8 +13,9 @@ _CALLS: dict[str, tuple[Any, ...]] = {
     "add_explode_step": (["b-1"], "x", 30),
     "list_explode_steps": (),
     "delete_explode_step": ("Explode Step1",),
-    "set_exploded": (True,),
+    "set_exploded": (True, "Exploded View2"),
     "auto_explode": (),
+    "add_exploded_view": (),
 }
 
 

@@ -1,8 +1,8 @@
 {
  "tools": {
-  "total": 357,
+  "total": 358,
   "by_level": {
-   "stable": 298,
+   "stable": 299,
    "beta": 21,
    "experimental": 9,
    "planned": 29
@@ -13,7 +13,7 @@
     "family": "configurations",
     "level": "stable",
     "reason": "",
-    "summary": "Make a configuration of the active part the active one (the part rebuilds with its values)."
+    "summary": "Make a configuration of the active part or assembly the active one (the model rebuilds with its values)."
    },
    {
     "name": "activate_document",
@@ -125,7 +125,7 @@
     "family": "configurations",
     "level": "stable",
     "reason": "",
-    "summary": "Add a configuration (a variant such as a long and a short version) to the active part."
+    "summary": "Add a configuration (a variant such as a long and a short version) to the active part or assembly."
    },
    {
     "name": "add_contact_set",
@@ -224,6 +224,13 @@
     "level": "stable",
     "reason": "",
     "summary": "Pull components of the active assembly apart along an axis, as a step of its exploded view."
+   },
+   {
+    "name": "add_exploded_view",
+    "family": "modeling",
+    "level": "stable",
+    "reason": "",
+    "summary": "Add a new, empty exploded view to the active assembly's active configuration and show it."
    },
    {
     "name": "add_fatigue_event",
@@ -1133,7 +1140,7 @@
     "family": "configurations",
     "level": "stable",
     "reason": "",
-    "summary": "Delete a configuration of the active part (not the active one, never the last)."
+    "summary": "Delete a configuration of the active part or assembly (not the active one, never the last)."
    },
    {
     "name": "delete_design_table",
@@ -1721,7 +1728,7 @@
     "family": "modeling",
     "level": "stable",
     "reason": "",
-    "summary": "List the explode steps of the active assembly and whether it is shown exploded."
+    "summary": "List the explode steps of the active assembly, its exploded views and whether it is shown exploded."
    },
    {
     "name": "list_faces",
@@ -2218,7 +2225,7 @@
     "family": "modeling",
     "level": "stable",
     "reason": "",
-    "summary": "Explode or collapse the active assembly's exploded view."
+    "summary": "Explode or collapse the active assembly's exploded view, or show another one."
    },
    {
     "name": "set_flow_ambient",

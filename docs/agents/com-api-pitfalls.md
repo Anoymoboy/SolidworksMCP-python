@@ -2866,6 +2866,26 @@ needs an argument: `""` reads the active section (plane, offset, direction),
 a view name gives None, none at all is "Parameter not optional". After
 `RemoveSectionView()` it gives None. The model is not changed.
 
+## 103. Exploded views belong to a configuration; nothing reads the current one
+
+Measured on SOLIDWORKS 2025 (`spikes/assembly/probe_explode_configurations.py`):
+
+- `IAssemblyDoc.GetExplodedViewNames2(config)` lists one configuration's
+  views (`None` when it has none; a new configuration starts with none), and
+  `GetExplodedViewConfigurationName(view)` names a view's configuration.
+- One configuration can hold several views. `CreateExplodedView()` adds
+  "Exploded View<n>" (numbered across the assembly) to the active
+  configuration, makes it current and gives it a "Chain1" step.
+- `IConfiguration.GetNumberOfExplodeSteps` / `GetExplodeStep` /
+  `AddExplodeStep2` work on the **current** view. `ShowExploded2(True,
+  name)` switches it; with a view of **another** configuration it returns
+  False and does nothing: `ShowConfiguration2` first.
+  `ShowExploded2(False, name)` collapses only the current view.
+- Exploded views are not features (`FeatureByName` gives None) and no call
+  reads which view is current, so remember the one you made or showed.
+- `IConfigurationManager.AddConfiguration2` works on an assembly as on a
+  part.
+
 ## Adapter wiring traps — not COM, same silent-failure shape
 
 These are not SolidWorks issues, but they fail the same way: the code imports, the tests

@@ -1,6 +1,9 @@
 # Configurations and equations
 
-Variants of one part and sizes driven by values. Lengths are mm.
+Variants of one part and sizes driven by values. Lengths are mm. Adding,
+switching and deleting configurations also work on an assembly, where each
+configuration keeps its own exploded views; dimension values per
+configuration, design tables and equations are part-only.
 
 ## Configurations
 

@@ -71,10 +71,10 @@ async def test_refusals_change_nothing() -> None:
     }
 
     assert "only configuration" in (only.error or "")
-    assert "'long' already exists; the part has: Default, Long" in (
+    assert "'long' already exists; the model has: Default, Long" in (
         cases["exists"].error or ""
     )
-    assert "No configuration named 'Nope'; the part has: Default, Long" in (
+    assert "No configuration named 'Nope'; the model has: Default, Long" in (
         cases["no source"].error or ""
     )
     assert "must be a configuration name" in (cases["blank"].error or "")
@@ -159,15 +159,27 @@ async def test_configurations_need_a_part() -> None:
     await adapter.connect()
     await adapter.create_assembly()
 
+    added = await adapter.add_configuration("Long")
+    back = await adapter.activate_configuration("Default")
+    deleted = await adapter.delete_configuration("Long")
     results = [
-        await adapter.add_configuration("Long"),
-        await adapter.activate_configuration("Long"),
-        await adapter.delete_configuration("Long"),
         await adapter.get_dimension_in_configuration(DEPTH, "Long"),
         await adapter.set_dimension_in_configurations(DEPTH, 1.0),
     ]
+    adapter._current_model.type = "Drawing"
+    drawing = [
+        await adapter.add_configuration("Long"),
+        await adapter.activate_configuration("Default"),
+        await adapter.delete_configuration("Default"),
+    ]
 
+    assert added.data["configurations"] == ["Default", "Long"]  # assemblies too
+    assert back.data["active"] == "Default"
+    assert deleted.data["configurations"] == ["Default"]
     assert all("needs an active part document" in (r.error or "") for r in results)
+    assert all(
+        "needs an active assembly or part document" in (r.error or "") for r in drawing
+    )
 
 
 @pytest.mark.asyncio

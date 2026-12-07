@@ -95,6 +95,11 @@ To turn a feature off without deleting it, `suppress_feature`. After
    `x` or `-z`, `distance_mm`), `list_explode_steps`, `set_exploded`
    (false to collapse) and `delete_explode_step`; `auto_explode` lets
    SOLIDWORKS choose the moves (only while there are no steps).
+   `add_exploded_view` starts another, empty view (a partial explode);
+   steps go into the current view. Each configuration has its own views
+   (`add_configuration` works on assemblies): `set_exploded` with `view`
+   shows one, switching configuration if it belongs to another. Replies
+   list every configuration's views.
 5. `check_interference`, then `verify_model` with `component_count`,
    `mate_count` and `no_interference: true`.
 6. `save_assembly`, or `pack_and_go_assembly` for a self-contained folder.

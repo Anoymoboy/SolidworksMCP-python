@@ -3679,12 +3679,23 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
             error_results_are_failures=False,
         )
 
-    async def set_exploded(self, exploded: bool) -> AdapterResult[dict[str, Any]]:
+    async def set_exploded(
+        self, exploded: bool, view: str | None = None
+    ) -> AdapterResult[dict[str, Any]]:
         """set_exploded through circuit breaker."""
         return await self._execute_with_circuit_breaker(
             "set_exploded",
-            lambda: self.adapter.set_exploded(exploded),
-            input_dict={"exploded": exploded},
+            lambda: self.adapter.set_exploded(exploded, view),
+            input_dict={"exploded": exploded, "view": view},
+            error_results_are_failures=False,
+        )
+
+    async def add_exploded_view(self) -> AdapterResult[dict[str, Any]]:
+        """add_exploded_view through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "add_exploded_view",
+            lambda: self.adapter.add_exploded_view(),
+            input_dict={},
             error_results_are_failures=False,
         )
 

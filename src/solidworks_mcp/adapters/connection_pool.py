@@ -3042,10 +3042,18 @@ class ConnectionPoolAdapter(SolidWorksAdapter):
             "auto_explode", lambda adapter: adapter.auto_explode()
         )
 
-    async def set_exploded(self, exploded: bool) -> AdapterResult[dict[str, Any]]:
+    async def set_exploded(
+        self, exploded: bool, view: str | None = None
+    ) -> AdapterResult[dict[str, Any]]:
         """set_exploded using pool."""
         return await self._execute_with_pool(
-            "set_exploded", lambda adapter: adapter.set_exploded(exploded)
+            "set_exploded", lambda adapter: adapter.set_exploded(exploded, view)
+        )
+
+    async def add_exploded_view(self) -> AdapterResult[dict[str, Any]]:
+        """add_exploded_view using pool."""
+        return await self._execute_with_pool(
+            "add_exploded_view", lambda adapter: adapter.add_exploded_view()
         )
 
     async def list_mates(self) -> AdapterResult[dict[str, Any]]:

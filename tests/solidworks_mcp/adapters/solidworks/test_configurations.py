@@ -31,8 +31,8 @@ def test_config_name_and_match() -> None:
     assert cf.match_config("Long", ["Default", "Long"]) == "Long"
     assert cf.match_config("long", ["Default", "Long"]) == "Long"
     assert cf.match_config("Nope", ["Default"]) is None
-    assert "the part has: Default, Long" in cf.unknown_config("X", ["Default", "Long"])
-    assert "the part has: none" in cf.unknown_config("X", [])
+    assert "the model has: Default, Long" in cf.unknown_config("X", ["Default", "Long"])
+    assert "the model has: none" in cf.unknown_config("X", [])
 
 
 def test_normalize_scope_and_resolve() -> None:
@@ -259,10 +259,10 @@ async def test_add_refusals(part: _Mixin) -> None:
     assert "name must be a configuration name" in (blank.error or "")
     assert "copy_from must be" in (blank_source.error or "")
     assert exists.error == (
-        "Configuration 'default' already exists; the part has: Default."
+        "Configuration 'default' already exists; the model has: Default."
     )
     assert (no_source.error or "").startswith("No configuration named 'Nope'")
-    assert "did not add configuration 'X'; the part has: Default" in (
+    assert "did not add configuration 'X'; the model has: Default" in (
         refused.error or ""
     )
 
@@ -321,7 +321,7 @@ async def test_delete(part: _Mixin) -> None:
     doc.refuse_delete = False
     done = await part.delete_configuration("default")
 
-    assert "'Default' is the part's only configuration" in (only.error or "")
+    assert "'Default' is the model's only configuration" in (only.error or "")
     assert "'Long' is active and cannot be deleted" in (active.error or "")
     assert "No configuration named 'Nope'" in (unknown.error or "")
     assert "must be a configuration name" in (blank.error or "")
@@ -446,7 +446,14 @@ async def test_configurations_need_a_part(
     part: _Mixin, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(io, "_doc_type", lambda adapter: 2)
+    assembly = await part.add_configuration("Long")
+    dims = await part.get_dimension_in_configuration("D1@Boss-Extrude1", "Long")
+    monkeypatch.setattr(io, "_doc_type", lambda adapter: 3)
+    drawing = await part.add_configuration("Wide")
+    part.currentModel = None
+    none = await part.activate_configuration("Long")
 
-    result = await part.add_configuration("Long")
-
-    assert "requires an active part document" in (result.error or "")
+    assert assembly.is_success  # assemblies have configurations too
+    assert "requires an active part document" in (dims.error or "")
+    assert "requires an active part or assembly document" in (drawing.error or "")
+    assert none.error == "No active model"

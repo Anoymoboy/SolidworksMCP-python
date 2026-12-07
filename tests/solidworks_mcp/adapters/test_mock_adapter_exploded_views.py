@@ -25,7 +25,14 @@ async def test_explode() -> None:
     collapsed = await adapter.set_exploded(False)
     deleted = await adapter.delete_explode_step("explode step1")
 
-    assert empty.data == {"steps": [], "exploded": False, "view": None}
+    assert empty.data == {
+        "steps": [],
+        "exploded": False,
+        "configuration": "Default",
+        "view": None,
+        "views": [],
+        "views_by_configuration": {"Default": []},
+    }
     assert added.data["moved_mm"] == {b: [0.0, -25.0, 0.0]}
     assert added.data["steps"][0]["components"] == [b] and added.data["exploded"]
     assert collapsed.data["exploded"] is False and collapsed.data["view"]

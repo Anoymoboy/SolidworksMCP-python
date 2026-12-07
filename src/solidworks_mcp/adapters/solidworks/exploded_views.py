@@ -17,6 +17,13 @@ Measured live on SOLIDWORKS 2025 (``spikes/assembly/probe_explode.py``;
   #97) on two mated boxes returned True, added one step ("Chain1") and
   moved one box 33.2 mm along z; the step itself reads a zero distance, so
   the move is read from the components' ``Transform2``.
+- Views per configuration (``probe_explode_configurations.py``, #103): each
+  configuration has its own exploded views (``GetExplodedViewNames2(config)``)
+  and may hold several; ``CreateExplodedView`` adds one to the active
+  configuration and makes it current. The configuration's steps are the
+  current view's; ``ShowExploded2(True, name)`` switches it, but only for a
+  view of the active configuration. Nothing reads which view is current, so
+  the adapter remembers the one it last made or showed.
 """
 
 from __future__ import annotations
@@ -131,6 +138,37 @@ def unknown(kind: str, name: str, names: list[str], tool: str) -> str:
     )
 
 
+def view_list(raw: Any) -> list[str]:
+    """Names from ``GetExplodedViewNames2`` / ``GetConfigurationNames``."""
+    if not raw:
+        return []
+    if isinstance(raw, str):
+        return [raw]
+    return [str(v) for v in raw]
+
+
+def current_view(remembered: str | None, views: list[str]) -> str | None:
+    """The current view: the one remembered, else the only one, else None."""
+    if remembered in views:
+        return remembered
+    return views[0] if len(views) == 1 else None
+
+
+def view_request(view: Any) -> str | None:
+    """The checked view name (None for the current view).
+
+    Raises:
+        ValueError: For a view that is not a name.
+    """
+    if view is None:
+        return None
+    if not isinstance(view, str) or not view.strip():
+        raise ValueError(
+            "view must be an exploded view's name (list_explode_steps), or left out."
+        )
+    return view.strip()
+
+
 # ---- COM side ---------------------------------------------------------------------
 
 
@@ -176,6 +214,7 @@ class SolidWorksExplodedViewsMixin:
             "IsExploded",
             "GetTitle",
             "EditRebuild3",
+            "GetConfigurationNames",
         )
         asm = _sw_type_info.flagged(self.currentModel, "IAssemblyDoc")
         flag(
@@ -227,18 +266,69 @@ class SolidWorksExplodedViewsMixin:
             for i in range(count)
         ]
 
-    def _explode_view(self, asm: Any) -> str | None:
-        names = self._attempt(lambda: asm.GetExplodedViewNames2(""), default=None)
-        if isinstance(names, str):
-            return names
-        return str(names[0]) if names else None
+    def _explode_views(self, asm: Any, config: str) -> list[str]:
+        return view_list(
+            self._attempt(lambda: asm.GetExplodedViewNames2(config), default=None)
+        )
+
+    def _explode_by_config(self, model: Any, asm: Any) -> dict[str, list[str]]:
+        names = view_list(
+            self._attempt(lambda: model.GetConfigurationNames(), default=None)
+        )
+        return {name: self._explode_views(asm, name) for name in names}
+
+    def _explode_config(self, config: Any) -> str:
+        return str(self._attempt(lambda: config.Name, default="") or "")
+
+    def _explode_key(self, model: Any, config: str) -> tuple[str, str]:
+        return (str(self._attempt(lambda: model.GetTitle(), default="")), config)
+
+    def _explode_memory(self) -> dict[tuple[str, str], str]:
+        memory = getattr(self, "_explode_shown", None)
+        if memory is None:
+            memory = {}
+            self._explode_shown = memory
+        return memory
+
+    def _explode_current(self, model: Any, config: str, views: list[str]) -> str | None:
+        remembered = self._explode_memory().get(self._explode_key(model, config))
+        return current_view(remembered, views)
+
+    def _explode_show(
+        self, model: Any, asm: Any, config: str, view: str, show: bool = True
+    ) -> None:
+        self._attempt(lambda: asm.ShowExploded2(show, view))
+        if show:
+            self._explode_memory()[self._explode_key(model, config)] = view
+
+    def _explode_create(self, model: Any, asm: Any, config: Any) -> str:
+        """Add an exploded view to the active configuration, empty and current."""
+        name = self._explode_config(config)
+        before = self._explode_views(asm, name)
+        self._attempt(lambda: asm.CreateExplodedView())
+        new = [v for v in self._explode_views(asm, name) if v not in before]
+        if len(new) != 1:
+            raise RuntimeError(
+                f"SOLIDWORKS did not add an exploded view to {name or 'the active'} "
+                "configuration."
+            )
+        for step in self._explode_steps(config):  # the automatic chain step
+            self._attempt(lambda s=step: config.DeleteExplodeStep(s["name"]))
+        self._explode_show(model, asm, name, new[0])
+        return new[0]
 
     def _explode_state(self) -> dict[str, Any]:
         model, asm, config = self._explode_docs()
+        name = self._explode_config(config)
+        by_config = self._explode_by_config(model, asm)
+        views = by_config[name] if name in by_config else self._explode_views(asm, name)
         return {
             "steps": self._explode_steps(config),
             "exploded": bool(self._attempt(lambda: model.IsExploded(), default=False)),
-            "view": self._explode_view(asm),
+            "configuration": name or None,
+            "view": self._explode_current(model, name, views),
+            "views": views,
+            "views_by_configuration": by_config,
         }
 
     def _explode_positions(self) -> dict[str, Any]:
@@ -277,14 +367,14 @@ class SolidWorksExplodedViewsMixin:
                         unknown("component", name, names, "list_components")
                     )
                 wanted.append(found)
-            if self._explode_view(asm) is None:
-                self._attempt(lambda: asm.CreateExplodedView())
-                for step in self._explode_steps(config):  # the automatic chain step
-                    self._attempt(lambda s=step: config.DeleteExplodeStep(s["name"]))
+            name = self._explode_config(config)
+            views = self._explode_views(asm, name)
+            if not views:
+                views = [self._explode_create(model, asm, config)]
                 before = self._explode_positions()
             if not self._attempt(lambda: model.IsExploded(), default=False):
-                view = self._explode_view(asm)
-                self._attempt(lambda: asm.ShowExploded2(True, view or ""))
+                view = self._explode_current(model, name, views) or views[0]
+                self._explode_show(model, asm, name, view)
                 before = self._explode_positions()
             plane, reverse = AXES[request["axis"]]
             title = str(self._attempt(lambda: model.GetTitle(), default="")).rsplit(
@@ -364,22 +454,67 @@ class SolidWorksExplodedViewsMixin:
 
         return self._explode_op("delete_explode_step", _delete)
 
-    async def set_exploded(self, exploded: bool) -> Any:
+    async def add_exploded_view(self) -> Any:
+        """See ``SolidWorksAdapter.add_exploded_view``."""
+
+        def _add() -> dict[str, Any]:
+            model, asm, config = self._explode_docs()
+            new = self._explode_create(model, asm, config)
+            state = self._explode_state()
+            if state["view"] != new or state["steps"]:
+                raise RuntimeError(
+                    f"SOLIDWORKS added {new!r} but it is not the current, empty view."
+                )
+            return {**state, "added": new}
+
+        return self._explode_op("add_exploded_view", _add)
+
+    async def set_exploded(self, exploded: bool, view: str | None = None) -> Any:
         """See ``SolidWorksAdapter.set_exploded``."""
         from .simulation import _invalid
 
         if not isinstance(exploded, bool):
             return _invalid("exploded must be true (explode) or false (collapse).")
+        try:
+            wanted = view_request(view)
+        except ValueError as exc:
+            return _invalid(str(exc))
 
         def _set() -> dict[str, Any]:
-            model, asm, _config = self._explode_docs()
-            view = self._explode_view(asm)
-            if view is None:
+            from .configurations import show
+
+            model, asm, config = self._explode_docs()
+            name = self._explode_config(config)
+            by_config = self._explode_by_config(model, asm)
+            found = None
+            if wanted is not None:
+                every = [v for vs in by_config.values() for v in vs]
+                found = match_name(wanted, every)
+                if found is None:
+                    raise LookupError(
+                        unknown("exploded view", wanted, every, "list_explode_steps")
+                    )
+                owner = next(c for c, vs in by_config.items() if found in vs)
+                if owner != name:
+                    show(self, owner)
+                    model, asm, config = self._explode_docs()
+                    name = owner
+            views = by_config.get(name) or self._explode_views(asm, name)
+            if not views:
                 raise ValueError(
                     "The assembly has no exploded view yet: add a step with "
                     "add_explode_step."
                 )
-            self._attempt(lambda: asm.ShowExploded2(exploded, view))
+            current = self._explode_current(model, name, views)
+            if exploded:
+                self._explode_show(model, asm, name, found or current or views[0])
+            else:
+                for candidate in dict.fromkeys([found, current, *views]):
+                    if candidate is None:
+                        continue
+                    self._explode_show(model, asm, name, candidate, show=False)
+                    if not self._attempt(lambda: model.IsExploded(), default=True):
+                        break
             state = self._explode_state()
             if state["exploded"] != exploded:
                 raise RuntimeError(
@@ -402,8 +537,12 @@ class SolidWorksExplodedViewsMixin:
             before = self._explode_positions()
             done = self._attempt(lambda: asm.AutoExplode(), default=False)
             if not self._attempt(lambda: model.IsExploded(), default=False):
-                view = self._explode_view(asm)
-                self._attempt(lambda: asm.ShowExploded2(True, view or ""))
+                name = self._explode_config(config)
+                views = self._explode_views(asm, name)
+                view = self._explode_current(model, name, views) or (
+                    views[0] if views else ""
+                )
+                self._attempt(lambda: asm.ShowExploded2(True, view))
             moved = moves(before, self._explode_positions(), list(before))
             state = self._explode_state()
             if not done or not state["steps"] or not moved_names(moved):
