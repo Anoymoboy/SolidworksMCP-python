@@ -5764,6 +5764,57 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
             },
         }
 
+    async def add_bounding_box(
+        self,
+        plane: str | None = None,
+        include_hidden_bodies: bool = False,
+        include_surfaces: bool = False,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mock a bounding box around the canned 10 mm block."""
+        from .solidworks import bounding_box as _bb
+
+        def _error(message: str) -> AdapterResult[dict[str, Any]]:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=message)
+
+        try:
+            fit_plane = _bb.plane_request(plane)
+        except ValueError as exc:
+            return _error(str(exc))
+        guard = self._mock_doc_error({"Part"}, "add_bounding_box")
+        if guard is not None:
+            return guard
+        if any(f.type == "BoundingBox" for f in self._features.values()):
+            return _error(
+                "The part already has a bounding box (Bounding Box); delete it "
+                "with delete_feature to fit a new one."
+            )
+        planes = {"Top Plane", "Front Plane", "Right Plane"} | {
+            f.name for f in self._features.values()
+        }
+        if fit_plane and fit_plane not in planes:
+            return _error(f"No reference plane named {fit_plane!r}.")
+        feature = SolidWorksFeature(
+            name="Bounding Box",
+            type="BoundingBox",
+            id=f"boundingbox_{uuid.uuid4().hex[:8]}",
+            parameters={"plane": fit_plane},
+            properties={"created": datetime.now().isoformat(), "mock": True},
+        )
+        self._features[feature.id or feature.name] = feature
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data={
+                "name": feature.name,
+                "fit": fit_plane or "best_fit",
+                "include_hidden_bodies": bool(include_hidden_bodies),
+                "include_surfaces": bool(include_surfaces),
+                "length_mm": 10.0,
+                "width_mm": 10.0,
+                "thickness_mm": 10.0,
+                "volume_mm3": 1000.0,
+            },
+        )
+
     def _mock_face_normals(self, items: list[Any]) -> tuple[list[Any], str | None]:
         """The canned faces' normals for validated face items (or an error)."""
         resolved, error = self._mock_resolve_part_items(items)

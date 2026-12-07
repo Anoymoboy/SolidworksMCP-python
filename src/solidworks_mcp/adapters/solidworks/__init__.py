@@ -2,6 +2,7 @@
 
 from .appearance import SolidWorksAppearanceMixin
 from .body_scale import SolidWorksScaleBodyMixin
+from .bounding_box import SolidWorksBoundingBoxMixin
 from .component_mass import SolidWorksComponentMassMixin
 from .component_patterns import SolidWorksComponentPatternsMixin
 from .configurations import SolidWorksConfigurationsMixin
@@ -113,6 +114,7 @@ __all__ = [
     "SolidWorksDisplayStatesMixin",
     "SolidWorksWrapMixin",
     "SolidWorksMassOverrideMixin",
+    "SolidWorksBoundingBoxMixin",
     "SolidWorksFlowSimulationMixin",
     "SolidWorksFlowHeatMixin",
     "SolidWorksFlowConditionsMixin",

@@ -3743,6 +3743,20 @@ class ConnectionPoolAdapter(SolidWorksAdapter):
             ),
         )
 
+    async def add_bounding_box(
+        self,
+        plane: str | None = None,
+        include_hidden_bodies: bool = False,
+        include_surfaces: bool = False,
+    ) -> AdapterResult[dict[str, Any]]:
+        """add_bounding_box using pool."""
+        return await self._execute_with_pool(
+            "add_bounding_box",
+            lambda adapter: adapter.add_bounding_box(
+                plane, include_hidden_bodies, include_surfaces
+            ),
+        )
+
     async def get_body_mass_properties(
         self,
         body_points_mm: list[list[float]] | None = None,

@@ -4683,6 +4683,26 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
             error_results_are_failures=False,
         )
 
+    async def add_bounding_box(
+        self,
+        plane: str | None = None,
+        include_hidden_bodies: bool = False,
+        include_surfaces: bool = False,
+    ) -> AdapterResult[dict[str, Any]]:
+        """add_bounding_box through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "add_bounding_box",
+            lambda: self.adapter.add_bounding_box(
+                plane, include_hidden_bodies, include_surfaces
+            ),
+            input_dict={
+                "plane": plane,
+                "include_hidden_bodies": include_hidden_bodies,
+                "include_surfaces": include_surfaces,
+            },
+            error_results_are_failures=False,
+        )
+
     async def get_body_mass_properties(
         self,
         body_points_mm: list[list[float]] | None = None,

@@ -1,8 +1,8 @@
 {
  "tools": {
-  "total": 353,
+  "total": 354,
   "by_level": {
-   "stable": 294,
+   "stable": 295,
    "beta": 21,
    "experimental": 9,
    "planned": 29
@@ -77,6 +77,13 @@
     "level": "stable",
     "reason": "",
     "summary": "Join two components of an assembly in a simulation study with a bolt and nut through coaxial holes."
+   },
+   {
+    "name": "add_bounding_box",
+    "family": "modeling",
+    "level": "stable",
+    "reason": "",
+    "summary": "Add a bounding box around the active part's bodies (Insert > Reference Geometry > Bounding Box)."
    },
    {
     "name": "add_centerline",
@@ -2484,11 +2491,11 @@
  "com": {
   "type_library": "83A33D31-27C5-11CE-BFD4-00400513BB57x0x34x0",
   "core": {
-   "covered": 386,
+   "covered": 387,
    "total": 2838
   },
   "api": {
-   "covered": 517,
+   "covered": 518,
    "total": 5985
   },
   "interfaces": [
@@ -2805,6 +2812,7 @@
      "InsertFeatureChamfer",
      "InsertFillSurface2",
      "InsertFormToolFeature",
+     "InsertGlobalBoundingBox",
      "InsertGussetFeature2",
      "InsertMirrorFeature",
      "InsertMirrorFeature2",

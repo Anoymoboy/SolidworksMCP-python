@@ -911,6 +911,33 @@ DEFAULT_RULES: tuple[ErrorRule, ...] = (
         ),
     ),
     ErrorRule(
+        error_type=INVALID_INPUT,
+        hint=(
+            "A part has one bounding box: delete the one named with "
+            "delete_feature, or leave out plane for the best fit."
+        ),
+        patterns=(
+            r"The part already has a bounding box",
+            r"The bounding box plane is a plane's name",
+        ),
+    ),
+    ErrorRule(
+        error_type="not_found",
+        hint="Use list_features for the part's plane names, e.g. 'Top Plane'.",
+        patterns=(r"No reference plane named '",),
+    ),
+    ErrorRule(
+        error_type=OPERATION_FAILED,
+        hint=(
+            "Build a solid body first; to fit to a plane, give a plane's name "
+            "('Top Plane') or leave it out for the best fit."
+        ),
+        patterns=(
+            r"SOLIDWORKS did not add the bounding box",
+            r"SOLIDWORKS added .* but its size did not read back",
+        ),
+    ),
+    ErrorRule(
         error_type=OPERATION_FAILED,
         hint="Rebuild the model (rebuild_model) and set the override again.",
         patterns=(

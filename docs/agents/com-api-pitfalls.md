@@ -2826,6 +2826,25 @@ Measured on SOLIDWORKS 2025 (`spikes/mass/probe_mass_override.py`), a
   `IModelDocExtension.CreateMassProperty` (the old interface) is "Member not
   found" under late binding.
 
+## 100. Bounding box: a by-reference status, sizes in configuration properties
+
+Measured on SOLIDWORKS 2025 (`spikes/references/probe_bounding_box.py`):
+
+- `IFeatureManager.InsertGlobalBoundingBox(type, hidden, surfaces, status)`
+  is a type mismatch with a plain `0` for `status`: pass a by-reference long
+  (`io._byref_int()`).
+- Type 1 is the best fit. Type 0 fits square to the plane selected first;
+  with nothing selected it returns None with status 1 (type 2 the same).
+- The feature ("Bounding Box", `BoundingBoxProfileFeat`) writes "Total
+  Bounding Box Length", "Width", "Thickness" and "Volume" into the active
+  configuration's custom properties (not the file's), linked to the
+  feature; `Get6` gives nothing under late binding, `Get4` with
+  by-reference strings gives the evaluated numbers. `IFeature.GetBox` is
+  "Parameter not optional".
+- A 40 x 10 x 5 mm bar turned 30 degrees on Front read 40 x 10 x 5 best fit
+  and 39.64 x 28.66 x 5 square to Top Plane. A part holds one box: a second
+  insert returns None with status 0.
+
 ## Adapter wiring traps — not COM, same silent-failure shape
 
 These are not SolidWorks issues, but they fail the same way: the code imports, the tests
