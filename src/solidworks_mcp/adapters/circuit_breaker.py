@@ -1106,6 +1106,56 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
             error_results_are_failures=False,
         )
 
+    async def add_motion_torque(
+        self,
+        component_name: str,
+        face_point_mm: list[float],
+        torque_n_m: float,
+        study: str | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """add_motion_torque through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "add_motion_torque",
+            lambda: self.adapter.add_motion_torque(
+                component_name, face_point_mm, torque_n_m, study
+            ),
+            input_dict={
+                "component": component_name,
+                "torque_n_m": torque_n_m,
+                "study": study,
+            },
+            error_results_are_failures=False,
+        )
+
+    async def add_motion_damper(
+        self,
+        component_a: str,
+        face_point_a_mm: list[float],
+        component_b: str,
+        face_point_b_mm: list[float],
+        damping_n_s_mm: float,
+        study: str | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """add_motion_damper through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "add_motion_damper",
+            lambda: self.adapter.add_motion_damper(
+                component_a,
+                face_point_a_mm,
+                component_b,
+                face_point_b_mm,
+                damping_n_s_mm,
+                study,
+            ),
+            input_dict={
+                "component_a": component_a,
+                "component_b": component_b,
+                "damping_n_s_mm": damping_n_s_mm,
+                "study": study,
+            },
+            error_results_are_failures=False,
+        )
+
     async def run_motion_study(
         self, study: str | None = None
     ) -> AdapterResult[dict[str, Any]]:

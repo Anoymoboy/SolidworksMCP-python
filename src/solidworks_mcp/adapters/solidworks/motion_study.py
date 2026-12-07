@@ -31,6 +31,15 @@ Measured live on SOLIDWORKS 2025 (``spikes/simulation/probe_motion.py`` and
   only), ``ForceFunctionType`` 0 (constant), ``FunctionConstantValue`` in N
   (``probe_motion_force.py``). 1 N on the 0.1872 kg block moved it
   F t^2 / (2 m): 106.84 mm at 0.2 s, 2 670.9 at 1 s.
+* ``CreateDefinition(76)`` is a torque (the same data, ``ForceType`` 1) on a
+  cylindrical face, N.m: 0.001 N.m turned a hinged 0.09802 kg disc
+  (I = 1.96e-5) 58.45 deg in 0.2 s (alpha t^2 / 2).
+  ``CreateDefinition(83)`` is a linear damper
+  (``ISimulationDamperFeatureData``: ``SetEndPoints``, ``DampingConstant``
+  N.s/m): 0.5 on the spring's block read 69.633 mm at 0.4 s (damped swing,
+  hand 69.63). ``CreateFeature`` can hand back an older feature, so a new
+  feature's name is the one ``GetMotionFeatures`` did not list before
+  (``probe_motion_torque``, ``probe_motion_damper``).
 """
 
 from __future__ import annotations
@@ -42,6 +51,7 @@ from typing import Any
 MOTION_ANALYSIS, ANIMATION = 4, 1
 #: ``swFeatureNameID_e``: gravity, rotary motor, linear spring.
 GRAVITY, ROTARY_MOTOR, LINEAR_SPRING, LINEAR_FORCE = 74, 78, 79, 75
+TORQUE, LINEAR_DAMPER = 76, 83
 #: Motion Analysis output frames per second.
 FPS = 25
 #: Longest study (s), most rows returned per component, most frames tracked.
@@ -181,6 +191,53 @@ def force_request(
     ):
         raise ValueError("force_n must be a non-zero number of newtons, at most 1e9.")
     return {"component": name, "point": point, "force_n": float(force_n)}
+
+
+def torque_request(
+    component_name: Any, face_point_mm: Any, torque_n_m: Any
+) -> dict[str, Any]:
+    """The checked torque.
+
+    Raises:
+        ValueError: For a missing component, a bad point or torque.
+    """
+    from .sketch_edits import model_point
+
+    name = str(component_name or "").strip()
+    if not name:
+        raise ValueError("component must name the component the torque turns.")
+    point = model_point(face_point_mm, "face_point_mm")
+    if (
+        isinstance(torque_n_m, bool)
+        or not isinstance(torque_n_m, (int, float))
+        or not math.isfinite(torque_n_m)
+        or torque_n_m == 0
+        or abs(torque_n_m) > 1e9
+    ):
+        raise ValueError("torque_n_m must be a non-zero number of N.m, at most 1e9.")
+    return {"component": name, "point": point, "torque_n_m": float(torque_n_m)}
+
+
+def damper_request(
+    component_a: Any,
+    face_point_a_mm: Any,
+    component_b: Any,
+    face_point_b_mm: Any,
+    damping_n_s_mm: Any,
+) -> dict[str, Any]:
+    """The checked damper (the ends checked as a spring's).
+
+    Raises:
+        ValueError: For a missing component, a bad point or damping.
+    """
+    try:
+        ends = spring_request(
+            component_a, face_point_a_mm, component_b, face_point_b_mm, 1.0, 0.0
+        )["ends"]
+    except ValueError as exc:
+        raise ValueError(str(exc).replace("spring", "damper")) from None
+    damping = _positive(damping_n_s_mm, "damping_n_s_mm", 1e6)
+    return {"ends": ends, "damping_n_s_mm": damping}
 
 
 def frame_times(duration_s: float, max_samples: int = MAX_TRACKED) -> list[float]:
@@ -355,6 +412,36 @@ def get_study(adapter: Any, name: str | None) -> Any:
     )
 
 
+def feature_names(adapter: Any, study: Any) -> list[str]:
+    """The study's motion feature names (empty when unreadable)."""
+    from .com_utils import flag
+
+    flag(adapter, study, "GetMotionFeatures")
+    features = adapter._attempt(lambda: study.GetMotionFeatures()) or ()
+    return [str(adapter._attempt(lambda f=f: f.Name) or "") for f in features]
+
+
+def new_feature(adapter: Any, study: Any, data: Any, kind: str, fallback: str) -> str:
+    """Add ``data`` to ``study`` and return the new feature's name.
+
+    ``CreateFeature`` can hand back an older feature, so the name is the one
+    the study did not have before.
+
+    Raises:
+        RuntimeError: When the study's feature count does not grow.
+    """
+    before = int(adapter._attempt(lambda: study.GetMotionFeaturesCount(), 0))
+    names = set(feature_names(adapter, study))
+    feature = study.CreateFeature(data)
+    after = int(adapter._attempt(lambda: study.GetMotionFeaturesCount(), 0))
+    if feature is None or after <= before:
+        raise RuntimeError(f"SOLIDWORKS did not add the {kind}.")
+    added = [n for n in feature_names(adapter, study) if n and n not in names]
+    if added:
+        return added[-1]
+    return str(adapter._attempt(lambda: feature.Name) or fallback)
+
+
 def is_cylinder(adapter: Any, face: Any) -> bool:
     """True when an ``IFace2`` lies on a cylinder."""
     from .com_utils import flag
@@ -526,14 +613,10 @@ class SolidWorksMotionStudyMixin:
                 raise RuntimeError(
                     f"SOLIDWORKS set the motor to {read} rad/s, not {abs(rad_s)}."
                 )
-            before = int(self._attempt(lambda: target.GetMotionFeaturesCount(), 0))
-            feature = target.CreateFeature(data)
-            after = int(self._attempt(lambda: target.GetMotionFeaturesCount(), 0))
-            if feature is None or after <= before:
-                raise RuntimeError("SOLIDWORKS did not add the motor.")
+            name = new_feature(self, target, data, "motor", "RotaryMotor")
             return {
                 "study": str(self._attempt(lambda: target.Name) or ""),
-                "motor": str(self._attempt(lambda: feature.Name) or "RotaryMotor"),
+                "motor": name,
                 "component": request["component"],
                 "speed_rpm": request["speed_rpm"],
                 "speed_rad_s": round(rad_s, 6),
@@ -606,14 +689,10 @@ class SolidWorksMotionStudyMixin:
                     f"not {request['stiffness_n_mm']} N/mm, "
                     f"{request['free_length_mm']} mm."
                 )
-            before = int(self._attempt(lambda: target.GetMotionFeaturesCount(), 0))
-            feature = target.CreateFeature(data)
-            after = int(self._attempt(lambda: target.GetMotionFeaturesCount(), 0))
-            if feature is None or after <= before:
-                raise RuntimeError("SOLIDWORKS did not add the spring.")
+            name = new_feature(self, target, data, "spring", "LinearSpring")
             return {
                 "study": str(self._attempt(lambda: target.Name) or ""),
-                "spring": str(self._attempt(lambda: feature.Name) or "LinearSpring"),
+                "spring": name,
                 "components": [name for name, _point in request["ends"]],
                 "stiffness_n_mm": round(stiffness, 9),
                 "free_length_mm": round(length, 6),
@@ -673,21 +752,141 @@ class SolidWorksMotionStudyMixin:
                 raise RuntimeError(
                     f"SOLIDWORKS set the force to {read} N, not {abs(request['force_n'])}."
                 )
-            before = int(self._attempt(lambda: target.GetMotionFeaturesCount(), 0))
-            feature = target.CreateFeature(data)
-            after = int(self._attempt(lambda: target.GetMotionFeaturesCount(), 0))
-            if feature is None or after <= before:
-                raise RuntimeError("SOLIDWORKS did not add the force.")
+            name = new_feature(self, target, data, "force", "Force")
             sign = -1.0 if request["force_n"] < 0 else 1.0
             return {
                 "study": str(self._attempt(lambda: target.Name) or ""),
-                "force": str(self._attempt(lambda: feature.Name) or "Force"),
+                "force": name,
                 "component": request["component"],
                 "force_n": request["force_n"],
                 "direction": [round(sign * v, 6) + 0.0 for v in face.normal],
             }
 
         return run_clean(self, "add_motion_force", _add)
+
+    async def add_motion_torque(
+        self,
+        component_name: str,
+        face_point_mm: list[float],
+        torque_n_m: float,
+        study: str | None = None,
+    ) -> Any:
+        """See ``SolidWorksAdapter.add_motion_torque``."""
+        from .com_utils import run_clean
+        from .simulation import _invalid
+
+        try:
+            request = torque_request(component_name, face_point_mm, torque_n_m)
+        except ValueError as exc:
+            return _invalid(str(exc))
+        failure = self._motion_check("add_motion_torque")
+        if failure:
+            return failure
+
+        def _add() -> dict[str, Any]:
+            from .face_selection import FaceEdgeSelector
+            from .io import _sw_type_info
+
+            target = get_study(self, study)
+            target.Activate()
+            comp = component(self, request["component"])
+            selector = FaceEdgeSelector(self)
+            face = selector.face_at_point(
+                selector.component_faces(comp), request["point"]
+            )
+            if not is_cylinder(self, face.handle):
+                raise ValueError(
+                    f"The face of {request['component']} at {request['point']} mm is "
+                    "not cylindrical: a torque turns about a cylindrical face's axis."
+                )
+            data = _sw_type_info.flagged(
+                target.CreateDefinition(TORQUE), "ISimulationForceFeatureData"
+            )
+            data.ActionLocation = face.handle
+            data.ActionDirection = face.handle
+            data.ActionType = 0
+            data.ForceFunctionType = 0
+            value = abs(request["torque_n_m"])
+            data.FunctionConstantValue = value
+            if request["torque_n_m"] < 0:
+                data.ReverseDirection = True
+            read = self._attempt(lambda: float(data.FunctionConstantValue))
+            if read is None or abs(read - value) > 1e-9 * value:
+                raise RuntimeError(
+                    f"SOLIDWORKS set the torque to {read} N.m, not {value}."
+                )
+            name = new_feature(self, target, data, "torque", "Torque")
+            return {
+                "study": str(self._attempt(lambda: target.Name) or ""),
+                "torque": name,
+                "component": request["component"],
+                "torque_n_m": request["torque_n_m"],
+            }
+
+        return run_clean(self, "add_motion_torque", _add)
+
+    async def add_motion_damper(
+        self,
+        component_a: str,
+        face_point_a_mm: list[float],
+        component_b: str,
+        face_point_b_mm: list[float],
+        damping_n_s_mm: float,
+        study: str | None = None,
+    ) -> Any:
+        """See ``SolidWorksAdapter.add_motion_damper``."""
+        from .com_utils import run_clean
+        from .simulation import _invalid
+
+        try:
+            request = damper_request(
+                component_a,
+                face_point_a_mm,
+                component_b,
+                face_point_b_mm,
+                damping_n_s_mm,
+            )
+        except ValueError as exc:
+            return _invalid(str(exc))
+        failure = self._motion_check("add_motion_damper")
+        if failure:
+            return failure
+
+        def _add() -> dict[str, Any]:
+            from .com_utils import flag
+            from .face_selection import FaceEdgeSelector
+            from .io import _sw_type_info
+
+            target = get_study(self, study)
+            target.Activate()
+            selector = FaceEdgeSelector(self)
+            handles = [
+                selector.face_at_point(
+                    selector.component_faces(component(self, end)), point
+                ).handle
+                for end, point in request["ends"]
+            ]
+            data = _sw_type_info.flagged(
+                target.CreateDefinition(LINEAR_DAMPER), "ISimulationDamperFeatureData"
+            )
+            flag(self, data, "SetEndPoints")
+            data.SetEndPoints(handles[0], handles[1])
+            data.DampingConstant = request["damping_n_s_mm"] * 1000.0
+            read = self._attempt(lambda: float(data.DampingConstant) / 1000.0)
+            want = request["damping_n_s_mm"]
+            if read is None or abs(read - want) > 1e-9 * want:
+                raise RuntimeError(
+                    f"SOLIDWORKS set the damper to {read} N.s/mm, not {want}."
+                )
+            name = new_feature(self, target, data, "damper", "LinearDamper")
+            return {
+                "study": str(self._attempt(lambda: target.Name) or ""),
+                "damper": name,
+                "components": [end for end, _point in request["ends"]],
+                "damping_n_s_mm": round(read, 12),
+            }
+
+        return run_clean(self, "add_motion_damper", _add)
 
     async def run_motion_study(self, study: str | None = None) -> Any:
         """See ``SolidWorksAdapter.run_motion_study``."""

@@ -2220,6 +2220,93 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
             },
         )
 
+    async def add_motion_torque(
+        self,
+        component_name: str,
+        face_point_mm: list[float],
+        torque_n_m: float,
+        study: str | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mock a constant torque (recorded; the mock's motion ignores it)."""
+        from .solidworks.motion_study import torque_request
+
+        try:
+            request = torque_request(component_name, face_point_mm, torque_n_m)
+        except ValueError as exc:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
+        entry, problem = self._mock_motion_entry("add_motion_torque", study)
+        if problem:
+            return problem
+        assert entry is not None
+        problem_text = self._mock_component_problem(request["component"])
+        if problem_text:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=problem_text)
+        torques = entry.setdefault("torques", [])
+        torques.append(request)
+        entry["calculated"] = False
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data={
+                "study": entry["name"],
+                "torque": f"Torque{len(torques)}",
+                "component": request["component"],
+                "torque_n_m": request["torque_n_m"],
+            },
+        )
+
+    async def add_motion_damper(
+        self,
+        component_a: str,
+        face_point_a_mm: list[float],
+        component_b: str,
+        face_point_b_mm: list[float],
+        damping_n_s_mm: float,
+        study: str | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mock a linear damper (recorded; the mock's motion ignores it)."""
+        from .solidworks.motion_study import damper_request
+
+        try:
+            request = damper_request(
+                component_a,
+                face_point_a_mm,
+                component_b,
+                face_point_b_mm,
+                damping_n_s_mm,
+            )
+        except ValueError as exc:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
+        entry, problem = self._mock_motion_entry("add_motion_damper", study)
+        if problem:
+            return problem
+        assert entry is not None
+        for name, _point in request["ends"]:
+            problem_text = self._mock_component_problem(name)
+            if problem_text:
+                return AdapterResult(
+                    status=AdapterResultStatus.ERROR, error=problem_text
+                )
+        dampers = entry.setdefault("dampers", [])
+        dampers.append(request)
+        entry["calculated"] = False
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data={
+                "study": entry["name"],
+                "damper": f"LinearDamper{len(dampers)}",
+                "components": [name for name, _point in request["ends"]],
+                "damping_n_s_mm": request["damping_n_s_mm"],
+            },
+        )
+
+    def _mock_motion_entry(
+        self, operation: str, study: str | None
+    ) -> tuple[dict[str, Any] | None, AdapterResult[dict[str, Any]] | None]:
+        failure = self._mock_motion_check(operation)
+        if failure:
+            return None, failure
+        return self._mock_motion_study(study)
+
     async def run_motion_study(
         self, study: str | None = None
     ) -> AdapterResult[dict[str, Any]]:
@@ -2243,6 +2330,8 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
                 "features": len(entry["motors"])
                 + len(entry.get("springs", []))
                 + len(entry.get("forces", []))
+                + len(entry.get("torques", []))
+                + len(entry.get("dampers", []))
                 + (entry["gravity"] is not None),
                 "solve_seconds": 0.01,
             },

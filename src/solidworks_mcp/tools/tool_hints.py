@@ -411,6 +411,8 @@ TOOL_HINTS: dict[str, ToolHints] = {
     "add_motion_motor": _adds("Add Motion Motor"),
     "add_motion_spring": _adds("Add Motion Spring"),
     "add_motion_force": _adds("Add Motion Force"),
+    "add_motion_torque": _adds("Add Motion Torque"),
+    "add_motion_damper": _adds("Add Motion Damper"),
     "run_motion_study": _sets("Run Motion Study"),
     "get_motion_results": _reads("Get Motion Results"),
     "create_flow_project": _adds("Create Flow Project"),

@@ -94,6 +94,23 @@ def test_force_request() -> None:
             ms.force_request(*args)
 
 
+def test_torque_and_damper_requests() -> None:
+    assert ms.torque_request(" d-1 ", [20, 0, 5], -0.001)["torque_n_m"] == -0.001
+    assert ms.damper_request("a-1", [0, 30, 10], "b-1", [0, 0, 10], 5e-4) == {
+        "ends": [("a-1", [0.0, 30.0, 10.0]), ("b-1", [0.0, 0.0, 10.0])],
+        "damping_n_s_mm": 5e-4,
+    }
+    for fn, args, message in (
+        (ms.torque_request, ("", [0, 0, 0], 1), "the torque turns"),
+        (ms.torque_request, ("d", [0, 0, 0], 0), "torque_n_m must be"),
+        (ms.torque_request, ("d", [0, 0, 0], True), "torque_n_m must be"),
+        (ms.damper_request, ("", [0, 0, 0], "b", [0, 0, 0], 1), "the damper joins"),
+        (ms.damper_request, ("a", [0, 0, 0], "b", [0, 0, 0], 0), "damping_n_s_mm"),
+    ):
+        with pytest.raises(ValueError, match=message):
+            fn(*args)
+
+
 def test_frame_times_and_sampling() -> None:
     assert ms.frame_times(0.5)[:3] == [0.0, round(0.5 / 13, 9), round(1 / 13, 9)]
     assert len(ms.frame_times(1.0)) == 26
@@ -179,6 +196,20 @@ class _Force:
         object.__setattr__(self, name, value)
 
 
+class _Damper:
+    def __init__(self, drift: float = 0.0) -> None:
+        self.DampingConstant, self.drift = 0.0, drift
+        self.ends: tuple[Any, ...] = ()
+
+    def __setattr__(self, name: str, value: Any) -> None:
+        if name == "DampingConstant" and getattr(self, "drift", 0):
+            value += self.drift
+        object.__setattr__(self, name, value)
+
+    def SetEndPoints(self, a: Any, b: Any) -> None:  # noqa: N802
+        self.ends = (a, b)
+
+
 class _Component:
     def __init__(self, name: str, fixed: bool = False) -> None:
         self.Name2, self.fixed = name, fixed
@@ -210,8 +241,10 @@ class _Study:
     def CreateDefinition(self, kind: int) -> Any:  # noqa: N802
         if kind == ms.LINEAR_SPRING:
             return _Spring(self.owner.spring_drift)
-        if kind == ms.LINEAR_FORCE:
+        if kind in (ms.LINEAR_FORCE, ms.TORQUE):
             return _Force(self.owner.spring_drift)
+        if kind == ms.LINEAR_DAMPER:
+            return _Damper(self.owner.spring_drift)
         return _Gravity() if kind == ms.GRAVITY else _Motor(self.owner.motor_drift)
 
     def CreateFeature(self, data: Any) -> Any:  # noqa: N802
@@ -226,6 +259,12 @@ class _Study:
 
     def GetMotionFeaturesCount(self) -> int:  # noqa: N802
         return len(self.features)
+
+    def GetMotionFeatures(self) -> Any:  # noqa: N802
+        if not self.owner.list_features:
+            raise RuntimeError("not listed")
+        # Newest first, as an unordered list would allow.
+        return [_Feature(f"Feature{i + 1}") for i in range(len(self.features))][::-1]
 
     def SetDuration(self, t: float) -> bool:  # noqa: N802
         self.duration = t
@@ -279,6 +318,7 @@ class _Assembly:
             for n in ("base-1", "wheel-1", "block-1", "gone-1")
         }
         self.motor_drift, self.no_motion, self.spring_drift = 0.0, False, 0.0
+        self.list_features = False
         self.Extension = SimpleNamespace(GetMotionStudyManager=lambda: _Manager(self))
 
     def study(self, name: str) -> _Study:
@@ -528,3 +568,52 @@ async def test_a_force(faces: dict[str, Any]) -> None:
     assert "is not flat" in (curved.error or "")
     assert "set the force to" in (drifted.error or "")
     assert "did not add the force" in (uncounted.error or "")
+
+
+@pytest.mark.asyncio
+async def test_a_torque_and_a_damper(faces: dict[str, Any]) -> None:
+    adapter = _Adapter()
+    await adapter.create_motion_study("Load", 1.0, None)
+    adapter.currentModel.list_features = True
+
+    torque = await adapter.add_motion_torque("wheel-1", [20, 0, 5], -0.001)
+    damper = await adapter.add_motion_damper(
+        "base-1", [0, 30, 10], "block-1", [0, 0, 10], 5e-4
+    )
+    bad = await adapter.add_motion_torque("wheel-1", [20, 0, 5], 0)
+    bad_damper = await adapter.add_motion_damper("a", [0, 0, 0], "a", [0, 0, 0], 1)
+    none = await _Adapter(model=None).add_motion_torque("w", [0, 0, 0], 1)
+    no_doc = await _Adapter(model=None).add_motion_damper(
+        "a", [0, 0, 0], "b", [0, 0, 0], 1
+    )
+    faces["cylinder"] = False
+    flat = await adapter.add_motion_torque("wheel-1", [0, 0, 10], 1)
+    faces["cylinder"] = True
+    adapter.currentModel.spring_drift = 0.5
+    drifted = await adapter.add_motion_torque("wheel-1", [20, 0, 5], 1)
+    damp_drift = await adapter.add_motion_damper(
+        "base-1", [0, 0, 0], "block-1", [0, 0, 0], 1
+    )
+
+    study = adapter.currentModel.study("Load")
+    assert torque.data == {
+        "study": "Load",
+        "torque": "Feature1",
+        "component": "wheel-1",
+        "torque_n_m": -0.001,
+    }
+    assert study.features[0].ReverseDirection
+    assert study.features[0].FunctionConstantValue == 0.001
+    assert damper.data == {
+        "study": "Load",
+        "damper": "Feature2",
+        "components": ["base-1", "block-1"],
+        "damping_n_s_mm": 5e-4,
+    }
+    assert study.features[1].DampingConstant == 0.5
+    assert "torque_n_m must be" in (bad.error or "")
+    assert "two components" in (bad_damper.error or "")
+    assert none.error == no_doc.error == "No active model"
+    assert "a torque turns about" in (flat.error or "")
+    assert "set the torque to" in (drifted.error or "")
+    assert "set the damper to" in (damp_drift.error or "")

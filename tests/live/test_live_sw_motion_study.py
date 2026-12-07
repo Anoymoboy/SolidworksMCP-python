@@ -230,3 +230,138 @@ async def test_a_force_pushes_a_block(scratch, tmp_path):
     assert rows[1]["origin_mm"][1] - y0 == pytest.approx(hand[0.2], rel=0.001)
     assert pulled["displacement_mm"][1] == pytest.approx(hand[1.0], rel=0.001)
     assert pushed["displacement_mm"][1] == pytest.approx(-hand[1.0], rel=0.001)
+
+
+@pytest.mark.asyncio
+async def test_a_torque_spins_a_disc_up(scratch, tmp_path):
+    """0.001 N.m on a hinged steel disc (r 20 mm, 10 mm thick), no gravity.
+
+    m = 7800 pi 0.02^2 0.01 = 0.09802 kg, I = m r^2 / 2 = 1.9604e-5 kg.m^2:
+    alpha = T / I = 51.01 rad/s^2, theta = alpha t^2 / 2: 58.45 deg at
+    0.2 s, 1 461.4 deg at 1 s.
+    """
+    import math
+
+    from solidworks_mcp.adapters.base import ExtrusionParameters
+
+    adapter = scratch.adapter
+    tools = await _tools(adapter)
+    disc = str(tmp_path / "motion_disc.SLDPRT")
+    assert (await adapter.create_part(template=_part_template())).is_success
+    assert (await adapter.create_sketch("Front")).is_success
+    assert (await adapter.add_circle(0, 0, 20)).is_success
+    assert (await adapter.exit_sketch()).is_success
+    assert (await adapter.create_extrusion(ExtrusionParameters(depth=10))).is_success
+    assert (await adapter.set_material("Plain Carbon Steel")).is_success
+    assert (await adapter.save_file(disc)).is_success
+    scratch.written_files.append(disc)
+    assert (await adapter.create_assembly()).is_success
+    assert (await adapter.insert_component(disc, 0.0, 0.0, 0.0)).is_success
+    assert (await adapter.insert_component(disc, 100.0, 0.0, 0.0)).is_success
+    base, wheel = sorted((await adapter.list_components()).data)
+    made = await adapter.add_mate(
+        base, wheel, mate_type="concentric", face_a=[20, 0, 5], face_b=[20, 0, 5]
+    )
+    assert made.is_success, made.error
+    assert (
+        await adapter.add_mate(base, wheel, "Front Plane", "Front Plane")
+    ).is_success
+
+    await _ok(
+        tools["create_motion_study"],
+        {"name": "Spin up", "duration_s": 1.0, "gravity": None},
+        "study",
+    )
+    await _ok(
+        tools["add_motion_torque"],
+        {"component": wheel, "face_point_mm": [20, 0, 5], "torque_n_m": 0.001},
+        "torque",
+    )
+    await _ok(tools["run_motion_study"], {}, "run")
+    read = await _ok(
+        tools["get_motion_results"],
+        {"components": [wheel], "max_samples": 6},
+        "results",
+    )
+
+    mass = 7800 * math.pi * 0.02**2 * 0.01
+    alpha = 0.001 / (mass * 0.02**2 / 2)
+    hand = [math.degrees(alpha * t**2 / 2) for t in (0, 0.2, 0.4, 0.6, 0.8, 1.0)]
+    evidence("hand (deg)", [round(v, 2) for v in hand])
+    rows = read["components"][wheel]["frames"]
+    assert [r["rotation_deg"] for r in rows] == pytest.approx(hand, rel=0.002, abs=0.05)
+
+
+@pytest.mark.asyncio
+async def test_a_damper_settles_a_spring(scratch, tmp_path):
+    """The spring test's block with a 5e-4 N.s/mm damper alongside.
+
+    omega_n = 7.309 rad/s, zeta = c / (2 m omega_n) = 0.1827, omega_d =
+    7.186 rad/s: y = y0 - 10 + 10 e^(-zeta omega_n t) (cos omega_d t +
+    zeta omega_n / omega_d sin omega_d t) mm; 69.63 mm (y0 85) at 0.4 s.
+    """
+    import math
+
+    from solidworks_mcp.adapters.base import ExtrusionParameters
+
+    adapter = scratch.adapter
+    tools = await _tools(adapter)
+    block = str(tmp_path / "motion_block.SLDPRT")
+    assert (await adapter.create_part(template=_part_template())).is_success
+    assert (await adapter.create_sketch("Front")).is_success
+    assert (await adapter.add_rectangle(-20, 0, 20, 30)).is_success
+    assert (await adapter.exit_sketch()).is_success
+    assert (await adapter.create_extrusion(ExtrusionParameters(depth=20))).is_success
+    assert (await adapter.set_material("Plain Carbon Steel")).is_success
+    assert (await adapter.save_file(block)).is_success
+    scratch.written_files.append(block)
+    assert (await adapter.create_assembly()).is_success
+    assert (await adapter.insert_component(block, 0.0, 0.0, 0.0)).is_success
+    assert (await adapter.insert_component(block, 0.0, 100.0, 0.0)).is_success
+    base, slider = sorted((await adapter.list_components()).data)
+    for plane in ("Front Plane", "Right Plane"):
+        assert (await adapter.add_mate(base, slider, plane, plane)).is_success
+    ends = {
+        "component_a": base,
+        "face_point_a_mm": [0, 30, 10],
+        "component_b": slider,
+        "face_point_b_mm": [0, 0, 10],
+    }
+
+    await _ok(
+        tools["create_motion_study"],
+        {"name": "Settle", "duration_s": 2.0, "gravity": None},
+        "study",
+    )
+    await _ok(
+        tools["add_motion_spring"],
+        {**ends, "stiffness_n_mm": 0.01, "free_length_mm": 60},
+        "spring",
+    )
+    damper = await _ok(
+        tools["add_motion_damper"], {**ends, "damping_n_s_mm": 5e-4}, "damper"
+    )
+    await _ok(tools["run_motion_study"], {}, "run")
+    read = await _ok(
+        tools["get_motion_results"],
+        {"components": [slider], "max_samples": 51},
+        "results",
+    )
+
+    mass = 7800 * 40 * 30 * 20 * 1e-9
+    wn = math.sqrt(10.0 / mass)
+    zeta = 0.5 / (2 * mass * wn)
+    wd = wn * math.sqrt(1 - zeta**2)
+    rows = read["components"][slider]["frames"]
+    y0 = rows[0]["origin_mm"][1]
+
+    def swing(t: float) -> float:
+        decay = math.exp(-zeta * wn * t)
+        return 10 * decay * (math.cos(wd * t) + zeta * wn / wd * math.sin(wd * t))
+
+    evidence("hand", {"zeta": round(zeta, 4), "omega_d": round(wd, 4)})
+    assert damper["damping_n_s_mm"] == pytest.approx(5e-4)
+    assert "Damper" in damper["damper"], damper
+    for row in rows:
+        want = y0 - 10 + swing(row["time_s"])
+        assert row["origin_mm"][1] == pytest.approx(want, abs=0.05)
