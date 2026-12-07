@@ -3766,6 +3766,22 @@ class ConnectionPoolAdapter(SolidWorksAdapter):
             ),
         )
 
+    async def set_model_section(
+        self, plane: str, offset_mm: float = 0.0, reverse: bool = False
+    ) -> AdapterResult[dict[str, Any]]:
+        """set_model_section using pool."""
+        return await self._execute_with_pool(
+            "set_model_section",
+            lambda adapter: adapter.set_model_section(plane, offset_mm, reverse),
+        )
+
+    async def clear_model_section(self) -> AdapterResult[dict[str, Any]]:
+        """clear_model_section using pool."""
+        return await self._execute_with_pool(
+            "clear_model_section",
+            lambda adapter: adapter.clear_model_section(),
+        )
+
     async def get_body_mass_properties(
         self,
         body_points_mm: list[list[float]] | None = None,

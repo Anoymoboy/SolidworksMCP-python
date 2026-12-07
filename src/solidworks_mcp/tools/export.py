@@ -61,6 +61,27 @@ class ExportReadBackInput(CompatInput):
     file_path: str = Field(description="Full path for the exported file")
 
 
+class ModelSectionInput(CompatInput):
+    """Input schema for an on-screen section cut.
+
+    Attributes:
+        plane (str): The cutting plane's name.
+        offset_mm (float): How far along the plane's normal to cut, mm.
+        reverse (bool): Keep the other side.
+    """
+
+    plane: str = Field(
+        min_length=1,
+        description="Cutting plane, e.g. 'Front Plane' (or 'Front', 'Top', "
+        "'Right') or a reference plane's name",
+    )
+    offset_mm: float = Field(
+        default=0.0,
+        description="Distance of the cut from the plane along its normal, mm",
+    )
+    reverse: bool = Field(default=False, description="Keep the other side of the cut")
+
+
 class ExportImageInput(CompatInput):
     """Input schema for exporting images.
 
@@ -975,5 +996,68 @@ async def register_export_tools(
             "execution_time": result.execution_time,
         }
 
-    tool_count = 14  # Number of tools registered
+    @mcp.tool()
+    async def set_model_section(input_data: ModelSectionInput) -> dict[str, Any]:
+        """Cut the active part or assembly on screen with a plane (View > Display > Section View).
+
+        Use it to show the inside in a picture: call it, then `export_image`.
+        Only the view is cut; the model, its mass and its drawings are not
+        changed. A section already shown is replaced. The section is read
+        back. Needs: an open part or assembly. Changes: the view only.
+        Returns: `data` with `section` (`plane`, `offset_mm`, `reverse`) and
+        `replaced`.
+
+        Args:
+            input_data: `plane` is required; `offset_mm` (0) and `reverse`
+                are optional.
+
+        Returns:
+            dict[str, Any]: The section shown.
+        """
+        input_data = normalize_input(input_data, ModelSectionInput)
+        require_capability(
+            adapter,
+            "set_model_section",
+            "The active adapter does not support set_model_section.",
+        )
+        result = await adapter.set_model_section(
+            input_data.plane, input_data.offset_mm, input_data.reverse
+        )
+        require_success(result, context="Failed to show the section")
+        data = result.data or {}
+        shown = data.get("section") or {}
+        return {
+            "status": "success",
+            "message": f"The view is cut at {shown.get('offset_mm')} mm from "
+            f"{shown.get('plane')}"
+            + (" (the other side kept)" if shown.get("reverse") else ""),
+            "data": data,
+            "execution_time": result.execution_time,
+        }
+
+    @mcp.tool()
+    async def clear_model_section() -> dict[str, Any]:
+        """Take the on-screen section cut off the active part or assembly, so the whole model shows again.
+
+        Needs: an open part or assembly. Changes: the view only. Returns:
+        `data` with `removed` (the section that was shown, or null).
+        """
+        require_capability(
+            adapter,
+            "clear_model_section",
+            "The active adapter does not support clear_model_section.",
+        )
+        result = await adapter.clear_model_section()
+        require_success(result, context="Failed to take the section off")
+        removed = (result.data or {}).get("removed")
+        return {
+            "status": "success",
+            "message": f"Took the section on {removed.get('plane')} off"
+            if removed
+            else "No section was shown",
+            "data": result.data or {},
+            "execution_time": result.execution_time,
+        }
+
+    tool_count = 16  # Number of tools registered
     return tool_count

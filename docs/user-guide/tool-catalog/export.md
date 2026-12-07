@@ -4,7 +4,7 @@ Convert SolidWorks models to industry-standard interchange and manufacturing for
 
 > **Prerequisite:** An active document or a valid file path to an existing model.
 
-**Total tools in this category: 14**
+**Total tools in this category: 16**
 
 ---
 
@@ -221,6 +221,32 @@ Save a picture of the active model in a standard view, as PNG or JPG, at a chose
 | `orientation` | `str?` | — | `None` | Alternative orientation field |
 
 **Sample call:**
+
+```json
+{}
+```
+
+---
+
+### `set_model_section`
+
+Cut the active part or assembly on screen with a plane (View > Display >
+Section View), then take a picture with `export_image` to show the inside.
+Only the view is cut: the model, its mass and its drawings do not change.
+`offset_mm` moves the cut along the plane's normal; `reverse` keeps the
+other side. A section already shown is replaced (`replaced`). The section
+is read back.
+
+```json
+{"plane": "Right Plane", "offset_mm": 20}
+```
+
+---
+
+### `clear_model_section`
+
+Take the on-screen section cut off, so the whole model shows again.
+`removed` is the section that was shown (null when none was).
 
 ```json
 {}

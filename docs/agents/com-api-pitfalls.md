@@ -2855,6 +2855,17 @@ name. A 187.2 g Plain Carbon Steel block then reads 24 g (1000 kg/m^3) and
 `GetMaterialPropertyName2` returns "". An empty library with a real name
 leaves the material on.
 
+## 102. A 3D section view: read it back with an empty view name
+
+Measured on SOLIDWORKS 2025 (`spikes/display/probe_section_view.py`):
+`IModelViewManager.CreateSectionViewData()` gives an `ISectionViewData`; set
+`FirstPlane` to a plane feature (`FeatureByName`), `FirstOffset` in metres
+and `FirstReverseDirection`, then `CreateSectionView(data)` returns True and
+cuts the view (pictures from `export_image` show it). `GetSectionViewData`
+needs an argument: `""` reads the active section (plane, offset, direction),
+a view name gives None, none at all is "Parameter not optional". After
+`RemoveSectionView()` it gives None. The model is not changed.
+
 ## Adapter wiring traps — not COM, same silent-failure shape
 
 These are not SolidWorks issues, but they fail the same way: the code imports, the tests

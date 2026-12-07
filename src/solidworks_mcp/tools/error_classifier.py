@@ -938,6 +938,26 @@ DEFAULT_RULES: tuple[ErrorRule, ...] = (
         ),
     ),
     ErrorRule(
+        error_type=INVALID_INPUT,
+        hint=(
+            "Open a part or assembly; give the plane's name ('Front Plane') "
+            "and offset_mm as a number."
+        ),
+        patterns=(
+            r"The section plane is a plane's name",
+            r"The section offset_mm must be a number",
+            r"a section cut shows a part or an assembly",
+        ),
+    ),
+    ErrorRule(
+        error_type=OPERATION_FAILED,
+        hint="Rebuild the model (rebuild_model) and show the section again.",
+        patterns=(
+            r"SOLIDWORKS gave no section view settings",
+            r"SOLIDWORKS did not (show|keep|take) the section",
+        ),
+    ),
+    ErrorRule(
         error_type=OPERATION_FAILED,
         hint="Rebuild the part (rebuild_model), then remove the material again.",
         patterns=(r"SOLIDWORKS did not remove the material",),

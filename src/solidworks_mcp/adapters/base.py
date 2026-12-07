@@ -4691,6 +4691,27 @@ class SolidWorksAdapter(ABC):
         """
         return self._not_implemented("add_bounding_box")
 
+    async def set_model_section(
+        self, plane: str, offset_mm: float = 0.0, reverse: bool = False
+    ) -> AdapterResult[dict[str, Any]]:
+        """Cut the active part or assembly on screen with a plane.
+
+        The model is not changed; pictures show the cut.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``section`` (``plane``,
+            ``offset_mm``, ``reverse``) and ``replaced`` (the earlier one).
+        """
+        return self._not_implemented("set_model_section")
+
+    async def clear_model_section(self) -> AdapterResult[dict[str, Any]]:
+        """Take the on-screen section cut off.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``removed`` (the section, or None).
+        """
+        return self._not_implemented("clear_model_section")
+
     async def get_body_mass_properties(
         self,
         body_points_mm: list[list[float]] | None = None,
