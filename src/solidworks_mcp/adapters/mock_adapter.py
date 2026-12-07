@@ -7301,6 +7301,125 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
             },
         )
 
+    async def add_weld_symbol(
+        self,
+        view: str,
+        edge_point_mm: list[float],
+        symbol: str,
+        size: Any = None,
+        length: Any = None,
+        side: str = "arrow",
+        field_weld: bool = False,
+        all_around: bool = False,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mock a weld symbol on a plate edge."""
+        from .solidworks import drawing_symbols as _sy
+
+        try:
+            request = _sy.weld_request(
+                view, edge_point_mm, symbol, size, length, side, field_weld, all_around
+            )
+        except ValueError as exc:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
+        parent = self._mock_parent("add_weld_symbol", request["view"], request["point"])
+        if isinstance(parent, AdapterResult):
+            return parent
+        parent["welds"] = parent.get("welds", 0) + 1
+        texts = {
+            "size": request["size"],
+            "symbol": request["symbol"],
+            "length": request["length"],
+        }
+        sides = ("other", "arrow") if request["side"] == "both" else (request["side"],)
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data={
+                "view": parent["name"],
+                "sides": {s: dict(texts) for s in sides},
+                "field_weld": request["field_weld"],
+                "all_around": request["all_around"],
+                "weld_symbols": parent["welds"],
+                "added": 1,
+            },
+        )
+
+    async def add_datum_target(
+        self, view: str, point_mm: list[float], label: str
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mock a datum target on a plate edge."""
+        from .solidworks import drawing_symbols as _sy
+
+        try:
+            request = _sy.target_request(view, point_mm, label)
+        except ValueError as exc:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
+        parent = self._mock_parent(
+            "add_datum_target", request["view"], request["point"]
+        )
+        if isinstance(parent, AdapterResult):
+            return parent
+        parent["targets"] = parent.get("targets", 0) + 1
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data={
+                "view": parent["name"],
+                "label": request["label"],
+                "datum_targets": parent["targets"],
+            },
+        )
+
+    async def add_drawing_layer(
+        self,
+        name: str,
+        description: str | None = None,
+        color: list[int] | None = None,
+        visible: bool = True,
+        current: bool = False,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mock a drawing layer."""
+        from .solidworks import drawing_symbols as _sy
+
+        try:
+            request = _sy.layer_request(
+                name, description, color or [0, 0, 0], visible, current
+            )
+        except ValueError as exc:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
+        guard = self._mock_doc_error({"Drawing"}, "add_drawing_layer")
+        if guard is not None:
+            return guard
+        layers = self.__dict__.setdefault("_mock_layers", {})
+        if request["name"] in layers:
+            return AdapterResult(
+                status=AdapterResultStatus.ERROR,
+                error=f"The drawing already has a layer {request['name']!r}.",
+            )
+        if request["current"]:
+            for layer in layers.values():
+                layer["current"] = False
+        layers[request["name"]] = {
+            "name": request["name"],
+            "description": request["description"],
+            "color": _sy.colour_rgb(request["color"]),
+            "visible": request["visible"],
+            "printable": request["visible"],
+            "current": request["current"],
+        }
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS, data=dict(layers[request["name"]])
+        )
+
+    async def list_drawing_layers(self) -> AdapterResult[dict[str, Any]]:
+        """Mock the drawing's layers."""
+        guard = self._mock_doc_error({"Drawing"}, "list_drawing_layers")
+        if guard is not None:
+            return guard
+        layers = [dict(v) for v in self.__dict__.get("_mock_layers", {}).values()]
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data={"layers": layers, "count": len(layers)},
+        )
+
     async def create_projected_view(
         self, view: str, side: str, position_mm: list[float] | None = None
     ) -> AdapterResult[dict[str, Any]]:

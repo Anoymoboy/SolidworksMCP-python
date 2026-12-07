@@ -557,7 +557,9 @@ DEFAULT_RULES: tuple[ErrorRule, ...] = (
             "lines: its width; horizontal: its height) and a style straight, "
             "zigzag, curve, small_zigzag or jagged; crop_view a model point and "
             "a radius, once per view; add_centerlines needs shafts or holes seen "
-            "side-on (end-on ones take auto_center_marks)."
+            "side-on (end-on ones take auto_center_marks). Weld symbols: a "
+            "model point on an edge, a known symbol, side arrow, other or both; "
+            "datum targets like 'A1'; layers need a new name and colour [r, g, b]."
         ),
         patterns=(
             r"from_mm and to_mm land on the same",
@@ -565,6 +567,15 @@ DEFAULT_RULES: tuple[ErrorRule, ...] = (
             r"style must be one of",
             r"is already cropped",
             r"added no centerline to view",
+            r"edge_point_mm must be a model point",
+            r"symbol must be one of",
+            r"side must be one of: arrow, other, both",
+            r"(size|length) must be (text or a number|a finite number)",
+            r"(field_weld|all_around|visible|current) must be true or false",
+            r"label must be a datum letter and target number",
+            r"color must be \[r, g, b\]",
+            r"name must be 1 to 64 characters",
+            r"The drawing already has a layer",
         ),
     ),
     ErrorRule(
