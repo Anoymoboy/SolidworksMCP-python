@@ -1566,18 +1566,22 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
         copy_from: str | None = None,
         description: str | None = None,
         activate: bool = True,
+        derived: bool = False,
+        comment: str | None = None,
     ) -> AdapterResult[dict[str, Any]]:
         """add_configuration through circuit breaker."""
         return await self._execute_with_circuit_breaker(
             "add_configuration",
             lambda: self.adapter.add_configuration(
-                name, copy_from, description, activate
+                name, copy_from, description, activate, derived, comment
             ),
             input_dict={
                 "name": name,
                 "copy_from": copy_from,
                 "description": description,
                 "activate": activate,
+                "derived": derived,
+                "comment": comment,
             },
             error_results_are_failures=False,
         )
@@ -3603,6 +3607,53 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
             "delete_explode_step",
             lambda: self.adapter.delete_explode_step(name),
             input_dict={"name": name},
+            error_results_are_failures=False,
+        )
+
+    async def list_display_states(self) -> AdapterResult[dict[str, Any]]:
+        """list_display_states through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "list_display_states",
+            lambda: self.adapter.list_display_states(),
+            input_dict={},
+            error_results_are_failures=False,
+        )
+
+    async def add_display_state(self, name: str) -> AdapterResult[dict[str, Any]]:
+        """add_display_state through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "add_display_state",
+            lambda: self.adapter.add_display_state(name),
+            input_dict={"name": name},
+            error_results_are_failures=False,
+        )
+
+    async def rename_display_state(
+        self, name: str, new_name: str
+    ) -> AdapterResult[dict[str, Any]]:
+        """rename_display_state through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "rename_display_state",
+            lambda: self.adapter.rename_display_state(name, new_name),
+            input_dict={"name": name, "new_name": new_name},
+            error_results_are_failures=False,
+        )
+
+    async def apply_display_state(self, name: str) -> AdapterResult[dict[str, Any]]:
+        """apply_display_state through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "apply_display_state",
+            lambda: self.adapter.apply_display_state(name),
+            input_dict={"name": name},
+            error_results_are_failures=False,
+        )
+
+    async def auto_explode(self) -> AdapterResult[dict[str, Any]]:
+        """auto_explode through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "auto_explode",
+            lambda: self.adapter.auto_explode(),
+            input_dict={},
             error_results_are_failures=False,
         )
 

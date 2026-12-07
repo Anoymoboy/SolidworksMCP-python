@@ -1,6 +1,6 @@
 # Tools Overview
 
-The SolidWorks MCP Server provides 346 specialized tools for CAD automation. This page is a navigation map, not a tutorial.
+The SolidWorks MCP Server provides 351 specialized tools for CAD automation. This page is a navigation map, not a tutorial.
 
 ## Read this first
 
@@ -139,9 +139,9 @@ The SolidWorks MCP Server provides 346 specialized tools for CAD automation. Thi
 
     ---
 
-    Variants of a part (configurations added, activated and deleted), dimension values per configuration, design tables, and global variables and equations, each read back.
+    Variants of a part (configurations added, derived, activated and deleted), display states, dimension values per configuration, design tables, and global variables and equations, each read back.
 
-    [**11 tools available** :octicons-arrow-right-24:](tool-catalog/configurations.md)
+    [**15 tools available** :octicons-arrow-right-24:](tool-catalog/configurations.md)
 
 - :material-chart-bell-curve:{ .lg .middle } **Simulation**
 
@@ -157,7 +157,7 @@ The SolidWorks MCP Server provides 346 specialized tools for CAD automation. Thi
 
 | Category | Tool Count | Complexity Level | Primary Use Case |
 |----------|------------|------------------|------------------|
-| **Modeling** | 42 | High | Part/assembly creation and modification, mates listed, edited and deleted, exploded views, component patterns and mirrors |
+| **Modeling** | 43 | High | Part/assembly creation and modification, mates listed, edited and deleted, exploded views, component patterns and mirrors |
 | **Sketching** | 28 | Medium | 2D geometry and constraint management |
 | **Drawing** | 38 | Medium | Technical documentation creation |
 | **Drawing Analysis** | 8 | Medium | Quality assurance and compliance |
@@ -172,10 +172,10 @@ The SolidWorks MCP Server provides 346 specialized tools for CAD automation. Thi
 | **Macro Recording** | 7 | High | Workflow capture and optimization |
 | **Docs Discovery** | 2 | Medium | API and COM discovery workflows |
 | **Part Features** | 12 | Medium | Shells, drafts, ribs, scaling, linear patterns, holes, threads, combine and split, revolved, swept and lofted cuts, judged by their measured change |
-| **Configurations** | 11 | Medium | Variants of a part, dimension values per configuration, design tables, and equations, read back |
+| **Configurations** | 15 | Medium | Variants of a part, dimension values per configuration, design tables, and equations, read back |
 | **Simulation** | 42 | High | Static, frequency, buckling, steady and transient thermal, fatigue and motion studies on parts and assemblies, internal flow, frames, contacts, bolts and pins, and changing a setup |
 
-**Total: 346 Tools**
+**Total: 351 Tools**
 
 ## Tool Design Principles
 

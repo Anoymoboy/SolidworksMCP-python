@@ -1,6 +1,6 @@
-# Tool Catalog — All 346 Tools
+# Tool Catalog — All 351 Tools
 
-This reference documents all **346 MCP tools** registered by the SolidWorks MCP server.
+This reference documents all **351 MCP tools** registered by the SolidWorks MCP server.
 Each section covers one functional category with parameter tables and copy-paste sample calls.
 
 ![Tool categories overview — 109 tools across 12 functional areas](../../assets/images/tool-categories-overview.svg)
@@ -9,9 +9,9 @@ Each section covers one functional category with parameter tables and copy-paste
 
 | Category | Count | Description |
 |----------|-------|-------------|
-| [Modeling Tools](modeling.md) | 42 | Create and manipulate SolidWorks parts, assemblies, and drawings — sketches, extrusions, revolves, dimensions, feature renaming, chamfers/fillets, mates (list, edit, delete), exploded views, component patterns and mirrors, and the document unit system. |
+| [Modeling Tools](modeling.md) | 43 | Create and manipulate SolidWorks parts, assemblies, and drawings — sketches, extrusions, revolves, dimensions, feature renaming, chamfers/fillets, mates (list, edit, delete), exploded views, component patterns and mirrors, and the document unit system. |
 | [Part Feature Tools](part-features.md) | 12 | Shells, drafts, ribs, scaling, linear patterns, Hole Wizard holes, cosmetic threads, combining and splitting bodies, and revolved, swept and lofted cuts, each judged by the volume change it made (a feature that changes nothing is removed and reported). |
-| [Configuration Tools](configurations.md) | 11 | Variants of a part: add, activate and delete configurations, dimension values kept to one configuration or applied to all, design tables that drive a family of configurations, and global variables and equations, each read back.
+| [Configuration Tools](configurations.md) | 15 | Variants of a part: add (or derive), activate and delete configurations, display states, dimension values kept to one configuration or applied to all, design tables that drive a family of configurations, and global variables and equations, each read back.
 | [Sketching Tools](sketching.md) | 28 | Build 2-D sketch geometry (lines, circles, arcs, splines, polygons, text), constrain and dimension it, trim, extend, fillet, chamfer or split it, convert model edges into it, and intersect it with faces. |
 | [Drawing Tools](drawing.md) | 38 | Create and edit 2-D technical drawings: sheets (add, rename, reorder), general tables, revision tables, surface finish symbols, view layout and scale, section, detail, projected and auxiliary views from model points, break and cropped views, centerlines, weld symbols, datum targets, layers, balloons, notes and annotations. |
 | [Drawing Analysis Tools](drawing-analysis.md) | 8 | Quality-gate your drawings by analyzing dimensions, annotations, view coverage, standards compliance, and completeness. |

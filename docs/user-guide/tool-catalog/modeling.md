@@ -4,7 +4,7 @@ Create and manipulate SolidWorks parts, assemblies, and drawings. These are the 
 
 > **Prerequisite:** An active SolidWorks session. Most feature tools require an open Part document.
 
-**Total tools in this category: 42**
+**Total tools in this category: 43**
 
 ## Measured change
 
@@ -182,6 +182,19 @@ the other block stayed put (measured live).
 one by `name` (its components move back). `set_exploded` explodes
 (`exploded: true`) or collapses the view; positions and mates do not
 change.
+
+---
+
+### `auto_explode`
+
+Explode the active assembly automatically: SOLIDWORKS moves the parts apart
+along their mates, with no components or distances to choose. Refused while
+the assembly already has explode steps. The reply reads how far each
+component moved (`moved_mm`) and which ones did (`moved`); a call that
+moves nothing is an error.
+
+Two boxes mated 30 mm apart along z: one moved 33.2 mm along z and the
+other stayed put (measured live).
 
 ---
 

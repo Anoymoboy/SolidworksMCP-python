@@ -98,6 +98,7 @@ class _Doc:
         self.unreadable = False
         self.stuck: set[str] = set()  # configurations a value never reaches
         self.refuse_add = False
+        self.orphan = False  # a derived configuration that loses its parent
         self.refuse_delete = False
         self.refuse_show: set[str] = set()
         self.names_raw: Any = "list"
@@ -147,7 +148,18 @@ class _Manager:
         self.doc.values[name] = dict(self.doc.values[self.doc.active])
         if not options & cf.DONT_ACTIVATE:
             self.doc.active = name
-        return object()
+        return _Config(None if self.doc.orphan else parent or None, comment)
+
+
+class _Config:
+    def __init__(self, parent: str | None, comment: str) -> None:
+        self.parent, self.Comment = parent, comment
+
+    def IsDerived(self) -> bool:  # noqa: N802
+        return self.parent is not None
+
+    def GetParent(self) -> Any:  # noqa: N802
+        return type("Config", (), {"Name": self.parent})()
 
 
 class _Mixin(cf.SolidWorksConfigurationsMixin):
@@ -202,12 +214,35 @@ async def test_add_copies_and_activates(part: _Mixin) -> None:
         "name": "Long",
         "copied_from": "Default",
         "description": "the long one",
+        "parent": None,
+        "comment": "",
         "configurations": ["Default", "Long"],
         "active": "Long",
     }
     assert quiet.data["copied_from"] == "Default" and quiet.data["active"] == "Long"
     assert ("add", "Quiet", cf.DONT_ACTIVATE, "") in doc.calls
     assert doc.calls[-1] == ("show", "Long")  # back to the one active before
+
+
+@pytest.mark.asyncio
+async def test_add_a_derived_configuration_with_a_comment(part: _Mixin) -> None:
+    doc = part.currentModel
+
+    child = await part.add_configuration("Long", derived=True, comment="longer")
+    doc.orphan = True
+    orphan = await part.add_configuration("Short", copy_from="Default", derived=True)
+
+    assert child.data["parent"] == "Default" and child.data["comment"] == "longer"
+    assert "added 'Short' but not as a child of 'Default' (parent None)" in (
+        orphan.error or ""
+    )
+
+
+def test_lineage_without_a_parent_name(part: _Mixin) -> None:
+    config = _Config("Default", "")
+    config.GetParent = lambda: None  # type: ignore[method-assign]
+
+    assert cf.lineage(part, config) == (None, "")
 
 
 @pytest.mark.asyncio

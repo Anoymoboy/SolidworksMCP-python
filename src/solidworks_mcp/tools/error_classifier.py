@@ -1139,6 +1139,7 @@ DEFAULT_RULES: tuple[ErrorRule, ...] = (
             r"name must be an explode step's name",
             r"exploded must be true \(explode\) or false",
             r"has no exploded view yet",
+            r"already has explode steps; delete them",
         ),
     ),
     ErrorRule(
@@ -1152,7 +1153,38 @@ DEFAULT_RULES: tuple[ErrorRule, ...] = (
             r"The assembly has no .* to explode along",
             r"The explode step did not move",
             r"SOLIDWORKS did not (explode|collapse) the view",
+            r"SOLIDWORKS did not explode the assembly",
         ),
+    ),
+    ErrorRule(
+        error_type="not_found",
+        hint="Use a display state name list_display_states reports.",
+        patterns=(r"No display state named .*; the configuration has",),
+    ),
+    ErrorRule(
+        error_type=INVALID_INPUT,
+        hint=(
+            "Display states: give a non-empty name that the active "
+            "configuration does not have yet; they work on parts and assemblies."
+        ),
+        patterns=(
+            r"must be a display state name",
+            r"Display state '.*' already exists",
+            r"display states belong to parts and assemblies",
+        ),
+    ),
+    ErrorRule(
+        error_type=OPERATION_FAILED,
+        hint="Check the display states with list_display_states and try again.",
+        patterns=(r"SOLIDWORKS did not (add|rename|apply) display state",),
+    ),
+    ErrorRule(
+        error_type=OPERATION_FAILED,
+        hint=(
+            "The configuration was added but not as a child; delete it with "
+            "delete_configuration and try again."
+        ),
+        patterns=(r"but not as a child of",),
     ),
     ErrorRule(
         error_type="not_found",

@@ -275,6 +275,8 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
         self._mock_design_tables: dict[str, dict[str, Any]] = {}
         # Explode steps and the exploded flag, by assembly.
         self._mock_explodes: dict[str, dict[str, Any]] = {}
+        # Display states per document and configuration (list_display_states).
+        self._mock_display_states: dict[tuple[str, str], list[str]] = {}
         # Surface finish symbols by drawing view.
         self._mock_finishes: dict[str, list[dict[str, Any]]] = {}
         self._mock_texts: list[dict[str, Any]] = []
@@ -6355,6 +6357,8 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
         copy_from: str | None = None,
         description: str | None = None,
         activate: bool = True,
+        derived: bool = False,
+        comment: str | None = None,
     ) -> AdapterResult[dict[str, Any]]:
         """Mock adding a configuration, a copy of the active one or ``copy_from``."""
         from .solidworks import configurations as _cf
@@ -6390,7 +6394,12 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
         if activate:
             self._mock_set_active(configs, new)
         return self._mock_config_reply(
-            configs, name=new, copied_from=copied, description=description or ""
+            configs,
+            name=new,
+            copied_from=copied,
+            description=description or "",
+            parent=copied if derived else None,
+            comment=comment or "",
         )
 
     async def activate_configuration(self, name: str) -> AdapterResult[dict[str, Any]]:
@@ -9605,6 +9614,156 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
         return AdapterResult(
             status=AdapterResultStatus.SUCCESS,
             data={**self._mock_explode_state(state), "deleted": found},
+        )
+
+    def _mock_states(
+        self, operation: str
+    ) -> tuple[str, list[str]] | AdapterResult[Any]:
+        """The active configuration and its display states (the active one first)."""
+        guard = self._mock_doc_error({"Part", "Assembly"}, operation)
+        if guard is not None:
+            return guard
+        tracked = self._mock_tracked_configs()
+        config = (
+            tracked["active"]
+            if tracked
+            else getattr(self._current_model, "configuration", None) or "Default"
+        )
+        states = self._mock_display_states.setdefault(
+            (self._mock_doc_key(), config), [f"<{config}>_Display State 1"]
+        )
+        return config, states
+
+    def _mock_states_reply(
+        self, config: str, states: list[str], **data: Any
+    ) -> AdapterResult[dict[str, Any]]:
+        from .solidworks import display_states as _ds
+
+        self._operation_count += 1
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data={**data, **_ds.listing(config, states)},
+        )
+
+    async def list_display_states(self) -> AdapterResult[dict[str, Any]]:
+        """Mock listing the active configuration's display states."""
+        got = self._mock_states("list_display_states")
+        if isinstance(got, AdapterResult):
+            return got
+        return self._mock_states_reply(*got)
+
+    async def add_display_state(self, name: str) -> AdapterResult[dict[str, Any]]:
+        """Mock adding a display state; it becomes the active one."""
+        from .solidworks import display_states as _ds
+
+        try:
+            new = _ds.state_name(name)
+        except ValueError as exc:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
+        got = self._mock_states("add_display_state")
+        if isinstance(got, AdapterResult):
+            return got
+        config, states = got
+        if _ds.match_state(new, states) is not None:
+            return AdapterResult(
+                status=AdapterResultStatus.ERROR,
+                error=f"Display state {new!r} already exists; the configuration "
+                f"has: {', '.join(states)}.",
+            )
+        states.insert(0, new)
+        return self._mock_states_reply(config, states, name=new)
+
+    async def rename_display_state(
+        self, name: str, new_name: str
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mock renaming a display state."""
+        from .solidworks import display_states as _ds
+
+        try:
+            old = _ds.state_name(name)
+            new = _ds.state_name(new_name, "new_name")
+        except ValueError as exc:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
+        got = self._mock_states("rename_display_state")
+        if isinstance(got, AdapterResult):
+            return got
+        config, states = got
+        found = _ds.match_state(old, states)
+        if found is None:
+            return AdapterResult(
+                status=AdapterResultStatus.ERROR, error=_ds.unknown_state(old, states)
+            )
+        taken = _ds.match_state(new, states)
+        if taken is not None and taken != found:
+            return AdapterResult(
+                status=AdapterResultStatus.ERROR,
+                error=f"Display state {taken!r} already exists.",
+            )
+        states[states.index(found)] = new
+        return self._mock_states_reply(config, states, name=new, previous_name=found)
+
+    async def apply_display_state(self, name: str) -> AdapterResult[dict[str, Any]]:
+        """Mock applying a display state (it moves to the front)."""
+        from .solidworks import display_states as _ds
+
+        try:
+            wanted = _ds.state_name(name)
+        except ValueError as exc:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
+        got = self._mock_states("apply_display_state")
+        if isinstance(got, AdapterResult):
+            return got
+        config, states = got
+        found = _ds.match_state(wanted, states)
+        if found is None:
+            return AdapterResult(
+                status=AdapterResultStatus.ERROR,
+                error=_ds.unknown_state(wanted, states),
+            )
+        previous = states[0]
+        states.remove(found)
+        states.insert(0, found)
+        return self._mock_states_reply(config, states, name=found, previous=previous)
+
+    async def auto_explode(self) -> AdapterResult[dict[str, Any]]:
+        """Mock an automatic explode: every component but the first moves 25 mm in z."""
+        state = self._mock_explode("auto_explode")
+        if isinstance(state, AdapterResult):
+            return state
+        if state["steps"]:
+            return AdapterResult(
+                status=AdapterResultStatus.ERROR,
+                error="The assembly already has explode steps; delete them with "
+                "delete_explode_step before auto_explode.",
+            )
+        if len(self._components) < 2:
+            return AdapterResult(
+                status=AdapterResultStatus.ERROR,
+                error="SOLIDWORKS did not explode the assembly (no step, or no "
+                "component moved).",
+            )
+        state["made"] += 1
+        state["steps"].append(
+            {
+                "name": "Chain1",
+                "components": list(self._components),
+                "distance_mm": 0.0,
+                "move_mm": [0.0, 0.0, 0.0],
+            }
+        )
+        state["exploded"] = True
+        moved = {
+            name: [0.0, 0.0, 0.0 if i == 0 else 25.0]
+            for i, name in enumerate(self._components)
+        }
+        self._operation_count += 1
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data={
+                **self._mock_explode_state(state),
+                "moved_mm": moved,
+                "moved": list(self._components[1:]),
+            },
         )
 
     async def set_exploded(self, exploded: bool) -> AdapterResult[dict[str, Any]]:

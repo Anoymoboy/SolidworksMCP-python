@@ -8,6 +8,7 @@ Variants of one part and sizes driven by values. Lengths are mm.
 |---|---|
 | List them | `list_configurations` |
 | Add a variant | `add_configuration` with `name`; `copy_from` copies another configuration, `activate: false` stays where you are |
+| A child variant | `add_configuration` with `derived: true` (a child of the one copied); `comment` stores a note |
 | Switch | `activate_configuration` with `name` (names match ignoring case) |
 | Delete | `delete_configuration`; activate another first, and the last one can't go |
 | A size in one variant | `set_dimension` with `configurations: ["Long"]` |
@@ -18,6 +19,14 @@ Variants of one part and sizes driven by values. Lengths are mm.
 only, as SOLIDWORKS does. The reply's `values` holds the value read back in
 each configuration it went to; a value that doesn't stick (an equation
 drives that dimension) is an error.
+
+## Display states
+
+How the active configuration looks (colours, hidden parts, display mode),
+kept by name, in a part or an assembly: `list_display_states` (the active
+one first), `add_display_state` (it becomes active), `rename_display_state`
+and `apply_display_state`. Add one, then change colours with
+`set_appearance`; apply the first again to go back.
 
 Check a variant: activate it and run `get_mass_properties` or
 `verify_model`; a 60 x 40 mm block 10 mm deep in `Default` and 20 mm in

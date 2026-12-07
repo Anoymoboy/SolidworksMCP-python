@@ -134,6 +134,8 @@ class _Assembly:
         self.scale = 1.0  # how far a step really moves, relative to asked
         self.show_ok = True
         self.unselectable: set[str] = set()
+        self.auto_ok = True
+        self.auto_moves: dict[str, list[float]] = {}
         self.config = _Config(self)
         self.Extension = _Ext(self)
 
@@ -165,6 +167,14 @@ class _Assembly:
     def GetExplodedViewNames2(self, config: str) -> Any:  # noqa: N802
         return ("Exploded View1",) if self.view else None
 
+    def AutoExplode(self) -> bool:  # noqa: N802
+        if not self.auto_ok:
+            return False
+        self.view = True  # shown only after ShowExploded2, to cover that path
+        self.config.steps.append(_Step("Chain1", ["a-1", "b-1"], 0.0, [0, 0, 0]))
+        self.auto_moves = {"b-1": [0.0, 0.0, 0.033]}
+        return True
+
 
 class _Mixin(ev.SolidWorksExplodedViewsMixin):
     def __init__(self) -> None:
@@ -194,6 +204,8 @@ def _transforms(adapter: Any, asm: Any) -> dict[str, Any]:
             for step in doc.config.steps:
                 if name in step.parts:
                     origin = [o + m for o, m in zip(origin, step.move, strict=True)]
+            extra = doc.auto_moves.get(name, [0.0, 0.0, 0.0])
+            origin = [o + m for o, m in zip(origin, extra, strict=True)]
         out[name] = [1, 0, 0, 0, 1, 0, 0, 0, 1, *origin, 1]
     return out
 
@@ -327,3 +339,32 @@ def test_null_is_a_dispatch_null(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setitem(sys.modules, "win32com", types.SimpleNamespace(client=client))
 
     assert ev._null() == ("VARIANT", 9, None)
+
+
+def test_moved_names() -> None:
+    assert ev.moved_names(
+        {"a": [0.0, 0.0, 0.001], "b": [0.0, 5.0, 0.0], "c": None}
+    ) == ["b"]
+
+
+@pytest.mark.asyncio
+async def test_auto_explode(asm: _Mixin) -> None:
+    doc = asm.currentModel
+
+    done = await asm.auto_explode()
+    again = await asm.auto_explode()
+
+    assert done.data["moved"] == ["b-1"]
+    assert done.data["moved_mm"] == {"a-1": [0.0, 0.0, 0.0], "b-1": [0.0, 0.0, 33.0]}
+    assert done.data["exploded"] is True and doc.shown is True
+    assert [s["name"] for s in done.data["steps"]] == ["Chain1"]
+    assert "already has explode steps" in (again.error or "")
+
+
+@pytest.mark.asyncio
+async def test_auto_explode_that_does_nothing(asm: _Mixin) -> None:
+    asm.currentModel.auto_ok = False
+
+    result = await asm.auto_explode()
+
+    assert "did not explode the assembly" in (result.error or "")

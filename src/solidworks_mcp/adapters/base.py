@@ -2095,15 +2095,20 @@ class SolidWorksAdapter(ABC):
         copy_from: str | None = None,
         description: str | None = None,
         activate: bool = True,
+        derived: bool = False,
+        comment: str | None = None,
     ) -> AdapterResult[dict[str, Any]]:
         """Add a configuration to the active part, a copy of ``copy_from``.
 
         ``copy_from`` defaults to the active configuration; ``activate``
         leaves the new one active (otherwise the one active before stays).
+        ``derived`` makes it a child of ``copy_from`` (a derived
+        configuration); ``comment`` is stored on it.
 
         Returns:
             AdapterResult[dict[str, Any]]: ``name``, ``copied_from``,
-            ``description``, ``configurations`` and ``active``, read back.
+            ``description``, ``parent`` (None unless derived), ``comment``,
+            ``configurations`` and ``active``, read back.
         """
         return self._not_implemented("add_configuration")
 
@@ -3146,6 +3151,48 @@ class SolidWorksAdapter(ABC):
             AdapterResult[dict[str, Any]]: The steps left and ``deleted``.
         """
         return self._not_implemented("delete_explode_step")
+
+    async def list_display_states(self) -> AdapterResult[dict[str, Any]]:
+        """The active configuration's display states (the active one first).
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``configuration``, ``display_states`` and ``active``.
+        """
+        return self._not_implemented("list_display_states")
+
+    async def add_display_state(self, name: str) -> AdapterResult[dict[str, Any]]:
+        """Add a display state to the active configuration (it becomes active).
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``name`` and the listing (``display_states``, ``active``).
+        """
+        return self._not_implemented("add_display_state")
+
+    async def rename_display_state(
+        self, name: str, new_name: str
+    ) -> AdapterResult[dict[str, Any]]:
+        """Rename a display state of the active configuration.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``name``, ``previous_name`` and the listing.
+        """
+        return self._not_implemented("rename_display_state")
+
+    async def apply_display_state(self, name: str) -> AdapterResult[dict[str, Any]]:
+        """Make a display state the active one.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``name``, ``previous`` and the listing.
+        """
+        return self._not_implemented("apply_display_state")
+
+    async def auto_explode(self) -> AdapterResult[dict[str, Any]]:
+        """Explode the active assembly automatically (no explode steps yet).
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``steps``, ``exploded``, ``view``, ``moved_mm`` and ``moved``.
+        """
+        return self._not_implemented("auto_explode")
 
     async def set_exploded(self, exploded: bool) -> AdapterResult[dict[str, Any]]:
         """Explode or collapse the assembly view.

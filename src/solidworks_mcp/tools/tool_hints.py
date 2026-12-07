@@ -319,6 +319,7 @@ TOOL_HINTS: dict[str, ToolHints] = {
     "list_explode_steps": _reads("List Explode Steps"),
     "delete_explode_step": _discards("Delete Explode Step"),
     "set_exploded": _sets("Set Exploded"),
+    "auto_explode": _adds("Auto Explode"),
     "list_mates": _reads("List Mates"),
     # A flip toggles, so a repeated edit acts again.
     "edit_mate": _discards("Edit Mate"),
@@ -364,6 +365,10 @@ TOOL_HINTS: dict[str, ToolHints] = {
     "create_cut_sweep": _adds("Create Swept Cut"),
     "create_cut_loft": _adds("Create Lofted Cut"),
     "add_configuration": _adds("Add Configuration"),
+    "list_display_states": _reads("List Display States"),
+    "add_display_state": _adds("Add Display State"),
+    "rename_display_state": _sets("Rename Display State"),
+    "apply_display_state": _sets("Apply Display State"),
     "create_design_table": _adds("Create Design Table"),
     "read_design_table": _reads("Read Design Table"),
     # Each edit writes the given values; added rows only once.

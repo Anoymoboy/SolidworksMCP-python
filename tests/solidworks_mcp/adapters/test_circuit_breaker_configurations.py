@@ -10,7 +10,11 @@ from solidworks_mcp.adapters.base import AdapterResult, AdapterResultStatus
 from solidworks_mcp.adapters.circuit_breaker import CircuitBreakerAdapter
 
 _CALLS: dict[str, tuple[Any, ...]] = {
-    "add_configuration": ("Long", "Default", "the long one", False),
+    "add_configuration": ("Long", "Default", "the long one", False, True, "a child"),
+    "list_display_states": (),
+    "add_display_state": ("Blue",),
+    "rename_display_state": ("Blue", "Red"),
+    "apply_display_state": ("Blue",),
     "activate_configuration": ("Long",),
     "delete_configuration": ("Long",),
     "get_dimension_in_configuration": ("D1@Boss-Extrude1", "Long"),

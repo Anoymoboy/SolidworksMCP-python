@@ -6,7 +6,7 @@ with global variables and equations. Lengths are millimetres.
 
 > **Prerequisite:** An active part document.
 
-**Total tools in this category: 11**
+**Total tools in this category: 15**
 
 ## Read back every time
 
@@ -20,7 +20,9 @@ read back in each configuration it went to.
 
 Add a configuration, a copy of the active one (or `copy_from`) with the same
 dimension values. It is left active unless `activate` is off. A name that
-exists is refused.
+exists is refused. `derived` makes it a child of that configuration (a
+derived configuration, shown under it); the reply reads its `parent` and
+`comment` back.
 
 | Parameter | Type | Required | Default | Description |
 |-----------|------|----------|---------|-------------|
@@ -28,10 +30,15 @@ exists is refused.
 | `copy_from` | `str` | ❌ | the active one | The configuration to copy |
 | `description` | `str` | ❌ | none | Shown in the ConfigurationManager |
 | `activate` | `bool` | ❌ | `true` | Leave the new one active |
+| `derived` | `bool` | ❌ | `false` | Make it a child of the configuration copied |
+| `comment` | `str` | ❌ | none | A comment stored on the configuration |
 
 ```json
 {"name": "Long"}
 ```
+
+A derived "Long" on a box read back parent Default and its comment
+(measured live).
 
 ---
 
@@ -53,6 +60,34 @@ and so is the last one.
 | Parameter | Type | Required | Default | Description |
 |-----------|------|----------|---------|-------------|
 | `name` | `str` | ✅ | — | The configuration to delete |
+
+---
+
+## Display states
+
+A display state keeps how the model looks (appearances, hidden or shown
+components, display mode) by name, apart from its geometry; a configuration
+can have several. These tools work on the active configuration of a part or
+an assembly, and each reply reads the `display_states` back with the
+`active` one first.
+
+### `list_display_states`
+
+List the active configuration's display states. Read-only.
+
+### `add_display_state` / `rename_display_state` / `apply_display_state`
+
+`add_display_state` adds one by `name` and makes it active (a name that
+exists is refused). `rename_display_state` renames `name` to `new_name`.
+`apply_display_state` makes `name` the active one; an unknown name is
+refused with the names there are.
+
+```json
+{"name": "Painted", "new_name": "Blue"}
+```
+
+On a box, "Painted" was added and became active, was renamed "Blue", and
+the first display state was applied again (measured live).
 
 ---
 

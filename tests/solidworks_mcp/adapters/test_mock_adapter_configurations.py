@@ -32,10 +32,16 @@ async def test_add_activate_and_delete() -> None:
         "name": "Long",
         "copied_from": "Default",
         "description": "the long one",
+        "parent": None,
+        "comment": "",
         "configurations": ["Default", "Long"],
         "active": "Long",
     }
     assert quiet.data["active"] == "Long" and quiet.data["copied_from"] == "Default"
+    child = await adapter.add_configuration(
+        "Child", derived=True, comment="note", activate=False
+    )
+    assert child.data["parent"] == "Default" and child.data["comment"] == "note"
     assert listed.data == ["Default", "Long", "Quiet"]
     assert back.data["name"] == "Default" and back.data["previous"] == "Long"
     assert adapter._current_model.configuration == "Default"
