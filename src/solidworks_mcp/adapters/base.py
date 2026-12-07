@@ -2228,6 +2228,43 @@ class SolidWorksAdapter(ABC):
         """
         return self._not_implemented("create_detail_view")
 
+    async def create_break_view(
+        self,
+        view: str,
+        from_mm: list[float],
+        to_mm: list[float],
+        direction: str = "vertical",
+        style: str = "zigzag",
+    ) -> AdapterResult[dict[str, Any]]:
+        """Break a drawing view: remove the length between two model points.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``view``, ``broken``, ``direction``,
+            ``style``, ``removed_mm`` (model), ``shortened_mm`` (sheet) and
+            ``outline_mm``.
+        """
+        return self._not_implemented("create_break_view")
+
+    async def crop_view(
+        self, view: str, center_mm: list[float], radius_mm: float
+    ) -> AdapterResult[dict[str, Any]]:
+        """Crop a drawing view to a circle around a model point.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``view``, ``cropped``,
+            ``center_sheet_mm`` and ``radius_sheet_mm``.
+        """
+        return self._not_implemented("crop_view")
+
+    async def add_centerlines(self, view: str) -> AdapterResult[dict[str, Any]]:
+        """Add centerlines to a drawing view's cylindrical faces seen side-on.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``view``, ``added`` and
+            ``centerlines``.
+        """
+        return self._not_implemented("add_centerlines")
+
     async def create_auxiliary_view(
         self,
         view: str,

@@ -551,6 +551,23 @@ DEFAULT_RULES: tuple[ErrorRule, ...] = (
         ),
     ),
     ErrorRule(
+        error_type=INVALID_INPUT,
+        hint=(
+            "Break views take two model points apart along the view (vertical "
+            "lines: its width; horizontal: its height) and a style straight, "
+            "zigzag, curve, small_zigzag or jagged; crop_view a model point and "
+            "a radius, once per view; add_centerlines needs shafts or holes seen "
+            "side-on (end-on ones take auto_center_marks)."
+        ),
+        patterns=(
+            r"from_mm and to_mm land on the same",
+            r"(from_mm|to_mm) must be a model point",
+            r"style must be one of",
+            r"is already cropped",
+            r"added no centerline to view",
+        ),
+    ),
+    ErrorRule(
         error_type="not_found",
         hint=(
             "Motion studies: make one with create_motion_study; name one the "

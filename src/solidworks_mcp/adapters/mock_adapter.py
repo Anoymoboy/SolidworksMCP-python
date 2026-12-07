@@ -7195,6 +7195,112 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
         )
         return self._mock_add_view(before, raw)
 
+    async def create_break_view(
+        self,
+        view: str,
+        from_mm: list[float],
+        to_mm: list[float],
+        direction: str = "vertical",
+        style: str = "zigzag",
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mock a break: the plate shortened by the span, less a 10 mm gap."""
+        from .solidworks import drawing_breaks as _db
+
+        try:
+            request = _db.break_request(view, from_mm, to_mm, direction, style)
+        except ValueError as exc:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
+        parent = self._mock_parent(
+            "create_break_view", request["view"], request["from"]
+        )
+        if isinstance(parent, AdapterResult):
+            return parent
+        a = self._mock_to_sheet(parent, request["from"])
+        b = self._mock_to_sheet(parent, request["to"])
+        out = parent["outline_mm"]
+        centre = [(out[0] + out[2]) / 2, (out[1] + out[3]) / 2]
+        try:
+            low, high = _db.break_positions(a, b, centre, request["direction"])
+        except ValueError as exc:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
+        axis = 0 if request["direction"] == "vertical" else 1
+        cut = round((high - low) * 1000.0 - 10.0, 3)
+        outline = list(out)
+        outline[axis] += cut / 2
+        outline[axis + 2] -= cut / 2
+        parent["outline_mm"] = [round(v, 3) for v in outline]
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data={
+                "view": parent["name"],
+                "broken": True,
+                "direction": request["direction"],
+                "style": request["style"],
+                "removed_mm": round((high - low) * 1000.0 / parent["scale_decimal"], 3),
+                "shortened_mm": cut,
+                "outline_mm": parent["outline_mm"],
+            },
+        )
+
+    async def crop_view(
+        self, view: str, center_mm: list[float], radius_mm: float
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mock cropping a view to a circle."""
+        from .solidworks import drawing_breaks as _db
+
+        try:
+            request = _db.crop_request(view, center_mm, radius_mm)
+        except ValueError as exc:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
+        parent = self._mock_parent("crop_view", request["view"], request["center"])
+        if isinstance(parent, AdapterResult):
+            return parent
+        if parent.get("cropped"):
+            return AdapterResult(
+                status=AdapterResultStatus.ERROR,
+                error=f"View {parent['name']!r} is already cropped.",
+            )
+        parent["cropped"] = True
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data={
+                "view": parent["name"],
+                "cropped": True,
+                "center_sheet_mm": self._mock_to_sheet(parent, request["center"]),
+                "radius_sheet_mm": round(
+                    request["radius_mm"] * parent["scale_decimal"], 3
+                ),
+            },
+        )
+
+    async def add_centerlines(self, view: str) -> AdapterResult[dict[str, Any]]:
+        """Mock centerlines: the plate's hole seen side-on gives one per call."""
+        from .solidworks import drawing_views as _dv
+
+        try:
+            name = _dv.view_name(view)
+        except ValueError as exc:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
+        parent = self._mock_parent("add_centerlines", name, None)
+        if isinstance(parent, AdapterResult):
+            return parent
+        if str(parent.get("orientation") or "").strip("*").casefold() == "front":
+            return AdapterResult(
+                status=AdapterResultStatus.ERROR,
+                error=f"SOLIDWORKS added no centerline to view {parent['name']!r}: it "
+                "has no cylindrical faces seen side-on (holes or shafts seen end-on "
+                "take center marks: auto_center_marks).",
+            )
+        parent["centerlines"] = parent.get("centerlines", 0) + 1
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data={
+                "view": parent["name"],
+                "added": 1,
+                "centerlines": parent["centerlines"],
+            },
+        )
+
     async def create_projected_view(
         self, view: str, side: str, position_mm: list[float] | None = None
     ) -> AdapterResult[dict[str, Any]]:

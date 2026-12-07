@@ -26,7 +26,11 @@ its parent, clear of the views already there.
      and `scale` (twice the parent's by default);
    - `create_auxiliary_view` with a model point on a slanted straight edge
      (a chamfer): the view looks square onto it, turned on the sheet, so its
-     outline is the box round the turned view. Not from a detail view.
+     outline is the box round the turned view. Not from a detail view;
+   - `create_break_view` between two model points to shorten a long part
+     (it reports how much the view shortened), `crop_view` to a circle
+     around a model point, `add_centerlines` for shafts and holes seen
+     side-on.
    `analyze_drawing_views` lists every view's name, type, scale and parent.
 4. Dimensions: `insert_model_dimensions` (it may fall back to
    auto-dimensions), `auto_dimension_view` for one view, then

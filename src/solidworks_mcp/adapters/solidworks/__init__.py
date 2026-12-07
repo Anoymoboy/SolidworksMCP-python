@@ -9,6 +9,7 @@ from .design_tables import SolidWorksDesignTablesMixin
 from .document_references import SolidWorksDocumentReferencesMixin
 from .documentation import SolidWorksDocumentationMixin
 from .drawing_balloons import SolidWorksDrawingBalloonsMixin
+from .drawing_breaks import SolidWorksDrawingBreaksMixin
 from .drawing_dimensions import SolidWorksDrawingDimensionsMixin
 from .drawing_finish import SolidWorksDrawingFinishMixin
 from .drawing_inspect import SolidWorksDrawingInspectMixin
@@ -97,6 +98,7 @@ __all__ = [
     "SolidWorksSimulationTransientMixin",
     "SolidWorksSimulationFatigueMixin",
     "SolidWorksMotionStudyMixin",
+    "SolidWorksDrawingBreaksMixin",
     "SolidWorksFlowSimulationMixin",
     "SolidWorksFlowHeatMixin",
     "SolidWorksFlowConditionsMixin",

@@ -1,8 +1,8 @@
 {
  "tools": {
-  "total": 330,
+  "total": 333,
   "by_level": {
-   "stable": 271,
+   "stable": 274,
    "beta": 21,
    "experimental": 9,
    "planned": 29
@@ -84,6 +84,13 @@
     "level": "stable",
     "reason": "",
     "summary": "Draw a centreline (construction line) in the open sketch, in mm."
+   },
+   {
+    "name": "add_centerlines",
+    "family": "drawing",
+    "level": "stable",
+    "reason": "",
+    "summary": "Add centerlines to a drawing view: the axes of its shafts and holes seen side-on."
    },
    {
     "name": "add_chamfer",
@@ -772,6 +779,13 @@
     "summary": "Build a boundary surface between curves in one or two directions (Insert > Surface > Boundary Surface)."
    },
    {
+    "name": "create_break_view",
+    "family": "drawing",
+    "level": "stable",
+    "reason": "",
+    "summary": "Break a long drawing view: remove the length between two model points and close the gap."
+   },
+   {
     "name": "create_composite_curve",
     "family": "surfacing",
     "level": "stable",
@@ -1029,6 +1043,13 @@
     "level": "stable",
     "reason": "",
     "summary": "Save a 2D sketch as a custom weldment profile in the library, so add_structural_member can build members with it."
+   },
+   {
+    "name": "crop_view",
+    "family": "drawing",
+    "level": "stable",
+    "reason": "",
+    "summary": "Crop a drawing view to a circle around a model point, hiding the rest."
    },
    {
     "name": "cut_with_surface",
@@ -2323,11 +2344,11 @@
  "com": {
   "type_library": "83A33D31-27C5-11CE-BFD4-00400513BB57x0x34x0",
   "core": {
-   "covered": 371,
+   "covered": 373,
    "total": 2838
   },
   "api": {
-   "covered": 478,
+   "covered": 485,
    "total": 5985
   },
   "interfaces": [
@@ -2578,6 +2599,7 @@
      "AddHoleCallout2",
      "AutoBalloon5",
      "AutoDimension",
+     "BreakView",
      "Create1stAngleViews2",
      "Create3rdAngleViews2",
      "CreateAutoBalloonOptions",
@@ -2594,6 +2616,7 @@
      "GetFirstView",
      "GetSheetNames",
      "GetViews",
+     "InsertCenterLine2",
      "InsertModelAnnotations3",
      "NewSheet4",
      "SetupSheet5",
