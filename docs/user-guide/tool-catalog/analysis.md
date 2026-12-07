@@ -6,7 +6,7 @@ interference checking, then geometry analysis, then material properties.
 
 > **Prerequisite:** An active model or assembly with solid geometry.
 
-**Total tools in this category: 7**
+**Total tools in this category: 8**
 
 ## Recommended order
 
@@ -73,6 +73,27 @@ part's material and its centre of mass in assembly coordinates, with
 
 ```json
 {"components": ["bracket-1"]}
+```
+
+---
+
+### `override_mass_properties`
+
+Make the active part or assembly report a given mass and/or centre of mass
+(Mass Properties > Override Mass / Override Center of Mass), for the active
+configuration: a bought-in motor modelled as a simple block can weigh what
+the catalogue says. The volume stays the geometry's, and every later mass
+reading (`get_mass_properties`, an assembly using the part) sees the
+override. `clear` removes both and puts back the computed values. Both are
+read back: `before` and `after` give `mass_kg`, `center_of_mass_mm`,
+`volume_mm3` and which values are overridden.
+
+```json
+{"mass_kg": 1.25, "center_of_mass_mm": [10, 20, 30]}
+```
+
+```json
+{"clear": true}
 ```
 
 ---

@@ -4663,6 +4663,26 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
             error_results_are_failures=False,
         )
 
+    async def override_mass_properties(
+        self,
+        mass_kg: float | None = None,
+        center_of_mass_mm: list[float] | None = None,
+        clear: bool = False,
+    ) -> AdapterResult[dict[str, Any]]:
+        """override_mass_properties through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "override_mass_properties",
+            lambda: self.adapter.override_mass_properties(
+                mass_kg, center_of_mass_mm, clear
+            ),
+            input_dict={
+                "mass_kg": mass_kg,
+                "center_of_mass_mm": center_of_mass_mm,
+                "clear": clear,
+            },
+            error_results_are_failures=False,
+        )
+
     async def get_body_mass_properties(
         self,
         body_points_mm: list[list[float]] | None = None,

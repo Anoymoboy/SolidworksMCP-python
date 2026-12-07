@@ -1,8 +1,8 @@
 {
  "tools": {
-  "total": 352,
+  "total": 353,
   "by_level": {
-   "stable": 293,
+   "stable": 294,
    "beta": 21,
    "experimental": 9,
    "planned": 29
@@ -1941,6 +1941,13 @@
     "summary": "Review SolidWorks' performance settings and apply faster ones."
    },
    {
+    "name": "override_mass_properties",
+    "family": "analysis",
+    "level": "stable",
+    "reason": "",
+    "summary": "Override the mass and/or centre of mass the active part or assembly reports."
+   },
+   {
     "name": "pack_and_go_assembly",
     "family": "file_management",
     "level": "experimental",
@@ -2481,7 +2488,7 @@
    "total": 2838
   },
   "api": {
-   "covered": 513,
+   "covered": 517,
    "total": 5985
   },
   "interfaces": [

@@ -424,6 +424,7 @@ SUPPORT_LEVELS: dict[str, Support] = {
     "sketch_split": _STABLE,
     "add_sketch_text": _STABLE,
     "get_component_mass_properties": _STABLE,
+    "override_mass_properties": _STABLE,
     "set_appearance": _STABLE,
     "list_references": _STABLE,
     "replace_reference": _STABLE,

@@ -73,6 +73,35 @@ class ComponentMassInput(CompatInput):
     )
 
 
+class OverrideMassInput(CompatInput):
+    """Input schema for overriding mass properties.
+
+    Attributes:
+        mass_kg (float | None): The mass to report, kg.
+        center_of_mass_mm (list[float] | None): The centre of mass to report, mm.
+        clear (bool): Remove both overrides instead.
+    """
+
+    mass_kg: float | None = Field(
+        default=None,
+        gt=0,
+        description="Mass the model should report, in kilograms, e.g. 1.25 "
+        "(a bought-in part modelled as a simplified shape)",
+    )
+    center_of_mass_mm: list[float] | None = Field(
+        default=None,
+        min_length=3,
+        max_length=3,
+        description="Centre of mass [x, y, z] in millimetres, in the model's "
+        "coordinates, e.g. [10, 20, 30]",
+    )
+    clear: bool = Field(
+        default=False,
+        description="Remove the mass and centre-of-mass overrides so the "
+        "values are computed from the geometry again; give nothing else",
+    )
+
+
 class InterferenceCheckInput(CompatInput):
     """Input schema for interference checking.
 
@@ -462,6 +491,56 @@ async def register_analysis_tools(
             "status": "success",
             "message": f"{data.get('count')} component(s): {parts}; assembly "
             f"{data.get('assembly_mass_g')} g",
+            "data": data,
+            "execution_time": result.execution_time,
+        }
+
+    @mcp.tool()
+    async def override_mass_properties(input_data: OverrideMassInput) -> dict[str, Any]:
+        """Override the mass and/or centre of mass the active part or assembly reports.
+
+        Like Mass Properties > Override Mass / Override Center of Mass, for
+        the active configuration: every later mass reading (and an assembly
+        that uses the part) sees these values; the volume stays the
+        geometry's. `clear` puts back the computed values. Both are read
+        back. Needs: an open part or assembly. Changes: the model's mass
+        properties for its active configuration. Returns: `data` with
+        `before` and `after` (`mass_kg`, `center_of_mass_mm`, `volume_mm3`
+        and which values are overridden).
+
+        Args:
+            input_data: `mass_kg`, `center_of_mass_mm`, or `clear`.
+
+        Returns:
+            dict[str, Any]: The mass properties before and after.
+        """
+        input_data = normalize_input(input_data, OverrideMassInput)
+        require_capability(
+            adapter,
+            "override_mass_properties",
+            "The active adapter does not support override_mass_properties.",
+        )
+        result = await adapter.override_mass_properties(
+            input_data.mass_kg, input_data.center_of_mass_mm, input_data.clear
+        )
+        require_success(result, context="Failed to override the mass properties")
+        data = result.data or {}
+        after = data.get("after") or {}
+        if data.get("cleared"):
+            message = (
+                f"Overrides cleared: {after.get('mass_kg')} kg at "
+                f"{after.get('center_of_mass_mm')} mm, from the geometry"
+            )
+        else:
+            message = (
+                f"The model now reports {after.get('mass_kg')} kg at "
+                f"{after.get('center_of_mass_mm')} mm (mass overridden: "
+                f"{after.get('mass_overridden')}, centre of mass overridden: "
+                f"{after.get('center_of_mass_overridden')})"
+            )
+        return {
+            "status": "success",
+            "message": message,
             "data": data,
             "execution_time": result.execution_time,
         }

@@ -4647,6 +4647,23 @@ class SolidWorksAdapter(ABC):
         """
         return self._not_implemented("get_component_mass_properties")
 
+    async def override_mass_properties(
+        self,
+        mass_kg: float | None = None,
+        center_of_mass_mm: list[float] | None = None,
+        clear: bool = False,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Override the mass and/or centre of mass of the active configuration.
+
+        ``clear`` removes both overrides. The values are read back.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``cleared``, ``before`` and ``after``
+            (each with ``mass_kg``, ``center_of_mass_mm``, ``volume_mm3``,
+            ``mass_overridden`` and ``center_of_mass_overridden``).
+        """
+        return self._not_implemented("override_mass_properties")
+
     async def get_body_mass_properties(
         self,
         body_points_mm: list[list[float]] | None = None,

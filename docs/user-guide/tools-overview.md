@@ -1,6 +1,6 @@
 # Tools Overview
 
-The SolidWorks MCP Server provides 352 specialized tools for CAD automation. This page is a navigation map, not a tutorial.
+The SolidWorks MCP Server provides 353 specialized tools for CAD automation. This page is a navigation map, not a tutorial.
 
 ## Read this first
 
@@ -43,9 +43,9 @@ The SolidWorks MCP Server provides 352 specialized tools for CAD automation. Thi
 
     ---
 
-    Verify a build against expected values, mass properties, interference checking.
+    Verify a build against expected values, mass properties (and overrides), interference checking.
 
-    [**7 tools available** :octicons-arrow-right-24:](#analysis-tools)
+    [**8 tools available** :octicons-arrow-right-24:](#analysis-tools)
 
 - :material-export:{ .lg .middle } **Export Tools**
 
@@ -163,7 +163,7 @@ The SolidWorks MCP Server provides 352 specialized tools for CAD automation. Thi
 | **Drawing Analysis** | 8 | Medium | Quality assurance and compliance |
 | **Drawing Automation** | 7 | Medium | Model dimensions without overlaps, BOMs, sheet scale, A3 drawing packages, GD&T frames and datum tags |
 | **Engineering Data** | 13 | Medium | Dimensions, measuring, materials and properties |
-| **Analysis** | 7 | High | Engineering validation and analysis |
+| **Analysis** | 8 | High | Engineering validation and analysis |
 | **Export** | 14 | Low | File format conversion and sharing (Parasolid, 3MF, ACIS, AMF, IFC and VDA-FS read back) |
 | **Automation** | 7 | High | Workflow orchestration and batch processing |
 | **File Management** | 23 | Low | File operations, STEP/IGES/Parasolid and DXF/DWG import, session, and organization |
@@ -175,7 +175,7 @@ The SolidWorks MCP Server provides 352 specialized tools for CAD automation. Thi
 | **Configurations** | 15 | Medium | Variants of a part, dimension values per configuration, design tables, and equations, read back |
 | **Simulation** | 42 | High | Static, frequency, buckling, steady and transient thermal, fatigue and motion studies on parts and assemblies, internal flow, frames, contacts, bolts and pins, and changing a setup |
 
-**Total: 352 Tools**
+**Total: 353 Tools**
 
 ## Tool Design Principles
 
@@ -479,7 +479,7 @@ await insert_model_view(
 
 ## Analysis Tools {#analysis-tools}
 
-:material-chart-line: **6 Tools** | Engineering analysis and validation
+:material-chart-line: **8 Tools** | Engineering analysis and validation
 
 | Tool Name | Description | Complexity | Use Case |
 |-----------|-------------|------------|----------|
@@ -488,6 +488,7 @@ await insert_model_view(
 | `check_interference` | Check part collisions | Medium | Assembly validation |
 | `analyze_geometry` | Curvature, draft, thickness | High | Quality assurance |
 | `get_material_properties` | Assigned material's properties | Low | Engineering data |
+| `override_mass_properties` | Set (or clear) the mass and centre of mass the model reports | Low | Bought-in parts modelled simply |
 
 ### Example Usage
 
