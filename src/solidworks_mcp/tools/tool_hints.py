@@ -147,6 +147,9 @@ TOOL_HINTS: dict[str, ToolHints] = {
     "add_sheet": _adds("Add Sheet"),
     "activate_sheet": _sets("Activate Sheet"),
     "delete_sheet": _discards("Delete Sheet"),
+    "rename_sheet": _sets("Rename Sheet"),
+    "reorder_sheets": _sets("Reorder Sheets"),
+    "add_general_table": _adds("Add General Table"),
     "auto_dimension_view": _adds("Auto-Dimension Drawing View"),
     "check_drawing_standards": _reads("Check Drawing Standards"),
     "create_technical_drawing": _adds("Create Technical Drawing"),
@@ -376,6 +379,7 @@ TOOL_HINTS: dict[str, ToolHints] = {
     "add_hole": _adds("Add Hole Wizard Holes"),
     "add_cosmetic_thread": _adds("Add Cosmetic Thread"),
     "combine_bodies": _adds("Combine Bodies"),
+    "scale_body": _adds("Scale Body"),
     "split_body": _adds("Split Bodies"),
     "pattern_circular": _adds("Circular Pattern"),
     # sketching

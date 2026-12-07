@@ -2050,6 +2050,17 @@ class SolidWorksAdapter(ABC):
         """
         return self._not_implemented("add_cosmetic_thread")
 
+    async def scale_body(
+        self, factor: Any, about: str = "origin"
+    ) -> AdapterResult[dict[str, Any]]:
+        """Scale the active part's bodies, uniformly or per axis.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``feature``, ``factors``, ``about``,
+            ``volume_before_mm3``, ``volume_after_mm3`` and ``volume_ratio``.
+        """
+        return self._not_implemented("scale_body")
+
     async def combine_bodies(
         self,
         operation: str,
@@ -2479,6 +2490,35 @@ class SolidWorksAdapter(ABC):
             AdapterResult[dict[str, Any]]: The sheets, as ``list_sheets``.
         """
         return self._not_implemented("activate_sheet")
+
+    async def rename_sheet(
+        self, name: str, new_name: str
+    ) -> AdapterResult[dict[str, Any]]:
+        """Rename a sheet of the active drawing.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``renamed``, ``name`` and the sheets.
+        """
+        return self._not_implemented("rename_sheet")
+
+    async def reorder_sheets(self, order: list[str]) -> AdapterResult[dict[str, Any]]:
+        """Put the active drawing's sheets in the given order.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: The sheets, in their new order.
+        """
+        return self._not_implemented("reorder_sheets")
+
+    async def add_general_table(
+        self, rows: list[list[Any]], position_mm: list[float]
+    ) -> AdapterResult[dict[str, Any]]:
+        """Add a general table with the given cell texts to the active drawing sheet.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``rows``, ``columns``,
+            ``position_mm`` and ``cells`` read back.
+        """
+        return self._not_implemented("add_general_table")
 
     async def delete_sheet(self, name: str) -> AdapterResult[dict[str, Any]]:
         """Delete a sheet and its views (not the only sheet).

@@ -1,6 +1,7 @@
 """Grouped SolidWorks mixins for the PyWin32 adapter."""
 
 from .appearance import SolidWorksAppearanceMixin
+from .body_scale import SolidWorksScaleBodyMixin
 from .component_mass import SolidWorksComponentMassMixin
 from .component_patterns import SolidWorksComponentPatternsMixin
 from .configurations import SolidWorksConfigurationsMixin
@@ -18,6 +19,7 @@ from .drawing_revisions import SolidWorksDrawingRevisionsMixin
 from .drawing_sheet import SolidWorksDrawingSheetMixin
 from .drawing_standard import SolidWorksDrawingStandardMixin
 from .drawing_symbols import SolidWorksDrawingSymbolsMixin
+from .drawing_tables import SolidWorksDrawingTablesMixin
 from .drawing_views import SolidWorksDrawingViewsMixin
 from .dxf_import import SolidWorksDxfImportMixin
 from .equations import SolidWorksEquationsMixin
@@ -103,6 +105,8 @@ __all__ = [
     "SolidWorksDrawingBreaksMixin",
     "SolidWorksDrawingSymbolsMixin",
     "SolidWorksDxfImportMixin",
+    "SolidWorksScaleBodyMixin",
+    "SolidWorksDrawingTablesMixin",
     "SolidWorksFlowSimulationMixin",
     "SolidWorksFlowHeatMixin",
     "SolidWorksFlowConditionsMixin",

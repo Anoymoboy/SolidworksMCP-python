@@ -1522,6 +1522,17 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
             error_results_are_failures=False,
         )
 
+    async def scale_body(
+        self, factor: Any, about: str = "origin"
+    ) -> AdapterResult[dict[str, Any]]:
+        """scale_body through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "scale_body",
+            lambda: self.adapter.scale_body(factor, about),
+            input_dict={"factor": factor, "about": about},
+            error_results_are_failures=False,
+        )
+
     async def combine_bodies(
         self,
         operation: str,
@@ -1983,6 +1994,37 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
             "activate_sheet",
             lambda: self.adapter.activate_sheet(name),
             input_dict={"name": name},
+            error_results_are_failures=False,
+        )
+
+    async def rename_sheet(
+        self, name: str, new_name: str
+    ) -> AdapterResult[dict[str, Any]]:
+        """rename_sheet through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "rename_sheet",
+            lambda: self.adapter.rename_sheet(name, new_name),
+            input_dict={"name": name, "new_name": new_name},
+            error_results_are_failures=False,
+        )
+
+    async def reorder_sheets(self, order: list[str]) -> AdapterResult[dict[str, Any]]:
+        """reorder_sheets through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "reorder_sheets",
+            lambda: self.adapter.reorder_sheets(order),
+            input_dict={"order": order},
+            error_results_are_failures=False,
+        )
+
+    async def add_general_table(
+        self, rows: list[list[Any]], position_mm: list[float]
+    ) -> AdapterResult[dict[str, Any]]:
+        """add_general_table through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "add_general_table",
+            lambda: self.adapter.add_general_table(rows, position_mm),
+            input_dict={"position_mm": position_mm},
             error_results_are_failures=False,
         )
 

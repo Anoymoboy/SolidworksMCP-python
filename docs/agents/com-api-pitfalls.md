@@ -2751,6 +2751,20 @@ Measured on SOLIDWORKS 2025 (`spikes/import/probe_dxf.py`):
   "", data, err)`: a new part with a sketch "Model", no dialog.
 - The new sketch is not selected: select it before `FeatureExtrusion`.
 
+## 96. Scale, sheet order, general tables
+
+Measured on SOLIDWORKS 2025 (`spikes/drawings/probe_table_sheets_scale.py`):
+
+- `IFeatureManager.InsertScale(type, uniform, x, y, z)`: type 0 about the
+  centroid, 1 the origin. The volume scales by x y z.
+- `IDrawingDoc.Sheet(name).SetName(new)` renames.
+  `IDrawingDoc.ReorderSheets(names)` returns False for a plain Python list:
+  pass `VARIANT(VT_ARRAY | VT_BSTR, names)`.
+- `IModelDocExtension.InsertGeneralTableAnnotation(True, x, y, 1, "", rows,
+  cols)` makes the table (sheet metres, anchor top left, no template).
+  `ITableAnnotation.Text(row, col)` takes arguments: put and read it with
+  `Invoke(131108, ...)`.
+
 ## Adapter wiring traps — not COM, same silent-failure shape
 
 These are not SolidWorks issues, but they fail the same way: the code imports, the tests

@@ -6012,6 +6012,37 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
             for f in self._features.values()
         )
 
+    async def scale_body(
+        self, factor: Any, about: str = "origin"
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mock scaling the canned 60 x 40 x 10 mm block."""
+        from .solidworks import body_scale as _bs
+
+        try:
+            request = _bs.scale_request(factor, about)
+        except ValueError as exc:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
+        if not self._current_model:
+            return AdapterResult(
+                status=AdapterResultStatus.ERROR, error="No active model"
+            )
+        if getattr(self._current_model, "type", "Part") != "Part":
+            return AdapterResult(
+                status=AdapterResultStatus.ERROR, error="scale_body works on a part."
+            )
+        ratio = math.prod(request["factors"])
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data={
+                "feature": "Scale1",
+                "factors": request["factors"],
+                "about": request["about"],
+                "volume_before_mm3": 24000.0,
+                "volume_after_mm3": round(24000.0 * ratio, 3),
+                "volume_ratio": round(ratio, 6),
+            },
+        )
+
     async def combine_bodies(
         self,
         operation: str,
@@ -7928,6 +7959,101 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
         self._operation_count += 1
         return AdapterResult(
             status=AdapterResultStatus.SUCCESS, data=self._mock_sheet_list()
+        )
+
+    async def rename_sheet(
+        self, name: str, new_name: str
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mock renaming a sheet."""
+        from .solidworks import drawing_sheet as _ds
+
+        try:
+            wanted = _ds.sheet_name(name)
+            target = _ds.sheet_name(new_name, "new_name")
+        except ValueError as exc:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
+        guard = self._mock_doc_error({"Drawing"}, "rename_sheet")
+        if guard is not None:
+            return guard
+        try:
+            found = _ds.match_sheet(wanted, self._mock_sheet_order)
+        except LookupError as exc:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
+        if any(
+            n.casefold() == target.casefold()
+            for n in self._mock_sheet_order
+            if n != found
+        ):
+            return AdapterResult(
+                status=AdapterResultStatus.ERROR,
+                error=f"The drawing already has a sheet named {target!r}: pick another "
+                "name.",
+            )
+        self._mock_sheet_order[self._mock_sheet_order.index(found)] = target
+        self._mock_sheets[target] = self._mock_sheets.pop(found)
+        for view, sheet in list(self._mock_view_sheet.items()):
+            if sheet == found:
+                self._mock_view_sheet[view] = target
+        if self._mock_current_sheet == found:
+            self._mock_current_sheet = target
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data={"renamed": found, "name": target, **self._mock_sheet_list()},
+        )
+
+    async def reorder_sheets(self, order: list[str]) -> AdapterResult[dict[str, Any]]:
+        """Mock reordering sheets."""
+        from .solidworks import drawing_sheet as _ds
+
+        if not isinstance(order, (list, tuple)) or not order:
+            return AdapterResult(
+                status=AdapterResultStatus.ERROR,
+                error="order must list the drawing's sheet names, first first.",
+            )
+        guard = self._mock_doc_error({"Drawing"}, "reorder_sheets")
+        if guard is not None:
+            return guard
+        try:
+            matched = [
+                _ds.match_sheet(_ds.sheet_name(n, "order"), self._mock_sheet_order)
+                for n in order
+            ]
+        except (ValueError, LookupError) as exc:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
+        if sorted(matched) != sorted(self._mock_sheet_order) or len(
+            set(matched)
+        ) != len(matched):
+            return AdapterResult(
+                status=AdapterResultStatus.ERROR,
+                error="order must name every sheet once; the drawing has: "
+                f"{', '.join(self._mock_sheet_order)}.",
+            )
+        self._mock_sheet_order[:] = matched
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS, data=self._mock_sheet_list()
+        )
+
+    async def add_general_table(
+        self, rows: list[list[Any]], position_mm: list[float]
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mock a general table."""
+        from .solidworks import drawing_tables as _dt
+
+        try:
+            request = _dt.table_request(rows, position_mm)
+        except ValueError as exc:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
+        guard = self._mock_doc_error({"Drawing"}, "add_general_table")
+        if guard is not None:
+            return guard
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data={
+                "rows": request["rows"],
+                "columns": request["columns"],
+                "position_mm": request["position"],
+                "cells": request["cells"],
+            },
         )
 
     async def delete_sheet(self, name: str) -> AdapterResult[dict[str, Any]]:

@@ -1279,6 +1279,15 @@ class ConnectionPoolAdapter(SolidWorksAdapter):
             ),
         )
 
+    async def scale_body(
+        self, factor: Any, about: str = "origin"
+    ) -> AdapterResult[dict[str, Any]]:
+        """scale_body using pool."""
+        return await self._execute_with_pool(
+            "scale_body",
+            lambda adapter: adapter.scale_body(factor, about),
+        )
+
     async def combine_bodies(
         self,
         operation: str,
@@ -1617,6 +1626,31 @@ class ConnectionPoolAdapter(SolidWorksAdapter):
         """activate_sheet using pool."""
         return await self._execute_with_pool(
             "activate_sheet", lambda adapter: adapter.activate_sheet(name)
+        )
+
+    async def rename_sheet(
+        self, name: str, new_name: str
+    ) -> AdapterResult[dict[str, Any]]:
+        """rename_sheet using pool."""
+        return await self._execute_with_pool(
+            "rename_sheet",
+            lambda adapter: adapter.rename_sheet(name, new_name),
+        )
+
+    async def reorder_sheets(self, order: list[str]) -> AdapterResult[dict[str, Any]]:
+        """reorder_sheets using pool."""
+        return await self._execute_with_pool(
+            "reorder_sheets",
+            lambda adapter: adapter.reorder_sheets(order),
+        )
+
+    async def add_general_table(
+        self, rows: list[list[Any]], position_mm: list[float]
+    ) -> AdapterResult[dict[str, Any]]:
+        """add_general_table using pool."""
+        return await self._execute_with_pool(
+            "add_general_table",
+            lambda adapter: adapter.add_general_table(rows, position_mm),
         )
 
     async def delete_sheet(self, name: str) -> AdapterResult[dict[str, Any]]:

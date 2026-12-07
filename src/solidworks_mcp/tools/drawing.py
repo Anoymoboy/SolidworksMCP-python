@@ -18,6 +18,7 @@ from ..adapters.solidworks import drawing_layout as _dl
 from ..adapters.solidworks import drawing_revisions as _dr
 from ..adapters.solidworks import drawing_sheet as _ds
 from ..adapters.solidworks import drawing_symbols as _dsy
+from ..adapters.solidworks import drawing_tables as _dtb
 from ..adapters.solidworks import drawing_views as _dv
 from .input_compat import CompatInput
 from .tool_boundary import (
@@ -634,6 +635,55 @@ class AddSheetInput(CompatInput):
         if self.name is not None:
             self.name = _ds.sheet_name(self.name)
         _ds.new_sheet_request(self.paper_size, self.scale, self.projection)
+
+
+class RenameSheetInput(CompatInput):
+    """Input schema for renaming a sheet.
+
+    Attributes:
+        name (str): The sheet's name now.
+        new_name (str): Its new name.
+    """
+
+    name: str = Field(description="The sheet's name now, e.g. 'Sheet2'")
+    new_name: str = Field(description="The new name, e.g. 'Details'")
+
+    def model_post_init(self, __context: Any) -> None:
+        self.name = _ds.sheet_name(self.name)
+        self.new_name = _ds.sheet_name(self.new_name, "new_name")
+
+
+class ReorderSheetsInput(CompatInput):
+    """Input schema for reordering sheets.
+
+    Attributes:
+        order (list[str]): Every sheet's name, in the new order.
+    """
+
+    order: list[str] = Field(
+        description="Every sheet's name in the order wanted, e.g. ['Details', 'Sheet1']"
+    )
+
+
+class AddGeneralTableInput(CompatInput):
+    """Input schema for a general table.
+
+    Attributes:
+        rows (list[list[str | float | None]]): Cell texts, row by row.
+        position_mm (list[float]): The table's top-left corner on the sheet.
+    """
+
+    rows: list[list[str | float | None]] = Field(
+        description="Cell texts row by row, the first row usually the headings, "
+        "e.g. [['Item', 'Qty'], ['Bolt M6', 4]]; every row the same length"
+    )
+    position_mm: list[float] = Field(
+        description="Sheet point [x, y] mm of the table's top-left corner",
+        json_schema_extra={"items": {"type": "number"}},
+    )
+
+    def model_post_init(self, __context: Any) -> None:
+        _dtb.table_request(self.rows, self.position_mm)
 
 
 class SheetNameInput(CompatInput):
@@ -1819,6 +1869,92 @@ async def register_drawing_tools(
             result, f"Deleted {data.get('deleted')} and {removed} view(s); left"
         )
 
+    @mcp.tool()
+    async def rename_sheet(input_data: RenameSheetInput) -> dict[str, Any]:
+        """Rename a sheet of the active drawing.
+
+        The new name must not be another sheet's. Needs: an active drawing
+        with the sheet. Changes: the sheet's name. Returns: `data` with
+        `renamed`, `name` and the `sheets`.
+
+        Args:
+            input_data: `name` and `new_name` are required.
+
+        Returns:
+            dict[str, Any]: The sheets, read back.
+        """
+        input_data = normalize_input(input_data, RenameSheetInput)
+        require_capability(
+            adapter,
+            "rename_sheet",
+            "The active adapter does not support rename_sheet; nothing was done.",
+        )
+        result = await adapter.rename_sheet(input_data.name, input_data.new_name)
+        require_success(result, "Failed to rename the sheet")
+        data = result.data or {}
+        return _sheets_reply(
+            result, f"Renamed {data.get('renamed')} to {data.get('name')}; sheets"
+        )
+
+    @mcp.tool()
+    async def reorder_sheets(input_data: ReorderSheetsInput) -> dict[str, Any]:
+        """Put the active drawing's sheets in a new order.
+
+        Name every sheet once, in the order wanted (`list_sheets` gives the
+        names). Needs: an active drawing. Changes: the sheet order. Returns:
+        `data` with the `sheets` in their new order.
+
+        Args:
+            input_data: `order` is required.
+
+        Returns:
+            dict[str, Any]: The sheets, read back.
+        """
+        input_data = normalize_input(input_data, ReorderSheetsInput)
+        require_capability(
+            adapter,
+            "reorder_sheets",
+            "The active adapter does not support reorder_sheets; nothing was done.",
+        )
+        result = await adapter.reorder_sheets(input_data.order)
+        require_success(result, "Failed to reorder the sheets")
+        return _sheets_reply(result, "Sheets now")
+
+    @mcp.tool()
+    async def add_general_table(input_data: AddGeneralTableInput) -> dict[str, Any]:
+        """Add a general table to the current drawing sheet, filled with the given cell texts.
+
+        For a parts list, cut list, hole schedule or notes table written by
+        hand: give the rows (all the same length) and the sheet point of the
+        top-left corner. Every cell is read back. Needs: an active drawing.
+        Changes: adds a table. Returns: `data` with `rows`, `columns`,
+        `position_mm` and `cells`.
+
+        Args:
+            input_data: `rows` and `position_mm` are required.
+
+        Returns:
+            dict[str, Any]: The table, read back.
+        """
+        input_data = normalize_input(input_data, AddGeneralTableInput)
+        require_capability(
+            adapter,
+            "add_general_table",
+            "The active adapter does not support add_general_table; nothing was done.",
+        )
+        result = await adapter.add_general_table(
+            input_data.rows, input_data.position_mm
+        )
+        require_success(result, "Failed to add the table")
+        data = result.data or {}
+        return {
+            "status": "success",
+            "message": f"Added a {data.get('rows')} x {data.get('columns')} table at "
+            f"{data.get('position_mm')} mm",
+            "data": data,
+            "execution_time": result.execution_time,
+        }
+
     def _revisions_reply(result: AdapterResult[Any], what: str) -> dict[str, Any]:
         data = result.data or {}
         rows = "; ".join(
@@ -2244,5 +2380,5 @@ async def register_drawing_tools(
             "execution_time": result.execution_time,
         }
 
-    tool_count = 35  # Number of tools registered
+    tool_count = 38  # Number of tools registered
     return tool_count
