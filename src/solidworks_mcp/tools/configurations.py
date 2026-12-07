@@ -1,6 +1,6 @@
 """Configuration and equation tools (add-configurations-equations).
 
-A configuration is a variant of the part: its own dimension values (set
+A configuration is a variant of the part or assembly: its own dimension values (set
 them with `set_dimension` and `configurations`). Every reply reads back the
 part's `configurations` and the `active` one. Global variables and equations
 drive dimensions in every configuration; each change is read back after a
@@ -210,13 +210,15 @@ async def register_configuration_tools(
 
     @mcp.tool()
     async def add_configuration(input_data: AddConfigurationInput) -> dict[str, Any]:
-        """Add a configuration (a variant such as a long and a short version) to the active part.
+        """Add a configuration (a variant such as a long and a short version) to the active part or assembly.
 
         The new configuration is a copy of the active one (or `copy_from`) with
         the same dimension values; then change a size in it alone with
-        `set_dimension` and `configurations`. `derived` makes it a child of
-        that configuration. It is left active unless `activate` is off. A
-        name that exists is refused. Needs: an active part. Changes: adds a
+        `set_dimension` and `configurations` (parts). An assembly's
+        configurations each keep their own exploded views. `derived` makes it
+        a child of that configuration. It is left active unless `activate` is
+        off. A name that exists is refused. Needs: an active part or
+        assembly. Changes: adds a
         configuration. Returns: `data` with `name`, `copied_from`,
         `description`, `parent`, `comment`, `configurations` and `active`,
         read back.
@@ -252,10 +254,10 @@ async def register_configuration_tools(
     async def activate_configuration(
         input_data: ConfigurationNameInput,
     ) -> dict[str, Any]:
-        """Make a configuration of the active part the active one (the part rebuilds with its values).
+        """Make a configuration of the active part or assembly the active one (the model rebuilds with its values).
 
         Tools that read or change the model work on the active configuration.
-        Needs: an active part. Changes: the active configuration. Returns:
+        Needs: an active part or assembly. Changes: the active configuration. Returns:
         `data` with `name`, `previous`, `configurations` and `active`, read
         back.
 
@@ -280,10 +282,10 @@ async def register_configuration_tools(
     async def delete_configuration(
         input_data: ConfigurationNameInput,
     ) -> dict[str, Any]:
-        """Delete a configuration of the active part (not the active one, never the last).
+        """Delete a configuration of the active part or assembly (not the active one, never the last).
 
         Activate another configuration first to delete the active one. Needs:
-        an active part. Changes: removes the configuration and its values.
+        an active part or assembly. Changes: removes the configuration and its values.
         Returns: `data` with `name`, `configurations` and `active`, read back.
 
         Args:

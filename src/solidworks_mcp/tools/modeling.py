@@ -961,9 +961,18 @@ class SetExplodedInput(CompatInput):
 
     Attributes:
         exploded (bool): Explode (true) or collapse (false).
+        view (str | None): The exploded view; None for the current one.
     """
 
     exploded: bool = Field(description="True to explode the view, false to collapse it")
+    view: str | None = Field(
+        default=None,
+        description=(
+            "An exploded view's name from list_explode_steps (`views_by_configuration`); "
+            "a view of another configuration activates that configuration. Leave "
+            "out for the current view."
+        ),
+    )
 
 
 class EditMateInput(CompatInput):
@@ -2255,7 +2264,8 @@ async def register_modeling_tools(
         return {
             "status": "success",
             "message": f"{what}: {steps or 'no steps'}; "
-            f"{'exploded' if data.get('exploded') else 'collapsed'}",
+            f"{'exploded' if data.get('exploded') else 'collapsed'}"
+            + (f" ({data['view']})" if data.get("view") else ""),
             "data": data,
             "execution_time": result.execution_time,
         }
@@ -2406,11 +2416,13 @@ async def register_modeling_tools(
 
     @mcp.tool()
     async def list_explode_steps() -> dict[str, Any]:
-        """List the explode steps of the active assembly and whether it is shown exploded.
+        """List the explode steps of the active assembly, its exploded views and whether it is shown exploded.
 
-        Needs: an open assembly. Changes: nothing. Returns: `data` with
-        `steps` (each `name`, `components`, `distance_mm`, `move_mm`),
-        `exploded` and `view`.
+        The steps are the current view's. Read-only. Needs: an open
+        assembly. Returns: `data` with `steps` (each `name`, `components`,
+        `distance_mm`, `move_mm`), `exploded`, `configuration`, `view` (the
+        current one, null when it cannot be told), `views` (this
+        configuration's) and `views_by_configuration`.
         """
         require_capability(
             adapter,
@@ -2420,6 +2432,27 @@ async def register_modeling_tools(
         result = await adapter.list_explode_steps()
         require_success(result, context="Failed to list the explode steps")
         return _explode_reply(result, "Explode steps")
+
+    @mcp.tool()
+    async def add_exploded_view() -> dict[str, Any]:
+        """Add a new, empty exploded view to the active assembly's active configuration and show it.
+
+        An assembly can hold several exploded views (a full explode and a
+        partial one), each configuration its own; `add_explode_step` calls
+        after this fill the new view, and `set_exploded` with `view` switches
+        between them. Needs: an open assembly. Changes: adds an exploded
+        view. Returns: `data` with `added` (its name), `steps` (none),
+        `exploded`, `configuration`, `view`, `views` and
+        `views_by_configuration`.
+        """
+        require_capability(
+            adapter,
+            "add_exploded_view",
+            "The active adapter does not support add_exploded_view; nothing was added.",
+        )
+        result = await adapter.add_exploded_view()
+        require_success(result, context="Failed to add the exploded view")
+        return _explode_reply(result, f"Added {(result.data or {}).get('added')}")
 
     @mcp.tool()
     async def delete_explode_step(input_data: ExplodeStepNameInput) -> dict[str, Any]:
@@ -2471,14 +2504,19 @@ async def register_modeling_tools(
 
     @mcp.tool()
     async def set_exploded(input_data: SetExplodedInput) -> dict[str, Any]:
-        """Explode or collapse the active assembly's exploded view.
+        """Explode or collapse the active assembly's exploded view, or show another one.
 
-        Needs: an open assembly with explode steps. Changes: how the assembly
-        is shown (no positions or mates change). Returns: `data` with
-        `steps`, `exploded` and `view`.
+        Each configuration has its own exploded views; name one in `view` to
+        show it (its configuration is activated first when needed). Needs:
+        an open assembly with an exploded view. Changes: how the assembly is
+        shown and, for a view of another configuration, the active
+        configuration (no positions or mates change). Returns: `data` with
+        `steps`, `exploded`, `configuration`, `view`, `views` and
+        `views_by_configuration`.
 
         Args:
-            input_data: `exploded` (true to explode, false to collapse).
+            input_data: `exploded` (true to explode, false to collapse) and
+                optionally `view`.
 
         Returns:
             dict[str, Any]: The view's state, read back.
@@ -2487,7 +2525,7 @@ async def register_modeling_tools(
         require_capability(
             adapter, "set_exploded", "The active adapter does not support set_exploded."
         )
-        result = await adapter.set_exploded(input_data.exploded)
+        result = await adapter.set_exploded(input_data.exploded, input_data.view)
         require_success(result, context="Failed to change the exploded view")
         return _explode_reply(
             result, "Exploded" if input_data.exploded else "Collapsed"

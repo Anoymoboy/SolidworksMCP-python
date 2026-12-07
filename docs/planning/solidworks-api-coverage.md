@@ -409,7 +409,7 @@ Extends `IModelDoc2` for drawings: sheets, views, annotations, BOM tables, revis
 | Design table (`IDesignTable`, the embedded worksheet) | Implemented | `create_design_table`, `read_design_table`, `edit_design_table`, `delete_design_table` |
 | `GetDesignTable` | Implemented | `read_design_table` |
 | `InsertFamilyTableMate` | **Missing** (Low) | Mate config in family table |
-| Explode states per config | **Missing** (Low) | Per-config explode |
+| Exploded views per configuration (`GetExplodedViewNames2(config)`, `CreateExplodedView`) | Implemented | `add_exploded_view`; `set_exploded` with `view` (activates its configuration); `views_by_configuration` in every explode reply; configurations of assemblies |
 | Display states | Implemented | `list_display_states`, `add_display_state`, `rename_display_state`, `apply_display_state` |
 | Derived configurations | Implemented | `add_configuration` with `derived` (parent read back) |
 
@@ -782,7 +782,7 @@ refuses curved edges with the reason. `export_flat_pattern` writes the DXF.
 | Weldments | `IFeatureManager::InsertStructuralMember` | Structural member |
 | Component patterns (assembly) | `InsertLinearComponentPattern` | Repeat component |
 | ~~Mirror component (assembly)~~ | `IAssemblyDoc::MirrorComponents3` | Done: `mirror_components` |
-| Explode view | `IAssemblyDoc::ExplodeView` | Exploded assembly view |
+| ~~Explode view~~ | `IAssemblyDoc::CreateExplodedView` | Done: `add_explode_step`, `add_exploded_view` (several per configuration) |
 | ~~Auto-explode~~ | `IAssemblyDoc::AutoExplode` | Done: `auto_explode` |
 | Render (PhotoView) | `ISldWorks::GetAddInObject("SldWorks.Application.PhotoView360")` | High-fidelity render |
 | ~~Set body color~~ | `IBody2::MaterialPropertyValues2` | Done: `set_appearance` |
@@ -813,7 +813,7 @@ refuses curved edges with the reason. `export_flat_pattern` writes the DXF.
 | Drawing (`IDrawingDoc`) | 50 | 22 | 4 | 24 | 44% |
 | Sketch (`ISketchManager`) | 35 | 17 | 0 | 18 | 49% |
 | Feature Manager (`IFeatureManager`) | 45 | 7 | 0 | 38 | 16% |
-| Configuration (`IConfiguration`) | 20 | 7 | 1 | 12 | 35% |
+| Configuration (`IConfiguration`) | 20 | 8 | 1 | 11 | 40% |
 | Selection (`ISelectionMgr`) | 15 | 5 | 0 | 10 | 33% |
 | Equations (`IEquationMgr`) | 10 | 6 | 0 | 4 | 60% |
 | Mass Properties (`IMassProperty`) | 10 | 8 | 0 | 2 | 80% |
@@ -826,7 +826,7 @@ refuses curved edges with the reason. `export_flat_pattern` writes the DXF.
 | Pack and Go / References | 10 | 5 | 0 | 5 | 50% |
 | Macros / VBA | 8 | 0 | 3 | 5 | 0% |
 | Simulation / FEA / Flow | 20 | 9 | 0 | 11 | 45% |
-| **TOTAL** | **~433** | **~123** | **~15** | **~295** | **~28%** |
+| **TOTAL** | **~433** | **~124** | **~15** | **~294** | **~29%** |
 
 > **Note on "simulated":** Tools marked simulated accept parameters and return plausible-looking responses but do not make any COM calls to SolidWorks. They will not modify a real document. These are stubs awaiting a real implementation.
 

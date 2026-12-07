@@ -3160,7 +3160,10 @@ class SolidWorksAdapter(ABC):
         """The active configuration's explode steps.
 
         Returns:
-            AdapterResult[dict[str, Any]]: ``steps``, ``exploded`` and ``view``.
+            AdapterResult[dict[str, Any]]: ``steps`` (the current view's),
+            ``exploded``, ``configuration``, ``view`` (the current view, None
+            when it cannot be told), ``views`` (this configuration's) and
+            ``views_by_configuration``.
         """
         return self._not_implemented("list_explode_steps")
 
@@ -3214,13 +3217,30 @@ class SolidWorksAdapter(ABC):
         """
         return self._not_implemented("auto_explode")
 
-    async def set_exploded(self, exploded: bool) -> AdapterResult[dict[str, Any]]:
+    async def set_exploded(
+        self, exploded: bool, view: str | None = None
+    ) -> AdapterResult[dict[str, Any]]:
         """Explode or collapse the assembly view.
+
+        Args:
+            exploded: True to explode, False to collapse.
+            view: An exploded view's name (``list_explode_steps``); one of
+                another configuration activates that configuration first.
+                None for the current view.
 
         Returns:
             AdapterResult[dict[str, Any]]: As ``list_explode_steps``.
         """
         return self._not_implemented("set_exploded")
+
+    async def add_exploded_view(self) -> AdapterResult[dict[str, Any]]:
+        """Add a new, empty exploded view to the active configuration and show it.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: As ``list_explode_steps``, plus
+            ``added`` (the new view's name).
+        """
+        return self._not_implemented("add_exploded_view")
 
     async def list_mates(self) -> AdapterResult[dict[str, Any]]:
         """List the active assembly's mates.

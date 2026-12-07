@@ -321,6 +321,7 @@ TOOL_HINTS: dict[str, ToolHints] = {
     "delete_explode_step": _discards("Delete Explode Step"),
     "set_exploded": _sets("Set Exploded"),
     "auto_explode": _adds("Auto Explode"),
+    "add_exploded_view": _adds("Add Exploded View"),
     "list_mates": _reads("List Mates"),
     # A flip toggles, so a repeated edit acts again.
     "edit_mate": _discards("Edit Mate"),

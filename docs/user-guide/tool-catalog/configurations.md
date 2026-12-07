@@ -1,16 +1,18 @@
 # Configuration Tools
 
-Variants of one part: add, activate and delete configurations, keep a
+Variants of one part or assembly: add, activate and delete configurations, keep a
 dimension's value to one configuration or apply it to all, and drive sizes
 with global variables and equations. Lengths are millimetres.
 
-> **Prerequisite:** An active part document.
+> **Prerequisite:** An active part document; adding, activating and
+> deleting configurations also work on an assembly (each assembly
+> configuration keeps its own exploded views, see `add_exploded_view`).
 
 **Total tools in this category: 15**
 
 ## Read back every time
 
-Each reply reads the part's `configurations` and the `active` one back from
+Each reply reads the model's `configurations` and the `active` one back from
 SOLIDWORKS rather than trusting the call. A value set per configuration is
 read back in each configuration it went to.
 
