@@ -14,6 +14,7 @@ _CALLS: dict[str, tuple[Any, ...]] = {
     "list_explode_steps": (),
     "delete_explode_step": ("Explode Step1",),
     "set_exploded": (True,),
+    "auto_explode": (),
 }
 
 

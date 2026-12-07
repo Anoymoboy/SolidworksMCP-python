@@ -13,6 +13,10 @@ Measured live on SOLIDWORKS 2025 (``spikes/assembly/probe_explode.py``;
   whose translation is the step's move. Component ``Transform2`` follows
   the exploded view, which ``ShowExploded2(show, view_name)`` turns on and
   off (an empty name returns False).
+- ``IAssemblyDoc.AutoExplode()`` (``probe_derived_display_explode.py``,
+  #97) on two mated boxes returned True, added one step ("Chain1") and
+  moved one box 33.2 mm along z; the step itself reads a zero distance, so
+  the move is read from the components' ``Transform2``.
 """
 
 from __future__ import annotations
@@ -105,6 +109,15 @@ def off_target(moved: dict[str, list[float] | None], want: list[float]) -> list[
     ]
 
 
+def moved_names(moved: dict[str, list[float] | None]) -> list[str]:
+    """Components that moved more than the tolerance."""
+    return [
+        name
+        for name, move in moved.items()
+        if move is not None and any(abs(m) > MOVE_TOLERANCE_MM for m in move)
+    ]
+
+
 def match_name(name: str, names: list[str]) -> str | None:
     """``name`` as ``names`` spells it (case ignored), or None."""
     return next((n for n in names if n.casefold() == name.casefold()), None)
@@ -165,7 +178,14 @@ class SolidWorksExplodedViewsMixin:
             "EditRebuild3",
         )
         asm = _sw_type_info.flagged(self.currentModel, "IAssemblyDoc")
-        flag(self, asm, "CreateExplodedView", "ShowExploded2", "GetExplodedViewNames2")
+        flag(
+            self,
+            asm,
+            "CreateExplodedView",
+            "ShowExploded2",
+            "GetExplodedViewNames2",
+            "AutoExplode",
+        )
         config = _sw_type_info.flagged(
             self._attempt(lambda: model.GetActiveConfiguration()), "IConfiguration"
         )
@@ -368,3 +388,29 @@ class SolidWorksExplodedViewsMixin:
             return state
 
         return self._explode_op("set_exploded", _set)
+
+    async def auto_explode(self) -> Any:
+        """See ``SolidWorksAdapter.auto_explode``."""
+
+        def _auto() -> dict[str, Any]:
+            model, asm, config = self._explode_docs()
+            if self._explode_steps(config):
+                raise ValueError(
+                    "The assembly already has explode steps; delete them with "
+                    "delete_explode_step before auto_explode."
+                )
+            before = self._explode_positions()
+            done = self._attempt(lambda: asm.AutoExplode(), default=False)
+            if not self._attempt(lambda: model.IsExploded(), default=False):
+                view = self._explode_view(asm)
+                self._attempt(lambda: asm.ShowExploded2(True, view or ""))
+            moved = moves(before, self._explode_positions(), list(before))
+            state = self._explode_state()
+            if not done or not state["steps"] or not moved_names(moved):
+                raise RuntimeError(
+                    "SOLIDWORKS did not explode the assembly (no step, or no "
+                    "component moved)."
+                )
+            return {**state, "moved_mm": moved, "moved": moved_names(moved)}
+
+        return self._explode_op("auto_explode", _auto)

@@ -1312,12 +1312,14 @@ class ConnectionPoolAdapter(SolidWorksAdapter):
         copy_from: str | None = None,
         description: str | None = None,
         activate: bool = True,
+        derived: bool = False,
+        comment: str | None = None,
     ) -> AdapterResult[dict[str, Any]]:
         """add_configuration using pool."""
         return await self._execute_with_pool(
             "add_configuration",
             lambda adapter: adapter.add_configuration(
-                name, copy_from, description, activate
+                name, copy_from, description, activate, derived, comment
             ),
         )
 
@@ -2991,6 +2993,39 @@ class ConnectionPoolAdapter(SolidWorksAdapter):
         """delete_explode_step using pool."""
         return await self._execute_with_pool(
             "delete_explode_step", lambda adapter: adapter.delete_explode_step(name)
+        )
+
+    async def list_display_states(self) -> AdapterResult[dict[str, Any]]:
+        """list_display_states using pool."""
+        return await self._execute_with_pool(
+            "list_display_states", lambda adapter: adapter.list_display_states()
+        )
+
+    async def add_display_state(self, name: str) -> AdapterResult[dict[str, Any]]:
+        """add_display_state using pool."""
+        return await self._execute_with_pool(
+            "add_display_state", lambda adapter: adapter.add_display_state(name)
+        )
+
+    async def rename_display_state(
+        self, name: str, new_name: str
+    ) -> AdapterResult[dict[str, Any]]:
+        """rename_display_state using pool."""
+        return await self._execute_with_pool(
+            "rename_display_state",
+            lambda adapter: adapter.rename_display_state(name, new_name),
+        )
+
+    async def apply_display_state(self, name: str) -> AdapterResult[dict[str, Any]]:
+        """apply_display_state using pool."""
+        return await self._execute_with_pool(
+            "apply_display_state", lambda adapter: adapter.apply_display_state(name)
+        )
+
+    async def auto_explode(self) -> AdapterResult[dict[str, Any]]:
+        """auto_explode using pool."""
+        return await self._execute_with_pool(
+            "auto_explode", lambda adapter: adapter.auto_explode()
         )
 
     async def set_exploded(self, exploded: bool) -> AdapterResult[dict[str, Any]]:

@@ -227,6 +227,22 @@ def read_in(
     return {c: values[c] for c in configs}
 
 
+def lineage(adapter: Any, config: Any) -> tuple[str | None, str]:
+    """A configuration's parent (None unless derived) and comment, read back."""
+    from .com_utils import flag
+    from .io import _sw_type_info
+
+    config = _sw_type_info.flagged(config, "IConfiguration")
+    flag(adapter, config, "IsDerived", "GetParent")
+    parent = None
+    if adapter._attempt(lambda: bool(config.IsDerived()), default=False):
+        raw = adapter._attempt(lambda: config.GetParent(), default=None)
+        name = adapter._attempt(lambda: raw.Name, default=None) if raw else None
+        parent = str(name) if name else None
+    note = adapter._attempt(lambda: config.Comment, default="")
+    return parent, str(note or "")
+
+
 def _names_variant(names: list[str]) -> Any:
     from .simulation import _variant
 
@@ -255,6 +271,8 @@ class SolidWorksConfigurationsMixin:
         copy_from: str | None = None,
         description: str | None = None,
         activate: bool = True,
+        derived: bool = False,
+        comment: str | None = None,
     ) -> Any:
         """See ``SolidWorksAdapter.add_configuration``."""
         from .simulation import _invalid
@@ -284,7 +302,13 @@ class SolidWorksConfigurationsMixin:
             options = 0 if activate else DONT_ACTIVATE
             added = self._attempt(
                 lambda: manager.AddConfiguration2(
-                    new, "", "", options, "", description or "", True
+                    new,
+                    comment or "",
+                    "",
+                    options,
+                    copied if derived else "",
+                    description or "",
+                    True,
                 ),
                 default=None,
             )
@@ -296,10 +320,18 @@ class SolidWorksConfigurationsMixin:
                     f"SOLIDWORKS did not add configuration {new!r}; the part has: "
                     f"{', '.join(now['configurations'])}."
                 )
+            parent, note = lineage(self, added)
+            if derived and parent != copied:
+                raise RuntimeError(
+                    f"SOLIDWORKS added {new!r} but not as a child of {copied!r} "
+                    f"(parent {parent!r}); delete it with delete_configuration."
+                )
             return {
                 "name": new,
                 "copied_from": copied,
                 "description": description or "",
+                "parent": parent,
+                "comment": note,
                 **now,
             }
 

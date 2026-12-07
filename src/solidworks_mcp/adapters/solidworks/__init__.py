@@ -7,6 +7,7 @@ from .component_patterns import SolidWorksComponentPatternsMixin
 from .configurations import SolidWorksConfigurationsMixin
 from .cut_features import SolidWorksCutFeaturesMixin
 from .design_tables import SolidWorksDesignTablesMixin
+from .display_states import SolidWorksDisplayStatesMixin
 from .document_references import SolidWorksDocumentReferencesMixin
 from .documentation import SolidWorksDocumentationMixin
 from .drawing_balloons import SolidWorksDrawingBalloonsMixin
@@ -107,6 +108,7 @@ __all__ = [
     "SolidWorksDxfImportMixin",
     "SolidWorksScaleBodyMixin",
     "SolidWorksDrawingTablesMixin",
+    "SolidWorksDisplayStatesMixin",
     "SolidWorksFlowSimulationMixin",
     "SolidWorksFlowHeatMixin",
     "SolidWorksFlowConditionsMixin",

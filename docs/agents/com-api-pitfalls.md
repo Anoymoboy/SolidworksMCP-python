@@ -2765,6 +2765,27 @@ Measured on SOLIDWORKS 2025 (`spikes/drawings/probe_table_sheets_scale.py`):
   `ITableAnnotation.Text(row, col)` takes arguments: put and read it with
   `Invoke(131108, ...)`.
 
+## 97. Derived configurations, display states, auto-explode
+
+Measured on SOLIDWORKS 2025
+(`spikes/configurations/probe_derived_display_explode.py`):
+
+- `IConfigurationManager.AddConfiguration2(name, comment, "", 0, parent,
+  description, True)` with a parent name makes a derived configuration:
+  `IsDerived()` True, `GetParent().Name` the parent, `Comment` the comment.
+  It is activated like any new configuration.
+- `IConfiguration.GetDisplayStates()` lists the active one first. A new
+  configuration shows its parent's display state
+  (`<Default>_Display State 1`). `CreateDisplayState(name)` adds one and
+  makes it active; `RenameDisplayState(old, new)` and
+  `ApplyDisplayState(name)` return True. `IModelView.GetDisplayState()`
+  raised "Parameter not optional": read the active one from
+  `GetDisplayStates` instead.
+- `IAssemblyDoc.AutoExplode()` returned True and added one step "Chain1"
+  whose `ExplodeDistance` and transform read zero, yet one of two boxes
+  mated 30 mm apart moved 33.2 mm along z. Read the move from the
+  components' `Transform2`, not the step.
+
 ## Adapter wiring traps — not COM, same silent-failure shape
 
 These are not SolidWorks issues, but they fail the same way: the code imports, the tests

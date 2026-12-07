@@ -16,6 +16,7 @@ from pydantic import Field
 
 from ..adapters.base import AdapterResult, SolidWorksAdapter
 from ..adapters.solidworks import configurations as _cf
+from ..adapters.solidworks import display_states as _ds
 from ..adapters.solidworks import equations as _eq
 from .input_compat import CompatInput
 from .tool_boundary import (
@@ -34,6 +35,8 @@ class AddConfigurationInput(CompatInput):
         copy_from (str | None): The configuration to copy.
         description (str | None): A description.
         activate (bool): Leave the new configuration active.
+        derived (bool): Make it a child of the configuration copied.
+        comment (str | None): A comment stored on the configuration.
     """
 
     name: str = Field(description="The new configuration's name, e.g. 'Long'")
@@ -49,6 +52,14 @@ class AddConfigurationInput(CompatInput):
         default=True,
         description="Leave the new configuration active; off: the one active "
         "before stays active",
+    )
+    derived: bool = Field(
+        default=False,
+        description="Make it a derived configuration: a child of the one copied, "
+        "shown under it in the ConfigurationManager",
+    )
+    comment: str | None = Field(
+        default=None, description="A comment stored on the configuration"
     )
 
     def model_post_init(self, __context: Any) -> None:
@@ -68,6 +79,33 @@ class ConfigurationNameInput(CompatInput):
 
     def model_post_init(self, __context: Any) -> None:
         self.name = _cf.config_name(self.name)
+
+
+class DisplayStateNameInput(CompatInput):
+    """Input schema naming one display state.
+
+    Attributes:
+        name (str): The display state's name.
+    """
+
+    name: str = Field(description="The display state's name (list_display_states)")
+
+    def model_post_init(self, __context: Any) -> None:
+        self.name = _ds.state_name(self.name)
+
+
+class RenameDisplayStateInput(DisplayStateNameInput):
+    """Input schema for renaming a display state.
+
+    Attributes:
+        new_name (str): The new name.
+    """
+
+    new_name: str = Field(description="The display state's new name")
+
+    def model_post_init(self, __context: Any) -> None:
+        super().model_post_init(__context)
+        self.new_name = _ds.state_name(self.new_name, "new_name")
 
 
 class AddEquationInput(CompatInput):
@@ -133,6 +171,13 @@ def _reply(result: AdapterResult[Any], message: str) -> dict[str, Any]:
     }
 
 
+def _states(data: dict[str, Any]) -> str:
+    return (
+        f"display states of {data.get('configuration')}: "
+        f"{', '.join(data.get('display_states') or [])}; active {data.get('active')}"
+    )
+
+
 def _equation_line(data: dict[str, Any]) -> str:
     return f"{data.get('equation')} (value {data.get('value')})"
 
@@ -169,14 +214,17 @@ async def register_configuration_tools(
 
         The new configuration is a copy of the active one (or `copy_from`) with
         the same dimension values; then change a size in it alone with
-        `set_dimension` and `configurations`. It is left active unless
-        `activate` is off. A name that exists is refused. Needs: an active
-        part. Changes: adds a configuration. Returns: `data` with `name`,
-        `copied_from`, `description`, `configurations` and `active`, read back.
+        `set_dimension` and `configurations`. `derived` makes it a child of
+        that configuration. It is left active unless `activate` is off. A
+        name that exists is refused. Needs: an active part. Changes: adds a
+        configuration. Returns: `data` with `name`, `copied_from`,
+        `description`, `parent`, `comment`, `configurations` and `active`,
+        read back.
 
         Args:
             input_data: `name` is required; `copy_from` (the active one),
-                `description` and `activate` (on) are optional.
+                `description`, `activate` (on), `derived` (off) and
+                `comment` are optional.
 
         Returns:
             dict[str, Any]: The configuration added.
@@ -188,12 +236,15 @@ async def register_configuration_tools(
             input_data.copy_from,
             input_data.description,
             input_data.activate,
+            input_data.derived,
+            input_data.comment,
         )
         require_success(result, context="Failed to add the configuration")
         data = result.data or {}
+        kind = "a child" if data.get("parent") else "a copy"
         return _reply(
             result,
-            f"Added configuration {data.get('name')}, a copy of "
+            f"Added configuration {data.get('name')}, {kind} of "
             f"{data.get('copied_from')}: {_listing(data)}",
         )
 
@@ -345,4 +396,98 @@ async def register_configuration_tools(
             "equations left",
         )
 
-    return 7
+    @mcp.tool()
+    async def list_display_states() -> dict[str, Any]:
+        """List the display states of the active configuration (colours, hidden parts and display modes kept by name).
+
+        A display state remembers how the model looks (appearance, hidden or
+        shown components, display mode) apart from its geometry; several
+        can share one configuration. The active one is listed first. Needs:
+        an active part or assembly. Read-only. Returns: `data` with
+        `configuration`, `display_states` and `active`.
+        """
+        _supports("list_display_states")
+        result = await adapter.list_display_states()
+        require_success(result, context="Failed to list the display states")
+        return _reply(result, f"The {_states(result.data or {})}")
+
+    @mcp.tool()
+    async def add_display_state(input_data: DisplayStateNameInput) -> dict[str, Any]:
+        """Add a display state to the active configuration; it becomes the active one.
+
+        Change colours or hide components after adding it, and switch back
+        with `apply_display_state`. A name that exists is refused. Needs: an
+        active part or assembly. Changes: adds a display state. Returns:
+        `data` with `name`, `configuration`, `display_states` and `active`,
+        read back.
+
+        Args:
+            input_data: `name` is required.
+
+        Returns:
+            dict[str, Any]: The display states now.
+        """
+        input_data = normalize_input(input_data, DisplayStateNameInput)
+        _supports("add_display_state")
+        result = await adapter.add_display_state(input_data.name)
+        require_success(result, context="Failed to add the display state")
+        data = result.data or {}
+        return _reply(result, f"Added {data.get('name')}: {_states(data)}")
+
+    @mcp.tool()
+    async def rename_display_state(
+        input_data: RenameDisplayStateInput,
+    ) -> dict[str, Any]:
+        """Rename a display state of the active configuration.
+
+        A new name another display state has is refused. Needs: an active
+        part or assembly. Changes: the display state's name. Returns: `data`
+        with `name`, `previous_name`, `configuration`, `display_states` and
+        `active`, read back.
+
+        Args:
+            input_data: `name` and `new_name` are required.
+
+        Returns:
+            dict[str, Any]: The display states now.
+        """
+        input_data = normalize_input(input_data, RenameDisplayStateInput)
+        _supports("rename_display_state")
+        result = await adapter.rename_display_state(
+            input_data.name, input_data.new_name
+        )
+        require_success(result, context="Failed to rename the display state")
+        data = result.data or {}
+        return _reply(
+            result,
+            f"Renamed {data.get('previous_name')} to {data.get('name')}: "
+            f"{_states(data)}",
+        )
+
+    @mcp.tool()
+    async def apply_display_state(
+        input_data: DisplayStateNameInput,
+    ) -> dict[str, Any]:
+        """Make a display state of the active configuration the active one (the model shows its colours and visibility).
+
+        Needs: an active part or assembly. Changes: the active display
+        state, not the geometry. Returns: `data` with `name`, `previous`,
+        `configuration`, `display_states` and `active`, read back.
+
+        Args:
+            input_data: `name` is required.
+
+        Returns:
+            dict[str, Any]: The display states now.
+        """
+        input_data = normalize_input(input_data, DisplayStateNameInput)
+        _supports("apply_display_state")
+        result = await adapter.apply_display_state(input_data.name)
+        require_success(result, context="Failed to apply the display state")
+        data = result.data or {}
+        return _reply(
+            result,
+            f"Applied {data.get('name')} (was {data.get('previous')}): {_states(data)}",
+        )
+
+    return 11

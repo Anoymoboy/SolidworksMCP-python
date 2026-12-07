@@ -268,7 +268,7 @@ Extends `IModelDoc2` for assemblies: component insertion, mating, explode views,
 | `CheckInterferences` | Simulated | `check_interference` (real adapter path present) |
 | Exploded view and steps (`CreateExplodedView`, `AddExplodeStep2`) | Implemented | `add_explode_step`, `list_explode_steps`, `delete_explode_step` |
 | Collapse / explode (`ShowExploded2`) | Implemented | `set_exploded` |
-| `AutoExplode` | **Missing** (Low) | Auto-generate explode steps |
+| `AutoExplode` | Implemented | `auto_explode` (the move read back from the components) |
 | BOM management (`IBomTable`) | Implemented | `insert_bom_table` |
 | Linear component pattern (`FeatureLinearPattern5` in an assembly) | Implemented | `pattern_components_linear` |
 | Circular component pattern (`FeatureCircularPattern5` in an assembly) | Implemented | `pattern_components_circular` |
@@ -405,13 +405,13 @@ Extends `IModelDoc2` for drawings: sheets, views, annotations, BOM tables, revis
 | `DeleteConfiguration2` | Implemented | `delete_configuration` (not the active one, never the last) |
 | `IConfiguration.Name` | Implemented | `active` in every configuration reply |
 | `IDimension.SetSystemValue3` (this / all / named) | Implemented | `set_dimension` with `configurations`; `get_dimension` with `configuration` reads by activating it |
-| `IConfiguration.Comment` | **Missing** (Low) | Read config description |
+| `IConfiguration.Comment` | Implemented | `add_configuration` with `comment` (read back) |
 | Design table (`IDesignTable`, the embedded worksheet) | Implemented | `create_design_table`, `read_design_table`, `edit_design_table`, `delete_design_table` |
 | `GetDesignTable` | Implemented | `read_design_table` |
 | `InsertFamilyTableMate` | **Missing** (Low) | Mate config in family table |
 | Explode states per config | **Missing** (Low) | Per-config explode |
-| Display states | **Missing** (Low) | Appearance per config |
-| Derived configurations | **Missing** (Low) | Linked child configs |
+| Display states | Implemented | `list_display_states`, `add_display_state`, `rename_display_state`, `apply_display_state` |
+| Derived configurations | Implemented | `add_configuration` with `derived` (parent read back) |
 
 ---
 
@@ -513,7 +513,7 @@ Extends `IModelDoc2` for drawings: sheets, views, annotations, BOM tables, revis
 |---|---|---|
 | Set part/body/face colour (`MaterialPropertyValues`) | Implemented | `set_appearance` |
 | Assign material appearance | **Missing** (Low) | Visual texture/finish |
-| Display states | **Missing** (Low) | Per-configuration visual states |
+| Display states | Implemented | `list_display_states`, `add_display_state`, `rename_display_state`, `apply_display_state` |
 | `IModelDoc2::ViewZoomtofit2` | **Missing** (Low) | Zoom-to-fit for screenshots |
 | Render with PhotoView 360 | **Missing** (Low) | High-fidelity render |
 | Section view (3D) | **Missing** (Low) | In-session clipping planes |
@@ -767,7 +767,7 @@ refuses curved edges with the reason. `export_flat_pattern` writes the DXF.
 | ~~Sketch text~~ | `IModelDoc2::InsertSketchText` | Done: `add_sketch_text` |
 | Sketch split | `ISketchManager::SketchSplit` | Split entity at a point |
 | ~~Sketch fillet~~ | `ISketchManager::CreateFillet` | Done: `sketch_fillet` |
-| Display states | `IDisplayStateMgr` | Per-config appearance |
+| ~~Display states~~ | `IConfiguration::CreateDisplayState` | Done: `add_display_state` and the other display-state tools |
 
 ### 4.2 Low Priority
 
@@ -783,7 +783,7 @@ refuses curved edges with the reason. `export_flat_pattern` writes the DXF.
 | Component patterns (assembly) | `InsertLinearComponentPattern` | Repeat component |
 | ~~Mirror component (assembly)~~ | `IAssemblyDoc::MirrorComponents3` | Done: `mirror_components` |
 | Explode view | `IAssemblyDoc::ExplodeView` | Exploded assembly view |
-| Auto-explode | `IAssemblyDoc::AutoExplode` | Auto-generate explode |
+| ~~Auto-explode~~ | `IAssemblyDoc::AutoExplode` | Done: `auto_explode` |
 | Render (PhotoView) | `ISldWorks::GetAddInObject("SldWorks.Application.PhotoView360")` | High-fidelity render |
 | ~~Set body color~~ | `IBody2::MaterialPropertyValues2` | Done: `set_appearance` |
 | eDrawings export | `ISldWorks::RunCommand` | eDrawings publish |
@@ -796,7 +796,7 @@ refuses curved edges with the reason. `export_flat_pattern` writes the DXF.
 | Motion study | SW Motion COM API | Requires Motion license |
 | ~~Flow simulation~~ | Flow Simulation API (`NIKCommonApi2`) | Done for internal flow on parts: the flow tools; external flow, heat transfer and plots remain |
 | Material library management | Filesystem scan + DB | List available materials |
-| Derived configurations | `IModelDoc2::AddConfiguration3` with parent | Config families |
+| ~~Derived configurations~~ | `IConfigurationManager::AddConfiguration2` with parent | Done: `add_configuration` with `derived` |
 | Export revision table | `IRevisionTable` | Drawing revision history |
 | ~~Layer management (drawing)~~ | `ILayerMgr` | Done: `add_drawing_layer`, `list_drawing_layers` |
 

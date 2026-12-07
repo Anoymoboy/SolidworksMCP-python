@@ -60,3 +60,20 @@ async def test_explode_refusals() -> None:
     assert "name must be an explode step's name" in (results[4].error or "")
     assert "No explode step named 'Explode Step9'" in (results[5].error or "")
     assert all("needs an active assembly" in (r.error or "") for r in results[6:])
+
+
+@pytest.mark.asyncio
+async def test_auto_explode() -> None:
+    adapter, (a, b) = await _assembly()
+    lone = MockSolidWorksAdapter({})
+    await lone.connect()
+    await lone.create_assembly()
+
+    done = await adapter.auto_explode()
+    again = await adapter.auto_explode()
+    nothing = await lone.auto_explode()
+
+    assert done.data["moved"] == [b] and done.data["moved_mm"][a] == [0.0, 0.0, 0.0]
+    assert done.data["steps"][0]["name"] == "Chain1" and done.data["exploded"]
+    assert "already has explode steps" in (again.error or "")
+    assert "did not explode the assembly" in (nothing.error or "")

@@ -2422,6 +2422,31 @@ async def register_modeling_tools(
         return _explode_reply(result, f"Deleted {(result.data or {}).get('deleted')}")
 
     @mcp.tool()
+    async def auto_explode() -> dict[str, Any]:
+        """Explode the active assembly automatically: SOLIDWORKS moves the parts apart along their mates.
+
+        A quick exploded view without choosing components or distances; for
+        exact moves use `add_explode_step` instead. Refused while the
+        assembly already has explode steps (delete them first). The move is
+        read from the components' positions, and a call that moves nothing
+        is an error. Needs: an open assembly with two or more components.
+        Changes: adds an exploded view and its steps, shown exploded.
+        Returns: `data` with `steps`, `exploded`, `view`, `moved_mm` (each
+        component's move) and `moved` (the components that moved).
+        """
+        require_capability(
+            adapter,
+            "auto_explode",
+            "The active adapter does not support auto_explode; nothing was moved.",
+        )
+        result = await adapter.auto_explode()
+        require_success(result, context="Failed to explode the assembly")
+        moved = (result.data or {}).get("moved") or []
+        return _explode_reply(
+            result, f"Exploded automatically; moved {', '.join(moved)}"
+        )
+
+    @mcp.tool()
     async def set_exploded(input_data: SetExplodedInput) -> dict[str, Any]:
         """Explode or collapse the active assembly's exploded view.
 

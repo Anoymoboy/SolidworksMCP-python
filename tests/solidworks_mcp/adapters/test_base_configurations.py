@@ -9,6 +9,10 @@ from solidworks_mcp.adapters.mock_adapter import MockSolidWorksAdapter
 
 _CALLS = {
     "add_configuration": ("Long",),
+    "list_display_states": (),
+    "add_display_state": ("Blue",),
+    "rename_display_state": ("Blue", "Red"),
+    "apply_display_state": ("Blue",),
     "activate_configuration": ("Long",),
     "delete_configuration": ("Long",),
     "get_dimension_in_configuration": ("D1@Boss-Extrude1", "Long"),
