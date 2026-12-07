@@ -1,8 +1,8 @@
 {
  "tools": {
-  "total": 333,
+  "total": 337,
   "by_level": {
-   "stable": 274,
+   "stable": 278,
    "beta": 21,
    "experimental": 9,
    "planned": 29
@@ -142,6 +142,13 @@
     "summary": "Add a datum feature symbol (A, B, C, ...) on an edge of the active drawing."
    },
    {
+    "name": "add_datum_target",
+    "family": "drawing",
+    "level": "stable",
+    "reason": "",
+    "summary": "Add a datum target symbol (e.g. A1) on an edge of a drawing view."
+   },
+   {
     "name": "add_dimension",
     "family": "drawing",
     "level": "stable",
@@ -154,6 +161,13 @@
     "level": "stable",
     "reason": "",
     "summary": "Taper faces of the active part by an angle about a neutral face or plane (draft, for moulding or casting)."
+   },
+   {
+    "name": "add_drawing_layer",
+    "family": "drawing",
+    "level": "stable",
+    "reason": "",
+    "summary": "Add a layer to the active drawing: name, description, colour, shown or hidden, optionally current."
    },
    {
     "name": "add_drawing_view",
@@ -511,6 +525,13 @@
     "level": "stable",
     "reason": "",
     "summary": "Unfold some or all bends of a sheet metal part as an Unfold feature, e.g. to cut across a bend while it is flat."
+   },
+   {
+    "name": "add_weld_symbol",
+    "family": "drawing",
+    "level": "stable",
+    "reason": "",
+    "summary": "Add a weld symbol (ANSI) on an edge of a drawing view: type, size, length, side, field and all-around."
    },
    {
     "name": "align_drawing_view",
@@ -1577,6 +1598,13 @@
     "summary": "List the names of the active model's configurations."
    },
    {
+    "name": "list_drawing_layers",
+    "family": "drawing",
+    "level": "stable",
+    "reason": "",
+    "summary": "List the active drawing's layers: name, description, colour, shown, current."
+   },
+   {
     "name": "list_drawing_views",
     "family": "drawing",
     "level": "stable",
@@ -2344,11 +2372,11 @@
  "com": {
   "type_library": "83A33D31-27C5-11CE-BFD4-00400513BB57x0x34x0",
   "core": {
-   "covered": 373,
+   "covered": 377,
    "total": 2838
   },
   "api": {
-   "covered": 485,
+   "covered": 500,
    "total": 5985
   },
   "interfaces": [
@@ -2433,6 +2461,7 @@
      "GetDesignTable",
      "GetEquationMgr",
      "GetFeatureCount",
+     "GetLayerManager",
      "GetLineCount",
      "GetMassProperties",
      "GetNext",
@@ -2452,6 +2481,7 @@
      "InsertCutBlend",
      "InsertCutSurface",
      "InsertDatumTag2",
+     "InsertDatumTargetSymbol",
      "InsertDeleteFace2",
      "InsertDeleteHole",
      "InsertExtendSurface",
@@ -2479,6 +2509,7 @@
      "InsertSketchForEdgeFlange",
      "InsertSketchText",
      "InsertSplitLineProject",
+     "InsertWeldSymbol3",
      "IsActive",
      "IsExploded",
      "Lock",
@@ -2619,6 +2650,7 @@
      "InsertCenterLine2",
      "InsertModelAnnotations3",
      "NewSheet4",
+     "SetCurrentLayer",
      "SetupSheet5",
      "Sheet"
     ],

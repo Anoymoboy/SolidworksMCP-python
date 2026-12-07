@@ -4,7 +4,7 @@ Create and edit 2-D technical drawings: add sheets and projected/section/detail/
 
 > **Prerequisite:** An active SolidWorks Drawing (.slddrw) document.
 
-**Total tools in this category: 31**
+**Total tools in this category: 35**
 
 ---
 
@@ -177,6 +177,38 @@ the view's `centerlines`.
 
 ```json
 {"view": "Drawing View3"}
+```
+
+### `add_weld_symbol`
+
+An ANSI weld symbol on the edge at a model point: `symbol` fillet, square,
+v_groove, bevel, u_groove, j_groove, flare_v, flare_bevel, plug, spot,
+seam, stud or surfacing; `size` and `length` texts; `side` arrow (below
+the reference line), other (above) or both; `field_weld` and `all_around`.
+Each side's texts and both flags are read back.
+
+```json
+{"view": "Drawing View1", "edge_point_mm": [30, 40, 10], "symbol": "fillet", "size": 5, "length": 50, "side": "both", "field_weld": true}
+```
+
+### `add_datum_target`
+
+A datum target symbol (e.g. `A1`) on the edge at a model point; the view's
+datum target count is read back. Datum feature letters are `add_datum_tag`.
+
+```json
+{"view": "Drawing View1", "point_mm": [30, 0, 10], "label": "A1"}
+```
+
+### `add_drawing_layer` / `list_drawing_layers`
+
+A new layer with a `description`, `color` `[r, g, b]`, `visible` and
+`current` (annotations added next go on it), read back; a name already in
+use is refused. `list_drawing_layers` gives every layer's name,
+description, colour, visibility and which is current.
+
+```json
+{"name": "Welds", "description": "weld notes", "color": [255, 0, 0], "current": true}
 ```
 
 ---

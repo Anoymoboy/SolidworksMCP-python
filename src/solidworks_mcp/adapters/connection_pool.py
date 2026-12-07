@@ -1424,6 +1424,64 @@ class ConnectionPoolAdapter(SolidWorksAdapter):
             lambda adapter: adapter.add_centerlines(view),
         )
 
+    async def add_weld_symbol(
+        self,
+        view: str,
+        edge_point_mm: list[float],
+        symbol: str,
+        size: Any = None,
+        length: Any = None,
+        side: str = "arrow",
+        field_weld: bool = False,
+        all_around: bool = False,
+    ) -> AdapterResult[dict[str, Any]]:
+        """add_weld_symbol using pool."""
+        return await self._execute_with_pool(
+            "add_weld_symbol",
+            lambda adapter: adapter.add_weld_symbol(
+                view,
+                edge_point_mm,
+                symbol,
+                size,
+                length,
+                side,
+                field_weld,
+                all_around,
+            ),
+        )
+
+    async def add_datum_target(
+        self, view: str, point_mm: list[float], label: str
+    ) -> AdapterResult[dict[str, Any]]:
+        """add_datum_target using pool."""
+        return await self._execute_with_pool(
+            "add_datum_target",
+            lambda adapter: adapter.add_datum_target(view, point_mm, label),
+        )
+
+    async def add_drawing_layer(
+        self,
+        name: str,
+        description: str | None = None,
+        color: list[int] | None = None,
+        visible: bool = True,
+        current: bool = False,
+    ) -> AdapterResult[dict[str, Any]]:
+        """add_drawing_layer using pool."""
+        return await self._execute_with_pool(
+            "add_drawing_layer",
+            lambda adapter: adapter.add_drawing_layer(
+                name, description, color, visible, current
+            ),
+        )
+
+    async def list_drawing_layers(self) -> AdapterResult[dict[str, Any]]:
+        """list_drawing_layers using pool."""
+        return await self._execute_with_pool(
+            "list_drawing_layers",
+            lambda adapter: adapter.list_drawing_layers(),
+        )
+
     async def create_detail_view(
         self,
         view: str,

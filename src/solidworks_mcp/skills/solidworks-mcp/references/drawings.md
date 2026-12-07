@@ -31,6 +31,10 @@ its parent, clear of the views already there.
      (it reports how much the view shortened), `crop_view` to a circle
      around a model point, `add_centerlines` for shafts and holes seen
      side-on.
+   Weld symbols (`add_weld_symbol`: type, size, length, arrow or other
+   side), datum targets (`add_datum_target`, e.g. A1) and layers
+   (`add_drawing_layer`, `list_drawing_layers`) go on view edges or the
+   drawing.
    `analyze_drawing_views` lists every view's name, type, scale and parent.
 4. Dimensions: `insert_model_dimensions` (it may fall back to
    auto-dimensions), `auto_dimension_view` for one view, then

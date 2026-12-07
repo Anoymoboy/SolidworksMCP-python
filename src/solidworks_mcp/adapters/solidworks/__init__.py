@@ -17,6 +17,7 @@ from .drawing_layout import SolidWorksDrawingLayoutMixin
 from .drawing_revisions import SolidWorksDrawingRevisionsMixin
 from .drawing_sheet import SolidWorksDrawingSheetMixin
 from .drawing_standard import SolidWorksDrawingStandardMixin
+from .drawing_symbols import SolidWorksDrawingSymbolsMixin
 from .drawing_views import SolidWorksDrawingViewsMixin
 from .equations import SolidWorksEquationsMixin
 from .exploded_views import SolidWorksExplodedViewsMixin
@@ -99,6 +100,7 @@ __all__ = [
     "SolidWorksSimulationFatigueMixin",
     "SolidWorksMotionStudyMixin",
     "SolidWorksDrawingBreaksMixin",
+    "SolidWorksDrawingSymbolsMixin",
     "SolidWorksFlowSimulationMixin",
     "SolidWorksFlowHeatMixin",
     "SolidWorksFlowConditionsMixin",

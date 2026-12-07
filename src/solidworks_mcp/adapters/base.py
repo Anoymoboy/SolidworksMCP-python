@@ -2265,6 +2265,61 @@ class SolidWorksAdapter(ABC):
         """
         return self._not_implemented("add_centerlines")
 
+    async def add_weld_symbol(
+        self,
+        view: str,
+        edge_point_mm: list[float],
+        symbol: str,
+        size: Any = None,
+        length: Any = None,
+        side: str = "arrow",
+        field_weld: bool = False,
+        all_around: bool = False,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Add a weld symbol on a drawing view's edge.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``view``, ``sides`` (each side's
+            ``size``, ``symbol``, ``length``), ``field_weld``, ``all_around``,
+            ``weld_symbols`` and ``added``.
+        """
+        return self._not_implemented("add_weld_symbol")
+
+    async def add_datum_target(
+        self, view: str, point_mm: list[float], label: str
+    ) -> AdapterResult[dict[str, Any]]:
+        """Add a datum target symbol on a drawing view's edge.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``view``, ``label`` and
+            ``datum_targets``.
+        """
+        return self._not_implemented("add_datum_target")
+
+    async def add_drawing_layer(
+        self,
+        name: str,
+        description: str | None = None,
+        color: list[int] | None = None,
+        visible: bool = True,
+        current: bool = False,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Add a layer to the active drawing.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``name``, ``description``,
+            ``color``, ``visible``, ``printable`` and ``current``.
+        """
+        return self._not_implemented("add_drawing_layer")
+
+    async def list_drawing_layers(self) -> AdapterResult[dict[str, Any]]:
+        """List the active drawing's layers.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``layers`` and ``count``.
+        """
+        return self._not_implemented("list_drawing_layers")
+
     async def create_auxiliary_view(
         self,
         view: str,

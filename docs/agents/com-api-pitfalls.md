@@ -2708,6 +2708,23 @@ Measured on SOLIDWORKS 2025 (`spikes/drawings/probe_break_crop.py`,
 - Centerlines: select the view, `IDrawingDoc.InsertCenterLine2`;
   `IView.GetCenterLineCount` counts them. `ICenterLine` has no coordinates.
 
+## 93. Weld symbols, datum targets and layers
+
+Measured on SOLIDWORKS 2025 (`spikes/drawings/probe_weld_datum_layers.py`):
+
+- With an edge selected, `IModelDoc2.InsertWeldSymbol3()` returns an
+  `IWeldSymbol`. `SetText(top, left, symbol, right, stagger, contour)`
+  takes symbol codes from `gtol.sym` (`<AWLD-FILL>`); `GetText` 1-3 read the
+  texts above the reference line (top True), 5-7 below.
+- `SetFieldWeld` takes `swWeldSymbolField_e` (1 none, 2 flag up, 3 down),
+  not a bool: True stores 1, so the flag silently goes missing.
+- `InsertDatumTargetSymbol(...)` on a selected edge returns True and adds to
+  `IView.GetDatumTargetSymCount`; the items of `GetDatumTargetSyms` do not
+  read back late bound.
+- `GetLayerManager().AddLayer(name, desc, colour, style, width)` returns 1
+  even when the name exists: check `GetLayerList` first. Colours are
+  COLORREF (r + 256 g + 65536 b).
+
 ## Adapter wiring traps — not COM, same silent-failure shape
 
 These are not SolidWorks issues, but they fail the same way: the code imports, the tests

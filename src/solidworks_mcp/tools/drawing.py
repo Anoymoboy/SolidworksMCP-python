@@ -17,6 +17,7 @@ from ..adapters.solidworks import drawing_finish as _df
 from ..adapters.solidworks import drawing_layout as _dl
 from ..adapters.solidworks import drawing_revisions as _dr
 from ..adapters.solidworks import drawing_sheet as _ds
+from ..adapters.solidworks import drawing_symbols as _dsy
 from ..adapters.solidworks import drawing_views as _dv
 from .input_compat import CompatInput
 from .tool_boundary import (
@@ -246,6 +247,111 @@ class CropViewInput(CompatInput):
         json_schema_extra={"items": {"type": "number"}},
     )
     radius_mm: float = Field(gt=0, description="The circle's radius on the model, mm")
+
+
+class AddWeldSymbolInput(CompatInput):
+    """Input schema for a weld symbol.
+
+    Attributes:
+        view (str): The view.
+        edge_point_mm (list[float]): A model point on the welded edge.
+        symbol (str): The weld type.
+        size (str | float | None): Weld size text.
+        length (str | float | None): Weld length text.
+        side (str): arrow, other or both.
+        field_weld (bool): The field-weld flag.
+        all_around (bool): The weld-all-around circle.
+    """
+
+    view: str = Field(description="The view, e.g. 'Drawing View1'")
+    edge_point_mm: list[float] = Field(
+        description="Model point [x, y, z] mm on the welded edge the view shows",
+        json_schema_extra={"items": {"type": "number"}},
+    )
+    symbol: str = Field(
+        description="Weld type: fillet, square, v_groove, bevel, u_groove, "
+        "j_groove, flare_v, flare_bevel, plug, spot, seam, stud or surfacing"
+    )
+    size: str | float | None = Field(
+        default=None, description="Weld size, e.g. 5 or '5' (left of the symbol)"
+    )
+    length: str | float | None = Field(
+        default=None, description="Weld length or pitch, e.g. '50' or '50-100'"
+    )
+    side: str = Field(
+        default="arrow",
+        description="'arrow' side (below the reference line, default), 'other' "
+        "side (above) or 'both'",
+    )
+    field_weld: bool = Field(default=False, description="Add the field-weld flag")
+    all_around: bool = Field(
+        default=False, description="Add the weld-all-around circle"
+    )
+
+    def model_post_init(self, __context: Any) -> None:
+        request = _dsy.weld_request(
+            self.view,
+            self.edge_point_mm,
+            self.symbol,
+            self.size,
+            self.length,
+            self.side,
+            self.field_weld,
+            self.all_around,
+        )
+        self.symbol, self.side = request["symbol"], request["side"]
+
+
+class AddDatumTargetInput(CompatInput):
+    """Input schema for a datum target.
+
+    Attributes:
+        view (str): The view.
+        point_mm (list[float]): A model point on the edge it marks.
+        label (str): The target, e.g. A1.
+    """
+
+    view: str = Field(description="The view, e.g. 'Drawing View1'")
+    point_mm: list[float] = Field(
+        description="Model point [x, y, z] mm on the edge the target marks",
+        json_schema_extra={"items": {"type": "number"}},
+    )
+    label: str = Field(description="Datum letter and target number, e.g. 'A1'")
+
+    def model_post_init(self, __context: Any) -> None:
+        self.label = _dsy.target_request(self.view, self.point_mm, self.label)["label"]
+
+
+class AddDrawingLayerInput(CompatInput):
+    """Input schema for a drawing layer.
+
+    Attributes:
+        name (str): The layer's name.
+        description (str | None): Its description.
+        color (list[int] | None): [r, g, b].
+        visible (bool): Shown.
+        current (bool): Make it the layer new items go on.
+    """
+
+    name: str = Field(description="Layer name, e.g. 'Welds'")
+    description: str | None = Field(default=None, description="What the layer holds")
+    color: list[int] | None = Field(
+        default=None, description="[r, g, b], each 0-255; black when left out"
+    )
+    visible: bool = Field(default=True, description="Show the layer")
+    current: bool = Field(
+        default=False,
+        description="Make it the current layer: annotations added next go on it",
+    )
+
+    def model_post_init(self, __context: Any) -> None:
+        _dsy.layer_request(
+            self.name,
+            self.description,
+            self.color or [0, 0, 0],
+            self.visible,
+            self.current,
+        )
 
 
 class ViewNameInput(CompatInput):
@@ -1233,6 +1339,151 @@ async def register_drawing_tools(
         }
 
     @mcp.tool()
+    async def add_weld_symbol(input_data: AddWeldSymbolInput) -> dict[str, Any]:
+        """Add a weld symbol (ANSI) on an edge of a drawing view: type, size, length, side, field and all-around.
+
+        Give a model point on the welded edge the view shows (mm, as
+        `list_edges` reports it). The arrow side is below the reference line,
+        the other side above. Needs: an active drawing with the view.
+        Changes: adds a weld symbol. Returns: `data` with each side's `size`,
+        `symbol` and `length` read back, `field_weld`, `all_around` and the
+        view's `weld_symbols` count.
+
+        Args:
+            input_data: `view`, `edge_point_mm` and `symbol` are required;
+                `size`, `length`, `side`, `field_weld` and `all_around`
+                optional.
+
+        Returns:
+            dict[str, Any]: The weld symbol, read back.
+        """
+        input_data = normalize_input(input_data, AddWeldSymbolInput)
+        require_capability(
+            adapter,
+            "add_weld_symbol",
+            "The active adapter does not support add_weld_symbol; nothing was done.",
+        )
+        result = await adapter.add_weld_symbol(
+            input_data.view,
+            input_data.edge_point_mm,
+            input_data.symbol,
+            input_data.size,
+            input_data.length,
+            input_data.side,
+            input_data.field_weld,
+            input_data.all_around,
+        )
+        require_success(result, "Failed to add the weld symbol")
+        data = result.data or {}
+        sides = data.get("sides") or {}
+        first = next(iter(sides.values()), {})
+        return {
+            "status": "success",
+            "message": f"Added a {first.get('symbol')} weld symbol "
+            f"({' and '.join(sides)} side) on {data.get('view')}",
+            "data": data,
+            "execution_time": result.execution_time,
+        }
+
+    @mcp.tool()
+    async def add_datum_target(input_data: AddDatumTargetInput) -> dict[str, Any]:
+        """Add a datum target symbol (e.g. A1) on an edge of a drawing view.
+
+        Give a model point on the edge the target marks (mm). For a datum
+        feature letter use `add_datum_tag`. Needs: an active drawing with the
+        view. Changes: adds a datum target. Returns: `data` with `label` and
+        the view's `datum_targets` count.
+
+        Args:
+            input_data: `view`, `point_mm` and `label` are required.
+
+        Returns:
+            dict[str, Any]: The target, read back.
+        """
+        input_data = normalize_input(input_data, AddDatumTargetInput)
+        require_capability(
+            adapter,
+            "add_datum_target",
+            "The active adapter does not support add_datum_target; nothing was done.",
+        )
+        result = await adapter.add_datum_target(
+            input_data.view, input_data.point_mm, input_data.label
+        )
+        require_success(result, "Failed to add the datum target")
+        data = result.data or {}
+        return {
+            "status": "success",
+            "message": f"Added datum target {data.get('label')} on {data.get('view')}",
+            "data": data,
+            "execution_time": result.execution_time,
+        }
+
+    @mcp.tool()
+    async def add_drawing_layer(input_data: AddDrawingLayerInput) -> dict[str, Any]:
+        """Add a layer to the active drawing: name, description, colour, shown or hidden, optionally current.
+
+        Layers group annotations so they can be coloured, hidden or left out
+        of prints together; with `current` true, annotations added next go
+        on it. Names must be new. Needs: an active drawing. Changes: adds a
+        layer. Returns: `data` with `name`, `description`, `color`,
+        `visible`, `printable` and `current` read back.
+
+        Args:
+            input_data: `name` is required; `description`, `color`,
+                `visible` and `current` optional.
+
+        Returns:
+            dict[str, Any]: The layer, read back.
+        """
+        input_data = normalize_input(input_data, AddDrawingLayerInput)
+        require_capability(
+            adapter,
+            "add_drawing_layer",
+            "The active adapter does not support add_drawing_layer; nothing was done.",
+        )
+        result = await adapter.add_drawing_layer(
+            input_data.name,
+            input_data.description,
+            input_data.color,
+            input_data.visible,
+            input_data.current,
+        )
+        require_success(result, "Failed to add the layer")
+        data = result.data or {}
+        state = "shown" if data.get("visible") else "hidden"
+        current = ", current" if data.get("current") else ""
+        return {
+            "status": "success",
+            "message": f"Added layer {data.get('name')} ({state}{current})",
+            "data": data,
+            "execution_time": result.execution_time,
+        }
+
+    @mcp.tool()
+    async def list_drawing_layers() -> dict[str, Any]:
+        """List the active drawing's layers: name, description, colour, shown, current.
+
+        Needs: an active drawing. Read-only. Returns: `data` with `layers`
+        (each `name`, `description`, `color`, `visible`, `printable`,
+        `current`) and `count`.
+        """
+        require_capability(
+            adapter,
+            "list_drawing_layers",
+            "The active adapter does not support list_drawing_layers.",
+        )
+        result = await adapter.list_drawing_layers()
+        require_success(result, "Failed to list the layers")
+        data = result.data or {}
+        names = [layer.get("name") for layer in data.get("layers") or []]
+        return {
+            "status": "success",
+            "message": f"{data.get('count')} layer(s): {', '.join(names) or 'none'}",
+            "data": data,
+            "execution_time": result.execution_time,
+        }
+
+    @mcp.tool()
     async def create_auxiliary_view(
         input_data: CreateAuxiliaryViewInput,
     ) -> dict[str, Any]:
@@ -1993,5 +2244,5 @@ async def register_drawing_tools(
             "execution_time": result.execution_time,
         }
 
-    tool_count = 31  # Number of tools registered
+    tool_count = 35  # Number of tools registered
     return tool_count

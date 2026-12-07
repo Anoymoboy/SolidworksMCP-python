@@ -305,14 +305,14 @@ Extends `IModelDoc2` for drawings: sheets, views, annotations, BOM tables, revis
 | Auto-dimension (`AutoDimension`) | Implemented | `auto_dimension_view` (baseline, chain, ordinate) |
 | Geometric tolerance (FCF) | Implemented | `add_gtol` |
 | Surface finish symbol (`InsertSurfaceFinishSymbol3`) | Implemented | `add_surface_finish` |
-| Weld symbol | **Missing** (Low) | Weld annotation |
-| Datum target | **Missing** (Low) | GD&T datum targets |
+| Weld symbol | **Covered** | `add_weld_symbol` (ANSI types, size, length, arrow/other/both, field, all around; texts read back) |
+| Datum target | **Covered** | `add_datum_target` (e.g. A1 on an edge) |
 | Balloons (`CreateAutoBalloonOptions`, `AutoBalloon5`) | Implemented | `add_balloons` (item numbers read back) |
 | Center mark auto-insert (`IView::AutoInsertCenterMarks2`) | Implemented | `auto_center_marks` — holes / fillets / slots in a named view, before/after count reported |
 | Centerline auto-insert | **Covered** | `add_centerlines` (`IDrawingDoc::InsertCenterLine2` on the selected view) |
 | Hole callout (`AddHoleCallout2`) | Implemented | `add_hole_callout` |
 | Note | Implemented | `add_note` |
-| Layer management | **Missing** (Low) | Drawing layers |
+| Layer management | **Covered** | `add_drawing_layer`, `list_drawing_layers` (colour, visibility, current) |
 | Print/plot drawing (`PrintOut4`) | Implemented | `print_document` |
 | `IDrawingDoc::RebuildAndSave` | **Missing** (Low) | Rebuild drawing views |
 
@@ -798,7 +798,7 @@ refuses curved edges with the reason. `export_flat_pattern` writes the DXF.
 | Material library management | Filesystem scan + DB | List available materials |
 | Derived configurations | `IModelDoc2::AddConfiguration3` with parent | Config families |
 | Export revision table | `IRevisionTable` | Drawing revision history |
-| Layer management (drawing) | `ILayerMgr` | Drawing layer control |
+| ~~Layer management (drawing)~~ | `ILayerMgr` | Done: `add_drawing_layer`, `list_drawing_layers` |
 
 ---
 
