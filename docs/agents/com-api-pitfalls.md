@@ -2886,6 +2886,23 @@ Measured on SOLIDWORKS 2025 (`spikes/assembly/probe_explode_configurations.py`):
 - `IConfigurationManager.AddConfiguration2` works on an assembly as on a
   part.
 
+## 104. The on-screen view: Orientation3, Scale2 and DisplayMode
+
+Measured on SOLIDWORKS 2025 (`spikes/display/probe_view.py`):
+
+- The zoom member is `ViewZoomtofit2` (lower-case "tofit"; see
+  `export_image`).
+- After `ShowNamedView2("", n)` (1 front … 9 trimetric),
+  `IModelView.Orientation3.ArrayData[:9]` is a fixed rotation per view
+  (front the identity); its third column (`[2]`, `[5]`, `[8]`) points
+  toward the viewer: top (0, 1, 0), right (1, 0, 0).
+- `IModelView.Scale2` resets to 1.0 on a named view; `ViewZoomtofit2`
+  sets it (4.49 for a 40 x 30 x 20 mm block), and a second fit gives the
+  same value. It can be written.
+- `IModelView.DisplayMode` takes 1 wireframe, 2 hidden lines removed, 3
+  hidden lines visible, 4 shaded, 5 shaded with edges; 6 and 7 are
+  silently ignored, so read it back.
+
 ## Adapter wiring traps — not COM, same silent-failure shape
 
 These are not SolidWorks issues, but they fail the same way: the code imports, the tests

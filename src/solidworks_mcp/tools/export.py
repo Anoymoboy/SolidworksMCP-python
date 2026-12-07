@@ -4,7 +4,7 @@ Provides tools for exporting SolidWorks models to various formats including STEP
 STL, PDF, DWG, and image formats.
 """
 
-from typing import Any, TypeVar
+from typing import Any, Literal, TypeVar
 
 from fastmcp import FastMCP
 from pydantic import BaseModel, Field
@@ -80,6 +80,46 @@ class ModelSectionInput(CompatInput):
         description="Distance of the cut from the plane along its normal, mm",
     )
     reverse: bool = Field(default=False, description="Keep the other side of the cut")
+
+
+class SetViewInput(CompatInput):
+    """Input schema for the on-screen view.
+
+    Attributes:
+        orientation (str | None): A standard view; None keeps the current one.
+        zoom_to_fit (bool): Zoom so the whole model fills the window.
+        display_mode (str | None): How the model is drawn; None keeps it.
+    """
+
+    orientation: (
+        Literal[
+            "front",
+            "back",
+            "left",
+            "right",
+            "top",
+            "bottom",
+            "isometric",
+            "dimetric",
+            "trimetric",
+        ]
+        | None
+    ) = Field(
+        default=None, description="A standard view; leave out to keep the current one"
+    )
+    zoom_to_fit: bool = Field(
+        default=True, description="Zoom so the whole model fills the window"
+    )
+    display_mode: (
+        Literal[
+            "wireframe",
+            "hidden_lines_removed",
+            "hidden_lines_visible",
+            "shaded",
+            "shaded_with_edges",
+        ]
+        | None
+    ) = Field(default=None, description="How the model is drawn; leave out to keep it")
 
 
 class ExportImageInput(CompatInput):
@@ -1059,5 +1099,61 @@ async def register_export_tools(
             "execution_time": result.execution_time,
         }
 
-    tool_count = 16  # Number of tools registered
+    def _view_reply(result: Any, what: str) -> dict[str, Any]:
+        data = result.data or {}
+        return {
+            "status": "success",
+            "message": f"{what}: {data.get('orientation')}, "
+            f"{data.get('display_mode')}, scale {data.get('scale')}",
+            "data": data,
+            "execution_time": result.execution_time,
+        }
+
+    @mcp.tool()
+    async def set_view(input_data: SetViewInput) -> dict[str, Any]:
+        """Turn the active part or assembly to a standard view, zoom to fit and choose how it is drawn.
+
+        Use it to look at the model from a side, or before `print_document`
+        or `set_model_section`; `export_image` sets its own view for the
+        picture. The view is read back and a view that does not read as
+        asked is an error. Needs: an open part or assembly. Changes: the
+        view only (the model is not changed). Returns: `data` with
+        `orientation`, `toward_viewer`, `scale`, `display_mode`, `before`
+        and `zoomed_to_fit`.
+
+        Args:
+            input_data: All optional: `orientation`, `zoom_to_fit` (on) and
+                `display_mode`.
+
+        Returns:
+            dict[str, Any]: The view, read back.
+        """
+        input_data = normalize_input(input_data, SetViewInput)
+        require_capability(
+            adapter, "set_view", "The active adapter does not support set_view."
+        )
+        result = await adapter.set_view(
+            input_data.orientation, input_data.zoom_to_fit, input_data.display_mode
+        )
+        require_success(result, context="Failed to set the view")
+        return _view_reply(result, "The view is")
+
+    @mcp.tool()
+    async def get_view() -> dict[str, Any]:
+        """Read how the active part or assembly is shown: the view it faces, the zoom and the display mode.
+
+        `orientation` is a standard view's name, or "custom" after the view
+        was turned by hand; `toward_viewer` is the direction toward the
+        viewer in model coordinates. Read-only. Needs: an open part or
+        assembly. Returns: `data` with `orientation`, `toward_viewer`,
+        `scale` and `display_mode`.
+        """
+        require_capability(
+            adapter, "get_view", "The active adapter does not support get_view."
+        )
+        result = await adapter.get_view()
+        require_success(result, context="Failed to read the view")
+        return _view_reply(result, "The view is")
+
+    tool_count = 18  # Number of tools registered
     return tool_count

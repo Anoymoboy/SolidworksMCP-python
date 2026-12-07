@@ -1,8 +1,8 @@
 {
  "tools": {
-  "total": 358,
+  "total": 360,
   "by_level": {
-   "stable": 299,
+   "stable": 301,
    "beta": 21,
    "experimental": 9,
    "planned": 29
@@ -1612,6 +1612,13 @@
     "summary": "Read a solved simulation study's key results: displacement and stress, frequencies, buckling factors, temperatures or fatigue life."
    },
    {
+    "name": "get_view",
+    "family": "export",
+    "level": "stable",
+    "reason": "",
+    "summary": "Read how the active part or assembly is shown: the view it faces, the zoom and the display mode."
+   },
+   {
     "name": "import_dxf",
     "family": "file_management",
     "level": "stable",
@@ -2312,6 +2319,13 @@
     "summary": "Set the active document's length units: mm, cm, m, in or ft."
    },
    {
+    "name": "set_view",
+    "family": "export",
+    "level": "stable",
+    "reason": "",
+    "summary": "Turn the active part or assembly to a standard view, zoom to fit and choose how it is drawn."
+   },
+   {
     "name": "set_view_scale",
     "family": "drawing",
     "level": "stable",
@@ -2519,11 +2533,11 @@
  "com": {
   "type_library": "83A33D31-27C5-11CE-BFD4-00400513BB57x0x34x0",
   "core": {
-   "covered": 388,
+   "covered": 389,
    "total": 2838
   },
   "api": {
-   "covered": 522,
+   "covered": 523,
    "total": 5985
   },
   "interfaces": [
@@ -2701,6 +2715,7 @@
      "CreateMeasure",
      "CustomPropertyManager",
      "DeleteSelection2",
+     "DisplayMode",
      "GetAnnotations",
      "GetMassProperties",
      "GetMotionStudyManager",

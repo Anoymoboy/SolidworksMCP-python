@@ -5859,6 +5859,67 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
             data={"removed": sections.pop(self._mock_doc_key(), None)},
         )
 
+    def _mock_screen(self) -> dict[str, Any]:
+        views: dict[str, Any] = self.__dict__.setdefault("_mock_views", {})
+        return views.setdefault(
+            self._mock_doc_key(),
+            {"orientation": "isometric", "display_mode": "shaded_with_edges"},
+        )
+
+    def _mock_screen_reply(self, view: dict[str, Any]) -> dict[str, Any]:
+        from .solidworks import model_view as _mv
+
+        rotation = _mv.ROTATIONS[view["orientation"]]
+        return {
+            "orientation": view["orientation"],
+            "toward_viewer": _mv.toward_viewer(rotation),
+            "scale": 4.5 if view.get("fitted") else 1.0,
+            "display_mode": view["display_mode"],
+        }
+
+    async def get_view(self) -> AdapterResult[dict[str, Any]]:
+        """Mock reading the on-screen view."""
+        guard = self._mock_doc_error({"Part", "Assembly"}, "get_view")
+        if guard is not None:
+            return guard
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data=self._mock_screen_reply(self._mock_screen()),
+        )
+
+    async def set_view(
+        self,
+        orientation: str | None = None,
+        zoom_to_fit: bool = True,
+        display_mode: str | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mock turning, zooming and drawing the view, kept per document."""
+        from .solidworks import model_view as _mv
+
+        try:
+            request = _mv.view_request(orientation, display_mode)
+        except ValueError as exc:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
+        guard = self._mock_doc_error({"Part", "Assembly"}, "set_view")
+        if guard is not None:
+            return guard
+        view = self._mock_screen()
+        before = self._mock_screen_reply(view)
+        if request["orientation"] is not None:
+            view["orientation"], view["fitted"] = request["orientation"], False
+        if request["display_mode"] is not None:
+            view["display_mode"] = request["display_mode"]
+        if zoom_to_fit:
+            view["fitted"] = True
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data={
+                **self._mock_screen_reply(view),
+                "before": before,
+                "zoomed_to_fit": bool(zoom_to_fit),
+            },
+        )
+
     def _mock_face_normals(self, items: list[Any]) -> tuple[list[Any], str | None]:
         """The canned faces' normals for validated face items (or an error)."""
         resolved, error = self._mock_resolve_part_items(items)

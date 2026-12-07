@@ -4,7 +4,7 @@ Convert SolidWorks models to industry-standard interchange and manufacturing for
 
 > **Prerequisite:** An active document or a valid file path to an existing model.
 
-**Total tools in this category: 16**
+**Total tools in this category: 18**
 
 ---
 
@@ -247,6 +247,37 @@ is read back.
 
 Take the on-screen section cut off, so the whole model shows again.
 `removed` is the section that was shown (null when none was).
+
+```json
+{}
+```
+
+---
+
+### `set_view`
+
+Turn the active part or assembly to a standard view (front, back, left,
+right, top, bottom, isometric, dimetric, trimetric), zoom to fit (on by
+default) and choose the display mode (wireframe, hidden_lines_removed,
+hidden_lines_visible, shaded, shaded_with_edges). Anything left out stays
+as it is. Only the view changes. The view is read back (`orientation`,
+`toward_viewer`, `scale`, `display_mode`) and one that does not read as
+asked is an error. `export_image` sets its own view for its picture.
+
+```json
+{"orientation": "top", "display_mode": "shaded_with_edges"}
+```
+
+A 40 x 30 x 20 mm block, measured live: top read toward the viewer
+(0, 1, 0), right (1, 0, 0), isometric (0.577, 0.577, 0.577); a second zoom
+to fit gave the same scale.
+
+---
+
+### `get_view`
+
+Read the view: `orientation` (a standard view, or "custom" after turning it
+by hand), `toward_viewer` (model coordinates), `scale` and `display_mode`.
 
 ```json
 {}

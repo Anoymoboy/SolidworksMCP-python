@@ -4732,6 +4732,36 @@ class SolidWorksAdapter(ABC):
         """
         return self._not_implemented("clear_model_section")
 
+    async def set_view(
+        self,
+        orientation: str | None = None,
+        zoom_to_fit: bool = True,
+        display_mode: str | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Turn, zoom and draw the active part or assembly on screen.
+
+        Args:
+            orientation: A standard view (front ... trimetric); None keeps it.
+            zoom_to_fit: Zoom so the whole model fills the window.
+            display_mode: wireframe, hidden_lines_removed,
+                hidden_lines_visible, shaded or shaded_with_edges; None
+                keeps it.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: As ``get_view``, plus ``before``
+            and ``zoomed_to_fit``.
+        """
+        return self._not_implemented("set_view")
+
+    async def get_view(self) -> AdapterResult[dict[str, Any]]:
+        """Read the on-screen view of the active part or assembly.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``orientation`` (a standard view or
+            "custom"), ``toward_viewer``, ``scale`` and ``display_mode``.
+        """
+        return self._not_implemented("get_view")
+
     async def get_body_mass_properties(
         self,
         body_points_mm: list[list[float]] | None = None,

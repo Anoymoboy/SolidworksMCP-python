@@ -514,7 +514,7 @@ Extends `IModelDoc2` for drawings: sheets, views, annotations, BOM tables, revis
 | Set part/body/face colour (`MaterialPropertyValues`) | Implemented | `set_appearance` |
 | Assign material appearance | **Missing** (Low) | Visual texture/finish |
 | Display states | Implemented | `list_display_states`, `add_display_state`, `rename_display_state`, `apply_display_state` |
-| `IModelDoc2::ViewZoomtofit2` | **Missing** (Low) | Zoom-to-fit for screenshots |
+| `IModelDoc2::ViewZoomtofit2`, `ShowNamedView2`, `IModelView.DisplayMode` | Implemented | `set_view`, `get_view` (orientation, zoom and display mode read back) |
 | Render with PhotoView 360 | **Missing** (Low) | High-fidelity render |
 | Section view (3D) (`IModelViewManager.CreateSectionView`) | Implemented | `set_model_section`, `clear_model_section` (one plane; read back) |
 
@@ -820,13 +820,13 @@ refuses curved edges with the reason. `export_flat_pattern` writes the DXF.
 | Geometry / Topology (`IFace2`, `IEdge`) | 20 | 3 | 0 | 17 | 15% |
 | Materials (`IMaterial`) | 10 | 1 | 1 | 8 | 10% |
 | Reference Geometry | 10 | 2 | 0 | 8 | 20% |
-| Appearances / Display | 15 | 1 | 0 | 14 | 7% |
+| Appearances / Display | 15 | 2 | 0 | 13 | 13% |
 | Export formats | 20 | 6 | 1 | 13 | 30% |
 | Import formats | 10 | 0 | 0 | 10 | 0% |
 | Pack and Go / References | 10 | 5 | 0 | 5 | 50% |
 | Macros / VBA | 8 | 0 | 3 | 5 | 0% |
 | Simulation / FEA / Flow | 20 | 9 | 0 | 11 | 45% |
-| **TOTAL** | **~433** | **~124** | **~15** | **~294** | **~29%** |
+| **TOTAL** | **~433** | **~125** | **~15** | **~293** | **~29%** |
 
 > **Note on "simulated":** Tools marked simulated accept parameters and return plausible-looking responses but do not make any COM calls to SolidWorks. They will not modify a real document. These are stubs awaiting a real implementation.
 

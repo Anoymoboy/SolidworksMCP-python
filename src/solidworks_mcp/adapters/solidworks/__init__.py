@@ -38,6 +38,7 @@ from .mates import SolidWorksMatesMixin
 from .model_import import SolidWorksModelImportMixin
 from .model_notes import SolidWorksModelNotesMixin
 from .model_section import SolidWorksModelSectionMixin
+from .model_view import SolidWorksModelViewMixin
 from .motion_study import SolidWorksMotionStudyMixin
 from .part_features import SolidWorksPartFeaturesMixin
 from .printing import SolidWorksPrintingMixin
@@ -117,6 +118,7 @@ __all__ = [
     "SolidWorksMassOverrideMixin",
     "SolidWorksBoundingBoxMixin",
     "SolidWorksModelSectionMixin",
+    "SolidWorksModelViewMixin",
     "SolidWorksFlowSimulationMixin",
     "SolidWorksFlowHeatMixin",
     "SolidWorksFlowConditionsMixin",

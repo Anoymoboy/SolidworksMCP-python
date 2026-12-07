@@ -958,6 +958,27 @@ DEFAULT_RULES: tuple[ErrorRule, ...] = (
         ),
     ),
     ErrorRule(
+        error_type=INVALID_INPUT,
+        hint=(
+            "Open a part or assembly; orientation is a standard view (front ... "
+            "trimetric), display_mode one of wireframe, hidden_lines_removed, "
+            "hidden_lines_visible, shaded, shaded_with_edges."
+        ),
+        patterns=(
+            r"orientation must be one of: front",
+            r"display_mode must be one of: wireframe",
+            r"the view turns a part or an assembly",
+        ),
+    ),
+    ErrorRule(
+        error_type=OPERATION_FAILED,
+        hint="Click in the SOLIDWORKS window so the model has a view, then try again.",
+        patterns=(
+            r"SOLIDWORKS did not set the view",
+            r"SOLIDWORKS gave no active view for the model",
+        ),
+    ),
+    ErrorRule(
         error_type=OPERATION_FAILED,
         hint="Rebuild the part (rebuild_model), then remove the material again.",
         patterns=(r"SOLIDWORKS did not remove the material",),
