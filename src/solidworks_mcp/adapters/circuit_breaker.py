@@ -4714,6 +4714,26 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
             error_results_are_failures=False,
         )
 
+    async def set_model_section(
+        self, plane: str, offset_mm: float = 0.0, reverse: bool = False
+    ) -> AdapterResult[dict[str, Any]]:
+        """set_model_section through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "set_model_section",
+            lambda: self.adapter.set_model_section(plane, offset_mm, reverse),
+            input_dict={"plane": plane, "offset_mm": offset_mm, "reverse": reverse},
+            error_results_are_failures=False,
+        )
+
+    async def clear_model_section(self) -> AdapterResult[dict[str, Any]]:
+        """clear_model_section through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "clear_model_section",
+            lambda: self.adapter.clear_model_section(),
+            input_dict={},
+            error_results_are_failures=False,
+        )
+
     async def get_body_mass_properties(
         self,
         body_points_mm: list[list[float]] | None = None,

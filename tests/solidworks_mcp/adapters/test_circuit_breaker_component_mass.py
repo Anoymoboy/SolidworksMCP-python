@@ -13,6 +13,8 @@ _CALLS: dict[str, tuple[Any, ...]] = {
     "get_component_mass_properties": (["plate-1"],),
     "override_mass_properties": (1.25, [10.0, 20.0, 30.0], False),
     "add_bounding_box": ("Top Plane", True, False),
+    "set_model_section": ("Front Plane", 5.0, True),
+    "clear_model_section": (),
     "remove_material": ("Default",),
 }
 

@@ -1,8 +1,8 @@
 {
  "tools": {
-  "total": 355,
+  "total": 357,
   "by_level": {
-   "stable": 296,
+   "stable": 298,
    "beta": 21,
    "experimental": 9,
    "planned": 29
@@ -756,6 +756,13 @@
     "level": "experimental",
     "reason": "not yet checked by a live test on real SolidWorks.",
     "summary": "Classify the active model's kind (part, sheet metal, assembly, drawing and so on) from its feature tree, and suggest how to work on it."
+   },
+   {
+    "name": "clear_model_section",
+    "family": "export",
+    "level": "stable",
+    "reason": "",
+    "summary": "Take the on-screen section cut off the active part or assembly, so the whole model shows again."
    },
    {
     "name": "close_model",
@@ -2242,6 +2249,13 @@
     "summary": "Assign a library material to the active part, e.g. \"AISI 1020\" or \"6061-T6 (SS)\"."
    },
    {
+    "name": "set_model_section",
+    "family": "export",
+    "level": "stable",
+    "reason": "",
+    "summary": "Cut the active part or assembly on screen with a plane (View > Display > Section View)."
+   },
+   {
     "name": "set_sheet_metal_bend_parameters",
     "family": "sheet_metal",
     "level": "stable",
@@ -2498,11 +2512,11 @@
  "com": {
   "type_library": "83A33D31-27C5-11CE-BFD4-00400513BB57x0x34x0",
   "core": {
-   "covered": 387,
+   "covered": 388,
    "total": 2838
   },
   "api": {
-   "covered": 518,
+   "covered": 522,
    "total": 5985
   },
   "interfaces": [
@@ -2767,6 +2781,7 @@
      "CreateAuxiliaryViewAt2",
      "CreateDetailViewAt4",
      "CreateDrawViewFromModelView3",
+     "CreateSectionView",
      "CreateSectionViewAt5",
      "CreateUnfoldedViewAt3",
      "EditSheet",

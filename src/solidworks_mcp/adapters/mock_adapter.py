@@ -5815,6 +5815,47 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
             },
         )
 
+    async def set_model_section(
+        self, plane: str, offset_mm: float = 0.0, reverse: bool = False
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mock an on-screen section cut, kept per document."""
+        from .solidworks import model_section as _ms
+
+        try:
+            request = _ms.section_request(plane, offset_mm)
+        except ValueError as exc:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
+        guard = self._mock_doc_error({"Part", "Assembly"}, "set_model_section")
+        if guard is not None:
+            return guard
+        planes = {"Top Plane", "Front Plane", "Right Plane"} | {
+            f.name for f in self._features.values()
+        }
+        if request["plane"] not in planes:
+            return AdapterResult(
+                status=AdapterResultStatus.ERROR,
+                error=f"No reference plane named {request['plane']!r}.",
+            )
+        sections: dict[str, Any] = self.__dict__.setdefault("_mock_sections", {})
+        replaced = sections.get(self._mock_doc_key())
+        shown = {**request, "reverse": bool(reverse)}
+        sections[self._mock_doc_key()] = shown
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data={"section": shown, "replaced": replaced},
+        )
+
+    async def clear_model_section(self) -> AdapterResult[dict[str, Any]]:
+        """Mock taking the section cut off."""
+        guard = self._mock_doc_error({"Part", "Assembly"}, "clear_model_section")
+        if guard is not None:
+            return guard
+        sections: dict[str, Any] = self.__dict__.setdefault("_mock_sections", {})
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data={"removed": sections.pop(self._mock_doc_key(), None)},
+        )
+
     def _mock_face_normals(self, items: list[Any]) -> tuple[list[Any], str | None]:
         """The canned faces' normals for validated face items (or an error)."""
         resolved, error = self._mock_resolve_part_items(items)

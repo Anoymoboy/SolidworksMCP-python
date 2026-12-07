@@ -427,6 +427,8 @@ SUPPORT_LEVELS: dict[str, Support] = {
     "get_component_mass_properties": _STABLE,
     "override_mass_properties": _STABLE,
     "add_bounding_box": _STABLE,
+    "set_model_section": _STABLE,
+    "clear_model_section": _STABLE,
     "set_appearance": _STABLE,
     "list_references": _STABLE,
     "replace_reference": _STABLE,

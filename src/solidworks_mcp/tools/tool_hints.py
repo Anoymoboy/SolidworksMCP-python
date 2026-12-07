@@ -417,6 +417,8 @@ TOOL_HINTS: dict[str, ToolHints] = {
     "get_component_mass_properties": _reads("Component Mass Properties"),
     "override_mass_properties": _sets("Override Mass Properties"),
     "add_bounding_box": _adds("Add Bounding Box"),
+    "set_model_section": _sets("Set Model Section"),
+    "clear_model_section": _sets("Clear Model Section"),
     "set_appearance": _sets("Set Appearance"),
     "list_references": _reads("List References"),
     "replace_reference": _overwrites("Replace Reference"),
