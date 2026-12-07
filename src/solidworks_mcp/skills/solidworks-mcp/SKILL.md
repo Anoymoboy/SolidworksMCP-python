@@ -75,6 +75,9 @@ feature SolidWorks builds that changes nothing is deleted and reported as
   the faces lean out (`material: "added"`); `reverse` leans them in.
 - **Gusset or web**: sketch an open line across the walls on a plane
   through them, `exit_sketch`, then `add_rib` with `thickness_mm`.
+- **Label or logo on a cylinder**: closed contours on a plane facing the
+  face, `exit_sketch`, then `add_wrap` with a point on the face, `kind`
+  (emboss, deboss or scribe) and `thickness_mm`.
 - **Groove, channel or tapered pocket**: `create_cut_revolve` (a closed
   profile and a centreline in one sketch), `create_cut_sweep` (a `path`
   sketch and a profile at its start, or `circular_diameter_mm`),

@@ -2444,6 +2444,28 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
             error_results_are_failures=False,
         )
 
+    async def add_wrap(
+        self,
+        face: Any,
+        kind: str = "emboss",
+        thickness_mm: float = 1.0,
+        reverse: bool = False,
+        sketch: str | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """add_wrap through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "add_wrap",
+            lambda: self.adapter.add_wrap(face, kind, thickness_mm, reverse, sketch),
+            input_dict={
+                "face": face,
+                "kind": kind,
+                "thickness_mm": thickness_mm,
+                "reverse": reverse,
+                "sketch": sketch,
+            },
+            error_results_are_failures=False,
+        )
+
     async def create_cut_revolve(
         self,
         angle_deg: float = 360.0,

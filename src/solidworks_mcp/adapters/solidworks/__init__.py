@@ -72,6 +72,7 @@ from .surfacing import SolidWorksSurfacingMixin
 from .weldment_corners import SolidWorksWeldmentCornerMixin
 from .weldment_cut_lists import SolidWorksWeldmentCutListMixin
 from .weldments import SolidWorksWeldmentsMixin
+from .wrap_feature import SolidWorksWrapMixin
 
 __all__ = [
     "SolidWorksDocumentationMixin",
@@ -109,6 +110,7 @@ __all__ = [
     "SolidWorksScaleBodyMixin",
     "SolidWorksDrawingTablesMixin",
     "SolidWorksDisplayStatesMixin",
+    "SolidWorksWrapMixin",
     "SolidWorksFlowSimulationMixin",
     "SolidWorksFlowHeatMixin",
     "SolidWorksFlowConditionsMixin",

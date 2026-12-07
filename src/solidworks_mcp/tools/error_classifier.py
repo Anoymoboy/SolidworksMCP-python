@@ -1257,6 +1257,32 @@ DEFAULT_RULES: tuple[ErrorRule, ...] = (
         ),
     ),
     ErrorRule(
+        error_type=OPERATION_FAILED,
+        hint=(
+            "Wrap: draw closed contours on a plane facing the face so they "
+            "project onto it (Top Plane over a cylinder lying along z), give a "
+            "point on that face, and try reverse."
+        ),
+        patterns=(
+            r"built Wrap\d* but it (changed neither|split no face)",
+            r"SOLIDWORKS did not build the wrap",
+            r"changed the volume by .* the wrong way",
+        ),
+    ),
+    ErrorRule(
+        error_type=INVALID_INPUT,
+        hint=(
+            "Wrap: kind 'emboss', 'deboss' or 'scribe', a positive thickness_mm, "
+            "a face as a face_id or [x, y, z] point in mm, and a closed sketch "
+            "(close it first)."
+        ),
+        patterns=(
+            r"kind must be 'emboss', 'deboss' or 'scribe'",
+            r"in face is neither a face_id",
+            r"no sketch to wrap|No sketch .* to wrap",
+        ),
+    ),
+    ErrorRule(
         error_type="feature_not_built",
         hint=(
             "SolidWorks built the feature but it changed nothing, so it was "

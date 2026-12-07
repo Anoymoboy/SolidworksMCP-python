@@ -375,8 +375,8 @@ Extends `IModelDoc2` for drawings: sheets, views, annotations, BOM tables, revis
 | `InsertSplit` | Implemented | `split_body` |
 | `InsertScale` | **Covered** | `scale_body` (checked by the volume ratio) |
 | Thicken (`FeatureBossThicken`) | Implemented | `thicken_surface` (side 1, side 2, both, fill volume) |
-| Wrap feature (`InsertWrap2`) | **Missing** (Low) | Wrap sketch onto surface |
-| Flex feature | **Missing** (Low) | Flex/deform a body |
+| Wrap feature (`InsertWrapFeature2`) | Implemented | `add_wrap` (emboss, deboss, scribe; judged by the change) |
+| Flex feature | No API route | `InsertFlexFeature` builds a Flex feature that does not change the body, and there is no feature-data interface to set it (pitfall #98) |
 | `InsertCutSurface` | Implemented | `cut_with_surface` (a surface body or plane cuts the solids) |
 | Cut-revolve (`FeatureRevolve2`, `IsCut`) | Implemented | `create_cut_revolve` |
 | Cut-sweep (`InsertCutSwept5`) | Implemented | `create_cut_sweep` (profile or circular) |
@@ -776,7 +776,7 @@ refuses curved edges with the reason. `export_flat_pattern` writes the DXF.
 | Rib feature | `IFeatureManager::InsertRib` | Plastic-part ribs |
 | ~~Dome feature~~ | `IModelDoc2::InsertDome` | No API route on 2025 (pitfall #82) |
 | Split body | `IFeatureManager::InsertSplit` | Multi-body splitting |
-| Wrap feature | `IFeatureManager::InsertWrap2` | Wrap sketch on curved surface |
+| ~~Wrap feature~~ | `IFeatureManager::InsertWrapFeature2` | Done: `add_wrap` |
 | Deform feature | `IFeatureManager::InsertDeform` | Flex/deform body |
 | Freeform surface | `IFeatureManager::InsertFreeform` | Push-pull surface |
 | Weldments | `IFeatureManager::InsertStructuralMember` | Structural member |

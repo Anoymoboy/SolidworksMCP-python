@@ -357,6 +357,7 @@ SUPPORT_LEVELS: dict[str, Support] = {
     "add_cosmetic_thread": _STABLE,
     "combine_bodies": _STABLE,
     "scale_body": _STABLE,
+    "add_wrap": _STABLE,
     "split_body": _STABLE,
     "rebuild_model": _STABLE,
     "rename_feature": _STABLE,
