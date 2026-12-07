@@ -1,8 +1,8 @@
 {
  "tools": {
-  "total": 337,
+  "total": 341,
   "by_level": {
-   "stable": 278,
+   "stable": 282,
    "beta": 21,
    "experimental": 9,
    "planned": 29
@@ -1220,6 +1220,13 @@
     "summary": "Export the active part or assembly to 3MF for 3D printing, with units, and read the mesh back."
    },
    {
+    "name": "export_amf",
+    "family": "export",
+    "level": "stable",
+    "reason": "",
+    "summary": "Export the active part or assembly to AMF for additive manufacturing, with units, and read the mesh back."
+   },
+   {
     "name": "export_dwg",
     "family": "export",
     "level": "beta",
@@ -1239,6 +1246,13 @@
     "level": "stable",
     "reason": "",
     "summary": "Write a colour map of a solved flow result on a plane to a PNG file."
+   },
+   {
+    "name": "export_ifc",
+    "family": "export",
+    "level": "stable",
+    "reason": "",
+    "summary": "Export the active part or assembly to IFC (IFC2x3) for building information models."
    },
    {
     "name": "export_iges",
@@ -1269,6 +1283,13 @@
     "summary": "Export the active document to PDF, like File > Save As with the PDF type."
    },
    {
+    "name": "export_sat",
+    "family": "export",
+    "level": "stable",
+    "reason": "",
+    "summary": "Export the active part or assembly to ACIS (.sat), the solid exchange format of ACIS-based CAD tools."
+   },
+   {
     "name": "export_step",
     "family": "export",
     "level": "beta",
@@ -1281,6 +1302,13 @@
     "level": "beta",
     "reason": "`options` is ignored; the file extension sets the format.",
     "summary": "Export the active document to STL, like File > Save As with the STL type."
+   },
+   {
+    "name": "export_vda",
+    "family": "export",
+    "level": "stable",
+    "reason": "",
+    "summary": "Export the active part or assembly to VDA-FS (.vda), the German automotive surface exchange format."
    },
    {
     "name": "extend_surface",

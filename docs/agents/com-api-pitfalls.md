@@ -2725,6 +2725,18 @@ Measured on SOLIDWORKS 2025 (`spikes/drawings/probe_weld_datum_layers.py`):
   even when the name exists: check `GetLayerList` first. Colours are
   COLORREF (r + 256 g + 65536 b).
 
+## 94. More export formats: which ones SaveAs3 writes silently
+
+Measured on SOLIDWORKS 2025 (`spikes/export/probe_more_formats.py`), a
+part, `SaveAs3(path, 0, Silent)`:
+
+- Written silently: `.sat` (ACIS text, version on line 2), `.amf` (XML mesh
+  with its unit), `.ifc` (IFC2X3), `.vda` (VDA-FS 2.0).
+- Not written: `.obj` and a part's `.dxf` (return 256, no file).
+- Modal dialogs, even with the silent option: `.wrl` (VRML: which bodies
+  to export) and `.eprt` (eDrawings: which configurations). They block
+  SOLIDWORKS until someone clicks, so never call them through the API.
+
 ## Adapter wiring traps — not COM, same silent-failure shape
 
 These are not SolidWorks issues, but they fail the same way: the code imports, the tests

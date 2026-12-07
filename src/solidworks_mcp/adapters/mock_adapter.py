@@ -5421,7 +5421,7 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
                 encoding="utf-8",
             )
 
-        if format_lower in ("parasolid", "3mf"):
+        if format_lower in ("parasolid", "3mf", "sat", "amf", "ifc", "vda"):
             import pathlib
             import zipfile
 
@@ -5433,7 +5433,7 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
                 with zipfile.ZipFile(out, "w") as package:
                     package.writestr("3D/3dmodel.model", _ef.box_3mf(60.0, 40.0, 10.0))
             else:
-                out.write_bytes(b"**ABC**\n**PARASOLID mock block 60 x 40 x 10**\n")
+                out.write_bytes(_ef.mock_file(format_lower))
 
         return AdapterResult(
             status=AdapterResultStatus.SUCCESS,

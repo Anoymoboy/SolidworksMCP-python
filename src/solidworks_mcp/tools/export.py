@@ -756,9 +756,7 @@ async def register_export_tools(
 
     def _read_back(path: str, kind: str) -> dict[str, Any]:
         try:
-            return (
-                _ef.read_parasolid(path) if kind == "parasolid" else _ef.read_3mf(path)
-            )
+            return _ef.READERS[kind](path)
         except RuntimeError as exc:
             raise ToolOperationError(str(exc)) from exc
 
@@ -822,6 +820,113 @@ async def register_export_tools(
         }
 
     @mcp.tool()
+    async def export_sat(input_data: ExportReadBackInput) -> dict[str, Any]:
+        """Export the active part or assembly to ACIS (.sat), the solid exchange format of ACIS-based CAD tools.
+
+        Use it when the receiver reads ACIS (many older or ACIS-kernel CAD and
+        CAM tools); STEP is the safer default otherwise. Needs: an open, active part or assembly. Changes: writes
+        the file (its folder is made, a file already there is replaced).
+        Returns: `data` with `file_path`, `format`, `acis_version` and `file_size_bytes`.
+
+        Args:
+            input_data: `file_path` ending in .sat is required.
+
+        Returns:
+            dict[str, Any]: The file written, read back.
+        """
+        input_data = normalize_input(input_data, ExportReadBackInput)
+        path = _checked(input_data.file_path, "sat")
+        result = await adapter.export_file(path, "sat")
+        require_success(result, context="Failed to export ACIS")
+        found = _read_back(path, "sat")
+        return {
+            "status": "success",
+            "message": f"Exported ACIS {found['acis_version']} ({found['file_size_bytes']} bytes): {found['file_path']}",
+            "data": found,
+            "execution_time": result.execution_time,
+        }
+
+    @mcp.tool()
+    async def export_amf(input_data: ExportReadBackInput) -> dict[str, Any]:
+        """Export the active part or assembly to AMF for additive manufacturing, with units, and read the mesh back.
+
+        AMF carries its unit (millimetres here) and the triangle mesh; the
+        reply reads it back so you can check the size before printing. Needs: an open, active part or assembly. Changes: writes
+        the file (its folder is made, a file already there is replaced).
+        Returns: `data` with `file_path`, `file_size_bytes`, `unit`, `objects`, `vertices`,
+        `triangles` and `bounding_box_mm`.
+
+        Args:
+            input_data: `file_path` ending in .amf is required.
+
+        Returns:
+            dict[str, Any]: The file written, read back.
+        """
+        input_data = normalize_input(input_data, ExportReadBackInput)
+        path = _checked(input_data.file_path, "amf")
+        result = await adapter.export_file(path, "amf")
+        require_success(result, context="Failed to export AMF")
+        found = _read_back(path, "amf")
+        return {
+            "status": "success",
+            "message": f"Exported AMF: {found['triangles']} triangles, box {found['bounding_box_mm']} mm: {found['file_path']}",
+            "data": found,
+            "execution_time": result.execution_time,
+        }
+
+    @mcp.tool()
+    async def export_ifc(input_data: ExportReadBackInput) -> dict[str, Any]:
+        """Export the active part or assembly to IFC (IFC2x3) for building information models.
+
+        Use it to hand equipment or structural models to BIM tools. Needs: an open, active part or assembly. Changes: writes
+        the file (its folder is made, a file already there is replaced).
+        Returns: `data` with `file_path`, `format`, `schema` and `file_size_bytes`.
+
+        Args:
+            input_data: `file_path` ending in .ifc is required.
+
+        Returns:
+            dict[str, Any]: The file written, read back.
+        """
+        input_data = normalize_input(input_data, ExportReadBackInput)
+        path = _checked(input_data.file_path, "ifc")
+        result = await adapter.export_file(path, "ifc")
+        require_success(result, context="Failed to export IFC")
+        found = _read_back(path, "ifc")
+        return {
+            "status": "success",
+            "message": f"Exported IFC ({found['schema']}, {found['file_size_bytes']} bytes): {found['file_path']}",
+            "data": found,
+            "execution_time": result.execution_time,
+        }
+
+    @mcp.tool()
+    async def export_vda(input_data: ExportReadBackInput) -> dict[str, Any]:
+        """Export the active part or assembly to VDA-FS (.vda), the German automotive surface exchange format.
+
+        Use it when an automotive supplier asks for VDA-FS surfaces. Needs: an open, active part or assembly. Changes: writes
+        the file (its folder is made, a file already there is replaced).
+        Returns: `data` with `file_path`, `format`, `vda_version` and `file_size_bytes`.
+
+        Args:
+            input_data: `file_path` ending in .vda is required.
+
+        Returns:
+            dict[str, Any]: The file written, read back.
+        """
+        input_data = normalize_input(input_data, ExportReadBackInput)
+        path = _checked(input_data.file_path, "vda")
+        result = await adapter.export_file(path, "vda")
+        require_success(result, context="Failed to export VDA-FS")
+        found = _read_back(path, "vda")
+        return {
+            "status": "success",
+            "message": f"Exported VDA-FS {found['vda_version']} ({found['file_size_bytes']} bytes): {found['file_path']}",
+            "data": found,
+            "execution_time": result.execution_time,
+        }
+
+    @mcp.tool()
     async def print_document(input_data: PrintDocumentInput) -> dict[str, Any]:
         """Print the active drawing, part or assembly to an installed printer, with no dialogs.
 
@@ -870,5 +975,5 @@ async def register_export_tools(
             "execution_time": result.execution_time,
         }
 
-    tool_count = 10  # Number of tools registered
+    tool_count = 14  # Number of tools registered
     return tool_count

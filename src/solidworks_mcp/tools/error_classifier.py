@@ -968,8 +968,11 @@ DEFAULT_RULES: tuple[ErrorRule, ...] = (
     ),
     ErrorRule(
         error_type=INVALID_INPUT,
-        hint="export_parasolid writes .x_t or .x_b; export_3mf writes .3mf.",
-        patterns=(r"file_path must (be a path ending|end) in \.(x_t|3mf)",),
+        hint="export_parasolid writes .x_t or .x_b; export_3mf .3mf; export_sat .sat; "
+        "export_amf .amf; export_ifc .ifc; export_vda .vda.",
+        patterns=(
+            r"file_path must (be a path ending|end) in \.(x_t|3mf|sat|amf|ifc|vda)",
+        ),
     ),
     ErrorRule(
         error_type=OPERATION_FAILED,
@@ -981,6 +984,8 @@ DEFAULT_RULES: tuple[ErrorRule, ...] = (
             r"SOLIDWORKS did not write",
             r"does not read as a Parasolid text file",
             r"is not a 3MF package|holds no 3D model|3MF file holds no mesh",
+            r"does not read as (ACIS text|IFC|VDA-FS)",
+            r"is not an AMF file|AMF file holds no mesh",
         ),
     ),
     ErrorRule(

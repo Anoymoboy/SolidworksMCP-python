@@ -531,13 +531,13 @@ Extends `IModelDoc2` for drawings: sheets, views, annotations, BOM tables, revis
 | DWG/DXF export | Implemented | `export_dwg` |
 | Image export (JPG/PNG) | Implemented | `export_image` |
 | 3MF export (`SaveAs3`, .3mf) | Implemented | `export_3mf` (mesh read back) |
-| OBJ export | **Missing** (Low) | Mesh exchange format |
-| ACIS (SAT) export | **Missing** (Low) | ACIS solid exchange |
+| OBJ export | **No API route** | `SaveAs3` to `.obj` writes nothing (error 256) |
+| ACIS (SAT) export | **Covered** | `export_sat` (ACIS version read back) |
 | Parasolid export (`SaveAs3`, .x_t / .x_b) | Implemented | `export_parasolid` |
-| VRML export | **Missing** (Low) | Legacy 3D web format |
-| AMF export | **Missing** (Low) | Additive manufacturing format v2 |
+| VRML export | **No API route** | `SaveAs3` to `.wrl` opens a modal export dialog |
+| AMF export | **Covered** | `export_amf` (unit, mesh and box read back) |
 | DXF flat-pattern export | Implemented | `export_flat_pattern` |
-| eDrawings export | **Missing** (Low) | SW viewer format |
+| eDrawings export | **No API route** | `SaveAs3` to `.eprt` opens a modal configurations dialog |
 | Import STEP/IGES/Parasolid (`LoadFile4`) | Implemented | `import_model` |
 | Import DXF/DWG | **Missing** (Low) | Import 2D CAD geometry |
 

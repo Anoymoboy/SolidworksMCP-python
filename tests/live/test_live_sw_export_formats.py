@@ -94,3 +94,44 @@ async def test_parasolid_and_3mf(scratch, tmp_path):
         assert back["data"]["solid_body_count"] == 1
         assert back["data"]["volume_mm3"] == pytest.approx(24000.0, rel=0.001)
         assert (await adapter.close_model(False)).is_success
+
+
+@pytest.mark.asyncio
+async def test_sat_amf_ifc_vda(scratch, tmp_path):
+    """The 60 x 40 x 10 mm block to ACIS, AMF, IFC and VDA-FS, each read back.
+
+    Hand: the AMF mesh is the block, 60 x 40 x 10 mm in millimetres (8
+    vertices, 12 triangles); ACIS 33 (SOLIDWORKS 2025), IFC2X3, VDA-FS 2.0.
+    """
+    from solidworks_mcp.adapters.base import ExtrusionParameters
+
+    adapter = scratch.adapter
+    tools = await _tools(adapter)
+    assert (await adapter.create_part(template=_part_template())).is_success
+    assert (await adapter.create_sketch("Front")).is_success
+    assert (await adapter.add_rectangle(0, 0, 60, 40)).is_success
+    assert (await adapter.exit_sketch()).is_success
+    assert (await adapter.create_extrusion(ExtrusionParameters(depth=10))).is_success
+    files = {
+        ext: str(tmp_path / f"block.{ext}") for ext in ("sat", "amf", "ifc", "vda")
+    }
+    scratch.written_files.extend(files.values())
+
+    tool_for = {
+        "sat": tools["export_sat"],
+        "amf": tools["export_amf"],
+        "ifc": tools["export_ifc"],
+        "vda": tools["export_vda"],
+    }
+    got = {
+        ext: await _call(tool_for[ext], {"file_path": path}, f"export .{ext}")
+        for ext, path in files.items()
+    }
+
+    assert all(r["status"] == "success" for r in got.values()), got
+    assert got["sat"]["data"]["acis_version"].startswith("33")
+    amf = got["amf"]["data"]
+    assert amf["unit"] == "millimeter" and amf["triangles"] == 12
+    assert amf["bounding_box_mm"] == pytest.approx([60.0, 40.0, 10.0])
+    assert got["ifc"]["data"]["schema"] == "IFC2X3"
+    assert got["vda"]["data"]["vda_version"] == "2.0"
