@@ -28,3 +28,22 @@ async def test_import(tmp_path: Any) -> None:
     assert "imported as a part, so save_as needs .sldprt" in (wrong.error or "")
     assert "No file to import at" in (missing.error or "")
     assert "is not a file import_model reads" in (other.error or "")
+
+
+@pytest.mark.asyncio
+async def test_dxf_import(tmp_path: Any) -> None:
+    adapter = MockSolidWorksAdapter({})
+    await adapter.connect()
+    dxf = tmp_path / "plate.dxf"
+    dxf.write_text("0\nSECTION\n")
+
+    plain = await adapter.import_dxf(str(dxf))
+    inches = await adapter.import_dxf(str(dxf), "in", str(tmp_path / "plate.sldprt"))
+    missing = await adapter.import_dxf(str(tmp_path / "gone.dwg"))
+    wrong = await adapter.import_dxf(str(tmp_path / "plate.step"))
+
+    assert plain.data["sketch"] == "Model" and plain.data["size_mm"] == [60.0, 40.0]
+    assert inches.data["size_mm"] == [1524.0, 1016.0]
+    assert inches.data["saved_as"].endswith("plate.sldprt")
+    assert "No file to import" in (missing.error or "")
+    assert "is not a DXF or DWG file" in (wrong.error or "")

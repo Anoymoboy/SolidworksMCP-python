@@ -1,6 +1,6 @@
 # Tools Overview
 
-The SolidWorks MCP Server provides 341 specialized tools for CAD automation. This page is a navigation map, not a tutorial.
+The SolidWorks MCP Server provides 342 specialized tools for CAD automation. This page is a navigation map, not a tutorial.
 
 ## Read this first
 
@@ -101,7 +101,7 @@ The SolidWorks MCP Server provides 341 specialized tools for CAD automation. Thi
 
     Document lifecycle, feature-tree inspection, configurations, custom properties, and pack-and-go.
 
-    [**22 tools available** :octicons-arrow-right-24:](tool-catalog/file-management.md)
+    [**23 tools available** :octicons-arrow-right-24:](tool-catalog/file-management.md)
 
 - :material-ruler:{ .lg .middle } **Drawing Automation**
 
@@ -166,7 +166,7 @@ The SolidWorks MCP Server provides 341 specialized tools for CAD automation. Thi
 | **Analysis** | 7 | High | Engineering validation and analysis |
 | **Export** | 14 | Low | File format conversion and sharing (Parasolid, 3MF, ACIS, AMF, IFC and VDA-FS read back) |
 | **Automation** | 7 | High | Workflow orchestration and batch processing |
-| **File Management** | 22 | Low | File operations, STEP/IGES/Parasolid import, session, and organization |
+| **File Management** | 23 | Low | File operations, STEP/IGES/Parasolid and DXF/DWG import, session, and organization |
 | **VBA Generation** | 10 | Very High | Complex operation automation |
 | **Template Management** | 6 | Medium | Standardization and reuse |
 | **Macro Recording** | 7 | High | Workflow capture and optimization |
@@ -175,7 +175,7 @@ The SolidWorks MCP Server provides 341 specialized tools for CAD automation. Thi
 | **Configurations** | 11 | Medium | Variants of a part, dimension values per configuration, design tables, and equations, read back |
 | **Simulation** | 42 | High | Static, frequency, buckling, steady and transient thermal, fatigue and motion studies on parts and assemblies, internal flow, frames, contacts, bolts and pins, and changing a setup |
 
-**Total: 341 Tools**
+**Total: 342 Tools**
 
 ## Tool Design Principles
 

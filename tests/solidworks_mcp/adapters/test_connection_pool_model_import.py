@@ -11,6 +11,7 @@ from solidworks_mcp.adapters.connection_pool import ConnectionPoolAdapter
 
 _CALLS: dict[str, tuple[Any, ...]] = {
     "import_model": ("C:/parts/bracket.step", "C:/parts/bracket.sldprt"),
+    "import_dxf": ("C:/parts/plate.dxf", "in", "C:/parts/plate.sldprt"),
 }
 
 

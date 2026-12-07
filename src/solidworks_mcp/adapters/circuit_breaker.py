@@ -3464,6 +3464,17 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
             error_results_are_failures=False,
         )
 
+    async def import_dxf(
+        self, file_path: str, unit: str = "mm", save_as: str | None = None
+    ) -> AdapterResult[dict[str, Any]]:
+        """import_dxf through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "import_dxf",
+            lambda: self.adapter.import_dxf(file_path, unit, save_as),
+            input_dict={"file_path": file_path, "unit": unit},
+            error_results_are_failures=False,
+        )
+
     async def import_model(
         self, file_path: str, save_as: str | None = None
     ) -> AdapterResult[dict[str, Any]]:
