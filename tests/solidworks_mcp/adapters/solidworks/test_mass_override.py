@@ -249,10 +249,15 @@ async def test_refusals(doc: _Doc, monkeypatch: pytest.MonkeyPatch) -> None:
     assert no_model.error == "No active model"
 
 
-def test_metres() -> None:
-    import pythoncom
+def test_metres(monkeypatch: pytest.MonkeyPatch) -> None:
+    import sys
+    import types
 
-    variant = mo._metres([10.0, 20.0, 30.0])
+    pythoncom = types.SimpleNamespace(VT_ARRAY=0x2000, VT_R8=5)
+    client = types.SimpleNamespace(VARIANT=lambda kind, value: (kind, value))
+    win32com = types.SimpleNamespace(client=client)
+    monkeypatch.setitem(sys.modules, "pythoncom", pythoncom)
+    monkeypatch.setitem(sys.modules, "win32com", win32com)
+    monkeypatch.setitem(sys.modules, "win32com.client", client)
 
-    assert variant.varianttype == pythoncom.VT_ARRAY | pythoncom.VT_R8
-    assert variant.value == [0.01, 0.02, 0.03]
+    assert mo._metres([10.0, 20.0, 30.0]) == (0x2005, [0.01, 0.02, 0.03])
