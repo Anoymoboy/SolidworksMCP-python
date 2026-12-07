@@ -1392,6 +1392,38 @@ class ConnectionPoolAdapter(SolidWorksAdapter):
             ),
         )
 
+    async def create_break_view(
+        self,
+        view: str,
+        from_mm: list[float],
+        to_mm: list[float],
+        direction: str = "vertical",
+        style: str = "zigzag",
+    ) -> AdapterResult[dict[str, Any]]:
+        """create_break_view using pool."""
+        return await self._execute_with_pool(
+            "create_break_view",
+            lambda adapter: adapter.create_break_view(
+                view, from_mm, to_mm, direction, style
+            ),
+        )
+
+    async def crop_view(
+        self, view: str, center_mm: list[float], radius_mm: float
+    ) -> AdapterResult[dict[str, Any]]:
+        """crop_view using pool."""
+        return await self._execute_with_pool(
+            "crop_view",
+            lambda adapter: adapter.crop_view(view, center_mm, radius_mm),
+        )
+
+    async def add_centerlines(self, view: str) -> AdapterResult[dict[str, Any]]:
+        """add_centerlines using pool."""
+        return await self._execute_with_pool(
+            "add_centerlines",
+            lambda adapter: adapter.add_centerlines(view),
+        )
+
     async def create_detail_view(
         self,
         view: str,

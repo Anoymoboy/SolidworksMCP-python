@@ -11,6 +11,7 @@ from pydantic import BaseModel, Field
 
 from ..adapters.base import AdapterResult, SolidWorksAdapter
 from ..adapters.solidworks import drawing_balloons as _db
+from ..adapters.solidworks import drawing_breaks as _dbk
 from ..adapters.solidworks import drawing_dimensions as _dd
 from ..adapters.solidworks import drawing_finish as _df
 from ..adapters.solidworks import drawing_layout as _dl
@@ -190,6 +191,71 @@ class CreateSectionViewInput(CompatInput):
         self.through_mm = _dv.point_mm(self.through_mm, "through_mm")
         self.direction = _dv.choice(self.direction, _dv.DIRECTIONS, "direction")
         self.position_mm = _dv.sheet_point(self.position_mm)
+
+
+class CreateBreakViewInput(CompatInput):
+    """Input schema for a break view.
+
+    Attributes:
+        view (str): The view to break.
+        from_mm (list[float]): A model point where the removed length starts.
+        to_mm (list[float]): A model point where it ends.
+        direction (str): vertical or horizontal break lines.
+        style (str): straight, zigzag, curve, small_zigzag or jagged.
+    """
+
+    view: str = Field(description="The view to break, e.g. 'Drawing View1'")
+    from_mm: list[float] = Field(
+        description="Model point [x, y, z] mm where the removed length starts",
+        json_schema_extra={"items": {"type": "number"}},
+    )
+    to_mm: list[float] = Field(
+        description="Model point [x, y, z] mm where it ends",
+        json_schema_extra={"items": {"type": "number"}},
+    )
+    direction: str = Field(
+        default="vertical",
+        description="'vertical' break lines (shorten the view's width, the "
+        "default) or 'horizontal' (its height)",
+    )
+    style: str = Field(
+        default="zigzag",
+        description="Break line style: straight, zigzag (default), curve, "
+        "small_zigzag or jagged",
+    )
+
+    def model_post_init(self, __context: Any) -> None:
+        request = _dbk.break_request(
+            self.view, self.from_mm, self.to_mm, self.direction, self.style
+        )
+        self.direction, self.style = request["direction"], request["style"]
+
+
+class CropViewInput(CompatInput):
+    """Input schema for a cropped view.
+
+    Attributes:
+        view (str): The view to crop.
+        center_mm (list[float]): The model point the circle is centred on.
+        radius_mm (float): The circle's radius on the model.
+    """
+
+    view: str = Field(description="The view to crop, e.g. 'Drawing View2'")
+    center_mm: list[float] = Field(
+        description="Model point [x, y, z] mm the crop circle is centred on",
+        json_schema_extra={"items": {"type": "number"}},
+    )
+    radius_mm: float = Field(gt=0, description="The circle's radius on the model, mm")
+
+
+class ViewNameInput(CompatInput):
+    """Input schema naming one drawing view.
+
+    Attributes:
+        view (str): The view's name.
+    """
+
+    view: str = Field(description="The view's name, e.g. 'Drawing View3'")
 
 
 class CreateDetailViewInput(CompatInput):
@@ -1057,6 +1123,116 @@ async def register_drawing_tools(
         return _view_reply(result, "detail view")
 
     @mcp.tool()
+    async def create_break_view(input_data: CreateBreakViewInput) -> dict[str, Any]:
+        """Break a long drawing view: remove the length between two model points and close the gap.
+
+        For a long shaft or bar that will not fit the sheet at a readable
+        scale. Give two model points (mm, as `list_edges` reports them) the
+        removed length runs between; 'vertical' break lines shorten the
+        view's width, 'horizontal' its height. Dimensions across the break
+        still show the true length. Needs: an active drawing with the view.
+        Changes: breaks the view. Returns: `data` with `broken`,
+        `removed_mm` (model), `shortened_mm` (sheet: the removed length at
+        the view's scale less the break gap) and `outline_mm`.
+
+        Args:
+            input_data: `view`, `from_mm` and `to_mm` are required;
+                `direction` and `style` optional.
+
+        Returns:
+            dict[str, Any]: The broken view, read back.
+        """
+        input_data = normalize_input(input_data, CreateBreakViewInput)
+        require_capability(
+            adapter,
+            "create_break_view",
+            "The active adapter does not support create_break_view; nothing was done.",
+        )
+        result = await adapter.create_break_view(
+            input_data.view,
+            input_data.from_mm,
+            input_data.to_mm,
+            input_data.direction,
+            input_data.style,
+        )
+        require_success(result, "Failed to break the view")
+        data = result.data or {}
+        return {
+            "status": "success",
+            "message": f"Broke {data.get('view')}: {data.get('removed_mm')} mm of "
+            f"model out, {data.get('shortened_mm')} mm shorter on the sheet",
+            "data": data,
+            "execution_time": result.execution_time,
+        }
+
+    @mcp.tool()
+    async def crop_view(input_data: CropViewInput) -> dict[str, Any]:
+        """Crop a drawing view to a circle around a model point, hiding the rest.
+
+        Keep only the region that matters (e.g. a feature of a large part)
+        at the view's own scale; for a magnified region use
+        `create_detail_view` instead. Give the model point (mm) and radius on
+        the model. A view can be cropped once. Needs: an active drawing with
+        the view. Changes: crops the view. Returns: `data` with `cropped`,
+        `center_sheet_mm` and `radius_sheet_mm`.
+
+        Args:
+            input_data: `view`, `center_mm` and `radius_mm` are required.
+
+        Returns:
+            dict[str, Any]: The cropped view, read back.
+        """
+        input_data = normalize_input(input_data, CropViewInput)
+        require_capability(
+            adapter,
+            "crop_view",
+            "The active adapter does not support crop_view; nothing was done.",
+        )
+        result = await adapter.crop_view(
+            input_data.view, input_data.center_mm, input_data.radius_mm
+        )
+        require_success(result, "Failed to crop the view")
+        data = result.data or {}
+        return {
+            "status": "success",
+            "message": f"Cropped {data.get('view')} to a {data.get('radius_sheet_mm')} "
+            f"mm circle at {data.get('center_sheet_mm')} on the sheet",
+            "data": data,
+            "execution_time": result.execution_time,
+        }
+
+    @mcp.tool()
+    async def add_centerlines(input_data: ViewNameInput) -> dict[str, Any]:
+        """Add centerlines to a drawing view: the axes of its shafts and holes seen side-on.
+
+        Holes and shafts seen end-on take center marks instead
+        (`auto_center_marks`). Needs: an active drawing with the view.
+        Changes: adds centerline annotations. Returns: `data` with `added`
+        and the view's `centerlines` count.
+
+        Args:
+            input_data: `view` is required.
+
+        Returns:
+            dict[str, Any]: The count added, read back.
+        """
+        input_data = normalize_input(input_data, ViewNameInput)
+        require_capability(
+            adapter,
+            "add_centerlines",
+            "The active adapter does not support add_centerlines; nothing was done.",
+        )
+        result = await adapter.add_centerlines(input_data.view)
+        require_success(result, "Failed to add centerlines")
+        data = result.data or {}
+        return {
+            "status": "success",
+            "message": f"Added {data.get('added')} centerline(s) to {data.get('view')}",
+            "data": data,
+            "execution_time": result.execution_time,
+        }
+
+    @mcp.tool()
     async def create_auxiliary_view(
         input_data: CreateAuxiliaryViewInput,
     ) -> dict[str, Any]:
@@ -1817,5 +1993,5 @@ async def register_drawing_tools(
             "execution_time": result.execution_time,
         }
 
-    tool_count = 28  # Number of tools registered
+    tool_count = 31  # Number of tools registered
     return tool_count

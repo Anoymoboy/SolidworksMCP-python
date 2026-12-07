@@ -4,7 +4,7 @@ Create and edit 2-D technical drawings: add sheets and projected/section/detail/
 
 > **Prerequisite:** An active SolidWorks Drawing (.slddrw) document.
 
-**Total tools in this category: 28**
+**Total tools in this category: 31**
 
 ---
 
@@ -142,6 +142,41 @@ measured on the model; `scale` defaults to twice the parent's.
 
 ```json
 {"view": "Drawing View1", "center_mm": [30, 20, 10], "radius_mm": 8, "scale": "2:1"}
+```
+
+---
+
+### `create_break_view`
+
+Break a long view: the length between two model points comes out and the
+ends close up, with break lines across the gap (`direction` `vertical`
+shortens the width, `horizontal` the height; `style` straight, zigzag,
+curve, small_zigzag or jagged). Returns `removed_mm` (model) and
+`shortened_mm` (sheet: the removed length at the view's scale less the
+10 mm break gap). Live, x 50-150 mm out of a 200 mm bar at 1:2 shortened
+the view 40 mm.
+
+```json
+{"view": "Drawing View1", "from_mm": [50, 10, 10], "to_mm": [150, 10, 10]}
+```
+
+### `crop_view`
+
+Keep only a circle of a view around a model point (`radius_mm` on the
+model), at the view's own scale. A view is cropped once.
+
+```json
+{"view": "Drawing View2", "center_mm": [20, 10, 10], "radius_mm": 15}
+```
+
+### `add_centerlines`
+
+Add centerlines to every shaft or hole a view shows side-on (end-on ones
+take `auto_center_marks`); refused when it adds none. Returns `added` and
+the view's `centerlines`.
+
+```json
+{"view": "Drawing View3"}
 ```
 
 ---

@@ -2691,6 +2691,23 @@ Measured on SOLIDWORKS 2025 (`spikes/simulation/probe_motion*.py`):
   damper): take a new feature's name from `GetMotionFeatures`, the name that
   was not there before.
 
+## 92. Break views, crops and centerlines
+
+Measured on SOLIDWORKS 2025 (`spikes/drawings/probe_break_crop.py`,
+`probe_centerlines.py`, `probe_breaks_module.py`):
+
+- `IView.InsertBreak3(orientation, pos1, pos2, style, intensity, False)`:
+  orientation 2 is vertical lines, 1 horizontal; style 1-5 (0 returns
+  None). The positions are sheet metres from the view's centre
+  (`IView.Position`), not absolute sheet or model coordinates. Then select
+  the view and call `IDrawingDoc.BreakView`; `IsBroken` reads True and the
+  outline shrinks by the removed sheet length less a 10 mm gap.
+- Crop: sketch a closed profile in the active view (sheet coordinates),
+  select it, `IView.Crop2(False, False, 0)`; `IsCropped` reads True. The
+  view's `GetOutline` does not change, so it cannot confirm the crop.
+- Centerlines: select the view, `IDrawingDoc.InsertCenterLine2`;
+  `IView.GetCenterLineCount` counts them. `ICenterLine` has no coordinates.
+
 ## Adapter wiring traps — not COM, same silent-failure shape
 
 These are not SolidWorks issues, but they fail the same way: the code imports, the tests

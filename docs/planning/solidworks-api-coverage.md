@@ -299,8 +299,8 @@ Extends `IModelDoc2` for drawings: sheets, views, annotations, BOM tables, revis
 | `IView::GetOutline`, `ModelToViewTransform` | Implemented | `analyze_drawing_views`; model points mapped onto the sheet |
 | Per-view scale (`IView::ScaleRatio`, `UseSheetScale`) | Implemented | `set_view_scale` |
 | Move/align views (`IView::Position`, `AlignWithView`) | Implemented | `move_drawing_view`, `align_drawing_view` |
-| Break view | **Missing** (Low) | Broken-out section |
-| Crop view | **Missing** (Low) | Cropped view boundary |
+| Break view | **Covered** | `create_break_view` (break lines between two model points; read back by how much the view shortens). Broken-out sections remain |
+| Crop view | **Covered** | `crop_view` (a circle around a model point) |
 | Dimension in drawing (`AddDimension2`) | Implemented | `add_dimension` (not in detail views) |
 | Auto-dimension (`AutoDimension`) | Implemented | `auto_dimension_view` (baseline, chain, ordinate) |
 | Geometric tolerance (FCF) | Implemented | `add_gtol` |
@@ -309,7 +309,7 @@ Extends `IModelDoc2` for drawings: sheets, views, annotations, BOM tables, revis
 | Datum target | **Missing** (Low) | GD&T datum targets |
 | Balloons (`CreateAutoBalloonOptions`, `AutoBalloon5`) | Implemented | `add_balloons` (item numbers read back) |
 | Center mark auto-insert (`IView::AutoInsertCenterMarks2`) | Implemented | `auto_center_marks` — holes / fillets / slots in a named view, before/after count reported |
-| Centerline auto-insert | **Missing** (Low) | `IView::InsertCenterLine` for slots and cylindrical faces |
+| Centerline auto-insert | **Covered** | `add_centerlines` (`IDrawingDoc::InsertCenterLine2` on the selected view) |
 | Hole callout (`AddHoleCallout2`) | Implemented | `add_hole_callout` |
 | Note | Implemented | `add_note` |
 | Layer management | **Missing** (Low) | Drawing layers |
