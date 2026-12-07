@@ -579,6 +579,24 @@ DEFAULT_RULES: tuple[ErrorRule, ...] = (
         ),
     ),
     ErrorRule(
+        error_type=INVALID_INPUT,
+        hint=(
+            "scale_body takes a factor 0.001 to 1000 (or three) about the origin "
+            "or centroid; rename_sheet a new, unused name; reorder_sheets every "
+            "sheet once; add_general_table rows of equal length and a sheet point."
+        ),
+        patterns=(
+            r"factor(\[\d\])? must be (a number from 0\.001|one number or three)",
+            r"about must be 'origin' or 'centroid'",
+            r"scale_body works on a part",
+            r"order must (list the drawing|name every sheet once)",
+            r"new_name must be a sheet",
+            r"rows(\[\d+\](\[\d+\])?)? must be (a list|text or a number)",
+            r"Every row must have the same number of cells",
+            r"A table holds at most",
+        ),
+    ),
+    ErrorRule(
         error_type="not_found",
         hint=(
             "Motion studies: make one with create_motion_study; name one the "

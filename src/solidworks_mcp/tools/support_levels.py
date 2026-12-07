@@ -149,6 +149,9 @@ SUPPORT_LEVELS: dict[str, Support] = {
     "add_sheet": _STABLE,
     "activate_sheet": _STABLE,
     "delete_sheet": _STABLE,
+    "rename_sheet": _STABLE,
+    "reorder_sheets": _STABLE,
+    "add_general_table": _STABLE,
     "update_title_block": _STABLE,
     # drawing_analysis
     "analyze_drawing_annotations": _STABLE,
@@ -348,6 +351,7 @@ SUPPORT_LEVELS: dict[str, Support] = {
     "add_hole": _STABLE,
     "add_cosmetic_thread": _STABLE,
     "combine_bodies": _STABLE,
+    "scale_body": _STABLE,
     "split_body": _STABLE,
     "rebuild_model": _STABLE,
     "rename_feature": _STABLE,

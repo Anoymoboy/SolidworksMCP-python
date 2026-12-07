@@ -505,6 +505,14 @@ def summarize_annotations(items: list[dict[str, Any]]) -> dict[str, Any]:
     }
 
 
+def _strings(values: list[str]) -> Any:
+    """A ``VT_ARRAY | VT_BSTR`` VARIANT (a plain list is refused)."""
+    import pythoncom
+    from win32com.client import VARIANT
+
+    return VARIANT(pythoncom.VT_ARRAY | pythoncom.VT_BSTR, list(values))
+
+
 def sheet_names(adapter: Any) -> list[str]:
     """The drawing's sheet names, in tree order."""
     from .com_utils import flag
@@ -708,6 +716,78 @@ class SolidWorksDrawingSheetMixin:
             return listed
 
         return self._sheet_op("activate_sheet", _activate)
+
+    async def rename_sheet(self, name: str, new_name: str) -> Any:
+        """See ``SolidWorksAdapter.rename_sheet``."""
+        from .simulation import _invalid
+
+        try:
+            wanted = sheet_name(name)
+            target = sheet_name(new_name, "new_name")
+        except ValueError as exc:
+            return _invalid(str(exc))
+
+        def _rename() -> dict[str, Any]:
+            from .com_utils import flag
+            from .io import _sw_type_info
+
+            names = sheet_names(self)
+            found = match_sheet(wanted, names)
+            if any(n.casefold() == target.casefold() for n in names if n != found):
+                raise ValueError(
+                    f"The drawing already has a sheet named {target!r}: pick another "
+                    "name."
+                )
+            drawing = _dv._drawing(self)
+            flag(self, drawing, "Sheet")
+            sheet = self._attempt(lambda: drawing.Sheet(found))
+            if sheet is None:
+                raise RuntimeError(f"SOLIDWORKS gave no sheet {found!r}.")
+            sheet = _sw_type_info.flagged(sheet, "ISheet")
+            flag(self, sheet, "SetName")
+            self._attempt(lambda: sheet.SetName(target))
+            listed = list_all(self)
+            if target not in [s["name"] for s in listed["sheets"]]:
+                raise RuntimeError(
+                    f"SOLIDWORKS did not rename sheet {found!r} to {target!r}."
+                )
+            return {"renamed": found, "name": target, **listed}
+
+        return self._sheet_op("rename_sheet", _rename)
+
+    async def reorder_sheets(self, order: list[str]) -> Any:
+        """See ``SolidWorksAdapter.reorder_sheets``."""
+        from .simulation import _invalid
+
+        if not isinstance(order, (list, tuple)) or not order:
+            return _invalid("order must list the drawing's sheet names, first first.")
+        try:
+            wanted = [sheet_name(n, "order") for n in order]
+        except ValueError as exc:
+            return _invalid(str(exc))
+
+        def _reorder() -> dict[str, Any]:
+            from .com_utils import flag
+
+            names = sheet_names(self)
+            matched = [match_sheet(n, names) for n in wanted]
+            if sorted(matched) != sorted(names) or len(set(matched)) != len(matched):
+                raise ValueError(
+                    "order must name every sheet once; the drawing has: "
+                    f"{', '.join(names)}."
+                )
+            drawing = _dv._drawing(self)
+            flag(self, drawing, "ReorderSheets")
+            done = self._attempt(lambda: drawing.ReorderSheets(_strings(matched)))
+            got = sheet_names(self)
+            if got != matched:
+                raise RuntimeError(
+                    f"SOLIDWORKS did not reorder the sheets (ReorderSheets {done}): "
+                    f"they are {', '.join(got)}."
+                )
+            return list_all(self)
+
+        return self._sheet_op("reorder_sheets", _reorder)
 
     async def delete_sheet(self, name: str) -> Any:
         """See ``SolidWorksAdapter.delete_sheet``."""

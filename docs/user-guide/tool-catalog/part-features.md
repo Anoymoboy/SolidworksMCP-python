@@ -6,7 +6,7 @@ active part. Inputs are millimetres and degrees; faces are `face_id`s from
 
 > **Prerequisite:** An active part document.
 
-**Total tools in this category: 11**
+**Total tools in this category: 12**
 
 ## Judged by the change they make
 
@@ -140,6 +140,19 @@ diameter SOLIDWORKS takes from the standard.
 
 ```json
 {"edge": [60, 10, 0], "size": "M20", "length_mm": 30}
+```
+
+---
+
+### `scale_body`
+
+Scale the active part's bodies by `factor` (one number, or `[x, y, z]`)
+about the part `origin` or the `centroid`. The volume must change by the
+product of the factors, or the scale is reported as not taken. Live, a
+20 x 10 x 30 mm box scaled (1, 2, 3) went from 6 000 to 36 000 mm³.
+
+```json
+{"factor": 1.02, "about": "origin"}
 ```
 
 ---

@@ -4,7 +4,7 @@ Create and edit 2-D technical drawings: add sheets and projected/section/detail/
 
 > **Prerequisite:** An active SolidWorks Drawing (.slddrw) document.
 
-**Total tools in this category: 35**
+**Total tools in this category: 38**
 
 ---
 
@@ -307,6 +307,26 @@ sheet and its views (`views_removed`); the only sheet can't be deleted.
 
 ```json
 {"name": "Sheet1"}
+```
+
+### `rename_sheet` / `reorder_sheets`
+
+`rename_sheet` gives a sheet a `new_name` no other sheet has.
+`reorder_sheets` takes every sheet's name once, in the order wanted. Both
+return the sheets read back.
+
+```json
+{"order": ["Details", "Sheet1"]}
+```
+
+### `add_general_table`
+
+A table on the current sheet from `rows` of cell texts (all the same
+length; the first row is usually the headings), its top-left corner at
+`position_mm`. Every cell is read back.
+
+```json
+{"rows": [["Item", "Qty"], ["Bolt M6", 4]], "position_mm": [30, 250]}
 ```
 
 ---

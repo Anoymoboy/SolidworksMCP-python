@@ -16,6 +16,7 @@ from fastmcp import FastMCP
 from pydantic import Field
 
 from ..adapters.base import AdapterResult, SolidWorksAdapter
+from ..adapters.solidworks import body_scale as _bs
 from ..adapters.solidworks import cut_features as _cf
 from ..adapters.solidworks import part_features as _pf
 from .input_compat import CompatInput
@@ -269,6 +270,26 @@ class AddCosmeticThreadInput(CompatInput):
             )
         self.size = _pf.iso_size(self.size)
         self.length_mm = _pf.positive(self.length_mm, "length_mm")
+
+
+class ScaleBodyInput(CompatInput):
+    """Input schema for scaling a part.
+
+    Attributes:
+        factor (float | list[float]): One factor, or [x, y, z].
+        about (str): origin or centroid.
+    """
+
+    factor: float | list[float] = Field(
+        description="Scale factor, e.g. 2 (twice the size), or [x, y, z] per axis"
+    )
+    about: str = Field(
+        default="origin",
+        description="Scale about the part 'origin' (default) or the 'centroid'",
+    )
+
+    def model_post_init(self, __context: Any) -> None:
+        self.about = _bs.scale_request(self.factor, self.about)["about"]
 
 
 class CombineBodiesInput(CompatInput):
@@ -678,6 +699,34 @@ async def register_part_feature_tools(
         )
 
     @mcp.tool()
+    async def scale_body(input_data: ScaleBodyInput) -> dict[str, Any]:
+        """Scale the active part's bodies by a factor (one, or per axis), checked by the volume.
+
+        For shrink allowance on a casting or mould, a model drawn in the
+        wrong unit, or a scaled prototype. The volume must change by the
+        product of the factors, or the scale is reported as not taken.
+        Needs: an active part with a solid body. Changes: adds a Scale
+        feature. Returns: `data` with `feature`, `factors`, `about`,
+        `volume_before_mm3`, `volume_after_mm3` and `volume_ratio`.
+
+        Args:
+            input_data: `factor` is required; `about` optional.
+
+        Returns:
+            dict[str, Any]: The scale, read back.
+        """
+        input_data = normalize_input(input_data, ScaleBodyInput)
+        _supports("scale_body")
+        result = await adapter.scale_body(input_data.factor, input_data.about)
+        require_success(result, context="Failed to scale the part")
+        data = result.data or {}
+        return _reply(
+            result,
+            f"Scaled the part x{data.get('factors')} about the {data.get('about')}: "
+            f"{data.get('volume_before_mm3')} -> {data.get('volume_after_mm3')} mm³",
+        )
+
+    @mcp.tool()
     async def combine_bodies(input_data: CombineBodiesInput) -> dict[str, Any]:
         """Combine solid bodies of the active part: add them into one, subtract some from another, or keep their common volume.
 
@@ -839,4 +888,4 @@ async def register_part_feature_tools(
         require_success(result, context="Failed to cut by lofting")
         return await _cut_reply(result, "by lofting", before)
 
-    return 11
+    return 12

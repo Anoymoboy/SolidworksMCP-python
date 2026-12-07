@@ -292,10 +292,10 @@ Extends `IModelDoc2` for drawings: sheets, views, annotations, BOM tables, revis
 | `ActivateView` | Implemented | Internal: section, detail, projected views, dimensions |
 | Sheet setup (`IDrawingDoc::SetupSheet5`, `ISheet::GetProperties2`) | Implemented | `update_sheet_format` |
 | Add, list, activate and delete sheets (`NewSheet4`, `GetSheetNames`, `ActivateSheet`, `DeleteSelection2`) | Implemented | `add_sheet`, `list_sheets`, `activate_sheet`, `delete_sheet` |
-| Rename/reorder sheets | **Missing** (Low) | Sheet lifecycle |
+| Rename/reorder sheets | **Covered** | `rename_sheet`, `reorder_sheets` |
 | `AddBomTable4` — insert BOM table | Implemented | `insert_bom_table` |
 | Revision table (`InsertRevisionTable2`, `AddRevision`) | Implemented | `add_revision`, `list_revisions` |
-| General table | **Missing** (Low) | Custom tables |
+| General table | **Covered** | `add_general_table` (cells read back) |
 | `IView::GetOutline`, `ModelToViewTransform` | Implemented | `analyze_drawing_views`; model points mapped onto the sheet |
 | Per-view scale (`IView::ScaleRatio`, `UseSheetScale`) | Implemented | `set_view_scale` |
 | Move/align views (`IView::Position`, `AlignWithView`) | Implemented | `move_drawing_view`, `align_drawing_view` |
@@ -373,7 +373,7 @@ Extends `IModelDoc2` for drawings: sheets, views, annotations, BOM tables, revis
 | Draft feature (`InsertMultiFaceDraft`) | Implemented (neutral plane) | `add_draft`; parting-line and step drafts not yet |
 | `InsertDome` | No API route | Runs and builds nothing on 2025; no `CreateDefinition` ID (pitfall #82) |
 | `InsertSplit` | Implemented | `split_body` |
-| `InsertScale` | **Missing** (Low) | Scale body |
+| `InsertScale` | **Covered** | `scale_body` (checked by the volume ratio) |
 | Thicken (`FeatureBossThicken`) | Implemented | `thicken_surface` (side 1, side 2, both, fill volume) |
 | Wrap feature (`InsertWrap2`) | **Missing** (Low) | Wrap sketch onto surface |
 | Flex feature | **Missing** (Low) | Flex/deform a body |

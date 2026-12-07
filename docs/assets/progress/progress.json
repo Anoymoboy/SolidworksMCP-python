@@ -1,8 +1,8 @@
 {
  "tools": {
-  "total": 342,
+  "total": 346,
   "by_level": {
-   "stable": 283,
+   "stable": 287,
    "beta": 21,
    "experimental": 9,
    "planned": 29
@@ -266,6 +266,13 @@
     "level": "stable",
     "reason": "",
     "summary": "Fold bends unfolded by `add_unfold` back as a Fold feature; cuts made while flat follow the bend."
+   },
+   {
+    "name": "add_general_table",
+    "family": "drawing",
+    "level": "stable",
+    "reason": "",
+    "summary": "Add a general table to the current drawing sheet, filled with the given cell texts."
    },
    {
     "name": "add_gravity",
@@ -1983,6 +1990,20 @@
     "summary": "Rename a feature in the active model's feature tree."
    },
    {
+    "name": "rename_sheet",
+    "family": "drawing",
+    "level": "stable",
+    "reason": "",
+    "summary": "Rename a sheet of the active drawing."
+   },
+   {
+    "name": "reorder_sheets",
+    "family": "drawing",
+    "level": "stable",
+    "reason": "",
+    "summary": "Put the active drawing's sheets in a new order."
+   },
+   {
     "name": "replace_reference",
     "family": "file_management",
     "level": "stable",
@@ -2058,6 +2079,13 @@
     "level": "planned",
     "reason": "no adapter implements it yet.",
     "summary": "Add a template to a shared, categorised template library."
+   },
+   {
+    "name": "scale_body",
+    "family": "part_features",
+    "level": "stable",
+    "reason": "",
+    "summary": "Scale the active part's bodies by a factor (one, or per axis), checked by the volume."
    },
    {
     "name": "search_solidworks_api_help",
@@ -2407,11 +2435,11 @@
  "com": {
   "type_library": "83A33D31-27C5-11CE-BFD4-00400513BB57x0x34x0",
   "core": {
-   "covered": 377,
+   "covered": 382,
    "total": 2838
   },
   "api": {
-   "covered": 500,
+   "covered": 505,
    "total": 5985
   },
   "interfaces": [
@@ -2533,6 +2561,7 @@
      "InsertProtrusionSwept4",
      "InsertRevolvedRefSurface",
      "InsertRib",
+     "InsertScale",
      "InsertSewRefSurface",
      "InsertSheetMetal3dBend",
      "InsertSheetMetalClosedCorner",
@@ -2558,6 +2587,7 @@
      "SaveAs2",
      "SaveAs3",
      "SaveBMP",
+     "Scale",
      "Select",
      "SetAddToDB",
      "SetDisplayWhenAdded",
@@ -2599,6 +2629,7 @@
      "GetWhatsWrong",
      "GetWhatsWrongCount",
      "InsertBomTable4",
+     "InsertGeneralTableAnnotation",
      "InsertSurfaceFinishSymbol3",
      "IsExploded",
      "PrintOut4",
@@ -2685,6 +2716,7 @@
      "InsertCenterLine2",
      "InsertModelAnnotations3",
      "NewSheet4",
+     "ReorderSheets",
      "SetCurrentLayer",
      "SetupSheet5",
      "Sheet"
@@ -2736,6 +2768,7 @@
      "InsertRevolvedRefSurface",
      "InsertRib",
      "InsertRuledSurfaceFromEdge2",
+     "InsertScale",
      "InsertSewRefSurface",
      "InsertSheetMetal3dBend",
      "InsertSheetMetalEdgeFlange2",
