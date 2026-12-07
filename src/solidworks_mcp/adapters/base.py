@@ -3789,6 +3789,17 @@ class SolidWorksAdapter(ABC):
             error="set_material is not implemented by this adapter",
         )
 
+    async def remove_material(
+        self, configuration: str | None = None
+    ) -> AdapterResult[dict[str, Any]]:
+        """Take the material off the active part (all configurations by default).
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``removed`` (the material it had),
+            ``material`` (``None``) and ``configuration``.
+        """
+        return self._not_implemented("remove_material")
+
     async def list_available_materials(
         self,
         search: str | None = None,

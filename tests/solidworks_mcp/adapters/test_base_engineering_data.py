@@ -11,6 +11,7 @@ _CALLS = {
     "measure_entities": (["Edge<1>"],),
     "get_material": (),
     "set_material": ("AISI 1020",),
+    "remove_material": ("Default",),
     "list_available_materials": (),
     "get_custom_properties": (),
     "get_cut_list_properties": (),

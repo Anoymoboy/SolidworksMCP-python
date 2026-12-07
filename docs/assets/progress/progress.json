@@ -1,8 +1,8 @@
 {
  "tools": {
-  "total": 354,
+  "total": 355,
   "by_level": {
-   "stable": 295,
+   "stable": 296,
    "beta": 21,
    "experimental": 9,
    "planned": 29
@@ -2023,6 +2023,13 @@
     "level": "stable",
     "reason": "",
     "summary": "Rebuild the active model and report each feature that fails, with the reason and a fix."
+   },
+   {
+    "name": "remove_material",
+    "family": "engineering_data",
+    "level": "stable",
+    "reason": "",
+    "summary": "Take the material off the active part, so it has none again."
    },
    {
     "name": "remove_study_item",

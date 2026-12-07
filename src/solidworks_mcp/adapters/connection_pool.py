@@ -3221,6 +3221,15 @@ class ConnectionPoolAdapter(SolidWorksAdapter):
             ),
         )
 
+    async def remove_material(
+        self, configuration: str | None = None
+    ) -> AdapterResult[dict[str, Any]]:
+        """remove_material using pool."""
+        return await self._execute_with_pool(
+            "remove_material",
+            lambda adapter: adapter.remove_material(configuration),
+        )
+
     async def list_available_materials(
         self,
         search: str | None = None,

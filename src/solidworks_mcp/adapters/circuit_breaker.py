@@ -3969,6 +3969,17 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
             },
         )
 
+    async def remove_material(
+        self, configuration: str | None = None
+    ) -> AdapterResult[dict[str, Any]]:
+        """remove_material through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "remove_material",
+            lambda: self.adapter.remove_material(configuration),
+            input_dict={"configuration": configuration},
+            error_results_are_failures=False,
+        )
+
     async def list_available_materials(
         self,
         search: str | None = None,

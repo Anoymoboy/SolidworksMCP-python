@@ -813,6 +813,48 @@ class SolidWorksDocumentationMixin:
             self._handle_com_operation("set_material", _set),
         )
 
+    async def remove_material(
+        self, configuration: str | None = None
+    ) -> AdapterResult[dict[str, Any]]:
+        """Take the material off the active part.
+
+        ``IPartDoc::SetMaterialPropertyName2`` with an empty name removes it
+        (measured live 2026-12-06, pitfall #101): a 187.2 g steel block then
+        reads 24 g, the 1000 kg/m^3 default. Read back like ``set_material``.
+
+        Args:
+            configuration: Configuration name; ``""`` (all) when omitted.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``removed`` (the material it had,
+            or ``None``), ``material`` (``None``) and ``configuration``.
+        """
+        guard = self._require_doc_type({1}, "remove_material")
+        if guard is not None:
+            return cast("AdapterResult[dict[str, Any]]", guard)
+
+        def _remove() -> dict[str, Any]:
+            part = _sw_type_info.flagged(self.currentModel, "IPartDoc")
+            had, _library = _read_material(part, configuration)
+            part.SetMaterialPropertyName2(configuration or "", "", "")
+            self._attempt(lambda: self.currentModel.EditRebuild3(), default=None)
+            left, _library = _read_material(part, configuration)
+            if left:
+                raise RuntimeError(
+                    f"SOLIDWORKS did not remove the material: the part still "
+                    f"reports {left}."
+                )
+            return {
+                "removed": had or None,
+                "material": None,
+                "configuration": configuration,
+            }
+
+        return cast(
+            "AdapterResult[dict[str, Any]]",
+            self._handle_com_operation("remove_material", _remove),
+        )
+
     async def list_available_materials(
         self, search: str | None = None
     ) -> AdapterResult[list[dict[str, str]]]:

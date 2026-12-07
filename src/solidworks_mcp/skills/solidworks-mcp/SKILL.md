@@ -223,7 +223,7 @@ trims, pierce points, custom profiles and the cut list table:
   planes, which builds a wrong sketch.
 - **Read the answers with tools.** `get_sketch_lengths` gives a sketch's
   length (Tools > Measure). `get_mass_properties` gives the whole part's
-  mass, after `set_material` (e.g. "1060 Alloy"). `get_body_mass_properties`
+  mass, after `set_material` (e.g. "1060 Alloy"; `remove_material` takes it off). `get_body_mass_properties`
   with a point on one member gives that member alone ("select only this
   segment"); `get_component_mass_properties` each assembly component;
   `override_mass_properties` sets a given mass or centre of mass;

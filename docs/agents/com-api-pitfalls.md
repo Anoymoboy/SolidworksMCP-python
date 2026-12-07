@@ -2845,6 +2845,16 @@ Measured on SOLIDWORKS 2025 (`spikes/references/probe_bounding_box.py`):
   and 39.64 x 28.66 x 5 square to Top Plane. A part holds one box: a second
   insert returns None with status 0.
 
+## 101. Removing a material is setting an empty name
+
+Measured on SOLIDWORKS 2025 (`spikes/materials/probe_remove_material.py`):
+there is no `IPartDoc.DeleteMaterialProperty` in the type library, but
+`IPartDoc.SetMaterialPropertyName2(config, "", "")` takes the material off
+(for every configuration with `config` ""), with or without a library
+name. A 187.2 g Plain Carbon Steel block then reads 24 g (1000 kg/m^3) and
+`GetMaterialPropertyName2` returns "". An empty library with a real name
+leaves the material on.
+
 ## Adapter wiring traps — not COM, same silent-failure shape
 
 These are not SolidWorks issues, but they fail the same way: the code imports, the tests
