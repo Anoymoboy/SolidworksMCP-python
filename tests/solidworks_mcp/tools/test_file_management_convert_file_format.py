@@ -1,0 +1,57 @@
+"""convert_file_format and batch_export as tools, on the mock adapter."""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from solidworks_mcp.adapters import mock_adapter as _mock
+from solidworks_mcp.tools.export import register_export_tools
+from solidworks_mcp.tools.file_management import register_file_management_tools
+
+
+@pytest.fixture(autouse=True)
+def _no_sleep(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def instant(_seconds: float) -> None:
+        return None
+
+    monkeypatch.setattr(_mock.asyncio, "sleep", instant)
+
+
+@pytest.mark.asyncio
+async def test_the_tools(mcp_server, mock_adapter, mock_config, tmp_path: Path) -> None:  # noqa: ANN001
+    await register_file_management_tools(mcp_server, mock_adapter, mock_config)
+    await register_export_tools(mcp_server, mock_adapter, mock_config)
+    tools: dict[str, Any] = {t.name: t.fn for t in await mcp_server.list_tools()}
+    part = tmp_path / "a.sldprt"
+    part.write_bytes(b"sw")
+
+    converted = await tools["convert_file_format"](
+        {"source_file": str(part), "target_format": "step"}
+    )
+    batch = await tools["batch_export"](
+        {
+            "source_directory": str(tmp_path),
+            "output_directory": str(tmp_path / "out"),
+            "export_format": "stl",
+        }
+    )
+    no_format = await tools["batch_export"](
+        {"source_directory": str(tmp_path), "output_directory": str(tmp_path)}
+    )
+    wrong = await tools["convert_file_format"](
+        {"source_file": str(part), "target_format": "pdf"}
+    )
+    missing = await tools["convert_file_format"](
+        {"source_file": str(tmp_path / "none.sldprt"), "target_format": "step"}
+    )
+
+    assert converted["message"] == (
+        f"Converted a.sldprt to step: {tmp_path / 'a.step'} (2048 bytes)"
+    )
+    assert batch["message"] == "Exported 1 of 1 file(s) to stl; 0 skipped, 0 failed"
+    assert no_format["error_type"] == "invalid_input"
+    assert wrong["error_type"] == "invalid_input"
+    assert missing["error_type"] == "not_found"

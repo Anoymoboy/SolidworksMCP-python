@@ -256,7 +256,7 @@ SUPPORT_LEVELS: dict[str, Support] = {
     "remove_appearance": _STABLE,
     "delete_material": _STABLE,
     # export
-    "batch_export": _PLANNED,
+    "batch_export": _STABLE,
     "export_dwg": _EXPORT_FORMAT,
     "export_iges": _EXPORT_FORMAT,
     "export_image": _STABLE,
@@ -273,7 +273,7 @@ SUPPORT_LEVELS: dict[str, Support] = {
     "activate_document": _STABLE,
     "batch_file_operations": _PLANNED,
     "classify_feature_tree": _UNCHECKED,
-    "convert_file_format": _PLANNED,
+    "convert_file_format": _STABLE,
     "get_file_properties": _UNCHECKED,
     "get_model_info": _STABLE,
     "get_selected_entities": _STABLE,

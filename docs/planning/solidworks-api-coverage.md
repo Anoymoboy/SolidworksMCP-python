@@ -45,9 +45,9 @@
 | `classify_feature_tree` | Classifies model family (solid, sheet metal, VBA, assembly, drawing) | Internal classifier |
 | `list_configurations` | Lists configuration names | IModelDoc2::GetConfigurationNames |
 | `manage_file_properties` | Read/update/copy/move/delete file properties | IModelDoc2::CustomPropertyManager |
-| `convert_file_format` | Convert file to another format via export | IModelDoc2::SaveAs4 |
+| `convert_file_format` | Open a file on disk, export it, close it again (active document restored; output checked on disk) | OpenDoc6 + SaveAs3 |
 | `batch_file_operations` | Bulk file lifecycle operations | Filesystem |
-| `batch_export` | Batch-converts directories of SW files | ISldWorks / IModelDoc2::SaveAs4 |
+| `batch_export` | Converts every matching file in a folder (up to 100), per-file results | OpenDoc6 + SaveAs3 |
 
 ### Sketching (`sketching.py`)
 

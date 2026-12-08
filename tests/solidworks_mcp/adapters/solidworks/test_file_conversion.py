@@ -1,0 +1,275 @@
+"""Converting SolidWorks files on disk (``file_conversion``)."""
+
+from __future__ import annotations
+
+import os
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from solidworks_mcp.adapters.base import AdapterResult, AdapterResultStatus
+from solidworks_mcp.adapters.solidworks import file_conversion as fc
+
+
+def _ok(data: Any = None) -> AdapterResult[Any]:
+    return AdapterResult(status=AdapterResultStatus.SUCCESS, data=data)
+
+
+def _bad(error: str | None) -> AdapterResult[Any]:
+    return AdapterResult(status=AdapterResultStatus.ERROR, error=error)
+
+
+class _Fake(fc.SolidWorksFileConversionMixin):
+    """Documents by path; the export writes ``payload`` (nothing when empty)."""
+
+    def __init__(self, open_docs: list[str] | None = None, active: str | None = None):
+        self.docs = list(open_docs or [])
+        self.active = active
+        self.calls: list[tuple[str, Any]] = []
+        self.payload = b"data"
+        self.list_result: AdapterResult[Any] | None = None
+        self.open_error: str | None = None
+        self.export_error: str | None = None
+
+    async def list_open_documents(self) -> AdapterResult[Any]:
+        if self.list_result is not None:
+            return self.list_result
+        return _ok(
+            [
+                {
+                    "title": os.path.basename(p) or "Part1",
+                    "path": p,
+                    "is_active": p == self.active,
+                }
+                for p in self.docs
+            ]
+        )
+
+    async def open_model(self, path: str) -> AdapterResult[Any]:
+        self.calls.append(("open", path))
+        if self.open_error:
+            return _bad(self.open_error)
+        self.docs.append(path)
+        self.active = path
+        return _ok()
+
+    async def activate_document(self, which: str) -> AdapterResult[Any]:
+        self.calls.append(("activate", which))
+        self.active = which
+        return _ok()
+
+    async def export_file(self, path: str, fmt: str) -> AdapterResult[Any]:
+        self.calls.append(("export", (os.path.basename(path), fmt)))
+        if self.export_error:
+            return _bad(self.export_error)
+        if self.payload:
+            Path(path).write_bytes(self.payload)
+        return _ok()
+
+    async def close_model(self, save: bool = False) -> AdapterResult[Any]:
+        self.calls.append(("close", self.active))
+        self.docs.remove(self.active)
+        self.active = None
+        return _ok()
+
+
+def _file(folder: Path, name: str) -> str:
+    path = folder / name
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(b"sw")
+    return str(path)
+
+
+def test_format_and_type_checks(tmp_path: Path) -> None:
+    assert fc.format_name(".STP") == "step"
+    assert fc.format_name("x_b") == "parasolid"
+    with pytest.raises(ValueError, match="target_format must be one of"):
+        fc.format_name("obj")
+    assert fc.source_type("a.SLDASM") == "Assembly"
+    with pytest.raises(ValueError, match="is not a SolidWorks part"):
+        fc.source_type("a.txt")
+    fc.check_pair("Drawing", "pdf")
+    with pytest.raises(
+        ValueError, match="A drawing exports to dwg, jpg, pdf, not step"
+    ):
+        fc.check_pair("Drawing", "step")
+    with pytest.raises(ValueError, match="pdf is for drawings; a part cannot"):
+        fc.check_pair("Part", "pdf")
+
+
+def test_conversion_request(tmp_path: Path) -> None:
+    part = _file(tmp_path, "a.sldprt")
+
+    plain = fc.conversion_request(part, "step")
+    named = fc.conversion_request(part, "parasolid", str(tmp_path / "o" / "b.x_b"))
+    foldered = fc.conversion_request(part, "stl", None, str(tmp_path / "out"))
+
+    assert plain == {
+        "source": part,
+        "kind": "Part",
+        "format": "step",
+        "target": str(tmp_path / "a.step"),
+    }
+    assert named["target"] == str(tmp_path / "o" / "b.x_b")
+    assert foldered["target"] == str(tmp_path / "out" / "a.stl")
+    with pytest.raises(ValueError, match=r"must end in \.step or \.stp"):
+        fc.conversion_request(part, "step", str(tmp_path / "a.igs"))
+    with pytest.raises(FileNotFoundError, match="There is no file"):
+        fc.conversion_request(str(tmp_path / "missing.sldprt"), "step")
+
+
+def test_batch_sources(tmp_path: Path) -> None:
+    top = _file(tmp_path, "a.sldprt")
+    _file(tmp_path, "~$a.sldprt")
+    _file(tmp_path, "notes.txt")
+    _file(tmp_path, "b.slddrw")
+    deep = _file(tmp_path, "sub/c.sldasm")
+
+    assert fc.batch_sources(str(tmp_path), ["*.sldprt"], False) == [top]
+    assert fc.batch_sources(str(tmp_path), [], True) == [
+        top,
+        str(tmp_path / "b.slddrw"),
+        deep,
+    ]
+    assert fc.batch_sources(str(tmp_path), ["*"], False) == [
+        top,
+        str(tmp_path / "b.slddrw"),
+    ]
+    with pytest.raises(FileNotFoundError, match="There is no folder"):
+        fc.batch_sources(str(tmp_path / "none"), [], False)
+
+
+@pytest.mark.asyncio
+async def test_converts_a_closed_file_and_restores_the_active_one(
+    tmp_path: Path,
+) -> None:
+    part = _file(tmp_path, "a.sldprt")
+    fake = _Fake(open_docs=["", "C:/other.sldasm"], active="")
+
+    result = await fake.convert_file_format(part, "step")
+
+    assert result.is_success, result.error
+    assert result.data == {
+        "source_file": part,
+        "target_file": str(tmp_path / "a.step"),
+        "format": "step",
+        "document_type": "Part",
+        "size_bytes": 4,
+        "was_open": False,
+        "closed": True,
+    }
+    assert fake.calls == [
+        ("open", part),
+        ("export", ("a.step", "step")),
+        ("close", part),
+        ("activate", "Part1"),
+    ]
+
+
+@pytest.mark.asyncio
+async def test_an_open_file_stays_open(tmp_path: Path) -> None:
+    drawing = _file(tmp_path, "d.slddrw")
+    (tmp_path / "d.pdf").write_bytes(b"old")
+    fake = _Fake(open_docs=[drawing], active=drawing)
+
+    result = await fake.convert_file_format(drawing, "pdf")
+
+    assert result.data["was_open"] is True and result.data["closed"] is None
+    assert fake.calls == [("activate", drawing), ("export", ("d.pdf", "pdf"))]
+    assert fake.docs == [drawing]
+
+
+@pytest.mark.asyncio
+async def test_failures(tmp_path: Path) -> None:
+    part = _file(tmp_path, "a.sldprt")
+
+    listing = _Fake()
+    listing.list_result = _bad(None)
+    unopened = _Fake()
+    unopened.open_error = "Failed to open model"
+    refused = _Fake()
+    refused.export_error = "boom"
+    empty = _Fake()
+    empty.payload = b""
+
+    no_list = await listing.convert_file_format(part, "step")
+    no_open = await unopened.convert_file_format(part, "step")
+    no_export = await refused.convert_file_format(part, "step")
+    nothing = await empty.convert_file_format(part, "step")
+    bad = await _Fake().convert_file_format(part, "obj")
+
+    assert no_list.error == "Could not list the open documents."
+    assert no_open.error == f"Could not open {part}: Failed to open model"
+    assert no_export.error == f"Could not export {part} to step: boom"
+    assert refused.docs == []
+    assert (
+        nothing.error
+        == f"SOLIDWORKS wrote nothing to {tmp_path / 'a.step'} for {part}."
+    )
+    assert bad.error.startswith("target_format must be one of")
+
+
+@pytest.mark.asyncio
+async def test_batch_export(tmp_path: Path) -> None:
+    src = tmp_path / "src"
+    a = _file(src, "a.sldprt")
+    _file(src, "d.slddrw")
+    c = _file(src, "sub/c.sldasm")
+    out = tmp_path / "out"
+
+    result = await _Fake().batch_export(str(src), str(out), "stl", None, True)
+
+    assert result.is_success
+    assert result.data["counts"] == {
+        "matched": 3,
+        "exported": 2,
+        "skipped": 1,
+        "failed": 0,
+    }
+    assert [e["target_file"] for e in result.data["exported"]] == [
+        str(out / "a.stl"),
+        str(out / "sub" / "c.stl"),
+    ]
+    assert [e["source_file"] for e in result.data["exported"]] == [a, c]
+    assert result.data["skipped"][0]["reason"].startswith("A drawing exports to")
+
+
+@pytest.mark.asyncio
+async def test_batch_export_failures(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    src = tmp_path / "src"
+    _file(src, "a.sldprt")
+    _file(src, "b.sldprt")
+    refused = _Fake()
+    refused.export_error = "boom"
+    some = _Fake()
+    real = some.export_file
+
+    async def first_fails(path: str, fmt: str) -> AdapterResult[Any]:
+        if path.endswith("a.step"):
+            return _bad("boom")
+        return await real(path, fmt)
+
+    some.export_file = first_fails  # type: ignore[method-assign]
+
+    all_failed = await refused.batch_export(str(src), str(tmp_path / "o"), "step")
+    partly = await some.batch_export(str(src), str(tmp_path / "p"), "step")
+    unknown = await _Fake().batch_export(str(src), str(tmp_path / "o"), "obj")
+    none = await _Fake().batch_export(
+        str(src), str(tmp_path / "o"), "step", ["*.slddrw"]
+    )
+    monkeypatch.setattr(fc, "MAX_BATCH", 1)
+    many = await _Fake().batch_export(str(src), str(tmp_path / "o"), "step")
+
+    assert (
+        all_failed.error
+        == f"No file was exported to step: {src / 'a.sldprt'}: Could not export {src / 'a.sldprt'} to step: boom"
+    )
+    assert all_failed.data["counts"]["failed"] == 2
+    assert partly.is_success and partly.data["counts"]["exported"] == 1
+    assert partly.data["failed"][0]["source_file"] == str(src / "a.sldprt")
+    assert unknown.error.startswith("target_format must be one of")
+    assert none.error == f"No SolidWorks files match ['*.slddrw'] in {src}."
+    assert many.error.startswith("2 files match; at most 1 per batch_export")

@@ -27,6 +27,7 @@ from .dxf_import import SolidWorksDxfImportMixin
 from .equations import SolidWorksEquationsMixin
 from .exploded_views import SolidWorksExplodedViewsMixin
 from .features import SolidWorksFeaturesMixin
+from .file_conversion import SolidWorksFileConversionMixin
 from .flow_conditions import SolidWorksFlowConditionsMixin
 from .flow_heat import SolidWorksFlowHeatMixin
 from .flow_lids import SolidWorksFlowLidsMixin
@@ -119,6 +120,7 @@ __all__ = [
     "SolidWorksDisplayStatesMixin",
     "SolidWorksWrapMixin",
     "SolidWorksMassOverrideMixin",
+    "SolidWorksFileConversionMixin",
     "SolidWorksLibraryAppearancesMixin",
     "SolidWorksMaterialLibraryMixin",
     "SolidWorksRayCastingMixin",

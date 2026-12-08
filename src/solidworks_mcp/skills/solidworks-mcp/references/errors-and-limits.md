@@ -38,8 +38,8 @@ it will again.
 mostly batch, template and macro-recording tools, the drafting-standard
 checks (`check_drawing_standards`, `check_drawing_compliance`,
 `analyze_drawing_comprehensive`, `generate_drawing_report`), plus
-`add_annotation`, `analyze_geometry` and
-`batch_export`. Each description names what to use today.
+`add_annotation` and `analyze_geometry`. Each description names what to
+use today.
 
 ## Known faults and how to work around them
 
