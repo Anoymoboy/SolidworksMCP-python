@@ -92,6 +92,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   marked destructive: neither overwrites anything. The tool catalog pages
   carry the new summaries (#82).
 
+### Removed
+
+- Fifteen tools that only ever returned `not_supported` and have no
+  SolidWorks API route: `start_macro_recording`, `stop_macro_recording`,
+  `automation_start_macro_recording`, `automation_stop_macro_recording`,
+  `analyze_macro`, `batch_execute_macros`, `optimize_macro`,
+  `create_macro_library`, `execute_workflow`, `optimize_performance`,
+  `extract_template`, `apply_template`, `batch_apply_template`,
+  `save_to_template_library` and `tutorial_simple_hole` (use
+  `sketch_tutorial_simple_hole`). Recorded macros still run through
+  `execute_macro`.
+
 ### Fixed
 
 - **`create_extrusion`'s reply says what was built** (#209): the end

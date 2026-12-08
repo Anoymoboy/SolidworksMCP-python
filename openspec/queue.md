@@ -33,6 +33,13 @@ release" (the wording is in `docs/agents/tool-description-standard.md`).
 Found while rewriting the descriptions (39), plus `tutorial_simple_hole`
 (40 in all). Their support level is `planned`.
 
+Retired 2026-12-07 (no API route): the macro recording six, the
+two automation recorders, `execute_workflow`, `optimize_performance`,
+`extract_template`, `apply_template`, `batch_apply_template`,
+`save_to_template_library` and `tutorial_simple_hole`. Built since:
+`convert_file_format`, `batch_export`, `get_material_properties` and
+the drawing tools.
+
 - **Drawing analysis (7):** `analyze_drawing_comprehensive`,
   `analyze_drawing_dimensions`, `analyze_drawing_annotations`,
   `check_drawing_compliance`, `analyze_drawing_views`,

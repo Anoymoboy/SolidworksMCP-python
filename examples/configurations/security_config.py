@@ -98,13 +98,11 @@ TOOL_SECURITY_LEVELS = {
         "delete_feature",
         "modify_feature",
         "batch_process_files",
-        "execute_workflow",
     ],
     # System tools - VBA, macros, and file system access
     "system": [
         "generate_vba_code",
         "execute_macro",
-        "start_macro_recording",
         "batch_export",
         "run_system_command",
         "access_file_system",
