@@ -2942,6 +2942,23 @@ Measured on SOLIDWORKS 2025 (`spikes/geometry/probe_rays.py`):
   inside the body gets a leaving hit first. Hit radius, offset and high
   precision changed nothing on a block.
 
+## 107. Library appearances: render materials, byref ids, one target per delete
+
+Measured on SOLIDWORKS 2025 (`spikes/appearance/probe_render_material.py`):
+
+- `IModelDocExtension.CreateRenderMaterial(p2m)` returns an
+  `IRenderMaterial` even for a file that does not exist: check the file
+  first.
+- `AddEntity` takes the model (the whole part), a body or a face; then
+  `AddDisplayStateSpecificRenderMaterial(material, 1, None, id1, id2)` with
+  the ids as byref `VT_I4` variants applies it to this display state.
+- `GetRenderMaterials2(1, None)` reads them back (`FileName`,
+  `GetEntities`). The same file applied to two targets is one render
+  material with two entities.
+- `DeleteDisplayStateSpecificRenderMaterial` needs `VT_ARRAY | VT_I4` ids;
+  with the ids from `GetMaterialIds` it removes one target per call, so
+  delete and read back until the appearance is gone.
+
 ## Adapter wiring traps — not COM, same silent-failure shape
 
 These are not SolidWorks issues, but they fail the same way: the code imports, the tests

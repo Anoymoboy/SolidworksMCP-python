@@ -1,10 +1,10 @@
 # Engineering Data Tools
 
-Read and edit the data drawings, BOMs and analyses are built from: every model dimension by name, measurements between faces, edges and vertices, rays cast at a part, materials (custom ones created and deleted too), custom properties, and sheet-metal flat patterns.
+Read and edit the data drawings, BOMs and analyses are built from: every model dimension by name, measurements between faces, edges and vertices, rays cast at a part, materials (custom ones created and deleted too), library appearances, custom properties, and sheet-metal flat patterns.
 
 > **Prerequisite:** An active Part (or Assembly, for dimensions and measuring) document.
 
-**Total tools in this category: 17**
+**Total tools in this category: 21**
 
 ---
 
@@ -177,6 +177,35 @@ another (`set_material`, `remove_material`).
 
 ```json
 {"name": "Supplier 6082"}
+```
+
+---
+
+### `find_appearances` / `apply_appearance` / `list_appearances` / `remove_appearance`
+
+Library appearances: the textures and finishes (`.p2m` files) shipped with
+SolidWorks, such as brushed aluminum, oak or polished brass. They change how
+the part looks, not its material (`set_material`); a plain colour is
+`set_appearance`.
+
+- `find_appearances` searches the install's library by words in the name or
+  folder (`"brass"`, `"wood oak"`); leave `search` out to list everything.
+- `apply_appearance` puts one on the part (`scope` "part"), the body or the
+  face through a model point (`point_mm`). `appearance` is a name, a
+  folder/name when a name is shared (`"metal/brass/brushed brass"`), or an
+  absolute `.p2m` path. The result is read back.
+- `list_appearances` lists each appearance on the part with its targets:
+  the part, a body by name or a face by area.
+- `remove_appearance` takes one off every target it sits on, or all of them
+  when `appearance` is left out; read back.
+
+Live, on a 40 x 30 x 20 mm block: brushed aluminum on the part and brushed
+brass on the top face (read back as 1200 mm^2) and on the body listed as two
+appearances, brass with two targets; removing brass left only aluminum, and
+removing all left none. Parts only.
+
+```json
+{"appearance": "brushed brass", "scope": "face", "point_mm": [20, 15, 20]}
 ```
 
 ---

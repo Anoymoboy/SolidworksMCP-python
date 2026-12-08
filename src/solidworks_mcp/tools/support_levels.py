@@ -250,6 +250,10 @@ SUPPORT_LEVELS: dict[str, Support] = {
     "remove_material": _STABLE,
     "create_material": _STABLE,
     "cast_rays": _STABLE,
+    "find_appearances": _STABLE,
+    "apply_appearance": _STABLE,
+    "list_appearances": _STABLE,
+    "remove_appearance": _STABLE,
     "delete_material": _STABLE,
     # export
     "batch_export": _PLANNED,

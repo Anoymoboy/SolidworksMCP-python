@@ -981,6 +981,45 @@ DEFAULT_RULES: tuple[ErrorRule, ...] = (
     ErrorRule(
         error_type=INVALID_INPUT,
         hint=(
+            "Name a library appearance (find_appearances lists them), with its "
+            "folder when several share the name; give point_mm on the body or face "
+            "for those scopes and none for the part."
+        ),
+        patterns=(
+            r"point_mm picks a body or face; leave it out",
+            r"point_mm \(three numbers, mm\) picks the",
+            r"names \d+ appearances \(",
+            r"appearance is a name; leave it out",
+        ),
+    ),
+    ErrorRule(
+        error_type="not_found",
+        hint=(
+            "find_appearances lists the library; list_appearances what the part "
+            "carries."
+        ),
+        patterns=(
+            r"No appearance '.*' in the library",
+            r"There is no appearance file",
+            r"The part carries no appearance",
+            r"appearance library has no \.p2m files",
+        ),
+    ),
+    ErrorRule(
+        error_type=OPERATION_FAILED,
+        hint=(
+            "Check the point is on the body or face (list_faces), then apply again; "
+            "list_appearances shows what the part carries."
+        ),
+        patterns=(
+            r"SOLIDWORKS would not take the (part|body|face) for the appearance",
+            r"SOLIDWORKS did not apply .* to the (part|body|face)",
+            r"SOLIDWORKS did not remove the appearance",
+        ),
+    ),
+    ErrorRule(
+        error_type=INVALID_INPUT,
+        hint=(
             "Give 1 to 100 rays, each with origin_mm and direction as three "
             "numbers (mm), the direction not zero."
         ),

@@ -3820,6 +3820,46 @@ class SolidWorksAdapter(ABC):
         """
         return self._not_implemented("remove_material")
 
+    async def find_appearances(
+        self, search: str | None = None
+    ) -> AdapterResult[dict[str, Any]]:
+        """Search the installed appearance (``.p2m``) library.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``appearances`` (name, folder, file),
+            ``count``, ``total`` and ``truncated``.
+        """
+        return self._not_implemented("find_appearances")
+
+    async def apply_appearance(
+        self, appearance: str, scope: str = "part", point_mm: list[float] | None = None
+    ) -> AdapterResult[dict[str, Any]]:
+        """Apply a library appearance to the part, or the body or face through a point.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``appearance``, ``file``, ``scope``,
+            ``target`` and ``appearances`` (read back).
+        """
+        return self._not_implemented("apply_appearance")
+
+    async def list_appearances(self) -> AdapterResult[dict[str, Any]]:
+        """The library appearances the active part carries, with their targets.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``appearances`` and ``count``.
+        """
+        return self._not_implemented("list_appearances")
+
+    async def remove_appearance(
+        self, appearance: str | None = None
+    ) -> AdapterResult[dict[str, Any]]:
+        """Remove one library appearance (every target), or all of them.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``removed`` and ``appearances`` left.
+        """
+        return self._not_implemented("remove_appearance")
+
     async def cast_rays(
         self, rays: list[dict[str, Any]]
     ) -> AdapterResult[dict[str, Any]]:

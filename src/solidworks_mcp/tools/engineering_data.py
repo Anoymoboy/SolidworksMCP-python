@@ -7,7 +7,7 @@ the adapter's own result - nothing here is simulated.
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Literal
 
 from fastmcp import FastMCP
 from pydantic import Field
@@ -223,6 +223,64 @@ class DeleteMaterialInput(CompatInput):
     name: str = Field(description="The material's name", min_length=1)
     library: str = Field(
         default="MCP Materials", min_length=1, description="The library it is in"
+    )
+
+
+class FindAppearancesInput(CompatInput):
+    """Input schema for searching the appearance library.
+
+    Attributes:
+        search (str | None): Words in the name or folder.
+    """
+
+    search: str | None = Field(
+        default=None,
+        description="Words in the name or folder, e.g. 'brushed aluminum' or 'wood'; "
+        "all appearances when omitted",
+    )
+
+
+class ApplyAppearanceInput(CompatInput):
+    """Input schema for applying a library appearance.
+
+    Attributes:
+        appearance (str): Library name, folder/name, or a .p2m path.
+        scope (str): part, body or face.
+        point_mm (list[float] | None): A point on the body or face.
+    """
+
+    appearance: str = Field(
+        min_length=1,
+        description="Library name ('brushed aluminum'), with its folder when "
+        "several share it ('aluminum/brushed aluminum'), or a full .p2m path; "
+        "find_appearances lists them",
+    )
+    scope: Literal["part", "body", "face"] = Field(
+        default="part",
+        description="The whole part, or the body or face through point_mm",
+    )
+    point_mm: list[float] | None = Field(
+        default=None,
+        min_length=3,
+        max_length=3,
+        description="A point [x, y, z] mm on the body or face; not for the part",
+    )
+
+
+class ListAppearancesInput(CompatInput):
+    """Input schema for listing the part's library appearances (no fields)."""
+
+
+class RemoveAppearanceInput(CompatInput):
+    """Input schema for removing library appearances.
+
+    Attributes:
+        appearance (str | None): The appearance; all when omitted.
+    """
+
+    appearance: str | None = Field(
+        default=None,
+        description="The appearance's name or .p2m path; every appearance when omitted",
     )
 
 
@@ -655,6 +713,120 @@ async def register_engineering_data_tools(
         return _success(result, f"Deleted {input_data.name} from {input_data.library}")
 
     @mcp.tool()
+    async def find_appearances(
+        input_data: FindAppearancesInput | None = None,
+    ) -> dict[str, Any]:
+        """Search SOLIDWORKS's appearance library (brushed metals, plastics, wood, glass).
+
+        Lists the library appearances (.p2m files) `apply_appearance` takes, by
+        words in their name or folder. Read-only. Needs: SOLIDWORKS connected.
+        Returns: `data` with `appearances` (`name`, `folder`, `file`), `count`,
+        `total` and `truncated` (more than 200 found).
+
+        Args:
+            input_data: `search` (optional).
+
+        Returns:
+            dict[str, Any]: The matching appearances.
+        """
+        input_data = normalize_input(
+            input_data or FindAppearancesInput(), FindAppearancesInput
+        )
+        _supports("find_appearances")
+        result = await adapter.find_appearances(input_data.search)
+        require_success(result, context="Failed to search the appearance library")
+        data = result.data or {}
+        return _success(
+            result,
+            f"Found {data.get('count', 0)} of {data.get('total', 0)} appearances",
+        )
+
+    @mcp.tool()
+    async def apply_appearance(input_data: ApplyAppearanceInput) -> dict[str, Any]:
+        """Apply a library appearance (a texture and finish, e.g. brushed aluminum).
+
+        Puts a SOLIDWORKS library appearance on the active part, or on the body
+        or face through `point_mm`. It is how the model looks, not its material
+        (`set_material`); for a plain colour use `set_appearance`. The
+        appearance is read back on its target. Needs: an active part. Changes:
+        the part's appearances. Returns: `data` with `appearance`, `file`,
+        `target` and `appearances` (all the part carries).
+
+        Args:
+            input_data: `appearance` is required; `scope` ("part") and
+                `point_mm` (body and face) have defaults.
+
+        Returns:
+            dict[str, Any]: The appearance applied.
+        """
+        input_data = normalize_input(input_data, ApplyAppearanceInput)
+        _supports("apply_appearance")
+        result = await adapter.apply_appearance(
+            input_data.appearance, input_data.scope, input_data.point_mm
+        )
+        require_success(result, context="Failed to apply the appearance")
+        data = result.data or {}
+        return _success(
+            result, f"Applied {data.get('appearance')} to the {input_data.scope}"
+        )
+
+    @mcp.tool()
+    async def list_appearances(
+        input_data: ListAppearancesInput | None = None,
+    ) -> dict[str, Any]:
+        """List the library appearances on the active part and what each covers.
+
+        Each appearance has its `name`, `file` and `targets`: the part, a body
+        by name or a face by area. Plain colours (`set_appearance`) are not
+        listed. Read-only. Needs: an active part. Returns: `data` with
+        `appearances` and `count`.
+
+        Args:
+            input_data: Nothing is required.
+
+        Returns:
+            dict[str, Any]: The part's appearances.
+        """
+        normalize_input(input_data, ListAppearancesInput)
+        _supports("list_appearances")
+        result = await adapter.list_appearances()
+        require_success(result, context="Failed to list the appearances")
+        return _success(
+            result,
+            f"The part carries {(result.data or {}).get('count', 0)} appearance(s)",
+        )
+
+    @mcp.tool()
+    async def remove_appearance(
+        input_data: RemoveAppearanceInput | None = None,
+    ) -> dict[str, Any]:
+        """Remove a library appearance from the active part (every target), or all.
+
+        The removal is read back. Needs: an active part carrying the
+        appearance. Changes: the part's appearances. Returns: `data` with
+        `removed` (names) and `appearances` (what is left).
+
+        Args:
+            input_data: `appearance` (optional; all when omitted).
+
+        Returns:
+            dict[str, Any]: The appearances removed.
+        """
+        input_data = normalize_input(
+            input_data or RemoveAppearanceInput(), RemoveAppearanceInput
+        )
+        _supports("remove_appearance")
+        result = await adapter.remove_appearance(input_data.appearance)
+        require_success(result, context="Failed to remove the appearance")
+        removed = (result.data or {}).get("removed") or []
+        return _success(
+            result,
+            f"Removed {', '.join(removed)}"
+            if removed
+            else "The part had no appearance",
+        )
+
+    @mcp.tool()
     async def set_appearance(input_data: SetAppearanceInput) -> dict[str, Any]:
         """Colour the active part, one body or one face, e.g. "#C0C0C0" or [200, 30, 30].
 
@@ -896,4 +1068,4 @@ async def register_engineering_data_tools(
         written = (result.data or {}).get("file_path")
         return _success(result, f"Exported the flat pattern to {written}")
 
-    return 17
+    return 21

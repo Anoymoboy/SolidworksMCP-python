@@ -3238,6 +3238,37 @@ class ConnectionPoolAdapter(SolidWorksAdapter):
             lambda adapter: adapter.remove_material(configuration),
         )
 
+    async def find_appearances(
+        self, search: str | None = None
+    ) -> AdapterResult[dict[str, Any]]:
+        """find_appearances using pool."""
+        return await self._execute_with_pool(
+            "find_appearances", lambda adapter: adapter.find_appearances(search)
+        )
+
+    async def apply_appearance(
+        self, appearance: str, scope: str = "part", point_mm: list[float] | None = None
+    ) -> AdapterResult[dict[str, Any]]:
+        """apply_appearance using pool."""
+        return await self._execute_with_pool(
+            "apply_appearance",
+            lambda adapter: adapter.apply_appearance(appearance, scope, point_mm),
+        )
+
+    async def list_appearances(self) -> AdapterResult[dict[str, Any]]:
+        """list_appearances using pool."""
+        return await self._execute_with_pool(
+            "list_appearances", lambda adapter: adapter.list_appearances()
+        )
+
+    async def remove_appearance(
+        self, appearance: str | None = None
+    ) -> AdapterResult[dict[str, Any]]:
+        """remove_appearance using pool."""
+        return await self._execute_with_pool(
+            "remove_appearance", lambda adapter: adapter.remove_appearance(appearance)
+        )
+
     async def cast_rays(
         self, rays: list[dict[str, Any]]
     ) -> AdapterResult[dict[str, Any]]:
