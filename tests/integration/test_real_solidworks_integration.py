@@ -154,8 +154,6 @@ async def test_real_registered_tool_catalog_snapshot(
         # Automation / templates / macros / drawing analysis
         "batch_process_files",
         "generate_vba_extrusion",
-        "extract_template",
-        "start_macro_recording",
         "analyze_drawing_comprehensive",
     }
 

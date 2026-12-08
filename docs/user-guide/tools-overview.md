@@ -67,7 +67,7 @@ The SolidWorks MCP Server provides 357 specialized tools for CAD automation. Thi
 
     ---
 
-    Template creation, extraction, application, comparison, and library management.
+    Template comparison and the template library.
 
     [**6 tools available** :octicons-arrow-right-24:](#template-management)
 
@@ -75,7 +75,7 @@ The SolidWorks MCP Server provides 357 specialized tools for CAD automation. Thi
 
     ---
 
-    Macro recording, playback, analysis, optimization, and library creation.
+    Running a recorded SolidWorks macro.
 
     [**7 tools available** :octicons-arrow-right-24:](#macro-recording)
 
@@ -158,24 +158,24 @@ The SolidWorks MCP Server provides 357 specialized tools for CAD automation. Thi
 | Category | Tool Count | Complexity Level | Primary Use Case |
 |----------|------------|------------------|------------------|
 | **Modeling** | 45 | High | Part/assembly creation and modification, mates listed, edited and deleted, exploded views (several per configuration), component patterns and mirrors |
-| **Sketching** | 28 | Medium | 2D geometry and constraint management |
+| **Sketching** | 27 | Medium | 2D geometry and constraint management |
 | **Drawing** | 38 | Medium | Technical documentation creation |
 | **Drawing Analysis** | 8 | Medium | Quality assurance and compliance |
 | **Drawing Automation** | 7 | Medium | Model dimensions without overlaps, BOMs, sheet scale, A3 drawing packages, GD&T frames and datum tags |
 | **Engineering Data** | 21 | Medium | Dimensions, measuring, materials, appearances and properties |
 | **Analysis** | 8 | High | Engineering validation and analysis |
 | **Export** | 18 | Low | File format conversion and sharing (Parasolid, 3MF, ACIS, AMF, IFC and VDA-FS read back) |
-| **Automation** | 7 | High | Workflow orchestration and batch processing |
+| **Automation** | 3 | High | VBA generation and batch processing |
 | **File Management** | 23 | Low | File operations, STEP/IGES/Parasolid and DXF/DWG import, session, and organization |
 | **VBA Generation** | 10 | Very High | Complex operation automation |
-| **Template Management** | 6 | Medium | Standardization and reuse |
-| **Macro Recording** | 7 | High | Workflow capture and optimization |
+| **Template Management** | 2 | Medium | Template comparison and listing |
+| **Macro Recording** | 1 | High | Running a recorded macro |
 | **Docs Discovery** | 2 | Medium | API and COM discovery workflows |
 | **Part Features** | 13 | Medium | Shells, drafts, ribs, wraps, scaling, linear patterns, holes, threads, combine and split, revolved, swept and lofted cuts, judged by their measured change |
 | **Configurations** | 15 | Medium | Variants of a part, dimension values per configuration, design tables, and equations, read back |
 | **Simulation** | 42 | High | Static, frequency, buckling, steady and transient thermal, fatigue and motion studies on parts and assemblies, internal flow, frames, contacts, bolts and pins, and changing a setup |
 
-**Total: 367 Tools**
+**Total: 352 Tools**
 
 ## Tool Design Principles
 
@@ -289,9 +289,9 @@ result = await batch_process_files(
 
 #### Advanced Automation
 
-- Workflow orchestration: `execute_workflow()`, `generate_vba_code()`
-- Template management: `extract_template()`, `apply_template()`
-- Macro optimization: `optimize_macro()`, `analyze_macro()`
+- VBA generation: `generate_vba_code()`
+- Template management: `compare_templates()`
+- Macros: `execute_macro()`
 
 ### By Security Level
 
@@ -538,7 +538,6 @@ await export_stl(
 | Tool Name | Description | Complexity | Use Case |
 |-----------|-------------|------------|----------|
 | `generate_macro` | Create VBA macro code | High | Complex operations |
-| `optimize_macro` | Optimize existing macros | High | Performance tuning |
 | `macro_to_api` | Convert macro to API calls | High | Code modernization |
 | `validate_syntax` | Check VBA syntax | Medium | Code validation |
 | `execute_vba` | Run VBA code safely | High | Custom operations |
@@ -555,25 +554,21 @@ await export_stl(
 | Tool Name | Description | Complexity | Use Case |
 |-----------|-------------|------------|----------|
 | `create_template` | Create document templates | Medium | Standardization |
-| `apply_template` | Apply templates to docs | Low | Consistency |
-| `extract_template` | Extract template from doc | Medium | Template creation |
 | `validate_template` | Check template integrity | Medium | Quality control |
 | `template_library` | Manage template collections | High | Organization |
 | `compare_templates` | Compare template versions | Medium | Version control |
 
 ## Macro Recording {#macro-recording}
 
-:material-record: **7 Tools** | Macro automation
+:material-record: **1 Tool** | Macro automation
 
 | Tool Name | Description | Complexity | Use Case |
 |-----------|-------------|------------|----------|
 | `start_recording` | Begin macro recording | Low | Capture workflows |
 | `stop_recording` | End macro recording | Low | Save captured actions |
-| `playback_macro` | Execute recorded macro | Medium | Automation replay |
 | `edit_macro` | Modify macro code | High | Customization |
 | `optimize_recording` | Improve macro efficiency | High | Performance |
 | `macro_analysis` | Analyze macro quality | Medium | Code review |
-| `create_macro_library` | Build macro collections | High | Organization |
 | `share_macros` | Export/import macros | Medium | Collaboration |
 
 ## Drawing Analysis {#drawing-analysis}

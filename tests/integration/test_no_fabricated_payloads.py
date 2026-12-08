@@ -35,7 +35,6 @@ TOOLS_DIR = (
 #: disk. Anything NOT on this list that skips the adapter is fabricating.
 ADAPTER_FREE_TOOLS = {
     "get_mass_properties",  # delegates to calculate_mass_properties
-    "stop_macro_recording",
     "discover_solidworks_docs",
     "search_solidworks_api_help",
     # Same local-index reads as search_solidworks_api_help, narrower queries.
@@ -55,24 +54,14 @@ ADAPTER_FREE_TOOLS = {
     "generate_vba_code",  # emits a labelled skeleton and says so
     # These refuse honestly instead of inventing a result.
     "check_drawing_standards",
-    "execute_workflow",
-    "optimize_performance",
-    "analyze_macro",
-    "batch_execute_macros",
-    "optimize_macro",
-    "create_macro_library",
-    "apply_template",
-    "batch_apply_template",
     # File-level work that needs no SolidWorks session: comparisons read the
     # files, and the template tools copy a model to a template file.
     "compare_drawing_versions",
     "compare_templates",
     "create_template",
-    "extract_template",
     # The template library is a JSON file on disk: these read and write it, and
     # stat the referenced template files. No SolidWorks session involved.
     "list_template_library",
-    "save_to_template_library",
 }
 
 
@@ -173,8 +162,7 @@ def _tools_with_fabricated_fallback() -> set[str]:
                         continue
                     if "adapter." in text or "result" in text:
                         continue
-                    # Qualified by file: two modules define start_macro_recording
-                    # and only one of them fabricates.
+                    # Qualified by file: two modules may define the same name.
                     offenders.add(f"{path.name}::{node.name}")
     return offenders
 
