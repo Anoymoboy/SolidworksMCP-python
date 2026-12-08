@@ -1014,20 +1014,26 @@ async def register_file_management_tools(
 
     @mcp.tool()
     async def convert_file_format(input_data: FormatConversionInput) -> dict[str, Any]:
-        """Convert a SolidWorks file on disk to another format without opening it first.
+        """Convert a SolidWorks part, assembly or drawing on disk to another format.
 
-        Not available yet: no adapter implements it, so every call returns an error with
-        `error_type: "not_supported"`. It is planned for a future release. Today, open
-        the file with `open_model` and use `save_as` or an `export_*` tool such as
-        `export_step`. Changes: once available, writes the converted file. Returns: once
-        available, the converted file under `data`.
+        One call instead of `open_model`, an `export_*` tool and `close_model`.
+        The file is opened silently, exported and closed again; a file that was
+        already open is exported where it is and stays open, and the document
+        that was active before is active again afterwards. `target_format` is
+        step, iges, stl, parasolid, sat, 3mf, amf, ifc, vda, glb or jpg for a
+        part or assembly; pdf, dwg or jpg for a drawing. The output goes beside
+        the source with the format's extension unless `target_file` names it
+        (an existing file is replaced). The written file is checked on disk.
+        Changes: writes the converted file. Returns: `data` with `source_file`,
+        `target_file`, `format`, `document_type`, `size_bytes` and `was_open`.
 
         Args:
             input_data: The conversion. `source_file` and `target_format` are
-                required; `target_file`, `quality` and `units` have defaults.
+                required; `target_file` (or `output_path`) is optional.
+                `quality`, `units` and `conversion_options` are not used.
 
         Returns:
-            dict[str, Any]: The conversion, or a `not_supported` error.
+            dict[str, Any]: The file written.
         """
         input_data = _coerce_input(FormatConversionInput, input_data)
         require_capability(
@@ -1036,11 +1042,20 @@ async def register_file_management_tools(
             "Active adapter does not support convert_file_format; "
             f"{input_data.source_file} was not converted.",
         )
-        result = await adapter.convert_file_format(input_data.model_dump())
+        result = await adapter.convert_file_format(
+            input_data.source_file,
+            input_data.target_format,
+            input_data.target_file or input_data.output_path,
+        )
         require_success(result, "Failed to convert file format")
+        data = result.data or {}
         return {
             "status": "success",
-            "message": "File converted successfully",
+            "message": (
+                f"Converted {os.path.basename(str(data.get('source_file')))} to "
+                f"{data.get('format')}: {data.get('target_file')} "
+                f"({data.get('size_bytes')} bytes)"
+            ),
             "data": result.data,
             "execution_time": result.execution_time,
         }

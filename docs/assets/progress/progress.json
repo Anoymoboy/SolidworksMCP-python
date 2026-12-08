@@ -2,10 +2,10 @@
  "tools": {
   "total": 367,
   "by_level": {
-   "stable": 309,
+   "stable": 311,
    "beta": 21,
    "experimental": 9,
-   "planned": 28
+   "planned": 26
   },
   "list": [
    {
@@ -704,8 +704,8 @@
    {
     "name": "batch_export",
     "family": "export",
-    "level": "planned",
-    "reason": "no adapter implements it yet.",
+    "level": "stable",
+    "reason": "",
     "summary": "Export every matching SolidWorks file in a folder to one format."
    },
    {
@@ -816,9 +816,9 @@
    {
     "name": "convert_file_format",
     "family": "file_management",
-    "level": "planned",
-    "reason": "no adapter implements it yet.",
-    "summary": "Convert a SolidWorks file on disk to another format without opening it first."
+    "level": "stable",
+    "reason": "",
+    "summary": "Convert a SolidWorks part, assembly or drawing on disk to another format."
    },
    {
     "name": "convert_to_sheet_metal",

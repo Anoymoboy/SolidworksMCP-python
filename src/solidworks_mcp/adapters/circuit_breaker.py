@@ -3991,6 +3991,50 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
             error_results_are_failures=False,
         )
 
+    async def convert_file_format(
+        self,
+        source_file: str,
+        target_format: str,
+        target_file: str | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """convert_file_format through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "convert_file_format",
+            lambda: self.adapter.convert_file_format(
+                source_file, target_format, target_file
+            ),
+            input_dict={
+                "source_file": source_file,
+                "target_format": target_format,
+                "target_file": target_file,
+            },
+            error_results_are_failures=False,
+        )
+
+    async def batch_export(
+        self,
+        source_directory: str,
+        output_directory: str,
+        target_format: str,
+        patterns: list[str] | None = None,
+        recursive: bool = False,
+    ) -> AdapterResult[dict[str, Any]]:
+        """batch_export through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "batch_export",
+            lambda: self.adapter.batch_export(
+                source_directory, output_directory, target_format, patterns, recursive
+            ),
+            input_dict={
+                "source_directory": source_directory,
+                "output_directory": output_directory,
+                "target_format": target_format,
+                "patterns": patterns,
+                "recursive": recursive,
+            },
+            error_results_are_failures=False,
+        )
+
     async def get_material_properties(
         self, configuration: str | None = None
     ) -> AdapterResult[dict[str, Any]]:

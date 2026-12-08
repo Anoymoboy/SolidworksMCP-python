@@ -1020,6 +1020,46 @@ DEFAULT_RULES: tuple[ErrorRule, ...] = (
     ErrorRule(
         error_type=INVALID_INPUT,
         hint=(
+            "Parts and assemblies convert to step, iges, stl, parasolid, sat, 3mf, "
+            "amf, ifc, vda, glb or jpg; drawings to pdf, dwg or jpg. A target_file "
+            "must carry the format's extension."
+        ),
+        patterns=(
+            r"target_format must be one of: ",
+            r"is not a SolidWorks part, assembly or drawing \(",
+            r"A drawing exports to .*, not ",
+            r"is for drawings; a (part|assembly) cannot export it",
+            r"target_file must end in ",
+            r"files match; at most \d+ per batch_export",
+        ),
+    ),
+    ErrorRule(
+        error_type="not_found",
+        hint=(
+            "Give the full path of an existing file or folder; file_patterns "
+            "decides which files a folder offers (*.sldprt, *.sldasm, *.slddrw)."
+        ),
+        patterns=(
+            r"^There is no (file|folder) ",
+            r"No SolidWorks files match ",
+        ),
+    ),
+    ErrorRule(
+        error_type=OPERATION_FAILED,
+        hint=(
+            "Open the file with open_model to see why SolidWorks refuses it (a "
+            "missing reference, a newer version, a PDM file not checked out), "
+            "then export it with an export_* tool."
+        ),
+        patterns=(
+            r"SOLIDWORKS wrote nothing to ",
+            r"Could not (open|export) .*\.sld(prt|asm|drw)",
+            r"No file was exported to ",
+        ),
+    ),
+    ErrorRule(
+        error_type=INVALID_INPUT,
+        hint=(
             "Give 1 to 100 rays, each with origin_mm and direction as three "
             "numbers (mm), the direction not zero."
         ),

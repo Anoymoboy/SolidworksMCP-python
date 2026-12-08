@@ -3820,6 +3820,36 @@ class SolidWorksAdapter(ABC):
         """
         return self._not_implemented("remove_material")
 
+    async def convert_file_format(
+        self,
+        source_file: str,
+        target_format: str,
+        target_file: str | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Convert a SolidWorks file on disk to another format.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``source_file``, ``target_file``,
+            ``format``, ``size_bytes`` and ``was_open``.
+        """
+        return self._not_implemented("convert_file_format")
+
+    async def batch_export(
+        self,
+        source_directory: str,
+        output_directory: str,
+        target_format: str,
+        patterns: list[str] | None = None,
+        recursive: bool = False,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Convert every matching SolidWorks file in a folder to one format.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``exported``, ``skipped``,
+            ``failed`` and ``counts``.
+        """
+        return self._not_implemented("batch_export")
+
     async def get_material_properties(
         self, configuration: str | None = None
     ) -> AdapterResult[dict[str, Any]]:

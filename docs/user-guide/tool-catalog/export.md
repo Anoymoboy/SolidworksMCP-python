@@ -287,7 +287,15 @@ by hand), `toward_viewer` (model coordinates), `scale` and `display_mode`.
 
 ### `batch_export`
 
-Export every matching SolidWorks file in a folder to one format.
+Export every matching SolidWorks file in a folder to one format, each opened
+silently, exported and closed again (as `convert_file_format`). Drawings are
+skipped for model formats and parts and assemblies for pdf and dwg. Files go to
+`output_directory` under the same sub-folders; one failing file is reported
+and the rest go on. At most 100 files per call. Returns `exported`, `skipped`,
+`failed` and `counts`.
+
+Live: a folder holding a 40 x 30 x 20 mm block and a 30 x 30 x 10 mm plate
+gave two STL files whose bounding boxes measured exactly those sizes.
 
 **Prerequisite:** Writable source and output directories
 
@@ -308,8 +316,9 @@ Export every matching SolidWorks file in a folder to one format.
 
 ```json
 {
-  "source_directory": "C:\\Temp\\mcp_demo",
-  "output_directory": "C:\\Temp\\mcp_demo\\exports"
+  "source_directory": "C:/Temp/mcp_demo",
+  "output_directory": "C:/Temp/mcp_demo/exports",
+  "format_type": "step"
 }
 ```
 

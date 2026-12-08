@@ -3238,6 +3238,36 @@ class ConnectionPoolAdapter(SolidWorksAdapter):
             lambda adapter: adapter.remove_material(configuration),
         )
 
+    async def convert_file_format(
+        self,
+        source_file: str,
+        target_format: str,
+        target_file: str | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """convert_file_format using pool."""
+        return await self._execute_with_pool(
+            "convert_file_format",
+            lambda adapter: adapter.convert_file_format(
+                source_file, target_format, target_file
+            ),
+        )
+
+    async def batch_export(
+        self,
+        source_directory: str,
+        output_directory: str,
+        target_format: str,
+        patterns: list[str] | None = None,
+        recursive: bool = False,
+    ) -> AdapterResult[dict[str, Any]]:
+        """batch_export using pool."""
+        return await self._execute_with_pool(
+            "batch_export",
+            lambda adapter: adapter.batch_export(
+                source_directory, output_directory, target_format, patterns, recursive
+            ),
+        )
+
     async def get_material_properties(
         self, configuration: str | None = None
     ) -> AdapterResult[dict[str, Any]]:

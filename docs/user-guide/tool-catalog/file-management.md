@@ -170,7 +170,17 @@ Read or change the file-level properties of a SolidWorks file on disk.
 
 ### `convert_file_format`
 
-Convert a SolidWorks file on disk to another format without opening it first.
+Convert a SolidWorks part, assembly or drawing on disk to another format in
+one call: the file is opened silently, exported and closed again. A file that
+was already open is exported where it is and stays open, and the document that
+was active before is active again afterwards. Parts and assemblies go to step,
+iges, stl, parasolid, sat, 3mf, amf, ifc, vda, glb or jpg; drawings to pdf,
+dwg or jpg. The output goes beside the source with the format's extension
+unless `target_file` names it. The written file is checked on disk.
+
+Live: a closed 40 x 30 x 20 mm block went to an ISO-10303-21 STEP file and
+was closed again while an unsaved part stayed active; an already open plate
+stayed open after its STEP export.
 
 **Prerequisite:** Valid source file path
 
@@ -192,8 +202,8 @@ Convert a SolidWorks file on disk to another format without opening it first.
 
 ```json
 {
-  "source_file": "example",
-  "target_format": "example"
+  "source_file": "C:/Parts/bracket.SLDPRT",
+  "target_format": "step"
 }
 ```
 

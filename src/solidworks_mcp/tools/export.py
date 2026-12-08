@@ -781,30 +781,49 @@ async def register_export_tools(
     async def batch_export(input_data: BatchExportInput) -> dict[str, Any]:
         """Export every matching SolidWorks file in a folder to one format.
 
-        Not available yet: no adapter implements it, so every call returns an error with
-        `error_type: "not_supported"`. It is planned for a future release. Today, open
-        each file with `open_model` and use an `export_*` tool. Changes: once available,
-        writes one exported file per source file. Returns: once available, a per-file
-        result under `data`.
+        Each file is opened silently, exported and closed again (a file already
+        open stays open), so SolidWorks ends as it started. Formats as
+        `convert_file_format`: drawings are skipped for model formats and parts
+        and assemblies for pdf and dwg. Files go to `output_directory` under the
+        same sub-folders, named after the source. One failing file is reported
+        and the rest go on. At most 100 files per call. Changes: writes one file
+        per exported source. Returns: `data` with `exported` (each file's
+        `target_file` and `size_bytes`), `skipped`, `failed` and `counts`.
 
         Args:
-            input_data: The batch. `source_directory` and `output_directory` are
-                required; `format_type`, `file_pattern` and `recursive` have
-                defaults.
+            input_data: The batch. `source_directory`, `output_directory` and
+                `format_type` (or `export_format`) are required; `file_patterns`
+                (or `file_pattern`) defaults to parts, assemblies and drawings, and
+                `recursive` (or `include_subdirectories`) to false.
 
         Returns:
-            dict[str, Any]: The results, or a `not_supported` error.
+            dict[str, Any]: The files exported, skipped and failed.
         """
         require_capability(
             adapter,
             "batch_export",
             "Active adapter does not support batch_export; no files were exported.",
         )
-        result = await adapter.batch_export(input_data.model_dump())
+        if not input_data.format_type:
+            raise InvalidInputError(
+                "format_type is required, e.g. step, stl, parasolid or pdf."
+            )
+        result = await adapter.batch_export(
+            input_data.source_directory,
+            input_data.output_directory,
+            input_data.format_type,
+            list(input_data.file_patterns),
+            input_data.recursive or input_data.include_subdirectories,
+        )
         require_success(result, "Batch export failed")
+        counts = (result.data or {}).get("counts", {})
         return {
             "status": "success",
-            "message": f"Batch export completed to {input_data.format_type} format",
+            "message": (
+                f"Exported {counts.get('exported', 0)} of {counts.get('matched', 0)} "
+                f"file(s) to {(result.data or {}).get('format')}; "
+                f"{counts.get('skipped', 0)} skipped, {counts.get('failed', 0)} failed"
+            ),
             "data": result.data,
             "execution_time": result.execution_time,
         }

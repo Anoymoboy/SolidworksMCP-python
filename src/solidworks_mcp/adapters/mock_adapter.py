@@ -33,6 +33,7 @@ from .mock_surfacing import MockSurfacingMixin
 from .mock_weldments import MockWeldmentsMixin
 from .solidworks.drawing_standard import gtol_problem
 from .solidworks.features import _AXIS_PLANE_PAIRS
+from .solidworks.file_conversion import SolidWorksFileConversionMixin
 from .solidworks.io import _normalise_unit_system as _normalise_mock_unit_system
 from .solidworks.sheet_metal import (
     bend_calculation_spec,
@@ -172,7 +173,12 @@ def ntpath_stem(path: str) -> str:
     return ntpath.splitext(ntpath.basename(path))[0] or "Form"
 
 
-class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAdapter):
+class MockSolidWorksAdapter(
+    MockSurfacingMixin,
+    MockWeldmentsMixin,
+    SolidWorksFileConversionMixin,
+    SolidWorksAdapter,
+):
     """Mock adapter that simulates SolidWorks operations.
 
     Args:
@@ -5440,12 +5446,23 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
             else:
                 out.write_bytes(_ef.mock_file(format_lower))
 
+        self._exported_paths = getattr(self, "_exported_paths", set())
+        self._exported_paths.add(os.path.abspath(file_path))
         return AdapterResult(
             status=AdapterResultStatus.SUCCESS,
             data=None,
             execution_time=delay,
             metadata={"exported_format": format_type, "file_path": file_path},
         )
+
+    def _written_size(self, path: str) -> int | None:
+        """A file the mock wrote, or a placeholder size for one it only pretended to."""
+        size = SolidWorksFileConversionMixin._written_size(self, path)
+        if size is None and os.path.abspath(path) in getattr(
+            self, "_exported_paths", set()
+        ):
+            return 2048
+        return size
 
     async def get_dimension(self, name: str) -> AdapterResult[float]:
         """Mock getting a dimension value.
