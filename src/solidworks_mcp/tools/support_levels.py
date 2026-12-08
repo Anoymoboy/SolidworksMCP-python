@@ -93,7 +93,7 @@ SUPPORT_LEVELS: dict[str, Support] = {
     ),
     "check_interference": _beta("`include_hidden` has no effect."),
     "get_mass_properties": _STABLE,
-    "get_material_properties": _PLANNED,
+    "get_material_properties": _STABLE,
     "verify_model": _STABLE,
     # automation
     "automation_start_macro_recording": _PLANNED,

@@ -305,12 +305,6 @@ class TestAnalysisTools:
         assert bad_geo["status"] == "error"
         assert "bad analysis type" in bad_geo["message"]
 
-        # get_material_properties must refuse rather than invent a material,
-        # since mock_adapter has no get_material_properties method.
-        material = await material_tool()
-        assert material["status"] == "error"
-        assert "does not support get_material_properties" in material["message"]
-
         # Exception branch for adapter get_material_properties.
         mock_adapter.get_material_properties = AsyncMock(
             side_effect=RuntimeError("material boom")
@@ -464,18 +458,24 @@ class TestAnalysisCoverage:
 
     @pytest.mark.asyncio
     async def test_get_material_properties_returns_success(self):
-        """get_material_properties refuses when the adapter has no matching
-        capability, rather than returning static material data."""
+        """get_material_properties reads the assigned material's library values."""
         from solidworks_mcp.tools.analysis import register_analysis_tools
 
         mcp = _make_mcp()
         adapter = MockSolidWorksAdapter({})
+        await adapter.connect()
+        await adapter.create_part()
         await register_analysis_tools(mcp, adapter, _make_config())
-
         fn = await _get_tool(mcp, "get_material_properties")
-        result = await fn()
-        assert result["status"] == "error"
-        assert "does not support get_material_properties" in result["message"]
+
+        bare = await fn()
+        await adapter.set_material("AISI 1020")
+        result = await fn({"configuration": None})
+
+        assert bare["error_type"] == "not_found"
+        assert result["message"] == "AISI 1020: 4 properties from solidworks materials"
+        assert result["data"]["properties"]["elastic_modulus_mpa"] == 200000.0
+        assert result["data"]["density_read_kg_m3"] == 7900.0
 
 
 CAPABILITY = "check_interference"

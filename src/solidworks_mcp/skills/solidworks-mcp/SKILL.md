@@ -225,7 +225,8 @@ trims, pierce points, custom profiles and the cut list table:
   length (Tools > Measure). `get_mass_properties` gives the whole part's
   mass, after `set_material` (e.g. "1060 Alloy"; `remove_material` takes it off;
   `create_material` makes one no library holds, from a density or `based_on`
-  a library material). `get_body_mass_properties`
+  a library material; `get_material_properties` gives its density, modulus
+  and strength for hand calculations). `get_body_mass_properties`
   with a point on one member gives that member alone ("select only this
   segment"); `get_component_mass_properties` each assembly component;
   `override_mass_properties` sets a given mass or centre of mass;

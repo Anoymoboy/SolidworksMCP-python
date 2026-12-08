@@ -153,6 +153,26 @@ def user_units(si: dict[str, float]) -> dict[str, float]:
     }
 
 
+def describe_properties(si: dict[str, float]) -> tuple[dict[str, float], list[str]]:
+    """A material's properties in the tool's units, and the fields it lacks."""
+    properties = user_units(si)
+    return properties, [f for f in FIELDS if f not in properties]
+
+
+def no_material() -> str:
+    """The refusal for a part with no material."""
+    return "The part has no material assigned; assign one with set_material."
+
+
+def not_in_library(name: str, database: str | None, searched: list[str]) -> str:
+    """The refusal for a material no configured library holds."""
+    where = f" (library {database!r})" if database else ""
+    return (
+        f"Material {name!r}{where} is not in any configured material library; "
+        f"searched: {'; '.join(searched) or 'no folders'}."
+    )
+
+
 def custom_folder(folders: list[str]) -> str:
     """The first configured material folder that is not the built-in one.
 
@@ -288,6 +308,7 @@ class SolidWorksMaterialLibraryMixin:
     _handle_com_operation: Any
     _require_doc_type: Any
     set_material: Any
+    get_material: Any
     get_mass_properties: Any
 
     def _material_folder(self) -> str:
@@ -469,3 +490,63 @@ class SolidWorksMaterialLibraryMixin:
             "AdapterResult[dict[str, Any]]",
             self._handle_com_operation("delete_material", _delete),
         )
+
+    async def get_material_properties(
+        self, configuration: str | None = None
+    ) -> AdapterResult[dict[str, Any]]:
+        """The physical properties of the active part's material, from its library.
+
+        Args:
+            configuration: Configuration name; the active one when omitted.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``material``, ``database``,
+            ``classification``, ``file``, ``configuration``, ``properties``
+            (the tool's units), ``missing`` and ``density_read_kg_m3``
+            (mass / volume).
+        """
+        assigned = await self.get_material(configuration)
+        if not assigned.is_success:
+            return cast("AdapterResult[dict[str, Any]]", assigned)
+        name = (assigned.data or {}).get("material")
+        database = (assigned.data or {}).get("database")
+        if not name:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=no_material())
+
+        def _read() -> dict[str, Any]:
+            folders = material_library_folders(self, self.swApp)
+            files = library_files(folders)
+            found = find_library_material(files, name, database) or (
+                find_library_material(files, name)
+            )
+            if found is None:
+                raise LookupError(not_in_library(name, database, folders))
+            path, library = found
+            entry = next(m for m in read_library(path) if m["name"] == name)
+            properties, missing = describe_properties(entry["si"])
+            return {
+                "material": name,
+                "database": library,
+                "classification": entry["classification"],
+                "file": path,
+                "configuration": configuration,
+                "properties": properties,
+                "missing": missing,
+                "density_read_kg_m3": None,
+            }
+
+        from .com_utils import run_clean
+
+        result = cast(
+            "AdapterResult[dict[str, Any]]",
+            run_clean(self, "get_material_properties", _read),
+        )
+        if not result.is_success:
+            return result
+        data = dict(result.data or {})
+        mass = await self.get_mass_properties()
+        if mass.is_success and mass.data is not None and mass.data.volume > 0:
+            data["density_read_kg_m3"] = round(
+                mass.data.mass / (mass.data.volume * 1e-9), 6
+            )
+        return AdapterResult(status=AdapterResultStatus.SUCCESS, data=data)

@@ -151,7 +151,24 @@ Run a geometry analysis on the active model, such as curvature, draft or wall th
 
 Report the physical properties of the active part's material: density, modulus, Poisson's ratio, strength.
 
+The values come from the material's library (`.sldmat`), the same ones
+SolidWorks and Simulation use: `density_kg_m3`, `elastic_modulus_mpa`,
+`shear_modulus_mpa`, `poisson_ratio`, `yield_strength_mpa`,
+`tensile_strength_mpa`, `thermal_conductivity_w_mk`, `specific_heat_j_kgk`
+and `thermal_expansion_per_k`. `missing` names the fields the library leaves
+out (plastics often have no yield strength), and `density_read_kg_m3` is the
+model's mass / volume, a check that the part really weighs with that density.
+A part with no material is `not_found`.
+
+Live, on a 40 x 30 x 20 mm block: AISI 1020 read density 7900 kg/m^3,
+200000 MPa and yield 351.571 MPa with mass / volume 7900; 6061-T6 (SS) read
+2700 kg/m^3, 69000 MPa and yield 275 MPa with mass / volume 2700.
+
 **Prerequisite:** Active part with assigned material
+
+| Parameter | Type | Required | Default | Description |
+|-----------|------|----------|---------|-------------|
+| `configuration` | `str?` | — | `None` | Configuration; the active one when omitted |
 
 **Sample call:**
 
