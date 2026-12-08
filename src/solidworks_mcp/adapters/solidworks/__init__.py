@@ -33,6 +33,7 @@ from .flow_heat import SolidWorksFlowHeatMixin
 from .flow_lids import SolidWorksFlowLidsMixin
 from .flow_plot import SolidWorksFlowPlotMixin
 from .flow_simulation import SolidWorksFlowSimulationMixin
+from .geometry_analysis import SolidWorksGeometryAnalysisMixin
 from .io import SolidWorksIOMixin
 from .library_appearances import SolidWorksLibraryAppearancesMixin
 from .mass_override import SolidWorksMassOverrideMixin
@@ -121,6 +122,7 @@ __all__ = [
     "SolidWorksWrapMixin",
     "SolidWorksMassOverrideMixin",
     "SolidWorksFileConversionMixin",
+    "SolidWorksGeometryAnalysisMixin",
     "SolidWorksLibraryAppearancesMixin",
     "SolidWorksMaterialLibraryMixin",
     "SolidWorksRayCastingMixin",

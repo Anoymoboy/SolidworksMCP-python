@@ -488,7 +488,7 @@ await insert_model_view(
 | `verify_model` | Check a part or assembly against expected values | Low | Final check of a build |
 | `calculate_mass_properties` | Mass, volume, center of mass | Low | Weight analysis |
 | `check_interference` | Check part collisions | Medium | Assembly validation |
-| `analyze_geometry` | Curvature, draft, thickness | High | Quality assurance |
+| `analyze_geometry` | Draft against a pull direction, or wall thickness | Medium | Mold and casting checks |
 | `get_material_properties` | Assigned material's properties | Low | Engineering data |
 | `override_mass_properties` | Set (or clear) the mass and centre of mass the model reports | Low | Bought-in parts modelled simply |
 

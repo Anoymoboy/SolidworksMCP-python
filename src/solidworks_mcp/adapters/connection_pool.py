@@ -3268,6 +3268,22 @@ class ConnectionPoolAdapter(SolidWorksAdapter):
             ),
         )
 
+    async def analyze_geometry(
+        self,
+        analysis_type: str,
+        pull_direction: list[float] | None = None,
+        min_draft_deg: float = 1.0,
+        min_thickness_mm: float | None = None,
+        limit: int = 200,
+    ) -> AdapterResult[dict[str, Any]]:
+        """analyze_geometry using pool."""
+        return await self._execute_with_pool(
+            "analyze_geometry",
+            lambda adapter: adapter.analyze_geometry(
+                analysis_type, pull_direction, min_draft_deg, min_thickness_mm, limit
+            ),
+        )
+
     async def get_material_properties(
         self, configuration: str | None = None
     ) -> AdapterResult[dict[str, Any]]:

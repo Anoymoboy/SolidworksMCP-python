@@ -2959,6 +2959,26 @@ Measured on SOLIDWORKS 2025 (`spikes/appearance/probe_render_material.py`):
   with the ids from `GetMaterialIds` it removes one target per call, so
   delete and read back until the appearance is gone.
 
+## 108. Face normals for draft: GetTessNorms, and a chord is not the face
+
+Measured on SOLIDWORKS 2025 (`spikes/geometry/probe_draft.py`):
+
+- `IFace2.GetTessNorms()` gives three numbers per tessellation vertex, in
+  the order `GetTessTriangles(True)` gives the vertices, and they point out
+  of the body (they match `IFace2.Normal` on planes, and reverse with
+  `FaceInSurfaceSense`). A planar face yields one distinct normal; a
+  5 degree drafted cone 49, all 5 degrees off the pull.
+- The surface normal from `ISurface.EvaluateAtPoint` is the surface's own
+  direction; flipping it by `FaceInSurfaceSense` the obvious way gave the
+  inward normal on every face of the probe block. Prefer the tessellation
+  normals.
+- `create_extrusion`'s `draft_angle` did not draft the probe extrusion; draft
+  it with `add_draft`.
+- A tessellation triangle's centroid lies on a chord: on a hole it sits in
+  the void, so a ray cast from it "inside the material" starts in the hole
+  and its first hit enters the far wall. Move the point onto the face with
+  `IFace2.GetClosestPointOn` first.
+
 ## Adapter wiring traps — not COM, same silent-failure shape
 
 These are not SolidWorks issues, but they fail the same way: the code imports, the tests

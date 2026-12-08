@@ -7,7 +7,7 @@ inspection, not for creating geometry. verify_model checks the finished model
 against expected values in one call.
 """
 
-from typing import Any
+from typing import Any, Literal
 
 from fastmcp import FastMCP
 from pydantic import BaseModel, ConfigDict, Field
@@ -139,20 +139,41 @@ class InterferenceCheckInput(CompatInput):
     )
 
 
-class GeometryAnalysisInput(BaseModel):
-    """Input schema for geometry analysis.
+class GeometryAnalysisInput(CompatInput):
+    """Input schema for draft or wall-thickness analysis.
 
     Attributes:
-        analysis_type (str): The analysis type value.
-        parameters (dict[str, Any] | None): The parameters value.
+        analysis_type (str): ``draft`` or ``thickness``.
+        pull_direction (list[float] | None): Mold opening direction (draft).
+        min_draft_deg (float): Smallest acceptable draft (draft).
+        min_thickness_mm (float | None): Thinnest acceptable wall (thickness).
+        limit (int): Most faces to analyze.
     """
 
-    analysis_type: str = Field(
-        description="Type of analysis (curvature, draft, thickness, etc.)"
+    analysis_type: Literal["draft", "thickness"] = Field(
+        description="draft (each face's draft against a pull direction) or "
+        "thickness (each face's wall thickness by a ray cast inward)"
     )
-    parameters: dict[str, Any] | None = Field(
-        default=None, description="Analysis-specific parameters"
+    pull_direction: list[float] | None = Field(
+        default=None,
+        min_length=3,
+        max_length=3,
+        description="Draft only, required there: the direction the mold opens, "
+        "e.g. [0, 1, 0]",
     )
+    min_draft_deg: float = Field(
+        default=1.0,
+        gt=0,
+        lt=90,
+        description="Draft only: faces with less draft than this somewhere "
+        "are reported as requiring draft",
+    )
+    min_thickness_mm: float | None = Field(
+        default=None,
+        gt=0,
+        description="Thickness only: walls thinner than this are listed as thin",
+    )
+    limit: int = Field(default=200, ge=1, le=500, description="Most faces to analyze")
 
 
 class VerifyModelInput(BaseModel):
@@ -594,33 +615,59 @@ async def register_analysis_tools(
 
     @mcp.tool()
     async def analyze_geometry(input_data: GeometryAnalysisInput) -> dict[str, Any]:
-        """Run a geometry analysis on the active model, such as curvature, draft or wall thickness.
+        """Check the active part's draft against a pull direction, or its wall thickness.
 
-        Not available yet: no adapter implements it, so every call returns an error with
-        `error_type: "not_supported"`. It is planned for a future release. For distances
-        and angles today, use `measure_entities`; for size and volume, use
-        `verify_model` or `calculate_mass_properties`. Read-only. Returns: once
-        available, the analysis under `data`.
+        `draft` reads every face's normals and gives its draft range in degrees
+        (positive releases along `pull_direction`, negative against it) and a
+        class: `positive`, `negative`, `straddle` (both, so it crosses the
+        parting line) or `requires_draft` (less than `min_draft_deg`
+        somewhere). `thickness` casts a ray inward from one point on each face
+        and gives the wall thickness there, the thinnest and thickest, and the
+        faces under `min_thickness_mm`; it samples one point per face, so a
+        tapering wall reads at that point only. Parts only. Read-only. Returns:
+        `faces` with `index`, `surface`, `area_mm2`, `point_mm` and the result,
+        the summary, and `face_count`, `analyzed`, `truncated`.
 
         Args:
-            input_data: The analysis. `analysis_type` (e.g. curvature, draft,
-                thickness) is required; `parameters` has a default.
+            input_data: `analysis_type` is required; a draft needs
+                `pull_direction`; `min_draft_deg`, `min_thickness_mm` and
+                `limit` have defaults.
 
         Returns:
-            dict[str, Any]: The analysis, or a `not_supported` error.
+            dict[str, Any]: The analysis under `data`.
         """
-        require_capability(
-            adapter,
-            "analyze_geometry",
-            f"Active adapter does not support analyze_geometry; no "
-            f"{input_data.analysis_type} analysis was performed.",
+        if input_data.analysis_type == "draft" and input_data.pull_direction is None:
+            raise InvalidInputError(
+                "A draft analysis needs pull_direction: the direction the mold "
+                "opens, e.g. [0, 1, 0]."
+            )
+        result = await adapter.analyze_geometry(
+            input_data.analysis_type,
+            input_data.pull_direction,
+            input_data.min_draft_deg,
+            input_data.min_thickness_mm,
+            input_data.limit,
         )
-        result = await adapter.analyze_geometry(input_data.model_dump())
-        require_success(result, "Failed to analyze geometry")
+        require_success(result, context="Failed to analyze geometry")
+        data = result.data
+        if data["analysis_type"] == "draft":
+            counts = data["counts"]
+            message = (
+                f"Draft on {data['analyzed']} faces: "
+                f"{counts['requires_draft']} require draft, "
+                f"{counts['straddle']} straddle the parting line"
+            )
+        else:
+            message = (
+                f"Wall thickness on {data['analyzed']} faces: "
+                f"thinnest {data['min_thickness_mm']} mm"
+            )
+            if "thin_faces" in data:
+                message += f", {len(data['thin_faces'])} under the limit"
         return {
             "status": "success",
-            "message": f"Geometry analysis ({input_data.analysis_type}) completed",
-            "data": result.data,
+            "message": message,
+            "data": data,
             "execution_time": result.execution_time,
         }
 
