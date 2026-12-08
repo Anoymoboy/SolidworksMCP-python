@@ -2,10 +2,10 @@
  "tools": {
   "total": 367,
   "by_level": {
-   "stable": 308,
+   "stable": 309,
    "beta": 21,
    "experimental": 9,
-   "planned": 29
+   "planned": 28
   },
   "list": [
    {
@@ -1586,8 +1586,8 @@
    {
     "name": "get_material_properties",
     "family": "analysis",
-    "level": "planned",
-    "reason": "no adapter implements it yet.",
+    "level": "stable",
+    "reason": "",
     "summary": "Report the physical properties of the active part's material: density, modulus, Poisson's ratio, strength."
    },
    {

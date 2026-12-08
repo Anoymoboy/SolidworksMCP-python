@@ -1064,6 +1064,18 @@ DEFAULT_RULES: tuple[ErrorRule, ...] = (
         ),
     ),
     ErrorRule(
+        error_type="not_found",
+        hint=(
+            "Assign a material with set_material (list_available_materials gives "
+            "the names), then read its properties again. A material whose library "
+            "was moved or deleted needs that library back in a configured folder."
+        ),
+        patterns=(
+            r"The part has no material assigned",
+            r"is not in any configured material library",
+        ),
+    ),
+    ErrorRule(
         error_type=OPERATION_FAILED,
         hint=(
             "Set a custom material folder in SOLIDWORKS (Options > File Locations > "

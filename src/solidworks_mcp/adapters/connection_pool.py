@@ -3238,6 +3238,15 @@ class ConnectionPoolAdapter(SolidWorksAdapter):
             lambda adapter: adapter.remove_material(configuration),
         )
 
+    async def get_material_properties(
+        self, configuration: str | None = None
+    ) -> AdapterResult[dict[str, Any]]:
+        """get_material_properties using pool."""
+        return await self._execute_with_pool(
+            "get_material_properties",
+            lambda adapter: adapter.get_material_properties(configuration),
+        )
+
     async def find_appearances(
         self, search: str | None = None
     ) -> AdapterResult[dict[str, Any]]:

@@ -107,7 +107,7 @@
 | `get_mass_properties` | Alias for calculate_mass_properties | IMassProperty |
 | `check_interference` | Assembly interference detection | IInterferenceDetectionMgr |
 | `analyze_geometry` | Curvature/draft/thickness analysis (simulated) | ISurface / IGeometryManager |
-| `get_material_properties` | Material properties (simulated) | IPartDoc::GetMaterialPropertyName2 |
+| `get_material_properties` | The assigned material's physical properties, from its `.sldmat` library; density checked against mass / volume | IPartDoc::GetMaterialPropertyName2 |
 
 ### Drawing (`drawing.py`, `drawing_analysis.py`)
 
@@ -236,7 +236,7 @@ Extends `IModelDoc2` for parts: body operations, material assignment, sheet meta
 |---|---|---|
 | `GetBodies2` — list solid bodies | Implemented | `get_body_mass_properties` lists every solid body with its volume; `save_body_as_part` resolves a body by name |
 | `CreateSaveBodyFeature` (Save Bodies) | Implemented | `save_body_as_part` — extract one solid body to a standalone part file |
-| `GetMaterialPropertyName2` | Simulated | `get_material_properties` returns hard-coded data |
+| `GetMaterialPropertyName2` | Implemented | `get_material`; `get_material_properties` reads the material's physical properties from its library |
 | `SetMaterialPropertyName2` | Implemented | `set_material`, `get_material` |
 | `GetBodies2` (surface bodies) | Implemented | `list_surface_bodies`: each surface body's faces, area, open edges (`IEdge.GetTwoAdjacentFaces2`) and whether it is closed |
 | Sheet metal operations (`ISheetMetalFeatureData`) | Implemented | `get_sheet_metal_parameters` — thickness, bend radius, bend calculation, gauge, bend count |
@@ -484,7 +484,7 @@ Extends `IModelDoc2` for drawings: sheets, views, annotations, BOM tables, revis
 
 | Operation | Status | Tool / Notes |
 |---|---|---|
-| `GetMaterialPropertyName2` | Simulated | `get_material_properties` returns hard-coded data |
+| `GetMaterialPropertyName2` | Implemented | `get_material`; `get_material_properties` reads the material's physical properties from its library |
 | `SetMaterialPropertyName2` | Implemented | `set_material` |
 | Material library (`ISwAppExt::GetMaterialDatabaseFileNames`) | Implemented | `list_available_materials` |
 | Custom material creation (`.sldmat` library in the configured custom folder) | Implemented | `create_material`, `delete_material` (server-owned library; assigned and density read back) |
@@ -818,7 +818,7 @@ refuses curved edges with the reason. `export_flat_pattern` writes the DXF.
 | Equations (`IEquationMgr`) | 10 | 6 | 0 | 4 | 60% |
 | Mass Properties (`IMassProperty`) | 10 | 8 | 0 | 2 | 80% |
 | Geometry / Topology (`IFace2`, `IEdge`) | 20 | 4 | 0 | 16 | 20% |
-| Materials (`IMaterial`) | 10 | 2 | 1 | 7 | 20% |
+| Materials (`IMaterial`) | 10 | 3 | 0 | 7 | 30% |
 | Reference Geometry | 10 | 2 | 0 | 8 | 20% |
 | Appearances / Display | 15 | 3 | 0 | 12 | 20% |
 | Export formats | 20 | 6 | 1 | 13 | 30% |
@@ -826,7 +826,7 @@ refuses curved edges with the reason. `export_flat_pattern` writes the DXF.
 | Pack and Go / References | 10 | 5 | 0 | 5 | 50% |
 | Macros / VBA | 8 | 0 | 3 | 5 | 0% |
 | Simulation / FEA / Flow | 20 | 9 | 0 | 11 | 45% |
-| **TOTAL** | **~433** | **~128** | **~15** | **~290** | **~30%** |
+| **TOTAL** | **~433** | **~129** | **~14** | **~290** | **~30%** |
 
 > **Note on "simulated":** Tools marked simulated accept parameters and return plausible-looking responses but do not make any COM calls to SolidWorks. They will not modify a real document. These are stubs awaiting a real implementation.
 

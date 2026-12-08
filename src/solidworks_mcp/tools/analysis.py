@@ -102,6 +102,18 @@ class OverrideMassInput(CompatInput):
     )
 
 
+class MaterialPropertiesInput(CompatInput):
+    """Input schema for reading the assigned material's properties.
+
+    Attributes:
+        configuration (str | None): Configuration name.
+    """
+
+    configuration: str | None = Field(
+        default=None, description="Configuration; the active one when omitted"
+    )
+
+
 class InterferenceCheckInput(CompatInput):
     """Input schema for interference checking.
 
@@ -613,25 +625,45 @@ async def register_analysis_tools(
         }
 
     @mcp.tool()
-    async def get_material_properties() -> dict[str, Any]:
+    async def get_material_properties(
+        input_data: MaterialPropertiesInput | None = None,
+    ) -> dict[str, Any]:
         """Report the physical properties of the active part's material: density, modulus, Poisson's ratio, strength.
 
-        Not available yet: no adapter implements it, so every call returns an error with
-        `error_type: "not_supported"`. It is planned for a future release. For the
-        material's name today, use `get_material`; for the materials you can assign, use
-        `list_available_materials`. Read-only. Returns: once available, the properties
-        under `data`.
+        The values come from the material's library (`.sldmat`), the same ones
+        SolidWorks and Simulation use: `density_kg_m3`, `elastic_modulus_mpa`,
+        `shear_modulus_mpa`, `poisson_ratio`, `yield_strength_mpa`,
+        `tensile_strength_mpa`, `thermal_conductivity_w_mk`,
+        `specific_heat_j_kgk` and `thermal_expansion_per_k`; `missing` names
+        those the library leaves out (plastics often have no yield strength).
+        `density_read_kg_m3` is the model's mass / volume, a check that the
+        part really weighs with that density. Needs: an active part with a
+        material (`set_material`); otherwise `not_found`. Read-only. Returns:
+        `data` with `material`, `database`, `classification`, `file`,
+        `properties`, `missing` and `density_read_kg_m3`.
+
+        Args:
+            input_data: Nothing is required: `configuration` defaults to the
+                active one.
+
+        Returns:
+            dict[str, Any]: The material and its properties.
         """
+        input_data = normalize_input(input_data, MaterialPropertiesInput)
         require_capability(
             adapter,
             "get_material_properties",
             "Active adapter does not support get_material_properties",
         )
-        result = await adapter.get_material_properties()
+        result = await adapter.get_material_properties(input_data.configuration)
         require_success(result, "Failed to get material properties")
+        data = result.data or {}
         return {
             "status": "success",
-            "message": "Material properties retrieved successfully",
+            "message": (
+                f"{data.get('material')}: {len(data.get('properties') or {})} "
+                f"properties from {data.get('database')}"
+            ),
             "data": result.data,
             "execution_time": result.execution_time,
         }

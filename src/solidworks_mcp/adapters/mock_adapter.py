@@ -11157,6 +11157,54 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
             },
         )
 
+    #: Density (kg/m^3) of the canned materials, beside _MOCK_MATERIAL_PROPERTIES.
+    _MOCK_DENSITY = {
+        "AISI 1020": 7900.0,
+        "AISI 304": 8000.0,
+        "6061-T6 (SS)": 2700.0,
+        "ABS": 1020.0,
+    }
+
+    async def get_material_properties(
+        self, configuration: str | None = None
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mock reading the assigned material's library properties."""
+        from .solidworks import material_library as _ml
+
+        assigned = await self.get_material(configuration)
+        if not assigned.is_success:
+            return assigned
+        name = (assigned.data or {}).get("material")
+        if not name:
+            return AdapterResult(
+                status=AdapterResultStatus.ERROR, error=_ml.no_material()
+            )
+        row = self._materials[self._mock_doc_key()]
+        if name in self._MOCK_DENSITY:
+            e, nu, yld = self._MOCK_MATERIAL_PROPERTIES[name]
+            si = {"DENS": self._MOCK_DENSITY[name], "EX": e * 1e6, "NUXY": nu}
+            if yld is not None:
+                si["SIGYLD"] = yld * 1e6
+            file = f"{self._MOCK_MATERIAL_FOLDER}/{row['database']}.sldmat"
+        else:
+            library = self._mock_custom_libraries()[row["database"]]
+            si = next(m["si"] for m in library if m["name"] == name)
+            file = f"{self._MOCK_CUSTOM_FOLDER}/{row['database']}.sldmat"
+        properties, missing = _ml.describe_properties(si)
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data={
+                "material": name,
+                "database": row["database"],
+                "classification": row["classification"],
+                "file": file,
+                "configuration": configuration,
+                "properties": properties,
+                "missing": missing,
+                "density_read_kg_m3": si["DENS"],
+            },
+        )
+
     #: The mock's custom material folder and a library it did not write.
     _MOCK_CUSTOM_FOLDER = "mock://Custom Materials"
     _MOCK_USER_LIBRARY = "Custom Materials"

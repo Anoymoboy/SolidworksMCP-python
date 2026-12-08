@@ -3820,6 +3820,18 @@ class SolidWorksAdapter(ABC):
         """
         return self._not_implemented("remove_material")
 
+    async def get_material_properties(
+        self, configuration: str | None = None
+    ) -> AdapterResult[dict[str, Any]]:
+        """The physical properties of the active part's material, from its library.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``material``, ``database``,
+            ``classification``, ``file``, ``properties``, ``missing`` and
+            ``density_read_kg_m3``.
+        """
+        return self._not_implemented("get_material_properties")
+
     async def find_appearances(
         self, search: str | None = None
     ) -> AdapterResult[dict[str, Any]]:

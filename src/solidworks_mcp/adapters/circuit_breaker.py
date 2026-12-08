@@ -3991,6 +3991,17 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
             error_results_are_failures=False,
         )
 
+    async def get_material_properties(
+        self, configuration: str | None = None
+    ) -> AdapterResult[dict[str, Any]]:
+        """get_material_properties through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "get_material_properties",
+            lambda: self.adapter.get_material_properties(configuration),
+            input_dict={"configuration": configuration},
+            error_results_are_failures=False,
+        )
+
     async def find_appearances(
         self, search: str | None = None
     ) -> AdapterResult[dict[str, Any]]:
