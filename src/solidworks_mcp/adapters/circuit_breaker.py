@@ -3991,6 +3991,45 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
             error_results_are_failures=False,
         )
 
+    async def create_material(
+        self,
+        name: str,
+        properties: dict[str, Any] | None = None,
+        classification: str | None = None,
+        library: str | None = None,
+        based_on: str | None = None,
+        apply: bool = True,
+        replace: bool = False,
+    ) -> AdapterResult[dict[str, Any]]:
+        """create_material through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "create_material",
+            lambda: self.adapter.create_material(
+                name, properties, classification, library, based_on, apply, replace
+            ),
+            input_dict={
+                "name": name,
+                "properties": properties,
+                "classification": classification,
+                "library": library,
+                "based_on": based_on,
+                "apply": apply,
+                "replace": replace,
+            },
+            error_results_are_failures=False,
+        )
+
+    async def delete_material(
+        self, name: str, library: str | None = None
+    ) -> AdapterResult[dict[str, Any]]:
+        """delete_material through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "delete_material",
+            lambda: self.adapter.delete_material(name, library),
+            input_dict={"name": name, "library": library},
+            error_results_are_failures=False,
+        )
+
     async def list_available_materials(
         self,
         search: str | None = None,

@@ -2903,6 +2903,27 @@ Measured on SOLIDWORKS 2025 (`spikes/display/probe_view.py`):
   hidden lines visible, 4 shaded, 5 shaded with edges; 6 and 7 are
   silently ignored, so read it back.
 
+## 105. Custom materials: a library in a configured folder, read back
+
+Measured on SOLIDWORKS 2025 (`spikes/materials/probe_custom_material.py`):
+
+- No API creates a material. Write a `<material>` element (SI values:
+  `DENS` kg/m^3, `EX`/`GXY`/`SIGYLD`/`SIGXT` Pa, `KX` W/(m K), `C`
+  J/(kg K), `ALPX` 1/K) into a `.sldmat` library (UTF-16 XML).
+- `SetMaterialPropertyName2(config, database, name)` resolves `database`
+  by file name among the libraries in `swFileLocationsMaterialDatabases`
+  folders. A full path is cut to its file name, so a library elsewhere is
+  silently ignored: write into a configured custom folder.
+- A new library there is found at once, and the file is re-read on each
+  assignment: rewritten from 2000 to 4000 kg/m^3, a 24 cm^3 block went from
+  48 g to 96 g with no restart.
+- On a long-running session the call raised "The server threw an exception"
+  every time, including when the material applied (or was removed). Ignore
+  the exception and decide from `GetMaterialPropertyName2`.
+- Never write the user's own `Custom Materials.sldmat` or the built-in
+  libraries: `create_material` writes only files carrying its marker
+  comment.
+
 ## Adapter wiring traps — not COM, same silent-failure shape
 
 These are not SolidWorks issues, but they fail the same way: the code imports, the tests

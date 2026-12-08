@@ -17,6 +17,16 @@ _CALLS: dict[str, tuple[Any, ...]] = {
     "clear_model_section": (),
     "set_view": ("top", False, "wireframe"),
     "get_view": (),
+    "create_material": (
+        "Alloy",
+        {"density_kg_m3": 2000.0},
+        "Custom",
+        "Shop",
+        None,
+        False,
+        True,
+    ),
+    "delete_material": ("Alloy", "Shop"),
 }
 
 

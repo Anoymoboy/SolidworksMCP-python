@@ -3238,6 +3238,33 @@ class ConnectionPoolAdapter(SolidWorksAdapter):
             lambda adapter: adapter.remove_material(configuration),
         )
 
+    async def create_material(
+        self,
+        name: str,
+        properties: dict[str, Any] | None = None,
+        classification: str | None = None,
+        library: str | None = None,
+        based_on: str | None = None,
+        apply: bool = True,
+        replace: bool = False,
+    ) -> AdapterResult[dict[str, Any]]:
+        """create_material using pool."""
+        return await self._execute_with_pool(
+            "create_material",
+            lambda adapter: adapter.create_material(
+                name, properties, classification, library, based_on, apply, replace
+            ),
+        )
+
+    async def delete_material(
+        self, name: str, library: str | None = None
+    ) -> AdapterResult[dict[str, Any]]:
+        """delete_material using pool."""
+        return await self._execute_with_pool(
+            "delete_material",
+            lambda adapter: adapter.delete_material(name, library),
+        )
+
     async def list_available_materials(
         self,
         search: str | None = None,

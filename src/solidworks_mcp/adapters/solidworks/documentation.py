@@ -792,7 +792,14 @@ class SolidWorksDocumentationMixin:
 
         def _set() -> dict[str, Any]:
             part = _sw_type_info.flagged(self.currentModel, "IPartDoc")
-            part.SetMaterialPropertyName2(configuration or "", library, material_name)
+            # It can raise "The server threw an exception" and still apply
+            # (pitfall #105): the read-back below decides.
+            self._attempt(
+                lambda: part.SetMaterialPropertyName2(
+                    configuration or "", library, material_name
+                ),
+                default=None,
+            )
             self._attempt(lambda: self.currentModel.EditRebuild3(), default=None)
             applied, _library = _read_material(part, configuration)
             if applied.lower() != material_name.lower():
@@ -836,7 +843,10 @@ class SolidWorksDocumentationMixin:
         def _remove() -> dict[str, Any]:
             part = _sw_type_info.flagged(self.currentModel, "IPartDoc")
             had, _library = _read_material(part, configuration)
-            part.SetMaterialPropertyName2(configuration or "", "", "")
+            self._attempt(
+                lambda: part.SetMaterialPropertyName2(configuration or "", "", ""),
+                default=None,
+            )
             self._attempt(lambda: self.currentModel.EditRebuild3(), default=None)
             left, _library = _read_material(part, configuration)
             if left:

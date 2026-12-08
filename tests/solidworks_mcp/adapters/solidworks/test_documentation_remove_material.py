@@ -14,7 +14,9 @@ import pytest
 from tests.solidworks_mcp.adapters.solidworks.test_documentation import _Harness
 
 
-def _part(material: str, sticks: bool = False) -> tuple[SimpleNamespace, list[Any]]:
+def _part(
+    material: str, sticks: bool = False, raises: bool = False
+) -> tuple[SimpleNamespace, list[Any]]:
     state = {"material": material}
     calls: list[Any] = []
 
@@ -22,6 +24,8 @@ def _part(material: str, sticks: bool = False) -> tuple[SimpleNamespace, list[An
         calls.append((config, library, name))
         if not sticks:
             state["material"] = name
+        if raises:
+            raise RuntimeError("The server threw an exception.")
 
     return (
         SimpleNamespace(
@@ -48,6 +52,15 @@ async def test_removes_and_reads_back() -> None:
     }
     assert again.data["removed"] is None and again.data["configuration"] == "Default"
     assert calls == [("", "", ""), ("Default", "", "")]
+
+
+@pytest.mark.asyncio
+async def test_an_exception_that_still_removed_it_is_a_success() -> None:
+    part, _calls = _part("AISI 1020", raises=True)
+
+    result = await _Harness(part).remove_material()
+
+    assert result.is_success and result.data["removed"] == "AISI 1020"
 
 
 @pytest.mark.asyncio

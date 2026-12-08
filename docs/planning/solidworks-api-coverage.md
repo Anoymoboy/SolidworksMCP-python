@@ -487,7 +487,7 @@ Extends `IModelDoc2` for drawings: sheets, views, annotations, BOM tables, revis
 | `GetMaterialPropertyName2` | Simulated | `get_material_properties` returns hard-coded data |
 | `SetMaterialPropertyName2` | Implemented | `set_material` |
 | Material library (`ISwAppExt::GetMaterialDatabaseFileNames`) | Implemented | `list_available_materials` |
-| Custom material creation | **Missing** (Low) | Define new material in library |
+| Custom material creation (`.sldmat` library in the configured custom folder) | Implemented | `create_material`, `delete_material` (server-owned library; assigned and density read back) |
 | Material appearance / color | **Missing** (Low) | Visual material properties |
 | Remove material (`SetMaterialPropertyName2` with no name) | Implemented | `remove_material` (read back) |
 
@@ -818,7 +818,7 @@ refuses curved edges with the reason. `export_flat_pattern` writes the DXF.
 | Equations (`IEquationMgr`) | 10 | 6 | 0 | 4 | 60% |
 | Mass Properties (`IMassProperty`) | 10 | 8 | 0 | 2 | 80% |
 | Geometry / Topology (`IFace2`, `IEdge`) | 20 | 3 | 0 | 17 | 15% |
-| Materials (`IMaterial`) | 10 | 1 | 1 | 8 | 10% |
+| Materials (`IMaterial`) | 10 | 2 | 1 | 7 | 20% |
 | Reference Geometry | 10 | 2 | 0 | 8 | 20% |
 | Appearances / Display | 15 | 2 | 0 | 13 | 13% |
 | Export formats | 20 | 6 | 1 | 13 | 30% |
@@ -826,7 +826,7 @@ refuses curved edges with the reason. `export_flat_pattern` writes the DXF.
 | Pack and Go / References | 10 | 5 | 0 | 5 | 50% |
 | Macros / VBA | 8 | 0 | 3 | 5 | 0% |
 | Simulation / FEA / Flow | 20 | 9 | 0 | 11 | 45% |
-| **TOTAL** | **~433** | **~125** | **~15** | **~293** | **~29%** |
+| **TOTAL** | **~433** | **~126** | **~15** | **~292** | **~29%** |
 
 > **Note on "simulated":** Tools marked simulated accept parameters and return plausible-looking responses but do not make any COM calls to SolidWorks. They will not modify a real document. These are stubs awaiting a real implementation.
 

@@ -487,6 +487,21 @@ async def test_set_material_reads_it_back() -> None:
 
 
 @pytest.mark.asyncio
+async def test_set_material_trusts_the_read_back_over_an_exception() -> None:
+    part = _part(None)
+    applies = part.SetMaterialPropertyName2
+
+    def raises_but_applies(*args: Any) -> None:
+        applies(*args)
+        raise RuntimeError("The server threw an exception.")
+
+    part.SetMaterialPropertyName2 = raises_but_applies
+    result = await _Harness(part).set_material("AISI 1020")
+
+    assert result.is_success and result.data["material"] == "AISI 1020"
+
+
+@pytest.mark.asyncio
 async def test_set_material_reports_a_name_that_did_not_apply() -> None:
     result = await _Harness(_part(None)).set_material("Unobtainium", "Custom")
     assert "Material 'Unobtainium' not found in 'Custom'" in result.error

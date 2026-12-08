@@ -1,8 +1,8 @@
 {
  "tools": {
-  "total": 360,
+  "total": 362,
   "by_level": {
-   "stable": 301,
+   "stable": 303,
    "beta": 21,
    "experimental": 9,
    "planned": 29
@@ -989,6 +989,13 @@
     "summary": "Set up a shared folder of categorised, documented macros."
    },
    {
+    "name": "create_material",
+    "family": "engineering_data",
+    "level": "stable",
+    "reason": "",
+    "summary": "Create a custom material (density, strength, thermal values) and assign it."
+   },
+   {
     "name": "create_motion_study",
     "family": "simulation",
     "level": "stable",
@@ -1190,6 +1197,13 @@
     "level": "stable",
     "reason": "",
     "summary": "Delete a mate from the active assembly by name."
+   },
+   {
+    "name": "delete_material",
+    "family": "engineering_data",
+    "level": "stable",
+    "reason": "",
+    "summary": "Delete a custom material from a library this server wrote."
    },
    {
     "name": "delete_model_annotation",
