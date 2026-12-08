@@ -3820,6 +3820,36 @@ class SolidWorksAdapter(ABC):
         """
         return self._not_implemented("remove_material")
 
+    async def create_material(
+        self,
+        name: str,
+        properties: dict[str, Any] | None = None,
+        classification: str | None = None,
+        library: str | None = None,
+        based_on: str | None = None,
+        apply: bool = True,
+        replace: bool = False,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Write a custom material to a server-owned library; assign it by default.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``material``, ``library``, ``path``,
+            ``properties``, ``materials``, ``applied``, ``assigned`` and
+            ``density_read_kg_m3``.
+        """
+        return self._not_implemented("create_material")
+
+    async def delete_material(
+        self, name: str, library: str | None = None
+    ) -> AdapterResult[dict[str, Any]]:
+        """Take a material out of a server-owned library.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``deleted``, ``library``, ``path``
+            and ``materials``.
+        """
+        return self._not_implemented("delete_material")
+
     async def list_available_materials(
         self,
         search: str | None = None,

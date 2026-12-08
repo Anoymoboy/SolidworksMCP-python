@@ -14,6 +14,7 @@ from pydantic import Field
 
 from ..adapters.base import AdapterResult, SolidWorksAdapter
 from ..adapters.solidworks import appearance as _ap
+from ..adapters.solidworks import material_library as _ml
 from ..adapters.solidworks import model_notes as _mn
 from .input_compat import CompatInput
 from .tool_boundary import (
@@ -104,6 +105,94 @@ class RemoveMaterialInput(CompatInput):
 
     configuration: str | None = Field(
         default=None, description="Configuration; all configurations when omitted"
+    )
+
+
+class CreateMaterialInput(CompatInput):
+    """Input schema for a custom material.
+
+    Attributes:
+        name (str): The material's name.
+        density_kg_m3 (float | None): Density.
+        elastic_modulus_mpa (float | None): Elastic modulus.
+        poisson_ratio (float | None): Poisson's ratio.
+        shear_modulus_mpa (float | None): Shear modulus.
+        yield_strength_mpa (float | None): Yield strength.
+        tensile_strength_mpa (float | None): Tensile strength.
+        thermal_conductivity_w_mk (float | None): Thermal conductivity.
+        specific_heat_j_kgk (float | None): Specific heat.
+        thermal_expansion_per_k (float | None): Thermal expansion coefficient.
+        classification (str): The folder the material is listed under.
+        library (str): The library written to.
+        based_on (str | None): A library material whose properties are copied.
+        apply (bool): Assign the material to the active part.
+        replace (bool): Overwrite a material of the same name.
+    """
+
+    name: str = Field(
+        description="The material's name, e.g. 'Supplier 6082'", min_length=1
+    )
+    density_kg_m3: float | None = Field(
+        default=None,
+        gt=0,
+        description="Density in kg/m^3; required unless based_on is given",
+    )
+    elastic_modulus_mpa: float | None = Field(
+        default=None, gt=0, description="Elastic modulus in MPa (steel ~200000)"
+    )
+    poisson_ratio: float | None = Field(
+        default=None, gt=0, lt=0.5, description="Poisson's ratio (steel ~0.29)"
+    )
+    shear_modulus_mpa: float | None = Field(
+        default=None, gt=0, description="Shear modulus in MPa"
+    )
+    yield_strength_mpa: float | None = Field(
+        default=None, gt=0, description="Yield strength in MPa"
+    )
+    tensile_strength_mpa: float | None = Field(
+        default=None, gt=0, description="Tensile strength in MPa"
+    )
+    thermal_conductivity_w_mk: float | None = Field(
+        default=None, gt=0, description="Thermal conductivity in W/(m K)"
+    )
+    specific_heat_j_kgk: float | None = Field(
+        default=None, gt=0, description="Specific heat in J/(kg K)"
+    )
+    thermal_expansion_per_k: float | None = Field(
+        default=None, description="Thermal expansion coefficient in 1/K (steel ~1.2e-5)"
+    )
+    classification: str = Field(
+        default="Custom", min_length=1, description="The folder it is listed under"
+    )
+    library: str = Field(
+        default="MCP Materials",
+        min_length=1,
+        description="Library name; only libraries this server wrote are changed",
+    )
+    based_on: str | None = Field(
+        default=None,
+        description="A library material, e.g. 'AISI 1020', whose properties are "
+        "copied first; the values given replace them",
+    )
+    apply: bool = Field(
+        default=True, description="Assign the material to the active part"
+    )
+    replace: bool = Field(
+        default=False, description="Overwrite a material of the same name"
+    )
+
+
+class DeleteMaterialInput(CompatInput):
+    """Input schema for deleting a custom material.
+
+    Attributes:
+        name (str): The material's name.
+        library (str): The library it is in.
+    """
+
+    name: str = Field(description="The material's name", min_length=1)
+    library: str = Field(
+        default="MCP Materials", min_length=1, description="The library it is in"
     )
 
 
@@ -439,6 +528,74 @@ async def register_engineering_data_tools(
         )
 
     @mcp.tool()
+    async def create_material(input_data: CreateMaterialInput) -> dict[str, Any]:
+        """Create a custom material (density, strength, thermal values) and assign it.
+
+        For a material no library holds. It is written to a library this server
+        owns ("MCP Materials" by default) in the custom material folder set in
+        SOLIDWORKS, and SOLIDWORKS uses it at once. `based_on` copies a library
+        material's properties first. By default it is assigned to the active part
+        and read back, with the density measured from mass / volume. Libraries the
+        server did not write are never changed. Needs: a custom material folder
+        set in SOLIDWORKS; an active part when `apply`. Changes: the library file
+        and the part's material. Returns: `data` with `material`, `library`,
+        `path`, `properties`, `materials`, `assigned` and `density_read_kg_m3`.
+
+        Args:
+            input_data: The material. `name` and `density_kg_m3` (or
+                `based_on`) are required; the rest have defaults.
+
+        Returns:
+            dict[str, Any]: The material written and assigned.
+        """
+        input_data = normalize_input(input_data, CreateMaterialInput)
+        _supports("create_material")
+        properties = {
+            field: getattr(input_data, field)
+            for field in _ml.FIELDS
+            if getattr(input_data, field) is not None
+        }
+        result = await adapter.create_material(
+            input_data.name,
+            properties,
+            input_data.classification,
+            input_data.library,
+            input_data.based_on,
+            input_data.apply,
+            input_data.replace,
+        )
+        require_success(result, context="Failed to create the material")
+        data = result.data or {}
+        message = f"Wrote {data.get('material')} to {data.get('library')}"
+        if data.get("applied"):
+            message += (
+                f" and assigned it; density {data.get('density_read_kg_m3')} kg/m^3"
+            )
+        return _success(result, message)
+
+    @mcp.tool()
+    async def delete_material(input_data: DeleteMaterialInput) -> dict[str, Any]:
+        """Delete a custom material from a library this server wrote.
+
+        A part keeps the material's name until it is given another. The library
+        file goes once it is empty. Needs: the material in such a library.
+        Changes: the library file. Returns: `data` with `deleted`, `library`,
+        `path` and `materials` (the names left).
+
+        Args:
+            input_data: `name` is required; `library` ("MCP Materials") has a
+                default.
+
+        Returns:
+            dict[str, Any]: The material deleted.
+        """
+        input_data = normalize_input(input_data, DeleteMaterialInput)
+        _supports("delete_material")
+        result = await adapter.delete_material(input_data.name, input_data.library)
+        require_success(result, context="Failed to delete the material")
+        return _success(result, f"Deleted {input_data.name} from {input_data.library}")
+
+    @mcp.tool()
     async def set_appearance(input_data: SetAppearanceInput) -> dict[str, Any]:
         """Colour the active part, one body or one face, e.g. "#C0C0C0" or [200, 30, 30].
 
@@ -680,4 +837,4 @@ async def register_engineering_data_tools(
         written = (result.data or {}).get("file_path")
         return _success(result, f"Exported the flat pattern to {written}")
 
-    return 14
+    return 16

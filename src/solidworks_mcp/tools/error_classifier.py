@@ -979,6 +979,51 @@ DEFAULT_RULES: tuple[ErrorRule, ...] = (
         ),
     ),
     ErrorRule(
+        error_type=INVALID_INPUT,
+        hint=(
+            "Give density_kg_m3 (or based_on a library material), positive values, "
+            "a Poisson's ratio below 0.5 and a library name, not a path. A library "
+            "SOLIDWORKS or the user wrote is never changed: name another one, or "
+            "set replace to overwrite a material of the same name."
+        ),
+        patterns=(
+            r"density_kg_m3 is required unless based_on",
+            r"has no density; give density_kg_m3",
+            r"Unknown material propert",
+            r"poisson_ratio must be between 0 and 0\.5",
+            r"(density_kg_m3|elastic_modulus_mpa|shear_modulus_mpa|yield_strength_mpa"
+            r"|tensile_strength_mpa|thermal_conductivity_w_mk|specific_heat_j_kgk"
+            r"|thermal_expansion_per_k) must be",
+            r"library is a library name, not a path",
+            r"was not written by this server, so it is left alone",
+            r"already holds a material .*; set replace",
+        ),
+    ),
+    ErrorRule(
+        error_type="not_found",
+        hint=(
+            "Use list_available_materials for the exact material and library names; "
+            "delete_material only reaches libraries create_material wrote."
+        ),
+        patterns=(
+            r"based_on material .* is not in any configured library",
+            r"There is no library '",
+            r"The library '.*' has no material",
+        ),
+    ),
+    ErrorRule(
+        error_type=OPERATION_FAILED,
+        hint=(
+            "Set a custom material folder in SOLIDWORKS (Options > File Locations > "
+            "Material Databases). If the material was written but not assigned, "
+            "call set_material with its name and library."
+        ),
+        patterns=(
+            r"No custom material folder is configured",
+            r"to the library .* but could not assign it",
+        ),
+    ),
+    ErrorRule(
         error_type=OPERATION_FAILED,
         hint="Rebuild the part (rebuild_model), then remove the material again.",
         patterns=(r"SOLIDWORKS did not remove the material",),

@@ -10959,7 +10959,8 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
             return guard
         wanted = material_name.strip().lower()
         match = next(
-            (m for m in self._MOCK_MATERIALS if m["name"].lower() == wanted), None
+            (m for m in self._mock_material_rows() if m["name"].lower() == wanted),
+            None,
         )
         if match is None:
             return AdapterResult(
@@ -11000,6 +11001,171 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
             },
         )
 
+    #: The mock's custom material folder and a library it did not write.
+    _MOCK_CUSTOM_FOLDER = "mock://Custom Materials"
+    _MOCK_USER_LIBRARY = "Custom Materials"
+
+    def _mock_custom_libraries(self) -> dict[str, list[dict[str, Any]]]:
+        if not hasattr(self, "_custom_libraries"):
+            self._custom_libraries: dict[str, list[dict[str, Any]]] = {}
+        return self._custom_libraries
+
+    def _mock_material_rows(self) -> list[dict[str, str]]:
+        """The canned library plus every material the mock created."""
+        rows = [dict(m) for m in self._MOCK_MATERIALS]
+        for lib, materials in self._mock_custom_libraries().items():
+            rows.extend(
+                {
+                    "name": m["name"],
+                    "classification": m["classification"],
+                    "database": lib,
+                }
+                for m in materials
+            )
+        return rows
+
+    def _mock_library(self, library: str) -> tuple[str, str | None]:
+        """The library's mock path, and the refusal for the user's own library."""
+        from .solidworks import material_library as _ml
+
+        path = f"{self._MOCK_CUSTOM_FOLDER}/{library}.sldmat"
+        if library.casefold() == self._MOCK_USER_LIBRARY.casefold():
+            return path, _ml.not_owned(library, path)
+        return path, None
+
+    async def create_material(
+        self,
+        name: str,
+        properties: dict[str, Any] | None = None,
+        classification: str | None = None,
+        library: str | None = None,
+        based_on: str | None = None,
+        apply: bool = True,
+        replace: bool = False,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mock writing a custom material; the canned materials can be a base."""
+        from .solidworks import material_library as _ml
+
+        try:
+            request = _ml.material_request(name, properties, classification, based_on)
+            lib = _ml.library_name(library)
+        except ValueError as exc:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
+        if apply:
+            guard = self._mock_doc_error({"Part"}, "create_material")
+            if guard is not None:
+                return guard
+        path, refused = self._mock_library(lib)
+        if refused:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=refused)
+        si: dict[str, float] = {}
+        if request["based_on"]:
+            base = request["based_on"]
+            if base not in {m["name"] for m in self._MOCK_MATERIALS}:
+                return AdapterResult(
+                    status=AdapterResultStatus.ERROR,
+                    error=(
+                        f"based_on material {base!r} is not in any configured "
+                        "library; use list_available_materials for the exact name."
+                    ),
+                )
+            si = {"DENS": 7900.0, "EX": 2.0e11, "NUXY": 0.29}
+        si.update(request["si"])
+        materials = self._mock_custom_libraries().setdefault(lib, [])
+        at = next(
+            (
+                i
+                for i, m in enumerate(materials)
+                if m["name"].casefold() == request["name"].casefold()
+            ),
+            None,
+        )
+        if at is not None and not replace:
+            return AdapterResult(
+                status=AdapterResultStatus.ERROR,
+                error=(
+                    f"The library {lib!r} already holds a material "
+                    f"{materials[at]['name']!r}; set replace to overwrite it."
+                ),
+            )
+        entry = {
+            "name": request["name"],
+            "classification": request["classification"],
+            "si": si,
+        }
+        if at is None:
+            materials.append(entry)
+        else:
+            materials[at] = entry
+        data: dict[str, Any] = {
+            "material": request["name"],
+            "classification": request["classification"],
+            "library": lib,
+            "path": path,
+            "based_on": request["based_on"],
+            "replaced": at is not None,
+            "properties": _ml.user_units(si),
+            "materials": [m["name"] for m in materials],
+            "applied": False,
+            "assigned": None,
+            "density_read_kg_m3": None,
+        }
+        if apply:
+            assigned = await self.set_material(request["name"], lib)
+            data["applied"] = True
+            data["assigned"] = (assigned.data or {}).get("material")
+            data["density_read_kg_m3"] = si["DENS"]
+        self._operation_count += 1
+        return AdapterResult(status=AdapterResultStatus.SUCCESS, data=data)
+
+    async def delete_material(
+        self, name: str, library: str | None = None
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mock taking a material out of a library the mock wrote."""
+        from .solidworks import material_library as _ml
+
+        try:
+            wanted = _ml._text_name(name, "name")
+            lib = _ml.library_name(library)
+        except ValueError as exc:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
+        path, refused = self._mock_library(lib)
+        if refused:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=refused)
+        libraries = self._mock_custom_libraries()
+        if lib not in libraries:
+            return AdapterResult(
+                status=AdapterResultStatus.ERROR,
+                error=f"There is no library {lib!r} ({path}).",
+            )
+        materials = libraries[lib]
+        at = next(
+            (
+                i
+                for i, m in enumerate(materials)
+                if m["name"].casefold() == wanted.casefold()
+            ),
+            None,
+        )
+        if at is None:
+            names = [m["name"] for m in materials]
+            return AdapterResult(
+                status=AdapterResultStatus.ERROR,
+                error=f"The library {lib!r} has no material {wanted!r}; it holds {names}.",
+            )
+        deleted = materials.pop(at)
+        if not materials:
+            del libraries[lib]
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data={
+                "deleted": deleted["name"],
+                "library": lib,
+                "path": path,
+                "materials": [m["name"] for m in materials],
+            },
+        )
+
     async def list_available_materials(
         self, search: str | None = None
     ) -> AdapterResult[list[dict[str, str]]]:
@@ -11007,7 +11173,7 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
         needle = (search or "").strip().lower()
         items = [
             dict(m)
-            for m in self._MOCK_MATERIALS
+            for m in self._mock_material_rows()
             if not needle
             or needle in m["name"].lower()
             or needle in m["classification"].lower()
@@ -11017,7 +11183,7 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
             data=items,
             metadata={
                 "folders": [self._MOCK_MATERIAL_FOLDER],
-                "total": len(self._MOCK_MATERIALS),
+                "total": len(self._mock_material_rows()),
             },
         )
 

@@ -37,7 +37,9 @@ def tryp(label, fn):
 
 
 def template():
-    found = sorted(glob.glob(r"C:\ProgramData\SOLIDWORKS\SOLIDWORKS 20*\templates\Part.PRTDOT"))
+    found = sorted(
+        glob.glob(r"C:\ProgramData\SOLIDWORKS\SOLIDWORKS 20*\templates\Part.PRTDOT")
+    )
     return found[-1] if found else None
 
 
@@ -59,12 +61,23 @@ async def main():
 
         async def state(label):
             mass = await a.get_mass_properties()
-            p(label, _read_material(part, None), round(mass.data.mass, 6) if mass.is_success else mass.error)
+            p(
+                label,
+                _read_material(part, None),
+                round(mass.data.mass, 6) if mass.is_success else mass.error,
+            )
 
-        for attempt in (("", ""), ("SOLIDWORKS Materials", ""), ("", "Plain Carbon Steel")):
+        for attempt in (
+            ("", ""),
+            ("SOLIDWORKS Materials", ""),
+            ("", "Plain Carbon Steel"),
+        ):
             r = await a.set_material("Plain Carbon Steel")
             await state(f"set steel {r.is_success}")
-            tryp(f"SetMaterialPropertyName2('', {attempt!r})", lambda: part.SetMaterialPropertyName2("", attempt[0], attempt[1]))
+            tryp(
+                f"SetMaterialPropertyName2('', {attempt!r})",
+                lambda: part.SetMaterialPropertyName2("", attempt[0], attempt[1]),
+            )
             m.ForceRebuild3(True)
             await state("  after")
         r = await a.set_material("Plain Carbon Steel")

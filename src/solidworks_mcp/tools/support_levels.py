@@ -248,6 +248,8 @@ SUPPORT_LEVELS: dict[str, Support] = {
     "set_custom_property": _STABLE,
     "set_material": _STABLE,
     "remove_material": _STABLE,
+    "create_material": _STABLE,
+    "delete_material": _STABLE,
     # export
     "batch_export": _PLANNED,
     "export_dwg": _EXPORT_FORMAT,

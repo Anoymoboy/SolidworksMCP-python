@@ -30,6 +30,8 @@ _TOOLS = (
     "get_material",
     "set_material",
     "remove_material",
+    "create_material",
+    "delete_material",
     "set_appearance",
     "add_model_note",
     "list_model_annotations",
@@ -239,6 +241,8 @@ async def test_missing_adapter_method_is_reported(
     payload = {
         "measure_entities": {"entities": ["Edge<1>"]},
         "set_material": {"material_name": "AISI 1020"},
+        "create_material": {"name": "A", "density_kg_m3": 1000},
+        "delete_material": {"name": "A"},
         "set_appearance": {"color": "#FF0000"},
         "add_model_note": {"text": "A", "position_mm": [0, 0, 0]},
         "delete_model_annotation": {"name": "DetailItem1"},

@@ -34,6 +34,7 @@ from .flow_plot import SolidWorksFlowPlotMixin
 from .flow_simulation import SolidWorksFlowSimulationMixin
 from .io import SolidWorksIOMixin
 from .mass_override import SolidWorksMassOverrideMixin
+from .material_library import SolidWorksMaterialLibraryMixin
 from .mates import SolidWorksMatesMixin
 from .model_import import SolidWorksModelImportMixin
 from .model_notes import SolidWorksModelNotesMixin
@@ -116,6 +117,7 @@ __all__ = [
     "SolidWorksDisplayStatesMixin",
     "SolidWorksWrapMixin",
     "SolidWorksMassOverrideMixin",
+    "SolidWorksMaterialLibraryMixin",
     "SolidWorksBoundingBoxMixin",
     "SolidWorksModelSectionMixin",
     "SolidWorksModelViewMixin",

@@ -1,10 +1,10 @@
 # Engineering Data Tools
 
-Read and edit the data drawings, BOMs and analyses are built from: every model dimension by name, measurements between faces, edges and vertices, materials, custom properties, and sheet-metal flat patterns.
+Read and edit the data drawings, BOMs and analyses are built from: every model dimension by name, measurements between faces, edges and vertices, materials (custom ones created and deleted too), custom properties, and sheet-metal flat patterns.
 
 > **Prerequisite:** An active Part (or Assembly, for dimensions and measuring) document.
 
-**Total tools in this category: 14**
+**Total tools in this category: 16**
 
 ---
 
@@ -97,6 +97,59 @@ A 187.2 g steel block weighs 24 g afterwards.
 
 ```json
 {"configuration": "Default"}
+```
+
+---
+
+### `create_material`
+
+Create a material no library holds (a supplier's alloy, a measured density)
+and, by default, assign it to the active part. It is written to a library
+this server owns (`library`, "MCP Materials" by default) in the first custom
+material folder set in SOLIDWORKS (Options > File Locations > Material
+Databases), and SOLIDWORKS uses it at once, without a restart. `based_on`
+copies a library material's properties first; the values given replace
+them. The assignment is read back, with `density_read_kg_m3` measured from
+mass / volume. A library the server did not write (the user's own
+"Custom Materials", the built-in ones) is never changed; a name already in
+the library is refused unless `replace` is set. Live: a 40 x 30 x 20 mm
+block weighed 48 g at 2000 kg/m^3, 72 g for a material based on AISI 1020
+at 3000 kg/m^3 (keeping its 200 GPa modulus), and 96 g once rewritten at
+4000 kg/m^3.
+
+| Parameter | Unit | Default |
+|-----------|------|---------|
+| `name` | | required |
+| `density_kg_m3` | kg/m^3 | required unless `based_on` |
+| `elastic_modulus_mpa`, `shear_modulus_mpa` | MPa | from `based_on`, else none |
+| `poisson_ratio` | | from `based_on`, else none |
+| `yield_strength_mpa`, `tensile_strength_mpa` | MPa | from `based_on`, else none |
+| `thermal_conductivity_w_mk` | W/(m K) | from `based_on`, else none |
+| `specific_heat_j_kgk` | J/(kg K) | from `based_on`, else none |
+| `thermal_expansion_per_k` | 1/K | from `based_on`, else none |
+| `classification` | | "Custom" |
+| `library` | | "MCP Materials" |
+| `apply` | | true |
+| `replace` | | false |
+
+```json
+{"name": "Supplier 6082", "density_kg_m3": 2700, "elastic_modulus_mpa": 70000, "yield_strength_mpa": 260}
+```
+
+```json
+{"name": "Light Steel", "based_on": "AISI 1020", "density_kg_m3": 7000}
+```
+
+---
+
+### `delete_material`
+
+Delete a material from a library `create_material` wrote; the library file
+goes once it is empty. A part keeps the material's name until it is given
+another (`set_material`, `remove_material`).
+
+```json
+{"name": "Supplier 6082"}
 ```
 
 ---
