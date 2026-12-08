@@ -488,7 +488,7 @@ Extends `IModelDoc2` for drawings: sheets, views, annotations, BOM tables, revis
 | `SetMaterialPropertyName2` | Implemented | `set_material` |
 | Material library (`ISwAppExt::GetMaterialDatabaseFileNames`) | Implemented | `list_available_materials` |
 | Custom material creation (`.sldmat` library in the configured custom folder) | Implemented | `create_material`, `delete_material` (server-owned library; assigned and density read back) |
-| Material appearance / color | **Missing** (Low) | Visual material properties |
+| Material appearance / color | Implemented | `apply_appearance` (library `.p2m` files), `set_appearance` (colour) |
 | Remove material (`SetMaterialPropertyName2` with no name) | Implemented | `remove_material` (read back) |
 
 ---
@@ -512,7 +512,7 @@ Extends `IModelDoc2` for drawings: sheets, views, annotations, BOM tables, revis
 | Operation | Status | Tool / Notes |
 |---|---|---|
 | Set part/body/face colour (`MaterialPropertyValues`) | Implemented | `set_appearance` |
-| Assign material appearance | **Missing** (Low) | Visual texture/finish |
+| Assign library appearance (`CreateRenderMaterial`, `AddDisplayStateSpecificRenderMaterial`) | Implemented | `find_appearances`, `apply_appearance`, `list_appearances`, `remove_appearance` (part, body or face; read back) |
 | Display states | Implemented | `list_display_states`, `add_display_state`, `rename_display_state`, `apply_display_state` |
 | `IModelDoc2::ViewZoomtofit2`, `ShowNamedView2`, `IModelView.DisplayMode` | Implemented | `set_view`, `get_view` (orientation, zoom and display mode read back) |
 | Render with PhotoView 360 | **Missing** (Low) | High-fidelity render |
@@ -820,13 +820,13 @@ refuses curved edges with the reason. `export_flat_pattern` writes the DXF.
 | Geometry / Topology (`IFace2`, `IEdge`) | 20 | 4 | 0 | 16 | 20% |
 | Materials (`IMaterial`) | 10 | 2 | 1 | 7 | 20% |
 | Reference Geometry | 10 | 2 | 0 | 8 | 20% |
-| Appearances / Display | 15 | 2 | 0 | 13 | 13% |
+| Appearances / Display | 15 | 3 | 0 | 12 | 20% |
 | Export formats | 20 | 6 | 1 | 13 | 30% |
 | Import formats | 10 | 0 | 0 | 10 | 0% |
 | Pack and Go / References | 10 | 5 | 0 | 5 | 50% |
 | Macros / VBA | 8 | 0 | 3 | 5 | 0% |
 | Simulation / FEA / Flow | 20 | 9 | 0 | 11 | 45% |
-| **TOTAL** | **~433** | **~127** | **~15** | **~291** | **~29%** |
+| **TOTAL** | **~433** | **~128** | **~15** | **~290** | **~30%** |
 
 > **Note on "simulated":** Tools marked simulated accept parameters and return plausible-looking responses but do not make any COM calls to SolidWorks. They will not modify a real document. These are stubs awaiting a real implementation.
 

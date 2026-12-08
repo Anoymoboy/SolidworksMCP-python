@@ -28,6 +28,10 @@ _CALLS: dict[str, tuple[Any, ...]] = {
     ),
     "delete_material": ("Alloy", "Shop"),
     "cast_rays": ([{"origin_mm": [0, 0, 0], "direction": [0, 0, 1]}],),
+    "find_appearances": ("brushed",),
+    "apply_appearance": ("oak", "face", [1.0, 2.0, 3.0]),
+    "list_appearances": (),
+    "remove_appearance": ("oak",),
 }
 
 

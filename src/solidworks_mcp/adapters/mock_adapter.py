@@ -10836,6 +10836,136 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
             data.update({"distance_m": 0.05, "angle_rad": 0.0, "is_parallel": True})
         return AdapterResult(status=AdapterResultStatus.SUCCESS, data=data)
 
+    #: The mock's appearance library (a few of the install's ``.p2m`` files).
+    _MOCK_APPEARANCE_FOLDER = "mock://graphics/Materials"
+    _MOCK_APPEARANCES = (
+        ("metal/aluminum", "brushed aluminum"),
+        ("metal/brass", "brushed brass"),
+        ("metal/steel", "brushed steel"),
+        ("organic/wood", "oak"),
+    )
+    #: Any point picks this face and body of the canned part.
+    _MOCK_APPEARANCE_FACE = {"kind": "face", "face_area_mm2": 1200.0}
+    _MOCK_APPEARANCE_BODY = {"kind": "body", "body": "Boss-Extrude1"}
+
+    def _mock_appearance_index(self) -> list[dict[str, str]]:
+        return [
+            {
+                "name": name,
+                "folder": folder,
+                "file": f"{self._MOCK_APPEARANCE_FOLDER}/{folder}/{name}.p2m",
+            }
+            for folder, name in self._MOCK_APPEARANCES
+        ]
+
+    def _mock_appearances(self) -> list[dict[str, Any]]:
+        store = self.__dict__.setdefault("_appearance_store", {})
+        return store.setdefault(self._mock_doc_key(), [])
+
+    async def find_appearances(
+        self, search: str | None = None
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mock search of the canned appearance library."""
+        from .solidworks import library_appearances as _la
+
+        index = self._mock_appearance_index()
+        found = _la.search_index(index, search)
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data={
+                "appearances": found,
+                "count": len(found),
+                "total": len(index),
+                "truncated": False,
+            },
+        )
+
+    async def apply_appearance(
+        self, appearance: str, scope: str = "part", point_mm: list[float] | None = None
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mock applying a canned appearance; any point is on the part."""
+        from .solidworks import library_appearances as _la
+
+        try:
+            request = _la.appearance_request(scope, point_mm)
+        except ValueError as exc:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
+        guard = self._mock_doc_error({"Part"}, "apply_appearance")
+        if guard is not None:
+            return guard
+        try:
+            file = _la.resolve(self._mock_appearance_index(), appearance)
+        except (ValueError, LookupError) as exc:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
+        target = {
+            "part": {"kind": "part"},
+            "face": self._MOCK_APPEARANCE_FACE,
+            "body": self._MOCK_APPEARANCE_BODY,
+        }[request["scope"]]
+        listed = self._mock_appearances()
+        entry = next((e for e in listed if e["file"] == file), None)
+        if entry is None:
+            entry = {"name": _la.appearance_name(file), "file": file, "targets": []}
+            listed.append(entry)
+        if not _la.has_target(entry, target):
+            entry["targets"].append(dict(target))
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data={
+                "appearance": entry["name"],
+                "file": file,
+                "scope": request["scope"],
+                "point_mm": request["point_mm"],
+                "target": dict(target),
+                "appearances": [dict(e) for e in listed],
+            },
+        )
+
+    async def list_appearances(self) -> AdapterResult[dict[str, Any]]:
+        """Mock listing of the appearances applied to the active part."""
+        guard = self._mock_doc_error({"Part"}, "list_appearances")
+        if guard is not None:
+            return guard
+        listed = [dict(e) for e in self._mock_appearances()]
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data={"appearances": listed, "count": len(listed)},
+        )
+
+    async def remove_appearance(
+        self, appearance: str | None = None
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mock removal of one appearance or all of them."""
+        from .solidworks import library_appearances as _la
+
+        if appearance is not None and not str(appearance).strip():
+            return AdapterResult(
+                status=AdapterResultStatus.ERROR,
+                error="appearance is a name; leave it out to remove all.",
+            )
+        guard = self._mock_doc_error({"Part"}, "remove_appearance")
+        if guard is not None:
+            return guard
+        listed = self._mock_appearances()
+        chosen = [
+            e for e in listed if appearance is None or _la.matches(e, str(appearance))
+        ]
+        if appearance is not None and not chosen:
+            names = sorted({e["name"] for e in listed})
+            return AdapterResult(
+                status=AdapterResultStatus.ERROR,
+                error=f"The part carries no appearance {appearance!r}; it carries "
+                f"{names}.",
+            )
+        listed[:] = [e for e in listed if e not in chosen]
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data={
+                "removed": sorted({e["name"] for e in chosen}),
+                "appearances": [dict(e) for e in listed],
+            },
+        )
+
     #: The mock's canned part for cast_rays: a 40 x 30 x 20 mm block.
     _MOCK_RAY_BOX = ([0.0, 0.0, 0.0], [40.0, 30.0, 20.0])
 

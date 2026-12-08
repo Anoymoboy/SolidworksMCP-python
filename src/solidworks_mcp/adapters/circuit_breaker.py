@@ -3991,6 +3991,48 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
             error_results_are_failures=False,
         )
 
+    async def find_appearances(
+        self, search: str | None = None
+    ) -> AdapterResult[dict[str, Any]]:
+        """find_appearances through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "find_appearances",
+            lambda: self.adapter.find_appearances(search),
+            input_dict={"search": search},
+            error_results_are_failures=False,
+        )
+
+    async def apply_appearance(
+        self, appearance: str, scope: str = "part", point_mm: list[float] | None = None
+    ) -> AdapterResult[dict[str, Any]]:
+        """apply_appearance through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "apply_appearance",
+            lambda: self.adapter.apply_appearance(appearance, scope, point_mm),
+            input_dict={"appearance": appearance, "scope": scope, "point_mm": point_mm},
+            error_results_are_failures=False,
+        )
+
+    async def list_appearances(self) -> AdapterResult[dict[str, Any]]:
+        """list_appearances through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "list_appearances",
+            lambda: self.adapter.list_appearances(),
+            input_dict={},
+            error_results_are_failures=False,
+        )
+
+    async def remove_appearance(
+        self, appearance: str | None = None
+    ) -> AdapterResult[dict[str, Any]]:
+        """remove_appearance through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "remove_appearance",
+            lambda: self.adapter.remove_appearance(appearance),
+            input_dict={"appearance": appearance},
+            error_results_are_failures=False,
+        )
+
     async def cast_rays(
         self, rays: list[dict[str, Any]]
     ) -> AdapterResult[dict[str, Any]]:

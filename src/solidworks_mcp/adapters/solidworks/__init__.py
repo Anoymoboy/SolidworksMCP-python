@@ -33,6 +33,7 @@ from .flow_lids import SolidWorksFlowLidsMixin
 from .flow_plot import SolidWorksFlowPlotMixin
 from .flow_simulation import SolidWorksFlowSimulationMixin
 from .io import SolidWorksIOMixin
+from .library_appearances import SolidWorksLibraryAppearancesMixin
 from .mass_override import SolidWorksMassOverrideMixin
 from .material_library import SolidWorksMaterialLibraryMixin
 from .mates import SolidWorksMatesMixin
@@ -118,6 +119,7 @@ __all__ = [
     "SolidWorksDisplayStatesMixin",
     "SolidWorksWrapMixin",
     "SolidWorksMassOverrideMixin",
+    "SolidWorksLibraryAppearancesMixin",
     "SolidWorksMaterialLibraryMixin",
     "SolidWorksRayCastingMixin",
     "SolidWorksBoundingBoxMixin",

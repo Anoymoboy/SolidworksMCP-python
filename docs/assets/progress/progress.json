@@ -1,8 +1,8 @@
 {
  "tools": {
-  "total": 363,
+  "total": 367,
   "by_level": {
-   "stable": 304,
+   "stable": 308,
    "beta": 21,
    "experimental": 9,
    "planned": 29
@@ -616,6 +616,13 @@
     "level": "planned",
     "reason": "no adapter implements it yet.",
     "summary": "Analyse a macro's structure, dependencies and complexity, and suggest optimisations."
+   },
+   {
+    "name": "apply_appearance",
+    "family": "engineering_data",
+    "level": "stable",
+    "reason": "",
+    "summary": "Apply a library appearance (a texture and finish, e.g. brushed aluminum)."
    },
    {
     "name": "apply_display_state",
@@ -1402,6 +1409,13 @@
     "summary": "Capture a model's settings (custom properties, dimensions, units) as a reusable template file."
    },
    {
+    "name": "find_appearances",
+    "family": "engineering_data",
+    "level": "stable",
+    "reason": "",
+    "summary": "Search SOLIDWORKS's appearance library (brushed metals, plastics, wood, glass)."
+   },
+   {
     "name": "find_related_api_members",
     "family": "docs_discovery",
     "level": "stable",
@@ -1694,6 +1708,13 @@
     "level": "stable",
     "reason": "",
     "summary": "Knit surface bodies that share edges into one, or into a solid (Insert > Surface > Knit)."
+   },
+   {
+    "name": "list_appearances",
+    "family": "engineering_data",
+    "level": "stable",
+    "reason": "",
+    "summary": "List the library appearances on the active part and what each covers."
    },
    {
     "name": "list_available_materials",
@@ -2065,6 +2086,13 @@
     "level": "stable",
     "reason": "",
     "summary": "Rebuild the active model and report each feature that fails, with the reason and a fix."
+   },
+   {
+    "name": "remove_appearance",
+    "family": "engineering_data",
+    "level": "stable",
+    "reason": "",
+    "summary": "Remove a library appearance from the active part (every target), or all."
    },
    {
     "name": "remove_material",
@@ -2554,11 +2582,11 @@
  "com": {
   "type_library": "83A33D31-27C5-11CE-BFD4-00400513BB57x0x34x0",
   "core": {
-   "covered": 393,
+   "covered": 398,
    "total": 2838
   },
   "api": {
-   "covered": 526,
+   "covered": 533,
    "total": 5985
   },
   "interfaces": [
@@ -2734,10 +2762,13 @@
     "name": "IModelDocExtension",
     "covered": [
      "AddDimension",
+     "AddDisplayStateSpecificRenderMaterial",
      "CreateMassProperty",
      "CreateMassProperty2",
      "CreateMeasure",
+     "CreateRenderMaterial",
      "CustomPropertyManager",
+     "DeleteDisplayStateSpecificRenderMaterial",
      "DeleteSelection2",
      "DisplayMode",
      "GetAnnotations",
@@ -2747,6 +2778,7 @@
      "GetPackAndGo",
      "GetPersistReference3",
      "GetPrintSpecification",
+     "GetRenderMaterials2",
      "GetUserPreferenceInteger",
      "GetUserPreferenceToggle",
      "GetWhatsWrong",
@@ -2969,6 +3001,7 @@
      "GetModelDoc2",
      "GetParent",
      "GetPathName",
+     "GetRenderMaterials2",
      "GetSuppression2",
      "GetTessTriangles",
      "GetType",
