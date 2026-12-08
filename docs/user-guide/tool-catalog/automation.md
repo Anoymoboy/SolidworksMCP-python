@@ -1,26 +1,24 @@
 # Automation Tools
 
-Use these when the work should be repeatable. Start with VBA generation or macro
-recording, then use batch processing, design tables, workflow execution, templates,
-and performance tuning as needed.
+Use these when the work should be repeatable: VBA generation, batch processing
+and document templates.
 
 > **Prerequisite:** Varies by operation. Batch processing requires writable source and output directories.
 
-**Total tools in this category: 7**
+**Total tools in this category: 3**
 
 ## Recommended order
 
 1. `generate_vba_code` for complex or repetitive operations
-2. `automation_start_macro_recording` and `automation_stop_macro_recording` when capturing a manual workflow
-3. `batch_process_files` for many files
-5. `execute_workflow` for ordered multi-step pipelines
-6. `create_template` for reusable part, assembly, or drawing templates
-7. `optimize_performance` for tuning the SolidWorks environment
+2. `batch_process_files` for many files
+3. `create_template` for reusable part, assembly, or drawing templates
 
 ## Known limits
 
-- Mock mode simulates VBA generation and macro recording.
-- Batch processing and workflow execution still depend on the configured adapter.
+- Mock mode simulates VBA generation.
+- Batch processing still depends on the configured adapter.
+- SolidWorks exposes no macro recorder to automation, so there is no tool to
+  record one; `execute_macro` runs a recorded macro.
 - These tools are for orchestration, not for direct geometry creation.
 
 ---
@@ -52,47 +50,6 @@ Write a VBA macro skeleton for an operation you describe: the SolidWorks connect
 
 ---
 
-### `automation_start_macro_recording`
-
-Start SolidWorks' macro recorder (the automation family's copy of `start_macro_recording`).
-
-**Prerequisite:** SolidWorks running
-
-**Parameters:**
-
-| Parameter | Type | Required | Default | Description |
-|-----------|------|----------|---------|-------------|
-| `macro_name` | `str?` | — | `None` | Name for the recorded macro |
-| `recording_name` | `str?` | — | `None` | Recording name alias |
-| `output_file` | `str?` | — | `None` | Output file alias |
-| `recording_mode` | `str?` | — | `None` | Recording mode alias |
-| `capture_mouse` | `bool` | — | `True` | Capture mouse actions |
-| `capture_keyboard` | `bool` | — | `True` | Capture keyboard actions |
-| `description` | `str` | — | `` | Description of the macro functionality |
-| `auto_start` | `bool` | — | `True` | Automatically start recording |
-
-**Sample call:**
-
-```json
-{}
-```
-
----
-
-### `automation_stop_macro_recording`
-
-Stop a macro recording and save it (the automation family's copy of `stop_macro_recording`).
-
-**Prerequisite:** SolidWorks running
-
-**Sample call:**
-
-```json
-{}
-```
-
----
-
 ### `batch_process_files`
 
 Run one operation (rebuild, save as, export or property update) on every matching file in a folder.
@@ -118,32 +75,6 @@ Run one operation (rebuild, save as, export or property update) on every matchin
 ```json
 {
   "source_directory": "C:\\Temp\\mcp_demo"
-}
-```
-
----
-
-### `execute_workflow`
-
-Run a named sequence of tool steps, in order or in parallel, with an error policy.
-
-**Prerequisite:** SolidWorks running
-
-**Parameters:**
-
-| Parameter | Type | Required | Default | Description |
-|-----------|------|----------|---------|-------------|
-| `workflow_name` | `str` | ✅ | `` | Name of the workflow |
-| `steps` | `List[Dict[str, Any]]` | ✅ | `` | List of workflow steps |
-| `parallel_execution` | `bool` | — | `False` | Execute compatible steps in parallel |
-| `error_handling` | `str` | — | `stop` | Error handling strategy (stop, skip, retry) |
-
-**Sample call:**
-
-```json
-{
-  "workflow_name": "MCP_Demo_Part",
-  "steps": []
 }
 ```
 
@@ -181,16 +112,3 @@ Create a part, assembly or drawing template file (.prtdot, .asmdot, .drwdot) wit
 
 ---
 
-### `optimize_performance`
-
-Review SolidWorks' performance settings and apply faster ones.
-
-**Prerequisite:** SolidWorks running
-
-**Sample call:**
-
-```json
-{}
-```
-
----

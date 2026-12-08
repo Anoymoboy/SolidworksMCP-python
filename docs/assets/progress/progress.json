@@ -1,11 +1,11 @@
 {
  "tools": {
-  "total": 367,
+  "total": 352,
   "by_level": {
    "stable": 311,
    "beta": 21,
    "experimental": 9,
-   "planned": 26
+   "planned": 11
   },
   "list": [
    {
@@ -611,13 +611,6 @@
     "summary": "Run a geometry analysis on the active model, such as curvature, draft or wall thickness."
    },
    {
-    "name": "analyze_macro",
-    "family": "macro_recording",
-    "level": "planned",
-    "reason": "no adapter implements it yet.",
-    "summary": "Analyse a macro's structure, dependencies and complexity, and suggest optimisations."
-   },
-   {
     "name": "apply_appearance",
     "family": "engineering_data",
     "level": "stable",
@@ -637,13 +630,6 @@
     "level": "stable",
     "reason": "",
     "summary": "Apply a sheet metal gauge table and gauge to an existing part: its thickness, bend radius and K-factor."
-   },
-   {
-    "name": "apply_template",
-    "family": "template_management",
-    "level": "planned",
-    "reason": "no adapter implements it yet.",
-    "summary": "Apply a saved template's properties, dimensions and materials to a model."
    },
    {
     "name": "arrange_dimensions",
@@ -672,34 +658,6 @@
     "level": "stable",
     "reason": "",
     "summary": "Explode the active assembly automatically: SOLIDWORKS moves the parts apart along their mates."
-   },
-   {
-    "name": "automation_start_macro_recording",
-    "family": "automation",
-    "level": "planned",
-    "reason": "no adapter implements it yet.",
-    "summary": "Start SolidWorks' macro recorder (the automation family's copy of `start_macro_recording`)."
-   },
-   {
-    "name": "automation_stop_macro_recording",
-    "family": "automation",
-    "level": "planned",
-    "reason": "no adapter implements it yet.",
-    "summary": "Stop a macro recording and save it (the automation family's copy of `stop_macro_recording`)."
-   },
-   {
-    "name": "batch_apply_template",
-    "family": "template_management",
-    "level": "planned",
-    "reason": "no adapter implements it yet.",
-    "summary": "Apply one template to every matching model in a folder."
-   },
-   {
-    "name": "batch_execute_macros",
-    "family": "macro_recording",
-    "level": "planned",
-    "reason": "no adapter implements it yet.",
-    "summary": "Run several macros in sequence against the files in a folder."
    },
    {
     "name": "batch_export",
@@ -996,13 +954,6 @@
     "summary": "Loft a surface through two or more profiles in order (Insert > Surface > Loft)."
    },
    {
-    "name": "create_macro_library",
-    "family": "macro_recording",
-    "level": "planned",
-    "reason": "no adapter implements it yet.",
-    "summary": "Set up a shared folder of categorised, documented macros."
-   },
-   {
     "name": "create_material",
     "family": "engineering_data",
     "level": "stable",
@@ -1283,13 +1234,6 @@
     "summary": "Run a binary SolidWorks macro (.swp, or legacy .swb) in the running SolidWorks, calling its `main` procedure once."
    },
    {
-    "name": "execute_workflow",
-    "family": "automation",
-    "level": "planned",
-    "reason": "no adapter implements it yet.",
-    "summary": "Run a named sequence of tool steps, in order or in parallel, with an error policy."
-   },
-   {
     "name": "exit_sketch",
     "family": "sketching",
     "level": "stable",
@@ -1400,13 +1344,6 @@
     "level": "stable",
     "reason": "",
     "summary": "Extend a surface's edges by a distance (Insert > Surface > Extend)."
-   },
-   {
-    "name": "extract_template",
-    "family": "template_management",
-    "level": "planned",
-    "reason": "no adapter implements it yet.",
-    "summary": "Capture a model's settings (custom properties, dimensions, units) as a reusable template file."
    },
    {
     "name": "find_appearances",
@@ -1997,20 +1934,6 @@
     "summary": "Open a part, assembly or drawing from disk and make it the active document."
    },
    {
-    "name": "optimize_macro",
-    "family": "macro_recording",
-    "level": "planned",
-    "reason": "no adapter implements it yet.",
-    "summary": "Suggest improvements to a macro's code for speed and reliability."
-   },
-   {
-    "name": "optimize_performance",
-    "family": "automation",
-    "level": "planned",
-    "reason": "no adapter implements it yet.",
-    "summary": "Review SolidWorks' performance settings and apply faster ones."
-   },
-   {
     "name": "override_mass_properties",
     "family": "analysis",
     "level": "stable",
@@ -2205,13 +2128,6 @@
     "level": "stable",
     "reason": "",
     "summary": "Save the active part in place, or as a new .sldprt with the target path checked first."
-   },
-   {
-    "name": "save_to_template_library",
-    "family": "template_management",
-    "level": "planned",
-    "reason": "no adapter implements it yet.",
-    "summary": "Add a template to a shared, categorised template library."
    },
    {
     "name": "scale_body",
@@ -2473,20 +2389,6 @@
     "summary": "Split the solid bodies of the active part with a reference plane, keeping every piece as a body."
    },
    {
-    "name": "start_macro_recording",
-    "family": "macro_recording",
-    "level": "planned",
-    "reason": "no adapter implements it yet.",
-    "summary": "Start SolidWorks' macro recorder, to capture what the user does as a macro."
-   },
-   {
-    "name": "stop_macro_recording",
-    "family": "macro_recording",
-    "level": "planned",
-    "reason": "no adapter implements it yet.",
-    "summary": "Stop the macro recorder and save the recorded macro."
-   },
-   {
     "name": "suppress_feature",
     "family": "modeling",
     "level": "stable",
@@ -2527,13 +2429,6 @@
     "level": "stable",
     "reason": "",
     "summary": "Trim surfaces where they cross (Insert > Surface > Trim), keeping or removing picked pieces."
-   },
-   {
-    "name": "tutorial_simple_hole",
-    "family": "sketching",
-    "level": "planned",
-    "reason": "no adapter implements it yet.",
-    "summary": "Draw a circle on a plane and cut it as a hole, as one worked example."
    },
    {
     "name": "undo",

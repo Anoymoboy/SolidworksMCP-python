@@ -180,12 +180,6 @@ def _find_sample_part() -> Path:
 # ---------------------------------------------------------------------------
 
 
-# start_macro_recording and stop_macro_recording intentionally exist in both
-# automation.py and macro_recording.py — they are the same operation exposed
-# from two code paths.
-KNOWN_DUPLICATES = {"start_macro_recording", "stop_macro_recording"}
-
-
 class TestLevelASchema:
     """Every registered tool must exist and be callable on the mock server."""
 
@@ -236,17 +230,8 @@ class TestLevelASchema:
         seen: dict[str, int] = {}
         for n in names:
             seen[n] = seen.get(n, 0) + 1
-        unexpected_duplicates = {
-            k: v for k, v in seen.items() if v > 1 and k not in KNOWN_DUPLICATES
-        }
-        known_found = {k: v for k, v in seen.items() if v > 1 and k in KNOWN_DUPLICATES}
-        if known_found:
-            print(
-                f"\n⚠️  Known duplicate tool names (in multiple modules): {known_found}"
-            )
-        assert not unexpected_duplicates, (
-            f"Unexpected duplicate tool names: {unexpected_duplicates}"
-        )
+        duplicates = {k: v for k, v in seen.items() if v > 1}
+        assert not duplicates, f"Duplicate tool names: {duplicates}"
 
     @pytest.mark.asyncio
     async def test_all_tools_have_callable_attribute(
@@ -402,12 +387,6 @@ _SMOKE_PAYLOADS: dict[str, dict[str, Any]] = {
         "center_y": 0.0,
         "diameter": 10.0,
     },
-    "tutorial_simple_hole": {
-        "plane": "Front",
-        "center_x": 0.0,
-        "center_y": 0.0,
-        "diameter": 10.0,
-    },
     # Analysis
     "calculate_mass_properties": {},
     "get_mass_properties": {},
@@ -449,16 +428,12 @@ _SMOKE_PAYLOADS: dict[str, dict[str, Any]] = {
     },
     # Automation
     "generate_vba_code": {"code_type": "extrusion"},
-    "start_macro_recording": {"macro_name": "smoke_macro"},
-    "stop_macro_recording": {},
     "batch_process_files": {
         "source_directory": "C:\\Temp\\src",
         "operation": "export",
         "output_directory": "C:\\Temp\\out",
     },
-    "execute_workflow": {"steps": []},
     "create_template": {"template_name": "smoke_template", "template_type": "part"},
-    "optimize_performance": {},
     # VBA generation
     "generate_vba_extrusion": {"sketch_name": "Sketch1", "depth": 10.0},
     "generate_vba_revolve": {
@@ -479,30 +454,13 @@ _SMOKE_PAYLOADS: dict[str, dict[str, Any]] = {
     "generate_vba_file_operations": {"operation": "save"},
     "generate_vba_macro_recorder": {"macro_name": "smoke"},
     # Template management
-    "extract_template": {"model_path": "C:\\Temp\\part.sldprt"},
-    "apply_template": {
-        "template_path": "C:\\Temp\\template.prtdot",
-        "target_path": "C:\\Temp\\part.sldprt",
-    },
-    "batch_apply_template": {
-        "template_path": "C:\\Temp\\template.prtdot",
-        "source_directory": "C:\\Temp\\src",
-    },
     "compare_templates": {
         "template1_path": "C:\\Temp\\t1.prtdot",
         "template2_path": "C:\\Temp\\t2.prtdot",
     },
-    "save_to_template_library": {
-        "template_path": "C:\\Temp\\template.prtdot",
-        "library_name": "smoke",
-    },
     "list_template_library": {},
     # Macro recording
     "execute_macro": {"macro_path": "C:\\Temp\\macro.swp"},
-    "analyze_macro": {"macro_path": "C:\\Temp\\macro.swp"},
-    "batch_execute_macros": {"macro_paths": ["C:\\Temp\\macro.swp"]},
-    "optimize_macro": {"macro_path": "C:\\Temp\\macro.swp"},
-    "create_macro_library": {"library_name": "smoke_lib", "macro_paths": []},
     # Drawing
     "create_drawing_view": {
         "model_path": "C:\\Temp\\part.sldprt",

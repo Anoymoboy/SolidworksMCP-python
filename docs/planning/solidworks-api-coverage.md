@@ -71,7 +71,6 @@
 | `sketch_mirror` | Mirrors entities about a centerline | ISketchManager::SketchMirror |
 | `sketch_offset` | Offsets sketch entities by a distance | ISketchManager::SketchOffset4 |
 | `sketch_tutorial_simple_hole` | Tutorial: full hole sketch workflow | Composed from above |
-| `tutorial_simple_hole` | Guided tutorial: sketch+cut workflow | Composed from above |
 
 ### Feature Modeling — Boss/Cut/Form (`modeling.py`, `adapters/solidworks/features.py`)
 
@@ -141,13 +140,9 @@
 | Tool Name | What It Does | SW API Category |
 |---|---|---|
 | `generate_vba_code` | Generates template VBA code for an operation | Internal template |
-| `automation_start_macro_recording` | Starts SolidWorks macro recording (simulated) | ISldWorks::RunMacro2 |
-| `automation_stop_macro_recording` | Stops macro recording (simulated) | ISldWorks::RunMacro2 |
 | `batch_process_files` | Batch rebuild/export across a directory (simulated) | ISldWorks / IModelDoc2 |
 | `create_design_table` / `read_design_table` / `edit_design_table` / `delete_design_table` | Excel-driven design tables | IDesignTable |
-| `execute_workflow` | Sequential/parallel tool pipeline (simulated) | Internal |
 | `create_template` | Creates a blank document template file (simulated) | ISldWorks::NewDocument |
-| `optimize_performance` | Suggests/applies SW performance settings (simulated) | ISldWorks::SetUserPreferenceIntegerValue |
 
 ### Miscellaneous
 
@@ -181,8 +176,8 @@ Covers top-level application control: document management, add-in registration, 
 | Get active document (`ActiveDoc`) | Implemented | Internal — used by all adapter ops |
 | List open documents (`GetDocuments`) | Implemented | `list_open_documents` — read-only enumeration with per-doc `is_active` |
 | Activate a specific document (`ActivateDoc3`) | Implemented | `activate_document` — resolves by title / path / file name, verifies against `ActiveDoc` |
-| Run a VBA macro (`RunMacro2`) | Simulated | `automation_start_macro_recording` |
-| Get/set user preferences (`SetUserPreferenceInteger`) | Partial | `set_units` sets the document unit system (`swUnitSystem`, verified via read-back); `optimize_performance` still stubs the rest |
+| Run a VBA macro (`RunMacro2`) | Implemented (beta) | `execute_macro` |
+| Get/set user preferences (`SetUserPreferenceInteger`) | Partial | `set_units` sets the document unit system (`swUnitSystem`, verified via read-back) |
 | SolidWorks version info (`RevisionNumber`) | Implemented | Internal version detection in features.py |
 | Add-in management | **Missing** (Low) | `GetAddInObject`, etc. |
 | Application events (document open/close callbacks) | **Missing** (Low) | Event sink registration |
@@ -564,7 +559,7 @@ Extends `IModelDoc2` for drawings: sheets, views, annotations, BOM tables, revis
 |---|---|---|
 | Generate VBA code (template) | Implemented | `generate_vba_code` |
 | Run an existing VBA macro | Implemented | `execute_macro` (`RunMacro2`) |
-| Start/stop macro recording | Simulated | `automation_start_macro_recording` |
+| Start/stop macro recording | No API route | SolidWorks exposes no macro recorder to automation; the tools were retired |
 | Export/import macro | **Missing** (Low) | .swp file management |
 
 ---

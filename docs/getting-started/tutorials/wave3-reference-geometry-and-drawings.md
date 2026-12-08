@@ -265,7 +265,7 @@ work — the only files created are under your scratch folder.
 | `save_body_as_part` | ✅ (also opens a linked assembly) |
 | `auto_center_marks` — insertion | ✅ (count read-back unreliable on R2026x) |
 | `add_dimension` / `auto_dimension_view` — **drawing** dimensions | ❌ not wired to COM — sketch dimensions only |
-| `create_cut` / `tutorial_simple_hole` | ❌ not wired to COM on this build |
+| `create_cut` | ❌ not wired to COM on this build (use `create_cut_extrude`) |
 
 ---
 

@@ -96,13 +96,9 @@ SUPPORT_LEVELS: dict[str, Support] = {
     "get_material_properties": _STABLE,
     "verify_model": _STABLE,
     # automation
-    "automation_start_macro_recording": _PLANNED,
-    "automation_stop_macro_recording": _PLANNED,
     "batch_process_files": _PLANNED,
     "create_template": _PLANNED,
-    "execute_workflow": _PLANNED,
     "generate_vba_code": _UNCHECKED,
-    "optimize_performance": _PLANNED,
     # docs_discovery
     "discover_solidworks_docs": _STABLE,
     "find_related_api_members": _STABLE,
@@ -292,15 +288,9 @@ SUPPORT_LEVELS: dict[str, Support] = {
     "save_file": _beta("`force_save` is ignored."),
     "save_part": _STABLE,
     # macro_recording
-    "analyze_macro": _PLANNED,
-    "batch_execute_macros": _PLANNED,
-    "create_macro_library": _PLANNED,
     "execute_macro": _beta(
         "runs the macro once whatever `repeat_count` says, and only binary .swp files."
     ),
-    "optimize_macro": _PLANNED,
-    "start_macro_recording": _PLANNED,
-    "stop_macro_recording": _PLANNED,
     # modeling
     "add_chamfer": _STABLE,
     "add_fillet": _STABLE,
@@ -478,14 +468,9 @@ SUPPORT_LEVELS: dict[str, Support] = {
         "suggests a negative-depth extrusion for the hole instead of "
         "`create_cut_extrude`."
     ),
-    "tutorial_simple_hole": _PLANNED,  # its cut step fails on real SolidWorks
     # template_management
-    "apply_template": _PLANNED,
-    "batch_apply_template": _PLANNED,
     "compare_templates": _UNCHECKED,
-    "extract_template": _PLANNED,
     "list_template_library": _PLANNED,
-    "save_to_template_library": _PLANNED,
     # vba_generation
     "generate_vba_assembly_insert": _STABLE,
     "generate_vba_assembly_mates": _STABLE,

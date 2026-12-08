@@ -1,10 +1,8 @@
 """Automation tools for SolidWorks MCP Server.
 
 Use these when the workflow is already defined and you need repeatable execution.
-Recommended order: generate_vba_code for complex steps, record or stop a macro when a
-manual flow should be captured, batch_process_files for many files, execute_workflow
-for scripted pipelines,
-create_template for reusable standards, and optimize_performance for tuning.
+Recommended order: generate_vba_code for complex steps, batch_process_files for
+many files and create_template for reusable standards.
 """
 
 from typing import Any
@@ -15,7 +13,6 @@ from pydantic import Field
 from ..adapters.base import SolidWorksAdapter
 from .input_compat import CompatInput
 from .tool_boundary import (
-    UnsupportedOperationError,
     require_capability,
     require_success,
     with_tool_boundary,
@@ -70,46 +67,6 @@ class GenerateVBAInput(CompatInput):
 VBAGenerationInput = GenerateVBAInput
 
 
-class RecordMacroInput(CompatInput):
-    """Input schema for macro recording.
-
-    Attributes:
-        auto_start (bool): The auto start value.
-        capture_keyboard (bool): The capture keyboard value.
-        capture_mouse (bool): The capture mouse value.
-        description (str): The description value.
-        macro_name (str | None): The macro name value.
-        output_file (str | None): The output file value.
-        recording_mode (str | None): The recording mode value.
-        recording_name (str | None): The recording name value.
-    """
-
-    macro_name: str | None = Field(
-        default=None, description="Name for the recorded macro"
-    )
-    recording_name: str | None = Field(default=None, description="Recording name alias")
-    output_file: str | None = Field(default=None, description="Output file alias")
-    recording_mode: str | None = Field(default=None, description="Recording mode alias")
-    capture_mouse: bool = Field(default=True, description="Capture mouse actions")
-    capture_keyboard: bool = Field(default=True, description="Capture keyboard actions")
-    description: str = Field(
-        default="", description="Description of the macro functionality"
-    )
-    auto_start: bool = Field(default=True, description="Automatically start recording")
-
-    def model_post_init(self, __context: Any) -> None:
-        """Provide model post init support for the record macro input.
-
-        Args:
-            __context (Any): The context value.
-
-        Returns:
-            None: None.
-        """
-        if self.macro_name is None:
-            self.macro_name = self.recording_name or "Recorded Macro"
-
-
 class BatchProcessInput(CompatInput):
     """Input schema for batch processing.
 
@@ -159,26 +116,6 @@ class BatchProcessInput(CompatInput):
         """
         if self.operation_type is None:
             self.operation_type = self.batch_operation or self.operation or "export"
-
-
-class WorkflowInput(CompatInput):
-    """Input schema for workflow automation.
-
-    Attributes:
-        error_handling (str): The error handling value.
-        parallel_execution (bool): The parallel execution value.
-        steps (list[dict[str, Any]]): The steps value.
-        workflow_name (str): The workflow name value.
-    """
-
-    workflow_name: str = Field(description="Name of the workflow")
-    steps: list[dict[str, Any]] = Field(description="List of workflow steps")
-    parallel_execution: bool = Field(
-        default=False, description="Execute compatible steps in parallel"
-    )
-    error_handling: str = Field(
-        default="stop", description="Error handling strategy (stop, skip, retry)"
-    )
 
 
 class TemplateInput(CompatInput):
@@ -317,61 +254,6 @@ End Sub
             },
         }
 
-    @mcp.tool(name="automation_start_macro_recording")
-    async def start_macro_recording(input_data: RecordMacroInput) -> dict[str, Any]:
-        """Start SolidWorks' macro recorder (the automation family's copy of `start_macro_recording`).
-
-        Not available yet: no adapter implements it, so every call returns an error with
-        `error_type: "not_supported"`. It is planned for a future release. Recording is
-        done in SolidWorks today (Tools > Macro > Record). Changes: once available,
-        starts a recording session. Returns: once available, the session details under
-        `data`.
-
-        Args:
-            input_data: The recording. Nothing is required: `macro_name`,
-                `output_file`, `recording_mode` and the capture switches have
-                defaults.
-
-        Returns:
-            dict[str, Any]: The session, or a `not_supported` error.
-        """
-        require_capability(
-            adapter,
-            "start_macro_recording",
-            "Active adapter does not support start_macro_recording; "
-            f"no recording of {input_data.macro_name} was started.",
-        )
-        result = await adapter.start_macro_recording(input_data.model_dump())
-        require_success(result, "Failed to start macro recording")
-        return {
-            "status": "success",
-            "message": f"Started recording macro: {input_data.macro_name}",
-            "data": result.data,
-            "execution_time": result.execution_time,
-        }
-
-    @mcp.tool(name="automation_stop_macro_recording")
-    async def stop_macro_recording(input_data: dict[str, Any]) -> dict[str, Any]:
-        """Stop a macro recording and save it (the automation family's copy of `stop_macro_recording`).
-
-        Not available yet: no adapter implements it, so every call returns an error with
-        `error_type: "not_supported"`. It is planned for a future release. Recording is
-        done in SolidWorks today (Tools > Macro > Stop). Changes: once available, ends
-        the session and writes the macro file. Returns: once available, the saved
-        macro's details.
-
-        Args:
-            input_data: A mapping; nothing in it is used yet.
-
-        Returns:
-            dict[str, Any]: A `not_supported` error.
-        """
-        raise UnsupportedOperationError(
-            "No adapter capability exists for stopping a macro "
-            "recording; this tool never started a real recording "
-            "session, so there is nothing to stop or save."
-        )
-
     @mcp.tool()
     async def batch_process_files(input_data: BatchProcessInput) -> dict[str, Any]:
         """Run one operation (rebuild, save as, export or property update) on every matching file in a folder.
@@ -404,44 +286,11 @@ End Sub
         }
 
     @mcp.tool()
-    async def execute_workflow(input_data: WorkflowInput) -> dict[str, Any]:
-        """Run a named sequence of tool steps, in order or in parallel, with an error policy.
-
-        Not available yet: no adapter implements it, so every call returns an error with
-        `error_type: "not_supported"`. It is planned for a future release. Call the
-        tools one at a time instead. Changes: once available, whatever the steps change.
-        Returns: once available, each step's result under `data`.
-
-        Args:
-            input_data: The workflow. `workflow_name` and `steps` (a list of step
-                mappings) are required; `parallel_execution` and `error_handling`
-                have defaults.
-
-        Returns:
-            dict[str, Any]: The step results, or a `not_supported` error.
-        """
-        require_capability(
-            adapter,
-            "execute_workflow",
-            "Active adapter does not support execute_workflow; "
-            f"workflow '{input_data.workflow_name}' was not run.",
-        )
-        result = await adapter.execute_workflow(input_data.model_dump())
-        require_success(result, "Workflow execution failed")
-        return {
-            "status": "success",
-            "message": f"Workflow '{input_data.workflow_name}' completed",
-            "data": result.data,
-            "execution_time": result.execution_time,
-        }
-
-    @mcp.tool()
     async def create_template(input_data: TemplateInput) -> dict[str, Any]:
         """Create a part, assembly or drawing template file (.prtdot, .asmdot, .drwdot) with standard settings.
 
         Not available yet: no adapter implements it, so every call returns an error with
-        `error_type: "not_supported"`. It is planned for a future release. To capture an
-        existing model's settings, `extract_template` is also not available yet.
+        `error_type: "not_supported"`. It is planned for a future release.
         Changes: once available, writes the template file. Returns: once available, the
         template's path and settings under `data`.
 
@@ -469,51 +318,5 @@ End Sub
             "execution_time": result.execution_time,
         }
 
-    @mcp.tool()
-    async def optimize_performance(input_data: dict[str, Any]) -> dict[str, Any]:
-        """Review SolidWorks' performance settings and apply faster ones.
-
-        Not available yet: no adapter implements it, so every call returns an error with
-        `error_type: "not_supported"`. It is planned for a future release. Changes: once
-        available, SolidWorks system options. Returns: once available, the settings
-        changed under `data`.
-
-        Args:
-            input_data: A mapping of optimisation options; none is required.
-
-        Returns:
-            dict[str, Any]: The changes, or a `not_supported` error.
-        """
-        require_capability(
-            adapter,
-            "optimize_performance",
-            "Active adapter does not support optimize_performance; "
-            "no settings were analyzed or changed.",
-        )
-        result = await adapter.optimize_performance(input_data)
-        require_success(result, "Performance optimization failed")
-        return {
-            "status": "success",
-            "message": "Performance optimization completed",
-            "data": result.data,
-            "execution_time": result.execution_time,
-        }
-
-    tool_count = 7  # Number of tools registered
+    tool_count = 3  # Number of tools registered
     return tool_count
-
-
-class PerformanceOptimizationInput(CompatInput):
-    """Input schema for performance optimization.
-
-    Attributes:
-        optimization_type (str): The optimization type value.
-        parameters (dict[str, Any]): The parameters value.
-        target_metric (str): The target metric value.
-    """
-
-    optimization_type: str = Field(description="Type of optimization to perform")
-    target_metric: str = Field(default="speed", description="Target performance metric")
-    parameters: dict[str, Any] = Field(
-        default={}, description="Optimization parameters"
-    )

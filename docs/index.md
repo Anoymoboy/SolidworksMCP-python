@@ -13,7 +13,7 @@
 
 **AI-Assisted SolidWorks Automation with MCP**
 
-🚀 **367 Tools** | 🤖 **Agent-Ready Workflows** | ⚡ **Automatic COM/VBA Routing** | 🧪 **Schema-Validated Prompt Runs**
+🚀 **352 Tools** | 🤖 **Agent-Ready Workflows** | ⚡ **Automatic COM/VBA Routing** | 🧪 **Schema-Validated Prompt Runs**
 
 ## Overview
 
@@ -43,7 +43,7 @@ The project emphasizes an inspect -> classify -> delegate loop instead of blind 
 
 ### 2) Broad Tool Surface with Practical Coverage
 
-- 367 tools across modeling, sketching, drawing, engineering data, analysis, export, automation, templates, macros, and docs discovery
+- 352 tools across modeling, sketching, drawing, engineering data, analysis, export, automation, templates, macros, and docs discovery
 - one server API surface for both simple operations and advanced workflows
 
 ### 3) Reliable Execution Path for Complex Operations
@@ -151,11 +151,11 @@ Then connect your client to `http://<windows-host-ip>:8000`.
 | **Drawing Analysis** | 8 | Quality analysis and compliance checking |
 | **Analysis** | 5 | Mass properties, simulation, validation |
 | **Export** | 7 | Multi-format export and conversion |
-| **Automation** | 8 | Batch processing and workflows |
+| **Automation** | 3 | Batch processing and VBA generation |
 | **File Management** | 14 | File operations and organization |
 | **VBA Generation** | 10 | Dynamic VBA code for complex operations |
-| **Template Management** | 6 | Template creation and standardization |
-| **Macro Recording** | 7 | Macro recording, optimization, and libraries |
+| **Template Management** | 2 | Template comparison and listing |
+| **Macro Recording** | 1 | Running a recorded macro |
 | **Docs Discovery** | 2 | API and COM documentation discovery and lookup |
 
 ## Architecture Overview

@@ -105,12 +105,8 @@ TOOL_HINTS: dict[str, ToolHints] = {
     "verify_model": _reads("Verify Model Against Expectations"),
     # automation
     "generate_vba_code": _reads("Generate VBA Code"),
-    "automation_start_macro_recording": _adds("Start Macro Recording (Automation)"),
-    "automation_stop_macro_recording": _discards("Stop Macro Recording (Automation)"),
     "batch_process_files": _discards("Batch Process Files"),
-    "execute_workflow": _discards("Execute Workflow"),
     "create_template": _overwrites("Create Template File"),
-    "optimize_performance": _sets("Optimize SolidWorks Performance"),
     # docs_discovery
     "discover_solidworks_docs": _sets("Rebuild SolidWorks API Index"),
     "search_solidworks_api_help": _reads("Search SolidWorks API"),
@@ -298,13 +294,7 @@ TOOL_HINTS: dict[str, ToolHints] = {
     "activate_document": _sets("Activate Document"),
     "save_body_as_part": _overwrites("Save Body as Part"),
     # macro_recording
-    "start_macro_recording": _adds("Start Macro Recording"),
-    "stop_macro_recording": _discards("Stop Macro Recording"),
     "execute_macro": _discards("Run Macro"),
-    "analyze_macro": _reads("Analyze Macro"),
-    "batch_execute_macros": _discards("Run Macros in Batch"),
-    "optimize_macro": _reads("Optimize Macro"),
-    "create_macro_library": _overwrites("Create Macro Library"),
     # modeling
     "open_model": _sets("Open Model"),
     "create_part": _adds("Create Part"),
@@ -465,13 +455,8 @@ TOOL_HINTS: dict[str, ToolHints] = {
     "export_flow_plot": _overwrites("Export Flow Plot"),
     "add_flow_lids": _adds("Add Flow Lids"),
     "sketch_tutorial_simple_hole": _adds("Tutorial: Hole Sketch"),
-    "tutorial_simple_hole": _adds("Tutorial: Simple Hole"),
     # template_management
-    "extract_template": _overwrites("Extract Template"),
-    "apply_template": _overwrites("Apply Template"),
-    "batch_apply_template": _overwrites("Apply Template in Batch"),
     "compare_templates": _reads("Compare Templates"),
-    "save_to_template_library": _overwrites("Save to Template Library"),
     "list_template_library": _reads("List Template Library"),
     # vba_generation
     "generate_vba_extrusion": _reads("Generate VBA: Extrusion"),

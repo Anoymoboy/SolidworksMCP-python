@@ -4,7 +4,7 @@ Build 2-D sketch geometry (lines, circles, arcs, splines, polygons) and apply ge
 
 > **Prerequisite:** An active part document with an active sketch edit session.
 
-**Total tools in this category: 27**
+**Total tools in this category: 26**
 
 ---
 
@@ -595,31 +595,3 @@ Demonstrate the sketch steps: draw a 5 mm circle at the origin on the Top plane 
 
 ---
 
-### `tutorial_simple_hole`
-
-Draw a circle on a plane and cut it as a hole, as one worked example.
-
-**Prerequisite:** SolidWorks running
-
-**Parameters:**
-
-| Parameter | Type | Required | Default | Description |
-|-----------|------|----------|---------|-------------|
-| `plane` | `str` | ✅ | `` | Sketch plane for the hole |
-| `center_x` | `float` | ✅ | `` | Hole center X coordinate in mm |
-| `center_y` | `float` | ✅ | `` | Hole center Y coordinate in mm |
-| `diameter` | `float` | ✅ | `` | Hole diameter in mm |
-| `depth` | `float?` | — | `None` | Hole depth in mm (None for through hole) |
-
-**Sample call:**
-
-```json
-{
-  "plane": "Front",
-  "center_x": 0.0,
-  "center_y": 0.0,
-  "diameter": 10.0
-}
-```
-
----
