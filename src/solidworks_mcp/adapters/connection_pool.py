@@ -3238,6 +3238,14 @@ class ConnectionPoolAdapter(SolidWorksAdapter):
             lambda adapter: adapter.remove_material(configuration),
         )
 
+    async def cast_rays(
+        self, rays: list[dict[str, Any]]
+    ) -> AdapterResult[dict[str, Any]]:
+        """cast_rays using pool."""
+        return await self._execute_with_pool(
+            "cast_rays", lambda adapter: adapter.cast_rays(rays)
+        )
+
     async def create_material(
         self,
         name: str,

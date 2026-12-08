@@ -27,6 +27,7 @@ _CALLS: dict[str, tuple[Any, ...]] = {
         True,
     ),
     "delete_material": ("Alloy", "Shop"),
+    "cast_rays": ([{"origin_mm": [0, 0, 0], "direction": [0, 0, 1]}],),
     "remove_material": ("Default",),
 }
 

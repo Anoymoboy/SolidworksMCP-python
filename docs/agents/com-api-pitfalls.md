@@ -2924,6 +2924,24 @@ Measured on SOLIDWORKS 2025 (`spikes/materials/probe_custom_material.py`):
   libraries: `create_material` writes only files carrying its marker
   comment.
 
+## 106. Ray intersections: flat VARIANT arrays, nine numbers per hit
+
+Measured on SOLIDWORKS 2025 (`spikes/geometry/probe_rays.py`):
+
+- `IModelDocExtension.RayIntersections(bodies, points, vectors, options,
+  hit_radius, offset, high_precision)` needs the bodies as
+  `VT_ARRAY | VT_DISPATCH` and the origins and directions as flat
+  `VT_ARRAY | VT_R8` (metres, three per ray). It returns only the hit count;
+  read the hits from `IModelDoc2.GetRayIntersectionsPoints()` and the hit
+  faces from `GetRayIntersectionsTopology()`.
+- Each hit is `[body, ray, type, x, y, z]`, plus `nx, ny, nz` (the face's
+  outward normal) with option 1; option 2 fills the topology (else it is a
+  list of `None`); option 4 adds 16 (entering material) or 32 (leaving) to
+  `type`, whose low bits are 1 face, 2 edge, 4 vertex.
+- Every hit along the ray comes back, not just the first; a ray starting
+  inside the body gets a leaving hit first. Hit radius, offset and high
+  precision changed nothing on a block.
+
 ## Adapter wiring traps — not COM, same silent-failure shape
 
 These are not SolidWorks issues, but they fail the same way: the code imports, the tests

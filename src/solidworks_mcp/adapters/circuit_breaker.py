@@ -3991,6 +3991,17 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
             error_results_are_failures=False,
         )
 
+    async def cast_rays(
+        self, rays: list[dict[str, Any]]
+    ) -> AdapterResult[dict[str, Any]]:
+        """cast_rays through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "cast_rays",
+            lambda: self.adapter.cast_rays(rays),
+            input_dict={"rays": rays},
+            error_results_are_failures=False,
+        )
+
     async def create_material(
         self,
         name: str,

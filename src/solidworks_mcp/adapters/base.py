@@ -3820,6 +3820,17 @@ class SolidWorksAdapter(ABC):
         """
         return self._not_implemented("remove_material")
 
+    async def cast_rays(
+        self, rays: list[dict[str, Any]]
+    ) -> AdapterResult[dict[str, Any]]:
+        """Cast rays (``origin_mm``, ``direction``) at the active part's solid bodies.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``rays`` (each with ``hits`` nearest
+            first, ``starts_inside`` and ``material_mm``) and ``hit_count``.
+        """
+        return self._not_implemented("cast_rays")
+
     async def create_material(
         self,
         name: str,

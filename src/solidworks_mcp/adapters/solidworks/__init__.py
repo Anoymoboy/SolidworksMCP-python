@@ -43,6 +43,7 @@ from .model_view import SolidWorksModelViewMixin
 from .motion_study import SolidWorksMotionStudyMixin
 from .part_features import SolidWorksPartFeaturesMixin
 from .printing import SolidWorksPrintingMixin
+from .ray_casting import SolidWorksRayCastingMixin
 from .selection import SolidWorksSelectionMixin
 from .sheet_metal import SolidWorksSheetMetalMixin
 from .sheet_metal_convert import SolidWorksSheetMetalConvertMixin
@@ -118,6 +119,7 @@ __all__ = [
     "SolidWorksWrapMixin",
     "SolidWorksMassOverrideMixin",
     "SolidWorksMaterialLibraryMixin",
+    "SolidWorksRayCastingMixin",
     "SolidWorksBoundingBoxMixin",
     "SolidWorksModelSectionMixin",
     "SolidWorksModelViewMixin",

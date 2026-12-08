@@ -981,6 +981,19 @@ DEFAULT_RULES: tuple[ErrorRule, ...] = (
     ErrorRule(
         error_type=INVALID_INPUT,
         hint=(
+            "Give 1 to 100 rays, each with origin_mm and direction as three "
+            "numbers (mm), the direction not zero."
+        ),
+        patterns=(
+            r"ray \d+ (origin_mm|direction) must",
+            r"rays needs at least one ray",
+            r"rays takes at most \d+ rays",
+            r"ray \d+ needs origin_mm and direction",
+        ),
+    ),
+    ErrorRule(
+        error_type=INVALID_INPUT,
+        hint=(
             "Give density_kg_m3 (or based_on a library material), positive values, "
             "a Poisson's ratio below 0.5 and a library name, not a path. A library "
             "SOLIDWORKS or the user wrote is never changed: name another one, or "

@@ -10836,6 +10836,32 @@ class MockSolidWorksAdapter(MockSurfacingMixin, MockWeldmentsMixin, SolidWorksAd
             data.update({"distance_m": 0.05, "angle_rad": 0.0, "is_parallel": True})
         return AdapterResult(status=AdapterResultStatus.SUCCESS, data=data)
 
+    #: The mock's canned part for cast_rays: a 40 x 30 x 20 mm block.
+    _MOCK_RAY_BOX = ([0.0, 0.0, 0.0], [40.0, 30.0, 20.0])
+
+    async def cast_rays(
+        self, rays: list[dict[str, Any]]
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mock rays at a 40 x 30 x 20 mm block, hit as SOLIDWORKS reports them."""
+        from .solidworks import ray_casting as _rc
+
+        try:
+            checked = _rc.ray_request(rays)
+        except ValueError as exc:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
+        guard = self._mock_doc_error({"Part"}, "cast_rays")
+        if guard is not None:
+            return guard
+        raw, areas = _rc.box_hits(checked, *self._MOCK_RAY_BOX)
+        replies = _rc.hits_by_ray(raw, checked, areas, ["Boss-Extrude1"])
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data={
+                "rays": replies,
+                "hit_count": sum(len(r["hits"]) for r in replies),
+            },
+        )
+
     async def get_material(
         self, configuration: str | None = None
     ) -> AdapterResult[dict[str, Any]]:
