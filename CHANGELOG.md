@@ -14,6 +14,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `analyze_geometry` is real (it read `not_supported` since the first
+  release): `draft` gives every face's draft range against a
+  `pull_direction` and a class (`positive`, `negative`, `straddle`,
+  `requires_draft` under `min_draft_deg`), from the tessellation normals;
+  `thickness` casts a ray inward from each face and gives its wall
+  thickness and the faces under `min_thickness_mm`. Parts only. Checked
+  live on a block drafted 5 degrees with a hole.
 - **Tools the U-joint needed** (#209), each checked on SolidWorks 2026:
   - `add_mate` takes a face as a point on it (`face_a`, `face_b`) in that
     part's own coordinates, so a pin mates concentric in its hole;

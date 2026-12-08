@@ -34,6 +34,7 @@ from .mock_weldments import MockWeldmentsMixin
 from .solidworks.drawing_standard import gtol_problem
 from .solidworks.features import _AXIS_PLANE_PAIRS
 from .solidworks.file_conversion import SolidWorksFileConversionMixin
+from .solidworks.geometry_analysis import SolidWorksGeometryAnalysisMixin
 from .solidworks.io import _normalise_unit_system as _normalise_mock_unit_system
 from .solidworks.sheet_metal import (
     bend_calculation_spec,
@@ -177,6 +178,7 @@ class MockSolidWorksAdapter(
     MockSurfacingMixin,
     MockWeldmentsMixin,
     SolidWorksFileConversionMixin,
+    SolidWorksGeometryAnalysisMixin,
     SolidWorksAdapter,
 ):
     """Mock adapter that simulates SolidWorks operations.
@@ -11007,6 +11009,38 @@ class MockSolidWorksAdapter(
                 "rays": replies,
                 "hit_count": sum(len(r["hits"]) for r in replies),
             },
+        )
+
+    async def _face_samples(self, limit: int) -> AdapterResult[dict[str, Any]]:
+        """The mock block's six faces (the cast_rays box), sampled as the real
+        adapter samples them: centre point, outward normal, one normal each.
+        """
+        guard = self._mock_doc_error({"Part"}, "analyze_geometry")
+        if guard is not None:
+            return guard
+        low, high = self._MOCK_RAY_BOX
+        size = [h - lo for lo, h in zip(low, high, strict=True)]
+        faces = []
+        for axis in range(3):
+            for sign in (1.0, -1.0):
+                normal = [0.0, 0.0, 0.0]
+                normal[axis] = sign
+                point = [(lo + h) / 2 for lo, h in zip(low, high, strict=True)]
+                point[axis] = high[axis] if sign > 0 else low[axis]
+                others = [a for a in range(3) if a != axis]
+                faces.append(
+                    {
+                        "index": len(faces),
+                        "surface": "plane",
+                        "area_mm2": size[others[0]] * size[others[1]],
+                        "point_mm": point,
+                        "normal": normal,
+                        "normals": [normal],
+                    }
+                )
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data={"faces": faces[:limit], "face_count": len(faces)},
         )
 
     async def get_material(

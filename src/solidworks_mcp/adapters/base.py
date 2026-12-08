@@ -3850,6 +3850,27 @@ class SolidWorksAdapter(ABC):
         """
         return self._not_implemented("batch_export")
 
+    async def analyze_geometry(
+        self,
+        analysis_type: str,
+        pull_direction: list[float] | None = None,
+        min_draft_deg: float = 1.0,
+        min_thickness_mm: float | None = None,
+        limit: int = 200,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Draft or wall-thickness analysis of the active part's faces.
+
+        ``draft`` needs ``pull_direction`` and classes each face by its
+        draft range against ``min_draft_deg``; ``thickness`` casts a ray
+        inward from each face and flags walls under ``min_thickness_mm``.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``analysis_type``, ``faces``,
+            the summary for the type, ``face_count``, ``analyzed`` and
+            ``truncated``.
+        """
+        return self._not_implemented("analyze_geometry")
+
     async def get_material_properties(
         self, configuration: str | None = None
     ) -> AdapterResult[dict[str, Any]]:

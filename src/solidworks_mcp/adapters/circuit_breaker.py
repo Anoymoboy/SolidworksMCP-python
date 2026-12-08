@@ -4035,6 +4035,30 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
             error_results_are_failures=False,
         )
 
+    async def analyze_geometry(
+        self,
+        analysis_type: str,
+        pull_direction: list[float] | None = None,
+        min_draft_deg: float = 1.0,
+        min_thickness_mm: float | None = None,
+        limit: int = 200,
+    ) -> AdapterResult[dict[str, Any]]:
+        """analyze_geometry through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "analyze_geometry",
+            lambda: self.adapter.analyze_geometry(
+                analysis_type, pull_direction, min_draft_deg, min_thickness_mm, limit
+            ),
+            input_dict={
+                "analysis_type": analysis_type,
+                "pull_direction": pull_direction,
+                "min_draft_deg": min_draft_deg,
+                "min_thickness_mm": min_thickness_mm,
+                "limit": limit,
+            },
+            error_results_are_failures=False,
+        )
+
     async def get_material_properties(
         self, configuration: str | None = None
     ) -> AdapterResult[dict[str, Any]]:

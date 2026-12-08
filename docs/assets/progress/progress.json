@@ -2,10 +2,10 @@
  "tools": {
   "total": 352,
   "by_level": {
-   "stable": 311,
+   "stable": 312,
    "beta": 21,
    "experimental": 9,
-   "planned": 11
+   "planned": 10
   },
   "list": [
    {
@@ -606,9 +606,9 @@
    {
     "name": "analyze_geometry",
     "family": "analysis",
-    "level": "planned",
-    "reason": "no adapter implements it yet.",
-    "summary": "Run a geometry analysis on the active model, such as curvature, draft or wall thickness."
+    "level": "stable",
+    "reason": "",
+    "summary": "Check the active part's draft against a pull direction, or its wall thickness."
    },
    {
     "name": "apply_appearance",
@@ -2477,11 +2477,11 @@
  "com": {
   "type_library": "83A33D31-27C5-11CE-BFD4-00400513BB57x0x34x0",
   "core": {
-   "covered": 398,
+   "covered": 400,
    "total": 2838
   },
   "api": {
-   "covered": 533,
+   "covered": 534,
    "total": 5985
   },
   "interfaces": [
@@ -2710,6 +2710,7 @@
      "GetBodies2",
      "GetMaterialPropertyName2",
      "GetPartBox",
+     "GetTessNorms",
      "GetTessTriangles",
      "InsertCombineFeature",
      "InsertMirrorFeature",
@@ -2898,6 +2899,7 @@
      "GetPathName",
      "GetRenderMaterials2",
      "GetSuppression2",
+     "GetTessNorms",
      "GetTessTriangles",
      "GetType",
      "IsEnvelope",

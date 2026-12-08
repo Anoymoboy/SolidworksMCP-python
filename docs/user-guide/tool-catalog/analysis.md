@@ -126,24 +126,44 @@ Find where the components of the active assembly overlap (Tools > Interference D
 
 ### `analyze_geometry`
 
-Run a geometry analysis on the active model, such as curvature, draft or wall thickness.
+Check the active part's draft against a pull direction, or its wall thickness.
 
-**Prerequisite:** Active model with geometry
+- `draft` reads every face's normals and gives its draft range in degrees
+  (positive releases along `pull_direction`, negative against it) and a
+  class: `positive`, `negative`, `straddle` (both: it crosses the parting
+  line) or `requires_draft` (less than `min_draft_deg` somewhere).
+- `thickness` casts a ray inward from one point on each face and gives the
+  wall thickness there, the thinnest and thickest, and the faces under
+  `min_thickness_mm`. One point per face: a tapering wall reads at that
+  point only.
+
+**Prerequisite:** An active part (not an assembly or drawing)
 
 **Parameters:**
 
 | Parameter | Type | Required | Default | Description |
 |-----------|------|----------|---------|-------------|
-| `analysis_type` | `str` | ✅ | `` | Type of analysis (curvature, draft, thickness, etc.) |
-| `parameters` | `Dict[str, Any]?` | — | `None` | Analysis-specific parameters |
+| `analysis_type` | `"draft"` or `"thickness"` | ✅ | — | Which analysis |
+| `pull_direction` | `[x, y, z]` | draft only | — | The direction the mold opens |
+| `min_draft_deg` | `float` | — | `1.0` | Draft: less than this somewhere is `requires_draft` |
+| `min_thickness_mm` | `float?` | — | `None` | Thickness: thinner walls are listed in `thin_faces` |
+| `limit` | `int` | — | `200` | Most faces to analyze (1-500) |
 
 **Sample call:**
 
 ```json
 {
-  "analysis_type": "curvature"
+  "analysis_type": "draft",
+  "pull_direction": [0, 1, 0],
+  "min_draft_deg": 1
 }
 ```
+
+On a 40 x 30 x 20 mm block with a 10 mm hole, its walls drafted 5 degrees
+about the base, a draft against +Y reads the top 90 (`positive`), the base
+and the four walls negative (-90, -5), and the hole 0 (`requires_draft`).
+A thickness pass reads 20 mm through the top and base and 16.8 mm from the
+hole wall out to a drafted wall.
 
 ---
 

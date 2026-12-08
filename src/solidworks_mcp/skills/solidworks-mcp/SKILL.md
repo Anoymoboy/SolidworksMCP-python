@@ -234,7 +234,9 @@ trims, pierce points, custom profiles and the cut list table:
   `override_mass_properties` sets a given mass or centre of mass;
   `add_bounding_box` gives the stock size (best fit or square to a plane);
   `cast_rays` gives what a line through the part hits and the wall
-  thickness along it. A finish or texture (brushed
+  thickness along it; `analyze_geometry` gives every face's draft
+  against a pull direction (which faces need draft) or its wall
+  thickness. A finish or texture (brushed
   aluminum, oak) is `apply_appearance` (find names with
   `find_appearances`); it changes the look, not the mass.
 - **Check the numbers.** A member's volume is its section area times its

@@ -1073,6 +1073,22 @@ DEFAULT_RULES: tuple[ErrorRule, ...] = (
     ErrorRule(
         error_type=INVALID_INPUT,
         hint=(
+            "analysis_type is draft or thickness. A draft needs pull_direction "
+            "(three numbers, not zero) and min_draft_deg between 0 and 90; "
+            "min_thickness_mm must be positive; limit is 1 to 500."
+        ),
+        patterns=(
+            r"analysis_type must be one of",
+            r"A draft analysis needs pull_direction",
+            r"pull_direction must (be three numbers|not be zero)",
+            r"min_draft_deg must be between",
+            r"min_thickness_mm must be greater than",
+            r"^limit must be between 1 and [0-9]+",
+        ),
+    ),
+    ErrorRule(
+        error_type=INVALID_INPUT,
+        hint=(
             "Give density_kg_m3 (or based_on a library material), positive values, "
             "a Poisson's ratio below 0.5 and a library name, not a path. A library "
             "SOLIDWORKS or the user wrote is never changed: name another one, or "

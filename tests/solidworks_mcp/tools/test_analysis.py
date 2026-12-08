@@ -355,25 +355,61 @@ class TestAnalysisTools:
         assert geometry_tool is not None
         assert material_tool is not None
 
+        draft = GeometryAnalysisInput(analysis_type="draft", pull_direction=[0, 1, 0])
         mock_adapter.analyze_geometry = AsyncMock(
             return_value=Mock(
                 is_success=True,
-                data={"analysis_type": "draft", "findings": []},
+                data={
+                    "analysis_type": "draft",
+                    "analyzed": 6,
+                    "counts": {"requires_draft": 4, "straddle": 0},
+                },
                 execution_time=0.1,
             )
         )
-        geometry_success = await geometry_tool(
+        geometry_success = await geometry_tool(input_data=draft)
+        assert geometry_success["status"] == "success"
+        assert geometry_success["message"] == (
+            "Draft on 6 faces: 4 require draft, 0 straddle the parting line"
+        )
+        mock_adapter.analyze_geometry.assert_awaited_with(
+            "draft", [0.0, 1.0, 0.0], 1.0, None, 200
+        )
+
+        no_pull = await geometry_tool(
             input_data=GeometryAnalysisInput(analysis_type="draft")
         )
-        assert geometry_success["status"] == "success"
-        assert geometry_success["data"]["analysis_type"] == "draft"
+        assert no_pull["status"] == "error"
+        assert no_pull["error_type"] == "invalid_input"
+
+        for extra, message in (
+            ({}, "Wall thickness on 6 faces: thinnest 20.0 mm"),
+            (
+                {"thin_faces": [4, 5]},
+                "Wall thickness on 6 faces: thinnest 20.0 mm, 2 under the limit",
+            ),
+        ):
+            mock_adapter.analyze_geometry = AsyncMock(
+                return_value=Mock(
+                    is_success=True,
+                    data={
+                        "analysis_type": "thickness",
+                        "analyzed": 6,
+                        "min_thickness_mm": 20.0,
+                        **extra,
+                    },
+                    execution_time=0.1,
+                )
+            )
+            thick = await geometry_tool(
+                input_data=GeometryAnalysisInput(analysis_type="thickness")
+            )
+            assert thick["message"] == message
 
         mock_adapter.analyze_geometry = AsyncMock(
             return_value=Mock(is_success=False, error="geometry analysis failed")
         )
-        geometry_error = await geometry_tool(
-            input_data=GeometryAnalysisInput(analysis_type="draft")
-        )
+        geometry_error = await geometry_tool(input_data=draft)
         assert geometry_error["status"] == "error"
         assert "geometry analysis failed" in geometry_error["message"]
 

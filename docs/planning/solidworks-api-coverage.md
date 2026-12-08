@@ -105,7 +105,7 @@
 | `calculate_mass_properties` | Volume, surface area, mass, CoM, MoI | IMassProperty |
 | `get_mass_properties` | Alias for calculate_mass_properties | IMassProperty |
 | `check_interference` | Assembly interference detection | IInterferenceDetectionMgr |
-| `analyze_geometry` | Curvature/draft/thickness analysis (simulated) | ISurface / IGeometryManager |
+| `analyze_geometry` | Draft per face against a pull direction (from the tessellation normals) or wall thickness per face (a ray cast inward); parts only | IFace2::GetTessNorms / IModelDocExtension::RayIntersections |
 | `get_material_properties` | The assigned material's physical properties, from its `.sldmat` library; density checked against mass / volume | IPartDoc::GetMaterialPropertyName2 |
 
 ### Drawing (`drawing.py`, `drawing_analysis.py`)

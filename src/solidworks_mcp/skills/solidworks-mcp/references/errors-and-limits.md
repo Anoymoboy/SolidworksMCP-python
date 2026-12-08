@@ -32,14 +32,14 @@ it will again.
 
 ## Tools that can't run yet
 
-29 tools are registered but nothing implements them (support level
+10 tools are registered but nothing implements them (support level
 `planned`). Their description says "Not available yet"; every call returns
-`not_supported`. They are
-mostly batch, template and macro-recording tools, the drafting-standard
+`not_supported`. They are the batch and template tools
+(`batch_process_files`, `batch_file_operations`, `create_template`,
+`list_template_library`, `manage_file_properties`), the drafting-standard
 checks (`check_drawing_standards`, `check_drawing_compliance`,
-`analyze_drawing_comprehensive`, `generate_drawing_report`), plus
-`add_annotation` and `analyze_geometry`. Each description names what to
-use today.
+`analyze_drawing_comprehensive`, `generate_drawing_report`), and
+`add_annotation`. Each description names what to use today.
 
 ## Known faults and how to work around them
 
