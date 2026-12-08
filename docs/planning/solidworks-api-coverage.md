@@ -475,7 +475,7 @@ Extends `IModelDoc2` for drawings: sheets, views, annotations, BOM tables, revis
 | `IVertex::GetPoint` | Implemented | `list_edges` (`start_mm`, `end_mm`) |
 | `IBody2::GetMassProperties` | Implemented | `get_body_mass_properties` |
 | Bounding box (`GetBox`, extreme points) | Implemented | `verify_model` (`bounding_box_mm`), every feature's `measured_change`, `import_model` |
-| Ray intersection | **Missing** (Low) | Raycast for selection helpers |
+| Ray intersection (`IModelDocExtension::RayIntersections`) | Implemented | `cast_rays` (hits nearest first, entering or leaving, normals, face areas, material length) |
 | Sheet metal flat pattern geometry | Implemented | `set_sheet_metal_flat`, `check_flat_pattern` (flat extents, outline self-overlap), `export_flat_pattern` |
 
 ---
@@ -817,7 +817,7 @@ refuses curved edges with the reason. `export_flat_pattern` writes the DXF.
 | Selection (`ISelectionMgr`) | 15 | 5 | 0 | 10 | 33% |
 | Equations (`IEquationMgr`) | 10 | 6 | 0 | 4 | 60% |
 | Mass Properties (`IMassProperty`) | 10 | 8 | 0 | 2 | 80% |
-| Geometry / Topology (`IFace2`, `IEdge`) | 20 | 3 | 0 | 17 | 15% |
+| Geometry / Topology (`IFace2`, `IEdge`) | 20 | 4 | 0 | 16 | 20% |
 | Materials (`IMaterial`) | 10 | 2 | 1 | 7 | 20% |
 | Reference Geometry | 10 | 2 | 0 | 8 | 20% |
 | Appearances / Display | 15 | 2 | 0 | 13 | 13% |
@@ -826,7 +826,7 @@ refuses curved edges with the reason. `export_flat_pattern` writes the DXF.
 | Pack and Go / References | 10 | 5 | 0 | 5 | 50% |
 | Macros / VBA | 8 | 0 | 3 | 5 | 0% |
 | Simulation / FEA / Flow | 20 | 9 | 0 | 11 | 45% |
-| **TOTAL** | **~433** | **~126** | **~15** | **~292** | **~29%** |
+| **TOTAL** | **~433** | **~127** | **~15** | **~291** | **~29%** |
 
 > **Note on "simulated":** Tools marked simulated accept parameters and return plausible-looking responses but do not make any COM calls to SolidWorks. They will not modify a real document. These are stubs awaiting a real implementation.
 

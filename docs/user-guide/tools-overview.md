@@ -115,9 +115,9 @@ The SolidWorks MCP Server provides 357 specialized tools for CAD automation. Thi
 
     ---
 
-    Every model dimension by name, measurements, materials (custom ones too), custom properties and sheet-metal flat patterns.
+    Every model dimension by name, measurements, rays cast at a part, materials (custom ones too), custom properties and sheet-metal flat patterns.
 
-    [**16 tools available** :octicons-arrow-right-24:](tool-catalog/engineering-data.md)
+    [**17 tools available** :octicons-arrow-right-24:](tool-catalog/engineering-data.md)
 
 - :material-file-search:{ .lg .middle } **Docs Discovery**
 
@@ -162,7 +162,7 @@ The SolidWorks MCP Server provides 357 specialized tools for CAD automation. Thi
 | **Drawing** | 38 | Medium | Technical documentation creation |
 | **Drawing Analysis** | 8 | Medium | Quality assurance and compliance |
 | **Drawing Automation** | 7 | Medium | Model dimensions without overlaps, BOMs, sheet scale, A3 drawing packages, GD&T frames and datum tags |
-| **Engineering Data** | 16 | Medium | Dimensions, measuring, materials and properties |
+| **Engineering Data** | 17 | Medium | Dimensions, measuring, materials and properties |
 | **Analysis** | 8 | High | Engineering validation and analysis |
 | **Export** | 18 | Low | File format conversion and sharing (Parasolid, 3MF, ACIS, AMF, IFC and VDA-FS read back) |
 | **Automation** | 7 | High | Workflow orchestration and batch processing |
@@ -175,7 +175,7 @@ The SolidWorks MCP Server provides 357 specialized tools for CAD automation. Thi
 | **Configurations** | 15 | Medium | Variants of a part, dimension values per configuration, design tables, and equations, read back |
 | **Simulation** | 42 | High | Static, frequency, buckling, steady and transient thermal, fatigue and motion studies on parts and assemblies, internal flow, frames, contacts, bolts and pins, and changing a setup |
 
-**Total: 362 Tools**
+**Total: 363 Tools**
 
 ## Tool Design Principles
 

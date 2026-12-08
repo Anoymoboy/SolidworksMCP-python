@@ -1,8 +1,8 @@
 {
  "tools": {
-  "total": 362,
+  "total": 363,
   "by_level": {
-   "stable": 303,
+   "stable": 304,
    "beta": 21,
    "experimental": 9,
    "planned": 29
@@ -721,6 +721,13 @@
     "level": "beta",
     "reason": "moments of inertia are labelled kg·mm² but are kg·m²; its input fields are unused.",
     "summary": "Measure the active part or assembly's mass properties: volume, surface area, mass, centre of mass and moments of inertia."
+   },
+   {
+    "name": "cast_rays",
+    "family": "engineering_data",
+    "level": "stable",
+    "reason": "",
+    "summary": "Cast rays at the active part: what a line hits, wall thickness, inside or out."
    },
    {
     "name": "check_drawing_compliance",
@@ -2547,11 +2554,11 @@
  "com": {
   "type_library": "83A33D31-27C5-11CE-BFD4-00400513BB57x0x34x0",
   "core": {
-   "covered": 389,
+   "covered": 393,
    "total": 2838
   },
   "api": {
-   "covered": 523,
+   "covered": 526,
    "total": 5985
   },
   "interfaces": [
@@ -2641,6 +2648,8 @@
      "GetMassProperties",
      "GetNext",
      "GetPathName",
+     "GetRayIntersectionsPoints",
+     "GetRayIntersectionsTopology",
      "GetSaveFlag",
      "GetTitle",
      "GetType",
@@ -2692,6 +2701,7 @@
      "Parameter",
      "PostTrimSurface",
      "PreTrimSurface",
+     "RayIntersections",
      "Rebuild",
      "Save",
      "Save3",
@@ -2746,6 +2756,7 @@
      "InsertSurfaceFinishSymbol3",
      "IsExploded",
      "PrintOut4",
+     "RayIntersections",
      "Rebuild",
      "RemoveMaterialProperty",
      "SaveAs",

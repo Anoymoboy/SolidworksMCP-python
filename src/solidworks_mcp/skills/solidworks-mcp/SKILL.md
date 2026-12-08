@@ -229,7 +229,9 @@ trims, pierce points, custom profiles and the cut list table:
   with a point on one member gives that member alone ("select only this
   segment"); `get_component_mass_properties` each assembly component;
   `override_mass_properties` sets a given mass or centre of mass;
-  `add_bounding_box` gives the stock size (best fit or square to a plane).
+  `add_bounding_box` gives the stock size (best fit or square to a plane);
+  `cast_rays` gives what a line through the part hits and the wall
+  thickness along it.
 - **Check the numbers.** A member's volume is its section area times its
   centre-line length when the profile is symmetric:
   - a miter adds as much at the outer corner as it removes at the inner one;

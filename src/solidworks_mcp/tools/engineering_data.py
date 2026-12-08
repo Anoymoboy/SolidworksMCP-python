@@ -62,6 +62,36 @@ class MeasureEntitiesInput(CompatInput):
     )
 
 
+class RayInput(CompatInput):
+    """One ray.
+
+    Attributes:
+        origin_mm (list[float]): Start point, mm, model coordinates.
+        direction (list[float]): Direction; any length but zero.
+    """
+
+    origin_mm: list[float] = Field(
+        min_length=3, max_length=3, description="Start point [x, y, z] in mm"
+    )
+    direction: list[float] = Field(
+        min_length=3,
+        max_length=3,
+        description="Direction [dx, dy, dz]; any length but zero, e.g. [0, 0, -1]",
+    )
+
+
+class CastRaysInput(CompatInput):
+    """Input schema for casting rays.
+
+    Attributes:
+        rays (list[RayInput]): The rays, 1 to 100.
+    """
+
+    rays: list[RayInput] = Field(
+        min_length=1, max_length=100, description="1 to 100 rays"
+    )
+
+
 class GetMaterialInput(CompatInput):
     """Input schema for reading a part's material.
 
@@ -443,6 +473,35 @@ async def register_engineering_data_tools(
         result = await adapter.measure_entities(input_data.entities)
         require_success(result, context="Failed to measure")
         return _success(result, f"Measured {', '.join(input_data.entities)}")
+
+    @mcp.tool()
+    async def cast_rays(input_data: CastRaysInput) -> dict[str, Any]:
+        """Cast rays at the active part: what a line hits, wall thickness, inside or out.
+
+        Each ray (`origin_mm`, `direction`) returns every face it crosses,
+        nearest first: `point_mm`, `distance_mm` along the ray, `entering`
+        (into material) or `leaving`, the face's outward `normal` and
+        `face_area_mm2`. Per ray, `material_mm` is the length inside material
+        (a wall's thickness along the ray) and `starts_inside` says whether
+        the origin is inside the part. A hit point works as a face point for
+        the tools that take one. Read-only. Needs: an active part with a solid
+        body. Returns: `data` with `rays` and `hit_count`.
+
+        Args:
+            input_data: `rays`, 1 to 100, each with `origin_mm` and `direction`.
+
+        Returns:
+            dict[str, Any]: The hits per ray.
+        """
+        input_data = normalize_input(input_data, CastRaysInput)
+        _supports("cast_rays")
+        result = await adapter.cast_rays([ray.model_dump() for ray in input_data.rays])
+        require_success(result, context="Failed to cast the rays")
+        data = result.data or {}
+        return _success(
+            result,
+            f"Cast {len(input_data.rays)} ray(s): {data.get('hit_count', 0)} hit(s)",
+        )
 
     @mcp.tool()
     async def get_material(
@@ -837,4 +896,4 @@ async def register_engineering_data_tools(
         written = (result.data or {}).get("file_path")
         return _success(result, f"Exported the flat pattern to {written}")
 
-    return 16
+    return 17

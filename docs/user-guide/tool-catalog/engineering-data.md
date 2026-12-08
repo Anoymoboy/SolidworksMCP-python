@@ -1,10 +1,10 @@
 # Engineering Data Tools
 
-Read and edit the data drawings, BOMs and analyses are built from: every model dimension by name, measurements between faces, edges and vertices, materials (custom ones created and deleted too), custom properties, and sheet-metal flat patterns.
+Read and edit the data drawings, BOMs and analyses are built from: every model dimension by name, measurements between faces, edges and vertices, rays cast at a part, materials (custom ones created and deleted too), custom properties, and sheet-metal flat patterns.
 
 > **Prerequisite:** An active Part (or Assembly, for dimensions and measuring) document.
 
-**Total tools in this category: 16**
+**Total tools in this category: 17**
 
 ---
 
@@ -40,6 +40,33 @@ Measure faces, edges or vertices of the active model with SolidWorks' Measure to
 {
   "entities": []
 }
+```
+
+---
+
+### `cast_rays`
+
+Cast rays at the active part's solid bodies: where a line through the model
+meets it, how thick a wall is along a direction, whether a point is inside
+the part, or which face sits at a spot. Each ray (`origin_mm`, `direction`
+of any length) returns every face it crosses, nearest first: `point_mm`,
+`distance_mm` along the ray, `entering` (into material) or `leaving`, the
+face's outward `normal` and `face_area_mm2`. Per ray, `material_mm` is the
+length inside material and `starts_inside` says whether the origin is
+inside the part. A hit point works as a face point for the tools that take
+one. Up to 100 rays per call. Parts only.
+
+Live, on a 40 x 30 x 20 mm block with a 10 mm hole along z: a ray down at
+(5, 15) entered the top face (1121.46 mm^2) at 80 mm and left at 100 mm; a
+ray along x crossed x 0, 15, 25 and 40 (the hole wall one 628.32 mm^2 face)
+for 30 mm of material; a ray down the hole hit nothing; a ray from inside
+left after 5 mm with `starts_inside` true.
+
+```json
+{"rays": [
+  {"origin_mm": [5, 15, 100], "direction": [0, 0, -1]},
+  {"origin_mm": [-10, 15, 10], "direction": [1, 0, 0]}
+]}
 ```
 
 ---
