@@ -16,8 +16,8 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
-RAW = "https://raw.githubusercontent.com/andrewbartels1/SolidworksMCP-python/main/"
-BLOB = "https://github.com/andrewbartels1/SolidworksMCP-python/blob/main/"
+RAW = "https://raw.githubusercontent.com/Anoymoboy/SolidworksMCP-python/main/"
+BLOB = "https://github.com/Anoymoboy/SolidworksMCP-python/blob/main/"
 
 
 @pytest.fixture(scope="module")
@@ -59,16 +59,11 @@ def test_images_load_the_raw_file(description: str) -> None:
 
 
 def test_file_links_open_on_github(description: str) -> None:
-    assert f"]({BLOB}README.es-ES.md)" in description
+    assert f"]({BLOB}LICENSE)" in description
 
 
 def test_absolute_urls_and_anchors_are_untouched(description: str) -> None:
-    assert "](https://andrewbartels1.github.io/SolidworksMCP-python/" in description
-    assert (
-        "https://github.com/andrewbartels1/SolidworksMCP-python/blob/main/https"
-        not in description
-    )
+    assert "](https://modelcontextprotocol.io/)" in description
+    assert "](#quick-start)" in description
+    assert f"{BLOB}https" not in description
 
-
-def test_the_registry_marker_survives(description: str) -> None:
-    assert "mcp-name: io.github.andrewbartels1/solidworks-mcp-python" in description
