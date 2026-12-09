@@ -1,48 +1,94 @@
-# SolidWorks CAD Assistant & MCP Server
+<div align="center">
 
-<!-- mcp-name: io.github.andrewbartels1/solidworks-mcp-python -->
+# SolidWorks MCP Server
 
-**Languages:** [English](README.md) | [Español](README.es-ES.md)
+**Let Claude and other AI agents drive SolidWorks: parts, assemblies, drawings and simulation, from a plain-English description.**
 
+[![CI](https://github.com/Anoymoboy/SolidworksMCP-python/actions/workflows/ci.yml/badge.svg)](https://github.com/Anoymoboy/SolidworksMCP-python/actions/workflows/ci.yml)
+[![Tools](https://img.shields.io/badge/MCP%20tools-352-brightgreen)](docs/progress.md)
+[![Proven live](https://img.shields.io/badge/proven%20on%20real%20SolidWorks-312-success)](docs/progress.md)
 [![Python 3.13+](https://img.shields.io/badge/python-3.13+-blue.svg)](https://www.python.org/downloads/)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
+[![SolidWorks 2026](https://img.shields.io/badge/tested%20on-SolidWorks%202026-red)](https://www.solidworks.com/)
 [![Windows](https://img.shields.io/badge/Windows-10%2F11-blue?logo=windows)](https://www.microsoft.com/windows)
-[![SolidWorks](https://img.shields.io/badge/tested%20on-SolidWorks%202026-red)](https://www.solidworks.com/)
-[![Coverage](https://codecov.io/gh/andrewbartels1/SolidworksMCP-python/branch/main/graph/badge.svg)](https://codecov.io/gh/andrewbartels1/SolidworksMCP-python)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-Python MCP server for SolidWorks automation with 352 tools, plus an optional agent/prompt-testing layer for AI-assisted workflows.
+![An agent built SolidWorks' U-Joint sample from a written description: the original beside the agent's build](docs/assets/demos/ujoint/ujoint_original_vs_agent.jpg)
 
-[![155 MCP tools by support level, and how much of the core SolidWorks COM API they reach](docs/assets/progress/progress.svg)](https://andrewbartels1.github.io/SolidworksMCP-python/progress/)
+<sub>Left: SolidWorks' own U-Joint sample. Right: what Claude built from a plain-English description of it, through this server's tools.</sub>
 
-<sub>Generated from the code; click it for every tool, its level and why, filterable by level and family.</sub>
+[Quick start](#quick-start) · [What it can do](#what-it-can-do) · [See it work](#see-it-work) · [Why this one](#why-this-one) · [Docs](#docs)
 
-### Two tools in one
+</div>
 
-- **A Python interface for scripting SolidWorks.** The adapters wrap SolidWorks' COM API in plain `async` Python calls, so you can automate it from your own scripts without an AI in the loop:
+---
 
-  ```python
-  from solidworks_mcp.adapters.base import ExtrusionParameters
-  from solidworks_mcp.adapters.pywin32_adapter import PyWin32Adapter
+## What is this?
 
-  adapter = PyWin32Adapter({})
-  await adapter.connect()
-  await adapter.create_part()
-  await adapter.create_sketch("Top")
-  await adapter.add_rectangle(-20, -10, 20, 10)  # mm
-  await adapter.exit_sketch()
-  await adapter.create_extrusion(ExtrusionParameters(depth=10))
-  ```
+An [MCP](https://modelcontextprotocol.io/) server: a plug-in that gives an AI assistant (Claude Desktop, Claude Code, VS Code Copilot, Cursor, LM Studio and others) a set of **tools** for SolidWorks. You describe what you want; the agent sketches, extrudes, mates, dimensions, simulates and exports in your running copy of SolidWorks, then checks the result.
 
-- **An MCP tool server on top of it.** The same calls, exposed as 174 MCP tools, so an agent such as Claude Code can build parts, assemblies and drawings from a description. Each tool carries a support level (stable, beta, experimental or planned), so the agent knows how far to trust it.
+> *"Make a 100 x 50 x 10 mm AISI 1020 mounting plate with four M5 clearance holes, 10 mm in from each edge, and draw it fully dimensioned. Stack two of them 10 mm apart, check the result, and draw the assembly with a BOM."*
+
+![The plate, its dimensioned drawing with GD&T, two plates mated 10 mm apart and the assembly drawing with a BOM, built in SolidWorks through the MCP tools](docs/assets/demos/readme/test_plate_stack_from_prompt_to_drawing-motion.gif)
+
+<sub>The 58 tool calls an agent made from that prompt, replayed against SolidWorks 2026 (sped up). The volume, mass, the 10 mm gap and the BOM quantity are each checked against a hand calculation.</sub>
+
+It is also a **Python library**: the same operations as plain `async` calls, for scripting SolidWorks without an AI in the loop.
+
+```python
+from solidworks_mcp.adapters.base import ExtrusionParameters
+from solidworks_mcp.adapters.pywin32_adapter import PyWin32Adapter
+
+adapter = PyWin32Adapter({})
+await adapter.connect()
+await adapter.create_part()
+await adapter.create_sketch("Top")
+await adapter.add_rectangle(-20, -10, 20, 10)  # mm
+await adapter.exit_sketch()
+await adapter.create_extrusion(ExtrusionParameters(depth=10))
+```
+
+## Why this one
+
+- **The broadest tool set we know of.** 352 tools across modeling, surfacing, sheet metal, weldments, assemblies, drawings, simulation, flow, motion and file exchange. The other open-source SolidWorks MCP servers we surveyed expose between about 20 and 200.
+- **Proven on real SolidWorks, not just mocked.** 312 tools are marked *stable*, and every stable tool has a live test that drives SolidWorks 2026 and reads the result back: a volume, a count, a measured distance.
+- **Honest about what works.** Each tool carries a support level (stable, beta, experimental, planned) and the reason it isn't stable yet. A tool that can't do something says so; it never returns made-up success. The [progress page](docs/progress.md) lists all of them.
+- **The agent checks its own work.** `verify_model` compares a part or assembly with the size, volume, mass, feature and mate counts you expect and names what is wrong. Features report the volume they added or removed.
+- **Errors an agent can act on.** Every failure comes back with an `error_type` and a `hint` saying what to try next, so the agent recovers instead of guessing.
+- **Built to stay up.** It keeps every COM call on one thread, paces SolidWorks so it doesn't crash under back-to-back calls, trips a circuit breaker on repeated failures, and reconnects by itself when SolidWorks is restarted.
+- **An agent skill included.** A guide that teaches the agent the build order, units, selection and recovery, served to any MCP client and installable into Claude Code.
+- **Try it without SolidWorks.** Mock mode answers every tool without SolidWorks, for trying the workflow on any machine.
+
+## What it can do
+
+| Area | Tools | Highlights |
+| --- | ---: | --- |
+| **Parts and features** | 58 | Extrude, revolve, sweep, loft and their cuts; fillets, chamfers, shells, drafts, ribs; Hole Wizard holes and cosmetic threads; linear and circular patterns, mirror; split, combine, scale and move bodies; reference planes, axes and points |
+| **Sketching** | 27 | Lines, arcs, circles, splines, polygons, text; dimensions and relations; trim, extend, offset, convert, fillet, chamfer, mirror and pattern; fully-defined check |
+| **Assemblies** | in Parts | Insert components, mates (add, list, edit, delete), component patterns and mirrors, exploded views, interference checks, configurations and display states |
+| **Drawings** | 53 | Standard, projected, section, detail, auxiliary and break views; model dimensions laid out without overlaps; GD&T, datums, surface finish and weld symbols; hole callouts, balloons, BOMs, revision tables; multi-sheet; title block; a whole drawing package from one call |
+| **Simulation** | 42 | Static, frequency, buckling, thermal, fatigue and beam studies; fixtures, loads, contacts, connectors and mesh control; Flow Simulation projects and results; motion studies with motors, springs and forces |
+| **Surfacing** | 29 | Extruded, revolved, swept, lofted, boundary, filled and planar surfaces; knit, trim, untrim, extend, offset, thicken; cut with surface; delete and move faces |
+| **Sheet metal** | 19 | Base, edge and miter flanges, hems, jogs, sketched bends, closed corners, forming tools; gauge tables; fold and unfold; flat pattern to DXF |
+| **Weldments** | 17 | Structural members from the profile library, trims, end caps, gussets, cut lists |
+| **Engineering data** | 21 | Materials (including custom ones), appearances, measuring, custom and cut-list properties, model notes, ray casting |
+| **Analysis and checks** | 8 | `verify_model`, draft and wall-thickness analysis, mass properties (per body, per component, overrides), interference |
+| **Configurations and design tables** | 15 | Configurations, equations, design tables read and edited through Excel |
+| **Files and exchange** | 41 | Open, save, Pack and Go, references and replacement; STEP, IGES, Parasolid, STL, 3MF, AMF, ACIS, VDA, IFC, DWG, PDF and image export; model and DXF import; section views and printing |
+| **Macros, VBA and server** | 16 | Run macros; generate VBA for common jobs; reset the circuit breaker |
+| **SolidWorks API lookup** | 5 | Search the installed SolidWorks API help, so the agent can look up an interface before using it |
+
+Every tool, with its level and a one-line summary, is in the [tool catalog](docs/user-guide/tool-catalog/index.md).
 
 ## See it work
 
 ### A whole mechanism from a description
 
-I took SolidWorks' own U-Joint sample, read every part, sketch, feature and mate, and wrote it up as a plain-English prompt: eight parts, a crank sub-assembly, and a main assembly that has to move like a real joint. Then Claude Code (Opus 5.5, medium effort) built it from that prompt alone.
+SolidWorks' U-Joint sample, written up as a plain-English prompt: eight parts, a crank sub-assembly and a main assembly that has to move like a real joint. Claude Code built it from that prompt alone. Six of the eight parts match the sample's volume within 0.2 %, all eight within 1 %, and the mates leave the mechanism free to turn.
+
+![The agent's tool calls replayed in SolidWorks: eight parts sketched and cut, then the crank sub-assembly and the U-joint mated together](docs/assets/demos/ujoint/test_ujoint_from_prompt_to_assembly-motion.gif)
 
 <details>
-<summary><b>Prompt</b></summary>
+<summary><b>The prompt</b></summary>
 
 > I want to build a small hand-cranked universal joint in SolidWorks: eight parts, a crank sub-assembly, and the main assembly. It's a mechanism: turning the knob turns the crank, which drives the joint through an angle, so the assemblies must still move the way described in sections 9 and 10. Please reason through each part before you start drawing, check every part once it's built, and tell me if something can't be done with the tools rather than guessing. All sizes are in millimetres (the original was drawn in inches, so the numbers are odd). SolidWorks' Y axis is up. Save every part and both assemblies in this folder, with the names given below.
 >
@@ -104,316 +150,204 @@ I took SolidWorks' own U-Joint sample, read every part, sketch, feature and mate
 
 </details>
 
-![The original U-Joint sample beside the agent's build: the same bracket, yokes, spider, pins, crank and knob, in the same pose](docs/assets/demos/ujoint/ujoint_original_vs_agent.jpg)
+### More demos
 
-![The agent's 308 tool calls replayed in SolidWorks: eight parts sketched and cut, then the crank sub-assembly and the U-joint mated together](docs/assets/demos/ujoint/test_ujoint_from_prompt_to_assembly-motion.gif)
-
-Six of the eight parts match the sample's volume within 0.2 %, and all eight within 1 %. The mates leave the mechanism free to turn. The recording replays the session's 308 calls (sped up 80 times). The [walkthrough](https://andrewbartels1.github.io/SolidworksMCP-python/demos/#ujoint) has the prompt, the part-by-part comparison, and what the agent couldn't do. The same prompt run with and without the [agent skill](https://andrewbartels1.github.io/SolidworksMCP-python/agents/agent-skill/) made the same parts, which is why I want skills that improve results (#207).
-
-### A drawing package from one prompt
-
-> Make a 100 x 50 x 10 mm AISI 1020 mounting plate with four M5 clearance holes, 10 mm in from each edge, and draw it fully dimensioned. Stack two of them 10 mm apart, check the result, and draw the assembly with a BOM.
-
-![A fully dimensioned plate, its drawing with GD&T, two plates mated 10 mm apart and the assembly drawing with a BOM, built in SolidWorks through the MCP tools](docs/assets/demos/readme/test_plate_stack_from_prompt_to_drawing-motion.gif)
-
-The 58 tool calls an agent made from that prompt, run against SolidWorks 2026 through the same MCP tools a client calls, and recorded (sped up five times). Each result is checked against a hand calculation: the plate's volume and mass, the 10 mm gap and the BOM quantity. This is a replay of the calls, not a recorded model session.
-
-> **Note:** the demo is not perfect, and is not the most efficient way to get this result. The run pauses after each call so it can be read, and the calls are chosen to show what the tools can do: every sketch dimension is added one at a time, and the mate distance is stepped down only so the plates are seen coming together.
-
-The [walkthrough in the docs](https://andrewbartels1.github.io/SolidworksMCP-python/demos/#prompt-to-drawing) has the agent's plan and every call with its arguments. Run it yourself with the [README demo](tests/live/test_live_sw_readme_demo.py); the calls are also in [`plate_stack_calls.json`](docs/assets/demos/readme/plate_stack_calls.json).
-
-<details>
-<summary>The 58 tool calls</summary>
-
-1. **Sketch** (24 calls): `create_sketch` on Top; four `add_line` for the 100 x 50 outline; `add_circle` for each Ø5.5 hole; `add_sketch_dimension` for the 100, the 50, one Ø5.5 and each hole 10 mm from two edges; `add_sketch_constraint` making the other three holes equal; `exit_sketch`
-2. **Check and extrude**: `check_sketch_fully_defined`, `create_extrusion` 10 mm (+49 049.7 mm³ read back)
-3. **Material and check**: `list_model_dimensions` (finds the Ø5.5 by value), `set_material` AISI 1020, `verify_model` (volume, mass 0.3875 kg, size, 1 feature, 1 body)
-4. **Plate drawing**: `generate_drawing_package` PS-01 (A3, four views, every model dimension laid out with no overlaps, notes, title block, PDF), `auto_center_marks`
-5. **GD&T**: `add_datum_tag` A, B and C, then `add_gtol` ⊕ Ø0.2 Ⓜ A|B|C on the Ø5.5
-6. **Assembly**: `insert_component` twice, `list_components`, `add_mate` Front and Right coincident and Top planes 60 mm apart, `set_dimension` stepping that distance down to 20 mm (10 calls), `verify_model` (2 parts, 3 mates, no interference; the stack measures 30 mm, so the gap is 10 mm)
-7. **Assembly drawing**: `set_custom_property` Material, `generate_drawing_package` PS-02 with `include_bom` (the BOM above the isometric: Demo Plate, QTY 2), then the same datums and position frame
-
-</details>
-
-## Overview
-
-> **Tried it?** Tell us what worked and what didn't in a [feedback issue](https://github.com/andrewbartels1/SolidworksMCP-python/issues/new?template=feedback.yml). Reports from real setups decide what gets fixed next.
-
-This project focuses on practical SolidWorks automation with an AI-friendly loop:
-
-1. describe intent
-2. generate a plan
-3. execute MCP tools
-4. inspect results
-5. iterate
-
-It includes:
-
-- core MCP runtime for SolidWorks tool execution
-- COM/VBA routing and adapter safety wrappers
-- tool coverage across modeling, sketching, drawing, analysis, export, automation, templates, and macros
-- optional agent orchestration/testing utilities under `src/solidworks_mcp/agents/`
-
-## Demos
-
-Each GIF is a live test driving SolidWorks 2026 through the MCP tools, with the call and its result captioned beneath. Click one to see what it checks, a prompt that asks for it, and its tool calls.
+Each one is a live test driving SolidWorks 2026 through the same tools an MCP client calls.
 
 <table>
 <tr>
-<td width="33%" valign="top"><a href="https://andrewbartels1.github.io/SolidworksMCP-python/demos/#monitor-stand"><img src="docs/assets/demos/monitor-stand/test_monitor_stand_from_prompt_to_part-motion.gif" alt="A 3D-printable monitor stand from a prompt" width="100%"><img src="docs/assets/demos/monitor-stand/monitor_stand_printing.gif" alt="The monitor stand being 3D printed" width="100%"></a><br><sub>A 3D-printable monitor stand from a prompt, then printed</sub></td>
-<td width="33%" valign="top"><a href="https://andrewbartels1.github.io/SolidworksMCP-python/demos/#verify-block"><img src="docs/assets/demos/verify-model/test_verify_model_passes_a_block_and_names_what_is_wrong.gif" alt="verify_model passes a block and names what is wrong" width="100%"></a><br><sub><code>verify_model</code> passes a block and names what is wrong</sub></td>
-<td width="33%" valign="top"><a href="https://andrewbartels1.github.io/SolidworksMCP-python/demos/#verify-assembly"><img src="docs/assets/demos/verify-model/test_assembly_counts_components_mates_and_interference.gif" alt="An assembly: parts, mates and interference" width="100%"></a><br><sub>An assembly: parts, mates and interference</sub></td>
+<td width="33%" valign="top"><img src="docs/assets/demos/monitor-stand/test_monitor_stand_from_prompt_to_part-motion.gif" alt="A 3D-printable monitor stand from a prompt" width="100%"><img src="docs/assets/demos/monitor-stand/monitor_stand_printing.gif" alt="The monitor stand being 3D printed" width="100%"><br><sub>A 3D-printable monitor stand from a prompt, then printed</sub></td>
+<td width="33%" valign="top"><img src="docs/assets/demos/verify-model/test_assembly_counts_components_mates_and_interference.gif" alt="An assembly: parts, mates and interference" width="100%"><br><sub>An assembly checked: parts, mates and interference</sub></td>
+<td width="33%" valign="top"><img src="docs/assets/demos/drawing-package/test_generate_drawing_package_on_a_block.gif" alt="A full drawing package from one call" width="100%"><br><sub>A full drawing package from one call</sub></td>
 </tr>
 <tr>
-<td width="33%" valign="top"><a href="https://andrewbartels1.github.io/SolidworksMCP-python/demos/#verify-cut"><img src="docs/assets/demos/verify-model/test_cut_reports_the_volume_it_removed.gif" alt="A cut reports the volume it removed" width="100%"></a><br><sub>A cut reports the volume it removed</sub></td>
-<td width="33%" valign="top"><a href="https://andrewbartels1.github.io/SolidworksMCP-python/demos/#verify-revolve"><img src="docs/assets/demos/verify-model/test_revolve_reports_the_volume_it_added.gif" alt="A revolve reports the volume it added" width="100%"></a><br><sub>A revolve reports the volume it added</sub></td>
-<td width="33%" valign="top"><a href="https://andrewbartels1.github.io/SolidworksMCP-python/demos/#verify-round"><img src="docs/assets/demos/verify-model/test_round_part_size_is_exact.gif" alt="A round part's size is exact" width="100%"></a><br><sub>A round part's size is exact</sub></td>
+<td width="33%" valign="top"><img src="docs/assets/demos/drawing-dimensions/test_arrange_dimensions_clears_every_overlap.gif" alt="Clearing every dimension overlap" width="100%"><br><sub>Dimensions laid out with no overlaps</sub></td>
+<td width="33%" valign="top"><img src="docs/assets/demos/drawing-package/test_insert_bom_table_lists_both_parts.gif" alt="A BOM on an assembly drawing" width="100%"><br><sub>A BOM on an assembly drawing</sub></td>
+<td width="33%" valign="top"><img src="docs/assets/demos/verify-model/test_verify_model_passes_a_block_and_names_what_is_wrong.gif" alt="verify_model passes a block and names what is wrong" width="100%"><br><sub><code>verify_model</code> passes a block and names what is wrong</sub></td>
 </tr>
 <tr>
-<td width="33%" valign="top"><a href="https://andrewbartels1.github.io/SolidworksMCP-python/demos/#verify-selection"><img src="docs/assets/demos/verify-model/test_reading_the_model_keeps_the_selection.gif" alt="Reading the model keeps the selection" width="100%"></a><br><sub>Reading the model keeps the selection</sub></td>
-<td width="33%" valign="top"><a href="https://andrewbartels1.github.io/SolidworksMCP-python/demos/#package-block"><img src="docs/assets/demos/drawing-package/test_generate_drawing_package_on_a_block.gif" alt="A full drawing package from one call" width="100%"></a><br><sub>A full drawing package from one call</sub></td>
-<td width="33%" valign="top"><a href="https://andrewbartels1.github.io/SolidworksMCP-python/demos/#sheet-scale"><img src="docs/assets/demos/drawing-package/test_set_sheet_scale_halves_the_views.gif" alt="Setting the sheet scale" width="100%"></a><br><sub>Setting the sheet scale</sub></td>
+<td width="33%" valign="top"><img src="docs/assets/demos/sheet-metal-flange-edits/test_one_flange_at_r5_flattens_to_the_hand_calculation.gif" alt="A flange at R5 flattens to the hand calculation" width="100%"><br><sub>Sheet metal: the flat length matches the hand calculation</sub></td>
+<td width="33%" valign="top"><img src="docs/assets/demos/surfacing-phase1/test_3d_splines_boundary_and_lofted_surfaces.gif" alt="3D splines, boundary and lofted surfaces" width="100%"><br><sub>Surfacing: 3D splines, boundary and lofted surfaces</sub></td>
+<td width="33%" valign="top"><img src="docs/assets/demos/surfacing-phase2/test_knit_fill_and_knit_into_a_solid.gif" alt="Knitting surfaces into a solid" width="100%"><br><sub>Surfaces filled and knit into a solid</sub></td>
 </tr>
 <tr>
-<td width="33%" valign="top"><a href="https://andrewbartels1.github.io/SolidworksMCP-python/demos/#bom"><img src="docs/assets/demos/drawing-package/test_insert_bom_table_lists_both_parts.gif" alt="A BOM on an assembly drawing" width="100%"></a><br><sub>A BOM on an assembly drawing</sub></td>
-<td width="33%" valign="top"><a href="https://andrewbartels1.github.io/SolidworksMCP-python/demos/#insert-model-dimensions"><img src="docs/assets/demos/drawing-dimensions/test_insert_model_dimensions_shows_each_dimension_once.gif" alt="Each model dimension shown once" width="100%"></a><br><sub>Each model dimension shown once</sub></td>
-<td width="33%" valign="top"><a href="https://andrewbartels1.github.io/SolidworksMCP-python/demos/#arrange-dimensions"><img src="docs/assets/demos/drawing-dimensions/test_arrange_dimensions_clears_every_overlap.gif" alt="Clearing every overlap" width="100%"></a><br><sub>Clearing every overlap</sub></td>
-</tr>
-<tr>
-<td width="33%" valign="top"><a href="https://andrewbartels1.github.io/SolidworksMCP-python/demos/#material"><img src="docs/assets/demos/engineering-data/test_material_applies_and_changes_mass.gif" alt="Material and mass" width="100%"></a><br><sub>Material and mass</sub></td>
-<td width="33%" valign="top"><a href="https://andrewbartels1.github.io/SolidworksMCP-python/demos/#dimensions-and-measure"><img src="docs/assets/demos/engineering-data/test_dimensions_list_and_measure.gif" alt="Listing dimensions and measuring a face" width="100%"></a><br><sub>Listing dimensions and measuring a face</sub></td>
-<td width="33%" valign="top"><a href="https://andrewbartels1.github.io/SolidworksMCP-python/demos/#flat-pattern"><img src="docs/assets/demos/engineering-data/test_export_flat_pattern_writes_a_dxf.gif" alt="Flat pattern of a sheet-metal part" width="100%"></a><br><sub>Flat pattern of a sheet-metal part</sub></td>
-</tr>
-<tr>
-<td width="33%" valign="top"><a href="https://andrewbartels1.github.io/SolidworksMCP-python/demos/#custom-property"><img src="docs/assets/demos/engineering-data/test_custom_property_round_trip.gif" alt="Custom properties" width="100%"></a><br><sub>Custom properties</sub></td>
-<td width="33%" valign="top"><a href="https://andrewbartels1.github.io/SolidworksMCP-python/demos/#face-mate"><img src="docs/assets/demos/tool-gaps/test_a_pin_mates_concentric_in_its_hole_by_two_faces-motion.gif" alt="A pin seated in its hole by two face mates" width="100%"></a><br><sub>A pin seated in its hole by two face mates</sub></td>
-<td width="33%" valign="top"><a href="https://andrewbartels1.github.io/SolidworksMCP-python/demos/#thin-plate"><img src="docs/assets/demos/tool-gaps/test_a_thin_wall_from_an_open_sketch_makes_a_bent_plate-motion.gif" alt="A bent plate from an open outline" width="100%"></a><br><sub>A bent plate from an open outline</sub></td>
+<td width="33%" valign="top"><img src="docs/assets/demos/tool-gaps/test_a_pin_mates_concentric_in_its_hole_by_two_faces-motion.gif" alt="A pin seated in its hole by two face mates" width="100%"><br><sub>A pin seated in its hole by two face mates</sub></td>
+<td width="33%" valign="top"><img src="docs/assets/demos/tool-gaps/test_a_thin_wall_from_an_open_sketch_makes_a_bent_plate-motion.gif" alt="A bent plate from an open outline" width="100%"><br><sub>A bent plate from an open outline</sub></td>
+<td width="33%" valign="top"><img src="docs/assets/demos/engineering-data/test_material_applies_and_changes_mass.gif" alt="Material and mass" width="100%"><br><sub>A material applied, and the mass it gives</sub></td>
 </tr>
 </table>
 
-**[See every demo in the docs](https://andrewbartels1.github.io/SolidworksMCP-python/demos/)**: what each one shows, its prompt, every tool call with its arguments (all 58 for the demo at the top), and how to run them yourself.
+**[Every demo, with its prompt and tool calls](docs/demos.md)**
 
-## Supported Today
+## Quick start
 
-- Windows + SolidWorks COM automation for the main CAD lifecycle.
-- Tested on SolidWorks 2026. Earlier versions may work but are untested; if you try one, please [open an issue](https://github.com/andrewbartels1/SolidworksMCP-python/issues/new/choose) with what worked.
-- Modeling, sketching, drawing, analysis, export, automation, templates, and macro tools.
-- Every tool's support level, and the reason a tool isn't stable yet, is on the [progress page](https://andrewbartels1.github.io/SolidworksMCP-python/progress/).
-
-## Not Yet / Simulated
-
-- Mock adapter output is simulated and should not be treated as engineering truth.
-- Live 3D viewport streaming in a UI.
-- Checkpoint-level interference validation.
-- Simple simulation and fluid workflows
-- Simple Topology Optimization via SimulationXpress etc.
-
-## Install
-
-You need Windows 10 or 11 and SolidWorks (opened at least once). In PowerShell, install [uv](https://docs.astral.sh/uv/), then open a new PowerShell window and run setup:
+**You need:** Windows 10 or 11, SolidWorks (tested on 2026, opened at least once), [Python 3.13+](https://www.python.org/downloads/) and an MCP client such as [Claude Desktop](https://claude.ai/download) or [Claude Code](https://claude.com/claude-code).
 
 ```powershell
-powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
-uvx solidworks-mcp-python setup
+git clone https://github.com/Anoymoboy/SolidworksMCP-python.git
+cd SolidworksMCP-python
+powershell -ExecutionPolicy Bypass -File .\install.ps1
 ```
 
-uv fetches Python 3.13 and the server from PyPI by itself; nothing to clone. The guided setup then:
+`install.ps1` creates a `.venv`, installs the server into it, then runs a guided setup that:
 
-1. finds your SolidWorks version and the MCP clients on your PC: Claude Desktop, Claude Code, VS Code, Cursor and LM Studio;
-2. lets you pick which clients to connect;
-3. starts the server once to check that it lists its tools (in mock mode, so SolidWorks isn't touched);
-4. adds a `solidworks` entry to each client you picked, then tells you what to restart.
+1. finds your SolidWorks version and the MCP clients on your PC (Claude Desktop, Claude Code, VS Code, Cursor, LM Studio);
+2. lets you pick which ones to connect;
+3. starts the server once in mock mode to check it lists its tools;
+4. adds a `solidworks` entry to each client you picked, backing up the config first, and tells you what to restart.
 
-Nothing needs a login or an API key, and the server runs only on your PC. Setup changes only the `solidworks` entry in each client's config. It backs the file up first and never shows or changes your other servers. Other entries that start this server the old way (`run-mcp.ps1` and the like) are offered for removal, so tools don't load twice.
+Nothing needs a login or an API key, and everything runs on your PC.
 
-**To check it worked:** open SolidWorks, restart your client, and ask *"What model is open in SolidWorks?"*
+**Check it works:** open SolidWorks, restart your client, and ask *"What model is open in SolidWorks?"* Then try *"Make a 60 x 40 x 10 mm block with a 12 mm hole through the middle and check its volume."*
 
-The package is `solidworks-mcp-python`. `uvx solidworks-mcp` installs a different project. To work on the server itself, [install from a clone](https://andrewbartels1.github.io/SolidworksMCP-python/getting-started/installation/#install-from-source). More fixes are in [Troubleshooting](https://andrewbartels1.github.io/SolidworksMCP-python/getting-started/installation/#troubleshooting).
+<details>
+<summary><b>Setup options</b></summary>
 
-## Connect your client
-
-Run setup again whenever you want to add a client:
-
-```powershell
-uvx solidworks-mcp-python setup
-```
+Run setup again any time to add a client: `.\.venv\Scripts\solidworks-mcp.exe setup`
 
 | Option | What it does |
 | --- | --- |
-| `--client claude-desktop` | Configure one client without the list. Repeat it for several (`claude-code`, `vscode`, `cursor`, `lmstudio`). |
+| `--client claude-desktop` | Configure one client without the list. Repeat for several (`claude-code`, `vscode`, `cursor`, `lmstudio`). |
 | `--dry-run` | Show what would change, and change nothing. |
 | `--yes` | Don't ask: configure every client found. |
 | `--remove` | Take the `solidworks` entry out again. |
-| `--replace-old` | Remove older entries for this server without asking. |
-| `--mock` | Configure mock mode, which answers without SolidWorks (for trying the tools). |
-| `--year 2026` | The SolidWorks release to start the server with. Default: the newest installed. |
+| `--mock` | Configure mock mode, which answers without SolidWorks. |
+| `--year 2026` | The SolidWorks release to work with. Default: the newest installed. |
 
-To set up a client by hand instead, each one runs `uvx solidworks-mcp-python --year 2026`, with your SolidWorks year. `--year` names your installed SolidWorks release and is required for real SolidWorks; setup fills it in for you. It picks which SolidWorks API the lookup tools answer for. Without it, the server logs a warning and uses the newest installed release. If a client can't find `uvx`, use its full path, from `(Get-Command uvx).Source`.
+</details>
 
 <details>
-<summary><b>Claude Desktop</b></summary>
+<summary><b>Connect a client by hand</b></summary>
 
-Add this to `claude_desktop_config.json`, alongside anything already in it. Depending on how Claude Desktop was installed, the file is in one of:
+Each client runs `<repo>\.venv\Scripts\solidworks-mcp.exe --year 2026` (your SolidWorks year). For mock mode use `--mock` instead.
 
-- `%LOCALAPPDATA%\Claude-Data\claude_<id>\` (current releases)
-- `%LOCALAPPDATA%\Packages\Claude_<id>\LocalCache\Roaming\Claude\`
-- `%APPDATA%\Claude\`
+**Claude Code**
+
+```powershell
+claude mcp add --scope user solidworks -- C:\path\to\SolidworksMCP-python\.venv\Scripts\solidworks-mcp.exe --year 2026
+```
+
+**Claude Desktop** (`claude_desktop_config.json`), **Cursor** and **LM Studio** (`%USERPROFILE%\.lmstudio\mcp.json`):
 
 ```json
 {
   "mcpServers": {
     "solidworks": {
-      "command": "uvx",
-      "args": ["solidworks-mcp-python", "--year", "2026"]
+      "command": "C:\\path\\to\\SolidworksMCP-python\\.venv\\Scripts\\solidworks-mcp.exe",
+      "args": ["--year", "2026"]
     }
   }
 }
 ```
 
-Quit Claude Desktop from the system tray (closing the window isn't enough) and reopen it. **Settings > Developer** should show `solidworks` as running.
+Quit Claude Desktop from the system tray (closing the window isn't enough) and reopen it.
 
-</details>
-
-<details>
-<summary><b>Claude Code</b></summary>
-
-```powershell
-claude mcp add --scope user solidworks -- uvx solidworks-mcp-python --year 2026
-```
-
-Run `/mcp` in a new session to check that `solidworks` is connected.
-
-</details>
-
-<details>
-<summary><b>VS Code</b></summary>
-
-Add this to `%APPDATA%\Code\User\mcp.json`:
+**VS Code** (`%APPDATA%\Code\User\mcp.json`):
 
 ```json
 {
   "servers": {
     "solidworks": {
       "type": "stdio",
-      "command": "uvx",
-      "args": ["solidworks-mcp-python", "--year", "2026"]
+      "command": "C:\\path\\to\\SolidworksMCP-python\\.venv\\Scripts\\solidworks-mcp.exe",
+      "args": ["--year", "2026"]
     }
   }
 }
 ```
 
-Run **MCP: List Servers** from the Command Palette and start `solidworks`. Its output should end with `Discovered 174 tools` (the count grows as tools are added).
-
 </details>
-
-<details>
-<summary><b>LM Studio</b></summary>
-
-Add this to `%USERPROFILE%\.lmstudio\mcp.json`:
-
-```json
-{
-  "mcpServers": {
-    "solidworks": {
-      "command": "uvx",
-      "args": ["solidworks-mcp-python", "--year", "2026"]
-    }
-  }
-}
-```
-
-Restart LM Studio and enable `solidworks` in the Program tab.
-
-</details>
-
-For mock mode, which needs no SolidWorks, use `"args": ["solidworks-mcp-python", "--mock"]`. Linux and WSL work for the docs, the tests and mock mode, but not for driving SolidWorks.
 
 <details>
 <summary><b>Optional features (environment variables)</b></summary>
 
-Set these in your client's `env` block for the server, or in the shell before starting it by hand. Every `SOLIDWORKS_MCP_<FIELD>` maps to the config field of the same name.
+Set these in your client's `env` block for the server. Every `SOLIDWORKS_MCP_<FIELD>` maps to the config field of the same name.
 
-**SolidWorks-as-Code session logging (off by default).** Logs every adapter tool call to a local SQLite database, so a session can be replayed or exported as a runnable Python script (see [docs/getting-started/solidworks-as-code.md](docs/getting-started/solidworks-as-code.md)).
+**Session logging (off by default).** Logs every tool call to a local SQLite database, so a session can be replayed or exported as a runnable Python script ([SolidWorks as code](docs/getting-started/solidworks-as-code.md)).
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
 | `SOLIDWORKS_MCP_SOC_LOGGING_ENABLED` | `false` | Turn logging on. |
-| `SOLIDWORKS_MCP_SOC_SESSION_ID` | *(generated)* | Session name to log under. If unset while logging is on, a `soc-YYYYMMDD-HHMMSS` id is generated at startup. |
-| `SOLIDWORKS_MCP_SOC_DB_PATH` | `.solidworks_mcp/agent_memory.sqlite3` | Override the database file. |
+| `SOLIDWORKS_MCP_SOC_SESSION_ID` | *(generated)* | Session name to log under. |
+| `SOLIDWORKS_MCP_SOC_DB_PATH` | `.solidworks_mcp/agent_memory.sqlite3` | The database file. |
 
-```powershell
-$env:SOLIDWORKS_MCP_SOC_LOGGING_ENABLED = "true"
-$env:SOLIDWORKS_MCP_SOC_SESSION_ID = "my-bracket"
-.\.venv\Scripts\solidworks-mcp.exe
-# ...work in your MCP client...
-.\.venv\Scripts\python.exe -m solidworks_mcp.agents.soc_exporter my-bracket my_bracket.py
-```
-
-It works only with the circuit-breaker adapter wrapper (the default for real SolidWorks); the mock adapter does not log.
-
-**API docs index auto-refresh (on by default).** The API-lookup tools (`lookup_api_interface`, `lookup_api_method`, `find_related_api_members`) and `search_solidworks_api_help` read a JSON index built by `discover_solidworks_docs`. When the index is older than the threshold, the next lookup rebuilds it.
+**API docs index refresh (on by default).** The API-lookup tools read an index of the installed SolidWorks API help and rebuild it when it is older than the threshold.
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
-| `SOLIDWORKS_MCP_DOCS_INDEX_AUTO_REFRESH` | `true` | Rebuild a stale index automatically. No-op without SolidWorks + win32com; a failed rebuild keeps serving the existing index. |
+| `SOLIDWORKS_MCP_DOCS_INDEX_AUTO_REFRESH` | `true` | Rebuild a stale index automatically. |
 | `SOLIDWORKS_MCP_DOCS_INDEX_MAX_AGE_DAYS` | `21` | Age after which the index counts as stale. |
+
+**Pacing.** `SOLIDWORKS_MCP_COM_SETTLE_SECONDS` (default 0.25) and `SOLIDWORKS_MCP_DOC_SETTLE_SECONDS` (default 1.0) set the pause after each call and after opening or closing a document.
 
 </details>
 
 ## Teach your agent the workflow
 
-Each tool's description says what that tool does. The `solidworks-mcp` skill covers what spans tools: the order to build in (sketch, close it, then the feature), which inputs take millimetres and which take metres, how to pick faces and edges, checking the result with `verify_model`, recovering from errors, and the tools that don't work yet. Install it into Claude Code with:
+Each tool's description says what that tool does. The **`solidworks-mcp` skill** covers what spans tools: the order to build in (sketch, close it, then the feature), units, picking faces and edges, checking results with `verify_model`, recovering from errors, and known limits.
+
+Clients that read MCP resources get it automatically from `skill://solidworks-mcp/SKILL.md`. To install it into Claude Code:
 
 ```powershell
-uvx solidworks-mcp-python skill install
+.\.venv\Scripts\solidworks-mcp.exe skill install
 ```
 
-That writes `~/.claude/skills/solidworks-mcp/`. Add `--project` for the current project's `.claude/skills`, or `--dir <folder>` for another agent's skills folder. It writes only that folder and needs no login. Re-run it after an upgrade.
+Add `--project` for the current project's `.claude/skills`, or `--dir <folder>` for another agent's skills folder. More in [Agent skill](docs/agents/agent-skill.md).
 
-Clients that read MCP resources don't need the install: the server serves the same skill at `skill://solidworks-mcp/SKILL.md`, and points to it in the instructions it sends when a client connects. More: [Agent skill](docs/agents/agent-skill.md).
+## How it works
 
-## Contributing
-
-`install.ps1` gives you an editable install, so code changes take effect the next time a client starts the server. For the development tools, install the extras:
-
-```powershell
-.\.venv\Scripts\python.exe -m pip install -e ".[dev,test,docs]"
+```text
+ AI client (Claude, Copilot, Cursor ...)
+        │  MCP over stdio
+        ▼
+ Tools ── strict input schemas, one error boundary (error_type + hint)
+        │
+        ▼
+ Adapter ── circuit breaker ── connection pool
+        │
+        ├─ pywin32 adapter ── SolidWorks COM API (one STA thread, paced calls, auto-reconnect)
+        └─ mock adapter    ── no SolidWorks needed (tests, CI, trying it out)
 ```
 
-`.\dev-commands.ps1` lists the common workflows:
+The tools never touch COM directly; everything goes through the adapter, so the same tool runs against real SolidWorks or the mock. More in [Architecture](docs/user-guide/architecture.md).
 
-- `dev-install`: install or update the local dev environment
-- `dev-test`: run the standard test suite (the CI-safe subset)
-- `dev-test-full`: run the full suite, including smoke and integration paths
-- `dev-lint` and `dev-format`: lint checks and formatting
-- `dev-docs-build`, `dev-docs-strict` and `dev-docs-audit`: build the docs, build them failing on warnings, or write an audit report to `.generated/docs`
+## Status and limits
 
-To mirror GitHub Actions CI locally (Ubuntu, the conda env from `solidworks_mcp.yml`, and `make test`), run `.\scripts\run-ci-local.ps1`. The first run builds the image; add `-NoBuild` to re-run tests without rebuilding.
+- **Windows only for real SolidWorks.** Linux and WSL work for mock mode, the tests and the docs.
+- **Tested on SolidWorks 2026.** Earlier releases may work but are untested; please [open an issue](https://github.com/Anoymoboy/SolidworksMCP-python/issues/new/choose) with what you find.
+- **Simulation and Flow need their add-ins and licences** (SolidWorks Simulation, Flow Simulation, Motion).
+- **Some SolidWorks features have no API route** (for example macro recording and some surface options); those are listed as such rather than faked.
+- **Mock results are simulated**, for exercising the workflow only, not for engineering decisions.
+
+Every tool's level, and why a tool isn't stable yet, is on the [progress page](docs/progress.md).
 
 ## Docs
 
-- Main docs site: <https://andrewbartels1.github.io/SolidworksMCP-python/>
-- Home/overview: [docs/index.md](docs/index.md)
-
-Key docs sections:
-
-- Getting Started: [docs/getting-started](docs/getting-started)
-- MCP Server Guide: [docs/user-guide](docs/user-guide)
-- Tool Catalog: [docs/user-guide/tool-catalog](docs/user-guide/tool-catalog)
-- Agents and Skills: [docs/agents](docs/agents)
-- Planning/Roadmap: [docs/planning](docs/planning)
-
-Direct links:
-
-- [Installation](docs/getting-started/installation.md)
-- [Quick Start](docs/getting-started/quickstart.md)
-- [Tutorial: U-Joint Assembly Build](docs/getting-started/tutorials/u-joint-assembly-build.md)
-- [Tutorial Tracks](docs/getting-started/tutorial-tracks.md)
-- [VS Code MCP Setup](docs/getting-started/vscode-mcp-setup.md)
+- [Quick start](docs/getting-started/quickstart.md) and [installation](docs/getting-started/installation.md)
+- [Tutorial: build the U-Joint](docs/getting-started/tutorials/u-joint-assembly-build.md)
+- [Tool catalog](docs/user-guide/tool-catalog/index.md): every tool, its inputs and examples
+- [Demos](docs/demos.md)
+- [Agent skill](docs/agents/agent-skill.md) and [COM API pitfalls](docs/agents/com-api-pitfalls.md)
 - [Architecture](docs/user-guide/architecture.md)
-- [Agents and Prompt Testing](docs/agents/agents-and-testing.md)
-- [PydanticAI and Schemas](docs/agents/pydantic-ai-and-schemas.md)
+- [Changelog](CHANGELOG.md)
+
+## Contributing
+
+Issues and pull requests are welcome. For a development install:
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install -e ".[dev,test,docs]"
+.\dev-commands.ps1            # lists the workflows
+.\dev-commands.ps1 dev-test   # the suite that needs no SolidWorks
+.\dev-commands.ps1 dev-lint
+```
+
+`dev-test-full` adds the live tests against real SolidWorks. Contributor notes, the test layout and the COM rules are in [CLAUDE.md](CLAUDE.md).
+
+## Credits
+
+This project builds on [andrewbartels1/SolidworksMCP-python](https://github.com/andrewbartels1/SolidworksMCP-python) by Andrew Bartels and its contributors, and extends it with the simulation, flow, motion, sheet metal, weldments, surfacing, drawing-detail and analysis tools, and the live tests behind them.
 
 ## License
 
-MIT License. See [LICENSE](LICENSE).
+MIT. See [LICENSE](LICENSE).
