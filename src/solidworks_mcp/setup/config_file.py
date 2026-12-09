@@ -1,7 +1,9 @@
-"""Change one server entry in an MCP client's JSON config, and nothing else.
+"""Change one server entry in an MCP client's config, and nothing else.
 
-Client config files often hold other servers' secrets (API keys, OAuth
-tokens). Everything here works on the parsed JSON: no function returns,
+Most clients keep a JSON file; Codex and the ChatGPT desktop app keep TOML
+(a ``.toml`` file, edited through :mod:`.toml_config`). Client config files
+often hold other servers' secrets (API keys, OAuth tokens). Everything here
+works on the parsed document: no function returns,
 prints or logs the file's text or any entry other than the one it was asked
 to change, and an error names only the file, line and column.
 """
@@ -11,10 +13,13 @@ from __future__ import annotations
 import json
 import os
 import shutil
+import tomllib
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 from typing import Any
+
+from . import toml_config
 
 
 class ConfigFileError(Exception):
@@ -44,13 +49,13 @@ def read_config(path: Path) -> dict[str, Any]:
     """Parse a client config file.
 
     Args:
-        path: The JSON config file.
+        path: The config file: TOML when it ends in ``.toml``, else JSON.
 
     Returns:
         The parsed object; ``{}`` for a missing or empty file.
 
     Raises:
-        ConfigFileError: The file can't be read, isn't valid JSON, or isn't a
+        ConfigFileError: The file can't be read, doesn't parse, or isn't a
             JSON object. The message never quotes the file's content.
     """
     if not path.exists():
@@ -62,6 +67,15 @@ def read_config(path: Path) -> dict[str, Any]:
         raise ConfigFileError(f"Can't read {path}: {type(exc).__name__}.") from None
     if not text.strip():
         return {}
+    if _is_toml(path):
+        try:
+            return toml_config.parse(text)
+        except tomllib.TOMLDecodeError as exc:
+            # The message names a line and column, never the text.
+            raise ConfigFileError(
+                f"{path} is not valid TOML ({exc}). It was left untouched: fix it, "
+                "or move it aside, and run solidworks-mcp setup again."
+            ) from None
     try:
         data = json.loads(text)
     except json.JSONDecodeError as exc:
@@ -146,20 +160,83 @@ def set_entry(
     if action == "unchanged" or dry_run:
         return EntryChange(str(path), action, previous=previous)
 
-    if entry is None:
-        del servers[name]
+    if _is_toml(path):
+        text = _toml_text(path, data, section, name, entry)
     else:
-        servers[name] = entry
-    data[section] = servers
+        if entry is None:
+            del servers[name]
+        else:
+            servers[name] = entry
+        data[section] = servers
+        text = json.dumps(data, indent=2, ensure_ascii=False) + "\n"
 
     backup = _backup(path)
-    _write_atomically(path, json.dumps(data, indent=2, ensure_ascii=False) + "\n")
+    # TOML text keeps the file's own line endings, so it is written as is.
+    _write_atomically(path, text, newline="" if _is_toml(path) else None)
     if current_entry(path, section, name) != entry:
         raise ConfigFileError(
             f"{path} did not hold the new entry after writing; "
             f"restore it from {backup}."
         )
     return EntryChange(str(path), action, backup, previous)
+
+
+def _is_toml(path: Path) -> bool:
+    """Whether ``path`` is a TOML config.
+
+    Args:
+        path: A config file.
+
+    Returns:
+        True for a ``.toml`` file.
+    """
+    return path.suffix.lower() == ".toml"
+
+
+def _toml_text(
+    path: Path,
+    data: dict[str, Any],
+    section: str,
+    name: str,
+    entry: dict[str, Any] | None,
+) -> str:
+    """The TOML file's new text, checked to change nothing but the entry.
+
+    Args:
+        path: The TOML config file.
+        data: Its parsed content now.
+        section: The table that holds the servers.
+        name: The server's key.
+        entry: The new entry, or ``None`` to remove it.
+
+    Returns:
+        The new text.
+
+    Raises:
+        ConfigFileError: The edit would change anything but the entry, e.g.
+            because the entry is written inline rather than as its own table.
+    """
+    # Read without newline translation, to keep the file's own line endings.
+    text = path.read_bytes().decode("utf-8-sig") if path.exists() else ""
+    new = toml_config.replace_table(text, section, name, entry)
+    if "\r\n" in text:
+        new = new.replace("\r\n", "\n").replace("\n", "\r\n")
+    expected = {**data, section: {**data.get(section, {})}}
+    expected[section].pop(name, None)
+    if entry is not None:
+        expected[section][name] = entry
+    if not expected[section]:
+        expected.pop(section)
+    try:
+        ok = toml_config.parse(new) == expected
+    except tomllib.TOMLDecodeError:
+        ok = False
+    if not ok:
+        raise ConfigFileError(
+            f"Can't change the {name} entry in {path} safely (it isn't its own "
+            f"[{section}.{name}] table); left untouched. Edit it by hand."
+        )
+    return new
 
 
 def _command_of(entry: Any) -> str | None:
@@ -213,17 +290,19 @@ def _backup(path: Path) -> Path | None:
     return backup
 
 
-def _write_atomically(path: Path, text: str) -> None:
+def _write_atomically(path: Path, text: str, newline: str | None = None) -> None:
     """Replace ``path`` with ``text`` so a reader never sees half a file.
 
     Args:
         path: The file to write; its folder is created if missing.
         text: The new content, written as UTF-8 without a BOM.
+        newline: ``""`` writes line endings as they are in ``text``;
+            ``None`` writes the platform's.
     """
     path.parent.mkdir(parents=True, exist_ok=True)
     temp = path.with_name(f"{path.name}.tmp")
     try:
-        temp.write_text(text, encoding="utf-8")
+        temp.write_text(text, encoding="utf-8", newline=newline)
         # os.replace is atomic on one volume: the old file or the new, never neither.
         os.replace(temp, path)
     finally:

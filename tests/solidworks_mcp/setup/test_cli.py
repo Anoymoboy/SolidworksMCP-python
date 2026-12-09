@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import tomllib
 from pathlib import Path
 from typing import Any
 
@@ -240,7 +241,7 @@ def test_an_invalid_config_fails_that_client_only(machine: dict[str, Any]) -> No
     result = _run("--yes")
 
     assert result.exit_code == 1
-    assert "config is not valid JSON" in result.output
+    assert "config can't be read" in result.output
     assert "Claude Desktop:" in result.output and "line 1" in result.output
     assert "solidworks" in _servers(machine["vscode"], "servers")
     assert SECRET not in result.output
@@ -508,3 +509,27 @@ def test_a_mock_entry_has_no_year(machine: dict[str, Any]) -> None:
 
     assert result.exit_code == 0, result.output
     assert _servers(machine["desktop"])["solidworks"]["args"] == ["--mock"]
+
+
+def test_codex_gets_a_toml_entry_and_its_skill_hint(
+    machine: dict[str, Any], monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    config = tmp_path / "codex/config.toml"
+    config.parent.mkdir()
+    config.write_text("model = 'x'\n", encoding="utf-8")
+    codex = Client("codex", "Codex / ChatGPT desktop", True, config,
+                   section="mcp_servers", restart_hint="Restart Codex.",
+                   extra=(("tool_timeout_sec", 1800),))  # fmt: skip
+    monkeypatch.setattr(cli, "find_clients", lambda: [codex])
+
+    result = _run("--yes")
+
+    assert result.exit_code == 0, result.output
+    data = tomllib.loads(config.read_text(encoding="utf-8"))
+    assert data["model"] == "x"
+    assert data["mcp_servers"]["solidworks"] == {
+        "command": LAUNCHER,
+        "args": ["--year", "2026"],
+        "tool_timeout_sec": 1800,
+    }
+    assert "skill install --codex" in _text(result)

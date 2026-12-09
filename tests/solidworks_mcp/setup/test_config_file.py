@@ -176,7 +176,9 @@ def test_a_write_that_does_not_stick_is_reported(
 ) -> None:
     path = tmp_path / "c.json"
     path.write_text("{}")
-    monkeypatch.setattr(config_file, "_write_atomically", lambda p, text: None)
+    monkeypatch.setattr(
+        config_file, "_write_atomically", lambda p, text, newline=None: None
+    )
 
     with pytest.raises(ConfigFileError, match="did not hold the new entry"):
         set_entry(path, "mcpServers", "solidworks", ENTRY)
@@ -201,3 +203,81 @@ def test_an_update_names_the_previous_command_only(
 
     assert dry.previous == change.previous == previous
     assert set_entry(path, "mcpServers", "solidworks", None).previous is None
+
+
+TOML_ENTRY = {
+    "command": r"C:\venv\Scripts\solidworks-mcp.exe",
+    "args": [],
+    "startup_timeout_sec": 60,
+    "tool_timeout_sec": 1800,
+}
+
+
+def test_toml_entry_is_added_and_the_rest_of_the_file_kept(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    path = tmp_path / "config.toml"
+    original = (
+        "# keep me\nmodel = 'gpt-5'\n\n[mcp_servers.todo]\ncommand = 'todo.exe'\n\n"
+        f"[mcp_servers.todo.env]\nTOKEN = '{SECRET}'\n"
+    )
+    path.write_text(original, encoding="utf-8")
+
+    change = set_entry(path, "mcp_servers", "solidworks", TOML_ENTRY)
+
+    assert change.action == "added"
+    assert change.backup is not None
+    assert change.backup.read_text(encoding="utf-8") == original
+    text = path.read_text(encoding="utf-8")
+    assert text.startswith(original.rstrip())
+    assert current_entry(path, "mcp_servers", "solidworks") == TOML_ENTRY
+    assert read_config(path)["mcp_servers"]["todo"]["env"]["TOKEN"] == SECRET
+    assert SECRET not in capsys.readouterr().out
+
+
+def test_toml_entry_is_updated_unchanged_and_removed(tmp_path: Path) -> None:
+    path = tmp_path / "config.toml"
+
+    assert set_entry(path, "mcp_servers", "solidworks", TOML_ENTRY).action == "added"
+    assert (
+        set_entry(path, "mcp_servers", "solidworks", TOML_ENTRY).action == "unchanged"
+    )
+    moved = {**TOML_ENTRY, "command": "new.exe"}
+    change = set_entry(path, "mcp_servers", "solidworks", moved)
+    assert (change.action, change.previous) == ("updated", TOML_ENTRY["command"])
+    assert set_entry(path, "mcp_servers", "solidworks", None).action == "removed"
+    assert read_config(path) == {}
+
+
+def test_toml_inline_entry_is_left_for_the_user(tmp_path: Path) -> None:
+    path = tmp_path / "config.toml"
+    original = "[mcp_servers]\nsolidworks = { command = 'old.exe' }\n"
+    path.write_text(original, encoding="utf-8")
+
+    with pytest.raises(ConfigFileError, match="Edit it by hand"):
+        set_entry(path, "mcp_servers", "solidworks", TOML_ENTRY)
+
+    assert path.read_text(encoding="utf-8") == original
+
+
+def test_invalid_toml_is_named_without_its_text(tmp_path: Path) -> None:
+    path = tmp_path / "config.toml"
+    path.write_text(f"token = '{SECRET}'\n[broken\n", encoding="utf-8")
+
+    with pytest.raises(ConfigFileError, match="not valid TOML") as caught:
+        read_config(path)
+
+    assert SECRET not in str(caught.value)
+
+
+@pytest.mark.parametrize("newline", ["\n", "\r\n"])
+def test_toml_keeps_the_files_line_endings(tmp_path: Path, newline: str) -> None:
+    path = tmp_path / "config.toml"
+    original = f"model = 'x'{newline}{newline}[mcp_servers.todo]{newline}command = 'a'{newline}"
+    path.write_bytes(original.encode("utf-8"))
+
+    set_entry(path, "mcp_servers", "solidworks", TOML_ENTRY)
+
+    written = path.read_bytes().decode("utf-8")
+    assert written.startswith(original)
+    assert written.count("\n") == written.count(newline)

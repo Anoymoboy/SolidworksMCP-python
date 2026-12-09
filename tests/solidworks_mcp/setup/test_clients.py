@@ -81,6 +81,7 @@ def test_find_clients(tmp_path: Path) -> None:
         "vscode",
         "cursor",
         "lmstudio",
+        "codex",
     ]
     assert [k for k, c in clients.items() if c.found] == ["vscode", "lmstudio"]
     assert clients["vscode"].config_path == tmp_path / "Roaming/Code/User/mcp.json"
@@ -117,4 +118,42 @@ def test_entries() -> None:
         "type": "stdio",
         "command": "x.exe",
         "args": [],
+    }
+
+
+def test_codex_is_found_by_its_folder_or_its_command(tmp_path: Path) -> None:
+    env = _env(tmp_path)
+
+    def codex(which: object) -> Client:
+        return next(c for c in find_clients(env, which=which) if c.key == "codex")
+
+    assert not codex(lambda name: None).found
+    assert codex(lambda name: "/bin/codex" if name == "codex" else None).found
+    (tmp_path / "home/.codex").mkdir(parents=True)
+    found = codex(lambda name: None)
+    assert found.found
+    assert found.config_path == tmp_path / "home/.codex/config.toml"
+    assert found.section == "mcp_servers"
+
+
+def test_codex_home_moves_its_config(tmp_path: Path) -> None:
+    env = {**_env(tmp_path), "CODEX_HOME": str(tmp_path / "elsewhere")}
+
+    codex = next(c for c in find_clients(env, which=lambda n: None) if c.key == "codex")
+
+    assert codex.config_path == tmp_path / "elsewhere/config.toml"
+
+
+def test_codex_entries_carry_its_timeouts(tmp_path: Path) -> None:
+    codex = next(
+        c
+        for c in find_clients(_env(tmp_path), which=lambda n: None)
+        if c.key == "codex"
+    )
+
+    assert codex.entry("x.exe", ["--year", "2026"]) == {
+        "command": "x.exe",
+        "args": ["--year", "2026"],
+        "startup_timeout_sec": 60,
+        "tool_timeout_sec": 1800,
     }

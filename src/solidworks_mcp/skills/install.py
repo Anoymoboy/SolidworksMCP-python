@@ -7,6 +7,7 @@ packaged skill (no client config, no other skill) and needs no network.
 
 from __future__ import annotations
 
+import os
 import shutil
 from pathlib import Path
 
@@ -20,14 +21,22 @@ app = typer.Typer(
 )
 
 
-def skills_folder(project: bool, directory: Path | None, home: Path, cwd: Path) -> Path:
+def skills_folder(
+    project: bool,
+    directory: Path | None,
+    home: Path,
+    cwd: Path,
+    codex_home: Path | None = None,
+) -> Path:
     """Choose the skills folder the skill goes into.
 
     Args:
         project: Use the current project's ``.claude/skills``.
-        directory: Any other skills folder; wins over ``project``.
+        directory: Any other skills folder; wins over everything else.
         home: The user's home folder.
         cwd: The current working folder.
+        codex_home: Codex's home folder, to install for Codex (and the
+            ChatGPT desktop app); wins over ``project``.
 
     Returns:
         Path: The skills folder (the skill goes in a ``solidworks-mcp``
@@ -35,6 +44,8 @@ def skills_folder(project: bool, directory: Path | None, home: Path, cwd: Path) 
     """
     if directory is not None:
         return directory
+    if codex_home is not None:
+        return codex_home / "skills"
     return (cwd if project else home) / ".claude" / "skills"
 
 
@@ -90,12 +101,21 @@ def install(
         "--dir",
         help="Install into this skills folder (for agents other than Claude Code).",
     ),
+    codex: bool = typer.Option(
+        False,
+        "--codex",
+        help="Install for Codex and the ChatGPT desktop app ($CODEX_HOME/skills, "
+        "by default ~/.codex/skills).",
+    ),
     dry_run: bool = typer.Option(
         False, "--dry-run", help="Show what would be written, write nothing."
     ),
 ) -> None:
-    """Copy the skill into ~/.claude/skills (default), a project, or a folder."""
-    folder = skills_folder(project, directory, Path.home(), Path.cwd())
+    """Copy the skill into ~/.claude/skills (default), a project, Codex, or a folder."""
+    codex_home = (
+        Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex") if codex else None
+    )
+    folder = skills_folder(project, directory, Path.home(), Path.cwd(), codex_home)
     try:
         written = install_skill(folder, dry_run=dry_run)
     except (OSError, ValueError) as exc:

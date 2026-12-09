@@ -129,6 +129,9 @@ def test_skills_folder_prefers_dir_then_project_then_home(tmp_path: Path) -> Non
     assert skills_folder(False, None, home, cwd) == home / ".claude" / "skills"
     assert skills_folder(True, None, home, cwd) == cwd / ".claude" / "skills"
     assert skills_folder(True, other, home, cwd) == other
+    codex = tmp_path / "codex"
+    assert skills_folder(True, None, home, cwd, codex) == codex / "skills"
+    assert skills_folder(True, other, home, cwd, codex) == other
 
 
 def test_the_packaged_files_are_the_skill_and_its_references() -> None:
@@ -136,3 +139,20 @@ def test_the_packaged_files_are_the_skill_and_its_references() -> None:
 
     assert "SKILL.md" in names
     assert "references/workflows.md" in names
+
+
+def test_codex_installs_into_codex_home(
+    places: dict[str, Path], monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.delenv("CODEX_HOME", raising=False)
+
+    result = runner.invoke(app, ["install", "--codex"])
+
+    assert result.exit_code == 0, result.output
+    assert _same_as_packaged(places["home"] / ".codex" / "skills" / SKILL_NAME)
+
+    monkeypatch.setenv("CODEX_HOME", str(tmp_path / "elsewhere"))
+    result = runner.invoke(app, ["install", "--codex"])
+
+    assert result.exit_code == 0, result.output
+    assert _same_as_packaged(tmp_path / "elsewhere" / "skills" / SKILL_NAME)

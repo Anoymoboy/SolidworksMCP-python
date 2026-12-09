@@ -16,6 +16,10 @@ from typing import Any
 # The key the server is registered under in every client.
 SERVER_NAME = "solidworks"
 
+# Codex's timeouts for this server, in seconds.
+CODEX_STARTUP_SEC = 60
+CODEX_TOOL_SEC = 1800
+
 
 @dataclass(frozen=True)
 class Client:
@@ -25,11 +29,12 @@ class Client:
         key: The name used with ``--client`` (e.g. ``claude-desktop``).
         name: The name shown to the user.
         found: Whether the client looks installed.
-        config_path: Its JSON config file; ``None`` for a client configured
-            through its own CLI (Claude Code).
+        config_path: Its config file (JSON, or TOML for Codex); ``None``
+            for a client configured through its own CLI (Claude Code).
         section: The object in the config that holds the servers.
         stdio_type: Whether entries need ``"type": "stdio"`` (VS Code).
         restart_hint: What to do after setup so the client loads the server.
+        extra: More ``(key, value)`` pairs every entry gets (Codex's timeouts).
     """
 
     key: str
@@ -39,6 +44,7 @@ class Client:
     section: str = "mcpServers"
     stdio_type: bool = False
     restart_hint: str = ""
+    extra: tuple[tuple[str, Any], ...] = ()
 
     def entry(self, command: str, args: list[str]) -> dict[str, Any]:
         """Build the server entry in the shape this client expects.
@@ -50,7 +56,7 @@ class Client:
         Returns:
             The JSON entry for the config file.
         """
-        entry: dict[str, Any] = {"command": command, "args": args}
+        entry: dict[str, Any] = {"command": command, "args": args, **dict(self.extra)}
         return {"type": "stdio", **entry} if self.stdio_type else entry
 
 
@@ -98,7 +104,7 @@ def find_clients(
 
     Args:
         env: The environment; defaults to ``os.environ``.
-        which: How to look up a command on the PATH (for ``claude``).
+        which: How to look up a command on the PATH (``claude``, ``codex``).
 
     Returns:
         The clients, with ``found`` and ``config_path`` filled in.
@@ -111,6 +117,7 @@ def find_clients(
     vscode_file = roaming / "Code/User/mcp.json"
     cursor_file = home / ".cursor/mcp.json"
     lmstudio_file = home / ".lmstudio/mcp.json"
+    codex_home = Path(env.get("CODEX_HOME") or home / ".codex")
     return [
         Client(
             "claude-desktop",
@@ -153,5 +160,20 @@ def find_clients(
             lmstudio_file.parent.is_dir(),
             lmstudio_file,
             restart_hint="Restart LM Studio and enable solidworks in the Program tab.",
+        ),
+        Client(
+            "codex",
+            "Codex / ChatGPT desktop",
+            codex_home.is_dir() or which("codex") is not None,
+            codex_home / "config.toml",
+            section="mcp_servers",
+            restart_hint="Restart Codex and the ChatGPT desktop app (they share "
+            "this config); 'codex mcp list' then shows solidworks.",
+            # Codex gives a server 10 s to start and a tool 60 s to run by
+            # default; connecting to SolidWorks, a study or a flow run take longer.
+            extra=(
+                ("startup_timeout_sec", CODEX_STARTUP_SEC),
+                ("tool_timeout_sec", CODEX_TOOL_SEC),
+            ),
         ),
     ]

@@ -18,7 +18,7 @@ uvx solidworks-mcp-python setup
 
 uv fetches Python and the server from PyPI. Setup:
 
-1. finds your SolidWorks and your MCP clients (Claude Desktop, Claude Code, VS Code, Cursor, LM Studio);
+1. finds your SolidWorks and your MCP clients (Claude Desktop, Claude Code, Codex and the ChatGPT desktop app, VS Code, Cursor, LM Studio);
 2. lets you pick which to connect;
 3. checks that the server starts;
 4. adds a `solidworks` entry to each client you picked.

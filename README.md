@@ -2,7 +2,7 @@
 
 # SolidWorks MCP Server
 
-**Let Claude and other AI agents drive SolidWorks: parts, assemblies, drawings and simulation, from a plain-English description.**
+**Let Claude, ChatGPT and other AI agents drive SolidWorks: parts, assemblies, drawings and simulation, from a plain-English description.**
 
 [![CI](https://github.com/Anoymoboy/SolidworksMCP-python/actions/workflows/ci.yml/badge.svg)](https://github.com/Anoymoboy/SolidworksMCP-python/actions/workflows/ci.yml)
 [![Tools](https://img.shields.io/badge/MCP%20tools-352-brightgreen)](docs/progress.md)
@@ -24,7 +24,7 @@
 
 ## What is this?
 
-An [MCP](https://modelcontextprotocol.io/) server: a plug-in that gives an AI assistant (Claude Desktop, Claude Code, VS Code Copilot, Cursor, LM Studio and others) a set of **tools** for SolidWorks. You describe what you want; the agent sketches, extrudes, mates, dimensions, simulates and exports in your running copy of SolidWorks, then checks the result.
+An [MCP](https://modelcontextprotocol.io/) server: a plug-in that gives an AI assistant (Claude Desktop, Claude Code, ChatGPT desktop, Codex, VS Code Copilot, Cursor, LM Studio and others) a set of **tools** for SolidWorks. You describe what you want; the agent sketches, extrudes, mates, dimensions, simulates and exports in your running copy of SolidWorks, then checks the result.
 
 > *"Make a 100 x 50 x 10 mm AISI 1020 mounting plate with four M5 clearance holes, 10 mm in from each edge, and draw it fully dimensioned. Stack two of them 10 mm apart, check the result, and draw the assembly with a BOM."*
 
@@ -181,7 +181,7 @@ Each one is a live test driving SolidWorks 2026 through the same tools an MCP cl
 
 ## Quick start
 
-**You need:** Windows 10 or 11, SolidWorks (tested on 2026, opened at least once), [Python 3.13+](https://www.python.org/downloads/) and an MCP client such as [Claude Desktop](https://claude.ai/download) or [Claude Code](https://claude.com/claude-code).
+**You need:** Windows 10 or 11, SolidWorks (tested on 2026, opened at least once), [Python 3.13+](https://www.python.org/downloads/) and an MCP client such as [Claude Desktop](https://claude.ai/download), [Claude Code](https://claude.com/claude-code), the [ChatGPT desktop app or Codex](https://developers.openai.com/codex).
 
 ```powershell
 git clone https://github.com/Anoymoboy/SolidworksMCP-python.git
@@ -191,7 +191,7 @@ powershell -ExecutionPolicy Bypass -File .\install.ps1
 
 `install.ps1` creates a `.venv`, installs the server into it, then runs a guided setup that:
 
-1. finds your SolidWorks version and the MCP clients on your PC (Claude Desktop, Claude Code, VS Code, Cursor, LM Studio);
+1. finds your SolidWorks version and the MCP clients on your PC (Claude Desktop, Claude Code, Codex and the ChatGPT desktop app, VS Code, Cursor, LM Studio);
 2. lets you pick which ones to connect;
 3. starts the server once in mock mode to check it lists its tools;
 4. adds a `solidworks` entry to each client you picked, backing up the config first, and tells you what to restart.
@@ -207,7 +207,7 @@ Run setup again any time to add a client: `.\.venv\Scripts\solidworks-mcp.exe se
 
 | Option | What it does |
 | --- | --- |
-| `--client claude-desktop` | Configure one client without the list. Repeat for several (`claude-code`, `vscode`, `cursor`, `lmstudio`). |
+| `--client claude-desktop` | Configure one client without the list. Repeat for several (`claude-code`, `codex`, `vscode`, `cursor`, `lmstudio`). |
 | `--dry-run` | Show what would change, and change nothing. |
 | `--yes` | Don't ask: configure every client found. |
 | `--remove` | Take the `solidworks` entry out again. |
@@ -241,6 +241,18 @@ claude mcp add --scope user solidworks -- C:\path\to\SolidworksMCP-python\.venv\
 ```
 
 Quit Claude Desktop from the system tray (closing the window isn't enough) and reopen it.
+
+**Codex and the ChatGPT desktop app** (they share `%USERPROFILE%\.codex\config.toml`):
+
+```toml
+[mcp_servers.solidworks]
+command = 'C:\path\to\SolidworksMCP-python\.venv\Scripts\solidworks-mcp.exe'
+args = ['--year', '2026']
+startup_timeout_sec = 60
+tool_timeout_sec = 1800
+```
+
+Codex gives a tool 60 seconds by default; the longer timeout lets a simulation or flow run finish. `codex mcp list` should show `solidworks`.
 
 **VS Code** (`%APPDATA%\Code\User\mcp.json`):
 
@@ -292,7 +304,7 @@ Clients that read MCP resources get it automatically from `skill://solidworks-mc
 .\.venv\Scripts\solidworks-mcp.exe skill install
 ```
 
-Add `--project` for the current project's `.claude/skills`, or `--dir <folder>` for another agent's skills folder. More in [Agent skill](docs/agents/agent-skill.md).
+Add `--codex` for Codex and the ChatGPT desktop app, `--project` for the current project's `.claude/skills`, or `--dir <folder>` for another agent's skills folder. More in [Agent skill](docs/agents/agent-skill.md).
 
 ## How it works
 
@@ -317,6 +329,7 @@ The tools never touch COM directly; everything goes through the adapter, so the 
 - **Tested on SolidWorks 2026.** Earlier releases may work but are untested; please [open an issue](https://github.com/Anoymoboy/SolidworksMCP-python/issues/new/choose) with what you find.
 - **Simulation and Flow need their add-ins and licences** (SolidWorks Simulation, Flow Simulation, Motion).
 - **Some SolidWorks features have no API route** (for example macro recording and some surface options); those are listed as such rather than faked.
+- **ChatGPT on the web can't reach it.** The web app only calls MCP servers on the internet; this one runs on your PC, next to SolidWorks. Use the ChatGPT desktop app or Codex.
 - **Mock results are simulated**, for exercising the workflow only, not for engineering decisions.
 
 Every tool's level, and why a tool isn't stable yet, is on the [progress page](docs/progress.md).

@@ -1,6 +1,7 @@
 """Add or remove the server entry for one client, by that client's own means.
 
-Most clients read a JSON file (:class:`JsonFileRegistrar`); Claude Code is
+Most clients read a file, JSON or (Codex) TOML (:class:`JsonFileRegistrar`,
+which edits either through :mod:`.config_file`); Claude Code is
 configured through its ``claude mcp`` command (:class:`ClaudeCliRegistrar`).
 :func:`registrar_for` picks one, so the setup wizard never needs to know
 which kind of client it is talking to.
@@ -66,7 +67,7 @@ class OldEntryCleaner(Protocol):
 
 
 class JsonFileRegistrar:
-    """Edits the ``solidworks`` entry in the client's JSON config file.
+    """Edits the ``solidworks`` entry in the client's config file (JSON or TOML).
 
     It also implements :class:`OldEntryCleaner`, since it can read the file.
     """
