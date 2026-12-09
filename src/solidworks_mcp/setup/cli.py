@@ -61,7 +61,7 @@ def setup(
         None,
         "--client",
         help="Client to configure: claude-desktop, claude-code, vscode, cursor, "
-        "lmstudio. Repeat for several. Default: choose from a list.",
+        "lmstudio, codex. Repeat for several. Default: choose from a list.",
     ),
     yes: bool = typer.Option(
         False, "--yes", "-y", help="Don't ask; configure every client found."
@@ -159,6 +159,10 @@ def setup(
         console.print(
             "  To teach your agent how to use these tools: solidworks-mcp skill install"
         )
+        if any(target.key == "codex" for target in chosen):
+            console.print(
+                "  For Codex and ChatGPT: solidworks-mcp skill install --codex"
+            )
     if failures:
         raise typer.Exit(1)
 
@@ -316,7 +320,7 @@ def _status(target: Client, command: str) -> str:
     try:
         entry = current_entry(target.config_path, target.section, SERVER_NAME)
     except ConfigFileError:
-        return f"[red]config is not valid JSON[/red]: {where}"
+        return f"[red]config can't be read[/red]: {where}"
     if entry is None:
         return f"config found: {where}"
     current = entry.get("command") if isinstance(entry, dict) else None

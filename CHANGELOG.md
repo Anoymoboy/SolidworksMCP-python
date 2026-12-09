@@ -14,6 +14,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Codex and the ChatGPT desktop app** as setup clients (`--client codex`):
+  setup writes a `[mcp_servers.solidworks]` table into
+  `~/.codex/config.toml` (or `$CODEX_HOME`), which both read, with a 60 s
+  start-up and 30-minute tool timeout. Only that table changes; the rest
+  of the file keeps its text, comments and line endings, and an entry
+  written some other way (inline) is left for the user to edit.
+  `skill install --codex` puts the skill in Codex's skills folder.
 - `analyze_geometry` is real (it read `not_supported` since the first
   release): `draft` gives every face's draft range against a
   `pull_direction` and a class (`positive`, `negative`, `straddle`,

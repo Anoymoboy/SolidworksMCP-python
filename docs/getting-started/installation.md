@@ -23,15 +23,15 @@ The package is `solidworks-mcp-python`. `uvx solidworks-mcp` installs a differen
 Setup walks through:
 
 1. **SolidWorks.** It reads the installed versions from the registry and starts the server with the newest one (`--year 2026`); `--year` picks another. With none found, it offers mock mode.
-2. **Clients.** It lists Claude Desktop, Claude Code, VS Code, Cursor and LM Studio, with what it found for each, and you pick by number.
+2. **Clients.** It lists Claude Desktop, Claude Code, Codex (which the ChatGPT desktop app shares), VS Code, Cursor and LM Studio, with what it found for each, and you pick by number.
 3. **A start-up check.** It starts the server once in mock mode and confirms that it lists its tools. SolidWorks isn't touched, and nothing is written if this fails.
-4. **The entry.** It adds a `solidworks` entry that runs `uvx solidworks-mcp-python --year <year>`, with `uvx` by its full path, so it works whatever PATH the client starts it with. Run from a clone's `.venv`, it runs that `.venv`'s `solidworks-mcp.exe` instead. Claude Code is configured with `claude mcp add --scope user`.
+4. **The entry.** It adds a `solidworks` entry that runs `uvx solidworks-mcp-python --year <year>`, with `uvx` by its full path, so it works whatever PATH the client starts it with. Run from a clone's `.venv`, it runs that `.venv`'s `solidworks-mcp.exe` instead. Claude Code is configured with `claude mcp add --scope user`. Codex gets a `[mcp_servers.solidworks]` table in `~/.codex/config.toml` (or `$CODEX_HOME`), with a 60 s start-up and a 30-minute tool timeout instead of Codex's 10 s and 60 s, so a long study can finish; the rest of that file, comments and line endings included, is left as it was.
 5. **Older entries.** If a client has other entries that start this server the old way (`run-mcp.ps1`, `start_local_server_claude.py` and the like), it names them and offers to remove them, so tools don't load twice.
 6. **Next steps.** It says what to restart in each client and how to confirm the connection.
 
 | Option | What it does |
 | --- | --- |
-| `--client <name>` | Configure `claude-desktop`, `claude-code`, `vscode`, `cursor` or `lmstudio` without the list. Repeat it for several. |
+| `--client <name>` | Configure `claude-desktop`, `claude-code`, `codex`, `vscode`, `cursor` or `lmstudio` without the list. Repeat it for several. |
 | `--dry-run` | Show what would change, and change nothing. |
 | `--yes` | Don't ask: configure every client found. Older entries are kept unless `--replace-old` is also given. |
 | `--remove` | Take the `solidworks` entry out again. |
