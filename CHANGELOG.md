@@ -120,6 +120,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Simulation tools work on any study of a part with several.** A study
+  object goes stale once another study is fetched, and the study lookup
+  fetched every study to match the name. On a part with studies A and B,
+  meshing A did nothing, running it failed with `MeshNotFound (23)`, and
+  its results could not be read. The lookup now fetches the study it found
+  again before returning it.
+
 - **`create_section_view` and `create_detail_view` cut where they are asked,
   at any scale.** A view's sketch has its origin at the view's position and
   is drawn at the view's scale; the cutting line and detail circle were

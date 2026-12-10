@@ -225,6 +225,7 @@ class SolidWorksSimulationFatigueMixin:
                     f"Study {static.Name!r} is not a static study: a fatigue event "
                     "cycles a solved static study."
                 )
+            target = sess.study(study)  # fetching the static one left it stale
             opts = sess.flag(
                 target.FatigueStudyOptions, "AddFatigueEventForConstantAmplitude"
             )

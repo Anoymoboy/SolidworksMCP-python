@@ -178,3 +178,48 @@ async def test_cantilever_with_a_plane_direction_force(scratch):
     tip = results["displacement_mm"]["uy"]["min"]["value"]
     evidence("cantilever", {"fea_mm": tip, "hand_mm": -_CANTILEVER_MM})
     assert tip == pytest.approx(-_CANTILEVER_MM, rel=0.05)  # reversed: -Y
+
+
+@pytest.mark.asyncio
+async def test_a_study_that_is_not_active_is_meshed_and_solved(scratch, tmp_path):
+    """Mesh and run a study by name while another is active.
+
+    The lookup left A's study object stale (B was fetched after it): meshing
+    A did nothing, running it failed with MeshNotFound (23) and its results
+    could not be read (a robot-arm build). A 1000 N study and a 2000 N one:
+    each solves to its own stretch. The part is saved first: two studies
+    solved on an unsaved part stopped on a sharing-violation box.
+    """
+    adapter = scratch.adapter
+    tools = await _tools(adapter)
+    fixed_end, free_end = await _bar(adapter, tools)
+    path = str(tmp_path / "two_studies_bar.SLDPRT")
+    assert (await adapter.save_file(path)).is_success
+    scratch.written_files.append(path)
+    for name, force in (("A", 1000), ("B", 2000)):
+        await _ok(tools["create_study"], {"name": name})
+        await _ok(
+            tools["set_study_material"],
+            {"material_name": "Plain Carbon Steel", "study": name},
+        )
+        await _ok(tools["add_fixture"], {"faces": [fixed_end], "study": name})
+        await _ok(
+            tools["add_load"],
+            {"faces": [free_end], "load_type": "force", "value": force, "study": name},
+        )
+    studies = (await _ok(tools["list_studies"]))["studies"]
+    assert [s["name"] for s in studies if s.get("active")] == ["B"]
+
+    await _ok(tools["mesh_study"], {"study": "A"}, "mesh A while B is active")
+    await _ok(tools["run_study"], {"study": "A"}, "run A")
+    a = await _ok(tools["get_study_results"], {"study": "A"}, "results of A")
+    await _ok(tools["run_study"], {"study": "B"}, "run B")
+    b = await _ok(tools["get_study_results"], {"study": "B"}, "results of B")
+
+    stretch = [
+        a["displacement_mm"]["max_resultant"]["value"],
+        b["displacement_mm"]["max_resultant"]["value"],
+    ]
+    evidence("stretch of A and B (hand: 0.00476, 0.00952 mm)", stretch)
+    assert stretch[0] == pytest.approx(_AXIAL_MM, rel=0.02)
+    assert stretch[1] == pytest.approx(2 * _AXIAL_MM, rel=0.02)

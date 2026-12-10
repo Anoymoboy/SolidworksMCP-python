@@ -244,6 +244,7 @@ class _Manager:
         return len(self.studies)
 
     def GetStudy(self, i: int) -> _Study:  # noqa: N802
+        self.current = i  # live: fetching a study leaves the others stale
         return self.studies[i]
 
     def DeleteStudy(self, name: str) -> int:  # noqa: N802
@@ -916,6 +917,37 @@ async def test_mesh_study_default_and_given_size() -> None:
     }
     assert sized.data["quality"] == "draft" and study.Mesh.Quality == 0
     assert study.mesh_calls == [(0, 2.155, 0.1078), (0, 4.0, 0.2)]
+
+
+@pytest.mark.asyncio
+async def test_a_study_is_fetched_last_before_it_is_used() -> None:
+    # Live: a study object goes stale once another study is fetched; meshing
+    # A through one failed the run with MeshNotFound (23) and read no results.
+    adapter = _Adapter()
+    await adapter.create_study("A")
+    assert (await adapter.set_study_material("Plain Carbon Steel", "A")).is_success
+    assert (await adapter.add_fixture(["pr1:a"], study="A")).is_success
+    assert (await adapter.add_load(["pr1:b"], "force", 1000, study="A")).is_success
+    await adapter.create_study("B")
+    manager = adapter.swApp.manager
+    a = manager.studies[0]
+    used: list[int] = []
+    for method in ("CreateMesh", "RunAnalysis"):
+        real = getattr(a, method)
+
+        def spy(*args: Any, _real: Any = real) -> Any:
+            used.append(manager.current)
+            return _real(*args)
+
+        setattr(a, method, spy)
+
+    assert (await adapter.mesh_study(study="A")).data["study"] == "A"
+    assert (await adapter.run_study("A")).data["study"] == "A"
+    manager.ActiveStudy = 0
+    assert (await adapter.mesh_study()).data["study"] == "A"  # the active one
+
+    assert used == [0, 0, 0]
+    assert manager.ActiveStudy == 0
 
 
 @pytest.mark.asyncio

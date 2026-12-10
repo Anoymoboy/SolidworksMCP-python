@@ -756,23 +756,33 @@ class SimulationSession:
     def study(self, name: str | None) -> Any:
         """The named study, or the active one when ``name`` is None.
 
+        The study is fetched again once found: a study object goes stale as
+        soon as another study is fetched with ``GetStudy``. Using a stale one
+        meshed and solved nothing (``MeshNotFound (23)``) and read no results
+        (``DatabaseNotAvailable``) once a part had a second study (a
+        robot-arm build; reproduced live on SW 2025).
+
         Raises:
             LookupError: Naming the studies that exist.
         """
         studies = self.studies()
         if name is None:
             index = self.active_index()
-            for i, study in studies:
-                if i == index:
-                    return study
+            if any(i == index for i, _s in studies):
+                return self.fetch(index)
             raise LookupError(
                 "The active part has no simulation study; call create_study first."
             )
-        for _i, study in studies:
+        for i, study in studies:
             if self._try(lambda s=study: s.Name) == name:
-                return study
+                return self.fetch(i)
         names = ", ".join(str(self._try(lambda s=s: s.Name)) for _i, s in studies)
         raise LookupError(f"No study named {name!r} (studies: {names or 'none'}).")
+
+    def fetch(self, index: int) -> Any:
+        """Study ``index`` fetched now, so it is the current one (see ``study``)."""
+        mgr = self.manager()
+        return self.flag(mgr.GetStudy(index), "RunAnalysis", "CreateMesh")
 
     def recreate(self, name: str) -> Any:
         """Delete study ``name`` and create it again (empty), as the active one.

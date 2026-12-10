@@ -3061,6 +3061,28 @@ Measured on SOLIDWORKS 2025 (a plate drawn at 1:1, 1:2 and 2:3):
   Count its edges instead: `IView.GetVisibleEntityCount2(<null dispatch>, 1)`
   (a `None` component is a type mismatch).
 
+## 111. A study object goes stale when another study is fetched
+
+Measured on SOLIDWORKS 2025 (a saved bar with studies A and B):
+
+- Fetch A with `ICWStudyManager.GetStudy(0)`, then fetch B with
+  `GetStudy(1)`: the A object you hold is now stale. Meshing through it
+  left A unmeshed and `RunAnalysis` returned 23, `MeshNotFound`; after a
+  solve, `A.Results.GetMinMaxDisplacement` gave `None` with error 1,
+  `swsResultsErrorDatabaseNotAvailable`. Fetching A again just before use
+  works, and the active study does not matter.
+- So a lookup that walks every study to match a name must fetch the match
+  again before returning it (`SimulationSession.study` does).
+- `ICWStudyManager.ActiveStudy` can be set, but it does not fix a stale
+  object and leaves the window's study tab out of step. Switching the tab
+  (`IMotionStudy.Activate` on the study's tab) can make SOLIDWORKS draw
+  its default plots during the solve; one such run stopped on a modal
+  "Unable to create the plot" box.
+- Solving two studies of an **unsaved** part, one after the other, stopped
+  on a modal "A sharing violation occurred while accessing an unnamed file"
+  box (and SOLIDWORKS closed when the hung client was killed). Save the
+  part before solving more than one study.
+
 ## Operational: heavy documents can crash SolidWorks — throttle the loop
 
 Not a COM API pitfall, but it kills a batch run the same way: silently, mid-loop.
