@@ -161,6 +161,19 @@ def _bom_cells(adapter: Any) -> list[list[str]]:
     return []
 
 
+def _bom_count(adapter: Any) -> int:
+    """How many BOM tables the active drawing holds."""
+    from solidworks_mcp.adapters.solidworks.io import _sw_type_info
+
+    model = _sw_type_info.flagged(adapter.currentModel, "IModelDoc2")
+    feature, count = model.FirstFeature(), 0
+    while feature is not None:
+        feature = _sw_type_info.flagged(feature, "IFeature")
+        count += feature.GetTypeName2() == "BomFeat"
+        feature = feature.GetNextFeature()
+    return count
+
+
 def _sheet_texts(adapter: Any) -> list[str]:
     """The text of every note on the sheet itself (title block included), as shown."""
     from solidworks_mcp.adapters.solidworks.io import _sw_type_info
@@ -206,6 +219,12 @@ async def test_insert_bom_table_lists_both_parts(scratch, tmp_path):
     assert box and box[0] >= 0 and box[1] >= 0, box
     text = " ".join(" ".join(row) for row in cells)
     assert "bom_plate" in text and "bom_block" in text
+
+    # Placed off the right edge: an error, and no second table left behind.
+    off = await tools["insert_bom_table"]({"view_name": view, "x_mm": 410, "y_mm": 5})
+    evidence("a BOM placed off the sheet is removed", off)
+    assert off["status"] == "error" and "It was removed" in off["message"], off
+    assert _bom_count(adapter) == 1
 
     missing = await tools["insert_bom_table"]({"view_name": "Side"})
     evidence("an unknown view is not_found and lists the views", missing)

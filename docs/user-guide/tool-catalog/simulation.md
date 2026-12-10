@@ -894,9 +894,11 @@ and the study's `contact_set_count`.
 A bolt and nut through coaxial holes in two components. Give a point on the
 circular rim of each hole: where the head sits and where the nut sits. It
 refuses a bolt without a contact set between the two components, a preload of
-0 and a head no wider than the shank. The reply gives the bolt's `name`, the
-read-back sizes, preload and material, each rim's component and radius, and
-the study's `connector_count`.
+0 and a head no wider than the shank. The preload is an axial force (the
+tool sets SOLIDWORKS' preload type to axial; its default is a tightening
+torque). The reply gives the bolt's `name`, the read-back sizes, preload,
+`preload_type` and material, each rim's component and radius, and the
+study's `connector_count`.
 
 | Parameter | Type | Required | Default | Description |
 |-----------|------|----------|---------|-------------|

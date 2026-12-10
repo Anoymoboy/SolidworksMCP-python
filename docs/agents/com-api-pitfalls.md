@@ -1916,6 +1916,11 @@ saved parts inserted at offsets.
   the hole cylinders gives err 11 (select edge); the circular edges of the
   holes where head and nut sit work. Set `BoltShankDiameterValue` and
   `PreLoadForceValue` inside `BoltConnectorBeginEdit` / `EndEdit`.
+- **A bolt preload is a torque by default.** Set `PreLoadForceType = 0`
+  (`swsPreloadForce_e` axial; 1 is torque) and `BoltUnit = 0` (SI) before
+  `PreLoadForceValue`. Left alone, 1000 reads as 1000 N·m and a 4 mm bolt
+  solves to about 1.25 MN axial (nut factor 0.2), while the getters still
+  echo 1000.
 - **Two bolt dialogs block `RunAnalysis`.** A zero preload ("Pre-load in at
   least one bolt connector is zero") and no local contact between the
   bolted parts ("Contact is not defined for bolt connectors"), each a
@@ -2237,7 +2242,13 @@ Measured on SOLIDWORKS 2025 (`spikes/assembly/probe_mates.py`):
   `IMate2.DisplayDimension.GetDimension2(0)` (`SystemValue` in metres or
   radians). `SetSystemValue3(value, 2, None)` then `EditRebuild3` moves the
   components.
-- **Flip:** set `IMate2.Flipped` and rebuild.
+- **Flip:** set `IMate2.Flipped` and rebuild, for a distance or angle
+  mate. A coincident, concentric, parallel or tangent mate ignores
+  `Flipped` (a robot-arm build on SW 2025: a concentric flip reported
+  success and moved nothing): turn it over by its alignment instead,
+  `feature.GetDefinition()` (`I<Kind>MateFeatureData`), set `MateAlignment`
+  (0 aligned, 1 anti-aligned), `feature.ModifyDefinition(data, model,
+  None)`.
 - An angle change rotates the component about its own origin: judge a move
   by the whole `Transform2`, not the origin.
 - `IsSuppressed2(1, None)` returns a tuple (one flag per configuration).
@@ -3020,6 +3031,21 @@ Both investigations behind #13 and #18 came close to the wrong conclusion becaus
 swallowed `TypeError` was indistinguishable from a genuine empty result.
 
 ---
+
+## 109. Deleting a BOM table and turning a mate over
+
+Measured on SOLIDWORKS 2025:
+
+- **A BOM table will not select through its annotation:**
+  `IAnnotation.Select3(False, <null dispatch>)` returns False. Select its
+  feature instead, `IBomTableAnnotation.BomFeature` (flag it
+  `IBomFeature`) `.GetFeature().Select2(False, 0)`, then
+  `IModelDocExtension.DeleteSelection2(0)`.
+- **`IFeature.ModifyDefinition(data, model, component)`** for a mate: the
+  component is an `IComponent2`, so `None` fails (pitfall #11); pass
+  `VARIANT(VT_DISPATCH, None)`. With that, setting `MateAlignment` on a
+  coincident mate's definition turns the free component over, and setting it
+  back puts it exactly where it was.
 
 ## Operational: heavy documents can crash SolidWorks — throttle the loop
 

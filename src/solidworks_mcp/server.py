@@ -32,6 +32,7 @@ from .cache.response_cache import CachePolicy, ResponseCache
 from .config import DeploymentMode, SolidWorksMCPConfig, load_config
 from .exceptions import SolidWorksMCPError
 from .skills import SERVER_INSTRUCTIONS, SKILL_DIR
+from .tools.error_flag import ErrorFlagMiddleware
 from .version import __version__
 
 AGENT_SYSTEM_PROMPT = (
@@ -92,6 +93,8 @@ class SolidWorksMCPServer:
             version=__version__,
             instructions=SERVER_INSTRUCTIONS,
         )
+        # A tool's error payload reaches the client with isError: true.
+        self.mcp.add_middleware(ErrorFlagMiddleware())
         # The usage skill, as skill:// resources; needs no SolidWorks connection.
         self.mcp.add_provider(SkillProvider(SKILL_DIR))
         self.server: FastMCP | None = None

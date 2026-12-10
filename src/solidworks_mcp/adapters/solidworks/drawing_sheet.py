@@ -525,6 +525,23 @@ def sheet_names(adapter: Any) -> list[str]:
     ]
 
 
+#: Why a scale set on an empty sheet does not last.
+EMPTY_SHEET_SCALE = (
+    "The sheet has no views yet: SOLIDWORKS rescales a sheet when its first "
+    "view is placed, so this scale will not last. Place the views, then set "
+    "the scale again."
+)
+
+
+def sheet_has_views(adapter: Any) -> bool:
+    """Whether the current sheet shows any drawing view."""
+    from .com_utils import flag
+
+    sheet = _sheet(adapter)
+    flag(adapter, sheet, "GetViews")
+    return bool(adapter._attempt(lambda: sheet.GetViews(), default=None))
+
+
 def list_all(adapter: Any) -> dict[str, Any]:
     """Every sheet described, its views, and the current one."""
     from .com_utils import flag
@@ -624,7 +641,10 @@ class SolidWorksDrawingSheetMixin:
                     + (f": {'; '.join(wrong)}" if wrong else " (SetupSheet5 refused)")
                     + "."
                 )
-            return {**after, "previous": before["sheet"]}
+            result = {**after, "previous": before["sheet"]}
+            if "scale" in request and not sheet_has_views(self):
+                result["warning"] = EMPTY_SHEET_SCALE
+            return result
 
         return self._sheet_op("update_sheet_format", _update)
 

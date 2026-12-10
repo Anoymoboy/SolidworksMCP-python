@@ -7,6 +7,11 @@ Measured live on SOLIDWORKS 2025 (``spikes/simulation/probe_assembly_simulation.
   hole rim **edges**; the hole cylinders give err 11 (select edge). The shank
   diameter, preload and material are set between ``BoltConnectorBeginEdit``
   and ``BoltConnectorEndEdit``; the head diameter is derived when not set.
+* The preload is a torque unless ``PreLoadForceType`` is set to axial (0,
+  ``swsPreloadForce_e``): left as the default, 1000 N reads as 1000 N·m and
+  solves to about 1.25 MN axial on a 4 mm bolt (nut factor 0.2). The adapter
+  sets the type and SI units (``BoltUnit`` 0) before the value, and checks
+  both after ``BoltConnectorEndEdit``.
 * Two solver dialogs stop ``RunAnalysis`` on a bolt: a zero preload, and no
   contact set between the bolted components. ``add_bolt_connector`` refuses
   both setups.
@@ -45,6 +50,8 @@ DEFAULT_BOLT_MATERIAL = "Alloy Steel"
 #: A point is on a rim edge when it is this close to it (m).
 _ON_EDGE_M = 1e-5
 _STANDARD_BOLT = 0  # swsBoltType_e: standard with nut
+_AXIAL_PRELOAD = 0  # swsPreloadForce_e: axial force (1 is torque)
+_SI_UNITS = 0  # swsUnit_e: SI (N, mm)
 _FORCE_UNITS_SI = 0  # GetConnectorForces2: N and N.m
 _VALUES_PER_LOCATION = 16
 
@@ -454,6 +461,8 @@ class SolidWorksSimulationConnectorMixin:
             added.BoltShankDiameterValue = bolt["shank_diameter_mm"]
             if bolt["head_diameter_mm"] is not None:
                 added.HeadDiameterValue = bolt["head_diameter_mm"]
+            added.BoltUnit = _SI_UNITS
+            added.PreLoadForceType = _AXIAL_PRELOAD
             added.PreLoadForceValue = bolt["preload_n"]
             applied = sess._try(
                 lambda: added.SetLibraryMaterial(DEFAULT_LIBRARY, bolt["material"])
@@ -464,6 +473,13 @@ class SolidWorksSimulationConnectorMixin:
                     "SOLIDWORKS refused the bolt's settings: "
                     f"{error_name(BOLT_EDIT_ERRORS, code)}. Check the diameters "
                     "against the holes."
+                )
+            kind = sess._try(lambda: added.PreLoadForceType)
+            if kind is not None and kind != _AXIAL_PRELOAD:
+                raise ValueError(
+                    "SOLIDWORKS kept the bolt preload as a torque, so "
+                    f"{bolt['preload_n']} would solve as N·m; delete the bolt "
+                    "and add it again."
                 )
             if applied is False:
                 raise ValueError(
@@ -476,6 +492,7 @@ class SolidWorksSimulationConnectorMixin:
                 "shank_diameter_mm": sess._try(lambda: added.BoltShankDiameterValue),
                 "head_diameter_mm": sess._try(lambda: added.HeadDiameterValue),
                 "preload_n": sess._try(lambda: added.PreLoadForceValue),
+                "preload_type": "axial",
                 "material": bolt["material"],
                 "head_edge": head_info,
                 "nut_edge": nut_info,

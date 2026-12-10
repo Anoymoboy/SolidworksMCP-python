@@ -258,12 +258,17 @@ class _Drawing:
         self.notes: list[_Ann] = []
         self.note_mode = "ok"  # "ok", "no_note", "no_annotation", "no_format"
         self.prefs: dict[int, Any] = {}
+        self.delete_ok = True
 
     def GetType(self):  # noqa: N802
         return 3
 
     def GetCurrentSheet(self):  # noqa: N802
         return self.sheet
+
+    @property
+    def Extension(self):  # noqa: N802
+        return SimpleNamespace(DeleteSelection2=lambda _opts: self.delete_ok)
 
     def SetupSheet5(self, *_):  # noqa: N802
         return self.setup_ok
@@ -526,10 +531,22 @@ class _Table:
         self.ColumnCount = 4
         self.AnchorType = anchor
         self.corner = corner
+        self.Anchored = True
+        self.pinned = False  # SW 2025: an anchored table ignores SetPosition
+        self.selectable = True
         self.annotation = SimpleNamespace(
             GetPosition=lambda: (*self.corner, 0.0),
-            SetPosition=lambda x, y, _z: setattr(self, "corner", (x, y)),
+            SetPosition=self._move,
         )
+        self.BomFeature = SimpleNamespace(
+            GetFeature=lambda: SimpleNamespace(
+                Select2=lambda _append, _mark: self.selectable
+            )
+        )
+
+    def _move(self, x, y, _z):
+        if not (self.pinned and self.Anchored):
+            self.corner = (x, y)
 
     def GetAnnotation(self):  # noqa: N802
         return self.annotation
@@ -595,6 +612,20 @@ class TestBomTableLandsOnTheSheet:
         assert result.data["table_box_mm"] == [20.0, 282.0, 80.0, 297.0]
 
     @pytest.mark.asyncio
+    async def test_a_pinned_table_is_unpinned_before_it_moves(self) -> None:
+        # SW 2025 ignored SetPosition on a table still pinned to its anchor.
+        adapter = _drawing_harness()
+        table = _Table((0.010, 0.287), anchor=3)
+        table.pinned = True
+        adapter.drawing.views["Drawing View1"].bom_result = table
+
+        result = await adapter.insert_bom_table("Drawing View1", "C:/t.sldbomtbt")
+
+        assert result.data["moved_onto_sheet"] is True
+        assert table.Anchored is False
+        assert result.data["table_box_mm"] == [10.0, 282.0, 70.0, 297.0]
+
+    @pytest.mark.asyncio
     async def test_an_anchored_table_off_the_left_and_bottom_is_slid_on(self) -> None:
         adapter = _drawing_harness()
         hanging = _Table((-0.01, 0.0), anchor=1)  # top-left, below the sheet
@@ -615,11 +646,26 @@ class TestBomTableLandsOnTheSheet:
         )
 
         assert result.error == (
-            "Error in insert_bom_table: The BOM table was inserted but runs off "
-            "the sheet: table [0.0, -15.0, 60.0, 0.0] mm, sheet 420 x 297 mm. "
+            "Error in insert_bom_table: The BOM table runs off the sheet: table "
+            "[0.0, -15.0, 60.0, 0.0] mm, sheet 420 x 297 mm. It was removed. "
             "Give x_mm and y_mm to place it on the sheet."
         )
         assert hanging.corner == (0.0, 0.0)  # a given position is never moved
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("cause", ["unselectable", "not deleted"])
+    async def test_a_table_that_cannot_be_removed_is_named(self, cause) -> None:
+        adapter = _drawing_harness()
+        hanging = _Table((0.0, 0.0), anchor=1)
+        hanging.selectable = cause != "unselectable"
+        adapter.drawing.delete_ok = cause != "not deleted"
+        adapter.drawing.views["Drawing View1"].bom_result = hanging
+
+        result = await adapter.insert_bom_table(
+            "Drawing View1", "C:/t.sldbomtbt", x_mm=0.0, y_mm=0.0
+        )
+
+        assert "It is still on the sheet: delete it" in result.error
 
     @pytest.mark.asyncio
     @pytest.mark.parametrize(

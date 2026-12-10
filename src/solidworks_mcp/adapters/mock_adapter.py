@@ -1734,6 +1734,7 @@ class MockSolidWorksAdapter(
                 "shank_diameter_mm": shank,
                 "head_diameter_mm": bolt["head_diameter_mm"] or 1.5 * shank,
                 "preload_n": bolt["preload_n"],
+                "preload_type": "axial",
                 "material": bolt["material"],
                 "head_edge": {"component": head, "radius_mm": shank / 2},
                 "nut_edge": {"component": nut, "radius_mm": shank / 2},
@@ -10207,7 +10208,11 @@ class MockSolidWorksAdapter(
             mate["distance"] = distance
         if angle is not None:
             mate["angle"] = angle
-        if flipping:
+        if flipping and mate["mate_type"] in _mt.ALIGNMENT_FLIP:
+            mate["alignment"] = (
+                "aligned" if mate["alignment"] == "anti_aligned" else "anti_aligned"
+            )
+        elif flipping:
             mate["flipped"] = not mate["flipped"]
         self._operation_count += 1
         return AdapterResult(

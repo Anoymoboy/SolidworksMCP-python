@@ -189,6 +189,18 @@ class _Connector:
         self.BoltShankDiameterValue = self.PreLoadForceValue = 0.0
         self.HeadDiameterValue = 15.0
         self.material: Any = True
+        self.BoltUnit = 1
+        self.stuck = False
+        self._preload_type = 1  # SOLIDWORKS' default: a torque
+
+    @property
+    def PreLoadForceType(self) -> int:  # noqa: N802
+        return self._preload_type
+
+    @PreLoadForceType.setter
+    def PreLoadForceType(self, value: int) -> None:  # noqa: N802
+        if not self.stuck:
+            self._preload_type = value
 
     def BoltConnectorBeginEdit(self) -> None:  # noqa: N802
         self.edits.append("begin")
@@ -275,6 +287,7 @@ async def test_add_bolt_connector(joint: dict[str, Any]) -> None:
         "shank_diameter_mm": 10.0,
         "head_diameter_mm": 15.0,
         "preload_n": 2.0,
+        "preload_type": "axial",
         "material": "Alloy Steel",
         "head_edge": {"component": "B-1", "radius_mm": 5.0},
         "nut_edge": {"component": "A-1", "radius_mm": 5.0},
@@ -284,6 +297,7 @@ async def test_add_bolt_connector(joint: dict[str, Any]) -> None:
     assert (label, args[:3]) == ("Bolt Connector", (0, ["edge<B-1>"], ["edge<A-1>"]))
     bolt = study.LoadsAndRestraintsManager.items[0]
     assert bolt.edits == ["begin", ("SOLIDWORKS Materials", "Alloy Steel")]
+    assert (bolt.BoltUnit, bolt.PreLoadForceType) == (0, 0)
     sized = await adapter.add_bolt_connector(_HEAD, _NUT, 10, head_diameter_mm=18)
     assert sized.data["head_diameter_mm"] == 18
     listed = (await adapter.list_studies()).data["studies"][0]
@@ -324,6 +338,22 @@ async def test_a_bolt_material_refused(
     monkeypatch.setattr(_Connector, "__init__", refusing)
     result = await adapter.add_bolt_connector(_HEAD, _NUT, 10, material="Nope")
     assert "did not apply the bolt material 'Nope'" in (result.error or "")
+
+
+@pytest.mark.asyncio
+async def test_a_bolt_preload_left_as_torque_is_refused(
+    joint: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    adapter, study = await _study(joint)
+    original = _Connector.__init__
+
+    def stuck(self: _Connector, *args: Any) -> None:
+        original(self, *args)
+        self.stuck = True
+
+    monkeypatch.setattr(_Connector, "__init__", stuck)
+    result = await adapter.add_bolt_connector(_HEAD, _NUT, 4, preload_n=1000)
+    assert "kept the bolt preload as a torque" in (result.error or "")
 
 
 @pytest.mark.asyncio

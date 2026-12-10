@@ -3468,6 +3468,43 @@ class TestAddFilletVolumeCheck:
         assert result.data.properties["volume_before"] == 4800.0
         assert result.data.properties["volume_after"] == 4797.4
 
+    @pytest.mark.parametrize("summaries", [[4800.0, 4797.4], [None]])
+    @pytest.mark.asyncio
+    async def test_a_selection_fillet_reads_volume_without_a_rebuild(
+        self, monkeypatch, summaries
+    ) -> None:
+        adapter = _build_adapter(monkeypatch)
+        adapter.get_mass_properties = AsyncMock(side_effect=AssertionError)
+        adapter.get_model_geometry_summary = AsyncMock(
+            side_effect=[
+                AdapterResult(
+                    status=AdapterResultStatus.SUCCESS, data={"volume_mm3": v}
+                )
+                for v in summaries
+            ]
+        )
+        monkeypatch.setattr(features, "_add_fillet_impl", lambda *_a: _fillet_feature())
+
+        result = await adapter.add_fillet(1.0, [])
+
+        assert result.is_success
+        assert result.data.properties.get("volume_after") == (
+            4797.4 if summaries[0] else None
+        )
+        adapter.get_mass_properties.assert_not_called()
+
+    @pytest.mark.asyncio
+    async def test_a_selection_fillet_with_no_summary_trusts_the_feature_count(
+        self, monkeypatch
+    ) -> None:
+        adapter = _build_adapter(monkeypatch)
+        adapter.get_model_geometry_summary = AsyncMock(
+            return_value=AdapterResult(status=AdapterResultStatus.ERROR, error="n/a")
+        )
+        monkeypatch.setattr(features, "_add_fillet_impl", lambda *_a: _fillet_feature())
+
+        assert (await adapter.add_fillet(1.0, [])).is_success
+
     @pytest.mark.parametrize("volumes", [[None], [4800.0, None]])
     @pytest.mark.asyncio
     async def test_unreadable_volume_trusts_the_feature_count(

@@ -235,6 +235,14 @@ class TestSolidWorksMCPServer:
         assert server.server is None
         assert server._setup_complete is False
 
+    def test_errors_reach_the_client_flagged(self, mock_config):
+        """Tool error payloads go out with isError: true."""
+        from solidworks_mcp.tools.error_flag import ErrorFlagMiddleware
+
+        server = SolidWorksMCPServer(mock_config)
+
+        assert any(isinstance(m, ErrorFlagMiddleware) for m in server.mcp.middleware)
+
     def test_server_reports_package_version(self, mock_config):
         """MCP clients see the package version, not FastMCP's default."""
         from solidworks_mcp.version import __version__

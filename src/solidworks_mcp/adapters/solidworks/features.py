@@ -59,7 +59,12 @@ class SolidWorksFeaturesMixin:
         anything, so besides the feature-count check inside
         :func:`_add_fillet_impl` the volume is compared before and after,
         here in the async layer for the same reason as ``mirror_feature``.
-        An unreadable volume is not treated as failure.
+        An unreadable volume is not treated as failure. With no
+        ``edge_names`` the fillet uses the current selection, so the volume
+        is read without a rebuild (``get_model_geometry_summary``): the
+        rebuild in ``get_mass_properties`` drops the selection on a model
+        that needs one (COM pitfall #23), which left the fillet nothing to
+        work on after ``select_face_edges``.
 
         Args:
             radius: Fillet radius in millimetres.
@@ -71,17 +76,14 @@ class SolidWorksFeaturesMixin:
             ``volume_before`` / ``volume_after`` in its properties when they
             could be read. ``ERROR`` when the volume did not change.
         """
-        before = await self.get_mass_properties()
-        volume_before = (
-            before.data.volume if before.is_success and before.data else None
-        )
+        keep_selection = not edge_names
+        volume_before = await self._fillet_volume(keep_selection)
 
         result = _add_fillet_impl(self, radius, edge_names)
         if not result.is_success or result.data is None or volume_before is None:
             return result
 
-        after = await self.get_mass_properties()
-        volume_after = after.data.volume if after.is_success and after.data else None
+        volume_after = await self._fillet_volume(keep_selection)
         if volume_after is None:
             return result
         if abs(volume_after - volume_before) <= 1e-7 * max(volume_before, 1.0):
@@ -97,6 +99,20 @@ class SolidWorksFeaturesMixin:
         result.data.properties["volume_before"] = volume_before
         result.data.properties["volume_after"] = volume_after
         return result
+
+    async def _fillet_volume(self, keep_selection: bool) -> float | None:
+        """The model's volume in mm3, or None when it cannot be read.
+
+        Args:
+            keep_selection: Read it without a rebuild, so a selection made
+                for the fillet survives.
+        """
+        if keep_selection:
+            summary = await self.get_model_geometry_summary()
+            data = summary.data if summary.is_success else None
+            return (data or {}).get("volume_mm3")
+        mass = await self.get_mass_properties()
+        return mass.data.volume if mass.is_success and mass.data else None
 
     async def add_chamfer(
         self,

@@ -122,11 +122,29 @@ class _Mate:
         return _Entity(f"block-{index + 1}")
 
 
+class _Definition:
+    def __init__(self, alignment: int) -> None:
+        self.MateAlignment = alignment
+
+
 class _Feature:
     def __init__(self, doc: _Assembly, name: str, kind: str, mate: Any = None) -> None:
         self.doc, self.Name, self.kind, self.mate = doc, name, kind, mate
         self.subs: list[_Feature] = []
         self.selectable = True
+        self.definition = True
+        self.accept = True
+
+    def GetDefinition(self) -> Any:  # noqa: N802
+        return _Definition(self.mate.Alignment) if self.definition else None
+
+    def ModifyDefinition(self, data: Any, model: Any, component: Any) -> bool:  # noqa: N802
+        assert component == "<null dispatch>"  # never None: a type mismatch
+        if self.accept == "raise":
+            raise RuntimeError("Type mismatch.")
+        if self.accept:
+            self.mate.Alignment = data.MateAlignment
+        return self.accept
 
     def GetTypeName2(self) -> str:  # noqa: N802
         return self.kind
@@ -213,6 +231,7 @@ def asm(monkeypatch: pytest.MonkeyPatch) -> _Mixin:
         "solidworks_mcp.adapters.solidworks.com_utils.flag", lambda *a: None
     )
     monkeypatch.setattr(io, "_doc_type", lambda adapter: 2)
+    monkeypatch.setattr(mt, "_null", lambda: "<null dispatch>")
     monkeypatch.setattr(
         io,
         "_component_transforms",
@@ -259,7 +278,43 @@ async def test_edit_a_distance_an_angle_and_a_flip(asm: _Mixin) -> None:
     assert doc.distance.dim.calls == [(0.03, 2)]
     assert angle.data["mate"]["angle_deg"] == pytest.approx(60.0)
     assert angle.data["moved_components"] == []
-    assert flipped.data["mate"]["flipped"] is True
+    # a coincident mate turns over through its alignment, not Flipped
+    assert flipped.data["mate"]["alignment"] == "anti_aligned"
+    assert flipped.data["before"]["alignment"] == "aligned"
+    back = await asm.edit_mate("Coincident1", flip=True)
+    assert back.data["mate"]["alignment"] == "aligned"
+    side = await asm.edit_mate("Angle1", flip=True)
+    assert side.data["mate"]["flipped"] is True
+
+
+@pytest.mark.asyncio
+async def test_a_flip_that_changes_nothing_is_an_error(asm: _Mixin) -> None:
+    doc = asm.currentModel
+    coincident = doc.group.subs[0]
+
+    coincident.definition = False
+    no_definition = await asm.edit_mate("Coincident1", flip=True)
+    coincident.definition, coincident.accept = True, False
+    refused = await asm.edit_mate("Coincident1", flip=True)
+    coincident.accept = "raise"
+    mismatch = await asm.edit_mate("Coincident1", flip=True)
+    coincident.accept = True
+    stuck = _Mate(2, None)  # perpendicular: Flipped does nothing
+    doc.group.subs.append(_Feature(doc, "Perpendicular1", "MatePerpendicular", stuck))
+    type(stuck).Flipped = property(lambda self: False, lambda self, v: None)
+    try:
+        unchanged = await asm.edit_mate("Perpendicular1", flip=True)
+    finally:
+        del type(stuck).Flipped
+    doc.rebuild_ok = False
+    put_back = await asm.edit_mate("Coincident1", flip=True)
+
+    assert "gave no definition for the mate" in (no_definition.error or "")
+    assert "refused the mate's new alignment" in (refused.error or "")
+    assert "new alignment: Type mismatch." in (mismatch.error or "")
+    assert "did not flip mate 'Perpendicular1'" in (unchanged.error or "")
+    assert "could not be rebuilt" in (put_back.error or "")
+    assert coincident.mate.Alignment == 0
 
 
 @pytest.mark.asyncio

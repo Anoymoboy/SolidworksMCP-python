@@ -9,7 +9,11 @@ Measured live on SOLIDWORKS 2025 (``spikes/assembly/probe_mates.py``;
 - a distance or angle mate's value is ``IMate2.DisplayDimension``'s
   dimension (metres or radians); ``SetSystemValue3(value, 2, None)`` and a
   rebuild move the components;
-- ``Flipped = True`` and a rebuild put the component on the other side;
+- ``Flipped = True`` and a rebuild put the component on the other side of
+  a distance or angle mate; on a coincident or concentric mate it changes
+  nothing (seen in a robot-arm build: "flipped False; moved nothing"), so
+  those turn over through their feature definition instead:
+  ``IConcentricMateFeatureData.MateAlignment`` and ``ModifyDefinition``;
 - selecting the mate and ``EditDelete`` removes it, leaving the components
   where they are.
 """
@@ -18,6 +22,8 @@ from __future__ import annotations
 
 import math
 from typing import Any
+
+from .component_patterns import _null
 
 #: ``swMateType_e`` by code.
 MATE_TYPES = {
@@ -42,6 +48,14 @@ MATE_TYPES = {
 ALIGNMENTS = {0: "aligned", 1: "anti_aligned", 2: "closest"}
 #: ``swSetValue_InAllConfigurations``.
 ALL_CONFIGURATIONS = 2
+#: Mates flipped by turning their alignment over, with the interface of their
+#: feature definition. ``IMate2.Flipped`` does nothing on these.
+ALIGNMENT_FLIP = {
+    "coincident": "ICoincidentMateFeatureData",
+    "concentric": "IConcentricMateFeatureData",
+    "parallel": "IParallelMateFeatureData",
+    "tangent": "ITangentMateFeatureData",
+}
 
 # ---- pure helpers ------------------------------------------------------------------
 
@@ -137,6 +151,50 @@ def _suppressed(flags: Any) -> bool | None:
     if isinstance(flags, (list, tuple)):
         return any(bool(f) for f in flags) if flags else None
     return None if flags is None else bool(flags)
+
+
+def not_flipped(name: str, kind: str) -> str:
+    """Why a flip left the mate as it was."""
+    return (
+        f"SOLIDWORKS did not flip mate {name!r}: {_a(kind)} mate's flip changed "
+        "neither its alignment nor its side."
+    )
+
+
+def set_alignment(adapter: Any, feature: Any, kind: str, alignment: int) -> None:
+    """Set a coincident, concentric, parallel or tangent mate's alignment.
+
+    Args:
+        adapter: The connected adapter.
+        feature: The mate's feature.
+        kind: Its type name, a key of ``ALIGNMENT_FLIP``.
+        alignment: ``swMateAlign_e``: 0 aligned, 1 anti-aligned.
+
+    Raises:
+        RuntimeError: SOLIDWORKS gave no definition or refused the change.
+    """
+    from .com_utils import flag
+    from .io import _sw_type_info
+
+    data = _sw_type_info.flagged(
+        adapter._attempt(lambda: feature.GetDefinition(), default=None),
+        ALIGNMENT_FLIP[kind],
+    )
+    if data is None:
+        raise RuntimeError("SOLIDWORKS gave no definition for the mate.")
+    data.MateAlignment = alignment
+    flag(adapter, feature, "ModifyDefinition")
+    model = adapter.currentModel
+    # The component argument is an IComponent2: None marshals as VT_NULL,
+    # which is a type mismatch; send a null dispatch (pitfall #11).
+    try:
+        done = feature.ModifyDefinition(data, model, _null())
+    except Exception as exc:  # noqa: BLE001 - reported in the error
+        raise RuntimeError(
+            f"SOLIDWORKS refused the mate's new alignment: {exc}"
+        ) from exc
+    if not done:
+        raise RuntimeError("SOLIDWORKS refused the mate's new alignment.")
 
 
 def mate_features(adapter: Any) -> list[Any]:
@@ -334,14 +392,22 @@ class SolidWorksMatesMixin:
                 self._attempt(
                     lambda: dim.SetSystemValue3(new_value, ALL_CONFIGURATIONS, None)
                 )
-            if flipping:
+            by_alignment = flipping and kind in ALIGNMENT_FLIP
+            old_alignment = 1 if current["alignment"] == "anti_aligned" else 0
+            if by_alignment:
+                set_alignment(self, feature, kind, 1 - old_alignment)
+            elif flipping:
                 self._attempt(lambda: setattr(mate, "Flipped", not current["flipped"]))
             if not self._rebuild():
                 if dim is not None and old_value is not None:
                     self._attempt(
                         lambda: dim.SetSystemValue3(old_value, ALL_CONFIGURATIONS, None)
                     )
-                if flipping:
+                if by_alignment:
+                    self._attempt(
+                        lambda: set_alignment(self, feature, kind, old_alignment)
+                    )
+                elif flipping:
                     self._attempt(lambda: setattr(mate, "Flipped", current["flipped"]))
                 self._rebuild()
                 raise RuntimeError(
@@ -349,6 +415,11 @@ class SolidWorksMatesMixin:
                     "changed (the other mates may not allow it), so it was put back."
                 )
             after = read(self, feature)
+            if flipping and (after["alignment"], after["flipped"]) == (
+                current["alignment"],
+                current["flipped"],
+            ):
+                raise RuntimeError(not_flipped(current["name"], kind))
             return {
                 "mate": after,
                 "before": current,

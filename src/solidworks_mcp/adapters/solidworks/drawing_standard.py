@@ -613,6 +613,8 @@ class SolidWorksDrawingStandardMixin:
 
         The ISO A3 format's BOM anchor is at the top of the sheet, and a table
         grown up from it there runs off the top (measured live on SW 2026).
+        A table still pinned to the anchor ignores ``SetPosition`` (SW 2025,
+        a robot-arm build), so it is unpinned (``Anchored = False``) first.
 
         Args:
             table: The ``ITableAnnotation``.
@@ -639,8 +641,33 @@ class SolidWorksDrawingStandardMixin:
         if not isinstance(pos, (list, tuple)) or len(pos) < 2:
             return False
         x, y = float(pos[0]) + dx, float(pos[1]) + dy
+        self._attempt(lambda: setattr(t, "Anchored", False), default=None)
         self._attempt(lambda: an.SetPosition(x, y, 0.0), default=None)
         return True
+
+    def _remove_table(self, table: Any) -> bool:
+        """Delete a BOM table from the sheet; whether SOLIDWORKS deleted it.
+
+        The table's annotation will not select (``Select3`` gives False, SW
+        2025); its BOM feature does, and ``DeleteSelection2`` removes it.
+        """
+        t = _sw_type_info.flagged(table, "IBomTableAnnotation")
+        bom = self._attempt(
+            lambda: _sw_type_info.flagged(t.BomFeature, "IBomFeature"), default=None
+        )
+        feature = self._attempt(
+            lambda: _sw_type_info.flagged(bom.GetFeature(), "IFeature"),
+            default=None,
+        )
+        model = self.currentModel
+        self._attempt(lambda: model.ClearSelection2(True), default=None)
+        if not self._attempt(lambda: feature.Select2(False, 0), default=False):
+            return False
+        extension = self._attempt(
+            lambda: _sw_type_info.flagged(model.Extension, "IModelDocExtension"),
+            default=None,
+        )
+        return bool(self._attempt(lambda: extension.DeleteSelection2(0), default=False))
 
     async def insert_bom_table(
         self,
@@ -775,10 +802,15 @@ class SolidWorksDrawingStandardMixin:
             box = self._table_box(table)
         box_mm = [round(c * 1000, 1) for c in box] if box else None
         if box and on_sheet and not _layout.inside(box, on_sheet):
+            left = (
+                "It was removed."
+                if self._remove_table(table)
+                else "It is still on the sheet: delete it before trying again."
+            )
             raise RuntimeError(
-                f"The BOM table was inserted but runs off the sheet: table "
-                f"{box_mm} mm, sheet {sheet[2] * 1000:g} x {sheet[3] * 1000:g} "
-                "mm. Give x_mm and y_mm to place it on the sheet."
+                f"The BOM table runs off the sheet: table {box_mm} mm, sheet "
+                f"{sheet[2] * 1000:g} x {sheet[3] * 1000:g} mm. {left} Give "
+                "x_mm and y_mm to place it on the sheet."
             )
         return table, {
             "view": view_name,

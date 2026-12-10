@@ -2183,7 +2183,9 @@ async def register_modeling_tools(
         Give the mate's `name` (from `list_mates`) and `distance_mm` (a
         distance mate), `angle_deg` (an angle mate) and/or `flip`. The
         assembly is rebuilt; a change the other mates can't satisfy is put
-        back and reported. Needs: an open assembly. Changes: the mate and the
+        back and reported. A coincident, concentric, parallel or tangent mate
+        flips by its alignment (aligned / anti-aligned); a flip that changes
+        nothing is an error. Needs: an open assembly. Changes: the mate and the
         components it moves. Returns: `data` with the `mate` read back, its
         values `before`, and `moved_components`.
 
@@ -2216,10 +2218,15 @@ async def register_modeling_tools(
         else:
             value = ""
         moved = ", ".join(data.get("moved_components") or []) or "nothing"
+        # Coincident, concentric, parallel and tangent mates flip by alignment.
+        side = (
+            f"alignment {mate.get('alignment')}"
+            if mate.get("type") in ("coincident", "concentric", "parallel", "tangent")
+            else f"flipped {mate.get('flipped')}"
+        )
         return {
             "status": "success",
-            "message": f"Set {mate.get('name')}{value}, flipped "
-            f"{mate.get('flipped')}; moved {moved}",
+            "message": f"Set {mate.get('name')}{value}, {side}; moved {moved}",
             "data": data,
             "execution_time": result.execution_time,
         }
