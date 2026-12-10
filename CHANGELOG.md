@@ -120,6 +120,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **`mesh_study` and `run_study` work on a study that is not the active
+  one.** They now make the named study active first. SOLIDWORKS meshes the
+  active study whichever one is asked for, so meshing A while B was active
+  meshed B, and running A failed with `MeshNotFound (23)`.
+
 - **`create_section_view` and `create_detail_view` cut where they are asked,
   at any scale.** A view's sketch has its origin at the view's position and
   is drawn at the view's scale; the cutting line and detail circle were

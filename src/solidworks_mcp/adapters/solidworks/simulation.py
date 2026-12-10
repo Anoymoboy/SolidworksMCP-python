@@ -753,8 +753,15 @@ class SimulationSession:
         mgr = self.manager()
         return int(self._try(lambda: mgr.ActiveStudy, -1))
 
-    def study(self, name: str | None) -> Any:
+    def study(self, name: str | None, activate: bool = False) -> Any:
         """The named study, or the active one when ``name`` is None.
+
+        With ``activate`` a named study is made the active one. Meshing and
+        solving need it: ``CreateMesh`` on a study that is not active meshes
+        the active one, so meshing A while B was active meshed B, and running
+        A then failed with ``MeshNotFound (23)`` (a robot-arm build;
+        reproduced live on SW 2025). A lookup (a fatigue event's static
+        study) must not switch.
 
         Raises:
             LookupError: Naming the studies that exist.
@@ -768,8 +775,11 @@ class SimulationSession:
             raise LookupError(
                 "The active part has no simulation study; call create_study first."
             )
-        for _i, study in studies:
+        for i, study in studies:
             if self._try(lambda s=study: s.Name) == name:
+                if activate and self.active_index() != i:
+                    mgr = self.manager()
+                    self._try(lambda m=mgr, n=i: setattr(m, "ActiveStudy", n))
                 return study
         names = ", ".join(str(self._try(lambda s=s: s.Name)) for _i, s in studies)
         raise LookupError(f"No study named {name!r} (studies: {names or 'none'}).")
@@ -1468,7 +1478,7 @@ class SolidWorksSimulationMixin:
             return failure
 
         def _do(sess: SimulationSession) -> dict[str, Any]:
-            target = sess.study(study)
+            target = sess.study(study, activate=True)
             if kind not in (None, "standard") and sess.adaptive(target) == "h":
                 raise ValueError(
                     f"Study {target.Name!r} is H-adaptive, which needs the "
@@ -1495,7 +1505,7 @@ class SolidWorksSimulationMixin:
             from .simulation_thermal import missing_for_thermal, thermal_kinds
             from .simulation_transient import transient_times
 
-            target = sess.study(study)
+            target = sess.study(study, activate=True)
             fixtures, loads = sess.counts(target)
             kind = study_type_name(sess._try(lambda: target.AnalysisType, 0))
             if kind == "thermal":

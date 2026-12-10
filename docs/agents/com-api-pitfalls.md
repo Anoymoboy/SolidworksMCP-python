@@ -3061,6 +3061,21 @@ Measured on SOLIDWORKS 2025 (a plate drawn at 1:1, 1:2 and 2:3):
   Count its edges instead: `IView.GetVisibleEntityCount2(<null dispatch>, 1)`
   (a `None` component is a type mismatch).
 
+## 111. Mesh and solve only the active study
+
+Measured on SOLIDWORKS 2025 (a bar with studies A and B, B active):
+
+- `ICWStudy.CreateMesh` on study A meshed B (the same node count, and A
+  still had no mesh); `A.RunAnalysis()` then returned 23,
+  `MeshNotFound`. Set `ICWStudyManager.ActiveStudy` to A's index first and
+  both work.
+- Only switch for meshing and solving: a lookup of another study (a fatigue
+  event's static study) must leave the active study alone.
+- Solving two studies of an **unsaved** part, one after the other, stopped
+  on a modal "A sharing violation occurred while accessing an unnamed file"
+  box (and SOLIDWORKS closed when the hung client was killed). Save the
+  part before solving more than one study.
+
 ## Operational: heavy documents can crash SolidWorks — throttle the loop
 
 Not a COM API pitfall, but it kills a batch run the same way: silently, mid-loop.

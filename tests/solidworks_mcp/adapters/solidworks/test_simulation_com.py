@@ -919,6 +919,24 @@ async def test_mesh_study_default_and_given_size() -> None:
 
 
 @pytest.mark.asyncio
+async def test_a_named_study_is_made_active_before_it_is_meshed() -> None:
+    # Live: meshing A while B was active meshed B; running A then failed
+    # with MeshNotFound (23).
+    adapter = _Adapter()
+    await adapter.create_study("A")
+    await adapter.create_study("B")
+    manager = adapter.swApp.manager
+    assert manager.ActiveStudy == 1
+
+    meshed = await adapter.mesh_study(study="A")
+    active_after_a = manager.ActiveStudy
+    again = await adapter.mesh_study()  # the active one: no switch
+
+    assert meshed.data["study"] == "A" and active_after_a == 0
+    assert again.data["study"] == "A" and manager.ActiveStudy == 0
+
+
+@pytest.mark.asyncio
 async def test_mesh_study_errors() -> None:
     adapter = _Adapter()
     await adapter.create_study("S")
