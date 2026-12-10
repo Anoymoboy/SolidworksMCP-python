@@ -165,6 +165,7 @@ class _View:
         self.Type = kind
         self.ScaleRatio = (2.0, 1.0)
         self.ScaleDecimal = 2.0
+        self.Position = (0.15, 0.15)  # the centre of the plate's 2:1 box
         self.ModelToViewTransform = _Xform(xform)
         self._outline = outline_m
         self._parent = parent
@@ -388,7 +389,8 @@ async def test_section_through_the_hole(sheet: _Mixin) -> None:
     assert result.data["name"] == "Section View A-A"
     assert result.data["type"] == "section" and result.data["parent"] == "Drawing View1"
     assert result.data["views"] == ["Drawing View1", "Section View A-A"]
-    assert ("line", [150.0, 105.0, 0.0, 150.0, 195.0, 0.0]) in doc.calls
+    # sheet (150, 105)-(150, 195) in the view's 2:1 sketch about its Position
+    assert ("line", [0.0, -22.5, 0.0, 0.0, 22.5, 0.0]) in doc.calls
     # right of the plate's box (x 210) by the spacing and half a 120 mm view
     assert ("section", 285.0, 150.0, "A") in doc.calls
     assert ("activate", "Drawing View1") in doc.calls
@@ -403,8 +405,23 @@ async def test_section_options(sheet: _Mixin) -> None:
     )
 
     assert result.data["name"] == "Section View K-K"
-    assert ("line", [215.0, 150.0, 0.0, 85.0, 150.0, 0.0]) in doc.calls
+    assert ("line", [32.5, 0.0, 0.0, -32.5, 0.0, 0.0]) in doc.calls
     assert ("section", 100.0, 50.0, "K") in doc.calls
+
+
+def test_to_view_sketch() -> None:
+    assert dv.to_view_sketch([120.0, 160.0], 0.5, [130.0, 150.0]) == (0.02, -0.02)
+
+
+@pytest.mark.asyncio
+async def test_a_view_with_no_position_is_an_error(sheet: _Mixin) -> None:
+    doc = sheet.currentModel
+    front = next(v for v in doc.views if v.Name == "Drawing View1")
+    front.Position = None
+
+    result = await sheet.create_section_view("Drawing View1", [30, 20, 5])
+
+    assert "gave no position for view 'Drawing View1'" in (result.error or "")
 
 
 @pytest.mark.asyncio
@@ -444,7 +461,8 @@ async def test_detail_view(sheet: _Mixin) -> None:
     )
 
     assert default.data["type"] == "detail"
-    assert ("circle", 150.0, 150.0, 16.0) in doc.calls  # 8 mm at the parent's 2:1
+    # at the view's Position; a sketch length is a model length
+    assert ("circle", 0.0, 0.0, 8.0) in doc.calls
     # twice the parent; a 32 mm circle at 4:1 is 37 mm to its edge
     assert ("detail", 262.0, 150.0, 4.0, 1.0, "A") in doc.calls
     assert scaled.data["name"] == "Detail View M (4 : 1)"

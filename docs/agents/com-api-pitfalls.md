@@ -3047,6 +3047,20 @@ Measured on SOLIDWORKS 2025:
   coincident mate's definition turns the free component over, and setting it
   back puts it exactly where it was.
 
+## 110. A drawing view's sketch: origin at the view's Position, at its scale
+
+Measured on SOLIDWORKS 2025 (a plate drawn at 1:1, 1:2 and 2:3):
+
+- With a view active (`ActivateView`), `SketchManager.CreateLine` and
+  `CreateCircleByRadius` take the view's sketch coordinates: a point `p`
+  shows on the sheet at `IView.Position + scale * p`. Convert a sheet point
+  with `(sheet - Position) / scale`; a length is a model length (a detail
+  circle of radius `r` mm is sketched with `r`, not `r * scale`).
+- A section line that misses the part still makes a section view, showing
+  the part's side, so a section's size proves nothing about where it cut.
+  Count its edges instead: `IView.GetVisibleEntityCount2(<null dispatch>, 1)`
+  (a `None` component is a type mismatch).
+
 ## Operational: heavy documents can crash SolidWorks — throttle the loop
 
 Not a COM API pitfall, but it kills a batch run the same way: silently, mid-loop.

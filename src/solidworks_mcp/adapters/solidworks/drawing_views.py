@@ -150,6 +150,31 @@ def to_sheet(transform: list[float], point: list[float]) -> list[float]:
     return [round(sx * 1000.0, 3), round(sy * 1000.0, 3)]
 
 
+def to_view_sketch(
+    origin: list[float], scale: float, point: list[float]
+) -> tuple[float, float]:
+    """A sheet point (mm) in an active view's sketch (metres).
+
+    A view's sketch has its origin at the view's ``Position`` and is drawn
+    at the view's scale: a sketch point ``p`` shows on the sheet at
+    ``Position + scale * p`` (measured live on SW 2025 at 1:1, 1:2 and 2:3).
+    Sheet coordinates sent as they were put a section line at
+    ``Position + scale * sheet``, off the part at every scale.
+
+    Args:
+        origin: The view's ``Position``, sheet mm.
+        scale: The view's scale as a decimal.
+        point: The sheet point, mm.
+
+    Returns:
+        tuple[float, float]: The sketch point, metres.
+    """
+    return (
+        (point[0] - origin[0]) / scale / 1000.0,
+        (point[1] - origin[1]) / scale / 1000.0,
+    )
+
+
 def inside(box: list[float], point: list[float], tolerance: float = 0.0) -> bool:
     """Whether a sheet point lies within a box ``[x0, y0, x1, y1]``."""
     return (
@@ -543,9 +568,16 @@ class SolidWorksDrawingViewsMixin:
                 outline = read(self, view(self, other))["outline_mm"]
                 if outline:
                     others.append(outline)
+        position = self._attempt(
+            lambda: [float(v) * 1000.0 for v in found.Position], default=None
+        )
+        if not position or len(position) < 2:
+            raise RuntimeError(f"SOLIDWORKS gave no position for view {name!r}.")
         return {
             "info": info,
             "xform": xform,
+            "origin": position[:2],
+            "scale": scale,
             "box": sheet_box,
             "half": half,
             "others": others,
@@ -586,12 +618,12 @@ class SolidWorksDrawingViewsMixin:
                 parent["others"],
             )
             text = label or next_label(before)
+            a = to_view_sketch(parent["origin"], parent["scale"], start)
+            b = to_view_sketch(parent["origin"], parent["scale"], end)
             _activate(self, info["name"])
             manager = _sketch_manager(self)
             line = self._attempt(
-                lambda: manager.CreateLine(
-                    start[0] / 1000, start[1] / 1000, 0, end[0] / 1000, end[1] / 1000, 0
-                )
+                lambda: manager.CreateLine(a[0], a[1], 0, b[0], b[1], 0)
             )
             if line is None:
                 raise RuntimeError("SOLIDWORKS did not sketch the section line.")
@@ -646,15 +678,13 @@ class SolidWorksDrawingViewsMixin:
                 parent["box"], "right", radius_mm * s1 / s2 + 5.0, parent["others"]
             )
             text = label or next_label(before)
+            # In the view's sketch a length is a model length (see
+            # to_view_sketch), so the radius goes in unscaled.
+            c = to_view_sketch(parent["origin"], parent["scale"], centre)
             _activate(self, info["name"])
             manager = _sketch_manager(self)
             circle = self._attempt(
-                lambda: manager.CreateCircleByRadius(
-                    centre[0] / 1000,
-                    centre[1] / 1000,
-                    0,
-                    radius_mm * parent_scale / 1000,
-                )
+                lambda: manager.CreateCircleByRadius(c[0], c[1], 0, radius_mm / 1000)
             )
             if circle is None:
                 raise RuntimeError("SOLIDWORKS did not sketch the detail circle.")
