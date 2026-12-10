@@ -537,7 +537,11 @@ class _Table:
         self.annotation = SimpleNamespace(
             GetPosition=lambda: (*self.corner, 0.0),
             SetPosition=self._move,
-            Select3=lambda _append, _data: self.selectable,
+        )
+        self.BomFeature = SimpleNamespace(
+            GetFeature=lambda: SimpleNamespace(
+                Select2=lambda _append, _mark: self.selectable
+            )
         )
 
     def _move(self, x, y, _z):

@@ -646,15 +646,22 @@ class SolidWorksDrawingStandardMixin:
         return True
 
     def _remove_table(self, table: Any) -> bool:
-        """Delete a table from the sheet; whether SOLIDWORKS deleted it."""
-        t = _sw_type_info.flagged(table, "ITableAnnotation")
-        an = self._attempt(
-            lambda: _sw_type_info.flagged(t.GetAnnotation(), "IAnnotation"),
+        """Delete a BOM table from the sheet; whether SOLIDWORKS deleted it.
+
+        The table's annotation will not select (``Select3`` gives False, SW
+        2025); its BOM feature does, and ``DeleteSelection2`` removes it.
+        """
+        t = _sw_type_info.flagged(table, "IBomTableAnnotation")
+        bom = self._attempt(
+            lambda: _sw_type_info.flagged(t.BomFeature, "IBomFeature"), default=None
+        )
+        feature = self._attempt(
+            lambda: _sw_type_info.flagged(bom.GetFeature(), "IFeature"),
             default=None,
         )
         model = self.currentModel
         self._attempt(lambda: model.ClearSelection2(True), default=None)
-        if not self._attempt(lambda: an.Select3(False, None), default=False):
+        if not self._attempt(lambda: feature.Select2(False, 0), default=False):
             return False
         extension = self._attempt(
             lambda: _sw_type_info.flagged(model.Extension, "IModelDocExtension"),

@@ -68,4 +68,6 @@ async def test_a_coincident_flip_has_no_value(
 
     flipped = await tools["edit_mate"]({"name": "Coincident1", "flip": True})
 
-    assert flipped["message"] == "Set Coincident1, flipped True; moved nothing"
+    assert flipped["message"] == (
+        "Set Coincident1, alignment anti_aligned; moved nothing"
+    )

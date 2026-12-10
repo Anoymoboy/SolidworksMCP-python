@@ -23,6 +23,8 @@ from __future__ import annotations
 import math
 from typing import Any
 
+from .component_patterns import _null
+
 #: ``swMateType_e`` by code.
 MATE_TYPES = {
     0: "coincident",
@@ -183,9 +185,15 @@ def set_alignment(adapter: Any, feature: Any, kind: str, alignment: int) -> None
     data.MateAlignment = alignment
     flag(adapter, feature, "ModifyDefinition")
     model = adapter.currentModel
-    if not adapter._attempt(
-        lambda: feature.ModifyDefinition(data, model, None), default=False
-    ):
+    # The component argument is an IComponent2: None marshals as VT_NULL,
+    # which is a type mismatch; send a null dispatch (pitfall #11).
+    try:
+        done = feature.ModifyDefinition(data, model, _null())
+    except Exception as exc:  # noqa: BLE001 - reported in the error
+        raise RuntimeError(
+            f"SOLIDWORKS refused the mate's new alignment: {exc}"
+        ) from exc
+    if not done:
         raise RuntimeError("SOLIDWORKS refused the mate's new alignment.")
 
 

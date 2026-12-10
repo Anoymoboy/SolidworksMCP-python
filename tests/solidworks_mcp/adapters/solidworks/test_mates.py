@@ -139,6 +139,9 @@ class _Feature:
         return _Definition(self.mate.Alignment) if self.definition else None
 
     def ModifyDefinition(self, data: Any, model: Any, component: Any) -> bool:  # noqa: N802
+        assert component == "<null dispatch>"  # never None: a type mismatch
+        if self.accept == "raise":
+            raise RuntimeError("Type mismatch.")
         if self.accept:
             self.mate.Alignment = data.MateAlignment
         return self.accept
@@ -228,6 +231,7 @@ def asm(monkeypatch: pytest.MonkeyPatch) -> _Mixin:
         "solidworks_mcp.adapters.solidworks.com_utils.flag", lambda *a: None
     )
     monkeypatch.setattr(io, "_doc_type", lambda adapter: 2)
+    monkeypatch.setattr(mt, "_null", lambda: "<null dispatch>")
     monkeypatch.setattr(
         io,
         "_component_transforms",
@@ -292,6 +296,8 @@ async def test_a_flip_that_changes_nothing_is_an_error(asm: _Mixin) -> None:
     no_definition = await asm.edit_mate("Coincident1", flip=True)
     coincident.definition, coincident.accept = True, False
     refused = await asm.edit_mate("Coincident1", flip=True)
+    coincident.accept = "raise"
+    mismatch = await asm.edit_mate("Coincident1", flip=True)
     coincident.accept = True
     stuck = _Mate(2, None)  # perpendicular: Flipped does nothing
     doc.group.subs.append(_Feature(doc, "Perpendicular1", "MatePerpendicular", stuck))
@@ -305,6 +311,7 @@ async def test_a_flip_that_changes_nothing_is_an_error(asm: _Mixin) -> None:
 
     assert "gave no definition for the mate" in (no_definition.error or "")
     assert "refused the mate's new alignment" in (refused.error or "")
+    assert "new alignment: Type mismatch." in (mismatch.error or "")
     assert "did not flip mate 'Perpendicular1'" in (unchanged.error or "")
     assert "could not be rebuilt" in (put_back.error or "")
     assert coincident.mate.Alignment == 0

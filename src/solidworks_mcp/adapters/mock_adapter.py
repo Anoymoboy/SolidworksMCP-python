@@ -10208,7 +10208,11 @@ class MockSolidWorksAdapter(
             mate["distance"] = distance
         if angle is not None:
             mate["angle"] = angle
-        if flipping:
+        if flipping and mate["mate_type"] in _mt.ALIGNMENT_FLIP:
+            mate["alignment"] = (
+                "aligned" if mate["alignment"] == "anti_aligned" else "anti_aligned"
+            )
+        elif flipping:
             mate["flipped"] = not mate["flipped"]
         self._operation_count += 1
         return AdapterResult(

@@ -2218,10 +2218,15 @@ async def register_modeling_tools(
         else:
             value = ""
         moved = ", ".join(data.get("moved_components") or []) or "nothing"
+        # Coincident, concentric, parallel and tangent mates flip by alignment.
+        side = (
+            f"alignment {mate.get('alignment')}"
+            if mate.get("type") in ("coincident", "concentric", "parallel", "tangent")
+            else f"flipped {mate.get('flipped')}"
+        )
         return {
             "status": "success",
-            "message": f"Set {mate.get('name')}{value}, flipped "
-            f"{mate.get('flipped')}; moved {moved}",
+            "message": f"Set {mate.get('name')}{value}, {side}; moved {moved}",
             "data": data,
             "execution_time": result.execution_time,
         }

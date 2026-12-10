@@ -3032,6 +3032,21 @@ swallowed `TypeError` was indistinguishable from a genuine empty result.
 
 ---
 
+## 109. Deleting a BOM table and turning a mate over
+
+Measured on SOLIDWORKS 2025:
+
+- **A BOM table will not select through its annotation:**
+  `IAnnotation.Select3(False, <null dispatch>)` returns False. Select its
+  feature instead, `IBomTableAnnotation.BomFeature` (flag it
+  `IBomFeature`) `.GetFeature().Select2(False, 0)`, then
+  `IModelDocExtension.DeleteSelection2(0)`.
+- **`IFeature.ModifyDefinition(data, model, component)`** for a mate: the
+  component is an `IComponent2`, so `None` fails (pitfall #11); pass
+  `VARIANT(VT_DISPATCH, None)`. With that, setting `MateAlignment` on a
+  coincident mate's definition turns the free component over, and setting it
+  back puts it exactly where it was.
+
 ## Operational: heavy documents can crash SolidWorks — throttle the loop
 
 Not a COM API pitfall, but it kills a batch run the same way: silently, mid-loop.

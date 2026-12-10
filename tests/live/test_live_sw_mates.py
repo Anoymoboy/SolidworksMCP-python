@@ -121,6 +121,46 @@ async def test_a_distance_mate_changed(scratch, tmp_path):
     assert wrong["status"] == "error" and wrong["error_type"] == "invalid_input"
 
 
+def _transform(adapter: Any, component: str) -> list[float]:
+    from solidworks_mcp.adapters.solidworks.io import (
+        _component_transforms,
+        _sw_type_info,
+    )
+
+    asm = _sw_type_info.flagged(adapter.currentModel, "IAssemblyDoc")
+    return [round(v, 6) for v in _component_transforms(adapter, asm)[component]]
+
+
+@pytest.mark.asyncio
+async def test_a_coincident_mate_flipped(scratch, tmp_path):
+    """Flipped does nothing on a coincident mate; its alignment turns it."""
+    adapter = scratch.adapter
+    tools = await _tools(adapter)
+    first, second = await _assembly(scratch, tmp_path)
+
+    listed = await _call(tools["list_mates"], None, "list_mates")
+    coincident = next(m for m in listed["data"]["mates"] if m["type"] == "coincident")
+    before = {c: _transform(adapter, c) for c in (first, second)}
+    flipped = await _call(
+        tools["edit_mate"], {"name": coincident["name"], "flip": True}, "flip it"
+    )
+    after = {c: _transform(adapter, c) for c in (first, second)}
+    back = await _call(
+        tools["edit_mate"], {"name": coincident["name"], "flip": True}, "flip back"
+    )
+    restored = {c: _transform(adapter, c) for c in (first, second)}
+
+    assert flipped["status"] == "success", flipped
+    turned = [c for c in (first, second) if after[c] != before[c]]
+    evidence("components the flip moved", turned)
+    assert len(turned) == 1
+    assert (
+        flipped["data"]["mate"]["alignment"] != flipped["data"]["before"]["alignment"]
+    )
+    assert back["data"]["mate"]["alignment"] == flipped["data"]["before"]["alignment"]
+    assert restored == before
+
+
 @pytest.mark.asyncio
 async def test_a_mate_deleted(scratch, tmp_path):
     adapter = scratch.adapter

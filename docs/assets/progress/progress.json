@@ -2477,11 +2477,11 @@
  "com": {
   "type_library": "83A33D31-27C5-11CE-BFD4-00400513BB57x0x34x0",
   "core": {
-   "covered": 401,
+   "covered": 400,
    "total": 2838
   },
   "api": {
-   "covered": 535,
+   "covered": 534,
    "total": 5985
   },
   "interfaces": [
@@ -2909,7 +2909,6 @@
      "RemoveMaterialProperty2",
      "Select",
      "Select2",
-     "Select3",
      "Select4"
     ],
     "total": 147

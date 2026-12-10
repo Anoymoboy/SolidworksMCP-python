@@ -178,6 +178,40 @@ async def test_select_face_edges_chains_into_add_chamfer_live(scratch):
     )
 
 
+@pytest.mark.asyncio
+async def test_select_face_edges_chains_into_add_fillet_live(scratch):
+    """select_face_edges -> add_fillet(edge_names=[]) rounds exactly the rim.
+
+    add_fillet measures the volume before and after; it used to do that with
+    get_mass_properties, whose rebuild dropped the selection, so the fillet
+    found no edges (a robot-arm build).
+    """
+    adapter = scratch.adapter
+    await _plate_with_through_hole(adapter)
+    tools = await _tools(adapter)
+    before = await adapter.get_mass_properties()
+    assert before.is_success, before.error
+
+    picked = await tools["select_face_edges"]({"side": "top", "edge_type": "circular"})
+    assert picked["status"] == "success", picked
+    fillet = await tools["add_fillet"]({"radius": _CHAMFER_MM, "edge_names": []})
+    _evidence("add_fillet", fillet)
+    assert fillet["status"] == "success", fillet
+
+    after = await adapter.get_mass_properties()
+    removed = before.data.volume - after.data.volume
+    r, w = _HOLE_R_MM, _CHAMFER_MM
+    # Pappus: the round's cross-section (1 - pi/4) w^2, its centroid
+    # w (10 - 3 pi) / (12 - 3 pi) out from the hole wall.
+    centroid = r + w * (10 - 3 * math.pi) / (12 - 3 * math.pi)
+    expected = (1 - math.pi / 4) * w * w * 2 * math.pi * centroid
+    _evidence(
+        "fillet volume",
+        {"removed_mm3": round(removed, 4), "expected_rim_mm3": round(expected, 4)},
+    )
+    assert removed == pytest.approx(expected, rel=0.05)
+
+
 # ---- rebuild_model -------------------------------------------------------------
 
 
