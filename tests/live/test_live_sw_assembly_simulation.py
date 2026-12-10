@@ -383,6 +383,43 @@ async def test_c_bolted_lap_joint(scratch, tmp_path):
 
 
 @pytest.mark.asyncio
+async def test_c_bolt_preload_is_an_axial_force(scratch, tmp_path):
+    """1000 N of preload solves to about 1000 N in the bolt, not a torque."""
+    tools, a, b = await _lap_joint(scratch, tmp_path)
+    await _ok(tools["create_study"], {"name": "Preload"}, "static study")
+    await _contact(tools, a, b, "no_penetration")
+    added = await _ok(
+        tools["add_bolt_connector"],
+        {
+            "head_edge": {"component": b, "point_mm": [80.0, 25.0, 10.0]},
+            "nut_edge": {"component": a, "point_mm": [30.0, 25.0, 0.0]},
+            "shank_diameter_mm": 10.0,
+            "preload_n": 1000.0,
+        },
+        "a 10 mm bolt with 1000 N preload",
+    )
+    assert added["preload_type"] == "axial"
+    await _hold_a(tools, a)
+    await _ok(
+        tools["add_load"],
+        {
+            "faces": [{"component": b, "point_mm": [20.0, 25.0, 10.0]}],
+            "load_type": "force",
+            "value": 1.0,
+            "reverse": True,
+        },
+        "1 N on plate B, far below the preload",
+    )
+    await _ok(tools["run_study"], None, "run_study")
+    results = await _ok(tools["get_study_results"], None, "get_study_results")
+
+    (force,) = results["connector_forces"]
+    evidence("bolt axial force vs 1000 N preload", {"axial_n": force["axial_n"]})
+    # As a torque, 1000 N·m on a 10 mm bolt would be about 500 kN.
+    assert abs(force["axial_n"]) == pytest.approx(1000.0, rel=0.02)
+
+
+@pytest.mark.asyncio
 async def test_c_keyed_pin(scratch, tmp_path):
     tools, a, b = await _lap_joint(scratch, tmp_path)
     await _ok(tools["create_study"], {"name": "Pinned"}, "static study")

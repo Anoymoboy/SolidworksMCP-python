@@ -543,3 +543,31 @@ def test_model_parameters_is_empty_when_annotations_cannot_resolve() -> None:
         return {}
 
     assert model_parameters(body) == {}
+
+
+@pytest.mark.asyncio
+async def test_an_all_optional_input_may_be_left_out() -> None:
+    from fastmcp import Client
+
+    mcp = FastMCP("t")
+
+    @mcp.tool
+    @tool_boundary
+    async def optional(input_data: _Defaults) -> dict[str, Any]:
+        return {"status": "success", "name": input_data.name}
+
+    @mcp.tool
+    @tool_boundary
+    async def required(input_data: _Input) -> dict[str, Any]:
+        return {"status": "success", "radius": input_data.radius}
+
+    async with Client(mcp) as client:
+        tools = {t.name: t.inputSchema for t in await client.list_tools()}
+        empty = await client.call_tool("optional", {})
+        given = await client.call_tool("optional", {"input_data": {"name": "y"}})
+
+    assert "input_data" not in tools["optional"].get("required", [])
+    assert tools["required"]["required"] == ["input_data"]
+    assert empty.structured_content == {"status": "success", "name": "default"}
+    assert given.structured_content["name"] == "y"
+    assert (await optional())["name"] == "default"  # a script call, no args

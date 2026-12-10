@@ -211,6 +211,42 @@ def model_parameters(fn: Callable[..., Any]) -> dict[str, type[BaseModel]]:
     return models
 
 
+def all_optional(model: type[BaseModel]) -> bool:
+    """Whether every field of ``model`` has a default."""
+    return not any(field.is_required() for field in model.model_fields.values())
+
+
+def optional_models(
+    signature: inspect.Signature, models: dict[str, type[BaseModel]]
+) -> tuple[inspect.Signature, dict[str, type[BaseModel]]]:
+    """Make an input model with no required field an optional parameter.
+
+    A client may then call such a tool with no arguments at all (``{}``)
+    instead of an empty ``input_data`` object, which a robot-arm build
+    driven through Codex sent to ``close_model`` and had refused.
+
+    Args:
+        signature: The tool function's signature.
+        models: Its model parameters (``model_parameters``).
+
+    Returns:
+        The signature to advertise, and the parameters it made optional.
+    """
+    made: dict[str, type[BaseModel]] = {}
+    params = []
+    for name, param in signature.parameters.items():
+        model = models.get(name)
+        if (
+            model is not None
+            and param.default is inspect.Parameter.empty
+            and all_optional(model)
+        ):
+            made[name] = model
+            param = param.replace(default=None, annotation=model | None)
+        params.append(param)
+    return signature.replace(parameters=params), made
+
+
 def tool_boundary(
     fn: Callable[..., Awaitable[dict[str, Any]]],
     classifier: ErrorClassifier = _CLASSIFIER,
@@ -238,14 +274,16 @@ def tool_boundary(
     tool_name = fn.__name__
     models = model_parameters(fn)
     signature = inspect.signature(fn)
+    advertised, defaulted = optional_models(signature, models)
 
     def with_models(
         args: tuple[Any, ...], kwargs: dict[str, Any]
     ) -> inspect.BoundArguments:
         bound = signature.bind_partial(*args, **kwargs)
         for name, model in models.items():
-            if isinstance(bound.arguments.get(name), dict):
-                bound.arguments[name] = normalize_input(bound.arguments[name], model)
+            value = bound.arguments.get(name)
+            if isinstance(value, dict) or (value is None and name in defaulted):
+                bound.arguments[name] = normalize_input(value, model)
         return bound
 
     @functools.wraps(fn)
@@ -298,6 +336,7 @@ def tool_boundary(
             return {**result, "warning": f"{own} {warning}" if own else warning}
         return result
 
+    wrapper.__signature__ = advertised  # type: ignore[attr-defined]
     wrapper.__tool_boundary__ = True  # type: ignore[attr-defined]
     return wrapper
 

@@ -2183,7 +2183,9 @@ async def register_modeling_tools(
         Give the mate's `name` (from `list_mates`) and `distance_mm` (a
         distance mate), `angle_deg` (an angle mate) and/or `flip`. The
         assembly is rebuilt; a change the other mates can't satisfy is put
-        back and reported. Needs: an open assembly. Changes: the mate and the
+        back and reported. A coincident, concentric, parallel or tangent mate
+        flips by its alignment (aligned / anti-aligned); a flip that changes
+        nothing is an error. Needs: an open assembly. Changes: the mate and the
         components it moves. Returns: `data` with the `mate` read back, its
         values `before`, and `moved_components`.
 

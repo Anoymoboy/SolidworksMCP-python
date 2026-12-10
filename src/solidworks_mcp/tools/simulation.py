@@ -1391,9 +1391,10 @@ async def register_simulation_tools(
         set between the two components first (`add_contact_set`, usually
         'no_penetration'), and `preload_n` must be positive: SOLIDWORKS stops the
         solve in a dialog otherwise, so both are refused here. Needs: an open
-        assembly with a study. Changes: adds a bolt. Returns: `data` with
-        `name`, the read-back `shank_diameter_mm`, `head_diameter_mm` and
-        `preload_n`, and both rims' `radius_mm`. After `run_study`,
+        assembly with a study. `preload_n` is an axial force in N, not a
+        tightening torque. Changes: adds a bolt. Returns: `data` with `name`,
+        the read-back `shank_diameter_mm`, `head_diameter_mm`, `preload_n` and
+        `preload_type` ("axial"), and both rims' `radius_mm`. After `run_study`,
         `get_study_results` reports the bolt's forces in `connector_forces`.
 
         Args:

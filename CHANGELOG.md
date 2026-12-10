@@ -120,6 +120,37 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `add_bolt_connector` sets the preload as an axial force. SOLIDWORKS
+  treats a bolt's preload as a tightening torque unless told otherwise, so
+  1000 N solved as 1000 N·m: about 1.25 MN in a 4 mm bolt. The tool now
+  sets the axial type and SI units, checks them, and returns
+  `preload_type: "axial"`.
+
+- **`edit_mate` flips coincident, concentric, parallel and tangent mates**
+  by their alignment (aligned / anti-aligned). SOLIDWORKS ignores
+  `Flipped` on those, so a flip reported success and moved nothing. A flip
+  that changes neither alignment nor side is now an error.
+
+- **`add_fillet` on selected edges** reads the part's volume without a
+  rebuild. The rebuild behind `get_mass_properties` dropped the selection
+  `select_face_edges` had made, so the fillet found no edges.
+
+- **`insert_bom_table` leaves nothing behind when it fails**: a table that
+  runs off the sheet is deleted (the error says if it could not be). A table
+  still pinned to the format's anchor is unpinned before it is slid onto the
+  sheet, which SOLIDWORKS otherwise ignored.
+
+- **`update_sheet_format` warns** when a scale is set on a sheet with no
+  views: SOLIDWORKS rescales the sheet when its first view is placed.
+
+- **Errors reach MCP clients as errors**: a tool's error payload now goes out
+  with `isError: true`. It went out as a normal result, so a client reading
+  only that flag took a failure for a success.
+
+- **Tools whose inputs are all optional take no arguments**: `close_model`,
+  `save_file`, `list_features` and 33 more accept `{}` instead of requiring
+  an empty `input_data` object.
+
 - **`create_extrusion`'s reply says what was built** (#209): the end
   condition SolidWorks used (`MidPlane` for `both_directions`), and the
   thin wall. It used to echo `direction: blind`, so an agent concluded

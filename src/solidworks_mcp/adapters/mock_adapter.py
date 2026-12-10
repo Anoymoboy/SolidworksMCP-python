@@ -1734,6 +1734,7 @@ class MockSolidWorksAdapter(
                 "shank_diameter_mm": shank,
                 "head_diameter_mm": bolt["head_diameter_mm"] or 1.5 * shank,
                 "preload_n": bolt["preload_n"],
+                "preload_type": "axial",
                 "material": bolt["material"],
                 "head_edge": {"component": head, "radius_mm": shank / 2},
                 "nut_edge": {"component": nut, "radius_mm": shank / 2},

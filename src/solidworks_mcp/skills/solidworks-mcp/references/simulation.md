@@ -259,7 +259,8 @@ places a part's centre (bounding box) at the given point, not its origin.
 - **Bolts:** `add_bolt_connector` with `head_edge` and `nut_edge`, a point
   on the rim of each hole where the head and nut sit, and
   `shank_diameter_mm` (optional `head_diameter_mm`, `preload_n` default 1 N,
-  `material` default Alloy Steel). It refuses a bolt with no contact set
+  `material` default Alloy Steel). `preload_n` is an axial force, not a
+  tightening torque. It refuses a bolt with no contact set
   between the two parts, and a zero preload: each would stop the solve on a
   SOLIDWORKS dialog.
 - **Pins:** `add_pin_connector` with the two coaxial hole cylinders;

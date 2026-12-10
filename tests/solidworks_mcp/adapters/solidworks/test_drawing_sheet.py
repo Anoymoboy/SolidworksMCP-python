@@ -196,6 +196,10 @@ class _Sheet:
     def __init__(self) -> None:
         self.props = list(DEFAULT)
         self.template = ""
+        self.views: list[Any] = ["<view>"]
+
+    def GetViews(self) -> Any:  # noqa: N802
+        return tuple(self.views) or None
 
     def GetProperties2(self) -> tuple[float, ...]:  # noqa: N802
         return tuple(self.props)
@@ -432,6 +436,19 @@ async def test_an_a3_sheet_at_half_scale(drawing: _Mixin) -> None:
             "format_file": None,
         },
     }
+
+
+@pytest.mark.asyncio
+async def test_a_scale_on_an_empty_sheet_warns_it_will_not_last(
+    drawing: _Mixin,
+) -> None:
+    drawing.currentModel.sheet.views = []
+
+    scaled = await drawing.update_sheet_format(scale="1:4")
+    sized = await drawing.update_sheet_format("A3")
+
+    assert "rescales a sheet when its first view is placed" in (scaled.data["warning"])
+    assert "warning" not in sized.data
 
 
 @pytest.mark.asyncio
