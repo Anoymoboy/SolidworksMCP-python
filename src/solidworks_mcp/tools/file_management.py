@@ -817,8 +817,9 @@ async def register_file_management_tools(
         made in the SolidWorks window). For file size and dates, use
         `get_file_properties`; for every open document, use `list_open_documents`.
         Needs: an open document. Read-only. Returns: `model_info` with `title`, `path`,
-        `type`, `configuration`, `is_dirty`, `feature_count` and `rebuild_status` (0
-        rebuilt, 1 needs a rebuild).
+        `type`, `configuration`, `is_dirty`, `feature_count`, `rebuild_status` (0
+        rebuilt, 1 a feature needs a rebuild, 2 a frozen feature does) and
+        `needs_rebuild` (true when `rebuild_status` is not 0; `rebuild_model` clears it).
         """
         require_capability(
             adapter, "get_model_info", "Active adapter does not support get_model_info"

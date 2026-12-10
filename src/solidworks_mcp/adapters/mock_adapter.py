@@ -533,6 +533,7 @@ class MockSolidWorksAdapter(
             "is_dirty": False,
             "feature_count": feature_count,
             "rebuild_status": 0,
+            "needs_rebuild": False,
         }
 
         return AdapterResult(
