@@ -3061,16 +3061,23 @@ Measured on SOLIDWORKS 2025 (a plate drawn at 1:1, 1:2 and 2:3):
   Count its edges instead: `IView.GetVisibleEntityCount2(<null dispatch>, 1)`
   (a `None` component is a type mismatch).
 
-## 111. Mesh and solve only the active study
+## 111. A study object goes stale when another study is fetched
 
-Measured on SOLIDWORKS 2025 (a bar with studies A and B, B active):
+Measured on SOLIDWORKS 2025 (a saved bar with studies A and B):
 
-- `ICWStudy.CreateMesh` on study A meshed B (the same node count, and A
-  still had no mesh); `A.RunAnalysis()` then returned 23,
-  `MeshNotFound`. Set `ICWStudyManager.ActiveStudy` to A's index first and
-  both work.
-- Only switch for meshing and solving: a lookup of another study (a fatigue
-  event's static study) must leave the active study alone.
+- Fetch A with `ICWStudyManager.GetStudy(0)`, then fetch B with
+  `GetStudy(1)`: the A object you hold is now stale. Meshing through it
+  left A unmeshed and `RunAnalysis` returned 23, `MeshNotFound`; after a
+  solve, `A.Results.GetMinMaxDisplacement` gave `None` with error 1,
+  `swsResultsErrorDatabaseNotAvailable`. Fetching A again just before use
+  works, and the active study does not matter.
+- So a lookup that walks every study to match a name must fetch the match
+  again before returning it (`SimulationSession.study` does).
+- `ICWStudyManager.ActiveStudy` can be set, but it does not fix a stale
+  object and leaves the window's study tab out of step. Switching the tab
+  (`IMotionStudy.Activate` on the study's tab) can make SOLIDWORKS draw
+  its default plots during the solve; one such run stopped on a modal
+  "Unable to create the plot" box.
 - Solving two studies of an **unsaved** part, one after the other, stopped
   on a modal "A sharing violation occurred while accessing an unnamed file"
   box (and SOLIDWORKS closed when the hung client was killed). Save the

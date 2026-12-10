@@ -244,6 +244,7 @@ class _Manager:
         return len(self.studies)
 
     def GetStudy(self, i: int) -> _Study:  # noqa: N802
+        self.current = i  # live: fetching a study leaves the others stale
         return self.studies[i]
 
     def DeleteStudy(self, name: str) -> int:  # noqa: N802
@@ -919,21 +920,34 @@ async def test_mesh_study_default_and_given_size() -> None:
 
 
 @pytest.mark.asyncio
-async def test_a_named_study_is_made_active_before_it_is_meshed() -> None:
-    # Live: meshing A while B was active meshed B; running A then failed
-    # with MeshNotFound (23).
+async def test_a_study_is_fetched_last_before_it_is_used() -> None:
+    # Live: a study object goes stale once another study is fetched; meshing
+    # A through one failed the run with MeshNotFound (23) and read no results.
     adapter = _Adapter()
     await adapter.create_study("A")
+    assert (await adapter.set_study_material("Plain Carbon Steel", "A")).is_success
+    assert (await adapter.add_fixture(["pr1:a"], study="A")).is_success
+    assert (await adapter.add_load(["pr1:b"], "force", 1000, study="A")).is_success
     await adapter.create_study("B")
     manager = adapter.swApp.manager
-    assert manager.ActiveStudy == 1
+    a = manager.studies[0]
+    used: list[int] = []
+    for method in ("CreateMesh", "RunAnalysis"):
+        real = getattr(a, method)
 
-    meshed = await adapter.mesh_study(study="A")
-    active_after_a = manager.ActiveStudy
-    again = await adapter.mesh_study()  # the active one: no switch
+        def spy(*args: Any, _real: Any = real) -> Any:
+            used.append(manager.current)
+            return _real(*args)
 
-    assert meshed.data["study"] == "A" and active_after_a == 0
-    assert again.data["study"] == "A" and manager.ActiveStudy == 0
+        setattr(a, method, spy)
+
+    assert (await adapter.mesh_study(study="A")).data["study"] == "A"
+    assert (await adapter.run_study("A")).data["study"] == "A"
+    manager.ActiveStudy = 0
+    assert (await adapter.mesh_study()).data["study"] == "A"  # the active one
+
+    assert used == [0, 0, 0]
+    assert manager.ActiveStudy == 0
 
 
 @pytest.mark.asyncio

@@ -184,8 +184,9 @@ async def test_cantilever_with_a_plane_direction_force(scratch):
 async def test_a_study_that_is_not_active_is_meshed_and_solved(scratch, tmp_path):
     """Mesh and run a study by name while another is active.
 
-    Meshing A while B was active meshed B, and running A then failed with
-    MeshNotFound (23) (a robot-arm build). A 1000 N study and a 2000 N one:
+    The lookup left A's study object stale (B was fetched after it): meshing
+    A did nothing, running it failed with MeshNotFound (23) and its results
+    could not be read (a robot-arm build). A 1000 N study and a 2000 N one:
     each solves to its own stretch. The part is saved first: two studies
     solved on an unsaved part stopped on a sharing-violation box.
     """
