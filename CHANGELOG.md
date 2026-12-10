@@ -120,6 +120,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **`get_model_info` reports whether the model needs a rebuild.**
+  `rebuild_status` was always null: it was read with `GetRebuildStatus`,
+  which SolidWorks does not have. It now comes from
+  `Extension.NeedsRebuild2` (0 rebuilt, 1 a feature needs a rebuild, 2 a
+  frozen feature does), with a `needs_rebuild` flag beside it.
 - **Simulation tools work on any study of a part with several.** A study
   object goes stale once another study is fetched, and the study lookup
   fetched every study to match the name. On a part with studies A and B,

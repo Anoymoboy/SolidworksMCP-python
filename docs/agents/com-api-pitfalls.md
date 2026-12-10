@@ -3083,6 +3083,16 @@ Measured on SOLIDWORKS 2025 (a saved bar with studies A and B):
   box (and SOLIDWORKS closed when the hung client was killed). Save the
   part before solving more than one study.
 
+## 112. Rebuild state is `Extension.NeedsRebuild2`, not `GetRebuildStatus`
+
+IModelDoc2 has no `GetRebuildStatus`; calling it raises `AttributeError`,
+and a caller that swallows the error reports the rebuild state as unknown.
+Read the `IModelDocExtension.NeedsRebuild2` **property** (no parentheses):
+`swModelRebuildStatus_e` 0 = fully rebuilt, 1 = a feature needs a rebuild,
+2 = a frozen feature does. Measured on a block: 0 after the extrude; 1
+after the depth's `SystemValue` was changed with no rebuild; 0 again after
+`EditRebuild3`.
+
 ## Operational: heavy documents can crash SolidWorks — throttle the loop
 
 Not a COM API pitfall, but it kills a batch run the same way: silently, mid-loop.

@@ -2110,12 +2110,12 @@ class SolidWorksIOMixin:
                 ),
                 default=0,
             )
-            rebuild_status_raw = adapter._attempt(
-                lambda: adapter.currentModel.GetRebuildStatus(), default=None
-            )
-            # GetRebuildStatus returns 0=ok, 1=needs rebuild, or None=failed
-            rebuild_status = (
-                rebuild_status_raw if rebuild_status_raw is not None else None
+            # IModelDocExtension.NeedsRebuild2 (a property; IModelDoc2 has no
+            # GetRebuildStatus): swModelRebuildStatus_e 0 = fully rebuilt,
+            # 1 = a feature needs a rebuild, 2 = a frozen feature does.
+            rebuild_status = adapter._attempt(
+                lambda: int(adapter.currentModel.Extension.NeedsRebuild2),
+                default=None,
             )
             return {
                 "title": adapter._get_attr_or_call(adapter.currentModel, "GetTitle"),
@@ -2125,6 +2125,9 @@ class SolidWorksIOMixin:
                 "is_dirty": is_dirty,
                 "feature_count": feature_count,
                 "rebuild_status": rebuild_status,
+                "needs_rebuild": (
+                    None if rebuild_status is None else rebuild_status != 0
+                ),
             }
 
         return cast(
