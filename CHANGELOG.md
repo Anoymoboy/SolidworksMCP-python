@@ -120,6 +120,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **`create_section_view` and `create_detail_view` cut where they are asked,
+  at any scale.** A view's sketch has its origin at the view's position and
+  is drawn at the view's scale; the cutting line and detail circle were
+  sketched in sheet millimetres, so they missed the part (a missed section
+  still shows the part's side, which hid it). Checked live at 1:1 and 2:3.
+
 - `add_bolt_connector` sets the preload as an axial force. SOLIDWORKS
   treats a bolt's preload as a tightening torque unless told otherwise, so
   1000 N solved as 1000 N·m: about 1.25 MN in a 4 mm bolt. The tool now

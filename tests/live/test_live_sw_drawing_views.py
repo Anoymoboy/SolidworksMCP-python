@@ -93,6 +93,15 @@ def _overlap(a: list[float], b: list[float]) -> bool:
     return a[0] < b[2] and b[0] < a[2] and a[1] < b[3] and b[1] < a[3]
 
 
+def _edges(adapter: Any, name: str) -> int:
+    """How many model edges a view shows."""
+    from solidworks_mcp.adapters.solidworks import drawing_views as dv
+    from solidworks_mcp.adapters.solidworks.io import _sw_type_info
+
+    found = _sw_type_info.flagged(dv.view(adapter, name), "IView")
+    return int(found.GetVisibleEntityCount2(dv._null(), 1))
+
+
 async def _call(tool: Any, args: dict[str, Any], label: str) -> dict[str, Any]:
     result = await tool(args)
     evidence(label, result)
@@ -128,6 +137,41 @@ async def test_a_section_through_the_hole(scratch, tmp_path):
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("scale", [(1, 1), (2, 3)], ids=["1to1", "2to3"])
+async def test_a_section_cuts_where_it_is_asked(scratch, tmp_path, scale):
+    """The cut lands on the model point at any view scale.
+
+    The line used to be sketched in sheet mm, which the view's sketch reads
+    about its own origin and at its scale: it missed the part, and a missed
+    cut still shows the plate's side (a robot-arm build at 2:3). Through
+    the hole a section shows the hole's edges; through solid plate it shows
+    a plain rectangle.
+    """
+    adapter = scratch.adapter
+    tools = await _tools(adapter)
+    front = await _plate_drawing(scratch, tmp_path)
+    assert (await adapter.set_sheet_scale(*scale)).is_success
+
+    hole = await _call(
+        tools["create_section_view"],
+        {"view": front, "through_mm": [30, 20, 5], "position_mm": [240, 160]},
+        "section through the hole",
+    )
+    solid = await _call(
+        tools["create_section_view"],
+        {"view": front, "through_mm": [10, 20, 5], "position_mm": [240, 60]},
+        "section through solid plate",
+    )
+    assert hole["status"] == "success" and solid["status"] == "success"
+    counts = [
+        _edges(adapter, hole["data"]["name"]),
+        _edges(adapter, solid["data"]["name"]),
+    ]
+    evidence("edges shown: through the hole, through solid (probe: 10, 4)", counts)
+    assert counts[0] > counts[1] == 4
+
+
+@pytest.mark.asyncio
 async def test_a_detail_and_projections(scratch, tmp_path):
     tools = await _tools(scratch.adapter)
     front = await _plate_drawing(scratch, tmp_path)
@@ -140,6 +184,10 @@ async def test_a_detail_and_projections(scratch, tmp_path):
     assert detail["status"] == "success", detail
     assert detail["data"]["type"] == "detail" and detail["data"]["scale"] == "2:1"
     assert detail["data"]["parent"] == front
+    # Around the hole the detail shows its circle; misplaced, it showed none.
+    shown = _edges(scratch.adapter, detail["data"]["name"])
+    evidence("edges the detail view shows", shown)
+    assert shown >= 1
 
     right = await _call(
         tools["create_projected_view"],
