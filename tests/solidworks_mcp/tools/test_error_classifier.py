@@ -211,6 +211,10 @@ def classifier() -> ErrorClassifier:
         ("The active part has no solid body faces.", "not_found"),
         ("No view named 'Side'. Views: Front, Top", "not_found"),
         ("No sketch named 'Profile' in the part. Sketches: Sketch1", "not_found"),
+        (
+            "Error in import_dxf: x SolidWorks opened a dialog during import_dxf and waited",
+            "dialog_closed",
+        ),
         ("No drawing views found to dimension (pictorial ...)", "not_found"),
         (
             "This operation requires a drawing document (active document type is 1).",

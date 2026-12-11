@@ -79,6 +79,17 @@ DEFAULT_RULES: tuple[ErrorRule, ...] = (
             r"solidworks is not running",
         ),
     ),
+    ErrorRule(
+        error_type="dialog_closed",
+        hint=(
+            "SolidWorks stopped on a dialog that needs a person and the server "
+            "closed it. Check the model (rebuild_model, list_features) since "
+            "the step may be half done; avoid the option that brings up the "
+            "dialog or do that step in SolidWorks. "
+            "SOLIDWORKS_MCP_DIALOG_TIMEOUT_SECONDS sets the wait (0 waits)."
+        ),
+        patterns=(r"solidworks opened a dialog during",),
+    ),
     # Before not_supported: its "not available" pattern would also match.
     ErrorRule(
         error_type="flow_simulation_unavailable",

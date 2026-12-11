@@ -31,10 +31,12 @@ _REAL_INTEGRATION = os.getenv(
 
 # The real adapter pauses after every COM operation so live SolidWorks can
 # finish its idle-time UI work (COM pitfall #26). Fake-COM unit tests have
-# nothing to wait for; live runs keep the defaults unless overridden.
+# nothing to wait for (nor dialogs to close); live runs keep the defaults
+# unless overridden.
 if not _REAL_INTEGRATION:
     os.environ.setdefault("SOLIDWORKS_MCP_COM_SETTLE_SECONDS", "0")
     os.environ.setdefault("SOLIDWORKS_MCP_DOC_SETTLE_SECONDS", "0")
+    os.environ.setdefault("SOLIDWORKS_MCP_DIALOG_TIMEOUT_SECONDS", "0")
 
 # A non-live run must never start SolidWorks. Creating SldWorks.Application
 # from a process outside the desktop session (an SSH shell, CI) starts a hidden

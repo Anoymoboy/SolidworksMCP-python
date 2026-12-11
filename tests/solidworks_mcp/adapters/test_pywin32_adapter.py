@@ -1222,3 +1222,77 @@ def test_every_exported_mixin_is_a_base_of_the_real_adapter() -> None:
     missing = sorted(exported - {k.__name__ for k in PyWin32Adapter.__mro__})
 
     assert missing == []
+
+
+class TestDialogWatch:
+    """A dialog a call leaves unanswered is closed and named in the result."""
+
+    class _ComError(Exception):
+        pass
+
+    class _Watch:
+        def __init__(self, timeout: float) -> None:
+            self.timeout = timeout
+            self.closed: list = []
+            self.entered = False
+
+        def __enter__(self):
+            self.entered = True
+            self.closed.append(("dialog", 15.0))
+            return self
+
+        def __exit__(self, *_) -> None:
+            return None
+
+        def report(self, operation_name: str) -> str:
+            return f"SolidWorks opened a dialog during {operation_name}."
+
+    @pytest.fixture
+    def adapter(self, monkeypatch):
+        module = "solidworks_mcp.adapters.pywin32_adapter"
+        monkeypatch.setattr(f"{module}.logger", Mock())
+        monkeypatch.setattr(
+            f"{module}.pywintypes",
+            SimpleNamespace(com_error=self._ComError),
+            raising=False,
+        )
+        monkeypatch.setattr(f"{module}.PYWIN32_AVAILABLE", True)
+        monkeypatch.setattr(f"{module}.platform.system", lambda: "Windows")
+        monkeypatch.setattr(f"{module}.DialogWatch", self._Watch)
+        monkeypatch.setenv("SOLIDWORKS_MCP_DIALOG_TIMEOUT_SECONDS", "15")
+        adapter = PyWin32Adapter({})
+        adapter.swApp = None
+        return adapter
+
+    def test_a_success_carries_the_closed_dialog(self, adapter) -> None:
+        result = adapter._handle_com_operation("import_dxf", lambda: "done")
+
+        assert result.data == "done"
+        assert result.metadata == {
+            "dialogs": "SolidWorks opened a dialog during import_dxf."
+        }
+        assert adapter._watching_dialogs is False
+
+    def test_a_failure_names_the_closed_dialog(self, adapter) -> None:
+        def com_fail():
+            raise self._ComError(-1, "failed", None, None)
+
+        def fail():
+            raise RuntimeError("returned nothing")
+
+        for func in (com_fail, fail):
+            result = adapter._handle_com_operation("import_dxf", func)
+            assert result.error.endswith(
+                "SolidWorks opened a dialog during import_dxf."
+            )
+
+    def test_a_nested_call_or_a_zero_timeout_does_not_watch(
+        self, adapter, monkeypatch
+    ) -> None:
+        adapter._watching_dialogs = True
+        assert adapter._dialog_watch() is None
+        adapter._watching_dialogs = False
+        monkeypatch.setenv("SOLIDWORKS_MCP_DIALOG_TIMEOUT_SECONDS", "0")
+        assert adapter._dialog_watch() is None
+        result = adapter._handle_com_operation("add_line", lambda: 1)
+        assert result.metadata is None

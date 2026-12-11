@@ -3142,6 +3142,29 @@ SOLIDWORKS 2025, checked live:
   None for a dimension that no longer exists (and an object, case ignored,
   for one that does), which names the row.
 
+## 115. A dialog SolidWorks opens inside a call blocks only that call
+
+SOLIDWORKS 2025, checked live with `ISldWorks.SendMsgToUser2`:
+
+- **The call that raised a modal dialog does not return until it is
+  answered.** The MCP server makes every COM call on one thread, so one such
+  call froze every later tool call (a DXF import hung 13 minutes).
+- **Other COM clients are still served** while the dialog is up (a second
+  process read `GetDocumentCount` at once), so only that call is stuck.
+- **A modal dialog is a visible top-level `#32770` window of `SLDWORKS.exe`
+  whose owner (the main frame) is disabled.** Its title is usually just
+  `SOLIDWORKS`; a task dialog (`DirectUIHWND`) has no readable text, only
+  its `Button` captions.
+- **`WM_CLOSE` posted to the dialog answers it** (a Yes/No box returns
+  `swMbHitNo`, 7). Window calls are not COM, so a helper thread can do this
+  without breaking the one-apartment rule.
+- The adapter's `DialogWatch` (`adapters/solidworks/dialog_watch.py`) does
+  it: a dialog that appears during a call and stays
+  `SOLIDWORKS_MCP_DIALOG_TIMEOUT_SECONDS` (default 15; 0 waits forever) is
+  closed (`WM_CLOSE`, then a Cancel/No/Close/OK click) and the result names
+  it (`error_type: dialog_closed` when the call then fails). Dialogs already
+  up before the call are left alone.
+
 ## Operational: heavy documents can crash SolidWorks — throttle the loop
 
 Not a COM API pitfall, but it kills a batch run the same way: silently, mid-loop.

@@ -15,6 +15,7 @@ and a `hint`; some carry `data` with details. Act on `error_type`:
 | `not_supported` | The tool can't run yet. Use the one its description names. |
 | `circuit_open` | Calls are paused after repeated failures. Fix the cause (for example, close and draw the sketch again), then call `reset_circuit_breaker` with the operation, or wait out the timeout, and retry. |
 | `solidworks_unavailable` | SolidWorks closed or crashed. Tell the user; they restart it. |
+| `dialog_closed` | SolidWorks asked a question only a person can answer and the server closed the dialog. Check the model (`rebuild_model`, `list_features`), then avoid the option that brings up the dialog or ask the user to do that step. |
 | `com_member_not_found`, `com_type_mismatch`, `com_wrong_thread` | A server problem, not a modelling one. Stop and tell the user the tool, the arguments and the message. |
 
 Don't retry the same call unchanged: if it failed once with the same input,

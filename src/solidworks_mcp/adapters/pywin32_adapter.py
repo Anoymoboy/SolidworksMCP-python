@@ -102,6 +102,8 @@ from .solidworks import (
     SolidWorksWrapMixin,
     bitmap,
 )
+from .solidworks.dialog_watch import DialogWatch
+from .solidworks.dialog_watch import timeout_seconds as dialog_timeout_seconds
 from .solidworks.features import _null_callout, _select_feature_by_name
 from .solidworks.io import _byref_int
 
@@ -2306,15 +2308,22 @@ class PyWin32Adapter(
                 execution_time=0.0,
             )
         start_time = time.time()
+        watch = self._dialog_watch()
 
         try:
-            result = operation_func(*operation_args, **operation_kwargs)
+            result = self._call_watched(
+                watch, operation_func, *operation_args, **operation_kwargs
+            )
             execution_time = time.time() - start_time
             self.update_metrics(execution_time, True)
+            note = watch.report(operation_name) if watch else ""
+            if note:
+                logger.warning(note)
             return AdapterResult(
                 status=AdapterResultStatus.SUCCESS,
                 data=result,
                 execution_time=execution_time,
+                metadata={"dialogs": note} if note else None,
             )
         except pywintypes.com_error as e:
             execution_time = time.time() - start_time
@@ -2325,6 +2334,8 @@ class PyWin32Adapter(
             # with no way to see where it came from.
             logger.exception("COM operation {} failed", operation_name)
             error = f"COM error in {operation_name}: {e}"
+            if watch and watch.closed:
+                error += " " + watch.report(operation_name)
             if _com_hresult(e) in _DISCONNECT_HRESULTS:
                 error += " " + self._recover_from_disconnect()
             return AdapterResult(
@@ -2342,6 +2353,8 @@ class PyWin32Adapter(
             else:
                 logger.exception("Operation {} failed", operation_name)
             error = f"Error in {operation_name}: {e}"
+            if watch and watch.closed:
+                error += " " + watch.report(operation_name)
             # A crash mid-call is often swallowed by an ``_attempt`` and
             # surfaces as "returned nothing"; ask SolidWorks whether it is
             # still there so the error says it stopped.
@@ -2355,6 +2368,30 @@ class PyWin32Adapter(
         finally:
             # After the timing above, so execution_time stays the call itself.
             _settle_after(operation_name)
+
+    def _dialog_watch(self) -> DialogWatch | None:
+        """A watch for dialogs this call opens, or None (turned off, or nested)."""
+        if getattr(self, "_watching_dialogs", False):
+            return None
+        timeout = dialog_timeout_seconds()
+        return DialogWatch(timeout) if timeout > 0 else None
+
+    def _call_watched(
+        self,
+        watch: DialogWatch | None,
+        func: Callable[..., T],
+        *args: Any,
+        **kwargs: Any,
+    ) -> T:
+        """Run ``func`` with ``watch`` closing any dialog it leaves unanswered."""
+        if watch is None:
+            return func(*args, **kwargs)
+        self._watching_dialogs = True
+        try:
+            with watch:
+                return func(*args, **kwargs)
+        finally:
+            self._watching_dialogs = False
 
     def _solidworks_gone(self) -> bool:
         """Whether ``swApp`` answers with a disconnect HRESULT (SolidWorks stopped)."""
