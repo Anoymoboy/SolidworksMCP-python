@@ -738,9 +738,14 @@ Read-only. Every result has `study_type`. For a static study:
 `von_mises_mpa` (nodal min/max), `factor_of_safety` (`min`, SOLIDWORKS'
 automatic criterion; `null` when the material has no yield strength),
 `reaction_force_n` (the summed reactions `{x, y, z}`, which balance the applied
-loads) and `mesh` (`adaptive`, `node_count`, `element_count` of the solved mesh;
+loads; `null` with `"reactions": false`) and `mesh` (`adaptive`, `node_count`, `element_count` of the solved mesh;
 after an H-adaptive run, the final loop's). Each min/max comes with the `node`
 where it occurs.
+
+The reactions take most of the time on a fine mesh: SOLIDWORKS works them out
+at every node, about 20 s per 130 000 nodes (a 309 000-node part took 48.6 s in
+all, 2.3 s without them). Pass `"reactions": false` when the balance is already
+checked.
 
 A study with beams adds `beam_stress_mpa`, `beam_count` and `body_treatment`.
 `beam_stress_mpa` has `axial` (the normal stress along the member at the fibre
@@ -777,7 +782,9 @@ stress (MPa) at 1 to 50 `points` of a solved static study: `[x, y, z]` mm on
 a part, or `{component, point_mm}` on an assembly (in that part's own
 coordinates). Each value is read at the point's nearest mesh node, which the
 reply names (`node`, `node_mm`, `distance_mm`); a point farther from every
-node than 1 mm, or one element on a coarse mesh, is an error naming it. Probe
+node than 1 mm, or one element on a coarse mesh, is an error naming it. On a
+part a point is looked up on its nearest face, so only that face's nodes are
+read (a point inside a body falls back to the whole body). Probe
 on a surface rather than inside a body, away from fixtures and sharp
 re-entrant corners, where stress depends on the mesh, and add a mesh control
 where a value at one place matters. A frequency or buckling study, or one

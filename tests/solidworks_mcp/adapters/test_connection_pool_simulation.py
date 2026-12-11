@@ -23,7 +23,7 @@ _CALLS: dict[str, tuple[Any, ...]] = {
     ),
     "mesh_study": ("high", None, None, None),
     "run_study": (None,),
-    "get_study_results": (None,),
+    "get_study_results": (None, False),
     "set_study_beams": ("all", "beam", None, None, None, None),
     "add_gravity": ("Top Plane", False, None, None),
     "add_contact_set": (["a"], ["b"], "no_penetration", None),

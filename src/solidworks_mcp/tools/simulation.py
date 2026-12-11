@@ -893,6 +893,22 @@ class StudyInput(CompatInput):
     study: str | None = _STUDY_FIELD
 
 
+class StudyResultsInput(StudyInput):
+    """Input schema for ``get_study_results``.
+
+    Attributes:
+        study (str | None): Study name.
+        reactions (bool): Whether to read the summed reaction force.
+    """
+
+    reactions: bool = Field(
+        default=True,
+        description="Read the summed reaction force (reaction_force_n). "
+        "SolidWorks works it out at every mesh node, about 20 s per 130 000 "
+        "nodes; pass false on a fine mesh when you do not need the balance check",
+    )
+
+
 _PROJECT_FIELD = Field(
     default=None,
     description="Flow project name; the active project when omitted "
@@ -2110,19 +2126,20 @@ async def register_simulation_tools(
         )
 
     @mcp.tool()
-    async def get_study_results(input_data: StudyInput | None = None) -> dict[str, Any]:
+    async def get_study_results(
+        input_data: StudyResultsInput | None = None,
+    ) -> dict[str, Any]:
         """Read a solved simulation study's key results: displacement and stress, frequencies, buckling factors, temperatures or fatigue life.
 
         Check them against a hand estimate. Needs: a solved study. Read-only. Returns: `data` with
         `study_type`, `mesh` and, for a static study, `displacement_mm`
         (`max_resultant`, min/max of `ux`, `uy`, `uz`), `von_mises_mpa`,
-        `factor_of_safety` (`min`) and `reaction_force_n` (summed `{x, y, z}`); on
-        an assembly also `component_stress` (each component's
-        `von_mises_max_mpa` with its `node`, and `displacement_max_mm`).
-        Beams add `beam_stress_mpa` (`axial`, `bending_dir1`, `bending_dir2`,
-        `worst_case`), `beam_count` and `body_treatment`; with beams only von
-        Mises and the factor of safety are left out, and on a mixed study they
-        are the solids' (`von_mises_scope`). A frequency study gives `modes`
+        `factor_of_safety` (`min`) and `reaction_force_n` (summed `{x, y, z}`;
+        null with `reactions: false`, much quicker on a fine mesh); on an
+        assembly also `component_stress` (per component `von_mises_max_mpa`,
+        `displacement_max_mm`). Beams add `beam_stress_mpa`, `beam_count` and
+        `body_treatment`; with beams only, von Mises and the factor of safety
+        are left out (mixed: the solids', `von_mises_scope`). A frequency study gives `modes`
         (`frequency_hz`, `angular_rad_s`, `period_s`, `mass_participation`) and
         `cumulative_mass_participation`. A buckling study gives `modes`
         (`load_factor`) and `critical_load_factor`, the lowest positive: the
@@ -2131,14 +2148,16 @@ async def register_simulation_tools(
         `heat_flux_w_m2` (transient: `history`).
 
         Args:
-            input_data: Optional: `study` (the active one).
+            input_data: Optional: `study` (the active one) and `reactions` (true).
 
         Returns:
             dict[str, Any]: The results.
         """
-        input_data = normalize_input(input_data or StudyInput(), StudyInput)
+        input_data = normalize_input(
+            input_data or StudyResultsInput(), StudyResultsInput
+        )
         _supports("get_study_results")
-        result = await adapter.get_study_results(input_data.study)
+        result = await adapter.get_study_results(input_data.study, input_data.reactions)
         require_success(result, context="Failed to read the study results")
         data = result.data or {}
         if data.get("study_type") == "fatigue":

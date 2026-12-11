@@ -120,6 +120,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Results and model reads are much quicker on big models.**
+  - `get_study_results` takes `reactions: false` to skip the summed reaction
+    force, which SolidWorks works out at every mesh node: on a 309 000-node
+    part the read took 48.3 s with it and 2.3 s without.
+  - `probe_study_results` on a part reads only the face nearest each point
+    instead of the whole body: 1.8 s instead of 24 s on that part, with the
+    same node and values. A point inside a body still reads the body.
+  - Assembly component stress reads two arrays per component, not five.
+  - COM method flags are set the first time a method is used instead of for
+    every method of the interface up front: `list_model_dimensions` went from
+    5.4 s to 1.5 s, and every tool that walks features, faces or components
+    gains the same way.
 - **`get_model_info` reports whether the model needs a rebuild.**
   `rebuild_status` was always null: it was read with `GetRebuildStatus`,
   which SolidWorks does not have. It now comes from

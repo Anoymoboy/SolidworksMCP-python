@@ -1574,7 +1574,9 @@ class SolidWorksSimulationMixin:
 
         return self._sim("run_study", _run)
 
-    async def get_study_results(self, study: str | None = None) -> Any:
+    async def get_study_results(
+        self, study: str | None = None, reactions: bool = True
+    ) -> Any:
         """See ``SolidWorksAdapter.get_study_results``."""
         failure = study_doc_problem(self, "get_study_results")
         if failure:
@@ -1669,10 +1671,16 @@ class SolidWorksSimulationMixin:
                     _out_int(),
                 )
             )
-            reactions = sess._try(
-                lambda: results.GetReactionForcesAndMoments(
-                    0, null, _REACTIONS_N, _out_int()
+            # The slowest read here: SolidWorks works out a reaction at
+            # every node, selection or not (20 s on 132 000 nodes).
+            raw_reactions = (
+                sess._try(
+                    lambda: results.GetReactionForcesAndMoments(
+                        0, null, _REACTIONS_N, _out_int()
+                    )
                 )
+                if reactions
+                else None
             )
             mesh = sess._try(lambda: target.Mesh)
             solved_mesh = {
@@ -1681,7 +1689,7 @@ class SolidWorksSimulationMixin:
                 "element_count": sess._try(lambda: int(mesh.ElementCount)),
             }
             payload = results_payload(
-                displacement, von_mises, fos, reactions=reactions, mesh=solved_mesh
+                displacement, von_mises, fos, reactions=raw_reactions, mesh=solved_mesh
             )
             treatment, beams = study_beam_treatment(sess, target)
             if beams:

@@ -1415,13 +1415,13 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
         )
 
     async def get_study_results(
-        self, study: str | None = None
+        self, study: str | None = None, reactions: bool = True
     ) -> AdapterResult[dict[str, Any]]:
         """Read a simulation study's results through circuit breaker."""
         return await self._execute_with_circuit_breaker(
             "get_study_results",
-            lambda: self.adapter.get_study_results(study),
-            input_dict={"study": study},
+            lambda: self.adapter.get_study_results(study, reactions),
+            input_dict={"study": study, "reactions": reactions},
             error_results_are_failures=False,
         )
 

@@ -232,6 +232,8 @@ async def test_c049_style_study() -> None:
     results = (await adapter.get_study_results()).data
     assert results["reaction_force_n"] == {"x": -10.0, "y": -10.0, "z": -10.0}
     assert results["mesh"]["adaptive"] == "h"
+    skipped = (await adapter.get_study_results(reactions=False)).data
+    assert skipped["reaction_force_n"] is None
     assert results["mesh"]["node_count"] == 8 * 10000  # refined from the first mesh
     listed = (await adapter.list_studies()).data["studies"][0]
     assert listed["adaptive"] == "h" and listed["body_treatment"] == "solid"

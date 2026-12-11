@@ -212,6 +212,71 @@ def _flagged_interfaces(obj: Any) -> set[str]:
     return names
 
 
+#: Instance attribute holding the method names still to flag on first use.
+_PENDING = "_sw_pending_methods_"
+#: Lazily-flagging subclass per dispatch class (see ``_defer``).
+_lazy_classes: dict[type, type] = {}
+
+
+def _lazy_class(base: type) -> type:
+    """``base`` with a ``__getattr__`` that flags a pending name on first use."""
+    cls = _lazy_classes.get(base)
+    if cls is None:
+        base_getattr = base.__getattr__  # type: ignore[attr-defined]
+
+        def __getattr__(self: Any, name: str) -> Any:
+            pending = self.__dict__.get(_PENDING)
+            if pending is not None and name in pending:
+                pending.discard(name)
+                try:
+                    self._FlagAsMethod(name)
+                except Exception:
+                    # Not on this dispatch's real interface: the plain lookup
+                    # below answers, as it would have after eager flagging.
+                    pass
+            return base_getattr(self, name)
+
+        cls = type(
+            base.__name__,
+            (base,),
+            {"__getattr__": __getattr__, "__module__": base.__module__},
+        )
+        _lazy_classes[base] = cls
+    return cls
+
+
+def _defer(obj: Any, names: set[str]) -> bool:
+    """Flag ``names`` on ``obj`` when first used instead of now.
+
+    Each ``_FlagAsMethod`` is a ``GetIDsOfNames`` round trip to SolidWorks
+    (about 2 ms), and an interface has around 100 methods, so flagging them
+    all up front cost about 0.2 s per object: walking a 21-feature tree spent
+    4.9 of its 5.3 s there. SolidWorks gives pywin32 no type info, so DISPIDs
+    cannot be shared between objects either. Instead the object's class is
+    swapped for a subclass whose ``__getattr__`` (which pywin32 consults
+    before its method map) flags a pending name the first time it is read,
+    which is exactly when the up-front flag would have mattered.
+
+    Returns:
+        bool: False when ``obj`` is not a pywin32-style dispatch (no
+        ``_FlagAsMethod``/``__getattr__`` on its class, or no ``__dict__``);
+        the caller then flags eagerly.
+    """
+    base = type(obj)
+    if base in _lazy_classes.values():
+        obj.__dict__[_PENDING].update(names)
+        return True
+    if not (
+        hasattr(base, "_FlagAsMethod")
+        and hasattr(base, "__getattr__")
+        and isinstance(getattr(obj, "__dict__", None), dict)
+    ):
+        return False
+    object.__setattr__(obj, "__class__", _lazy_class(base))
+    obj.__dict__[_PENDING] = set(names)
+    return True
+
+
 def flag_methods(obj: Any, *interfaces: str) -> int:
     """Flag SW methods on ``obj`` so pywin32 dispatches them as methods,
     not properties.
@@ -245,6 +310,10 @@ def flag_methods(obj: Any, *interfaces: str) -> int:
     names: set[str] = set()
     for iface in new_interfaces:
         names.update(_interface_methods.get(iface, ()))
+
+    if _defer(obj, names):
+        already.update(new_interfaces)
+        return len(names)
 
     flagged = 0
     for name in names:
