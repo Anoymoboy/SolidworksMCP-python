@@ -14,6 +14,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Dialogs no longer freeze the server.** A SolidWorks dialog that a call
+  opens and nobody answers (an import option box, a question) is closed
+  after `SOLIDWORKS_MCP_DIALOG_TIMEOUT_SECONDS` (default 15; 0 waits), and
+  the result names it, its buttons and the step it interrupted
+  (`error_type: dialog_closed` when the step then fails). Before, every
+  later tool call waited behind it.
 - **Codex and the ChatGPT desktop app** as setup clients (`--client codex`):
   setup writes a `[mcp_servers.solidworks]` table into
   `~/.codex/config.toml` (or `$CODEX_HOME`), which both read, with a 60 s

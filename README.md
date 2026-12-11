@@ -290,7 +290,7 @@ Set these in your client's `env` block for the server. Every `SOLIDWORKS_MCP_<FI
 | `SOLIDWORKS_MCP_DOCS_INDEX_AUTO_REFRESH` | `true` | Rebuild a stale index automatically. |
 | `SOLIDWORKS_MCP_DOCS_INDEX_MAX_AGE_DAYS` | `21` | Age after which the index counts as stale. |
 
-**Pacing.** `SOLIDWORKS_MCP_COM_SETTLE_SECONDS` (default 0.25) and `SOLIDWORKS_MCP_DOC_SETTLE_SECONDS` (default 1.0) set the pause after each call and after opening or closing a document.
+**Pacing.** `SOLIDWORKS_MCP_COM_SETTLE_SECONDS` (default 0.25) and `SOLIDWORKS_MCP_DOC_SETTLE_SECONDS` (default 1.0) set the pause after each call and after opening or closing a document. `SOLIDWORKS_MCP_DIALOG_TIMEOUT_SECONDS` (default 15) is how long a dialog SolidWorks opens during a call may wait for an answer before the server closes it; 0 waits forever.
 
 </details>
 

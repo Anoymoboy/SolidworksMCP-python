@@ -268,6 +268,16 @@ updated 2026-04-24.
 - **Fix:** restart SolidWorks (close other programs that drive it first).
   Restarting the MCP server alone does not help.
 
+### 15. A tool call hangs, then returns `dialog_closed`
+
+- **Cause:** the call made SolidWorks open a modal dialog (import options, a
+  question, a version notice) that waits for a person. Since 2026-12-11 the
+  adapter's dialog watch closes it after
+  `SOLIDWORKS_MCP_DIALOG_TIMEOUT_SECONDS` (default 15) and names it in the
+  result; before that the whole server waited (COM pitfall #115).
+- **Fix:** check the model, then avoid the option that raises the dialog.
+  Set the timeout to 0 to leave dialogs for a person to answer.
+
 > **Full COM pitfall catalogue for LLM agents:** `docs/agents/com-api-pitfalls.md`
 
 ### Decision order when starting a debug session
