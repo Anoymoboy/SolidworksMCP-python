@@ -120,6 +120,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Gaps the robot-arm runs hit.**
+  - `create_part` and `create_assembly` name the new document (`name` used
+    to be ignored: parts stayed `Part12`).
+  - `import_dxf` right after `create_part` closes that empty part and gives
+    the import its name (`replaced_part`), instead of leaving it open
+    beside the import; SolidWorks only imports into a new document.
+  - `create_extrusion` extrudes the sketch `sketch_name` names, now
+    optional; it used to extrude the sketch closed last whatever the name.
+    An unknown name is `not_found` and lists the part's sketches.
+  - A rebuild that fails on the Equations folder lists each equation that
+    names a deleted dimension or an undefined variable
+    (`broken_equations`) and names them in the hint.
+  - A call that fails because SolidWorks crashed mid-call (seen as
+    "OpenDoc6 returned nothing") now says SolidWorks stopped and
+    reconnects, as a disconnect error already did.
+  - `auto_explode` says that SolidWorks strings a big assembly out in one
+    line, and points to `add_explode_step`.
 - **Results and model reads are much quicker on big models.**
   - `get_study_results` takes `reactions: false` to skip the summed reaction
     force, which SolidWorks works out at every mesh node: on a 309 000-node

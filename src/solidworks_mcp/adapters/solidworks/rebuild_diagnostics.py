@@ -148,6 +148,10 @@ _TYPE_HINTS: dict[str, str] = {
         "The reference plane lost the face/plane it was defined from. Redefine "
         "it from existing geometry."
     ),
+    "EqnFolder": (
+        "An equation does not evaluate: check each with list_equations, then "
+        "fix it with edit_equation or remove it with delete_equation."
+    ),
 }
 
 #: Readable names for GetTypeName2 values used in descriptions.
@@ -157,6 +161,7 @@ _TYPE_LABELS: dict[str, str] = {
     "Cut": "Cut-extrude",
     "ProfileFeature": "Sketch",
     "RefPlane": "Reference plane",
+    "EqnFolder": "Equations folder",
 }
 
 _EMPTY_SKETCH_HINT = (

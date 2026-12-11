@@ -61,7 +61,7 @@ Create a new, empty part document and make it active, ready for `create_sketch`.
 
 | Parameter | Type | Required | Default | Description |
 |-----------|------|----------|---------|-------------|
-| `name` | `str` | ✅ | `` | Name for the new part |
+| `name` | `str` | ✅ | `` | The document's title until it is saved (`SetTitle2`) |
 | `template` | `str?` | — | `None` | Template file path for the new part |
 | `units` | `str?` | — | `None` | Document units |
 | `material` | `str?` | — | `None` | Material name |
@@ -213,7 +213,9 @@ component moved (`moved_mm`) and which ones did (`moved`); a call that
 moves nothing is an error.
 
 Two boxes mated 30 mm apart along z: one moved 33.2 mm along z and the
-other stayed put (measured live).
+other stayed put (measured live). On a big assembly SOLIDWORKS strings the
+parts out along one line (13 parts spread about 1.6 m in one run); use
+`add_explode_step` for a compact layout.
 
 ---
 
@@ -272,7 +274,7 @@ Extrude the sketch you just closed into a solid boss, added to the active part.
 
 | Parameter | Type | Required | Default | Description |
 |-----------|------|----------|---------|-------------|
-| `sketch_name` | `str` | ✅ | `` | Sketch name to extrude |
+| `sketch_name` | `str?` | — | `None` | The sketch to extrude, used or not; left out, the sketch `exit_sketch` closed last. An unknown name is `not_found` and lists the part's sketches |
 | `depth` | `float` | ✅ | `` | Extrusion depth in millimeters |
 | `direction` | `str` | — | `blind` | Extrusion direction |
 | `reverse` | `bool?` | — | `None` | Reverse direction alias |

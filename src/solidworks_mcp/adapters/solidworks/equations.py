@@ -380,6 +380,70 @@ def read_rows(adapter: Any, mgr: Any) -> list[dict[str, Any]]:
     return rows
 
 
+def missing_names(
+    entry: dict[str, Any],
+    rows: list[dict[str, Any]],
+    exists: Callable[[str], bool],
+) -> list[str]:
+    """The names an equation uses that the part no longer has.
+
+    A dimension (``D1@Boss-Extrude1``) is missing when SOLIDWORKS cannot find
+    it, as after its feature was deleted; a plain name when no row defines
+    it as a variable. File properties (``SW-Mass@...``) are not checked.
+    """
+    variables = {str(r["name"]).lower() for r in rows if r["global_variable"]}
+    names = references(entry["equation"])
+    if entry["name"] and not entry["global_variable"]:
+        names = [entry["name"], *names]
+    missing: list[str] = []
+    for name in names:
+        if name in missing or name.lower() in variables:
+            continue
+        if "@" not in name:
+            missing.append(name)
+        elif not name.upper().startswith("SW-") and not exists(name):
+            missing.append(name)
+    return missing
+
+
+def broken_rows(adapter: Any) -> list[dict[str, Any]]:
+    """The equations that name a dimension or variable the part does not have."""
+    from .com_utils import flag
+
+    rows = read_rows(adapter, manager(adapter))
+    model = _model(adapter)
+    flag(adapter, model, "Parameter")
+
+    def exists(name: str) -> bool:
+        return adapter._attempt(lambda: model.Parameter(name)) is not None
+
+    broken = []
+    for entry in rows:
+        missing = missing_names(entry, rows, exists)
+        if missing:
+            broken.append(
+                {
+                    "index": entry["index"],
+                    "equation": entry["equation"],
+                    "missing": missing,
+                }
+            )
+    return broken
+
+
+def broken_hint(broken: list[dict[str, Any]]) -> str:
+    """The rebuild hint naming each broken equation."""
+    rows = "; ".join(
+        f"row {b['index']} {b['equation']} (no {', '.join(b['missing'])})"
+        for b in broken
+    )
+    return (
+        f"These equations name what the part no longer has: {rows}. Point each "
+        "at an existing dimension or variable with edit_equation, or remove it "
+        "with delete_equation (list_model_dimensions gives the names)."
+    )
+
+
 def rebuild(adapter: Any) -> list[dict[str, Any]]:
     """Rebuild, then read the equations again."""
     model = _model(adapter)

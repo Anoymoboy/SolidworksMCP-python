@@ -1084,6 +1084,50 @@ class TestStaleHandleRecovery:
         assert adapter._session_coordinator.reattach() is False
         assert adapter.swApp == "dead app"
 
+    def test_a_swallowed_crash_says_solidworks_stopped(
+        self, adapter, monkeypatch
+    ) -> None:
+        def revision():
+            raise self._ComError(-2147023174)
+
+        adapter.swApp = SimpleNamespace(RevisionNumber=revision)
+        self._running(monkeypatch, None)
+
+        def load():
+            raise Exception("Could not load 'a.SLDPRT' - OpenDoc6 returned nothing.")
+
+        result = adapter._handle_com_operation("insert_component", load)
+
+        assert "OpenDoc6 returned nothing" in result.error
+        assert "SolidWorks is not running" in result.error
+        assert adapter.currentModel is None
+
+    def test_a_plain_failure_with_solidworks_alive_is_unchanged(self, adapter) -> None:
+        def refuse():
+            raise self._ComError(-2147352571)
+
+        adapter.swApp = SimpleNamespace(RevisionNumber=refuse)
+        for app in (adapter.swApp, None, SimpleNamespace(RevisionNumber="33")):
+            adapter.swApp = app
+            result = adapter._handle_com_operation("add_line", self._fails)
+            assert result.error == "Error in add_line: bad"
+        adapter.swApp = SimpleNamespace(RevisionNumber=lambda: 1 / 0)
+        assert not adapter._solidworks_gone()
+
+    def test_not_found_does_not_ask_solidworks(self, adapter) -> None:
+        asked = []
+        adapter.swApp = SimpleNamespace(RevisionNumber=lambda: asked.append(1))
+        result = adapter._handle_com_operation("find", self._missing)
+        assert result.error == "Error in find: none" and not asked
+
+    @staticmethod
+    def _fails():
+        raise ValueError("bad")
+
+    @staticmethod
+    def _missing():
+        raise LookupError("none")
+
     def test_other_com_errors_keep_the_handle(self, adapter) -> None:
         def mismatch():
             raise self._ComError(-2147352571)  # DISP_E_TYPEMISMATCH

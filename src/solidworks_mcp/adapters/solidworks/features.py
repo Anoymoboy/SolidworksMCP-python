@@ -515,6 +515,9 @@ def _create_extrusion_impl(
                 f"Unsupported thin_side {normalized.thin_side!r}; use one of: "
                 + ", ".join(_THIN_SIDES)
             )
+        sketch = _select_sketch_to_extrude(
+            adapter, getattr(params, "sketch_name", None)
+        )
         feature_manager = adapter.currentModel.FeatureManager
         t0 = adapter.constants.get("swStartSketchPlane", 0)
         end_name, t1 = _extrusion_end_condition(
@@ -647,6 +650,7 @@ def _create_extrusion_impl(
                 "thin_side": normalized.thin_side if normalized.thin_feature else None,
                 "both_directions": normalized.both_directions,
                 "end_condition": end_name,
+                "sketch": sketch,
             },
             properties={"created": datetime.now().isoformat()},
         )
@@ -655,6 +659,45 @@ def _create_extrusion_impl(
         AdapterResult[SolidWorksFeature],
         adapter._handle_com_operation("create_extrusion", _extrusion_operation),
     )
+
+
+def _select_sketch_to_extrude(adapter: Any, name: Any) -> str | None:
+    """Select the sketch an extrusion names, so that one is extruded.
+
+    Without a name SolidWorks extrudes the sketch closed last, as before.
+
+    Args:
+        adapter: The connected adapter.
+        name: The sketch name given, or None.
+
+    Returns:
+        str | None: The sketch's name as the tree spells it, or None.
+
+    Raises:
+        LookupError: No sketch has that name; the message lists the sketches.
+        Exception: SolidWorks would not select it.
+    """
+    wanted = str(name).strip() if name is not None else ""
+    if not wanted:
+        return None
+    names = _profile_feature_names(adapter)
+    real = next((n for n in names if n.lower() == wanted.lower()), None)
+    if real is None:
+        raise LookupError(
+            f"No sketch named {wanted!r} in the part. Sketches: "
+            + (", ".join(names) or "none")
+        )
+    model = adapter.currentModel
+    adapter._attempt(lambda: model.ClearSelection2(True))
+    selected = adapter._attempt(
+        lambda: model.Extension.SelectByID2(
+            real, "SKETCH", 0.0, 0.0, 0.0, False, 0, _null_callout(), 0
+        )
+    )
+    if not selected:
+        raise Exception(f"SolidWorks would not select sketch {real!r} to extrude.")
+    adapter._last_sketch_name = real
+    return real
 
 
 def _create_revolve_impl(

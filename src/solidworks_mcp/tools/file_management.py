@@ -1178,10 +1178,13 @@ async def register_file_management_tools(
         For a profile drawn in another CAD tool: the lines, arcs and splines
         land in a sketch of a new part (on the Front Plane), in the file's
         `unit`. Check `size_mm` against the drawing, then `create_extrusion`
-        uses the sketch. Needs: the file on disk. Changes: opens a new part
-        (and writes `save_as` when given). Returns: `data` with `sketch`,
-        `segments` (counts by kind), `segment_count`, `size_mm` (width,
-        height), `title` and `saved_as`.
+        uses the sketch. SolidWorks only imports into a new document: an empty,
+        unsaved part active beforehand (from `create_part`) is closed and its
+        name given to the import (`replaced_part`); its units are not kept.
+        Needs: the file on disk. Changes: opens a new part (and writes
+        `save_as` when given). Returns: `data` with `sketch`, `segments`
+        (counts by kind), `segment_count`, `size_mm` (width, height),
+        `title`, `replaced_part` and `saved_as`.
 
         Args:
             input_data: `file_path` is required; `unit` and `save_as`

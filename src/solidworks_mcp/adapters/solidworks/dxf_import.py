@@ -134,6 +134,32 @@ def sketch_names(adapter: Any, doc: Any) -> list[str]:
     return [n for n in names if n]
 
 
+_UNREAD = object()
+
+
+def empty_new_part(adapter: Any, doc: Any) -> str | None:
+    """The title of ``doc`` when it is a new, never-saved part with nothing in it.
+
+    SolidWorks can only import a DXF into a new document, so the empty part
+    a caller made just before (``create_part``) is replaced. Anything else
+    (an assembly, a saved file, a sketch, a body, a read that failed) is
+    left alone.
+    """
+    from .com_utils import flag
+
+    if doc is None:
+        return None
+    flag(adapter, doc, "GetType", "GetPathName", "GetTitle", "GetBodies2")
+    if adapter._attempt(lambda: int(doc.GetType())) != 1:
+        return None
+    if adapter._attempt(lambda: str(doc.GetPathName() or "")) != "":
+        return None
+    bodies = adapter._attempt(lambda: doc.GetBodies2(-1, False), default=_UNREAD)
+    if bodies is _UNREAD or bodies or sketch_names(adapter, doc):
+        return None
+    return adapter._attempt(lambda: str(doc.GetTitle())) or None
+
+
 class SolidWorksDxfImportMixin:
     """DXF and DWG files as part sketches."""
 
@@ -183,6 +209,7 @@ class SolidWorksDxfImportMixin:
                     "SOLIDWORKS did not take the import settings (part sketch, "
                     f"{request['unit']})."
                 )
+            empty = empty_new_part(self, self.currentModel)
             template = self._resolve_template_path([8, 0, 1, 2, 3], ".prtdot")
             if template:
                 self._attempt(lambda: setattr(data, "DocumentTemplate", template))
@@ -207,7 +234,13 @@ class SolidWorksDxfImportMixin:
                     f"{os.path.basename(request['path'])!r} imported with no sketch "
                     "(nothing the importer could read)."
                 )
+            if empty:
+                flag(self, app, "CloseDoc")
+                flag(self, doc, "SetTitle2")
+                self._attempt(lambda: app.CloseDoc(empty))
+                self._attempt(lambda: doc.SetTitle2(empty))
             return {
+                "replaced_part": empty,
                 "title": self._attempt(lambda: str(doc.GetTitle())),
                 "format": request["format"],
                 "unit": request["unit"],

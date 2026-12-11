@@ -9662,6 +9662,7 @@ class MockSolidWorksAdapter(
                 "format": request["format"],
                 "unit": request["unit"],
                 "sketch": "Model",
+                "replaced_part": None,
                 "saved_as": request["save_as"],
                 "segments": {"line": 4, "arc": 1},
                 "segment_count": 5,

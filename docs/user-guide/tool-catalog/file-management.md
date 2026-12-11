@@ -265,6 +265,9 @@ Import a 2-D DXF or DWG file into a new part as a sketch (on the Front
 Plane), in the file's `unit` (mm, cm, m, in or ft). The reply counts the
 segments by kind and gives the sketch's `size_mm`; the sketch is selected,
 so `create_extrusion` builds from it next. `save_as` writes a `.sldprt`.
+SOLIDWORKS imports only into a new document: an empty, unsaved part that
+was active (just made by `create_part`) is closed and its name given to the
+import (`replaced_part`).
 
 | Parameter | Type | Required | Default | Description |
 |-----------|------|----------|---------|-------------|

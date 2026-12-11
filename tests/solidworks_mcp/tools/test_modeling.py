@@ -1892,12 +1892,12 @@ class TestModelingCoverage:
         with pytest.raises(ValueError, match="depth must be positive"):
             CreateExtrusionInput(sketch_name="Sketch1", depth=-1.0)
 
-    def test_create_extrusion_input_empty_sketch_name_raises(self):
-        """Line 136 — empty sketch_name raises ValueError."""
+    def test_create_extrusion_input_blank_sketch_name_means_the_last(self):
+        """A blank or missing sketch_name extrudes the sketch closed last."""
         from solidworks_mcp.tools.modeling import CreateExtrusionInput
 
-        with pytest.raises(ValueError, match="sketch_name is required"):
-            CreateExtrusionInput(sketch_name="   ", depth=5.0)
+        assert CreateExtrusionInput(sketch_name="   ", depth=5.0).sketch_name is None
+        assert CreateExtrusionInput(depth=5.0).sketch_name is None
 
     @pytest.mark.asyncio
     async def test_close_model_exception(self):
