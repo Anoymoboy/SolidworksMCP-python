@@ -1256,6 +1256,8 @@ class TestDialogWatch:
             SimpleNamespace(com_error=self._ComError),
             raising=False,
         )
+        monkeypatch.setattr(f"{module}.PYWIN32_AVAILABLE", True)
+        monkeypatch.setattr(f"{module}.platform.system", lambda: "Windows")
         monkeypatch.setattr(f"{module}.DialogWatch", self._Watch)
         monkeypatch.setenv("SOLIDWORKS_MCP_DIALOG_TIMEOUT_SECONDS", "15")
         adapter = PyWin32Adapter({})
