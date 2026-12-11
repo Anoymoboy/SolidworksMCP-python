@@ -345,3 +345,33 @@ async def test_no_manager_and_no_part(
 
     assert none.error == "SOLIDWORKS returned no equation manager for the part."
     assert "requires an active part document" in (assembly.error or "")
+
+
+def test_broken_rows_name_what_the_part_lost(part: _Mixin) -> None:
+    """A deleted feature left the Equations folder failing with no row named."""
+    doc = part.currentModel
+    doc.mgr.texts = [
+        '"Width" = 60',
+        '"D1@Boss-Extrude1" = "Width"',
+        '"d1@sketch1" = "Height" / 2 + "Height"',
+        '"Mass" = "SW-Mass@Part1.SLDPRT"',
+    ]
+    doc.Parameter = lambda name: object() if name.lower() == "d1@sketch1" else None
+
+    broken = eq.broken_rows(part)
+
+    assert broken == [
+        {
+            "index": 1,
+            "equation": '"D1@Boss-Extrude1" = "Width"',
+            "missing": ["D1@Boss-Extrude1"],
+        },
+        {
+            "index": 2,
+            "equation": '"d1@sketch1" = "Height" / 2 + "Height"',
+            "missing": ["Height"],
+        },
+    ]
+    hint = eq.broken_hint(broken)
+    assert 'row 1 "D1@Boss-Extrude1" = "Width" (no D1@Boss-Extrude1)' in hint
+    assert "(no Height)" in hint and "edit_equation" in hint

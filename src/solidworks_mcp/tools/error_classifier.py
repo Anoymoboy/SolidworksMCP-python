@@ -192,6 +192,15 @@ DEFAULT_RULES: tuple[ErrorRule, ...] = (
         patterns=(r"No configuration named",),
     ),
     ErrorRule(
+        error_type="not_found",
+        hint=(
+            "Name a sketch the part has: the message lists them, earliest "
+            "first (names match ignoring case); leave sketch_name out to use "
+            "the sketch exit_sketch closed last."
+        ),
+        patterns=(r"No sketch named .* in the part",),
+    ),
+    ErrorRule(
         error_type=INVALID_INPUT,
         hint=(
             "Configurations: give a new name for add_configuration; to delete "

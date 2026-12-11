@@ -2341,14 +2341,33 @@ class PyWin32Adapter(
                 logger.warning("Operation {} found nothing: {}", operation_name, e)
             else:
                 logger.exception("Operation {} failed", operation_name)
+            error = f"Error in {operation_name}: {e}"
+            # A crash mid-call is often swallowed by an ``_attempt`` and
+            # surfaces as "returned nothing"; ask SolidWorks whether it is
+            # still there so the error says it stopped.
+            if not isinstance(e, LookupError) and self._solidworks_gone():
+                error += " " + self._recover_from_disconnect()
             return AdapterResult(
                 status=AdapterResultStatus.ERROR,
-                error=f"Error in {operation_name}: {e}",
+                error=error,
                 execution_time=execution_time,
             )
         finally:
             # After the timing above, so execution_time stays the call itself.
             _settle_after(operation_name)
+
+    def _solidworks_gone(self) -> bool:
+        """Whether ``swApp`` answers with a disconnect HRESULT (SolidWorks stopped)."""
+        app = self.swApp
+        if app is None:
+            return False
+        try:
+            self._get_attr_or_call(app, "RevisionNumber")
+        except pywintypes.com_error as exc:
+            return _com_hresult(exc) in _DISCONNECT_HRESULTS
+        except Exception:
+            return False
+        return False
 
     def _recover_from_disconnect(self) -> str:
         """Rebind to the running SolidWorks after a disconnect HRESULT.

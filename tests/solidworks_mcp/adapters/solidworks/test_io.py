@@ -272,6 +272,41 @@ async def test_create_part_units_are_validated_and_failures_recorded(
     assert created.data.properties["units_error"] == "readback mismatch"
 
 
+class _TitledDoc:
+    """A new document whose title SetTitle2 changes, unless it is taken."""
+
+    def __init__(self, title: str) -> None:
+        self.title = title
+
+    def SetTitle2(self, name: str) -> bool:
+        if name == "Taken":
+            raise RuntimeError("title in use")
+        self.title = name
+        return True
+
+
+class _TitleHarness(_DocsHarness):
+    def _read_model_title(self, model) -> str:
+        return model.title
+
+
+@pytest.mark.asyncio
+async def test_a_new_document_takes_the_name_given(monkeypatch) -> None:
+    monkeypatch.setattr(_io_module._sw_type_info, "flagged", lambda obj, *_: obj)
+    app = SimpleNamespace(
+        NewPart=lambda: _TitledDoc("Part7"), NewAssembly=lambda: _TitledDoc("Assem3")
+    )
+    harness = _TitleHarness(None, app)
+
+    part = await harness.create_part(name=" Bracket ")
+    assembly = await harness.create_assembly(name="Arm")
+    unnamed = await harness.create_part(name="  ")
+    taken = await harness.create_part(name="Taken")
+
+    assert part.data.name == "Bracket" and assembly.data.name == "Arm"
+    assert unnamed.data.name == "Part7" and taken.data.name == "Part7"
+
+
 @pytest.mark.asyncio
 async def test_get_dimension_reports_an_unreadable_value() -> None:
     def _no_value(*_a):
@@ -4459,3 +4494,30 @@ async def test_export_image_with_an_unreadable_size(monkeypatch, tmp_path) -> No
 
     assert result.is_success, result.error
     assert result.data["dimensions"] == "unknown"
+
+
+def test_a_failing_equations_folder_names_its_broken_rows(monkeypatch) -> None:
+    from solidworks_mcp.adapters.solidworks import equations
+
+    broken = [
+        {
+            "index": 1,
+            "equation": '"D1@Boss-Extrude1" = 12',
+            "missing": ["D1@Boss-Extrude1"],
+        }
+    ]
+    adapter = _IOHarness(None)
+    adapter._attempt = lambda fn, default=None: fn()
+    entries = [
+        {"type": "EqnFolder", "hint": "generic"},
+        {"type": "ICE", "hint": "extrude"},
+    ]
+    monkeypatch.setattr(equations, "broken_rows", lambda a: broken)
+    _io_module._name_broken_equations(adapter, entries)
+    assert entries[0]["broken_equations"] == broken
+    assert "row 1" in entries[0]["hint"] and entries[1]["hint"] == "extrude"
+
+    unread = [{"type": "EqnFolder", "hint": "generic"}]
+    monkeypatch.setattr(equations, "broken_rows", lambda a: [])
+    _io_module._name_broken_equations(adapter, unread)
+    assert unread == [{"type": "EqnFolder", "hint": "generic"}]

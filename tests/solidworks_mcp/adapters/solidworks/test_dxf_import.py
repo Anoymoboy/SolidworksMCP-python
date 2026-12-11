@@ -89,12 +89,17 @@ class _Doc:
         self.first = _Feature("Origin", "OriginProfileFeature", tail)
         self.saved: list[str] = []
         self.picked: list[str] = []
+        self.title = "Part1"
 
     def GetType(self) -> int:  # noqa: N802
         return self.kind
 
     def GetTitle(self) -> str:  # noqa: N802
-        return "Part1"
+        return self.title
+
+    def SetTitle2(self, title: str) -> bool:  # noqa: N802
+        self.title = title
+        return True
 
     def FirstFeature(self) -> Any:  # noqa: N802
         return self.first
@@ -118,6 +123,10 @@ class _App:
         self.doc = _Doc() if doc == "default" else doc
         self.data = SimpleNamespace(DocumentTemplate="") if data == "default" else data
         self.loaded: list[tuple[Any, ...]] = []
+        self.closed: list[str] = []
+
+    def CloseDoc(self, title: str) -> None:  # noqa: N802
+        self.closed.append(title)
 
     def GetImportFileData(self, path: str) -> Any:  # noqa: N802
         return self.data
@@ -198,6 +207,7 @@ async def test_an_import(dxf: dict[str, Any], tmp_path: Any) -> None:
         "format": "DXF",
         "unit": "mm",
         "sketch": "Model",
+        "replaced_part": None,
         "saved_as": target,
         "segments": {"line": 1},
         "segment_count": 1,
@@ -255,3 +265,60 @@ def test_put_and_get_use_invoke(monkeypatch: pytest.MonkeyPatch) -> None:
 
     assert calls == [(1, 0, 4, 0, "", 2), (2, 0, 2, 1, "")]
     assert got == 7
+
+
+class _NewPart:
+    """An unsaved part as create_part leaves it: the origin and nothing else."""
+
+    def __init__(self, path: str = "", kind: int = 1, bodies: Any = None) -> None:
+        self.path, self.kind, self.bodies = path, kind, bodies
+
+    def GetType(self) -> int:  # noqa: N802
+        return self.kind
+
+    def GetPathName(self) -> str:  # noqa: N802
+        return self.path
+
+    def GetBodies2(self, kind: int, visible_only: bool) -> Any:  # noqa: N802
+        if self.bodies == "unreadable":
+            raise RuntimeError("no bodies")
+        return self.bodies
+
+    def GetTitle(self) -> str:  # noqa: N802
+        return "Bracket"
+
+    def FirstFeature(self) -> Any:  # noqa: N802
+        return _Feature("Origin", "OriginProfileFeature")
+
+
+@pytest.mark.asyncio
+async def test_an_empty_new_part_is_replaced_and_keeps_its_name(
+    dxf: dict[str, Any],
+) -> None:
+    """SolidWorks imports into a new document; the empty one made first went spare."""
+    adapter = _Adapter()
+    adapter.currentModel = _NewPart()
+
+    made = await adapter.import_dxf(dxf["path"])
+
+    assert made.data["replaced_part"] == "Bracket"
+    assert made.data["title"] == "Bracket"
+    assert adapter.swApp.closed == ["Bracket"]
+    assert adapter.currentModel is adapter.swApp.doc
+
+
+def test_only_an_empty_unsaved_part_counts() -> None:
+    adapter = _Adapter()
+    with_sketch = _Doc()
+    with_sketch.GetPathName = lambda: ""  # type: ignore[attr-defined]
+    with_sketch.GetBodies2 = lambda *a: None  # type: ignore[attr-defined]
+    kept = [
+        None,
+        _NewPart(path="C:/parts/bracket.sldprt"),
+        _NewPart(kind=2),
+        _NewPart(bodies=("body",)),
+        _NewPart(bodies="unreadable"),
+        with_sketch,
+    ]
+    assert [dx.empty_new_part(adapter, doc) for doc in kept] == [None] * len(kept)
+    assert dx.empty_new_part(adapter, _NewPart()) == "Bracket"

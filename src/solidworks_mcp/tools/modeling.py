@@ -197,13 +197,20 @@ class CreateExtrusionInput(CompatInput):
         merge_result (bool): The merge result value.
         reverse (bool | None): The reverse value.
         reverse_direction (bool): The reverse direction value.
-        sketch_name (str): The sketch name value.
+        sketch_name (str | None): The sketch to extrude; the one closed last
+            when left out.
         thin_feature (bool): The thin feature value.
         thin_thickness (float | None): The thin thickness value.
         thin_side (str): The side a thin wall grows on.
     """
 
-    sketch_name: str = Field(description="Sketch name to extrude")
+    sketch_name: str | None = Field(
+        default=None,
+        description=(
+            "The sketch to extrude, e.g. 'Sketch2'; left out, the sketch "
+            "`exit_sketch` closed last"
+        ),
+    )
     depth: float = Field(description="Extrusion depth in millimeters")
     direction: str = Field(default="blind", description="Extrusion direction")
     reverse: bool | None = Field(default=None, description="Reverse direction alias")
@@ -248,12 +255,13 @@ class CreateExtrusionInput(CompatInput):
             None: None.
 
         Raises:
-            ValueError: Sketch_name is required.
+            ValueError: A depth that is not positive, or a thin wall with no
+                thickness.
         """
         if self.depth <= 0:
             raise ValueError("depth must be positive")
-        if not self.sketch_name.strip():
-            raise ValueError("sketch_name is required")
+        if self.sketch_name is not None and not self.sketch_name.strip():
+            self.sketch_name = None
         if self.reverse is not None:
             self.reverse_direction = self.reverse
         if self.thin_feature and not (self.thin_thickness and self.thin_thickness > 0):
@@ -1438,9 +1446,10 @@ async def register_modeling_tools(
         feature.
 
         Args:
-            input_data: The part. `name` is required (used in the reply; SolidWorks
-                names the document); `template` and `units` (mm, cm, m, in, ft) have
-                defaults, and `material` is not used.
+            input_data: The part. `name` is required: the document's title
+                until it is saved (the reply gives the title SolidWorks kept);
+                `template` and `units` (mm, cm, m, in, ft) have defaults, and
+                `material` is not used.
 
         Returns:
             dict[str, Any]: The new part.
@@ -1566,7 +1575,9 @@ async def register_modeling_tools(
         """Extrude the sketch you just closed into a solid boss, added to the active part.
 
         Use it after `exit_sketch`; to remove material, use `create_cut_extrude`. It
-        extrudes the sketch `exit_sketch` closed, whatever `sketch_name` says. End
+        extrudes `sketch_name` (any sketch in the part, used or not), or the sketch
+        `exit_sketch` closed last when that is left out; an unknown name is
+        not_found and lists the sketches. End
         conditions: Blind (default), MidPlane, ThroughAll, UpToNext; `both_directions`
         means MidPlane. With `thin_feature` and `thin_thickness` it makes a wall from the
         sketch's outline, and an open chain works (a bent plate from its centreline).
@@ -1577,7 +1588,7 @@ async def register_modeling_tools(
         left out when the model can't be read).
 
         Args:
-            input_data: The extrusion. `sketch_name` and `depth` (mm) are required;
+            input_data: The extrusion. `depth` (mm) is required; `sketch_name`,
                 `end_condition`, `both_directions`, `reverse_direction`,
                 `draft_angle`, `thin_feature`/`thin_thickness` and `merge_result`
                 have defaults.
@@ -1599,6 +1610,7 @@ async def register_modeling_tools(
             merge_result=input_data.merge_result,
             feature_scope=False,
             auto_select=True,
+            sketch_name=input_data.sketch_name,
         )
 
         before = await _read_summary(adapter)
@@ -1611,7 +1623,7 @@ async def register_modeling_tools(
         applied = _result_value(feature, "parameters", default=None) or {}
         extrusion: dict[str, Any] = {
             "name": name,
-            "sketch": input_data.sketch_name,
+            "sketch": applied.get("sketch") or input_data.sketch_name,
             "depth": input_data.depth,
             "end_condition": applied.get("end_condition")
             or ("MidPlane" if input_data.both_directions else input_data.end_condition),
@@ -2488,8 +2500,10 @@ async def register_modeling_tools(
     async def auto_explode() -> dict[str, Any]:
         """Explode the active assembly automatically: SOLIDWORKS moves the parts apart along their mates.
 
-        A quick exploded view without choosing components or distances; for
-        exact moves use `add_explode_step` instead. Refused while the
+        A quick exploded view without choosing components or distances.
+        SOLIDWORKS strings the parts out along the mate directions, often in
+        one long line: 13 parts spread about 1.6 m. For a compact, readable
+        layout use `add_explode_step` per component instead. Refused while the
         assembly already has explode steps (delete them first). The move is
         read from the components' positions, and a call that moves nothing
         is an error. Needs: an open assembly with two or more components.

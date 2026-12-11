@@ -94,7 +94,8 @@ To turn a feature off without deleting it, `suppress_feature`. After
    For an exploded view: `add_explode_step` (components, an axis such as
    `x` or `-z`, `distance_mm`), `list_explode_steps`, `set_exploded`
    (false to collapse) and `delete_explode_step`; `auto_explode` lets
-   SOLIDWORKS choose the moves (only while there are no steps).
+   SOLIDWORKS choose the moves (only while there are no steps); it strings
+   a big assembly out in one long line, so use steps for a drawing.
    `add_exploded_view` starts another, empty view (a partial explode);
    steps go into the current view. Each configuration has its own views
    (`add_configuration` works on assemblies): `set_exploded` with `view`

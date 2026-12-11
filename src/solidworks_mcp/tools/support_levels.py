@@ -309,9 +309,7 @@ SUPPORT_LEVELS: dict[str, Support] = {
     "create_axis": _STABLE,
     "create_cut_extrude": _STABLE,
     "create_drawing": _beta("`model_path` and `sheet_format` are ignored."),
-    "create_extrusion": _beta(
-        "`sketch_name` and `direction` are ignored; it extrudes the sketch closed last."
-    ),
+    "create_extrusion": _beta("`direction` is ignored; use `end_condition`."),
     "create_loft": _STABLE,
     "create_part": _beta("`material` is ignored; use `set_material`."),
     "create_reference_plane": _STABLE,

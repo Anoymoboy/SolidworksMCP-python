@@ -3119,6 +3119,29 @@ part, SOLIDWORKS 2025:
   earlier version. All results and plots are available." box, and
   `ICWStudy.Results` waited for it (25 min, until the test timed out).
 
+## 114. New-document titles, DXF imports, extruding a named sketch, broken equations
+
+SOLIDWORKS 2025, checked live:
+
+- **`IModelDoc2.SetTitle2(name)`** renames a new, never-saved document
+  (`GetTitle` then reads it, and it is the file name offered on the first
+  save). `create_part` / `create_assembly` used to drop `name`.
+- **DXF/DWG import always opens a new document.** `ISldWorks.LoadFile4`
+  does, and so does `IFeatureManager.InsertDwgOrDxfFile2(path, data)`: with
+  Front Plane selected and every `ImportMethod` (0-3) it returned nothing and
+  opened `PartN` or `DrawN - Model` instead of adding a sketch to the active
+  part. `import_dxf` therefore closes the empty part `create_part` just made
+  and gives the import its title.
+- **Extruding a sketch other than the last one:** select it first
+  (`SelectByID2(name, "SKETCH", ...)`), then `FeatureExtrusion3`; a sketch
+  another feature already uses extrudes again (a shared sketch).
+- **A deleted feature breaks the equation that drove it:** the rebuild
+  reports only the Equations folder (`EqnFolder`, `swFeatureErrorUnknown`),
+  and `IEquationMgr.Value(i)` keeps the old value. `IEquationMgr.Status` and
+  `EvaluateAll` give -1 with no row. `IModelDoc2.Parameter(name)` returns
+  None for a dimension that no longer exists (and an object, case ignored,
+  for one that does), which names the row.
+
 ## Operational: heavy documents can crash SolidWorks — throttle the loop
 
 Not a COM API pitfall, but it kills a batch run the same way: silently, mid-loop.

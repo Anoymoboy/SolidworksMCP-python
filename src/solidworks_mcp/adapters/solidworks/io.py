@@ -1345,6 +1345,21 @@ class SolidWorksIOMixin:
             raise Exception(f"Template not found: {path}")
         return path
 
+    def _set_title(self, model: Any, name: str | None) -> None:
+        """Give a new, unsaved document ``name`` as its title, if one is given.
+
+        A title SolidWorks refuses (one already open, say) leaves its own;
+        the reply reads the title back either way.
+        """
+        if name is None or not str(name).strip():
+            return
+        adapter = self._adapter(self)
+        adapter._attempt(
+            lambda: _sw_type_info.flagged(model, "IModelDoc2").SetTitle2(
+                str(name).strip()
+            )
+        )
+
     def _read_model_title(self, model: Any) -> str:
         """Read a model title regardless of COM exposing method or property.
 
@@ -1546,7 +1561,9 @@ class SolidWorksIOMixin:
         """Create a new part document and set it as active.
 
         Args:
-            name: Reserved for future naming policy.
+            name: Title for the new, unsaved document (``SetTitle2``); it
+                becomes the file name on the first save. SolidWorks' own
+                title (``Part12``) when empty or refused.
             units: Optional linear unit system for the new part - ``mm``,
                 ``cm``, ``m``, ``in`` or ``ft`` (aliases such as ``inch``
                 accepted). Applied after creation; the outcome is recorded
@@ -1579,7 +1596,6 @@ class SolidWorksIOMixin:
 
         def _create() -> SolidWorksModel:
             """Create a new part."""
-            _ = name
             model = None
             app = adapter.swApp
             if app is None:
@@ -1611,6 +1627,7 @@ class SolidWorksIOMixin:
 
             adapter._attempt(lambda: _sw_type_info.flag_doc(model, 1), default=0)
             adapter.currentModel = model
+            self._set_title(model, name)
             title = self._read_model_title(model)
             properties: dict[str, Any] = {"created": datetime.now().isoformat()}
             if unit_token is not None:
@@ -1640,7 +1657,7 @@ class SolidWorksIOMixin:
         """Create a new assembly document and set it as active.
 
         Args:
-            name: Reserved for future naming policy.
+            name: Title for the new, unsaved document, as for a part.
             template: Optional ``.asmdot`` path. When given the assembly is
                 made from it with ``NewDocument``; otherwise ``NewAssembly``
                 and then the user-preference default templates are tried.
@@ -1656,7 +1673,6 @@ class SolidWorksIOMixin:
 
         def _create() -> SolidWorksModel:
             """Create a new assembly."""
-            _ = name
             model = None
             app = adapter.swApp
             if app is None:
@@ -1688,6 +1704,7 @@ class SolidWorksIOMixin:
 
             adapter._attempt(lambda: _sw_type_info.flag_doc(model, 2), default=0)
             adapter.currentModel = model
+            self._set_title(model, name)
             title = self._read_model_title(model)
             return SolidWorksModel(
                 path="",
@@ -2040,6 +2057,7 @@ class SolidWorksIOMixin:
             # back to a generic failure when SolidWorks names none.
             rebuilt = bool(model.ForceRebuild3(top_level_only))
             entries = [explain(i) for i in collect_rebuild_issues(adapter, model)]
+            _name_broken_equations(adapter, entries)
             error_count, warning_count, summary = summarize(entries)
             if not rebuilt and not error_count:
                 # Keep any warnings in data; only the cause is unnamed.
@@ -3887,3 +3905,21 @@ class SolidWorksIOMixin:
             AdapterResult[dict[str, Any]],
             adapter._handle_com_operation("check_interference", _check),
         )
+
+
+def _name_broken_equations(adapter: Any, entries: list[dict[str, Any]]) -> None:
+    """Give a failing Equations folder the rows that broke it.
+
+    SolidWorks reports the folder alone (``swFeatureErrorUnknown``); each
+    equation naming a deleted dimension or an undefined variable is listed
+    under ``broken_equations`` and named in the hint.
+    """
+    from .equations import broken_hint, broken_rows
+
+    for entry in entries:
+        if entry["type"] != "EqnFolder":
+            continue
+        broken = adapter._attempt(lambda: broken_rows(adapter), default=None)
+        if broken:
+            entry["broken_equations"] = broken
+            entry["hint"] = broken_hint(broken)

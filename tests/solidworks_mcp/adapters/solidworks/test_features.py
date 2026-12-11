@@ -3530,3 +3530,75 @@ class TestAddFilletVolumeCheck:
 
         assert await adapter.add_fillet(1.0, ["0,0,0"]) is failed
         adapter.get_mass_properties.assert_awaited_once()
+
+
+def _two_sketch_part(selected: list[tuple], select_ok: bool = True) -> SimpleNamespace:
+    second = SimpleNamespace(
+        GetTypeName2=lambda: "ProfileFeature",
+        Name="Sketch2",
+        GetNextFeature=lambda: None,
+    )
+    first = SimpleNamespace(
+        GetTypeName2=lambda: "ProfileFeature",
+        Name="Sketch1",
+        GetNextFeature=lambda: second,
+    )
+    return SimpleNamespace(
+        FirstFeature=first,
+        ClearSelection2=lambda *_a: True,
+        Extension=SimpleNamespace(
+            SelectByID2=lambda *a: selected.append(a[:2]) or select_ok
+        ),
+    )
+
+
+def test_an_extrusion_extrudes_the_sketch_it_names() -> None:
+    """sketch_name used to be ignored: the sketch closed last was extruded."""
+    selected: list[tuple] = []
+    adapter = _extrusion_adapter(
+        FeatureExtrusion3=lambda *a: SimpleNamespace(Name="Boss-Extrude2")
+    )
+    part = _two_sketch_part(selected)
+    part.FeatureManager = adapter.currentModel.FeatureManager
+    adapter.currentModel = part
+    adapter._last_sketch_name = "Sketch2"
+
+    result = features._create_extrusion_impl(
+        adapter, ExtrusionParameters(depth=5.0, sketch_name=" sketch1 ")
+    )
+
+    assert result.is_success, result.error
+    assert selected == [("Sketch1", "SKETCH")]
+    assert result.data.parameters["sketch"] == "Sketch1"
+    assert adapter._last_sketch_name == "Sketch1"
+
+
+def test_an_unknown_or_unselectable_sketch_is_refused() -> None:
+    made = Mock()
+    adapter = _extrusion_adapter(FeatureExtrusion3=made)
+    part = _two_sketch_part([])
+    part.FeatureManager = adapter.currentModel.FeatureManager
+    adapter.currentModel = part
+
+    unknown = features._create_extrusion_impl(
+        adapter, ExtrusionParameters(depth=5.0, sketch_name="Profile")
+    )
+    part.Extension.SelectByID2 = lambda *a: False
+    refused = features._create_extrusion_impl(
+        adapter, ExtrusionParameters(depth=5.0, sketch_name="Sketch2")
+    )
+
+    assert "No sketch named 'Profile' in the part. Sketches: Sketch1, Sketch2" in (
+        unknown.error or ""
+    )
+    assert "would not select sketch 'Sketch2'" in (refused.error or "")
+    made.assert_not_called()
+
+
+def test_no_sketch_name_leaves_the_selection_alone() -> None:
+    adapter = _FakeFeatureAdapter()
+    adapter.currentModel = SimpleNamespace(FirstFeature=None)
+    assert features._select_sketch_to_extrude(adapter, None) is None
+    assert features._select_sketch_to_extrude(adapter, "  ") is None
+    with pytest.raises(LookupError, match="Sketches: none"):
+        features._select_sketch_to_extrude(adapter, "Sketch1")
