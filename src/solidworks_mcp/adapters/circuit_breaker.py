@@ -3229,7 +3229,13 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
     # Assembly operations
 
     async def insert_component(
-        self, file_path: str, x: float = 0.0, y: float = 0.0, z: float = 0.0
+        self,
+        file_path: str,
+        x: float = 0.0,
+        y: float = 0.0,
+        z: float = 0.0,
+        rotation: list[float] | None = None,
+        anchor: str = "center",
     ) -> AdapterResult[dict[str, Any]]:
         """Insert component through circuit breaker.
 
@@ -3238,14 +3244,56 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
             x (float): X position in millimetres. Defaults to 0.0.
             y (float): Y position in millimetres. Defaults to 0.0.
             z (float): Z position in millimetres. Defaults to 0.0.
+            rotation (list[float] | None): Degrees about the assembly X, Y, Z.
+            anchor (str): ``center`` (bounding-box centre) or ``origin``.
 
         Returns:
             AdapterResult[dict[str, Any]]: The result produced by the operation.
         """
         return await self._execute_with_circuit_breaker(
             "insert_component",
-            lambda: self.adapter.insert_component(file_path, x, y, z),
-            input_dict={"file_path": file_path, "x": x, "y": y, "z": z},
+            lambda: self.adapter.insert_component(file_path, x, y, z, rotation, anchor),
+            input_dict={
+                "file_path": file_path,
+                "x": x,
+                "y": y,
+                "z": z,
+                "rotation": rotation,
+                "anchor": anchor,
+            },
+        )
+
+    async def get_component_transform(
+        self, component: str
+    ) -> AdapterResult[dict[str, Any]]:
+        """get_component_transform through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "get_component_transform",
+            lambda: self.adapter.get_component_transform(component),
+            input_dict={"component": component},
+            error_results_are_failures=False,
+        )
+
+    async def set_component_transform(
+        self,
+        component: str,
+        position_mm: list[float] | None = None,
+        rotation_deg: list[float] | None = None,
+        anchor: str = "center",
+    ) -> AdapterResult[dict[str, Any]]:
+        """set_component_transform through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "set_component_transform",
+            lambda: self.adapter.set_component_transform(
+                component, position_mm, rotation_deg, anchor
+            ),
+            input_dict={
+                "component": component,
+                "position_mm": position_mm,
+                "rotation_deg": rotation_deg,
+                "anchor": anchor,
+            },
+            error_results_are_failures=False,
         )
 
     async def list_components(self) -> AdapterResult[list[str]]:

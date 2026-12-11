@@ -1,8 +1,8 @@
 {
  "tools": {
-  "total": 352,
+  "total": 354,
   "by_level": {
-   "stable": 312,
+   "stable": 314,
    "beta": 21,
    "experimental": 9,
    "planned": 10
@@ -1465,6 +1465,13 @@
     "summary": "Measure each component of the active assembly: mass, volume, density and centre of mass."
    },
    {
+    "name": "get_component_transform",
+    "family": "modeling",
+    "level": "stable",
+    "reason": "",
+    "summary": "Read where an assembly component sits: its origin, centre and rotation."
+   },
+   {
     "name": "get_custom_properties",
     "family": "engineering_data",
     "level": "stable",
@@ -2179,6 +2186,13 @@
     "summary": "Fix or float a component of the active assembly, or make a sub-assembly rigid or flexible."
    },
    {
+    "name": "set_component_transform",
+    "family": "modeling",
+    "level": "stable",
+    "reason": "",
+    "summary": "Move and turn an assembly component to an exact position and rotation."
+   },
+   {
     "name": "set_custom_property",
     "family": "engineering_data",
     "level": "stable",
@@ -2481,7 +2495,7 @@
    "total": 2838
   },
   "api": {
-   "covered": 535,
+   "covered": 536,
    "total": 5985
   },
   "interfaces": [

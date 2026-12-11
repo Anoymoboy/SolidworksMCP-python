@@ -249,7 +249,8 @@ fluid); its reply gives the range.
 assembly. A face is `{"component": "<instance>", "point_mm": [x, y, z]}`,
 the point in **that part's** coordinates, as `add_mate` takes it;
 `list_faces` with `component` reports such points. `insert_component`
-places a part's centre (bounding box) at the given point, not its origin.
+places a part's centre (bounding box) at the given point unless `anchor:
+origin` is given.
 
 - **Materials:** `set_study_material` with `component` sets one part; without
   it, every part.

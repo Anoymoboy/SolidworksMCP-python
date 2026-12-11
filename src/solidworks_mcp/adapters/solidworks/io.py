@@ -254,6 +254,38 @@ def _component_transforms(adapter: Any, assembly: Any) -> dict[str, tuple[float,
     return snapshot
 
 
+def _place_inserted(
+    adapter: Any,
+    assembly: Any,
+    name: str,
+    target_mm: list[float],
+    rotation: list[float] | None,
+    anchor: str,
+) -> dict[str, Any] | None:
+    """Turn/move a just-inserted component as asked and read its placement.
+
+    ``AddComponent`` put the bounding-box centre at ``target_mm`` unturned,
+    so the centre in the part's own coordinates is ``target - origin``.
+    Returns ``None`` when the component cannot be found or read.
+    """
+    from . import component_transform as _ct
+
+    component = dict(_component_pairs(adapter, assembly)).get(name)
+    if component is None:
+        return None
+    component = _sw_type_info.flagged(component, "IComponent2")
+    try:
+        _, origin = _ct.read_placement(adapter, component)
+    except ValueError:
+        return None
+    center = [target_mm[k] - origin[k] for k in range(3)]
+    if rotation is not None or anchor == "origin":
+        matrix = _ct.rotation_matrix(rotation or [0.0, 0.0, 0.0])
+        new_origin = _ct.placement(target_mm, matrix, anchor, center)
+        _ct.write_placement(adapter, component, matrix, new_origin)
+    return _ct.report(adapter, name, component, center)
+
+
 class _ByrefFallback:
     """Stand-in for a byref VARIANT when pywin32 is unavailable.
 
@@ -2644,9 +2676,21 @@ class SolidWorksIOMixin:
         )
 
     async def insert_component(
-        self, file_path: str, x: float = 0.0, y: float = 0.0, z: float = 0.0
+        self,
+        file_path: str,
+        x: float = 0.0,
+        y: float = 0.0,
+        z: float = 0.0,
+        rotation: list[float] | None = None,
+        anchor: str = "center",
     ) -> AdapterResult[dict[str, Any]]:
         """Insert a part or sub-assembly into the active assembly.
+
+        ``AddComponent`` puts the part's bounding-box centre at ``(x, y, z)``.
+        With ``anchor="origin"`` or a ``rotation`` ([rx, ry, rz] degrees
+        about the assembly X, Y, Z axes) the component is then moved through
+        ``Transform2`` so that point (its centre or its origin) lands there,
+        turned as asked. The reply's ``transform`` reads the placement back.
 
         Wraps ``IAssemblyDoc::AddComponent4(CompName, ConfigName, X, Y, Z)``,
         falling back to ``AddComponent5``.  Position is in **millimetres**.
@@ -2665,6 +2709,8 @@ class SolidWorksIOMixin:
             x (float): X position in millimetres.
             y (float): Y position in millimetres.
             z (float): Z position in millimetres.
+            rotation (list[float] | None): Degrees about X, Y, Z.
+            anchor (str): ``center`` (bounding-box centre) or ``origin``.
 
         Returns:
             AdapterResult[dict[str, Any]]: Component name and before/after
@@ -2678,7 +2724,14 @@ class SolidWorksIOMixin:
 
             await adapter.insert_component(r"C:\\parts\\bracket.sldprt", 0, 0, 0)
         """
+        from . import component_transform as _ct
+
         adapter = self._adapter(self)
+        try:
+            turn = _ct.rotation_request(rotation)
+            anchor = _ct.anchor_request(anchor)
+        except ValueError as exc:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
         if not adapter.currentModel:
             return AdapterResult(
                 status=AdapterResultStatus.ERROR, error="No active model"
@@ -2772,10 +2825,15 @@ class SolidWorksIOMixin:
                 )
 
             added = [n for n in after if n not in before]
+            name = added[-1] if added else after[-1]
+            placed = _place_inserted(adapter, assembly, name, [x, y, z], turn, anchor)
             return {
-                "component": added[-1] if added else after[-1],
+                "component": name,
                 "file_path": path,
                 "position": {"x": x, "y": y, "z": z},
+                "anchor": anchor,
+                "rotation": turn,
+                "transform": placed,
                 "components_before": len(before),
                 "components_after": len(after),
             }

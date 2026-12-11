@@ -14,6 +14,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Component placement.** `insert_component` takes `rotation` ([rx, ry, rz]
+  degrees about the assembly axes) and `anchor` (`center`, SolidWorks' own
+  bounding-box rule and still the default, or `origin`), and its reply reads
+  the placement back. New `set_component_transform` moves and turns a
+  component (the fixed one too) and says when mates hold it;
+  `get_component_transform` reads origin, centre, rotation and axes.
+
 - **Dialogs no longer freeze the server.** A SolidWorks dialog that a call
   opens and nobody answers (an import option box, a question) is closed
   after `SOLIDWORKS_MCP_DIALOG_TIMEOUT_SECONDS` (default 15; 0 waits), and

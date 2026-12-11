@@ -2954,7 +2954,13 @@ class SolidWorksAdapter(ABC):
 
     # Assembly Operations
     async def insert_component(
-        self, file_path: str, x: float = 0.0, y: float = 0.0, z: float = 0.0
+        self,
+        file_path: str,
+        x: float = 0.0,
+        y: float = 0.0,
+        z: float = 0.0,
+        rotation: list[float] | None = None,
+        anchor: str = "center",
     ) -> AdapterResult[dict[str, Any]]:
         """Insert a part or sub-assembly into the active assembly.
 
@@ -2963,6 +2969,8 @@ class SolidWorksAdapter(ABC):
             x (float): X position in millimetres. Defaults to 0.0.
             y (float): Y position in millimetres. Defaults to 0.0.
             z (float): Z position in millimetres. Defaults to 0.0.
+            rotation (list[float] | None): Degrees about the assembly X, Y, Z.
+            anchor (str): ``center`` (bounding-box centre) or ``origin``.
 
         Returns:
             AdapterResult[dict[str, Any]]: Component name and counts, or error.
@@ -2971,6 +2979,37 @@ class SolidWorksAdapter(ABC):
             status=AdapterResultStatus.ERROR,
             error="insert_component is not implemented by this adapter",
         )
+
+    async def get_component_transform(
+        self, component: str
+    ) -> AdapterResult[dict[str, Any]]:
+        """Where an assembly component sits: origin, centre, rotation, fixed.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``origin_mm``, ``center_mm``,
+            ``rotation_deg`` ([rx, ry, rz] about X, Y, Z), ``axes`` and
+            ``fixed``.
+        """
+        return self._not_implemented("get_component_transform")
+
+    async def set_component_transform(
+        self,
+        component: str,
+        position_mm: list[float] | None = None,
+        rotation_deg: list[float] | None = None,
+        anchor: str = "center",
+    ) -> AdapterResult[dict[str, Any]]:
+        """Move and turn an assembly component; the placement is read back.
+
+        ``position_mm`` is where the ``anchor`` (``center`` or ``origin``)
+        goes, ``None`` keeping it; ``rotation_deg`` is [rx, ry, rz] about the
+        assembly X, Y, Z axes, ``None`` keeping the rotation.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: The placement after, ``before``,
+            ``asked`` and ``moved_as_asked`` (false when mates hold it).
+        """
+        return self._not_implemented("set_component_transform")
 
     async def list_components(self) -> AdapterResult[list[str]]:
         """List the top-level components of the active assembly.

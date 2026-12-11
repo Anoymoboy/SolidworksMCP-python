@@ -823,7 +823,9 @@ class TestConnectionPoolAdapterExtras:
             async def activate_document(self, title_or_path):
                 return _ok({"activated": title_or_path})
 
-            async def insert_component(self, file_path, x=0.0, y=0.0, z=0.0):
+            async def insert_component(
+                self, file_path, x=0.0, y=0.0, z=0.0, rotation=None, anchor="center"
+            ):
                 return _ok({"file_path": file_path})
 
             async def list_components(self):
