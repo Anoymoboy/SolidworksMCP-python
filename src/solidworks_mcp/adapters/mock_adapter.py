@@ -3382,7 +3382,7 @@ class MockSolidWorksAdapter(
         return {}
 
     async def get_study_results(
-        self, study: str | None = None
+        self, study: str | None = None, reactions: bool = True
     ) -> AdapterResult[dict[str, Any]]:
         """Mock results of a solved study."""
         from .solidworks.simulation import results_payload
@@ -3443,7 +3443,7 @@ class MockSolidWorksAdapter(
             {k: raw[k] for k in ("ux", "uy", "uz", "ures")},
             raw["von_mises"],
             raw["fos"],
-            reactions=raw.get("reactions"),
+            reactions=raw.get("reactions") if reactions else None,
             mesh={
                 "adaptive": entry.get("adaptive", "none"),
                 "node_count": entry["mesh"]["node_count"],

@@ -151,6 +151,8 @@ async def test_the_workflow_through_the_tools(
     results = await tools["get_study_results"]()
     assert results["message"] == "Max displacement 0.0005 mm; max von Mises 10.0 MPa"
     assert "execution_time" in results
+    skipped = await tools["get_study_results"]({"reactions": False})
+    assert skipped["data"]["reaction_force_n"] is None
 
 
 @pytest.mark.asyncio
@@ -211,7 +213,7 @@ async def test_frequency_and_buckling_results_through_the_tools(
         "applied loads"
     )
 
-    async def tension(study: Any = None) -> AdapterResult:
+    async def tension(study: Any = None, reactions: bool = True) -> AdapterResult:
         return AdapterResult(
             status=AdapterResultStatus.SUCCESS,
             data={
@@ -487,7 +489,7 @@ async def test_beam_results_message(mcp_server, mock_adapter, mock_config) -> No
     assert only["message"].endswith("max beam stress (worst case) 1.0 MPa")
     from solidworks_mcp.adapters.base import AdapterResult, AdapterResultStatus
 
-    async def unread(study: Any = None) -> AdapterResult:
+    async def unread(study: Any = None, reactions: bool = True) -> AdapterResult:
         return AdapterResult(
             status=AdapterResultStatus.SUCCESS,
             data={"study": "Frame", "beam_stress_mpa": {"worst_case": None}},

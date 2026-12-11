@@ -985,6 +985,14 @@ async def test_run_and_results() -> None:
         "element_count": 7294,
     }
 
+    def no_reactions(*_a: Any) -> Any:
+        raise AssertionError("reactions were read")
+
+    study.Results.GetReactionForcesAndMoments = no_reactions
+    skipped = (await adapter.get_study_results(reactions=False)).data
+    assert skipped["reaction_force_n"] is None
+    assert skipped["von_mises_mpa"]["max"]["value"] == 14.1954
+
     study.Results = _Results(fos=False)
     assert (await adapter.get_study_results()).data["factor_of_safety"]["min"] is None
 

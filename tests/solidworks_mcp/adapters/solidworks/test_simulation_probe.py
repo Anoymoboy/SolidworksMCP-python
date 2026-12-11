@@ -328,3 +328,106 @@ async def test_probe_study_results_through_the_mixin(
     assert "non-empty list" in (bad.error or "")
     assert "is not on the model" in (off.error or "")
     assert no_doc.error == "No active model"
+
+
+# ---- nearest-face route (parts) -------------------------------------------------------
+
+
+class _Face:
+    """A planar face at y = ``y_m``; ``broken`` faces fail to answer."""
+
+    def __init__(self, y_m: float, broken: bool = False) -> None:
+        self.y_m, self.broken = y_m, broken
+
+    def GetClosestPointOn(self, x: float, y: float, z: float) -> Any:  # noqa: N802
+        if self.broken:
+            raise RuntimeError("no answer")
+        return (x, self.y_m, z, 0.0)
+
+
+class _Body:
+    def __init__(self, faces: list[Any]) -> None:
+        self.faces = faces
+
+    def GetFaces(self) -> Any:  # noqa: N802
+        return self.faces
+
+
+def _face_part(monkeypatch: pytest.MonkeyPatch) -> tuple[Any, Any, Any]:
+    side, far, broken = _Face(0.005), _Face(-0.005), _Face(0.0, broken=True)
+    body = _Body([broken, far, side])
+    monkeypatch.setattr(
+        probe, "model_entities", lambda adapter: [("body 1", body, None)]
+    )
+    return body, side, far
+
+
+class _FaceMesh(_Mesh):
+    def __init__(self, nodes: dict[Any, list[float]]) -> None:
+        super().__init__()
+        self.nodes, self.asked = nodes, []
+
+    def GetNodeDataFromEntity(self, entity: Any, count: Any) -> Any:  # noqa: N802
+        self.asked.append(entity)
+        return self.nodes[entity]
+
+
+class _FaceResults:
+    def __init__(self) -> None:
+        self.entities: list[Any] = []
+
+    def GetDisplacementForEntities(self, comp, step, plane, ents, units, err):  # noqa: ANN001, ANN201, N802
+        self.entities.append(ents[0])
+        return [5, 0.1, 6, 0.2]
+
+    def GetStressForEntities2(self, by_node, comp, step, plane, ents, units, err):  # noqa: ANN001, ANN201, N802
+        return [5, 7.0, 6, 8.0]
+
+
+def test_a_surface_point_is_read_from_its_face_only(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    body, side, far = _face_part(monkeypatch)
+    mesh = _FaceMesh({side: [5, 0.05, 0.005, 0.0], body: [5, 0.05, 0.005, 0.0]})
+    study = SimpleNamespace(Name="S", AnalysisType=0, Results=_FaceResults(), Mesh=mesh)
+
+    rows = probe.probe_points(
+        _Sess(), object(), study, [[50.0, 5.0, 0.0], [50.0, 5.2, 0.0]]
+    )
+
+    assert [r["node"] for r in rows] == [5, 5]
+    assert rows[0]["von_mises_mpa"] == 7.0 and rows[0]["displacement_mm"]["ux"] == 0.1
+    assert mesh.asked == [side]  # one face read for both points, never the body
+    assert set(study.Results.entities) == {side}
+
+
+def test_a_point_inside_the_body_falls_back_to_the_body(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    body, side, far = _face_part(monkeypatch)
+    mesh = _FaceMesh(
+        {
+            side: [5, 0.05, 0.005, 0.0],
+            far: [9, 0.05, -0.005, 0.0],
+            body: [5, 0.05, 0.005, 0.0, 6, 0.05, 0.0, 0.0],
+        }
+    )
+    study = SimpleNamespace(Name="S", AnalysisType=0, Results=_FaceResults(), Mesh=mesh)
+
+    rows = probe.probe_points(_Sess(), object(), study, [[50.0, 0.0, 0.0]])
+
+    assert rows[0]["node"] == 6 and rows[0]["von_mises_mpa"] == 8.0
+    assert body in mesh.asked
+    assert study.Results.entities[-1] is body
+
+
+def test_part_faces_skips_a_body_that_gives_no_faces() -> None:
+    def no_faces() -> Any:
+        raise RuntimeError("no faces")
+
+    entities = [("body 1", SimpleNamespace(GetFaces=no_faces), None)]
+    assert probe.part_faces(_Sess(), entities) == []
+    assert (
+        probe.nearest_face(_Sess(), [("f", _Face(0.0, broken=True))], [0.0, 0.0, 0.0])
+        is None
+    )

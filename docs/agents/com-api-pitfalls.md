@@ -3093,6 +3093,32 @@ Read the `IModelDocExtension.NeedsRebuild2` **property** (no parentheses):
 after the depth's `SystemValue` was changed with no rebuild; 0 again after
 `EditRebuild3`.
 
+## 113. What makes reads slow: reactions, whole-body arrays, up-front flags
+
+Measured on a 10 x 10 x 100 mm bar at 1 mm (131 863 nodes) and a 309 275-node
+part, SOLIDWORKS 2025:
+
+- **`ICWResults.GetReactionForcesAndMoments(0, null, 0, err)`** took 20.5 s
+  on the bar: nine values for every node (1 186 767). The time is spent in
+  SOLIDWORKS: `GetReactionForcesAndMomentsWithSelections` with only the
+  fixture's face took the same 20.4 s and still returned every node, and a
+  second call is not cached. Every other read in `get_study_results` was
+  under 0.4 s (`GetMinMaxFactorOfSafety` 0.29 s whatever the criterion).
+- **Whole-body arrays:** `GetNodeDataFromEntity`, `GetDisplacementForEntities`
+  and `GetStressForEntities2` on a body cost about 1.3 s each per 130 000
+  nodes. The same calls accept a face (`IFace2`): 4 973 nodes, 0.3 s, with the
+  same node and values. `IFace2.GetClosestPointOn(x, y, z)` (metres) finds
+  the face nearest a point.
+- **`_FlagAsMethod` is a round trip per name** (`GetIDsOfNames`, ~2 ms), and
+  SOLIDWORKS objects give pywin32 no type info (`GetTypeInfo` fails with
+  "Element not found", so `_olerepr_` has no `clsid`): DISPIDs cannot be
+  shared between objects of one interface. Flagging all ~100 `IFeature`
+  methods per feature spent 4.9 of 5.3 s listing a part's dimensions.
+- **A notice can stall a results read:** opening a study's results saved by
+  an earlier version once raised a modal "This part was analysed in an
+  earlier version. All results and plots are available." box, and
+  `ICWStudy.Results` waited for it (25 min, until the test timed out).
+
 ## Operational: heavy documents can crash SolidWorks — throttle the loop
 
 Not a COM API pitfall, but it kills a batch run the same way: silently, mid-loop.

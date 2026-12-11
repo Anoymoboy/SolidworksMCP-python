@@ -71,7 +71,9 @@ Simulation under Tools > Add-ins.
 9. `get_study_results`: `displacement_mm.max_resultant.value` (mm),
    `von_mises_mpa.max.value` (MPa, nodal), `factor_of_safety.min`;
    `reaction_force_n` (summed reactions) and `mesh` (final node and element
-   counts, after any adaptive loops).
+   counts, after any adaptive loops). The reactions are the slow part:
+   SOLIDWORKS works them out at every node, about 20 s per 130 000 nodes. On a
+   fine mesh, once the balance is checked, re-read with `reactions: false`.
 
 ## Check before reporting
 

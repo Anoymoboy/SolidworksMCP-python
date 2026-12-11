@@ -349,6 +349,13 @@ Apply flagging:
 - On any intermediate dispatch returned from a SW call →
   ``sw_type_info.flagged(x, "IInterfaceName")`` inline-style
 
+Flagging is lazy (since 2026-12-10): ``flag_methods`` swaps the dispatch's
+class for a subclass that flags a name the first time it is read. Each flag
+is a ``GetIDsOfNames`` round trip (about 2 ms) and an interface has ~100
+methods, so flagging up front cost ~0.2 s per object; SolidWorks gives
+pywin32 no type info, so DISPIDs cannot be shared between objects either.
+``flag_members`` still flags its few names at once.
+
 Interface names come from the gen_py wrapper (run
 ``python -m win32com.client.makepy "C:\\Program Files\\SOLIDWORKS Corp\\SOLIDWORKS\\sldworks.tlb"``
 to regenerate after a SW version upgrade).

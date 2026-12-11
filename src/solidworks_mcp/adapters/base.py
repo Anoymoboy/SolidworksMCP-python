@@ -1736,7 +1736,7 @@ class SolidWorksAdapter(ABC):
         return self._not_implemented("run_study")
 
     async def get_study_results(
-        self, study: str | None = None
+        self, study: str | None = None, reactions: bool = True
     ) -> AdapterResult[dict[str, Any]]:
         """Key results of a solved study.
 
@@ -1747,7 +1747,9 @@ class SolidWorksAdapter(ABC):
             ``factor_of_safety`` (``min``, ``criterion``), on an assembly
             ``component_stress`` (``component``, ``von_mises_max_mpa`` with
             its ``node``, ``displacement_max_mm``),
-            ``reaction_force_n`` (summed ``{x, y, z}``, or None) and ``mesh``
+            ``reaction_force_n`` (summed ``{x, y, z}``, or None; None too
+            when ``reactions`` is False, which skips a read of every node that
+            SolidWorks makes slow on a fine mesh) and ``mesh``
             (``adaptive``, ``node_count``, ``element_count`` of the solved,
             final mesh). ERROR when the study has no results.
         """

@@ -1205,11 +1205,12 @@ class ConnectionPoolAdapter(SolidWorksAdapter):
         )
 
     async def get_study_results(
-        self, study: str | None = None
+        self, study: str | None = None, reactions: bool = True
     ) -> AdapterResult[dict[str, Any]]:
         """Read a simulation study's results using pool."""
         return await self._execute_with_pool(
-            "get_study_results", lambda adapter: adapter.get_study_results(study)
+            "get_study_results",
+            lambda adapter: adapter.get_study_results(study, reactions),
         )
 
     async def set_study_beams(
