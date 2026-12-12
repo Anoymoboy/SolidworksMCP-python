@@ -1411,14 +1411,22 @@ class SolidWorksAdapter(ABC):
         self,
         component_name: str,
         face_point_mm: list[float],
-        speed_rpm: float,
+        speed_rpm: float | None = None,
         study: str | None = None,
+        profile: dict[str, Any] | None = None,
     ) -> AdapterResult[dict[str, Any]]:
-        """Add a constant-speed rotary motor on a component's cylindrical face.
+        """Add a motor: rotary on a cylindrical face, or linear on a flat one.
+
+        ``speed_rpm`` alone makes a constant-speed rotary motor; ``profile``
+        (see ``motion_study.motor_request``) picks the kind (``motor_type``),
+        the ``motion`` (constant, distance, oscillating), its values and
+        ``relative_to``.
 
         Returns:
             AdapterResult[dict[str, Any]]: ``study``, ``motor``,
-            ``component``, ``speed_rpm`` and ``speed_rad_s``.
+            ``component``, ``motor_type``, ``motion``, ``relative_to`` and
+            the motion's values (``speed_rpm`` and ``speed_rad_s`` for a
+            constant rotary motor).
         """
         return self._not_implemented("add_motion_motor")
 

@@ -3205,6 +3205,28 @@ SOLIDWORKS 2025, checked live:
   ...)`. Moving a locked component with `Transform2` is undone at the
   rebuild.
 
+## 118. Motor motions and the SOLIDWORKS Motion add-in
+
+SOLIDWORKS 2025, checked live:
+
+- **`CreateDefinition(77)` is a linear motor, 78 rotary.** Both are
+  `ISimulationMotorFeatureData`; `MotorType` reads 0 (linear) or 1. A linear
+  motor on a flat face (`Location` and `DirectionReference` the face) moves
+  the part along the face's outward normal.
+- **`DistanceMotor(distance, start, duration)`** (radians or metres, seconds)
+  sets `MotionType` 1 and `Velocity` 0. The part follows
+  `d (3x^2 - 2x^3)`, `x = (t - start) / duration`, then is held: 90 degrees
+  from 0.2 s over 0.5 s read 21.750 at 0.36 s and 90 from 0.7 s on.
+- **`OscillatingMotor(amplitude, frequency)`** (radians or metres, Hz) sets
+  `MotionType` 2. The part swings between its start and the amplitude,
+  `amplitude (1 - cos 2 pi f t) / 2`, not plus and minus the amplitude.
+- **`RelativeComponent`** takes an `IComponent2`: 60 rpm relative to a disc
+  turning at 60 rpm turned 720 degrees in 1 s.
+- **Motion Analysis needs the add-in loaded.** Without it `StudyType = 4`
+  silently stays 1. `ISldWorks.LoadAddIn(<install folder>\cmotionsw.dll)`
+  returns 0 and the study then takes 4. `GetExecutablePath` gives the
+  folder, and `GetAddInObject` with the add-in's CLSID still returns None.
+
 ## Operational: heavy documents can crash SolidWorks — throttle the loop
 
 Not a COM API pitfall, but it kills a batch run the same way: silently, mid-loop.

@@ -2110,14 +2110,15 @@ class MockSolidWorksAdapter(
         self,
         component_name: str,
         face_point_mm: list[float],
-        speed_rpm: float,
+        speed_rpm: float | None = None,
         study: str | None = None,
+        profile: dict[str, Any] | None = None,
     ) -> AdapterResult[dict[str, Any]]:
-        """Mock a rotary motor (any face counts as its cylinder)."""
+        """Mock a motor (any face fits; only rotary motors turn the mock part)."""
         from .solidworks.motion_study import motor_request
 
         try:
-            request = motor_request(component_name, face_point_mm, speed_rpm)
+            request = motor_request(component_name, face_point_mm, speed_rpm, profile)
         except ValueError as exc:
             return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
         failure = self._mock_motion_check("add_motion_motor")
@@ -2133,21 +2134,34 @@ class MockSolidWorksAdapter(
         if self._mock_is_fixed(request["component"]):
             return AdapterResult(
                 status=AdapterResultStatus.ERROR,
-                error=f"{request['component']} is fixed, so a motor cannot turn it: "
-                "mate it so it can turn (e.g. concentric) and float it with "
-                "set_component_state.",
+                error=f"{request['component']} is fixed, so a motor cannot move it: "
+                "mate it so it can move (e.g. concentric for a hinge) and float "
+                "it with set_component_state.",
             )
-        entry["motors"][request["component"]] = request["speed_rpm"]
+        relative = request["relative_to"]
+        problem_text = relative and self._mock_component_problem(relative)
+        if problem_text:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=problem_text)
+        entry["motors"][request["component"]] = request
         entry["calculated"] = False
-        rad_s = request["speed_rpm"] * 2 * math.pi / 60
+        values = {
+            k: v
+            for k, v in request.items()
+            if k not in ("component", "point", "motor_type", "motion", "relative_to")
+        }
+        if "speed_rpm" in values:
+            values["speed_rad_s"] = round(values["speed_rpm"] * 2 * math.pi / 60, 6)
+        kind = "Rotary" if request["motor_type"] == "rotary" else "Linear"
         return AdapterResult(
             status=AdapterResultStatus.SUCCESS,
             data={
                 "study": entry["name"],
-                "motor": f"RotaryMotor{len(entry['motors'])}",
+                "motor": f"{kind}Motor{len(entry['motors'])}",
                 "component": request["component"],
-                "speed_rpm": request["speed_rpm"],
-                "speed_rad_s": round(rad_s, 6),
+                "motor_type": request["motor_type"],
+                "motion": request["motion"],
+                "relative_to": relative,
+                **values,
             },
         )
 
@@ -2414,7 +2428,7 @@ class MockSolidWorksAdapter(
         for name in names:
             transforms = []
             for t in times:
-                angle = entry["motors"].get(name, 0.0) * 2 * math.pi / 60 * t
+                angle = math.radians(self._mock_turn(entry["motors"], name, t))
                 origin = [0.0, 0.0, 0.0]
                 falls = not self._mock_is_fixed(name) and name not in mated
                 if entry["gravity"] is not None and falls:
@@ -2432,6 +2446,22 @@ class MockSolidWorksAdapter(
                 "components": results,
             },
         )
+
+    @staticmethod
+    def _mock_turn(
+        motors: dict[str, Any], name: str, t: float, seen: frozenset[str] = frozenset()
+    ) -> float:
+        """Degrees rotary motors have turned ``name`` at ``t``, with its base's."""
+        from .solidworks.motion_study import motor_travel
+
+        request = motors.get(name)
+        if name in seen or request is None or request["motor_type"] != "rotary":
+            return 0.0
+        base = request["relative_to"]
+        own = motor_travel(request, t)
+        if not base:
+            return own
+        return own + MockSolidWorksAdapter._mock_turn(motors, base, t, seen | {name})
 
     @staticmethod
     def _mock_thermal_kinds(entry: dict[str, Any]) -> list[str]:

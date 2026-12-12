@@ -32,6 +32,24 @@ def test_inputs_validate() -> None:
             {"component": "w", "face_point_mm": [0, 0, 0], "speed_rpm": 0},
         ),
         (
+            AddMotionMotorInput,
+            {
+                "component": "w",
+                "face_point_mm": [0, 0, 0],
+                "motion": "distance",
+                "distance_deg": 90,
+            },
+        ),
+        (
+            AddMotionMotorInput,
+            {
+                "component": "w",
+                "face_point_mm": [0, 0, 0],
+                "motor_type": "linear",
+                "speed_rpm": 60,
+            },
+        ),
+        (
             AddMotionForceInput,
             {"component": "b", "face_point_mm": [0, 0, 0], "force_n": 0},
         ),
@@ -104,6 +122,35 @@ async def test_the_tools(mcp_server, mock_adapter, mock_config) -> None:  # noqa
             "damping_n_s_mm": 0.0005,
         }
     )
+    ramp = await tools["add_motion_motor"](
+        {
+            "component": block,
+            "face_point_mm": [20, 0, 5],
+            "motion": "distance",
+            "distance_deg": 90,
+            "duration_s": 0.5,
+            "relative_to": wheel,
+        }
+    )
+    await mock_adapter.set_component_state(base, fixed=False)
+    swing = await tools["add_motion_motor"](
+        {
+            "component": base,
+            "face_point_mm": [0, 30, 10],
+            "motor_type": "linear",
+            "motion": "oscillating",
+            "amplitude_mm": 5,
+            "frequency_hz": 2,
+        }
+    )
+    slide = await tools["add_motion_motor"](
+        {
+            "component": block,
+            "face_point_mm": [0, 30, 10],
+            "motor_type": "linear",
+            "speed_mm_s": -10,
+        }
+    )
     ran = await tools["run_motion_study"]({})
     read = await tools["get_motion_results"](
         {"components": [wheel, block], "max_samples": 3}
@@ -112,6 +159,12 @@ async def test_the_tools(mcp_server, mock_adapter, mock_config) -> None:  # noqa
 
     assert made["message"] == "Motion study Spin: 1.0 s, gravity -y"
     assert motor["message"] == f"Added RotaryMotor1: {wheel} at 60.0 rpm"
+    assert ramp["message"] == (
+        f"Added RotaryMotor2: {block} by 90.0 deg from 0.0 s over 0.5 s, then "
+        f"held, relative to {wheel}"
+    )
+    assert swing["message"] == f"Added LinearMotor3: {base} swings 5.0 mm at 2.0 Hz"
+    assert slide["message"] == f"Added LinearMotor3: {block} at -10.0 mm/s"
     assert spring["message"] == (
         f"Added LinearSpring1 between {base} and {block}: 0.01 N/mm, free length 60.0 mm"
     )

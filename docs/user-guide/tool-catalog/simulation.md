@@ -407,8 +407,9 @@ of 99 774 cycles (the curve: 100 000), damage 50.1 % and load factor 1.0875
 
 ## Motion Analysis (mechanisms over time)
 
-Needs SOLIDWORKS Motion (Premium or Simulation, the SOLIDWORKS Motion add-in
-on). Works on an assembly: fixed components stay put, the others move as the
+Needs SOLIDWORKS Motion (Premium or Simulation). `create_motion_study`
+loads the SOLIDWORKS Motion add-in for the session when it is off. Works on
+an assembly: fixed components stay put, the others move as the
 mates allow (a concentric plus a coincident mate is a hinge), under gravity
 and motors.
 
@@ -424,12 +425,43 @@ reused.
 
 ### `add_motion_motor`
 
-A constant-speed rotary motor turning `component` about the axis of the
-cylindrical face at `face_point_mm` (the component's own part coordinates),
-at `speed_rpm` (negative turns the other way). A fixed component is refused.
+A motor driving `component` from the face at `face_point_mm` (the
+component's own part coordinates). A fixed component is refused.
+
+- `motor_type`: `rotary` (default) goes on a cylindrical face and turns the
+  part about its axis; `linear` goes on a flat face and moves the part along
+  its outward normal.
+- `motion`:
+  - `constant` (default): `speed_rpm` (rotary) or `speed_mm_s` (linear);
+    negative goes the other way.
+  - `distance`: `distance_deg` or `distance_mm` (negative the other way),
+    from `start_s` (default 0) over `duration_s`, on a smooth ramp
+    `d (3x^2 - 2x^3)`, `x = (t - start_s) / duration_s`. Afterwards the motor
+    holds the part there.
+  - `oscillating`: `amplitude_deg` or `amplitude_mm` at `frequency_hz`. The
+    part swings between its start and the amplitude:
+    `amplitude (1 - cos 2 pi f t) / 2`.
+- `relative_to`: drive it relative to another component; its motion adds to
+  that component's.
+
+A field the chosen motion does not take is refused.
+
+Measured live:
+
+| Motor | Result |
+|---|---|
+| 60 rpm, relative to an arm at 60 rpm | 720 degrees in 1 s |
+| -90 degrees from 0.2 s over 0.5 s | 21.75 degrees at 0.36 s, held at 90 after 0.7 s |
+| 30 degrees at 2 Hz | 30 degrees at 0.24 s, 0 at 0.48 s |
+| Linear, 10 mm/s | 10 mm in 1 s |
 
 ```json
 {"component": "wheel-1", "face_point_mm": [20, 0, 5], "speed_rpm": 60}
+```
+
+```json
+{"component": "slider-1", "face_point_mm": [0, 30, 10], "motor_type": "linear",
+ "motion": "distance", "distance_mm": 20, "start_s": 0.2, "duration_s": 0.5}
 ```
 
 ### `add_motion_spring`

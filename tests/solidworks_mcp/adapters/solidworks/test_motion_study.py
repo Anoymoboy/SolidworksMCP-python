@@ -43,17 +43,109 @@ def test_motor_request() -> None:
     assert ms.motor_request(" wheel-1 ", [20, 0, 5], -60) == {
         "component": "wheel-1",
         "point": [20.0, 0.0, 5.0],
+        "motor_type": "rotary",
+        "motion": "constant",
+        "relative_to": None,
         "speed_rpm": -60.0,
     }
-    for args, message in (
-        (("", [0, 0, 0], 1), "component must name"),
-        (("w", [0, 0], 1), "face_point_mm"),
-        (("w", [0, 0, 0], 0), "speed_rpm must be"),
-        (("w", [0, 0, 0], True), "speed_rpm must be"),
-        (("w", [0, 0, 0], 2e5), "speed_rpm must be"),
+    distance = ms.motor_request(
+        "w",
+        [0, 0, 0],
+        profile={
+            "motor_type": " Linear ",
+            "motion": "DISTANCE",
+            "distance_mm": -20,
+            "duration_s": 0.5,
+            "relative_to": " arm-1 ",
+            "speed_mm_s": None,
+        },
+    )
+    assert distance == {
+        "component": "w",
+        "point": [0.0, 0.0, 0.0],
+        "motor_type": "linear",
+        "motion": "distance",
+        "relative_to": "arm-1",
+        "distance_mm": -20.0,
+        "start_s": 0.0,
+        "duration_s": 0.5,
+    }
+    swing = ms.motor_request(
+        "w",
+        [0, 0, 0],
+        profile={"motion": "oscillating", "amplitude_deg": 30, "frequency_hz": 2},
+    )
+    assert (swing["amplitude_deg"], swing["frequency_hz"]) == (30.0, 2.0)
+    slide = ms.motor_request(
+        "w", [0, 0, 0], profile={"motor_type": "linear", "speed_mm_s": 10}
+    )
+    assert slide["speed_mm_s"] == 10.0
+    for args, profile, message in (
+        (("", [0, 0, 0], 1), None, "component must name"),
+        (("w", [0, 0], 1), None, "face_point_mm"),
+        (("w", [0, 0, 0], 0), None, "speed_rpm must be"),
+        (("w", [0, 0, 0], True), None, "speed_rpm must be"),
+        (("w", [0, 0, 0], 2e5), None, "speed_rpm must be"),
+        (("w", [0, 0, 0]), None, "speed_rpm must be"),
+        (("w", [0, 0, 0]), {"motor_type": "spin"}, "motor_type must be"),
+        (("w", [0, 0, 0]), {"motion": "ramp"}, "motion must be"),
+        (("w", [0, 0, 0], 1), {"relative_to": "w"}, "relative_to must name"),
+        (
+            ("w", [0, 0, 0], 1),
+            {"motion": "distance", "distance_deg": 90, "duration_s": 1},
+            "A distance rotary motor takes distance_deg, start_s, duration_s, "
+            "not speed_rpm",
+        ),
+        (
+            ("w", [0, 0, 0]),
+            {"motion": "distance", "distance_deg": 0, "duration_s": 1},
+            "distance_deg must be",
+        ),
+        (
+            ("w", [0, 0, 0]),
+            {"motion": "distance", "distance_deg": 9, "start_s": -1, "duration_s": 1},
+            "start_s must be",
+        ),
+        (
+            ("w", [0, 0, 0]),
+            {"motion": "distance", "distance_deg": 9},
+            "duration_s must be above 0",
+        ),
+        (
+            ("w", [0, 0, 0]),
+            {"motion": "oscillating", "amplitude_deg": -5, "frequency_hz": 1},
+            "amplitude_deg must be above 0",
+        ),
+        (
+            ("w", [0, 0, 0]),
+            {"motion": "oscillating", "amplitude_deg": 5, "frequency_hz": 2000},
+            "frequency_hz must be",
+        ),
     ):
         with pytest.raises(ValueError, match=message):
-            ms.motor_request(*args)
+            ms.motor_request(*args, profile=profile)
+
+
+def test_motor_travel() -> None:
+    def travel(t: float, speed_rpm: float | None = None, **profile: Any) -> float:
+        return ms.motor_travel(ms.motor_request("w", [0, 0, 0], speed_rpm, profile), t)
+
+    assert travel(0.5, 60) == pytest.approx(180.0)
+    assert travel(0.5, motor_type="linear", speed_mm_s=10) == pytest.approx(5.0)
+    ramp = {"motion": "distance", "distance_deg": 90, "start_s": 0.2, "duration_s": 0.5}
+    # Measured live: 21.750 deg at 0.36 s, 90 held after 0.7 s.
+    assert travel(0.1, **ramp) == 0.0
+    assert travel(0.36, **ramp) == pytest.approx(21.7498, abs=1e-3)
+    assert travel(0.9, **ramp) == 90.0
+    linear = {"motor_type": "linear", "motion": "distance", "distance_mm": 20}
+    assert travel(0.36, start_s=0.2, duration_s=0.5, **linear) == pytest.approx(
+        4.8333, abs=1e-3
+    )
+    swing = {"motion": "oscillating", "amplitude_deg": 30, "frequency_hz": 2}
+    assert travel(0.12, **swing) == pytest.approx(14.0581, abs=1e-3)
+    assert travel(0.25, **swing) == pytest.approx(30.0)
+    slide = {"motor_type": "linear", "motion": "oscillating", "amplitude_mm": 4}
+    assert travel(0.5, frequency_hz=1, **slide) == pytest.approx(4.0)
 
 
 def test_spring_request() -> None:
@@ -160,13 +252,27 @@ class _Gravity:
 
 
 class _Motor:
-    def __init__(self, drift: float = 0.0) -> None:
+    def __init__(self, drift: float = 0.0, kind: int = 78, stuck: bool = False) -> None:
         self.Velocity, self.drift = 1.0471975511966, drift
-        self.Location = self.DirectionReference = None
-        self.ReverseDirection = False
+        self.Location = self.DirectionReference = self.RelativeComponent = None
+        self.ReverseDirection, self.MotorType = False, int(kind == 78)
+        self.MotionType, self.stuck, self.profile = 0, stuck, ()
+
+    def _motion(self, motion: int) -> None:
+        if not self.stuck:
+            self.MotionType = motion
 
     def ConstantSpeedMotor(self, speed: float) -> None:  # noqa: N802
         self.Velocity = speed + self.drift
+        self._motion(0)
+
+    def DistanceMotor(self, distance: float, start: float, span: float) -> None:  # noqa: N802
+        self.profile, self.Velocity = (distance, start, span), 0.0
+        self._motion(1)
+
+    def OscillatingMotor(self, amplitude: float, frequency: float) -> None:  # noqa: N802
+        self.profile, self.Velocity = (amplitude, frequency), 0.0
+        self._motion(2)
 
 
 class _Spring:
@@ -245,7 +351,9 @@ class _Study:
             return _Force(self.owner.spring_drift)
         if kind == ms.LINEAR_DAMPER:
             return _Damper(self.owner.spring_drift)
-        return _Gravity() if kind == ms.GRAVITY else _Motor(self.owner.motor_drift)
+        if kind == ms.GRAVITY:
+            return _Gravity()
+        return _Motor(self.owner.motor_drift, kind, self.owner.stuck_motion)
 
     def CreateFeature(self, data: Any) -> Any:  # noqa: N802
         if self.no_feature:
@@ -255,6 +363,8 @@ class _Study:
         kind = {_Gravity: "Gravity", _Spring: "LinearSpring1", _Force: "Force1"}.get(
             type(data), "RotaryMotor1"
         )
+        if isinstance(data, _Motor) and not data.MotorType:
+            kind = "LinearMotor1"
         return _Feature(kind)
 
     def GetMotionFeaturesCount(self) -> int:  # noqa: N802
@@ -318,6 +428,7 @@ class _Assembly:
             for n in ("base-1", "wheel-1", "block-1", "gone-1")
         }
         self.motor_drift, self.no_motion, self.spring_drift = 0.0, False, 0.0
+        self.stuck_motion = False
         self.list_features = False
         self.Extension = SimpleNamespace(GetMotionStudyManager=lambda: _Manager(self))
 
@@ -397,6 +508,9 @@ async def test_a_wheel_turns_and_a_block_falls(faces: dict[str, Any]) -> None:
         "study": "Spin",
         "motor": "RotaryMotor1",
         "component": "wheel-1",
+        "motor_type": "rotary",
+        "motion": "constant",
+        "relative_to": None,
         "speed_rpm": 60.0,
         "speed_rad_s": 6.283185,
     }
@@ -476,6 +590,120 @@ async def test_motion_refusals(faces: dict[str, Any]) -> None:
     assert "did not place gone-1" in (unplaced.error or "")
     assert "has: none" in (empty.error or "")
     assert "did not make the study Motion Analysis" in (unavailable.error or "")
+
+
+@pytest.mark.asyncio
+async def test_motor_profiles(faces: dict[str, Any]) -> None:
+    adapter = _Adapter()
+    await adapter.create_motion_study("Drive", 1.0, None)
+
+    turn = await adapter.add_motion_motor(
+        "wheel-1",
+        [20, 0, 5],
+        profile={
+            "motion": "distance",
+            "distance_deg": -90,
+            "start_s": 0.2,
+            "duration_s": 0.5,
+            "relative_to": "block-1",
+        },
+    )
+    slide = await adapter.add_motion_motor(
+        "block-1", [0, 30, 10], profile={"motor_type": "linear", "speed_mm_s": -10}
+    )
+    swing = await adapter.add_motion_motor(
+        "block-1",
+        [0, 30, 10],
+        profile={
+            "motor_type": "linear",
+            "motion": "oscillating",
+            "amplitude_mm": 5,
+            "frequency_hz": 2,
+        },
+    )
+    faces["face"].normal = (0.0, 0.0, 0.0)
+    curved = await adapter.add_motion_motor(
+        "block-1", [0, 30, 10], profile={"motor_type": "linear", "speed_mm_s": 10}
+    )
+    ghost = await adapter.add_motion_motor(
+        "wheel-1", [20, 0, 5], 60, profile={"relative_to": "ghost-1"}
+    )
+    adapter.currentModel.stuck_motion = True
+    stuck = await adapter.add_motion_motor(
+        "wheel-1",
+        [20, 0, 5],
+        profile={"motion": "oscillating", "amplitude_deg": 5, "frequency_hz": 1},
+    )
+
+    features = adapter.currentModel.study("Drive").features
+    assert turn.data == {
+        "study": "Drive",
+        "motor": "RotaryMotor1",
+        "component": "wheel-1",
+        "motor_type": "rotary",
+        "motion": "distance",
+        "relative_to": "block-1",
+        "distance_deg": -90.0,
+        "start_s": 0.2,
+        "duration_s": 0.5,
+    }
+    assert features[0].profile == pytest.approx((math.pi / 2, 0.2, 0.5))
+    assert features[0].ReverseDirection and features[0].MotionType == 1
+    assert features[0].RelativeComponent.Name2 == "block-1"
+    assert slide.data["motor"] == "LinearMotor1"
+    assert slide.data["speed_mm_s"] == -10.0 and "speed_rad_s" not in slide.data
+    assert features[1].Velocity == pytest.approx(0.01) and features[1].ReverseDirection
+    assert swing.data["amplitude_mm"] == 5.0 and swing.data["frequency_hz"] == 2.0
+    assert features[2].profile == pytest.approx((0.005, 2.0))
+    assert not features[2].ReverseDirection
+    assert "is not flat: a linear motor moves" in (curved.error or "")
+    assert "No component named 'ghost-1'" in (ghost.error or "")
+    assert "did not take the oscillating motion (MotionType 0, not 2)" in (
+        stuck.error or ""
+    )
+
+
+class _App:
+    def __init__(self, owner: _Assembly, exe: str, code: int = 0) -> None:
+        self.owner, self.exe, self.code, self.loaded = owner, exe, code, []
+
+    def GetExecutablePath(self) -> str:  # noqa: N802
+        return self.exe
+
+    def LoadAddIn(self, dll: str) -> int:  # noqa: N802
+        self.loaded.append(dll)
+        if self.code == 0:
+            self.owner.no_motion = False
+            for study in self.owner.studies:
+                study.stuck_type = False
+        return self.code
+
+
+@pytest.mark.asyncio
+async def test_motion_addin_is_loaded_when_needed() -> None:
+    adapter = _Adapter()
+    adapter.currentModel.no_motion = True
+    app = _App(adapter.currentModel, "C:\\SW\\SOLIDWORKS")
+    adapter.swApp = app
+
+    made = await adapter.create_motion_study("Fresh", 1.0, None)
+
+    assert made.data["study_type"] == "motion_analysis"
+    assert app.loaded == ["C:\\SW\\SOLIDWORKS\\cmotionsw.dll"]
+    assert adapter.currentModel.study("Fresh").StudyType == ms.MOTION_ANALYSIS
+
+
+def test_load_motion_addin() -> None:
+    adapter = _Adapter()
+    assert not ms.load_motion_addin(adapter)  # no swApp
+    owner = adapter.currentModel
+    adapter.swApp = _App(owner, "")
+    assert not ms.load_motion_addin(adapter)
+    adapter.swApp = _App(owner, "C:\\SW\\sldworks.exe", code=2)
+    assert ms.load_motion_addin(adapter)
+    assert adapter.swApp.loaded == ["C:\\SW\\cmotionsw.dll"]
+    adapter.swApp = _App(owner, "C:\\SW", code=-1)
+    assert not ms.load_motion_addin(adapter)
 
 
 def test_is_cylinder() -> None:
