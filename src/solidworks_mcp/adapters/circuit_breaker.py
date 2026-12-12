@@ -1037,19 +1037,21 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
         self,
         component_name: str,
         face_point_mm: list[float],
-        speed_rpm: float,
+        speed_rpm: float | None = None,
         study: str | None = None,
+        profile: dict[str, Any] | None = None,
     ) -> AdapterResult[dict[str, Any]]:
         """add_motion_motor through circuit breaker."""
         return await self._execute_with_circuit_breaker(
             "add_motion_motor",
             lambda: self.adapter.add_motion_motor(
-                component_name, face_point_mm, speed_rpm, study
+                component_name, face_point_mm, speed_rpm, study, profile
             ),
             input_dict={
                 "component": component_name,
                 "speed_rpm": speed_rpm,
                 "study": study,
+                "profile": profile,
             },
             error_results_are_failures=False,
         )

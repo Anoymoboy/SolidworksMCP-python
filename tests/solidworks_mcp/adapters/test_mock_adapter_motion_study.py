@@ -46,6 +46,61 @@ async def test_a_wheel_turns_and_a_block_falls() -> None:
 
 
 @pytest.mark.asyncio
+async def test_mock_motor_profiles() -> None:
+    adapter = await _assembly()
+    base, wheel, block = (await adapter.list_components()).data
+    await adapter.create_motion_study("Drive", 1.0, None)
+    arm = await adapter.add_motion_motor(block, [20, 0, 5], 60)
+    ramp = await adapter.add_motion_motor(
+        wheel,
+        [20, 0, 5],
+        profile={
+            "motion": "distance",
+            "distance_deg": 90,
+            "start_s": 0.2,
+            "duration_s": 0.5,
+            "relative_to": block,
+        },
+    )
+    ghost = await adapter.add_motion_motor(
+        wheel, [20, 0, 5], 60, profile={"relative_to": "ghost-1"}
+    )
+    await adapter.set_component_state(base, fixed=False)
+    slide = await adapter.add_motion_motor(
+        base, [0, 30, 10], profile={"motor_type": "linear", "speed_mm_s": 10}
+    )
+    await adapter.run_motion_study()
+    read = await adapter.get_motion_results([wheel, block, base], max_samples=6)
+    # A loop of relative motors stops at the first repeat.
+    await adapter.add_motion_motor(
+        block, [20, 0, 5], 60, profile={"relative_to": wheel}
+    )
+    await adapter.run_motion_study()
+    looped = await adapter.get_motion_results([wheel], max_samples=6)
+
+    assert ramp.data == {
+        "study": "Drive",
+        "motor": "RotaryMotor2",
+        "component": wheel,
+        "motor_type": "rotary",
+        "motion": "distance",
+        "relative_to": block,
+        "distance_deg": 90.0,
+        "start_s": 0.2,
+        "duration_s": 0.5,
+    }
+    assert arm.data["speed_rad_s"] == 6.283185
+    assert "not found" in (ghost.error or "")
+    assert slide.data["motor"] == "LinearMotor3"
+    assert slide.data["speed_mm_s"] == 10.0
+    got = read.data["components"]
+    assert got[wheel]["rotation_deg"] == pytest.approx(360.0 + 90.0)
+    assert got[block]["rotation_deg"] == pytest.approx(360.0)
+    assert got[base]["rotation_deg"] == 0.0
+    assert looped.data["components"][wheel]["rotation_deg"] == pytest.approx(450.0)
+
+
+@pytest.mark.asyncio
 async def test_mock_motion_refusals() -> None:
     empty = MockSolidWorksAdapter({})
     await empty.connect()

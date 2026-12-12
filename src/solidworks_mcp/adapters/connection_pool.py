@@ -909,14 +909,15 @@ class ConnectionPoolAdapter(SolidWorksAdapter):
         self,
         component_name: str,
         face_point_mm: list[float],
-        speed_rpm: float,
+        speed_rpm: float | None = None,
         study: str | None = None,
+        profile: dict[str, Any] | None = None,
     ) -> AdapterResult[dict[str, Any]]:
         """add_motion_motor using pool."""
         return await self._execute_with_pool(
             "add_motion_motor",
             lambda adapter: adapter.add_motion_motor(
-                component_name, face_point_mm, speed_rpm, study
+                component_name, face_point_mm, speed_rpm, study, profile
             ),
         )
 

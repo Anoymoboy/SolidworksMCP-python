@@ -532,8 +532,11 @@ DEFAULT_RULES: tuple[ErrorRule, ...] = (
         hint=(
             "Motion: create_motion_study on an assembly (duration_s above 0 to "
             "600, gravity -x..+z or null), add_motion_motor with a free "
-            "component, a point on its cylindrical face and a non-zero "
-            "speed_rpm, add_motion_spring between faces of two components "
+            "component and a point on its face (cylindrical for rotary, flat "
+            "for linear), plus its motion's fields: constant speed_rpm / "
+            "speed_mm_s, distance distance_deg / distance_mm and duration_s, "
+            "oscillating amplitude_deg / amplitude_mm and frequency_hz; "
+            "add_motion_spring between faces of two components "
             "(stiffness_n_mm above 0, free_length_mm 0 or more), "
             "add_motion_force on a flat face (non-zero force_n), "
             "add_motion_torque on a cylindrical face (non-zero torque_n_m), "
@@ -544,11 +547,21 @@ DEFAULT_RULES: tuple[ErrorRule, ...] = (
             r"name must name the motion study",
             r"duration_s must be a number above 0",
             r"gravity must be one of: -x, \+x",
-            r"component must name the component the motor turns",
-            r"speed_rpm must be a non-zero number",
+            r"component must name the component the motor drives",
+            r"motor_type must be 'rotary' or 'linear'",
+            r"motion must be 'constant', 'distance' or 'oscillating'",
+            r"relative_to must name another component",
+            r"A (constant|distance|oscillating) (rotary|linear) motor takes",
+            r"(speed_rpm|speed_mm_s) must be a non-zero speed",
+            r"distance_(deg|mm) must be a non-zero distance",
+            r"start_s must be 0 to",
+            r"duration_s must be above 0 and at most",
+            r"amplitude_(deg|mm) must be above 0",
+            r"frequency_hz must be above 0",
+            r"is not flat: a linear motor moves",
             r"face_point_mm must be",
             r"is not cylindrical: a rotary motor goes on a cylindrical face",
-            r"is fixed, so a motor cannot turn it",
+            r"is fixed, so a motor cannot move it",
             r"is not a Motion Analysis study",
             r"components must name one or more components",
             r"max_samples must be a whole number from 2",

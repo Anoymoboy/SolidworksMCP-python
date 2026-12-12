@@ -14,6 +14,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Motor motions.** `add_motion_motor` takes `motor_type: "linear"` (on a
+  flat face, along its normal), `motion: "distance"` (a set angle or length
+  over a time window, then holds) or `"oscillating"` (amplitude and
+  frequency), and `relative_to` another component.
+  `create_motion_study` loads the SOLIDWORKS Motion add-in when it is off.
 - **Lock and limit mates.** `add_mate` takes `mate_type: "lock"` (holds two
   components together) and `min_distance`/`max_distance` or
   `min_angle`/`max_angle`, which make a distance or angle mate a limit

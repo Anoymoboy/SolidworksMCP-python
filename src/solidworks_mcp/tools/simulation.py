@@ -11,7 +11,7 @@ simple estimate for tests, not engineering results.
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Literal
 
 from fastmcp import FastMCP
 from pydantic import Field
@@ -397,28 +397,125 @@ class CreateMotionStudyInput(CompatInput):
         self.gravity = request["gravity"]
 
 
+def _motor_text(data: dict[str, Any]) -> str:
+    """One line on a motor reply: what it drives, how, relative to what."""
+    rotary = data.get("motor_type", "rotary") == "rotary"
+    unit = "deg" if rotary else "mm"
+    motion = data.get("motion", "constant")
+    if motion == "distance":
+        how = (
+            f"by {data.get(f'distance_{unit}')} {unit} from {data.get('start_s')} s "
+            f"over {data.get('duration_s')} s, then held"
+        )
+    elif motion == "oscillating":
+        how = (
+            f"swings {data.get(f'amplitude_{unit}')} {unit} at "
+            f"{data.get('frequency_hz')} Hz"
+        )
+    elif rotary:
+        how = f"at {data.get('speed_rpm')} rpm"
+    else:
+        how = f"at {data.get('speed_mm_s')} mm/s"
+    text = f"{data.get('component')} {how}"
+    if data.get("relative_to"):
+        text += f", relative to {data['relative_to']}"
+    return text
+
+
 class AddMotionMotorInput(CompatInput):
-    """Input schema for a rotary motor.
+    """Input schema for a rotary or linear motor.
 
     Attributes:
-        component (str): The component it turns.
-        face_point_mm (list[float]): A point on its cylindrical face.
-        speed_rpm (float): Speed; negative turns the other way.
+        component (str): The component it drives.
+        face_point_mm (list[float]): A point on its cylindrical (rotary) or
+            flat (linear) face.
+        motor_type (str): rotary or linear.
+        motion (str): constant, distance or oscillating.
+        speed_rpm (float | None): Rotary constant speed.
+        speed_mm_s (float | None): Linear constant speed.
+        distance_deg (float | None): Rotary distance motion.
+        distance_mm (float | None): Linear distance motion.
+        start_s (float | None): When a distance motion starts.
+        duration_s (float | None): How long a distance motion takes.
+        amplitude_deg (float | None): Rotary oscillation swing.
+        amplitude_mm (float | None): Linear oscillation swing.
+        frequency_hz (float | None): Oscillation frequency.
+        relative_to (str | None): Component the motion is relative to.
         study (str | None): Motion study name.
     """
 
     component: str = Field(description="Component instance name, e.g. 'wheel-1'")
     face_point_mm: list[float] = Field(
-        description="[x, y, z] mm on the component's cylindrical face, in its "
-        "own part coordinates: the cylinder's axis is the turning axis"
+        description="[x, y, z] mm on the component's face, in its own part "
+        "coordinates: a cylindrical face for a rotary motor (its axis the "
+        "turning axis), a flat face for a linear one (it moves along the "
+        "face's outward normal)"
     )
-    speed_rpm: float = Field(
-        description="Constant speed in rpm; negative for the other way"
+    motor_type: Literal["rotary", "linear"] = Field(
+        default="rotary", description="rotary (turns) or linear (slides)"
+    )
+    motion: Literal["constant", "distance", "oscillating"] = Field(
+        default="constant",
+        description="constant speed; distance: turn/move a set amount between "
+        "start_s and start_s + duration_s, then hold there; oscillating: swing "
+        "between the start and the amplitude at frequency_hz",
+    )
+    speed_rpm: float | None = Field(
+        default=None,
+        description="Rotary constant speed in rpm; negative for the other way",
+    )
+    speed_mm_s: float | None = Field(
+        default=None,
+        description="Linear constant speed in mm/s; negative moves into the face",
+    )
+    distance_deg: float | None = Field(
+        default=None, description="Rotary distance motion: degrees to turn"
+    )
+    distance_mm: float | None = Field(
+        default=None, description="Linear distance motion: mm to move"
+    )
+    start_s: float | None = Field(
+        default=None, description="Distance motion: start time in s (default 0)"
+    )
+    duration_s: float | None = Field(
+        default=None, description="Distance motion: how long it takes, in s"
+    )
+    amplitude_deg: float | None = Field(
+        default=None, description="Rotary oscillation: swing in degrees"
+    )
+    amplitude_mm: float | None = Field(
+        default=None, description="Linear oscillation: swing in mm"
+    )
+    frequency_hz: float | None = Field(
+        default=None, description="Oscillation frequency in Hz"
+    )
+    relative_to: str | None = Field(
+        default=None,
+        description="Drive it relative to this component (e.g. a turning arm): "
+        "its motion adds to that component's",
     )
     study: str | None = _MOTION_STUDY_FIELD
 
+    def profile(self) -> dict[str, Any]:
+        """The motor's kind, motion and values for the adapter."""
+        return {
+            "motor_type": self.motor_type,
+            "motion": self.motion,
+            "speed_mm_s": self.speed_mm_s,
+            "distance_deg": self.distance_deg,
+            "distance_mm": self.distance_mm,
+            "start_s": self.start_s,
+            "duration_s": self.duration_s,
+            "amplitude_deg": self.amplitude_deg,
+            "amplitude_mm": self.amplitude_mm,
+            "frequency_hz": self.frequency_hz,
+            "relative_to": self.relative_to,
+        }
+
     def model_post_init(self, __context: Any) -> None:
-        _motion.motor_request(self.component, self.face_point_mm, self.speed_rpm)
+        _motion.motor_request(
+            self.component, self.face_point_mm, self.speed_rpm, self.profile()
+        )
 
 
 class AddMotionSpringInput(CompatInput):
@@ -1704,19 +1801,29 @@ async def register_simulation_tools(
 
     @mcp.tool()
     async def add_motion_motor(input_data: AddMotionMotorInput) -> dict[str, Any]:
-        """Add a constant-speed rotary motor to a motion study, turning a component about a cylinder's axis.
+        """Add a rotary or linear motor to a motion study: constant speed, a set distance then hold, or an oscillation.
 
-        Give a point on the component's cylindrical face (its own part
-        coordinates, as `list_faces` on the part reports them); the motor
-        turns it about that cylinder's axis at `speed_rpm`. The component
-        must be free to turn (not fixed; a concentric mate makes a hinge).
+        Give a point on the component's face (its own part coordinates, as
+        `list_faces` on the part reports them). A rotary motor (default)
+        goes on a cylindrical face and turns the part about its axis; a
+        linear one goes on a flat face and moves the part along its outward
+        normal. `motion`: `constant` (`speed_rpm` / `speed_mm_s`);
+        `distance` (`distance_deg` / `distance_mm` over `duration_s` from
+        `start_s`, a smooth ramp, then the motor holds the part there);
+        `oscillating` (`amplitude_deg` / `amplitude_mm` at `frequency_hz`:
+        the part swings between its start and the amplitude). Negative
+        speeds and distances go the other way. `relative_to` drives it
+        relative to another component (60 rpm relative to an arm turning at
+        60 rpm turns 120 rpm). The component must be free to move (not
+        fixed; a concentric mate makes a hinge).
         Needs: a motion study (`create_motion_study`). Changes: adds a motor.
-        Returns: `data` with `motor`, `component`, `speed_rpm` and
-        `speed_rad_s`.
+        Returns: `data` with `motor`, `component`, `motor_type`, `motion`,
+        `relative_to` and the motion's values (`speed_rad_s` too for a
+        constant rotary motor).
 
         Args:
-            input_data: `component`, `face_point_mm` and `speed_rpm` are
-                required; `study` optional.
+            input_data: `component` and `face_point_mm` are required, plus
+                the fields of the chosen motion; the rest optional.
 
         Returns:
             dict[str, Any]: The motor.
@@ -1728,14 +1835,11 @@ async def register_simulation_tools(
             input_data.face_point_mm,
             input_data.speed_rpm,
             input_data.study,
+            input_data.profile(),
         )
         require_success(result, context="Failed to add the motor")
         data = result.data or {}
-        return _success(
-            result,
-            f"Added {data.get('motor')}: {data.get('component')} at "
-            f"{data.get('speed_rpm')} rpm",
-        )
+        return _success(result, f"Added {data.get('motor')}: {_motor_text(data)}")
 
     @mcp.tool()
     async def add_motion_spring(input_data: AddMotionSpringInput) -> dict[str, Any]:

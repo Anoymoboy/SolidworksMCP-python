@@ -405,7 +405,7 @@
     "family": "simulation",
     "level": "stable",
     "reason": "",
-    "summary": "Add a constant-speed rotary motor to a motion study, turning a component about a cylinder's axis."
+    "summary": "Add a rotary or linear motor to a motion study: constant speed, a set distance then hold, or an oscillation."
    },
    {
     "name": "add_motion_spring",
@@ -2495,7 +2495,7 @@
    "total": 2838
   },
   "api": {
-   "covered": 536,
+   "covered": 538,
    "total": 5985
   },
   "interfaces": [

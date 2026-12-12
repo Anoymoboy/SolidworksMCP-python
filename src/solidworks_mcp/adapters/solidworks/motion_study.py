@@ -40,6 +40,20 @@ Measured live on SOLIDWORKS 2025 (``spikes/simulation/probe_motion.py`` and
   hand 69.63). ``CreateFeature`` can hand back an older feature, so a new
   feature's name is the one ``GetMotionFeatures`` did not list before
   (``probe_motion_torque``, ``probe_motion_damper``).
+* Motor profiles (2026-12-12, com-api-pitfalls #118): ``CreateDefinition(77)``
+  is a linear motor (``MotorType`` 0; a flat face, moving along its outward
+  normal), 78 rotary (``MotorType`` 1). ``DistanceMotor(distance, start,
+  duration)`` (rad or m, s) sets ``MotionType`` 1: a cubic ramp
+  ``d (3x^2 - 2x^3)``, ``x = (t - start) / duration``, then the motor holds
+  the part there (90 deg from 0.2 s to 0.7 s read 21.750 deg at 0.36 s).
+  ``OscillatingMotor(amplitude, frequency)`` (rad or m, Hz) sets
+  ``MotionType`` 2: the part swings between its start and ``amplitude``
+  away, ``amplitude (1 - cos 2 pi f t) / 2`` (30 deg, 2 Hz read 14.058 at
+  0.12 s). ``RelativeComponent`` drives it relative to another component:
+  60 rpm on a disc already turning at 60 rpm turned 720 deg in 1 s.
+* Motion Analysis needs the SOLIDWORKS Motion add-in loaded:
+  ``ISldWorks.LoadAddIn(<install folder>\\cmotionsw.dll)`` returns 0 and the
+  study then takes ``StudyType`` 4 (``GetAddInObject`` still gives None).
 """
 
 from __future__ import annotations
@@ -52,6 +66,12 @@ MOTION_ANALYSIS, ANIMATION = 4, 1
 #: ``swFeatureNameID_e``: gravity, rotary motor, linear spring.
 GRAVITY, ROTARY_MOTOR, LINEAR_SPRING, LINEAR_FORCE = 74, 78, 79, 75
 TORQUE, LINEAR_DAMPER = 76, 83
+#: Motor kinds, with their ``swFeatureNameID_e``.
+MOTOR_KINDS = {"rotary": 78, "linear": 77}
+#: ``ISimulationMotorFeatureData.MotionType`` of each motion.
+MOTOR_MOTIONS = {"constant": 0, "distance": 1, "oscillating": 2}
+#: The SOLIDWORKS Motion add-in, in the install folder.
+MOTION_ADDIN_DLL = "cmotionsw.dll"
 #: Motion Analysis output frames per second.
 FPS = 25
 #: Longest study (s), most rows returned per component, most frames tracked.
@@ -104,27 +124,153 @@ def motion_request(name: Any, duration_s: Any, gravity: Any) -> dict[str, Any]:
     return {"name": label, "duration_s": duration, "gravity": direction}
 
 
-def motor_request(component: Any, face_point_mm: Any, speed_rpm: Any) -> dict[str, Any]:
+#: Profile fields each motion takes, by motor kind.
+_MOTOR_FIELDS = {
+    ("rotary", "constant"): ("speed_rpm",),
+    ("linear", "constant"): ("speed_mm_s",),
+    ("rotary", "distance"): ("distance_deg", "start_s", "duration_s"),
+    ("linear", "distance"): ("distance_mm", "start_s", "duration_s"),
+    ("rotary", "oscillating"): ("amplitude_deg", "frequency_hz"),
+    ("linear", "oscillating"): ("amplitude_mm", "frequency_hz"),
+}
+_ALL_MOTOR_FIELDS = sorted({f for fields in _MOTOR_FIELDS.values() for f in fields})
+
+
+def _number(value: Any, label: str, low: float, high: float, zero: bool) -> float:
+    """``value`` as a float with ``low <= |value| <= high`` (0 allowed if ``zero``)."""
+    if (
+        isinstance(value, bool)
+        or not isinstance(value, (int, float))
+        or not math.isfinite(value)
+        or abs(value) > high
+        or value < low
+        or (value == 0 and not zero)
+    ):
+        raise ValueError(label)
+    return float(value)
+
+
+def motor_request(
+    component: Any,
+    face_point_mm: Any,
+    speed_rpm: Any = None,
+    profile: dict[str, Any] | None = None,
+) -> dict[str, Any]:
     """The checked motor.
 
+    ``profile`` holds ``motor_type`` (rotary, linear), ``motion`` (constant,
+    distance, oscillating), ``relative_to`` and the motion's own fields
+    (``_MOTOR_FIELDS``); a rotary constant-speed motor needs only
+    ``speed_rpm``.
+
     Raises:
-        ValueError: For a missing component, a bad point or speed.
+        ValueError: For a missing component, a bad point, kind, motion or
+            value, or a field the motion does not take.
     """
     from .sketch_edits import model_point
 
     name = str(component or "").strip()
     if not name:
-        raise ValueError("component must name the component the motor turns.")
+        raise ValueError("component must name the component the motor drives.")
     point = model_point(face_point_mm, "face_point_mm")
-    if (
-        isinstance(speed_rpm, bool)
-        or not isinstance(speed_rpm, (int, float))
-        or not math.isfinite(speed_rpm)
-        or speed_rpm == 0
-        or abs(speed_rpm) > 1e5
-    ):
-        raise ValueError("speed_rpm must be a non-zero number of rpm, at most 1e5.")
-    return {"component": name, "point": point, "speed_rpm": float(speed_rpm)}
+    given = {k: v for k, v in dict(profile or {}).items() if v is not None}
+    kind = str(given.pop("motor_type", "rotary")).strip().lower()
+    if kind not in MOTOR_KINDS:
+        raise ValueError("motor_type must be 'rotary' or 'linear'.")
+    motion = str(given.pop("motion", "constant")).strip().lower()
+    if motion not in MOTOR_MOTIONS:
+        raise ValueError("motion must be 'constant', 'distance' or 'oscillating'.")
+    relative = str(given.pop("relative_to", "") or "").strip() or None
+    if relative == name:
+        raise ValueError("relative_to must name another component, not the one driven.")
+    if speed_rpm is not None:
+        given["speed_rpm"] = speed_rpm
+    allowed = _MOTOR_FIELDS[(kind, motion)]
+    unknown = sorted(set(given) - set(allowed))
+    if unknown:
+        raise ValueError(
+            f"A {motion} {kind} motor takes {', '.join(allowed)}, not "
+            f"{', '.join(unknown)}."
+        )
+    request: dict[str, Any] = {
+        "component": name,
+        "point": point,
+        "motor_type": kind,
+        "motion": motion,
+        "relative_to": relative,
+    }
+    unit = "rpm" if kind == "rotary" else "mm/s"
+    if motion == "constant":
+        field = allowed[0]
+        request[field] = _number(
+            given.get(field),
+            f"{field} must be a non-zero speed in {unit}, at most 1e5.",
+            -1e5,
+            1e5,
+            zero=False,
+        )
+    elif motion == "distance":
+        field = allowed[0]
+        request[field] = _number(
+            given.get(field),
+            f"{field} must be a non-zero distance, at most 1e5; negative "
+            "goes the other way.",
+            -1e5,
+            1e5,
+            zero=False,
+        )
+        request["start_s"] = _number(
+            given.get("start_s", 0.0),
+            f"start_s must be 0 to {MAX_DURATION_S:g} s.",
+            0.0,
+            MAX_DURATION_S,
+            zero=True,
+        )
+        request["duration_s"] = _number(
+            given.get("duration_s"),
+            f"duration_s must be above 0 and at most {MAX_DURATION_S:g} s.",
+            0.0,
+            MAX_DURATION_S,
+            zero=False,
+        )
+    else:
+        field = allowed[0]
+        request[field] = _number(
+            given.get(field),
+            f"{field} must be above 0 and at most 1e5: the part swings between "
+            "its start and that far away.",
+            0.0,
+            1e5,
+            zero=False,
+        )
+        request["frequency_hz"] = _number(
+            given.get("frequency_hz"),
+            "frequency_hz must be above 0 and at most 1000 Hz.",
+            0.0,
+            1000.0,
+            zero=False,
+        )
+    return request
+
+
+def motor_travel(request: dict[str, Any], t: float) -> float:
+    """How far a motor has driven its part at ``t`` s (deg or mm).
+
+    Constant speed runs from 0 s; a distance motor ramps along the cubic
+    SOLIDWORKS uses and then holds; an oscillating one swings between the
+    start and its amplitude.
+    """
+    motion = request["motion"]
+    if motion == "constant":
+        if request["motor_type"] == "rotary":
+            return request["speed_rpm"] * 6.0 * t
+        return request["speed_mm_s"] * t
+    if motion == "distance":
+        distance = request.get("distance_deg", request.get("distance_mm"))
+        x = min(max((t - request["start_s"]) / request["duration_s"], 0.0), 1.0)
+        return distance * (3 * x * x - 2 * x * x * x)
+    amplitude = request.get("amplitude_deg", request.get("amplitude_mm"))
+    return amplitude * (1 - math.cos(2 * math.pi * request["frequency_hz"] * t)) / 2
 
 
 def spring_request(
@@ -479,6 +625,76 @@ def component(adapter: Any, name: str) -> Any:
     return found[name]
 
 
+def _drive(adapter: Any, data: Any, request: dict[str, Any]) -> dict[str, Any]:
+    """Give the motor data its motion; the reply's profile fields.
+
+    Raises:
+        RuntimeError: When SOLIDWORKS did not take the speed or the motion.
+    """
+    rotary = request["motor_type"] == "rotary"
+    to_si = math.radians if rotary else (lambda mm: mm / 1000.0)
+    motion = request["motion"]
+    reply: dict[str, Any]
+    if motion == "constant":
+        if rotary:
+            value = request["speed_rpm"] * _RPM_TO_RAD_S
+            reply = {"speed_rpm": request["speed_rpm"], "speed_rad_s": round(value, 6)}
+        else:
+            value = request["speed_mm_s"] / 1000.0
+            reply = {"speed_mm_s": request["speed_mm_s"]}
+        data.ConstantSpeedMotor(abs(value))
+        read = adapter._attempt(lambda: float(data.Velocity))
+        if read is None or abs(read - abs(value)) > 1e-6 * abs(value):
+            raise RuntimeError(
+                f"SOLIDWORKS set the motor to {read}, not {abs(value)} "
+                f"{'rad/s' if rotary else 'm/s'}."
+            )
+    elif motion == "distance":
+        field = "distance_deg" if rotary else "distance_mm"
+        value = request[field]
+        data.DistanceMotor(abs(to_si(value)), request["start_s"], request["duration_s"])
+        reply = {
+            field: value,
+            "start_s": request["start_s"],
+            "duration_s": request["duration_s"],
+        }
+    else:
+        field = "amplitude_deg" if rotary else "amplitude_mm"
+        value = request[field]
+        data.OscillatingMotor(to_si(value), request["frequency_hz"])
+        reply = {field: value, "frequency_hz": request["frequency_hz"]}
+    if value < 0:
+        data.ReverseDirection = True
+    read_motion = adapter._attempt(lambda: int(data.MotionType))
+    if read_motion != MOTOR_MOTIONS[motion]:
+        raise RuntimeError(
+            f"SOLIDWORKS did not take the {motion} motion (MotionType "
+            f"{read_motion}, not {MOTOR_MOTIONS[motion]})."
+        )
+    return reply
+
+
+def load_motion_addin(adapter: Any) -> bool:
+    """Load the SOLIDWORKS Motion add-in for this session; True if SOLIDWORKS took it.
+
+    ``LoadAddIn`` gives 0 when loaded, 2 when it already was.
+    """
+    import ntpath  # SolidWorks paths are Windows paths, on any host
+
+    from .com_utils import flag
+
+    app = getattr(adapter, "swApp", None)
+    if app is None:
+        return False
+    flag(adapter, app, "LoadAddIn", "GetExecutablePath")
+    exe = str(adapter._attempt(lambda: app.GetExecutablePath(), "") or "")
+    folder = ntpath.dirname(exe) if exe.lower().endswith(".exe") else exe
+    if not folder:
+        return False
+    dll = ntpath.join(folder, MOTION_ADDIN_DLL)
+    return adapter._attempt(lambda: app.LoadAddIn(dll)) in (0, 2)
+
+
 class SolidWorksMotionStudyMixin:
     """Motion Analysis studies: gravity, rotary motors, positions over time."""
 
@@ -519,11 +735,16 @@ class SolidWorksMotionStudyMixin:
                 study.Name = request["name"]
             study.Activate()
             study.StudyType = MOTION_ANALYSIS
+            if self._attempt(
+                lambda: int(study.StudyType)
+            ) != MOTION_ANALYSIS and load_motion_addin(self):
+                study.StudyType = MOTION_ANALYSIS
             if self._attempt(lambda: int(study.StudyType)) != MOTION_ANALYSIS:
                 raise MotionUnavailableError(
                     "SOLIDWORKS did not make the study Motion Analysis: it needs "
-                    "SOLIDWORKS Motion (Premium or Simulation), with the "
-                    "SOLIDWORKS Motion add-in on under Tools > Add-ins."
+                    "SOLIDWORKS Motion (Premium or Simulation), and the "
+                    "SOLIDWORKS Motion add-in did not load; turn it on under "
+                    "Tools > Add-ins."
                 )
             study.SetDuration(request["duration_s"])
             reply: dict[str, Any] = {
@@ -558,15 +779,16 @@ class SolidWorksMotionStudyMixin:
         self,
         component_name: str,
         face_point_mm: list[float],
-        speed_rpm: float,
+        speed_rpm: float | None = None,
         study: str | None = None,
+        profile: dict[str, Any] | None = None,
     ) -> Any:
         """See ``SolidWorksAdapter.add_motion_motor``."""
         from .com_utils import run_clean
         from .simulation import _invalid
 
         try:
-            request = motor_request(component_name, face_point_mm, speed_rpm)
+            request = motor_request(component_name, face_point_mm, speed_rpm, profile)
         except ValueError as exc:
             return _invalid(str(exc))
         failure = self._motion_check("add_motion_motor")
@@ -584,42 +806,50 @@ class SolidWorksMotionStudyMixin:
             flag(self, comp, "IsFixed")
             if self._attempt(lambda: bool(comp.IsFixed()), False):
                 raise ValueError(
-                    f"{request['component']} is fixed, so a motor cannot turn it: "
-                    "mate it so it can turn (e.g. concentric) and float it with "
-                    "set_component_state."
+                    f"{request['component']} is fixed, so a motor cannot move it: "
+                    "mate it so it can move (e.g. concentric for a hinge) and "
+                    "float it with set_component_state."
                 )
+            relative = request["relative_to"]
+            other = component(self, relative) if relative else None
             selector = FaceEdgeSelector(self)
             face = selector.face_at_point(
                 selector.component_faces(comp), request["point"]
             )
-            if not is_cylinder(self, face.handle):
+            rotary = request["motor_type"] == "rotary"
+            if rotary and not is_cylinder(self, face.handle):
                 raise ValueError(
                     f"The face of {request['component']} at {request['point']} mm is "
                     "not cylindrical: a rotary motor goes on a cylindrical face, its "
                     "axis the turning axis."
                 )
+            if not rotary and not any(abs(v) > 1e-9 for v in face.normal):
+                raise ValueError(
+                    f"The face of {request['component']} at {request['point']} mm is "
+                    "not flat: a linear motor moves its part along a flat face's "
+                    "outward normal."
+                )
             data = _sw_type_info.flagged(
-                target.CreateDefinition(ROTARY_MOTOR), "ISimulationMotorFeatureData"
+                target.CreateDefinition(MOTOR_KINDS[request["motor_type"]]),
+                "ISimulationMotorFeatureData",
             )
-            flag(self, data, "ConstantSpeedMotor")
+            flag(self, data, "ConstantSpeedMotor", "DistanceMotor", "OscillatingMotor")
             data.Location = face.handle
             data.DirectionReference = face.handle
-            rad_s = request["speed_rpm"] * _RPM_TO_RAD_S
-            data.ConstantSpeedMotor(abs(rad_s))
-            if rad_s < 0:
-                data.ReverseDirection = True
-            read = self._attempt(lambda: float(data.Velocity))
-            if read is None or abs(read - abs(rad_s)) > 1e-6 * abs(rad_s):
-                raise RuntimeError(
-                    f"SOLIDWORKS set the motor to {read} rad/s, not {abs(rad_s)}."
-                )
-            name = new_feature(self, target, data, "motor", "RotaryMotor")
+            if other is not None:
+                data.RelativeComponent = other
+            reply = _drive(self, data, request)
+            name = new_feature(
+                self, target, data, "motor", "RotaryMotor" if rotary else "LinearMotor"
+            )
             return {
                 "study": str(self._attempt(lambda: target.Name) or ""),
                 "motor": name,
                 "component": request["component"],
-                "speed_rpm": request["speed_rpm"],
-                "speed_rad_s": round(rad_s, 6),
+                "motor_type": request["motor_type"],
+                "motion": request["motion"],
+                "relative_to": relative,
+                **reply,
             }
 
         return run_clean(self, "add_motion_motor", _add)
