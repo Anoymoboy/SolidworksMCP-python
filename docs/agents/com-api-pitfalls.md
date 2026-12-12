@@ -3187,6 +3187,24 @@ SOLIDWORKS 2025, checked live:
   `get_component_transform` and `insert_component`'s `rotation`/`anchor`
   use this.
 
+## 117. Limit and lock mates: AddMate5's bounds and IComponent2.Select4
+
+SOLIDWORKS 2025, checked live:
+
+- **A limit mate is `AddMate5` with distinct bounds.** Type 5 (distance) or
+  6 (angle), the value in `Distance`/`Angle`, the maximum in
+  `DistanceAbsUpperLimit`/`AngleAbsUpperLimit` and the minimum in the lower
+  limit (metres, radians). SOLIDWORKS names the feature `LimitDistanceN`
+  (`MateLimitDistanceDim`) or `LimitAngleN` (`MateLimitPlanarAngleDim`);
+  `IMate2.Type` stays 5 or 6. Bounds equal to the value give a plain mate.
+- **`IMate2.MinimumVariation` / `MaximumVariation` are offsets from the
+  value**, not the bounds: 30 mm between 10 and 50 reads -0.02 and +0.02.
+- **A lock mate is type 16 on the two components themselves**: select each
+  with `IComponent2.Select4(append, null dispatch, False)` (pitfall #11: a
+  Python `None` for `SelectData` is a type mismatch), then `AddMate5(16,
+  ...)`. Moving a locked component with `Transform2` is undone at the
+  rebuild.
+
 ## Operational: heavy documents can crash SolidWorks — throttle the loop
 
 Not a COM API pitfall, but it kills a batch run the same way: silently, mid-loop.

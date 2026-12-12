@@ -87,7 +87,9 @@ To turn a feature off without deleting it, `suppress_feature`. After
    name (`entity_a`: "Front Plane", "Axis1") or a face (`face_a`: a point on
    it, in mm, in that part's own coordinates, as you modelled it). A pin in a
    hole: `concentric`, a point on the pin's round face and one on the hole's
-   wall.
+   wall. A joint with a range of travel: a `distance` or `angle` mate with
+   `min_distance`/`max_distance` or `min_angle`/`max_angle`. `lock` holds two
+   components together as they stand (no entities).
    The first part inserted is fixed. To let mates move it, or to hold a part
    still, use `set_component_state` (`fixed`); to let a sub-assembly's own
    mates move in the main assembly (a crank that turns), `flexible: true`.

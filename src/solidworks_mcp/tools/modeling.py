@@ -1152,7 +1152,8 @@ class AddMateInput(CompatInput):
         default="coincident",
         description=(
             "coincident, concentric, perpendicular, parallel, tangent, "
-            "distance or angle"
+            "distance, angle or lock (holds the two components together; "
+            "takes no entities or faces)"
         ),
     )
     alignment: str = Field(
@@ -1162,10 +1163,50 @@ class AddMateInput(CompatInput):
         default=0.0, description="Distance in millimetres, for a distance mate"
     )
     angle: float = Field(default=0.0, description="Angle in degrees, for an angle mate")
+    min_distance: float | None = Field(
+        default=None,
+        description=(
+            "Minimum distance in mm: with max_distance, makes a distance mate "
+            "a limit mate that lets the parts move between the two"
+        ),
+    )
+    max_distance: float | None = Field(
+        default=None, description="Maximum distance in mm, for a limit distance mate"
+    )
+    min_angle: float | None = Field(
+        default=None,
+        description=(
+            "Minimum angle in degrees: with max_angle, makes an angle mate a limit mate"
+        ),
+    )
+    max_angle: float | None = Field(
+        default=None, description="Maximum angle in degrees, for a limit angle mate"
+    )
+
+    def limits(self) -> list[float] | None:
+        """``[min, max]`` for a limit mate, or None."""
+        for low, high in (
+            (self.min_distance, self.max_distance),
+            (self.min_angle, self.max_angle),
+        ):
+            if low is not None and high is not None:
+                return [low, high]
+        return None
 
     def model_post_init(self, __context: Any) -> None:
         if not self.component_a.strip() or not self.component_b.strip():
             raise ValueError("component_a and component_b are required")
+        distance_set = (self.min_distance is None, self.max_distance is None)
+        angle_set = (self.min_angle is None, self.max_angle is None)
+        if len(set(distance_set)) > 1 or len(set(angle_set)) > 1:
+            raise ValueError("give the minimum and the maximum together")
+        if not all(distance_set) and not all(angle_set):
+            raise ValueError("a limit mate limits a distance or an angle, not both")
+        from ..adapters.solidworks.mates import limit_request
+
+        limit_request(
+            self.mate_type.strip().lower(), self.distance, self.angle, self.limits()
+        )
         for side in ("a", "b"):
             entity, face = (
                 getattr(self, f"entity_{side}"),
@@ -2282,20 +2323,24 @@ async def register_modeling_tools(
 
     @mcp.tool()
     async def add_mate(input_data: AddMateInput) -> dict[str, Any]:
-        """Mate two components of the active assembly: coincident, concentric, parallel, perpendicular, tangent, distance or angle.
+        """Mate two components of the active assembly: coincident, concentric, parallel, perpendicular, tangent, distance, angle, limit or lock.
 
         Each side is a named reference plane or axis (`entity_a`, e.g. "Front Plane"),
         or a face given by a point on it (`face_a`, mm, in that part's own coordinates):
-        a pin's round face and a hole's face make a concentric mate. Get instance names
-        from `list_components`. Needs: an open assembly with both components. Changes:
-        adds a mate and may move components. Returns: `mate` with `mate_type`,
-        `components`, `entities`, `geometry_moved` and `moved_components`.
+        a pin's round face and a hole's face make a concentric mate. A limit mate is a
+        distance or angle mate with `min_distance`/`max_distance` (mm) or
+        `min_angle`/`max_angle` (degrees); its `distance`/`angle` must lie between.
+        `lock` holds the two components together and takes no entities or faces. Get
+        instance names from `list_components`. Needs: an open assembly with both
+        components. Changes: adds a mate and may move components. Returns: `mate` with
+        `mate_type`, `components`, `entities`, `limits` (read back), `geometry_moved`
+        and `moved_components`.
 
         Args:
             input_data: The mate. `component_a` and `component_b` are required;
                 each side takes `entity_*` or `face_*` (default "Front Plane");
-                `mate_type` (coincident), `alignment`, `distance` (mm) and `angle`
-                (degrees) have defaults.
+                `mate_type` (coincident), `alignment`, `distance` (mm), `angle`
+                (degrees) and the limits have defaults.
 
         Returns:
             dict[str, Any]: The mate added.
@@ -2312,11 +2357,13 @@ async def register_modeling_tools(
             input_data.angle,
             input_data.face_a,
             input_data.face_b,
+            input_data.limits(),
         )
         require_success(result, context="Failed to add mate")
         data = result.data if isinstance(result.data, dict) else {}
+        kind = ("limit " if data.get("limits") else "") + input_data.mate_type
         message = (
-            f"Added {input_data.mate_type} mate between "
+            f"Added {kind} mate between "
             f"{input_data.component_a} and {input_data.component_b}"
         )
         # SolidWorks accepts a mate whose constraint is already

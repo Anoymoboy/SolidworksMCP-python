@@ -363,7 +363,7 @@
     "family": "modeling",
     "level": "stable",
     "reason": "",
-    "summary": "Mate two components of the active assembly: coincident, concentric, parallel, perpendicular, tangent, distance or angle."
+    "summary": "Mate two components of the active assembly: coincident, concentric, parallel, perpendicular, tangent, distance, angle, limit or lock."
    },
    {
     "name": "add_mesh_control",

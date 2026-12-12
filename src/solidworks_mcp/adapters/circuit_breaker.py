@@ -3809,6 +3809,7 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
         angle: float = 0.0,
         face_a: list[float] | None = None,
         face_b: list[float] | None = None,
+        limits: list[float] | None = None,
     ) -> AdapterResult[dict[str, Any]]:
         """Add mate through circuit breaker.
 
@@ -3826,6 +3827,7 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
             face_a (list[float] | None): A point on a face of the first
                 component, in its part coordinates (mm), instead of entity_a.
             face_b (list[float] | None): The same for the second component.
+            limits (list[float] | None): ``[min, max]`` for a limit mate.
 
         Returns:
             AdapterResult[dict[str, Any]]: The result produced by the operation.
@@ -3843,6 +3845,7 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
                 angle,
                 face_a,
                 face_b,
+                limits,
             ),
             input_dict={
                 "component_a": component_a,
@@ -3855,6 +3858,7 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
                 "angle": angle,
                 "face_a": face_a,
                 "face_b": face_b,
+                "limits": limits,
             },
         )
 

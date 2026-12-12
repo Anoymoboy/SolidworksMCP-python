@@ -258,7 +258,7 @@ Extends `IModelDoc2` for assemblies: component insertion, mating, explode views,
 | `IComponent2.Transform2` — read and set placement | Implemented | `get_component_transform`, `set_component_transform` |
 | `GetComponents` — list components | Implemented | `list_components` |
 | `GetComponentByName` | Implemented | `list_components` names them; component tools take those names |
-| `AddMate5` — add mate constraint | Implemented | `add_mate` |
+| `AddMate5` — add mate constraint | Implemented | `add_mate` (lock; limit distance and angle via `min_*`/`max_*`) |
 | List mates (`MateGroup` sub-features, `IMate2`) | Implemented | `list_mates` |
 | Edit and delete mates (`IMate2.DisplayDimension`, `Flipped`, `EditDelete`) | Implemented | `edit_mate`, `delete_mate` |
 | `CheckInterferences` | Simulated | `check_interference` (real adapter path present) |

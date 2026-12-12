@@ -9,6 +9,7 @@ through.
 from __future__ import annotations
 
 import math
+import re
 from typing import Any
 
 import pytest
@@ -60,6 +61,7 @@ def test_describe_and_messages() -> None:
         "components": ["a-1", "a-2"],
         "distance_mm": 15.0,
         "angle_deg": None,
+        "limits": None,
         "suppressed": False,
     }
     angle = mt.describe({"type": 6, "value": math.pi / 6, "alignment": 9})
@@ -383,3 +385,36 @@ def test_suppressed_flags() -> None:
     assert mt._suppressed(()) is None
     assert mt._suppressed(None) is None
     assert mt._suppressed(1) is True
+
+
+def test_limit_requests_and_readback() -> None:
+    assert mt.limit_request("coincident", 0, 0, None) is None
+    assert mt.limit_request("distance", 30, 0, [10, 50]) == pytest.approx((0.01, 0.05))
+    assert mt.limit_request("angle", 0, 30, (10, 60)) == pytest.approx(
+        (math.radians(10), math.radians(60))
+    )
+    for args, message in (
+        (("lock", 0, 0, [0, 1]), "not a lock mate"),
+        (("distance", 5, 0, [1]), "Give both the minimum and the maximum, in mm"),
+        (("angle", 0, 5, ["a", "b"]), "in degrees"),
+        (("distance", 5, 0, [-1, 10]), "zero or more and below the maximum"),
+        (("distance", 5, 0, [10, 10]), "zero or more and below the maximum"),
+        (("angle", 0, 90, [0, 200]), "at most 180 degrees"),
+        (("distance", 60, 0, [10, 50]), "distance (60 mm) must lie between"),
+    ):
+        with pytest.raises(ValueError, match=re.escape(message)):
+            mt.limit_request(*args)
+
+    assert mt.limits_of("distance", 0.03, -0.02, 0.02) == {"min": 10.0, "max": 50.0}
+    assert mt.limits_of(
+        "angle", math.radians(30), math.radians(-20), math.radians(30)
+    ) == {
+        "min": 10.0,
+        "max": 60.0,
+    }
+    assert mt.limits_of("coincident", 0.0, -1, 1) is None
+    assert mt.limits_of("distance", None, -1, 1) is None
+    assert mt.limits_of("distance", 0.03, None, 1) is None
+    assert mt.limits_of("distance", 0.03, 0.0, 0.0) is None
+    limited = mt.describe({"type": 5, "value": 0.03, "min_var": -0.02, "max_var": 0.02})
+    assert limited["limits"] == {"min": 10.0, "max": 50.0}

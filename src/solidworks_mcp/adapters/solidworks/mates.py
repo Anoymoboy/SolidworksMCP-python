@@ -101,6 +101,63 @@ def edit_request(
     return distance, angle, bool(flip)
 
 
+def limit_request(
+    mate_type: str, distance_mm: float, angle_deg: float, limits: Any
+) -> tuple[float, float] | None:
+    """A limit mate's ``(min, max)`` in metres or radians, or None.
+
+    ``limits`` is ``[min, max]`` in mm (distance) or degrees (angle); the
+    mate's own value must lie between them.
+
+    Raises:
+        ValueError: For limits on another mate type or bad bounds.
+    """
+    if limits is None:
+        return None
+    if mate_type not in ("distance", "angle"):
+        raise ValueError(
+            "Limits (min/max) are for a distance or angle mate only, "
+            f"not {_a(mate_type)} mate."
+        )
+    unit = "mm" if mate_type == "distance" else "degrees"
+    try:
+        low, high = (float(v) for v in limits)
+    except (TypeError, ValueError):
+        raise ValueError(f"Give both the minimum and the maximum, in {unit}.") from None
+    nominal = float(distance_mm if mate_type == "distance" else angle_deg)
+    if not all(math.isfinite(v) for v in (low, high)) or low < 0 or low >= high:
+        raise ValueError(
+            f"The minimum must be zero or more and below the maximum ({unit})."
+        )
+    if mate_type == "angle" and high > 180:
+        raise ValueError("The maximum angle must be at most 180 degrees.")
+    if not low <= nominal <= high:
+        raise ValueError(
+            f"The mate's {mate_type} ({nominal:g} {unit}) must lie between the "
+            f"minimum ({low:g}) and the maximum ({high:g})."
+        )
+    if mate_type == "distance":
+        return low / 1000.0, high / 1000.0
+    return math.radians(low), math.radians(high)
+
+
+def limits_of(kind: str, value: Any, low: Any, high: Any) -> dict[str, float] | None:
+    """A limit mate's ``{"min", "max"}`` in mm or degrees, or None.
+
+    SOLIDWORKS reports a limit as an offset from the mate's value
+    (``IMate2.MinimumVariation`` / ``MaximumVariation``).
+    """
+    if kind not in ("distance", "angle") or value is None:
+        return None
+    if low is None or high is None or (not low and not high):
+        return None
+    scale = 1000.0 if kind == "distance" else 180.0 / math.pi
+    return {
+        "min": round((value + low) * scale, 6) + 0.0,
+        "max": round((value + high) * scale, 6) + 0.0,
+    }
+
+
 def describe(raw: dict[str, Any]) -> dict[str, Any]:
     """A mate as the tools report it, from what was read."""
     kind = MATE_TYPES.get(raw.get("type"), f"type {raw.get('type')}")
@@ -117,6 +174,7 @@ def describe(raw: dict[str, Any]) -> dict[str, Any]:
         "angle_deg": round(math.degrees(value), 6)
         if kind == "angle" and value is not None
         else None,
+        "limits": limits_of(kind, value, raw.get("min_var"), raw.get("max_var")),
         "suppressed": raw.get("suppressed"),
     }
 
@@ -286,6 +344,8 @@ def read(adapter: Any, feature: Any) -> dict[str, Any]:
             "value": None
             if dim is None
             else attempt(lambda: float(dim.SystemValue), default=None),
+            "min_var": attempt(lambda: float(mate.MinimumVariation), default=None),
+            "max_var": attempt(lambda: float(mate.MaximumVariation), default=None),
             "suppressed": _suppressed(
                 attempt(lambda: feature.IsSuppressed2(1, None), default=None)
             ),
