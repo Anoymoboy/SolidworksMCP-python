@@ -3227,6 +3227,29 @@ SOLIDWORKS 2025, checked live:
   returns 0 and the study then takes 4. `GetExecutablePath` gives the
   folder, and `GetAddInObject` with the add-in's CLSID still returns None.
 
+## 119. Editing drawing annotations and exploding a drawing view
+
+SOLIDWORKS 2025, checked live:
+
+- **Names come from the views.** `IView.GetFirstAnnotation3` /
+  `IAnnotation.GetNext3` walk each view. A note placed on the sheet is in
+  the sheet's own view ("Sheet1"); `IAnnotation.GetName` gives
+  "DetailItem2", "RD1" and so on. Leave out `OwnerType` 2 (the sheet
+  format's items).
+- **`INote.SetText(text)`** returns True; `GetText` reads it back.
+- **`IAnnotation.SetPosition2(x, y, 0)`** moves a note or a dimension to a
+  sheet point in metres; `GetPosition` reads it.
+- **`IDisplayDimension.SetText(which, text)`**: 2 prefix, 3 suffix, 4
+  callout above, 5 callout below (1, all, reads ''). A dimension added on
+  the drawing, and the model dimensions `insert_model_dimensions` brings
+  in, are reference dimensions (`DrivenState` 1): change the value in the
+  model.
+- **Delete:** `IAnnotation.Select2(False, 0)` then
+  `IModelDocExtension.DeleteSelection2(0)`.
+- **`IView.ShowExploded(True)`** shows an assembly view exploded and
+  `IView.IsExploded` reads it. A 100 mm explode step widened a 2:1 view's
+  outline by 200 mm; `ShowExploded(False)` brought it back.
+
 ## Operational: heavy documents can crash SolidWorks — throttle the loop
 
 Not a COM API pitfall, but it kills a batch run the same way: silently, mid-loop.

@@ -1718,6 +1718,40 @@ class ConnectionPoolAdapter(SolidWorksAdapter):
             lambda adapter: adapter.set_view_scale(view, scale),
         )
 
+    async def edit_drawing_annotation(
+        self,
+        name: str,
+        view: str | None = None,
+        text: str | None = None,
+        position_mm: list[float] | None = None,
+        dimension_text: dict[str, Any] | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """edit_drawing_annotation using pool."""
+        return await self._execute_with_pool(
+            "edit_drawing_annotation",
+            lambda adapter: adapter.edit_drawing_annotation(
+                name, view, text, position_mm, dimension_text
+            ),
+        )
+
+    async def delete_drawing_annotation(
+        self, name: str, view: str | None = None
+    ) -> AdapterResult[dict[str, Any]]:
+        """delete_drawing_annotation using pool."""
+        return await self._execute_with_pool(
+            "delete_drawing_annotation",
+            lambda adapter: adapter.delete_drawing_annotation(name, view),
+        )
+
+    async def set_drawing_view_exploded(
+        self, view: str, exploded: bool
+    ) -> AdapterResult[dict[str, Any]]:
+        """set_drawing_view_exploded using pool."""
+        return await self._execute_with_pool(
+            "set_drawing_view_exploded",
+            lambda adapter: adapter.set_drawing_view_exploded(view, exploded),
+        )
+
     async def list_revisions(self) -> AdapterResult[dict[str, Any]]:
         """list_revisions using pool."""
         return await self._execute_with_pool(

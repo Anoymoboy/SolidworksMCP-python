@@ -14,6 +14,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Drawing annotation edits.** `edit_drawing_annotation` changes a note's
+  text, a dimension's prefix, suffix or callouts, or moves either;
+  `delete_drawing_annotation` deletes one; `set_drawing_view_exploded`
+  shows an assembly drawing view exploded or collapsed.
 - **Motor motions.** `add_motion_motor` takes `motor_type: "linear"` (on a
   flat face, along its normal), `motion: "distance"` (a set angle or length
   over a time window, then holds) or `"oscillating"` (amplitude and
