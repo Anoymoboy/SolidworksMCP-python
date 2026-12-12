@@ -78,7 +78,10 @@ To turn a feature off without deleting it, `suppress_feature`. After
 
 1. Save each part first (`save_part`): `insert_component` takes a file path.
 2. `create_assembly`, then `insert_component` for each part, with a
-   position in mm.
+   position in mm. The position places the part's bounding-box centre;
+   `anchor: origin` places its origin, and `rotation` [rx, ry, rz] (degrees
+   about X, then Y, then Z) turns it. `set_component_transform` moves or
+   turns one later; `get_component_transform` reads where it is.
 3. `list_components` for the instance names (e.g. "plate-1").
 4. `add_mate` between components. Each side is a reference plane or axis
    name (`entity_a`: "Front Plane", "Axis1") or a face (`face_a`: a point on

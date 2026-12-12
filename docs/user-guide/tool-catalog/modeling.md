@@ -101,6 +101,43 @@ Create a new, empty assembly document and make it active, ready for `insert_comp
 
 ---
 
+### `insert_component`
+
+Insert a saved part or sub-assembly into the active assembly. SolidWorks puts
+the centre of the part's bounding box at `x`, `y`, `z`; `anchor: origin`
+puts the part's origin there instead, and `rotation` turns it. The reply's
+`transform` reads the placement back. The first component is fixed.
+
+| Parameter | Type | Required | Default | Description |
+|-----------|------|----------|---------|-------------|
+| `file_path` | `str` | ✅ | | The `.sldprt` or `.sldasm` to insert |
+| `x`, `y`, `z` | `float` | — | `0` | Position in mm from the assembly origin |
+| `rotation` | `[rx, ry, rz]?` | — | `None` | Degrees about the assembly X, then Y, then Z axis |
+| `anchor` | `center` / `origin` | — | `center` | The point the position places |
+
+```json
+{"file_path": "C:/parts/arm.SLDPRT", "x": 100, "rotation": [0, 0, 90], "anchor": "origin"}
+```
+
+---
+
+### `get_component_transform` / `set_component_transform`
+
+`get_component_transform` reads where a component sits: `origin_mm`,
+`center_mm` (bounding-box centre), `rotation_deg` and `axes` (where the
+part's X, Y and Z axes point), and `fixed`. `set_component_transform` moves
+and turns it: `position` is where the `anchor` goes (leave it out to turn in
+place), `rotation` is measured from the unturned part (leave it out to keep
+it). The fixed first component moves too. Mates win at the rebuild: a mated
+component stays where they hold it, and the reply says `moved_as_asked:
+false`.
+
+```json
+{"component": "arm-1", "position": [0, 100, 0], "rotation": [90, 0, 0]}
+```
+
+---
+
 ### `list_mates`
 
 List the mates of the active assembly: each `name`, `type` (coincident,

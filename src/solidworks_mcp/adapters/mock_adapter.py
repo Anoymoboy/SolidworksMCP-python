@@ -69,6 +69,10 @@ from .solidworks.sketch import ARC_DIRECTIONS, RELATION_NAME_MAP
 #: Documents whose configurations can be added, activated and deleted.
 _PART_OR_ASSEMBLY: frozenset[str] = frozenset({"Part", "Assembly"})
 
+#: Bounding-box centre (mm, in its own coordinates) of the canned block every
+#: mock component is: 40 x 30 x 20 mm drawn from its origin.
+_MOCK_CENTER_MM: list[float] = [20.0, 15.0, 10.0]
+
 #: Orientations the mock accepts for a drawing view. Kept in step with
 #: ``_NAMED_VIEWS`` in ``adapters/solidworks/io.py`` by a test — the two lists
 #: are maintained separately, and an orientation accepted live but rejected
@@ -257,6 +261,8 @@ class MockSolidWorksAdapter(
         # Assembly components inserted via insert_component, keyed by
         # insertion order. See insert_component/list_components/add_mate.
         self._components: list[str] = []
+        # Each component's (rotation matrix, origin mm), for the transform tools.
+        self._component_placements: dict[str, tuple[Any, list[float]]] = {}
         # Mates added via add_mate, in order, so the geometry summary can
         # report a mate count without real geometry.
         self._mates: list[dict[str, Any]] = []
@@ -5637,7 +5643,13 @@ class MockSolidWorksAdapter(
         )
 
     async def insert_component(
-        self, file_path: str, x: float = 0.0, y: float = 0.0, z: float = 0.0
+        self,
+        file_path: str,
+        x: float = 0.0,
+        y: float = 0.0,
+        z: float = 0.0,
+        rotation: list[float] | None = None,
+        anchor: str = "center",
     ) -> AdapterResult[dict[str, Any]]:
         """Mock inserting a component into the active assembly.
 
@@ -5649,25 +5661,137 @@ class MockSolidWorksAdapter(
             x (float): X position in millimetres. Defaults to 0.0.
             y (float): Y position in millimetres. Defaults to 0.0.
             z (float): Z position in millimetres. Defaults to 0.0.
+            rotation (list[float] | None): Degrees about the assembly X, Y, Z.
+            anchor (str): ``center`` (bounding-box centre) or ``origin``.
 
         Returns:
             AdapterResult[dict[str, Any]]: The result produced by the operation.
         """
+        from .solidworks import component_transform as _ct
+
+        try:
+            turn = _ct.rotation_request(rotation)
+            anchor = _ct.anchor_request(anchor)
+        except ValueError as exc:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
         await asyncio.sleep(self._delays["model_operation"])
         self._operation_count += 1
 
-        self._components.append(f"component-{len(self._components) + 1}")
+        name = f"component-{len(self._components) + 1}"
+        self._components.append(name)
+        matrix = _ct.rotation_matrix(turn or [0.0, 0.0, 0.0])
+        origin = _ct.placement([x, y, z], matrix, anchor, _MOCK_CENTER_MM)
+        self._component_placements[name] = (matrix, origin)
 
         return AdapterResult(
             status=AdapterResultStatus.SUCCESS,
             data={
-                "component": self._components[-1],
+                "component": name,
                 "file_path": file_path,
                 "position": {"x": x, "y": y, "z": z},
+                "anchor": anchor,
+                "rotation": turn,
+                "transform": {
+                    "component": name,
+                    **_ct.describe(matrix, origin, _MOCK_CENTER_MM),
+                    "fixed": len(self._components) == 1,
+                },
                 "components_before": len(self._components) - 1,
                 "components_after": len(self._components),
             },
             execution_time=self._delays["model_operation"],
+        )
+
+    def _mock_component(self, component: str) -> tuple[str, Any]:
+        """The mock component called ``component`` and its placement.
+
+        Raises:
+            LookupError: Naming the assembly's components.
+        """
+        from .solidworks import component_mass as _cm
+        from .solidworks import component_transform as _ct
+
+        name = _cm.pick(list(self._components), [str(component).strip()])[0]
+        placed = self._component_placements.get(name)
+        if placed is None:
+            placed = (_ct.rotation_matrix([0.0, 0.0, 0.0]), [-20.0, -15.0, -10.0])
+        return name, placed
+
+    async def get_component_transform(
+        self, component: str
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mock: every component is the canned 40 x 30 x 20 mm block."""
+        from .solidworks import component_transform as _ct
+
+        if not str(component or "").strip():
+            return AdapterResult(
+                status=AdapterResultStatus.ERROR, error="component is required."
+            )
+        guard = self._mock_doc_error({"Assembly"}, "get_component_transform")
+        if guard is not None:
+            return guard
+        try:
+            name, (matrix, origin) = self._mock_component(component)
+        except LookupError as exc:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data={
+                "component": name,
+                **_ct.describe(matrix, origin, _MOCK_CENTER_MM),
+                "fixed": name == self._components[0],
+            },
+        )
+
+    async def set_component_transform(
+        self,
+        component: str,
+        position_mm: list[float] | None = None,
+        rotation_deg: list[float] | None = None,
+        anchor: str = "center",
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mock: moves the canned block exactly as asked (no mates hold it)."""
+        from .solidworks import component_transform as _ct
+
+        try:
+            position = _ct.position_request(position_mm)
+            rotation = _ct.rotation_request(rotation_deg)
+            anchor = _ct.anchor_request(anchor)
+        except ValueError as exc:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
+        if not str(component or "").strip():
+            return AdapterResult(
+                status=AdapterResultStatus.ERROR, error="component is required."
+            )
+        if position is None and rotation is None:
+            return AdapterResult(
+                status=AdapterResultStatus.ERROR,
+                error="Give position_mm, rotation_deg or both.",
+            )
+        guard = self._mock_doc_error({"Assembly"}, "set_component_transform")
+        if guard is not None:
+            return guard
+        try:
+            name, (old_matrix, old_origin) = self._mock_component(component)
+        except LookupError as exc:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
+        before = _ct.describe(old_matrix, old_origin, _MOCK_CENTER_MM)
+        matrix = old_matrix if rotation is None else _ct.rotation_matrix(rotation)
+        if position is None:
+            position = before["center_mm" if anchor == "center" else "origin_mm"]
+        origin = _ct.placement(position, matrix, anchor, _MOCK_CENTER_MM)
+        self._component_placements[name] = (matrix, origin)
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data={
+                "component": name,
+                **_ct.describe(matrix, origin, _MOCK_CENTER_MM),
+                "fixed": name == self._components[0],
+                "anchor": anchor,
+                "asked": {"position_mm": position, "rotation_deg": rotation},
+                "before": before,
+                "moved_as_asked": True,
+            },
         )
 
     async def get_component_mass_properties(

@@ -663,10 +663,89 @@ class InsertComponentInput(CompatInput):
     x: float = Field(default=0.0, description="X position in millimetres")
     y: float = Field(default=0.0, description="Y position in millimetres")
     z: float = Field(default=0.0, description="Z position in millimetres")
+    rotation: list[float] | None = Field(
+        default=None,
+        description=(
+            "[rx, ry, rz] in degrees: turns about the assembly's X, then Y, "
+            "then Z axis (e.g. [0, 0, 90] turns the part's X axis onto Y)"
+        ),
+    )
+    anchor: Literal["center", "origin"] = Field(
+        default="center",
+        description=(
+            "Which point of the component the position places: 'center' (the "
+            "centre of its bounding box, SolidWorks' own insert rule) or "
+            "'origin' (the part's origin)"
+        ),
+    )
 
     def model_post_init(self, __context: Any) -> None:
         if not self.file_path.strip():
             raise ValueError("file_path is required")
+        if self.rotation is not None and len(self.rotation) != 3:
+            raise ValueError("rotation must be [rx, ry, rz] in degrees")
+
+
+class GetComponentTransformInput(CompatInput):
+    """Input schema for reading a component's placement.
+
+    Attributes:
+        component (str): The component's instance name.
+    """
+
+    component: str = Field(
+        description="Component instance name from list_components, e.g. 'arm-1'"
+    )
+
+    def model_post_init(self, __context: Any) -> None:
+        if not self.component.strip():
+            raise ValueError("component is required")
+
+
+class SetComponentTransformInput(CompatInput):
+    """Input schema for moving and turning a component.
+
+    Attributes:
+        component (str): The component's instance name.
+        position (list[float] | None): Where the anchor goes, mm.
+        rotation (list[float] | None): Degrees about X, Y, Z.
+        anchor (str): ``center`` or ``origin``.
+    """
+
+    component: str = Field(
+        description="Component instance name from list_components, e.g. 'arm-1'"
+    )
+    position: list[float] | None = Field(
+        default=None,
+        description=(
+            "[x, y, z] in mm from the assembly origin for the anchor point; "
+            "leave it out to turn the component in place"
+        ),
+    )
+    rotation: list[float] | None = Field(
+        default=None,
+        description=(
+            "[rx, ry, rz] in degrees: turns about the assembly's X, then Y, "
+            "then Z axis (e.g. [0, 0, 90] turns the part's X axis onto Y)"
+        ),
+    )
+    anchor: Literal["center", "origin"] = Field(
+        default="center",
+        description=(
+            "Which point of the component the position places: 'center' (the "
+            "centre of its bounding box, SolidWorks' own insert rule) or "
+            "'origin' (the part's origin)"
+        ),
+    )
+
+    def model_post_init(self, __context: Any) -> None:
+        if not self.component.strip():
+            raise ValueError("component is required")
+        for label, value in (("position", self.position), ("rotation", self.rotation)):
+            if value is not None and len(value) != 3:
+                raise ValueError(f"{label} must have three values")
+        if self.position is None and self.rotation is None:
+            raise ValueError("give position, rotation or both")
 
 
 class DeleteFeatureInput(CompatInput):
@@ -2088,22 +2167,31 @@ async def register_modeling_tools(
     async def insert_component(input_data: InsertComponentInput) -> dict[str, Any]:
         """Insert a part or sub-assembly file into the active assembly at a position in mm.
 
-        Use it after `create_assembly`, then position components with `add_mate`. The
-        file must contain solid geometry; an empty or missing file is an error. Needs:
-        an open, active assembly and the file on disk. Changes: adds a component.
-        Returns: `component` with its instance name (`component`, which `add_mate`
-        takes), `file_path`, `position` and the counts before and after.
+        Use it after `create_assembly`, then position components with `add_mate`.
+        SolidWorks places the centre of the part's bounding box at x, y, z;
+        `anchor: origin` places the part's origin there instead, and `rotation`
+        turns it. The first component is fixed. The file must contain solid
+        geometry. Needs: an open, active assembly and the file on disk. Changes:
+        adds a component. Returns: `component` with its instance name (which
+        `add_mate` takes), `position`, `transform` (where its origin and centre
+        ended up, `rotation_deg`, `fixed`) and the counts before and after.
 
         Args:
             input_data: The component. `file_path` is required; `x`, `y`, `z` (mm
-                from the assembly origin) default to 0.
+                from the assembly origin) default to 0; `rotation` [rx, ry, rz]
+                degrees; `anchor` center (default) or origin.
 
         Returns:
             dict[str, Any]: The inserted component.
         """
         input_data = normalize_input(input_data, InsertComponentInput)
         result = await adapter.insert_component(
-            input_data.file_path, input_data.x, input_data.y, input_data.z
+            input_data.file_path,
+            input_data.x,
+            input_data.y,
+            input_data.z,
+            input_data.rotation,
+            input_data.anchor,
         )
         require_success(result, context="Failed to insert component")
         data = result.data if isinstance(result.data, dict) else {}
@@ -2111,6 +2199,84 @@ async def register_modeling_tools(
             "status": "success",
             "message": f"Inserted {data.get('component', 'component')}",
             "component": data,
+            "execution_time": result.execution_time,
+        }
+
+    @mcp.tool()
+    async def get_component_transform(
+        input_data: GetComponentTransformInput,
+    ) -> dict[str, Any]:
+        """Read where an assembly component sits: its origin, centre and rotation.
+
+        Use it to check a placement after `insert_component`, `add_mate` or
+        `set_component_transform`. Needs: an open assembly with the component.
+        Changes: nothing. Returns: `transform` with `origin_mm` (the part's origin in
+        the assembly), `center_mm` (its bounding-box centre), `rotation_deg` ([rx,
+        ry, rz] about X, then Y, then Z), `axes` (where the part's X, Y and Z axes
+        point) and `fixed`.
+
+        Args:
+            input_data: `component`, the instance name from `list_components`.
+
+        Returns:
+            dict[str, Any]: The component's placement.
+        """
+        input_data = normalize_input(input_data, GetComponentTransformInput)
+        result = await adapter.get_component_transform(input_data.component)
+        require_success(result, context="Failed to read the component's placement")
+        data = result.data if isinstance(result.data, dict) else {}
+        return {
+            "status": "success",
+            "message": f"{data.get('component', input_data.component)} has its "
+            f"origin at {data.get('origin_mm')} mm, turned "
+            f"{data.get('rotation_deg')} degrees",
+            "transform": data,
+            "execution_time": result.execution_time,
+        }
+
+    @mcp.tool()
+    async def set_component_transform(
+        input_data: SetComponentTransformInput,
+    ) -> dict[str, Any]:
+        """Move and turn an assembly component to an exact position and rotation.
+
+        `position` is where the anchor point goes (mm from the assembly origin):
+        `center` (default) is the part's bounding-box centre, `origin` its origin.
+        `rotation` [rx, ry, rz] turns it about the assembly X, then Y, then Z axes
+        from its unturned state; leave `position` out to turn it in place, or
+        `rotation` out to keep it. The fixed first component moves too. Mates win:
+        a mated component may stay where they hold it (`moved_as_asked` false).
+        Needs: an open assembly. Changes: the component's placement. Returns:
+        `transform` read back after a rebuild, with `before`, `asked` and
+        `moved_as_asked`.
+
+        Args:
+            input_data: `component` and at least one of `position` and
+                `rotation`; `anchor` center (default) or origin.
+
+        Returns:
+            dict[str, Any]: The placement before and after.
+        """
+        input_data = normalize_input(input_data, SetComponentTransformInput)
+        result = await adapter.set_component_transform(
+            input_data.component,
+            input_data.position,
+            input_data.rotation,
+            input_data.anchor,
+        )
+        require_success(result, context="Failed to place the component")
+        data = result.data if isinstance(result.data, dict) else {}
+        name = data.get("component", input_data.component)
+        message = (
+            f"Moved {name}: origin at {data.get('origin_mm')} mm, turned "
+            f"{data.get('rotation_deg')} degrees"
+            if data.get("moved_as_asked", True)
+            else f"{name} did not move as asked: its mates hold it"
+        )
+        return {
+            "status": "success",
+            "message": message,
+            "transform": data,
             "execution_time": result.execution_time,
         }
 

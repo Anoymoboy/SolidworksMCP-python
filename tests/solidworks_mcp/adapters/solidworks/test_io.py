@@ -4521,3 +4521,14 @@ def test_a_failing_equations_folder_names_its_broken_rows(monkeypatch) -> None:
     monkeypatch.setattr(equations, "broken_rows", lambda a: [])
     _io_module._name_broken_equations(adapter, unread)
     assert unread == [{"type": "EqnFolder", "hint": "generic"}]
+
+
+@pytest.mark.asyncio
+async def test_insert_component_refuses_a_bad_rotation_or_anchor(monkeypatch) -> None:
+    adapter = _build_adapter(monkeypatch)
+
+    turned = await adapter.insert_component(__file__, rotation=[1, 2])
+    anchored = await adapter.insert_component(__file__, anchor="corner")
+
+    assert turned.error == "rotation must be [rx, ry, rz] in degrees."
+    assert "anchor must be one of center, origin" in (anchored.error or "")

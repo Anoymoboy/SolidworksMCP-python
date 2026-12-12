@@ -312,6 +312,8 @@ TOOL_HINTS: dict[str, ToolHints] = {
     "create_sweep": _adds("Create Sweep"),
     "create_loft": _adds("Create Loft"),
     "insert_component": _adds("Insert Component"),
+    "get_component_transform": _reads("Get Component Transform"),
+    "set_component_transform": _sets("Set Component Transform"),
     "add_mate": _adds("Add Mate"),
     "add_explode_step": _adds("Add Explode Step"),
     "list_explode_steps": _reads("List Explode Steps"),

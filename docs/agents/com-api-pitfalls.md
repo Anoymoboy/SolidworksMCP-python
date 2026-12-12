@@ -3165,6 +3165,28 @@ SOLIDWORKS 2025, checked live with `ISldWorks.SendMsgToUser2`:
   it (`error_type: dialog_closed` when the call then fails). Dialogs already
   up before the call are left alone.
 
+## 116. Component placement: AddComponent places the box centre; Transform2 is row-vector
+
+SOLIDWORKS 2025, checked live:
+
+- **`IAssemblyDoc.AddComponent4/5(path, ..., x, y, z)` places the centre of
+  the part's bounding box at (x, y, z), not its origin.** A 40 x 30 x 20 mm
+  block drawn from its origin, inserted at (100, 0, 0) mm, had its origin at
+  (80, -15, -10).
+- **`IComponent2.Transform2.ArrayData`** is 16 doubles: a 3x3 rotation row
+  by row, the translation in metres, the scale, three unused. SOLIDWORKS
+  transforms row vectors (`p' = p R + t`), so the rows are where the part's
+  X, Y and Z axes point: the usual column-vector matrix, transposed. A +90
+  degree turn about Z reads `[0, 1, 0, -1, 0, 0, 0, 0, 1, ...]`.
+- **Setting `Transform2`** to `IMathUtility.CreateTransform(VT_ARRAY|VT_R8
+  of 16)` moves the component, and moves the fixed first component too
+  (`SetTransformAndSolve2` does the same). After a rebuild, mates win: a
+  block coincident on Front Plane kept its z when asked to move off it.
+- Checked by mass: the turned block's centre of mass read (85, 20, 10) mm,
+  as the transform predicted. `set_component_transform` /
+  `get_component_transform` and `insert_component`'s `rotation`/`anchor`
+  use this.
+
 ## Operational: heavy documents can crash SolidWorks — throttle the loop
 
 Not a COM API pitfall, but it kills a batch run the same way: silently, mid-loop.

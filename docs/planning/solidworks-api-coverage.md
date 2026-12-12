@@ -254,7 +254,8 @@ Extends `IModelDoc2` for assemblies: component insertion, mating, explode views,
 
 | Operation | Status | Tool / Notes |
 |---|---|---|
-| `AddComponent5` — insert component | Implemented | `insert_component` |
+| `AddComponent5` — insert component | Implemented | `insert_component` (`rotation`, `anchor`) |
+| `IComponent2.Transform2` — read and set placement | Implemented | `get_component_transform`, `set_component_transform` |
 | `GetComponents` — list components | Implemented | `list_components` |
 | `GetComponentByName` | Implemented | `list_components` names them; component tools take those names |
 | `AddMate5` — add mate constraint | Implemented | `add_mate` |
