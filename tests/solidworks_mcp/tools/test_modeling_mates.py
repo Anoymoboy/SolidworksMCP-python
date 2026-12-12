@@ -71,3 +71,72 @@ async def test_a_coincident_flip_has_no_value(
     assert flipped["message"] == (
         "Set Coincident1, alignment anti_aligned; moved nothing"
     )
+
+
+def test_limit_fields_pair_up() -> None:
+    from solidworks_mcp.tools.modeling import AddMateInput
+
+    base = {"component_a": "a-1", "component_b": "b-1"}
+    assert AddMateInput(**base).limits() is None
+    distance = {**base, "mate_type": "distance", "distance": 20}
+    angle = {**base, "mate_type": "Angle", "angle": 20}
+    assert AddMateInput(**distance, min_distance=10, max_distance=50).limits() == [
+        10,
+        50,
+    ]
+    assert AddMateInput(**angle, min_angle=5, max_angle=60).limits() == [5, 60]
+    for extra, message in (
+        ({"min_distance": 10}, "minimum and the maximum together"),
+        ({"max_angle": 10}, "minimum and the maximum together"),
+        ({"min_distance": 1, "max_distance": 2}, "distance or angle mate only"),
+        (
+            {"min_distance": 1, "max_distance": 2, "min_angle": 1, "max_angle": 2},
+            "a distance or an angle, not both",
+        ),
+    ):
+        with pytest.raises(ValueError, match=message):
+            AddMateInput(**base, **extra)
+
+
+@pytest.mark.asyncio
+async def test_add_mate_tool_makes_limit_and_lock_mates(
+    mcp_server,
+    mock_adapter,
+    mock_config,  # noqa: ANN001
+) -> None:
+    await register_modeling_tools(mcp_server, mock_adapter, mock_config)
+    tools: dict[str, Any] = {t.name: t.fn for t in await mcp_server.list_tools()}
+    await mock_adapter.create_assembly()
+    await mock_adapter.insert_component("block.SLDPRT", 0, 0, 0)
+    await mock_adapter.insert_component("block.SLDPRT", 0.05, 0, 0)
+    a, b = (await mock_adapter.list_components()).data[:2]
+
+    limit = await tools["add_mate"](
+        {
+            "component_a": a,
+            "component_b": b,
+            "mate_type": "angle",
+            "angle": 30,
+            "min_angle": 10,
+            "max_angle": 60,
+        }
+    )
+    lock = await tools["add_mate"](
+        {"component_a": a, "component_b": b, "mate_type": "lock"}
+    )
+    outside = await tools["add_mate"](
+        {
+            "component_a": a,
+            "component_b": b,
+            "mate_type": "distance",
+            "distance": 80,
+            "min_distance": 10,
+            "max_distance": 50,
+        }
+    )
+
+    assert limit["message"] == f"Added limit angle mate between {a} and {b}"
+    assert limit["mate"]["limits"] == {"min": 10.0, "max": 60.0}
+    assert lock["message"] == f"Added lock mate between {a} and {b}"
+    assert outside["status"] == "error" and "must lie between" in outside["message"]
+    assert outside["error_type"] == "invalid_input"

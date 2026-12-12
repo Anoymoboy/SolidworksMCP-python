@@ -3349,6 +3349,7 @@ class SolidWorksAdapter(ABC):
         angle: float = 0.0,
         face_a: list[float] | None = None,
         face_b: list[float] | None = None,
+        limits: list[float] | None = None,
     ) -> AdapterResult[dict[str, Any]]:
         """Mate two components together in the active assembly.
 
@@ -3370,6 +3371,8 @@ class SolidWorksAdapter(ABC):
                 component, in its part coordinates (mm), used instead of
                 ``entity_a``.
             face_b (list[float] | None): The same for the second component.
+            limits (list[float] | None): ``[min, max]`` (mm or degrees) making
+                a distance or angle mate a limit mate.
 
         Returns:
             AdapterResult[dict[str, Any]]: Mate details, or error.

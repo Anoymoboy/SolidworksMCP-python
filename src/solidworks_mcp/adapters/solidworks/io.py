@@ -86,6 +86,7 @@ _MATE_TYPES: dict[str, int] = {
     "tangent": 4,
     "distance": 5,
     "angle": 6,
+    "lock": 16,
 }
 
 
@@ -252,6 +253,26 @@ def _component_transforms(adapter: Any, assembly: Any) -> dict[str, tuple[float,
         except (TypeError, ValueError):
             continue
     return snapshot
+
+
+def _select_component(adapter: Any, component: Any, name: str, append: bool) -> None:
+    """Select a whole component (for a lock mate), appending when asked.
+
+    ``IComponent2.Select4``'s ``SelectData`` is a dispatch: send a null one
+    (pitfall #11).
+
+    Raises:
+        Exception: When SolidWorks will not select it.
+    """
+    from .com_utils import flag
+    from .component_patterns import _null
+
+    wrapped = _sw_type_info.flagged(component, "IComponent2")
+    flag(adapter, wrapped, "Select4")
+    if not adapter._attempt(
+        lambda: wrapped.Select4(append, _null(), False), default=False
+    ):
+        raise Exception(f"Failed to select {name} for the lock mate")
 
 
 def _place_inserted(
@@ -2855,8 +2876,15 @@ class SolidWorksIOMixin:
         angle: float = 0.0,
         face_a: list[float] | None = None,
         face_b: list[float] | None = None,
+        limits: list[float] | None = None,
     ) -> AdapterResult[dict[str, Any]]:
         """Mate two components together.
+
+        ``limits`` ([min, max] in mm or degrees) makes a distance or angle
+        mate a limit mate (``AddMate5``'s upper and lower bounds; SOLIDWORKS
+        names it ``LimitDistanceN`` / ``LimitAngleN``). A ``lock`` mate
+        (``swMateLOCK``, 16) takes the two components themselves, selected
+        with ``IComponent2.Select4``; entities and faces do not apply.
 
         Wraps ``IAssemblyDoc::AddMate5``. A named entity (a reference plane or
         axis) is selected via ``IComponent2::FeatureByName`` +
@@ -2882,6 +2910,7 @@ class SolidWorksIOMixin:
                 first component, in its part coordinates; used instead of
                 ``entity_a``.
             face_b (list[float] | None): The same for the second component.
+            limits (list[float] | None): ``[min, max]`` for a limit mate.
 
         Returns:
             AdapterResult[dict[str, Any]]: The mate created, plus the bounding
@@ -2912,6 +2941,20 @@ class SolidWorksIOMixin:
                     f"Use one of: {', '.join(sorted(_MATE_TYPES))}."
                 ),
             )
+        from .mates import limit_request, limits_of
+
+        try:
+            bounds = limit_request(mate_key, distance, angle, limits)
+        except ValueError as exc:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
+        if mate_key == "lock" and (face_a is not None or face_b is not None):
+            return AdapterResult(
+                status=AdapterResultStatus.ERROR,
+                error=(
+                    "A lock mate holds the two components themselves: leave "
+                    "out face_a and face_b."
+                ),
+            )
         align_key = str(alignment).strip().lower()
         if align_key not in _MATE_ALIGNMENTS:
             return AdapterResult(
@@ -2935,6 +2978,9 @@ class SolidWorksIOMixin:
             adapter._attempt(lambda: model.ClearSelection2(True), default=None)
             for index, component_name in enumerate((component_a, component_b)):
                 wrapped = found[component_name]
+                if mate_key == "lock":
+                    _select_component(adapter, wrapped, component_name, index > 0)
+                    continue
                 entity_name = wanted[component_name]
                 point = faces[component_name]
                 if point is not None:
@@ -2969,19 +3015,37 @@ class SolidWorksIOMixin:
 
             transforms_before = _component_transforms(adapter, assembly)
             status = _byref_int()
+            value_m = distance / 1000.0
+            value_rad = math.radians(float(angle))
+            low_m, high_m = (
+                bounds
+                if mate_key == "distance" and bounds
+                else (
+                    value_m,
+                    value_m,
+                )
+            )
+            low_rad, high_rad = (
+                bounds
+                if mate_key == "angle" and bounds
+                else (
+                    value_rad,
+                    value_rad,
+                )
+            )
             mate = adapter._attempt(
                 lambda: assembly.AddMate5(
                     _MATE_TYPES[mate_key],
                     _MATE_ALIGNMENTS[align_key],
                     False,  # Flip
-                    distance / 1000.0,  # Distance (m)
-                    distance / 1000.0,  # upper limit
-                    distance / 1000.0,  # lower limit
+                    value_m,  # Distance (m)
+                    high_m,  # upper limit
+                    low_m,  # lower limit
                     0.0,  # gear ratio numerator
                     0.0,  # gear ratio denominator
-                    math.radians(float(angle)),
-                    math.radians(float(angle)),
-                    math.radians(float(angle)),
+                    value_rad,
+                    high_rad,
+                    low_rad,
                     False,  # ForPositioningOnly
                     False,  # LockRotation
                     0,  # WidthMateOption
@@ -3011,16 +3075,28 @@ class SolidWorksIOMixin:
             # not the same as "nothing moved" - report it as unknown rather
             # than as a negative result the caller would read as fact.
             comparable = bool(transforms_before and transforms_after)
+            limits_read = None
+            if bounds:
+                read_mate = _sw_type_info.flagged(mate, "IMate2")
+                limits_read = limits_of(
+                    mate_key,
+                    value_m if mate_key == "distance" else value_rad,
+                    adapter._attempt(lambda: read_mate.MinimumVariation, default=None),
+                    adapter._attempt(lambda: read_mate.MaximumVariation, default=None),
+                )
             return {
                 "mate_type": mate_key,
                 "alignment": align_key,
                 "components": [component_a, component_b],
-                "entities": [
+                "entities": ["component", "component"]
+                if mate_key == "lock"
+                else [
                     mate_entity_label(entity_a, face_a),
                     mate_entity_label(entity_b, face_b),
                 ],
                 "distance": distance or None,
                 "angle": angle or None,
+                "limits": limits_read,
                 "moved_components": moved,
                 "geometry_moved": bool(moved) if comparable else None,
             }

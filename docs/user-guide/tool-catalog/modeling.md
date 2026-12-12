@@ -138,11 +138,29 @@ false`.
 
 ---
 
+### `add_mate`: limit and lock mates
+
+A limit mate is a distance or angle mate with a range: give
+`min_distance`/`max_distance` (mm) or `min_angle`/`max_angle` (degrees), and
+a `distance` or `angle` between them. SOLIDWORKS names it `LimitDistanceN`
+or `LimitAngleN`, and the reply's `limits` reads the range back. A `lock`
+mate holds two components together as they stand; it takes the components
+only, no entities or faces.
+
+```json
+{"component_a": "base-1", "component_b": "arm-1", "entity_a": "Right Plane",
+ "entity_b": "Right Plane", "mate_type": "angle", "angle": 30,
+ "min_angle": 0, "max_angle": 120}
+```
+
+---
+
 ### `list_mates`
 
 List the mates of the active assembly: each `name`, `type` (coincident,
-concentric, distance, angle...), `alignment`, `flipped`, the `components` it
-joins, `distance_mm` or `angle_deg`, and `suppressed`.
+concentric, distance, angle, lock...), `alignment`, `flipped`, the
+`components` it joins, `distance_mm` or `angle_deg`, `limits` (`min`/`max`
+for a limit mate, else null), and `suppressed`.
 
 **Prerequisite:** Active assembly document. No parameters.
 

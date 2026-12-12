@@ -14,6 +14,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Lock and limit mates.** `add_mate` takes `mate_type: "lock"` (holds two
+  components together) and `min_distance`/`max_distance` or
+  `min_angle`/`max_angle`, which make a distance or angle mate a limit
+  mate. `list_mates` and the reply read the limits back.
 - **Component placement.** `insert_component` takes `rotation` ([rx, ry, rz]
   degrees about the assembly axes) and `anchor` (`center`, SolidWorks' own
   bounding-box rule and still the default, or `origin`), and its reply reads

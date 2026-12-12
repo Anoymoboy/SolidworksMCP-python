@@ -881,6 +881,7 @@ class TestConnectionPoolAdapterExtras:
                 angle=0.0,
                 face_a=None,
                 face_b=None,
+                limits=None,
             ):
                 return _ok("mate")
 

@@ -10274,6 +10274,7 @@ class MockSolidWorksAdapter(
             "components": list(mate["components"]),
             "distance_mm": mate["distance"],
             "angle_deg": mate["angle"],
+            "limits": mate.get("limits"),
             "suppressed": False,
         }
 
@@ -10418,6 +10419,7 @@ class MockSolidWorksAdapter(
         angle: float = 0.0,
         face_a: list[float] | None = None,
         face_b: list[float] | None = None,
+        limits: list[float] | None = None,
     ) -> AdapterResult[dict[str, Any]]:
         """Mock mating two components in the active assembly.
 
@@ -10441,6 +10443,7 @@ class MockSolidWorksAdapter(
             AdapterResult[dict[str, Any]]: The result produced by the operation.
         """
         from .solidworks.face_selection import mate_entity_label
+        from .solidworks.mates import limit_request
 
         known_mate_types = {
             "coincident",
@@ -10450,6 +10453,7 @@ class MockSolidWorksAdapter(
             "tangent",
             "distance",
             "angle",
+            "lock",
         }
         if mate_type not in known_mate_types:
             return AdapterResult(
@@ -10460,18 +10464,26 @@ class MockSolidWorksAdapter(
                 ),
             )
 
+        try:
+            bounds = limit_request(mate_type, distance, angle, limits)
+        except ValueError as exc:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
         await asyncio.sleep(self._delays["model_operation"])
         self._operation_count += 1
-        count = sum(1 for m in self._mates if m["mate_type"] == mate_type) + 1
+        prefix = ("Limit" if bounds else "") + mate_type.capitalize()
+        count = sum(1 for m in self._mates if m["name"].startswith(prefix)) + 1
         self._mates.append(
             {
-                "name": f"{mate_type.capitalize()}{count}",
+                "name": f"{prefix}{count}",
                 "mate_type": mate_type,
                 "components": [component_a, component_b],
                 "alignment": alignment,
                 "flipped": False,
                 "distance": float(distance) if mate_type == "distance" else None,
                 "angle": float(angle) if mate_type == "angle" else None,
+                "limits": None
+                if not bounds
+                else {"min": float(limits[0]), "max": float(limits[1])},
             }
         )
 
@@ -10487,6 +10499,7 @@ class MockSolidWorksAdapter(
                 ],
                 "distance": distance or None,
                 "angle": angle or None,
+                "limits": self._mates[-1]["limits"],
                 # The real adapter fills these by comparing every component's
                 # Transform2 before and after the mate. The mock has no
                 # geometry to move, so it reports "not determinable" rather

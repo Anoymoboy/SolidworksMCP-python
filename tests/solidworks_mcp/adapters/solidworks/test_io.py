@@ -33,6 +33,7 @@ class _IOHarness(SolidWorksIOMixin):
 
 
 import inspect
+import math
 import struct
 import sys
 from pathlib import Path
@@ -4532,3 +4533,88 @@ async def test_insert_component_refuses_a_bad_rotation_or_anchor(monkeypatch) ->
 
     assert turned.error == "rotation must be [rx, ry, rz] in degrees."
     assert "anchor must be one of center, origin" in (anchored.error or "")
+
+
+class TestLockAndLimitMates:
+    """add_mate: lock mates select components; limit mates pass bounds."""
+
+    @staticmethod
+    def _assembly(monkeypatch, select_ok: bool = True) -> PyWin32Adapter:
+        from solidworks_mcp.adapters.solidworks import component_patterns
+
+        adapter = TestAssemblyAndDrawingSuccessPaths._document(monkeypatch, 2)
+        monkeypatch.setattr(
+            _io_module, "_dynamic", SimpleNamespace(Dispatch=lambda obj: obj)
+        )
+        monkeypatch.setattr(component_patterns, "_null", lambda: None)
+        feature = SimpleNamespace(Select2=lambda append, mark: True)
+        adapter.picked = []
+
+        def component(name: str) -> SimpleNamespace:
+            def select(append, data, mark):
+                adapter.picked.append((name, append))
+                return select_ok
+
+            return SimpleNamespace(
+                Name2=name, FeatureByName=lambda e: feature, Select4=select
+            )
+
+        adapter.currentModel.GetComponents.return_value = [
+            component("base-1"),
+            component("arm-1"),
+        ]
+        adapter.currentModel.SelectionManager.GetSelectedObjectCount2.return_value = 2
+        adapter.mate = SimpleNamespace(MinimumVariation=-0.02, MaximumVariation=0.02)
+        adapter.currentModel.AddMate5.return_value = adapter.mate
+        monkeypatch.setattr(_io_module, "_byref_int", lambda: SimpleNamespace(value=1))
+        monkeypatch.setattr(_io_module, "_component_transforms", lambda _a, _asm: {})
+        return adapter
+
+    @pytest.mark.asyncio
+    async def test_a_lock_mate_selects_the_components(self, monkeypatch) -> None:
+        adapter = self._assembly(monkeypatch)
+
+        result = await adapter.add_mate("base-1", "arm-1", mate_type="lock")
+
+        assert result.is_success, result.error
+        assert adapter.picked == [("base-1", False), ("arm-1", True)]
+        assert adapter.currentModel.AddMate5.call_args.args[0] == 16
+        assert result.data["entities"] == ["component", "component"]
+        assert result.data["limits"] is None
+
+    @pytest.mark.asyncio
+    async def test_limits_go_to_addmate5_and_read_back(self, monkeypatch) -> None:
+        adapter = self._assembly(monkeypatch)
+
+        distance = await adapter.add_mate(
+            "base-1", "arm-1", mate_type="distance", distance=30, limits=[10, 50]
+        )
+        args = adapter.currentModel.AddMate5.call_args.args
+        adapter.mate.MinimumVariation = math.radians(-20)
+        adapter.mate.MaximumVariation = math.radians(30)
+        angle = await adapter.add_mate(
+            "base-1", "arm-1", mate_type="angle", angle=30, limits=[10, 60]
+        )
+        angle_args = adapter.currentModel.AddMate5.call_args.args
+
+        assert args[3:6] == pytest.approx((0.03, 0.05, 0.01))
+        assert distance.data["limits"] == {"min": 10.0, "max": 50.0}
+        assert angle_args[8:11] == pytest.approx(
+            tuple(math.radians(a) for a in (30, 60, 10))
+        )
+        assert angle.data["limits"] == {"min": 10.0, "max": 60.0}
+
+    @pytest.mark.asyncio
+    async def test_refusals(self, monkeypatch) -> None:
+        adapter = self._assembly(monkeypatch)
+        faces = await adapter.add_mate(
+            "base-1", "arm-1", mate_type="lock", face_a=[1, 2, 3]
+        )
+        bad = await adapter.add_mate("base-1", "arm-1", limits=[0, 1])
+        unselectable = await self._assembly(monkeypatch, select_ok=False).add_mate(
+            "base-1", "arm-1", mate_type="lock"
+        )
+
+        assert "leave out face_a and face_b" in (faces.error or "")
+        assert "for a distance or angle mate only" in (bad.error or "")
+        assert "Failed to select base-1 for the lock mate" in (unselectable.error or "")

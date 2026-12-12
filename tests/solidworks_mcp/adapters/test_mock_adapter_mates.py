@@ -68,3 +68,25 @@ async def test_mate_refusals() -> None:
     assert "No mate named 'Nope'" in (results[5].error or "")
     assert "needs an active assembly" in (results[6].error or "")
     assert "needs an active assembly" in (results[7].error or "")
+
+
+@pytest.mark.asyncio
+async def test_lock_and_limit_mates() -> None:
+    adapter = MockSolidWorksAdapter({})
+    await adapter.connect()
+    await adapter.create_assembly()
+    await adapter.insert_component("block.SLDPRT", 0, 0, 0)
+    await adapter.insert_component("block.SLDPRT", 0.05, 0, 0)
+
+    lock = await adapter.add_mate("component-1", "component-2", mate_type="lock")
+    limit = await adapter.add_mate(
+        "component-1", "component-2", mate_type="distance", distance=30, limits=[10, 50]
+    )
+    bad = await adapter.add_mate("component-1", "component-2", limits=[10, 50])
+    listed = await adapter.list_mates()
+
+    assert lock.data["limits"] is None
+    assert limit.data["limits"] == {"min": 10.0, "max": 50.0}
+    assert "distance or angle mate only" in (bad.error or "")
+    assert [m["name"] for m in listed.data["mates"]] == ["Lock1", "LimitDistance1"]
+    assert listed.data["mates"][1]["limits"] == {"min": 10.0, "max": 50.0}
