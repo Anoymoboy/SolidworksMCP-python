@@ -2109,6 +2109,46 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
             error_results_are_failures=False,
         )
 
+    async def edit_drawing_annotation(
+        self,
+        name: str,
+        view: str | None = None,
+        text: str | None = None,
+        position_mm: list[float] | None = None,
+        dimension_text: dict[str, Any] | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """edit_drawing_annotation through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "edit_drawing_annotation",
+            lambda: self.adapter.edit_drawing_annotation(
+                name, view, text, position_mm, dimension_text
+            ),
+            input_dict={"name": name, "view": view},
+            error_results_are_failures=False,
+        )
+
+    async def delete_drawing_annotation(
+        self, name: str, view: str | None = None
+    ) -> AdapterResult[dict[str, Any]]:
+        """delete_drawing_annotation through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "delete_drawing_annotation",
+            lambda: self.adapter.delete_drawing_annotation(name, view),
+            input_dict={"name": name, "view": view},
+            error_results_are_failures=False,
+        )
+
+    async def set_drawing_view_exploded(
+        self, view: str, exploded: bool
+    ) -> AdapterResult[dict[str, Any]]:
+        """set_drawing_view_exploded through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "set_drawing_view_exploded",
+            lambda: self.adapter.set_drawing_view_exploded(view, exploded),
+            input_dict={"view": view, "exploded": exploded},
+            error_results_are_failures=False,
+        )
+
     async def list_revisions(self) -> AdapterResult[dict[str, Any]]:
         """list_revisions through circuit breaker."""
         return await self._execute_with_circuit_breaker(

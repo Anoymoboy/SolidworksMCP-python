@@ -2617,6 +2617,48 @@ class SolidWorksAdapter(ABC):
         """
         return self._not_implemented("set_view_scale")
 
+    async def edit_drawing_annotation(
+        self,
+        name: str,
+        view: str | None = None,
+        text: str | None = None,
+        position_mm: list[float] | None = None,
+        dimension_text: dict[str, Any] | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Change a drawing note's text, a dimension's text parts, or move either.
+
+        ``dimension_text`` keys: ``prefix``, ``suffix``, ``callout_above``,
+        ``callout_below``; ``position_mm`` is [x, y] on the sheet.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``view``, ``name``, ``type``,
+            ``position_mm`` and ``text`` (a note) or ``dimension_text``,
+            read back.
+        """
+        return self._not_implemented("edit_drawing_annotation")
+
+    async def delete_drawing_annotation(
+        self, name: str, view: str | None = None
+    ) -> AdapterResult[dict[str, Any]]:
+        """Delete a note, dimension or other annotation from the drawing.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``deleted``, ``count`` and the
+            ``annotations`` left.
+        """
+        return self._not_implemented("delete_drawing_annotation")
+
+    async def set_drawing_view_exploded(
+        self, view: str, exploded: bool
+    ) -> AdapterResult[dict[str, Any]]:
+        """Show an assembly drawing view exploded, or collapse it.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``view``, ``exploded``,
+            ``scale``, ``outline_mm`` and ``outline_before_mm``.
+        """
+        return self._not_implemented("set_drawing_view_exploded")
+
     async def list_revisions(self) -> AdapterResult[dict[str, Any]]:
         """The current sheet's revision table.
 

@@ -291,6 +291,8 @@ Extends `IModelDoc2` for drawings: sheets, views, annotations, BOM tables, revis
 | Rename/reorder sheets | **Covered** | `rename_sheet`, `reorder_sheets` |
 | `AddBomTable4` — insert BOM table | Implemented | `insert_bom_table` |
 | Revision table (`InsertRevisionTable2`, `AddRevision`) | Implemented | `add_revision`, `list_revisions` |
+| Edit and delete drawing annotations (`INote::SetText`, `IDisplayDimension::SetText`, `IAnnotation::SetPosition2`, `DeleteSelection2`) | Implemented | `edit_drawing_annotation`, `delete_drawing_annotation` |
+| Exploded drawing view (`IView::ShowExploded`, `IsExploded`) | Implemented | `set_drawing_view_exploded` |
 | General table | **Covered** | `add_general_table` (cells read back) |
 | `IView::GetOutline`, `ModelToViewTransform` | Implemented | `analyze_drawing_views`; model points mapped onto the sheet |
 | Per-view scale (`IView::ScaleRatio`, `UseSheetScale`) | Implemented | `set_view_scale` |

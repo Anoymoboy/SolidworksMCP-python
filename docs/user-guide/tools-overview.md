@@ -175,7 +175,7 @@ The SolidWorks MCP Server provides 357 specialized tools for CAD automation. Thi
 | **Configurations** | 15 | Medium | Variants of a part, dimension values per configuration, design tables, and equations, read back |
 | **Simulation** | 42 | High | Static, frequency, buckling, steady and transient thermal, fatigue and motion studies on parts and assemblies, internal flow, frames, contacts, bolts and pins, and changing a setup |
 
-**Total: 352 Tools**
+**Total: 357 Tools**
 
 ## Tool Design Principles
 
@@ -449,6 +449,8 @@ await add_dimension(
 | `create_drawing` | Create new drawing document | Low | Technical documentation |
 | `add_sheet` / `list_sheets` / `activate_sheet` / `delete_sheet` | Work with several sheets | Low | Multi-sheet drawings |
 | `add_revision` / `list_revisions` | Keep the revision table | Low | Released drawings |
+| `edit_drawing_annotation` / `delete_drawing_annotation` | Change a note's text, a dimension's text, move or delete either | Low | Drawing fixes |
+| `set_drawing_view_exploded` | Show an assembly view exploded or collapsed | Low | Assembly drawings |
 | `insert_model_view` | Insert 3D model view | Medium | Show part/assembly |
 | `create_section_view` | Create section views | High | Internal details |
 | `create_detail_view` | Create detail views | Medium | Magnified areas |

@@ -816,6 +816,35 @@ DEFAULT_RULES: tuple[ErrorRule, ...] = (
         patterns=(r"No annotation named .*; the model has",),
     ),
     ErrorRule(
+        error_type="not_found",
+        hint="analyze_drawing_annotations lists each annotation's name and view.",
+        patterns=(r"No annotation named .*; the drawing has",),
+    ),
+    ErrorRule(
+        error_type=INVALID_INPUT,
+        hint=(
+            "edit_drawing_annotation: name (and view when names repeat) plus a "
+            "note's text, a dimension's prefix, suffix, callout_above or "
+            "callout_below, or position_mm [x, y] on the sheet. A dimension's "
+            "value follows the model (set_dimension). set_drawing_view_exploded "
+            "needs an exploded view in the assembly (add_explode_step, saved)."
+        ),
+        patterns=(
+            r"name must name it, as analyze_drawing_annotations lists it",
+            r"view must name it, as analyze_drawing_annotations lists it",
+            r"text must be the note's new words",
+            r"position_mm must be \[x, y\] in mm from the sheet",
+            r"is not a dimension text part",
+            r"(prefix|suffix|callout_above|callout_below) must be text",
+            r"Nothing to change: give text \(a note\), position_mm",
+            r"Several views have an annotation named",
+            r"is a .*: text edits a note",
+            r"is a .*: prefix, suffix and callouts are a dimension's",
+            r"did not explode: its model has no exploded view",
+            r"exploded must be true \(explode\) or false",
+        ),
+    ),
+    ErrorRule(
         error_type=OPERATION_FAILED,
         hint="Rebuild the model (rebuild_model) and try again.",
         patterns=(

@@ -76,7 +76,13 @@ its parent, clear of the views already there.
    default to the next one and today) keeps the revision table;
    `list_revisions` reads it back. Write the same revision into the title
    block with `update_title_block` (`revision`).
-10. `save_file` with a `.slddrw` path, `export_pdf`; `print_document` sends
+10. Fixes: `analyze_drawing_annotations` names each annotation;
+    `edit_drawing_annotation` changes a note's `text`, a dimension's
+    `prefix`/`suffix`/callouts, or moves either (`position_mm` on the
+    sheet); `delete_drawing_annotation` removes one. A dimension's value
+    follows the model (`set_dimension`). `set_drawing_view_exploded` shows an
+    assembly view exploded (the assembly needs an exploded view, saved).
+11. `save_file` with a `.slddrw` path, `export_pdf`; `print_document` sends
     it to a printer (an output file for Microsoft Print to PDF).
 
 ## Picking points

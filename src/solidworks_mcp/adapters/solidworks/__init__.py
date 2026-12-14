@@ -12,6 +12,7 @@ from .design_tables import SolidWorksDesignTablesMixin
 from .display_states import SolidWorksDisplayStatesMixin
 from .document_references import SolidWorksDocumentReferencesMixin
 from .documentation import SolidWorksDocumentationMixin
+from .drawing_annotations import SolidWorksDrawingAnnotationsMixin
 from .drawing_balloons import SolidWorksDrawingBalloonsMixin
 from .drawing_breaks import SolidWorksDrawingBreaksMixin
 from .drawing_dimensions import SolidWorksDrawingDimensionsMixin
@@ -93,6 +94,7 @@ __all__ = [
     "SolidWorksDrawingFinishMixin",
     "SolidWorksDrawingLayoutMixin",
     "SolidWorksDrawingRevisionsMixin",
+    "SolidWorksDrawingAnnotationsMixin",
     "SolidWorksCutFeaturesMixin",
     "SolidWorksMatesMixin",
     "SolidWorksComponentMassMixin",

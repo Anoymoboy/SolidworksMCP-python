@@ -10,6 +10,7 @@ from fastmcp import FastMCP
 from pydantic import BaseModel, Field
 
 from ..adapters.base import AdapterResult, SolidWorksAdapter
+from ..adapters.solidworks import drawing_annotations as _da
 from ..adapters.solidworks import drawing_balloons as _db
 from ..adapters.solidworks import drawing_breaks as _dbk
 from ..adapters.solidworks import drawing_dimensions as _dd
@@ -751,6 +752,95 @@ class AddSurfaceFinishInput(CompatInput):
             self.sampling_length,
         )
         self.machining = checked["machining"]
+
+
+class EditDrawingAnnotationInput(CompatInput):
+    """Input schema for an annotation edit.
+
+    Attributes:
+        name (str): The annotation's name.
+        view (str | None): Its view, when names repeat.
+        text (str | None): A note's new text.
+        position_mm (list[float] | None): Where to move it on the sheet.
+        prefix (str | None): Dimension text before the value.
+        suffix (str | None): Dimension text after the value.
+        callout_above (str | None): Dimension text above.
+        callout_below (str | None): Dimension text below.
+    """
+
+    name: str = Field(
+        description="The annotation's name as analyze_drawing_annotations lists "
+        "it, e.g. 'DetailItem2' (a note) or 'RD1' (a dimension)"
+    )
+    view: str | None = Field(
+        default=None,
+        description="Its view (a sheet note's view is the sheet, e.g. 'Sheet1'); "
+        "needed only when views share the name",
+    )
+    text: str | None = Field(default=None, description="A note's new text")
+    position_mm: list[float] | None = Field(
+        default=None,
+        description="[x, y] mm from the sheet's lower-left corner to move it to",
+    )
+    prefix: str | None = Field(
+        default=None, description="Dimension text before the value, e.g. '2X '"
+    )
+    suffix: str | None = Field(
+        default=None, description="Dimension text after the value, e.g. ' TYP'"
+    )
+    callout_above: str | None = Field(
+        default=None, description="Dimension text above the value"
+    )
+    callout_below: str | None = Field(
+        default=None, description="Dimension text below the value"
+    )
+
+    def dimension_text(self) -> dict[str, Any]:
+        """The dimension text parts given."""
+        return {
+            "prefix": self.prefix,
+            "suffix": self.suffix,
+            "callout_above": self.callout_above,
+            "callout_below": self.callout_below,
+        }
+
+    def model_post_init(self, __context: Any) -> None:
+        _da.edit_request(
+            self.name, self.view, self.text, self.position_mm, self.dimension_text()
+        )
+
+
+class DeleteDrawingAnnotationInput(CompatInput):
+    """Input schema for deleting an annotation.
+
+    Attributes:
+        name (str): The annotation's name.
+        view (str | None): Its view, when names repeat.
+    """
+
+    name: str = Field(
+        description="The annotation's name as analyze_drawing_annotations lists it"
+    )
+    view: str | None = Field(
+        default=None, description="Its view; needed only when views share the name"
+    )
+
+    def model_post_init(self, __context: Any) -> None:
+        _da._name(self.name, "name")
+
+
+class SetDrawingViewExplodedInput(CompatInput):
+    """Input schema for exploding a drawing view.
+
+    Attributes:
+        view (str): The view's name.
+        exploded (bool): Explode (true) or collapse (false).
+    """
+
+    view: str = Field(description="The view's name, e.g. 'Drawing View1'")
+    exploded: bool = Field(
+        default=True, description="true shows it exploded, false collapses it"
+    )
 
 
 class AddRevisionInput(CompatInput):
@@ -1955,6 +2045,131 @@ async def register_drawing_tools(
             "execution_time": result.execution_time,
         }
 
+    @mcp.tool()
+    async def edit_drawing_annotation(
+        input_data: EditDrawingAnnotationInput,
+    ) -> dict[str, Any]:
+        """Change a drawing note's text, a dimension's prefix, suffix or callouts, or move either on the sheet.
+
+        Name it as `analyze_drawing_annotations` lists it. A dimension's value
+        follows the model: change it there with `set_dimension`. The sheet
+        format's own items are left to `update_title_block`. Needs: an
+        active drawing. Changes: the annotation. Returns: `data` with `view`,
+        `name`, `type`, `position_mm` and `text` (a note) or
+        `dimension_text`, read back.
+
+        Args:
+            input_data: `name` and at least one change; `view` when views
+                share the name.
+
+        Returns:
+            dict[str, Any]: The annotation, read back.
+        """
+        input_data = normalize_input(input_data, EditDrawingAnnotationInput)
+        require_capability(
+            adapter,
+            "edit_drawing_annotation",
+            "The active adapter does not support edit_drawing_annotation; nothing "
+            "was changed.",
+        )
+        result = await adapter.edit_drawing_annotation(
+            input_data.name,
+            input_data.view,
+            input_data.text,
+            input_data.position_mm,
+            input_data.dimension_text(),
+        )
+        require_success(result, "Failed to edit the annotation")
+        data = result.data or {}
+        if data.get("text") is not None:
+            what = f"text {data['text']!r}"
+        else:
+            parts = {k: v for k, v in (data.get("dimension_text") or {}).items() if v}
+            what = ", ".join(f"{k} {v!r}" for k, v in parts.items()) or "no extra text"
+        return {
+            "status": "success",
+            "message": f"{data.get('name')} in {data.get('view')}: {what}, at "
+            f"{data.get('position_mm')} mm",
+            "data": data,
+            "execution_time": result.execution_time,
+        }
+
+    @mcp.tool()
+    async def delete_drawing_annotation(
+        input_data: DeleteDrawingAnnotationInput,
+    ) -> dict[str, Any]:
+        """Delete a note, dimension or other annotation from the active drawing.
+
+        Name it as `analyze_drawing_annotations` lists it. Needs: an active
+        drawing. Changes: deletes it. Returns: `data` with `deleted`,
+        `count` and the `annotations` left.
+
+        Args:
+            input_data: `name` is required; `view` when views share the name.
+
+        Returns:
+            dict[str, Any]: What was deleted and what is left.
+        """
+        input_data = normalize_input(input_data, DeleteDrawingAnnotationInput)
+        require_capability(
+            adapter,
+            "delete_drawing_annotation",
+            "The active adapter does not support delete_drawing_annotation; "
+            "nothing was deleted.",
+        )
+        result = await adapter.delete_drawing_annotation(
+            input_data.name, input_data.view
+        )
+        require_success(result, "Failed to delete the annotation")
+        data = result.data or {}
+        gone = data.get("deleted") or {}
+        return {
+            "status": "success",
+            "message": f"Deleted {gone.get('type')} {gone.get('name')} from "
+            f"{gone.get('view')}; {data.get('count')} annotation(s) left",
+            "data": data,
+            "execution_time": result.execution_time,
+        }
+
+    @mcp.tool()
+    async def set_drawing_view_exploded(
+        input_data: SetDrawingViewExplodedInput,
+    ) -> dict[str, Any]:
+        """Show an assembly drawing view exploded, or collapse it.
+
+        The view shows the exploded view of the configuration it displays,
+        so the assembly needs one (`add_explode_step`, saved) first. Needs:
+        an active drawing with the view. Changes: how the view is shown.
+        Returns: `data` with `view`, `exploded`, `scale`, `outline_mm` and
+        `outline_before_mm` (an explode step of d mm widens it d x scale).
+
+        Args:
+            input_data: `view` is required; `exploded` defaults to true.
+
+        Returns:
+            dict[str, Any]: The view's state, read back.
+        """
+        input_data = normalize_input(input_data, SetDrawingViewExplodedInput)
+        require_capability(
+            adapter,
+            "set_drawing_view_exploded",
+            "The active adapter does not support set_drawing_view_exploded; "
+            "nothing was changed.",
+        )
+        result = await adapter.set_drawing_view_exploded(
+            input_data.view, input_data.exploded
+        )
+        require_success(result, "Failed to change the view")
+        data = result.data or {}
+        state = "exploded" if data.get("exploded") else "collapsed"
+        return {
+            "status": "success",
+            "message": f"View {data.get('view')} {state}; outline "
+            f"{data.get('outline_mm')} mm",
+            "data": data,
+            "execution_time": result.execution_time,
+        }
+
     def _revisions_reply(result: AdapterResult[Any], what: str) -> dict[str, Any]:
         data = result.data or {}
         rows = "; ".join(
@@ -2380,5 +2595,5 @@ async def register_drawing_tools(
             "execution_time": result.execution_time,
         }
 
-    tool_count = 38  # Number of tools registered
+    tool_count = 41  # Number of tools registered
     return tool_count

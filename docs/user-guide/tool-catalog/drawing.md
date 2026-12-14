@@ -363,6 +363,39 @@ Attach a surface finish symbol to the edge of a view nearest a model point:
 
 ---
 
+### `edit_drawing_annotation` / `delete_drawing_annotation`
+
+Name an annotation as `analyze_drawing_annotations` lists it: a note on the
+sheet is in the sheet's own view (e.g. `DetailItem2` in `Sheet1`), a
+dimension in its view (e.g. `RD1`). Give `view` only when two views share a
+name. `edit_drawing_annotation` changes:
+
+- a note's `text`;
+- a dimension's `prefix`, `suffix`, `callout_above` or `callout_below`
+  (`""` clears one);
+- `position_mm`, [x, y] mm from the sheet's lower-left corner, for either.
+
+It reads everything back. A dimension's value follows the model, so change
+it there with `set_dimension`. The sheet format's own items (title block)
+are left to `update_title_block`. `delete_drawing_annotation` deletes a
+note, dimension or other annotation and lists what is left.
+
+```json
+{"name": "RD1", "view": "Drawing View1", "suffix": " TYP", "position_mm": [150, 200]}
+```
+
+### `set_drawing_view_exploded`
+
+Shows an assembly view exploded (`exploded` true, the default) or collapses
+it. The view shows the exploded view of the configuration it displays, so
+the assembly needs one first (`add_explode_step`, then save). The reply
+gives the view's `scale` and its outline before and after. Live, a 100 mm
+explode step widened a 2:1 view by 200 mm.
+
+```json
+{"view": "Drawing View1", "exploded": true}
+```
+
 ### `add_revision` / `list_revisions`
 
 `add_revision` adds a row to the current sheet's revision table, making the

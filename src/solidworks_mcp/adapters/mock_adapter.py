@@ -274,9 +274,12 @@ class MockSolidWorksAdapter(
         self._drawing_view_info: dict[str, dict[str, Any]] = {}
         # Dimensions added to each view (add_dimension and friends).
         self._drawing_dims: dict[str, list[dict[str, Any]]] = {}
+        self._mock_annotation_edits: dict[tuple[str, str], dict[str, Any]] = {}
+        self._mock_exploded_views: set[str] = set()
         self._drawing_balloons: dict[str, list[str]] = {}
         # Notes placed on the sheet (add_note), sheet setup and properties.
-        self._drawing_notes: list[str] = []
+        # A deleted note leaves None, so the others keep their names.
+        self._drawing_notes: list[str | None] = []
         self._mock_sheet_props: list[float] = [0.0, 13.0, 2.0, 1.0, 0.0, 0.2794, 0.2159]
         self._mock_sheet_template = ""
         # Sheets: the current one's props live in _mock_sheet_props; the others
@@ -8840,6 +8843,7 @@ class MockSolidWorksAdapter(
                 "sheet_format": False,
             }
             for i, text in enumerate(self._drawing_notes)
+            if text is not None
         ]
         items += [
             {
@@ -8867,6 +8871,161 @@ class MockSolidWorksAdapter(
         self._operation_count += 1
         return AdapterResult(
             status=AdapterResultStatus.SUCCESS, data=_ds.summarize_annotations(items)
+        )
+
+    # ---- annotation edits ------------------------------------------------------------
+
+    def _mock_annotation_rows(self) -> list[dict[str, Any]]:
+        """The mock drawing's notes and dimensions, as the real lookup finds them."""
+        found = [
+            {"view": "Sheet1", "name": f"DetailItem{i + 1}", "type": "note", "kind": 6}
+            for i, text in enumerate(self._drawing_notes)
+            if text is not None
+        ]
+        for view in self._drawing_views:
+            found += [
+                {
+                    "view": view,
+                    "name": d["name"].split("@")[0],
+                    "type": "dimension",
+                    "kind": 4,
+                }
+                for d in self._drawing_dims.get(view, [])
+            ]
+        return found
+
+    def _mock_annotation_reply(self, row: dict[str, Any]) -> dict[str, Any]:
+        from .solidworks.drawing_annotations import DIMENSION_TEXT
+
+        state = self._mock_annotation_edits.get((row["view"], row["name"]), {})
+        reply = {
+            "view": row["view"],
+            "name": row["name"],
+            "type": row["type"],
+            "position_mm": state.get("position_mm"),
+        }
+        if row["kind"] == 6:
+            reply["text"] = self._drawing_notes[int(row["name"][10:]) - 1]
+        else:
+            reply["dimension_text"] = {
+                part: state.get(part, "") for part in DIMENSION_TEXT
+            }
+        return reply
+
+    async def edit_drawing_annotation(
+        self,
+        name: str,
+        view: str | None = None,
+        text: str | None = None,
+        position_mm: list[float] | None = None,
+        dimension_text: dict[str, Any] | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mock editing a note's text, a dimension's text parts, or a position."""
+        from .solidworks import drawing_annotations as _da
+
+        try:
+            request = _da.edit_request(name, view, text, position_mm, dimension_text)
+        except ValueError as exc:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
+        guard = self._mock_doc_error({"Drawing"}, "edit_drawing_annotation")
+        if guard is not None:
+            return guard
+        try:
+            row = _da.find(
+                self._mock_annotation_rows(), request["name"], request["view"]
+            )
+            if request["text"] is not None and row["kind"] != 6:
+                raise ValueError(f"{row['name']} is a dimension: text edits a note.")
+            if request["dimension_text"] and row["kind"] != 4:
+                raise ValueError(
+                    f"{row['name']} is a note: prefix, suffix and callouts are a "
+                    "dimension's."
+                )
+        except (LookupError, ValueError) as exc:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
+        state = self._mock_annotation_edits.setdefault((row["view"], row["name"]), {})
+        if request["text"] is not None:
+            self._drawing_notes[int(row["name"][10:]) - 1] = request["text"]
+        if request["position_mm"] is not None:
+            state["position_mm"] = request["position_mm"]
+        state.update(request["dimension_text"])
+        self._operation_count += 1
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS, data=self._mock_annotation_reply(row)
+        )
+
+    async def delete_drawing_annotation(
+        self, name: str, view: str | None = None
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mock deleting a note or a dimension."""
+        from .solidworks import drawing_annotations as _da
+
+        guard = self._mock_doc_error({"Drawing"}, "delete_drawing_annotation")
+        if guard is not None:
+            return guard
+        try:
+            row = _da.find(
+                self._mock_annotation_rows(), _da._name(name, "name"), view or None
+            )
+        except (LookupError, ValueError) as exc:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
+        if row["kind"] == 6:
+            self._drawing_notes[int(row["name"][10:]) - 1] = None
+        else:
+            self._drawing_dims[row["view"]] = [
+                d
+                for d in self._drawing_dims[row["view"]]
+                if d["name"].split("@")[0] != row["name"]
+            ]
+        self._mock_annotation_edits.pop((row["view"], row["name"]), None)
+        left = self._mock_annotation_rows()
+        self._operation_count += 1
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data={
+                "deleted": _da.describe(row),
+                "count": len(left),
+                "annotations": [_da.describe(r) for r in left],
+            },
+        )
+
+    async def set_drawing_view_exploded(
+        self, view: str, exploded: bool
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mock showing a drawing view exploded (any view of the mock can)."""
+        from .solidworks import drawing_views as _dv
+
+        guard = self._mock_doc_error({"Drawing"}, "set_drawing_view_exploded")
+        if guard is not None:
+            return guard
+        if not isinstance(exploded, bool):
+            return AdapterResult(
+                status=AdapterResultStatus.ERROR,
+                error="exploded must be true (explode) or false (collapse).",
+            )
+        match = next(
+            (v for v in self._drawing_views if v.casefold() == str(view).casefold()),
+            None,
+        )
+        if match is None:
+            return AdapterResult(
+                status=AdapterResultStatus.ERROR,
+                error=_dv.unknown_view(str(view), self._drawing_views),
+            )
+        if exploded:
+            self._mock_exploded_views.add(match)
+        else:
+            self._mock_exploded_views.discard(match)
+        self._operation_count += 1
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data={
+                "view": match,
+                "exploded": exploded,
+                "scale": None,
+                "outline_mm": None,
+                "outline_before_mm": None,
+            },
         )
 
     # ---- completeness (add-drawing-details, phase D) -------------------------------
