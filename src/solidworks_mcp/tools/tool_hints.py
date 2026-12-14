@@ -317,6 +317,7 @@ TOOL_HINTS: dict[str, ToolHints] = {
     "insert_component": _adds("Insert Component"),
     "get_component_transform": _reads("Get Component Transform"),
     "set_component_transform": _sets("Set Component Transform"),
+    "set_component_configuration": _sets("Set Component Configuration"),
     "add_mate": _adds("Add Mate"),
     "add_explode_step": _adds("Add Explode Step"),
     "list_explode_steps": _reads("List Explode Steps"),

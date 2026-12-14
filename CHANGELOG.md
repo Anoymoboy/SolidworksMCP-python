@@ -14,6 +14,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Component configurations.** `insert_component` takes `configuration`,
+  and `set_component_configuration` switches the configuration of its file
+  an assembly component shows; both check the name and read it back.
+
 - **Drawing annotation edits.** `edit_drawing_annotation` changes a note's
   text, a dimension's prefix, suffix or callouts, or moves either;
   `delete_drawing_annotation` deletes one; `set_drawing_view_exploded`

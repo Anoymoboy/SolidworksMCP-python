@@ -2704,8 +2704,13 @@ class SolidWorksIOMixin:
         z: float = 0.0,
         rotation: list[float] | None = None,
         anchor: str = "center",
+        configuration: str | None = None,
     ) -> AdapterResult[dict[str, Any]]:
         """Insert a part or sub-assembly into the active assembly.
+
+        ``configuration`` names the file's configuration to show (checked
+        against its ``GetConfigurationNames``: SOLIDWORKS takes an unknown
+        name without complaint); the reply's ``configuration`` reads it back.
 
         ``AddComponent`` puts the part's bounding-box centre at ``(x, y, z)``.
         With ``anchor="origin"`` or a ``rotation`` ([rx, ry, rz] degrees
@@ -2732,6 +2737,7 @@ class SolidWorksIOMixin:
             z (float): Z position in millimetres.
             rotation (list[float] | None): Degrees about X, Y, Z.
             anchor (str): ``center`` (bounding-box centre) or ``origin``.
+            configuration (str | None): The file's configuration to show.
 
         Returns:
             AdapterResult[dict[str, Any]]: Component name and before/after
@@ -2745,12 +2751,14 @@ class SolidWorksIOMixin:
 
             await adapter.insert_component(r"C:\\parts\\bracket.sldprt", 0, 0, 0)
         """
+        from . import component_configuration as _cc
         from . import component_transform as _ct
 
         adapter = self._adapter(self)
         try:
             turn = _ct.rotation_request(rotation)
             anchor = _ct.anchor_request(anchor)
+            wanted = _cc.configuration_request(configuration)
         except ValueError as exc:
             return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
         if not adapter.currentModel:
@@ -2800,6 +2808,13 @@ class SolidWorksIOMixin:
                 raise Exception(
                     f"Could not load '{file_path}' - OpenDoc6 returned nothing."
                 )
+            config = ""
+            if wanted is not None:
+                config = _cc.pick_configuration(
+                    _cc.doc_configurations(adapter, opened),
+                    wanted,
+                    os.path.basename(path),
+                )
 
             title = adapter._attempt(
                 lambda: _sw_type_info.flagged(
@@ -2815,7 +2830,7 @@ class SolidWorksIOMixin:
 
             component = adapter._attempt(
                 lambda: assembly.AddComponent4(
-                    path, "", x / 1000.0, y / 1000.0, z / 1000.0
+                    path, config, x / 1000.0, y / 1000.0, z / 1000.0
                 ),
                 default=None,
             )
@@ -2825,8 +2840,8 @@ class SolidWorksIOMixin:
                         path,
                         0,
                         "",
-                        False,
-                        "",
+                        bool(config),
+                        config,
                         x / 1000.0,
                         y / 1000.0,
                         z / 1000.0,
@@ -2848,9 +2863,21 @@ class SolidWorksIOMixin:
             added = [n for n in after if n not in before]
             name = added[-1] if added else after[-1]
             placed = _place_inserted(adapter, assembly, name, [x, y, z], turn, anchor)
+            inserted = dict(_component_pairs(adapter, assembly)).get(name)
+            showing = (
+                _cc.shown(adapter, _sw_type_info.flagged(inserted, "IComponent2"))
+                if inserted is not None
+                else None
+            )
+            if config and showing is not None and showing != config:
+                raise Exception(
+                    f"{name} was inserted showing {showing!r}, not {config!r}; "
+                    "set_component_configuration switches it."
+                )
             return {
                 "component": name,
                 "file_path": path,
+                "configuration": showing,
                 "position": {"x": x, "y": y, "z": z},
                 "anchor": anchor,
                 "rotation": turn,

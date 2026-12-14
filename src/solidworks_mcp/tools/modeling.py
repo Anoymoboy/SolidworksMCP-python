@@ -678,12 +678,43 @@ class InsertComponentInput(CompatInput):
             "'origin' (the part's origin)"
         ),
     )
+    configuration: str | None = Field(
+        default=None,
+        description=(
+            "The file's configuration to show, e.g. 'Long' (list_configurations "
+            "on the part); leave it out for SolidWorks' choice"
+        ),
+    )
 
     def model_post_init(self, __context: Any) -> None:
+        if self.configuration is not None and not self.configuration.strip():
+            self.configuration = None
         if not self.file_path.strip():
             raise ValueError("file_path is required")
         if self.rotation is not None and len(self.rotation) != 3:
             raise ValueError("rotation must be [rx, ry, rz] in degrees")
+
+
+class SetComponentConfigurationInput(CompatInput):
+    """Input schema for switching a component's configuration.
+
+    Attributes:
+        component (str): The component's instance name.
+        configuration (str): One of its file's configurations.
+    """
+
+    component: str = Field(
+        description="Component instance name from list_components, e.g. 'arm-1'"
+    )
+    configuration: str = Field(
+        description="One of the component file's configurations, e.g. 'Long'"
+    )
+
+    def model_post_init(self, __context: Any) -> None:
+        if not self.component.strip():
+            raise ValueError("component is required")
+        if not self.configuration.strip():
+            raise ValueError("configuration is required")
 
 
 class GetComponentTransformInput(CompatInput):
@@ -2233,13 +2264,50 @@ async def register_modeling_tools(
             input_data.z,
             input_data.rotation,
             input_data.anchor,
+            input_data.configuration,
         )
         require_success(result, context="Failed to insert component")
         data = result.data if isinstance(result.data, dict) else {}
+        shown = data.get("configuration")
         return {
             "status": "success",
-            "message": f"Inserted {data.get('component', 'component')}",
+            "message": f"Inserted {data.get('component', 'component')}"
+            + (f" showing {shown}" if shown else ""),
             "component": data,
+            "execution_time": result.execution_time,
+        }
+
+    @mcp.tool()
+    async def set_component_configuration(
+        input_data: SetComponentConfigurationInput,
+    ) -> dict[str, Any]:
+        """Switch which configuration of its part an assembly component shows.
+
+        Use it to show a part's variant (e.g. a 'Long' configuration) in the
+        assembly after `insert_component`, which also takes `configuration`. The
+        name is checked against the file's configurations (case ignored).
+        Needs: an open assembly; the component unsuppressed and resolved.
+        Changes: the component's referenced configuration, then rebuilds.
+        Returns: `configuration` read back, `previous` and the file's
+        `configurations`.
+
+        Args:
+            input_data: `component` (from `list_components`) and `configuration`.
+
+        Returns:
+            dict[str, Any]: The configuration before and after.
+        """
+        input_data = normalize_input(input_data, SetComponentConfigurationInput)
+        result = await adapter.set_component_configuration(
+            input_data.component, input_data.configuration
+        )
+        require_success(result, context="Failed to switch the configuration")
+        data = result.data if isinstance(result.data, dict) else {}
+        return {
+            "status": "success",
+            "message": f"{data.get('component', input_data.component)} shows "
+            f"{data.get('configuration')} (was {data.get('previous')})",
+            "data": data,
             "execution_time": result.execution_time,
         }
 

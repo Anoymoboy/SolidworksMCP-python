@@ -3250,6 +3250,20 @@ SOLIDWORKS 2025, checked live:
   `IView.IsExploded` reads it. A 100 mm explode step widened a 2:1 view's
   outline by 200 mm; `ShowExploded(False)` brought it back.
 
+## 120. A component's configuration: unknown names are not errors
+
+SOLIDWORKS 2025, checked live:
+
+- `IAssemblyDoc.AddComponent4(path, configName, x, y, z)` inserts the named
+  configuration; `IComponent2.ReferencedConfiguration` reads it.
+- Writing `ReferencedConfiguration` switches an inserted component after an
+  `EditRebuild3` (a block went from 48 000 mm³ in `Long` to 24 000 mm³ in
+  `Default`).
+- An unknown name is no error either way: the insert goes ahead and the
+  switch is ignored, each showing some other configuration. Check the name
+  against the file's `GetConfigurationNames` (`IComponent2.GetModelDoc2`
+  once inserted) and read the result back.
+
 ## Operational: heavy documents can crash SolidWorks — throttle the loop
 
 Not a COM API pitfall, but it kills a batch run the same way: silently, mid-loop.

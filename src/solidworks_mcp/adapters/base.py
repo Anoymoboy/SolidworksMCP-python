@@ -3011,6 +3011,7 @@ class SolidWorksAdapter(ABC):
         z: float = 0.0,
         rotation: list[float] | None = None,
         anchor: str = "center",
+        configuration: str | None = None,
     ) -> AdapterResult[dict[str, Any]]:
         """Insert a part or sub-assembly into the active assembly.
 
@@ -3021,6 +3022,8 @@ class SolidWorksAdapter(ABC):
             z (float): Z position in millimetres. Defaults to 0.0.
             rotation (list[float] | None): Degrees about the assembly X, Y, Z.
             anchor (str): ``center`` (bounding-box centre) or ``origin``.
+            configuration (str | None): The file's configuration to show;
+                ``None`` leaves SOLIDWORKS' choice.
 
         Returns:
             AdapterResult[dict[str, Any]]: Component name and counts, or error.
@@ -3029,6 +3032,21 @@ class SolidWorksAdapter(ABC):
             status=AdapterResultStatus.ERROR,
             error="insert_component is not implemented by this adapter",
         )
+
+    async def set_component_configuration(
+        self, component: str, configuration: str
+    ) -> AdapterResult[dict[str, Any]]:
+        """Switch the configuration of its file an assembly component shows.
+
+        Args:
+            component (str): Instance name, as ``list_components`` reports it.
+            configuration (str): One of the file's configurations.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``component``, ``configuration``
+            (read back), ``previous`` and the file's ``configurations``.
+        """
+        return self._not_implemented("set_component_configuration")
 
     async def get_component_transform(
         self, component: str

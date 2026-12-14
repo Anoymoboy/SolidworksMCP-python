@@ -329,6 +329,7 @@ SUPPORT_LEVELS: dict[str, Support] = {
     "insert_component": _STABLE,
     "get_component_transform": _STABLE,
     "set_component_transform": _STABLE,
+    "set_component_configuration": _STABLE,
     "list_components": _STABLE,
     "mirror_feature": _STABLE,
     "open_model": _STABLE,

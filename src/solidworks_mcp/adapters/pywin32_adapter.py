@@ -26,6 +26,7 @@ from .base import (
 from .solidworks import (
     SolidWorksAppearanceMixin,
     SolidWorksBoundingBoxMixin,
+    SolidWorksComponentConfigurationMixin,
     SolidWorksComponentMassMixin,
     SolidWorksComponentPatternsMixin,
     SolidWorksComponentTransformMixin,
@@ -1989,6 +1990,7 @@ class PyWin32Adapter(
     SolidWorksCutFeaturesMixin,
     SolidWorksMatesMixin,
     SolidWorksComponentMassMixin,
+    SolidWorksComponentConfigurationMixin,
     SolidWorksComponentTransformMixin,
     SolidWorksMassOverrideMixin,
     SolidWorksFileConversionMixin,

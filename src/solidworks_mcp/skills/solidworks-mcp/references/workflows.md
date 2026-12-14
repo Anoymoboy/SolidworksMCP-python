@@ -82,6 +82,8 @@ To turn a feature off without deleting it, `suppress_feature`. After
    `anchor: origin` places its origin, and `rotation` [rx, ry, rz] (degrees
    about X, then Y, then Z) turns it. `set_component_transform` moves or
    turns one later; `get_component_transform` reads where it is.
+   `configuration` shows one of the part's configurations;
+   `set_component_configuration` switches it later.
 3. `list_components` for the instance names (e.g. "plate-1").
 4. `add_mate` between components. Each side is a reference plane or axis
    name (`entity_a`: "Front Plane", "Axis1") or a face (`face_a`: a point on

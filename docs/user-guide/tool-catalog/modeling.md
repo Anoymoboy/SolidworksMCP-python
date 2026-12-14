@@ -114,9 +114,27 @@ puts the part's origin there instead, and `rotation` turns it. The reply's
 | `x`, `y`, `z` | `float` | — | `0` | Position in mm from the assembly origin |
 | `rotation` | `[rx, ry, rz]?` | — | `None` | Degrees about the assembly X, then Y, then Z axis |
 | `anchor` | `center` / `origin` | — | `center` | The point the position places |
+| `configuration` | `str?` | — | `None` | The file's configuration to show (case ignored) |
+
+`configuration` is checked against the file's configurations, and the
+reply's `configuration` reads back the one the component shows.
 
 ```json
 {"file_path": "C:/parts/arm.SLDPRT", "x": 100, "rotation": [0, 0, 90], "anchor": "origin"}
+```
+
+---
+
+### `set_component_configuration`
+
+Switches which configuration of its file a component shows, e.g. a part's
+`Long` variant. The name is checked against the file's configurations (an
+unknown one is `not_found` and lists them). The reply reads the
+configuration back, with `previous` and the file's `configurations`. The
+component must be unsuppressed and resolved.
+
+```json
+{"component": "arm-1", "configuration": "Long"}
 ```
 
 ---

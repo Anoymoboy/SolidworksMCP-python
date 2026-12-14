@@ -824,7 +824,14 @@ class TestConnectionPoolAdapterExtras:
                 return _ok({"activated": title_or_path})
 
             async def insert_component(
-                self, file_path, x=0.0, y=0.0, z=0.0, rotation=None, anchor="center"
+                self,
+                file_path,
+                x=0.0,
+                y=0.0,
+                z=0.0,
+                rotation=None,
+                anchor="center",
+                configuration=None,
             ):
                 return _ok({"file_path": file_path})
 
