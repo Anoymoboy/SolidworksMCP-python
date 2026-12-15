@@ -10,7 +10,8 @@ from solidworks_mcp.adapters.base import SolidWorksAdapter
 from solidworks_mcp.adapters.mock_adapter import MockSolidWorksAdapter
 
 _CALLS: dict[str, tuple[Any, ...]] = {
-    "import_model": ("C:/parts/bracket.step", "C:/parts/bracket.sldprt"),
+    "import_model": ("C:/parts/bracket.step", "C:/parts/bracket.sldprt", [1]),
+    "validate_export": ("C:/parts/bracket.step", {"volume_mm3": 42}, 1.0),
     "import_dxf": ("C:/parts/plate.dxf", "in", "C:/parts/plate.sldprt"),
 }
 

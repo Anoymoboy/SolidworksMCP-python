@@ -30,6 +30,40 @@ TInput = TypeVar("TInput", bound=BaseModel)
 # Input schemas using Python 3.14 built-in types
 
 
+class ExpectedGeometry(BaseModel):
+    """Reference measurements in millimetres."""
+
+    volume_mm3: float = Field(
+        ge=0,
+        allow_inf_nan=False,
+        description="Expected total solid volume in cubic millimetres",
+    )
+    solid_bodies: int | None = Field(
+        default=None,
+        ge=0,
+        strict=True,
+        description="Expected solid count for a neutral CAD file",
+    )
+
+
+class ValidateExportInput(CompatInput):
+    """Check a neutral CAD file or STL mesh."""
+
+    file_path: str = Field(
+        min_length=1, description="Path to a STEP, IGES, Parasolid or STL export"
+    )
+    expected: ExpectedGeometry | None = Field(
+        default=None,
+        description="Reference volume_mm3 and optional solid_bodies. Defaults to the active model.",
+    )
+    volume_tolerance_pct: float = Field(
+        default=0.5,
+        ge=0,
+        allow_inf_nan=False,
+        description="Maximum absolute volume difference as a percentage of the expected volume",
+    )
+
+
 class ExportFileInput(CompatInput):
     """Input schema for exporting files.
 
@@ -570,6 +604,43 @@ async def register_export_tools(
     """
     mcp = with_tool_boundary(mcp)
     tool_count = 0
+
+    @mcp.tool()
+    async def validate_export(input_data: ValidateExportInput) -> dict[str, Any]:
+        """Check an exported STEP, IGES, Parasolid or STL file against the model.
+
+        Needs: an existing file and either an active model or expected measurements.
+        Changes: closes the temporary import and restores the original document.
+        STL uses millimetres and compares volume only. Returns: data with body
+        counts, volume, percentage error, matches and problems.
+
+        Args:
+            input_data: File path, optional expected geometry and volume tolerance.
+
+        Returns:
+            dict[str, Any]: A completed check, including mismatches.
+        """
+        args = normalize_input(input_data, ValidateExportInput)
+        require_capability(
+            adapter,
+            "validate_export",
+            "The active adapter does not support validate_export.",
+        )
+        result = await adapter.validate_export(
+            args.file_path,
+            args.expected.model_dump() if args.expected else None,
+            args.volume_tolerance_pct,
+        )
+        require_success(result, context="Failed to validate export")
+        data = result.data or {}
+        return {
+            "status": "success",
+            "message": "Export matches."
+            if data["matches"]
+            else " ".join(data["problems"]),
+            "data": data,
+            "execution_time": result.execution_time,
+        }
 
     @mcp.tool()
     async def export_step(input_data: ModelExportInput) -> dict[str, Any]:
@@ -1312,5 +1383,5 @@ async def register_export_tools(
         require_success(result, context="Failed to read the view")
         return _view_reply(result, "The view is")
 
-    tool_count = 18  # Number of tools registered
+    tool_count = 19  # Number of tools registered
     return tool_count

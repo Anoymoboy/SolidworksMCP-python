@@ -5,6 +5,7 @@ Open, save, and manage SolidWorks documents. Load parts and assemblies, save-as 
 > **Prerequisite:** SolidWorks running. File-write operations need writable output paths.
 
 **Total tools in this category: 26**
+**Total tools in this category: 24**
 
 ---
 
@@ -249,6 +250,14 @@ result back so you can check it, and `save_as` writes a `.sldprt` (or
 |-----------|------|----------|---------|-------------|
 | `file_path` | `str` | ✅ | — | The neutral file |
 | `save_as` | `str` | — | — | A `.sldprt` / `.sldasm` to save the import as |
+| `bodies` | list | — | All | Keep only these names or 1-based indexes in a newly imported part |
+
+The reply reports `solid_bodies`, `surface_bodies`, solid `volume_mm3`,
+`load_code`, translated `errors` and `warnings`, and `problems`. A surface-only
+part has zero solid volume. For parts, `body_names` lists solids first and
+then sheets. For example, `"bodies": [1]` keeps the first body. Check names
+when order matters. The tool verifies the remaining names before saving.
+For assemblies it totals component bodies and leaves the assembly intact.
 
 ```json
 {"file_path": "C:/supplier/bracket.step", "save_as": "C:/work/bracket.sldprt"}
@@ -323,6 +332,34 @@ part, or a swap. Close the document first (`close_model`).
 
 ---
 
+### `replace_references`
+
+Close the documents you want to edit. Give one mapping per call. Use
+`replacements` for individual paths or `folder_map` to move references
+under a source folder to files with the same names in a destination folder.
+The closest matching source folder wins. With `all_levels` on, the tool
+also edits closed subassemblies. If a subassembly moves, it edits the
+destination copy. Both files and folders need absolute paths.
+
+```json
+{"document_path":"C:/work/frame.SLDASM","folder_map":{"C:/src":"C:/dst"},"all_levels":true}
+```
+
+```json
+{"document_path":"C:/work/frame.SLDASM","replacements":[{"old":"C:/src/A.SLDPRT","new":"C:/dst/B.SLDPRT"}]}
+```
+
+The tool checks all targets, file types and closed documents before writing.
+It refuses overlapping swaps in one document. A write failure leaves earlier
+changes on disk. Inspect `list_references` before retrying.
+
+The result counts distinct replacements per document in `replaced` and lists
+unmatched paths in `unchanged`. Each entry in `documents` shows the references
+read back. If an open file hides a same-named target, `masked_by_open` lists
+the requested change and the reported path. Close that file and check again.
+
+---
+
 ### `load_assembly`
 
 Open an assembly (.sldasm) from disk and make it the active document.
@@ -365,10 +402,14 @@ Save the active assembly in place, or as a new .sldasm, optionally copying the p
 
 **Prerequisite:** Active Assembly document
 
-**Sample call:**
+Set `save_references` to save the assembly and modified open references
+silently. It defaults to false. The tool checks the save flags afterward
+and returns `saved_documents`. A new `file_path` changes where the assembly
+is saved. Parts are saved in place. Use `include_references` separately
+to copy files as last saved.
 
 ```json
-{}
+{"save_references":true}
 ```
 
 ---

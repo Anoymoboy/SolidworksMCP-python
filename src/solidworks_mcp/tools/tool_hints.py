@@ -261,6 +261,7 @@ TOOL_HINTS: dict[str, ToolHints] = {
     "delete_hole": _adds("Delete Hole"),
     "measure_cavity_volume": _reads("Measure Cavity Volume"),
     # export
+    "validate_export": _reads("Validate Export"),
     "export_step": _overwrites("Export STEP"),
     "export_iges": _overwrites("Export IGES"),
     "export_stl": _overwrites("Export STL"),
@@ -432,6 +433,7 @@ TOOL_HINTS: dict[str, ToolHints] = {
     "get_view": _reads("Get View"),
     "set_appearance": _sets("Set Appearance"),
     "list_references": _reads("List References"),
+    "replace_references": _overwrites("Replace References"),
     "replace_reference": _overwrites("Replace Reference"),
     "print_document": _adds("Print Document"),
     "add_model_note": _adds("Add Model Note"),

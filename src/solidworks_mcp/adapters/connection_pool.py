@@ -3069,6 +3069,30 @@ class ConnectionPoolAdapter(SolidWorksAdapter):
             lambda adapter: adapter.list_references(document_path, all_levels),
         )
 
+    async def replace_references(
+        self,
+        document_path: str,
+        replacements: list[dict[str, str]] | None = None,
+        folder_map: dict[str, str] | None = None,
+        all_levels: bool = False,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Validate and repoint references across closed files."""
+        return await self._execute_with_pool(
+            "replace_references",
+            lambda adapter: adapter.replace_references(
+                document_path, replacements, folder_map, all_levels
+            ),
+        )
+
+    async def save_assembly_references(
+        self, file_path: str | None = None
+    ) -> AdapterResult[dict[str, Any]]:
+        """Save the assembly and its modified references silently."""
+        return await self._execute_with_pool(
+            "save_assembly_references",
+            lambda adapter: adapter.save_assembly_references(file_path),
+        )
+
     async def replace_reference(
         self, document_path: str, old_reference: str, new_reference: str
     ) -> AdapterResult[dict[str, Any]]:
@@ -3089,12 +3113,30 @@ class ConnectionPoolAdapter(SolidWorksAdapter):
             lambda adapter: adapter.import_dxf(file_path, unit, save_as),
         )
 
+    async def validate_export(
+        self,
+        file_path: str,
+        expected: dict[str, Any] | None = None,
+        volume_tolerance_pct: float = 0.5,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Compare exported geometry with expected measurements or the active model."""
+        return await self._execute_with_pool(
+            "validate_export",
+            lambda adapter: adapter.validate_export(
+                file_path, expected, volume_tolerance_pct
+            ),
+        )
+
     async def import_model(
-        self, file_path: str, save_as: str | None = None
+        self,
+        file_path: str,
+        save_as: str | None = None,
+        bodies: list[str | int] | None = None,
     ) -> AdapterResult[dict[str, Any]]:
         """import_model using pool."""
         return await self._execute_with_pool(
-            "import_model", lambda adapter: adapter.import_model(file_path, save_as)
+            "import_model",
+            lambda adapter: adapter.import_model(file_path, save_as, bodies),
         )
 
     async def pattern_components_linear(

@@ -235,6 +235,8 @@ _DOCUMENT_OPERATIONS = frozenset(
         "create_solid_copy",
         "create_technical_drawing",
         "open_model",
+        "import_model",
+        "validate_export",
         "pack_and_go_assembly",
         "save_body_as_part",
         "standard_drawing_views",

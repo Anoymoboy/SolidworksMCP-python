@@ -28,8 +28,15 @@ checking the result, and what doesn't work yet.
 Neutral and mesh exports clear the selection and report how many entities
 they cleared. An extrude can leave a body selected. Set `selected_only` to
 true only when you want that selection exported. The reply gives the number
-of selected entities. An empty selection stops the export. To check a STEP
-file, use `import_model` and compare the solid body count and volume.
+of selected entities. An empty selection stops the export.
+
+## File exchange
+
+After export, run `validate_export` with `file_path` while the source is active.
+Check the match flag and problem list. STL checks volume only and assumes
+millimetres. For vendor parts, inspect `import_model` for sheets, load
+warnings and body names. Use `bodies` to keep names or 1-based indexes
+(solids first) before saving.
 
 ## The build order
 

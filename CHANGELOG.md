@@ -12,6 +12,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `validate_export` checks STEP, IGES and Parasolid body counts and volume.
+  It checks STL volume directly from the triangles.
+- `import_model` reports solid and surface counts, volume and load problems.
+  Choose part bodies by name or index to keep only those bodies.
+
 ### Fixed
 
 - **Model exports include the whole model by default.** A selection left by
@@ -19,6 +26,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   exports now clear the selection and report how many entities they cleared.
   Set `selected_only` to true to keep a nonempty selection.
 
+- **add_3d_arc checks the arc it made.** Each arc's length and radius are
+  read back and compared with the circle through its three points; an arc
+  that differs (a robot-arm run reported arcs much longer than asked) is
+  undone and the error says what SOLIDWORKS made.
 - **check_interference tells overlaps apart.** Each one now has its box and
   centre in assembly space, whether it is inside one multibody part, and the
   fastener flag; `min_volume_mm3` leaves out tiny overlaps (counted in
@@ -42,6 +53,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `clear_selection` verifies that nothing remains selected before export.
   `list_unsaved_documents` finds changed and never-saved files.
   `get_solidworks_health` reports memory, response time, document counts and modal dialogs.
+- `replace_references` checks a batch of file or folder changes before
+  editing closed assemblies and drawings. It reports paths hidden by open files.
+- `save_assembly` can now save modified open references silently with
+  `save_references`. It checks the save flags and lists the saved documents.
 
 - **Reference axis anywhere.** `create_axis` takes `through_mm` with a
   `reference`, `direction` or `to_mm`, builds the axis along a line in a
