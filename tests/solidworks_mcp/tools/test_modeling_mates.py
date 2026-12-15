@@ -173,6 +173,79 @@ async def test_add_mate_tool_makes_limit_and_lock_mates(
 
 
 @pytest.mark.asyncio
+async def test_batch_and_scoped_mates(mcp_server, mock_adapter, mock_config) -> None:  # noqa: ANN001
+    await register_modeling_tools(mcp_server, mock_adapter, mock_config)
+    tools = {t.name: t.fn for t in await mcp_server.list_tools()}
+    insert = tools["insert_components"]
+    item = {"file_path": "block.sldprt", "x_mm": 17, "y_mm": -4, "z_mm": 2}
+    for items in (
+        [],
+        [item] * 101,
+        [{**item, "fixed": 1}],
+        [{**item, "x_mm": float("inf")}],
+        [{}],
+    ):
+        assert (await insert({"items": items}))["status"] == "error"
+    assert not (await mock_adapter.insert_components([])).is_success
+    assert not (await mock_adapter.insert_components([item])).is_success
+    await mock_adapter.create_assembly()
+    result = await insert(
+        {
+            "items": [
+                {**item, "fixed": False},
+                {**item, "configuration": "Long", "fixed": True},
+            ]
+        }
+    )
+    assert result["count"] == 2
+    a, b = [row["name"] for row in result["inserted"]]
+    assert result["inserted"][0]["position_mm"] == [17, -4, 2]
+    axis = await tools["create_axis"](
+        {"reference": "z", "through_mm": result["inserted"][0]["position_mm"]}
+    )
+    assert axis["axis"]["through_mm"] == [17, -4, 2]
+    assert (await mock_adapter.get_component_transform(a)).data["fixed"] is False
+    assert (await mock_adapter.get_component_transform(b)).data["fixed"] is True
+    await mock_adapter.save_file("Wrist.SLDASM")
+    await mock_adapter.create_assembly()
+    partial = await insert(
+        {
+            "items": [
+                {**item, "file_path": "Wrist.SLDASM"},
+                {**item, "configuration": "missing"},
+                item,
+            ]
+        }
+    )
+    assert partial["status"] == "error" and "kept" in partial["message"]
+    assert partial["data"]["failed_item"] == 2 and partial["data"]["count"] == 1
+    instance = partial["data"]["inserted"][0]["name"]
+    assert (await mock_adapter.list_components()).data == [instance]
+    scope = {"subassembly": instance}
+    add = {"component_a": a, "component_b": b}
+    assert (await tools["add_mate"]({**scope, **add, "component_b": "missing"}))[
+        "status"
+    ] == "error"
+    created = await tools["add_mate"]({**scope, **add})
+    assert created["mate"]["mated_in"] == "Wrist.SLDASM"
+    assert (await tools["list_mates"]())["data"]["count"] == 0
+    assert (await tools["list_mates"](scope))["data"]["mates"] == [
+        created["mate"]["readback"]
+    ]
+    assert (await tools["delete_mate"]({**scope, "name": created["mate"]["name"]}))[
+        "data"
+    ]["count"] == 0
+    for tool, args in (
+        ("list_mates", {}),
+        ("delete_mate", {"name": "x"}),
+        ("add_mate", add),
+    ):
+        assert (await tools[tool]({**args, "subassembly": "missing"}))[
+            "status"
+        ] == "error"
+
+
+@pytest.mark.asyncio
 async def test_clearance_and_sweep_tools(
     mcp_server: Any, mock_adapter: Any, mock_config: Any
 ) -> None:

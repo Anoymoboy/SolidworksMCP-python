@@ -12,9 +12,26 @@ from solidworks_mcp.adapters.circuit_breaker import CircuitBreakerAdapter
 _CALLS: dict[str, tuple[Any, ...]] = {
     "measure_clearance": ("a", ["b", "c"]),
     "sweep_mate": ("Distance1", 30, -10, 5, ["a", "b"], [("a", "b")]),
-    "list_mates": (),
+    "insert_components": (
+        [{"file_path": "block.sldprt", "x_mm": 1, "y_mm": 2, "z_mm": 3}],
+    ),
+    "add_mate": (
+        "a",
+        "b",
+        "Front Plane",
+        "Front Plane",
+        "distance",
+        "aligned",
+        5,
+        0,
+        None,
+        None,
+        None,
+        "Wrist-1",
+    ),
+    "list_mates": ("Wrist-1",),
     "edit_mate": ("Distance1", 30, None, True, "this"),
-    "delete_mate": ("Distance1",),
+    "delete_mate": ("Distance1", "Wrist-1"),
 }
 
 

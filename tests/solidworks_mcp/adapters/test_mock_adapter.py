@@ -560,6 +560,10 @@ class TestMockAdapterSuccessPaths:
         result = await adapter.add_spline([{"x": 0.0, "y": 0.0}])
         assert result.status == AdapterResultStatus.ERROR
         assert "at least 2 points" in (result.error or "")
+        closed = await adapter.add_spline(
+            [{"x": 0, "y": 0}, {"x": 1, "y": 1}], closed=True
+        )
+        assert "at least 3 points" in closed.error
 
     @pytest.mark.asyncio
     async def test_add_ellipse_success(self):
@@ -1818,6 +1822,8 @@ async def test_mock_create_axis_rejects_unknown_reference() -> None:
     adapter = MockSolidWorksAdapter({})
     await adapter.connect()
 
+    missing = await adapter.create_axis(direction=[1, 0, 0])
+    assert "need through_mm" in missing.error
     result = await adapter.create_axis("diagonal")
     assert not result.is_success
 
@@ -2193,6 +2199,48 @@ async def test_mock_sweep_checks_guides_and_orientation(mock_adapter):
 
 
 @pytest.mark.asyncio
+async def test_mock_assembly_session_preconditions() -> None:
+    adapter = MockSolidWorksAdapter({})
+    for result in (
+        await adapter.create_assembly(),
+        await adapter.create_drawing(),
+        await adapter.list_open_documents(),
+    ):
+        assert result.error == "Not connected to SolidWorks"
+
+    await adapter.connect()
+    assert (await adapter.add_centerline(0, 0, 1, 1)).error == "No active sketch"
+    assert (await adapter.auto_explode()).is_error
+    for result in (
+        await adapter.create_extrusion(ExtrusionParameters(depth=10)),
+        await adapter.check_sketch_fully_defined(),
+        await adapter.export_image({}),
+        await adapter.get_flow_results(),
+        await adapter.get_flow_field(),
+    ):
+        assert result.error == "No active model"
+
+
+@pytest.mark.asyncio
+async def test_mock_member_cut_list_and_current_drawing_sheet() -> None:
+    adapter = MockSolidWorksAdapter({})
+    await adapter.connect()
+    await adapter.create_part()
+    await adapter.create_3d_sketch()
+    await adapter.add_3d_line([0, 0, 0], [300, 0, 0])
+    await adapter.exit_sketch()
+    await adapter.add_structural_member(
+        "3DSketch1", "iso", "square tube", "20 x 20 x 2", [{"segments": ["Line1"]}]
+    )
+    listed = await adapter.get_cut_list_properties()
+    assert listed.data["cut_lists"][0]["properties"]["LENGTH"]["resolved"] == "300"
+    await adapter.create_drawing()
+    current = (await adapter.list_sheets()).data["current"]
+    renamed = await adapter.rename_sheet(current, "Rail")
+    assert renamed.data["current"] == "Rail"
+    assert (await adapter.list_sheets()).data["current"] == "Rail"
+
+
 async def test_document_commands_require_a_connection():
     adapter = MockSolidWorksAdapter({})
     for command in (

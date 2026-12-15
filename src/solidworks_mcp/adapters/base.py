@@ -3044,6 +3044,12 @@ class SolidWorksAdapter(ABC):
         )
 
     # Assembly Operations
+    async def insert_components(
+        self, items: list[dict[str, Any]]
+    ) -> AdapterResult[dict[str, Any]]:
+        """Insert 1 to 100 components by origin and return their measured positions."""
+        return self._not_implemented("insert_components")
+
     async def insert_component(
         self,
         file_path: str,
@@ -3455,8 +3461,10 @@ class SolidWorksAdapter(ABC):
         """Sample a mate in mm or degrees, then restore its value."""
         return self._not_implemented("sweep_mate")
 
-    async def list_mates(self) -> AdapterResult[dict[str, Any]]:
-        """List the active assembly's mates.
+    async def list_mates(
+        self, subassembly: str | None = None
+    ) -> AdapterResult[dict[str, Any]]:
+        """List mates in the active assembly or a named sub-assembly.
 
         Returns:
             AdapterResult[dict[str, Any]]: ``mates`` (``name``, ``type``,
@@ -3487,8 +3495,10 @@ class SolidWorksAdapter(ABC):
         """
         return self._not_implemented("edit_mate")
 
-    async def delete_mate(self, name: str) -> AdapterResult[dict[str, Any]]:
-        """Delete a mate by name.
+    async def delete_mate(
+        self, name: str, subassembly: str | None = None
+    ) -> AdapterResult[dict[str, Any]]:
+        """Delete a mate by name. A named sub-assembly is saved after deletion.
 
         Returns:
             AdapterResult[dict[str, Any]]: ``deleted`` and the ``mates`` left.
@@ -3529,6 +3539,7 @@ class SolidWorksAdapter(ABC):
         face_a: list[float] | None = None,
         face_b: list[float] | None = None,
         limits: list[float] | None = None,
+        subassembly: str | None = None,
     ) -> AdapterResult[dict[str, Any]]:
         """Mate two components together in the active assembly.
 
@@ -3550,6 +3561,7 @@ class SolidWorksAdapter(ABC):
                 component, in its part coordinates (mm), used instead of
                 ``entity_a``.
             face_b (list[float] | None): The same for the second component.
+            subassembly (str | None): Save the mate inside this instance using local names.
             limits (list[float] | None): ``[min, max]`` (mm or degrees) making
                 a distance or angle mate a limit mate.
 

@@ -942,6 +942,7 @@ class TestConnectionPoolAdapterExtras:
                 face_a=None,
                 face_b=None,
                 limits=None,
+                subassembly=None,
             ):
                 return _ok("mate")
 

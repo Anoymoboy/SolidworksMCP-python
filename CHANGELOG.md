@@ -14,6 +14,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `insert_components` places up to 100 components, rebuilds once and reads
+  back their origins. A failed batch reports the components it kept.
+- `add_mate`, `list_mates` and `delete_mate` accept a `subassembly` instance.
+  Adding or deleting a mate saves the child and rebuilds the parent.
 - Move one drawing annotation by sheet coordinates and read both positions.
   Filter model dimensions by owner or drawing mark. Set each arc end of a
   linear drawing dimension to the center, nearest point or farthest point.
