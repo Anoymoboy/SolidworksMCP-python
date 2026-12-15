@@ -163,3 +163,154 @@ async def test_nothing_referenced(files: dict[str, Any]) -> None:
     none = await adapter.replace_reference(files["asm"], files["block"], files["plate"])
 
     assert "it references: nothing" in (none.error or "")
+
+
+class _Document:
+    def __init__(self, path: str, dirty: bool = True) -> None:
+        self.path = path
+        self.dirty = dirty
+
+    def GetPathName(self) -> str:  # noqa: N802
+        return self.path
+
+    def GetSaveFlag(self) -> bool:  # noqa: N802
+        return self.dirty
+
+
+@pytest.mark.asyncio
+async def test_batch_preflight(files: dict[str, Any], tmp_path: Path) -> None:
+    adapter, asm, old, new = (files[k] for k in ("adapter", "asm", "block", "plate"))
+    app = adapter.swApp
+    sub = str(tmp_path / "sub.SLDASM")
+    app.refs[asm].extend([sub, sub])
+    app.GetDocuments = lambda: [_Document(p) for p in app.open]
+    pair = {"old": old, "new": new}
+    for args in (
+        {},
+        {"replacements": []},
+        {"folder_map": {"relative": str(tmp_path)}},
+        {"replacements": [pair, pair]},
+        {"replacements": [pair], "folder_map": {}},
+        {"replacements": [{"old": sub, "new": new}]},
+        {"replacements": [{"old": str(tmp_path / "other.SLDPRT"), "new": new}]},
+        {"replacements": [pair], "all_levels": True},
+    ):
+        result = await adapter.replace_references(asm, **args)
+        assert not result.is_success
+        assert app.refs[asm][0] == old
+    Path(sub).touch()
+    app.open.add(sub)
+    result = await adapter.replace_references(asm, [pair], all_levels=True)
+    assert "is open" in result.error and app.refs[asm][0] == old
+    app.open.clear()
+    app.refs[sub] = [old]
+    result = await adapter.replace_references(asm, [pair], all_levels=True)
+    assert result.data["replaced"] == 2
+    assert result.data["unchanged"] == [sub, sub]
+    assert app.refs[sub] == [new]
+    assert len(result.data["documents"]) == 2
+
+
+@pytest.mark.asyncio
+async def test_batch_partial_and_masked(files: dict[str, Any], tmp_path: Path) -> None:
+    adapter, asm, old, second = (files[k] for k in ("adapter", "asm", "block", "plate"))
+    app = adapter.swApp
+    app.GetDocuments = lambda: [_Document(p) for p in app.open]
+    dest = tmp_path / "dst"
+    dest.mkdir()
+    mapping = {str(tmp_path): str(dest)}
+    first = dest / Path(old).name
+    first.touch()
+    app.refs[asm].append(second)
+    result = await adapter.replace_references(asm, folder_map=mapping)
+    assert "does not exist" in result.error and app.refs[asm] == [old, second]
+    (dest / Path(second).name).touch()
+    real = app.ReplaceReferencedDocument
+    app.ReplaceReferencedDocument = lambda d, o, n: o != second and real(d, o, n)
+    result = await adapter.replace_references(asm, folder_map=mapping)
+    assert second in result.error and "Earlier changes" in result.error
+    assert app.refs[asm] == [str(first), second]
+    app.refs[asm] = [second]
+    app.ReplaceReferencedDocument = lambda *_: True
+    result = await adapter.replace_references(asm, folder_map=mapping)
+    assert second in result.error
+    app.open.add(second)
+    result = await adapter.replace_references(asm, folder_map=mapping)
+    assert result.data["masked_by_open"][0]["old"] == second
+    assert result.data["replaced"] == 1
+    app.refs[asm] = [second, str(first)]
+    result = await adapter.replace_references(
+        asm, [{"old": second, "new": str(first)}, {"old": str(first), "new": second}]
+    )
+    assert "Overlapping" in result.error
+
+
+@pytest.mark.asyncio
+async def test_silent_save(files: dict[str, Any]) -> None:
+    adapter = files["adapter"]
+    adapter.currentModel = None
+    assert not (await adapter.save_assembly_references()).is_success
+    part = _Document(files["plate"])
+    other = _Document(files["block"])
+    model: Any = _Document(files["asm"])
+    adapter.currentModel = model
+    model.GetType = lambda: 2
+    model.GetDependencies2 = lambda *args: (
+        "plate",
+        part.path,
+        "closed",
+        "closed.SLDPRT",
+    )
+    adapter.swApp.GetDocuments = lambda: [model, part, other]
+    model.Save3 = lambda *_: False
+    assert "errors" in (await adapter.save_assembly_references()).error
+    model.Save3 = lambda *_: True
+    assert part.path in (await adapter.save_assembly_references()).error
+
+    def save(options: int, *args: Any) -> bool:
+        assert options == 5
+        model.dirty = part.dirty = False
+        return True
+
+    model.Save3 = save
+    result = await adapter.save_assembly_references()
+    assert result.data["saved_documents"] == [model.path, part.path]
+    assert other.dirty
+    model.SaveAs4 = lambda path, version, *args: version == 0 and save(*args)
+    result = await adapter.save_assembly_references("copy.SLDASM")
+    assert result.data["saved_documents"] == ["copy.SLDASM"]
+
+
+def test_large_destination_tree(tmp_path: Path) -> None:
+    """Repeated instances need one write per path and two reads per file."""
+    src, dst = tmp_path / "src", tmp_path / "dst"
+    src.mkdir()
+    dst.mkdir()
+    asm = tmp_path / "top.SLDASM"
+    sub = src / "child.SLDASM"
+    copy = dst / sub.name
+    asm.touch()
+    sub.touch()
+    copy.touch()
+    old = [str(src / f"part{i}.SLDPRT") for i in range(707)]
+    new = [str(dst / Path(p).name) for p in old]
+    for p in new:
+        Path(p).touch()
+    refs = {str(asm): [str(sub)] * 2, str(sub): old.copy(), str(copy): old.copy()}
+    calls = []
+
+    def read(doc: str) -> list[str]:
+        calls.append(doc)
+        return [v for p in refs[doc] for v in (Path(p).stem, p)]
+
+    def replace(doc: str, source: str, target: str) -> bool:
+        refs[doc] = [target if p == source else p for p in refs[doc]]
+        return True
+
+    result = dr.batch_replace(
+        str(asm), None, {str(src): str(dst)}, True, set(), read, replace
+    )
+    assert result["replaced"] == 708
+    assert refs[str(asm)] == [str(copy)] * 2
+    assert refs[str(copy)] == new and refs[str(sub)] == old
+    assert calls == [str(asm), str(copy)] * 2

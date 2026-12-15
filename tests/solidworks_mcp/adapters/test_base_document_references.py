@@ -11,6 +11,8 @@ from solidworks_mcp.adapters.mock_adapter import MockSolidWorksAdapter
 
 _CALLS: dict[str, tuple[Any, ...]] = {
     "list_references": ("C:\\work\\a.SLDASM", True),
+    "replace_references": ("C:/work/a.SLDASM", None, {"C:/old": "C:/new"}, True),
+    "save_assembly_references": ("C:/work/b.SLDASM",),
     "replace_reference": (
         "C:\\work\\a.SLDASM",
         "C:\\work\\o.SLDPRT",

@@ -49,3 +49,51 @@ async def test_the_tools(mcp_server, mock_adapter, mock_config, tmp_path: Path) 
     assert fixed["message"] == f"Replaced {block} with {plate} in {asm}"
     assert clean["message"] == "2 reference(s), 0 missing"
     assert unknown["status"] == "error" and unknown["error_type"] == "not_found"
+
+
+@pytest.mark.asyncio
+async def test_batch_and_silent_save(
+    mcp_server: Any, mock_config: Any, tmp_path: Path
+) -> None:
+    from solidworks_mcp.adapters.mock_adapter import MockSolidWorksAdapter
+
+    adapter = MockSolidWorksAdapter({})
+    await adapter.connect()
+    await register_file_management_tools(mcp_server, adapter, mock_config)
+    tools = {t.name: t.fn for t in await mcp_server.list_tools()}
+    asm, part, old = [
+        str(tmp_path / name) for name in ("asm.SLDASM", "part.SLDPRT", "old.SLDPRT")
+    ]
+    Path(asm).touch()
+    Path(part).touch()
+    adapter._mock_references[asm] = [old, old]
+    batch = tools["replace_references"]
+    invalid = await batch({"document_path": asm})
+    assert invalid["error_type"] == "invalid_input"
+    result = await batch(
+        {"document_path": asm, "replacements": [{"old": old, "new": part}]}
+    )
+    assert result["data"]["replaced"] == 1 and adapter._mock_references[asm] == [
+        part,
+        part,
+    ]
+    save = tools["save_assembly"]
+    assert (await save({"save_references": True, "include_references": True}))[
+        "status"
+    ] == "error"
+    assert (await save({"save_references": True}))["status"] == "error"
+    loaded = (await adapter.open_model(part)).data
+    await adapter.set_dimension("D1@Boss-Extrude1", 25)
+    assert loaded.properties["modified"]
+    await adapter.save_file()
+    assert not loaded.properties["modified"]
+    await adapter.set_dimension("D1@Boss-Extrude1", 26)
+    await adapter.open_model(asm)
+    await adapter.insert_component(part)
+    result = await save({"save_references": True})
+    assert result["saved_documents"] == [asm, part]
+    assert not loaded.properties["modified"]
+    result = await save(
+        {"save_references": True, "file_path": str(tmp_path / "copy.sldasm")}
+    )
+    assert result["saved_documents"] == [result["file_path"]]

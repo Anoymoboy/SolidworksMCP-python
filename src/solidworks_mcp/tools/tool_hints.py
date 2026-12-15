@@ -437,6 +437,7 @@ TOOL_HINTS: dict[str, ToolHints] = {
     "get_view": _reads("Get View"),
     "set_appearance": _sets("Set Appearance"),
     "list_references": _reads("List References"),
+    "replace_references": _overwrites("Replace References"),
     "replace_reference": _overwrites("Replace Reference"),
     "print_document": _adds("Print Document"),
     "add_model_note": _adds("Add Model Note"),

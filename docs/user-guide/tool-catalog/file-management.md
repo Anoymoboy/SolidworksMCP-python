@@ -6,6 +6,7 @@ Open, save, and manage SolidWorks documents. Load parts and assemblies, save-as 
 
 **Total tools in this category: 27**
 **Total tools in this category: 26**
+**Total tools in this category: 24**
 
 ---
 
@@ -332,6 +333,34 @@ part, or a swap. Close the document first (`close_model`).
 
 ---
 
+### `replace_references`
+
+Close the documents you want to edit. Give one mapping per call. Use
+`replacements` for individual paths or `folder_map` to move references
+under a source folder to files with the same names in a destination folder.
+The closest matching source folder wins. With `all_levels` on, the tool
+also edits closed subassemblies. If a subassembly moves, it edits the
+destination copy. Both files and folders need absolute paths.
+
+```json
+{"document_path":"C:/work/frame.SLDASM","folder_map":{"C:/src":"C:/dst"},"all_levels":true}
+```
+
+```json
+{"document_path":"C:/work/frame.SLDASM","replacements":[{"old":"C:/src/A.SLDPRT","new":"C:/dst/B.SLDPRT"}]}
+```
+
+The tool checks all targets, file types and closed documents before writing.
+It refuses overlapping swaps in one document. A write failure leaves earlier
+changes on disk. Inspect `list_references` before retrying.
+
+The result counts distinct replacements per document in `replaced` and lists
+unmatched paths in `unchanged`. Each entry in `documents` shows the references
+read back. If an open file hides a same-named target, `masked_by_open` lists
+the requested change and the reported path. Close that file and check again.
+
+---
+
 ### `load_assembly`
 
 Open an assembly (.sldasm) from disk and make it the active document.
@@ -374,10 +403,14 @@ Save the active assembly in place, or as a new .sldasm, optionally copying the p
 
 **Prerequisite:** Active Assembly document
 
-**Sample call:**
+Set `save_references` to save the assembly and modified open references
+silently. It defaults to false. The tool checks the save flags afterward
+and returns `saved_documents`. A new `file_path` changes where the assembly
+is saved. Parts are saved in place. Use `include_references` separately
+to copy files as last saved.
 
 ```json
-{}
+{"save_references":true}
 ```
 
 ---
