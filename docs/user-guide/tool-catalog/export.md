@@ -125,26 +125,41 @@ and VRML and eDrawings open dialogs that stall it.
 
 ### `export_stl`
 
-Export the active document to STL, like File > Save As with the STL type.
+Write the active part or assembly to one STL file. The folder is created
+if needed. An existing file is replaced. SolidWorks export preferences
+are read back before saving and restored after the save attempt.
 
-**Prerequisite:** Active or specified model document
+| Parameter | Type | Default | Description |
+|-----------|------|---------|-------------|
+| `file_path` | string | Required | Output path ending in .stl |
+| `quality` | string | `fine` | `coarse`, `fine` or `custom` |
+| `deviation_mm` | number | Omitted | Greater than 0 and at most 10 mm |
+| `angle_deg` | number | Omitted | Greater than 0 and at most 90 degrees |
+| `units` | string | `mm` | `mm`, `cm`, `m` or `in`. Select the same units when importing. |
+| `binary` | boolean | `true` | Set to `false` for ASCII |
+| `max_volume_error_pct` | number | Omitted | Maximum absolute volume error in percent, at least 0 |
+| `format_type` | string | Omitted | Optional compatibility field. Use `stl`. |
 
-**Parameters:**
-
-| Parameter | Type | Required | Default | Description |
-|-----------|------|----------|---------|-------------|
-| `file_path` | `str` | ✅ | `` | Full path for the exported file |
-| `format_type` | `str` | ✅ | `` | Export format (step, iges, stl, pdf, dwg, jpg, png) |
-| `options` | `Dict[str, Any]?` | — | `None` | Format-specific export options |
-
-**Sample call:**
+Supply both tolerances only for `custom`. Smaller values refine curved faces.
+The tolerances always use millimetres and degrees, even for inch output.
 
 ```json
 {
-  "file_path": "C:\\Temp\\mcp_demo\\part.sldprt",
-  "format_type": "step"
+  "file_path": "C:\\Temp\\mcp_demo\\part.stl",
+  "quality": "custom",
+  "deviation_mm": 0.01,
+  "angle_deg": 5,
+  "max_volume_error_pct": 0.2
 }
 ```
+
+The `export` result includes `triangles` and `stl_volume_mm3` read from the
+file. Volume assumes a closed mesh with consistent face orientation. When
+mass properties give a positive volume, `model_volume_mm3` and
+`volume_error_pct` are included. The percentage is 100 times the absolute
+volume difference divided by model volume. If a requested limit is exceeded
+or model volume is unavailable for that check, the tool returns an error
+with measurements under `data`. The file stays on disk.
 
 ---
 

@@ -148,7 +148,17 @@ Details: [drawings.md](drawings.md).
 ## Exporting
 
 `export_step`, `export_stl` and the other `export_*` tools write the active
-document; the file extension decides the format, so name it to match.
+document. Match the extension to the format.
+
+For `export_stl`, default output is fine, binary and in millimetres.
+Set `units` to match the importer and `binary` to false for ASCII.
+For a volume check, set `max_volume_error_pct`. The file stays on disk
+if the check fails. Read the reported volumes. To refine curved faces,
+set `quality` to custom and supply both `deviation_mm` and `angle_deg`.
+Try 0.01 mm and 5 degrees, then reduce them if needed. A volume match
+alone cannot verify local detail.
+
+
 `export_image` saves a picture in a chosen view: useful to show the user the
 result. To show the inside, cut the view first with `set_model_section`
 (a plane and an offset; the model is not changed), then `clear_model_section`.

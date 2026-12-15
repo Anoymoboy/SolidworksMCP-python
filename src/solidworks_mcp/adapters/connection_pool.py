@@ -2647,19 +2647,29 @@ class ConnectionPoolAdapter(SolidWorksAdapter):
         )
 
     async def export_file(
-        self, file_path: str, format_type: str
-    ) -> AdapterResult[None]:
+        self,
+        file_path: str,
+        format_type: str,
+        *,
+        stl_options: dict[str, Any] | None = None,
+    ) -> AdapterResult[dict[str, float] | None]:
         """Export file using pool.
 
         Args:
             file_path (str): Path to the target file.
             format_type (str): The format type value.
+            stl_options: Validated STL settings for export and readback.
 
         Returns:
-            AdapterResult[None]: The result produced by the operation.
+            AdapterResult[dict[str, float] | None]: The result produced by the operation.
         """
         return await self._execute_with_pool(
-            "export_file", lambda adapter: adapter.export_file(file_path, format_type)
+            "export_file",
+            lambda adapter: adapter.export_file(
+                file_path,
+                format_type,
+                **({"stl_options": stl_options} if stl_options is not None else {}),
+            ),
         )
 
     # Dimension operations

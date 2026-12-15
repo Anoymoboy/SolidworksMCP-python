@@ -2905,16 +2905,21 @@ class PyWin32Adapter(
             )
 
     async def export_file(
-        self, file_path: str, format_type: str
-    ) -> AdapterResult[None]:
+        self,
+        file_path: str,
+        format_type: str,
+        *,
+        stl_options: dict[str, Any] | None = None,
+    ) -> AdapterResult[dict[str, float] | None]:
         """Export the current model to a file.
 
         Args:
             file_path (str): Path to the target file.
             format_type (str): The format type value.
+            stl_options: Validated STL settings for export and readback.
 
         Returns:
-            AdapterResult[None]: The result produced by the operation.
+            AdapterResult[dict[str, float] | None]: The result produced by the operation.
 
         Raises:
             Exception: If the operation cannot be completed.
@@ -2925,11 +2930,11 @@ class PyWin32Adapter(
                 status=AdapterResultStatus.ERROR, error="No active model"
             )
 
-        def _export_operation() -> None:
+        def _export_operation() -> dict[str, float] | None:
             """Build internal export operation.
 
             Returns:
-                None: None.
+                Mesh measurements when requested.
 
             Raises:
                 Exception: If the operation cannot be completed.
@@ -2959,7 +2964,7 @@ class PyWin32Adapter(
             resolved_path = os.path.abspath(file_path)
             os.makedirs(os.path.dirname(resolved_path), exist_ok=True)
 
-            if os.path.exists(resolved_path):
+            if stl_options is None and os.path.exists(resolved_path):
                 self._attempt(lambda: os.remove(resolved_path))
 
             # Prefer swApp.ActiveDoc — more reliably typed than the late-bound
@@ -2983,11 +2988,27 @@ class PyWin32Adapter(
                 if ext is None:
                     raise RuntimeError("No Extension object available for STL export")
 
-                stl_data = self._prepare_stl_export_data()
-                if not self._save_stl_with_extension(ext, stl_data, resolved_path):
-                    # SaveAs2 didn't produce file — try SaveAs3 fallback
-                    self._save_stl_with_fallback(target_doc, resolved_path)
+                from contextlib import nullcontext
+                from pathlib import Path
 
+                from .solidworks import stl_mesh, stl_preferences
+
+                path = Path(resolved_path)
+                preferences = (
+                    stl_preferences.temporary(self.swApp, stl_options)
+                    if stl_options is not None
+                    else nullcontext()
+                )
+                with preferences:
+                    if stl_options is not None:
+                        path.unlink(missing_ok=True)
+                    stl_data = self._prepare_stl_export_data()
+                    if not self._save_stl_with_extension(ext, stl_data, resolved_path):
+                        self._save_stl_with_fallback(target_doc, resolved_path)
+
+                if stl_options is not None:
+                    volume = stl_preferences.model_volume(self, target_doc)
+                    return stl_mesh.measure(path, stl_options["units"], volume)
                 return None
 
             # ----------------------------------------------------------------

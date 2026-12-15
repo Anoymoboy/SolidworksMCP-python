@@ -24,6 +24,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `export_stl` accepts coarse, fine or custom mesh settings, file units
+  and binary or ASCII output. It reads back triangle count and volume.
+  Set `max_volume_error_pct` to flag a poor match with the model while
+  keeping the exported file.
+
 - **Reference axis anywhere.** `create_axis` takes `through_mm` with a
   `reference`, `direction` or `to_mm`, builds the axis along a line in a
   hidden 3D sketch and reads its position back.

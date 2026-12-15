@@ -634,7 +634,7 @@ async def _tool(mcp_server, name: str):
 class _ExportFallbackAdapter:
     """Test suite for ExportFallbackAdapter."""
 
-    async def export_file(self, file_path: str, format_type: str):
+    async def export_file(self, file_path: str, format_type: str, *, stl_options=None):
         """Test helper for export file."""
         if not file_path:
             return SimpleNamespace(
@@ -817,3 +817,77 @@ async def test_a_file_export_without_format_type_uses_the_tools_own(
     assert result["status"] == "success"
     assert mock_adapter.export_step.call_args.args[0]["format_type"] == "step"
     assert ExportFileInput(file_path="C:/out/part.step").format_type is None
+
+
+@pytest.mark.asyncio
+async def test_stl_mesh_validation(mcp_server, mock_config):
+    adapter = SimpleNamespace(export_file=AsyncMock())
+    await register_export_tools(mcp_server, adapter, mock_config)
+    export = await _tool(mcp_server, "export_stl")
+    for bad in [
+        {"file_path": "a.step"},
+        {"quality": "high"},
+        {"quality": "custom"},
+        {"quality": "custom", "deviation_mm": 0.1},
+        {"deviation_mm": 0.02},
+        {"quality": "custom", "deviation_mm": -1, "angle_deg": 5},
+        {"quality": "custom", "deviation_mm": 0.2, "angle_deg": 91},
+        {"units": "feet"},
+        {"binary": "false"},
+        {"max_volume_error_pct": -1},
+        {"max_volume_error_pct": float("nan")},
+        {"unknown": True},
+    ]:
+        result = await export({"file_path": "a.stl", **bad})
+        assert result["error_type"] == "invalid_input", result
+    adapter.export_file.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_stl_volume_limit(mcp_server, mock_config, tmp_path):
+    from solidworks_mcp.adapters.mock_adapter import MockSolidWorksAdapter
+
+    adapter = MockSolidWorksAdapter({})
+    await adapter.connect()
+    await adapter.create_part()
+    await register_export_tools(mcp_server, adapter, mock_config)
+    export = await _tool(mcp_server, "export_stl")
+    path = tmp_path / "box.stl"
+    args = {"file_path": str(path), "max_volume_error_pct": 0.0}
+    result = await export(args)
+    assert result["export"]["triangles"] == 12
+    assert result["export"]["stl_volume_mm3"] == 24000
+    assert path.stat().st_size == 684
+    ascii_result = await export(
+        {
+            **args,
+            "quality": "custom",
+            "deviation_mm": 0.01,
+            "angle_deg": 5,
+            "binary": False,
+            "units": "cm",
+        }
+    )
+    assert ascii_result["export"]["volume_error_pct"] == 0
+    assert b"vertex 6 " in path.read_bytes()
+
+    # Single precision inch coordinates round slightly. A zero limit catches
+    # that difference after writing, without changing the mock's geometry.
+    rounded = tmp_path / "inches.stl"
+    rejected = await export({**args, "file_path": str(rounded), "units": "in"})
+    assert rejected["error_type"] == "stl_volume_check", rejected
+    assert rejected["data"]["volume_error_pct"] > 0
+    assert rounded.stat().st_size == 684
+
+    data = {"stl_volume_mm3": 24000, "triangles": 12}
+    adapter.export_file = AsyncMock(return_value=_ok(data))
+    unavailable = await export(args)
+    assert unavailable["error_type"] == "stl_volume_check", unavailable
+    data.update(model_volume_mm3=25000, volume_error_pct=4.0)
+    failed = await export(args)
+    assert failed["error_type"] == "stl_volume_check", failed
+    assert all(
+        word in failed["message"] for word in ("written", "24000", "25000", "fine")
+    )
+    assert failed["data"] == data
+    assert path.exists()

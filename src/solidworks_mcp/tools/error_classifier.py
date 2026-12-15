@@ -2246,6 +2246,16 @@ DEFAULT_RULES: tuple[ErrorRule, ...] = (
         ),
         patterns=(r"has no cut list; cut lists belong to",),
     ),
+    ErrorRule(
+        error_type="stl_volume_check",
+        hint="Check the solid model and try a finer mesh. The STL file was written.",
+        patterns=(r"STL written to",),
+    ),
+    ErrorRule(
+        error_type="stl_export_failed",
+        hint="Check the STL export preferences and the output file before retrying.",
+        patterns=(r"STL preference", r"STL readback failed"),
+    ),
 )
 
 _FALLBACK_HINTS = {

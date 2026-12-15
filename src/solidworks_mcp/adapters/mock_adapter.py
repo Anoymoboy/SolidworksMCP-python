@@ -5420,16 +5420,21 @@ class MockSolidWorksAdapter(
         )
 
     async def export_file(
-        self, file_path: str, format_type: str
-    ) -> AdapterResult[None]:
+        self,
+        file_path: str,
+        format_type: str,
+        *,
+        stl_options: dict[str, Any] | None = None,
+    ) -> AdapterResult[dict[str, float] | None]:
         """Mock exporting a file.
 
         Args:
             file_path (str): Path to the target file.
             format_type (str): The format type value.
+            stl_options: Validated STL settings for export and readback.
 
         Returns:
-            AdapterResult[None]: The result produced by the operation.
+            AdapterResult[dict[str, float] | None]: The result produced by the operation.
         """
         if not self._current_model:
             return AdapterResult(
@@ -5453,32 +5458,18 @@ class MockSolidWorksAdapter(
         await asyncio.sleep(delay)
         self._operation_count += 1
 
-        # Write a minimal placeholder file so callers that check existence get a valid result
+        measurements = None
         if format_lower == "stl":
             import pathlib
 
             out = pathlib.Path(file_path)
             out.parent.mkdir(parents=True, exist_ok=True)
-            # Minimal ASCII STL — a single unit triangle (mock geometry placeholder)
-            out.write_text(
-                "solid mock\n"
-                "  facet normal 0 0 1\n"
-                "    outer loop\n"
-                "      vertex 0 0 0\n"
-                "      vertex 10 0 0\n"
-                "      vertex 5 10 0\n"
-                "    endloop\n"
-                "  endfacet\n"
-                "  facet normal 0 0 1\n"
-                "    outer loop\n"
-                "      vertex 0 0 0\n"
-                "      vertex 10 0 0\n"
-                "      vertex 5 0 10\n"
-                "    endloop\n"
-                "  endfacet\n"
-                "endsolid mock\n",
-                encoding="utf-8",
-            )
+            from .solidworks import stl_mesh
+
+            settings = stl_options or {"units": "mm", "binary": False}
+            stl_mesh.write_box(out, settings["units"], settings["binary"])
+            if stl_options is not None:
+                measurements = stl_mesh.measure(out, settings["units"], 24000.0)
 
         if format_lower in ("parasolid", "3mf", "sat", "amf", "ifc", "vda"):
             import pathlib
@@ -5498,7 +5489,7 @@ class MockSolidWorksAdapter(
         self._exported_paths.add(os.path.abspath(file_path))
         return AdapterResult(
             status=AdapterResultStatus.SUCCESS,
-            data=None,
+            data=measurements,
             execution_time=delay,
             metadata={"exported_format": format_type, "file_path": file_path},
         )

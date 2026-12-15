@@ -7,7 +7,7 @@ STL, PDF, DWG, and image formats.
 from typing import Any, Literal, TypeVar
 
 from fastmcp import FastMCP
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from ..adapters.base import SolidWorksAdapter
 from ..adapters.solidworks import export_formats as _ef
@@ -253,6 +253,49 @@ class ExportIGESInput(CompatInput):
         """
         if self.file_path is None:
             self.file_path = self.output_path
+
+
+class StlMeshInput(BaseModel):
+    """Export a single STL from the active document."""
+
+    model_config = ConfigDict(strict=True, extra="forbid", allow_inf_nan=False)
+    file_path: str = Field(min_length=5, description="Output path ending in .stl")
+    format_type: Literal["stl", "STL"] | None = Field(
+        default=None,
+        description="Optional format for older clients. The extension sets the format.",
+    )
+    quality: Literal["coarse", "fine", "custom"] = Field(
+        default="fine", description="Mesh quality. Custom requires both tolerances."
+    )
+    deviation_mm: float | None = Field(
+        default=None, gt=0, le=10, description="Custom chord deviation in millimetres"
+    )
+    angle_deg: float | None = Field(
+        default=None, gt=0, le=90, description="Custom angle tolerance in degrees"
+    )
+    units: Literal["mm", "cm", "m", "in"] = Field(
+        default="mm", description="Coordinate units in the STL file"
+    )
+    binary: bool = Field(
+        default=True, description="Write binary STL. False selects ASCII."
+    )
+    max_volume_error_pct: float | None = Field(
+        default=None,
+        ge=0,
+        description="Fail after writing if absolute volume error exceeds this percentage or cannot be checked.",
+    )
+
+    @model_validator(mode="after")
+    def validate_mesh(self) -> "StlMeshInput":
+        """Check the extension and the custom tolerance pair before writing."""
+        if not self.file_path.lower().endswith(".stl"):
+            raise ValueError("file_path must end in .stl")
+        if self.quality == "custom":
+            if self.deviation_mm is None or self.angle_deg is None:
+                raise ValueError("custom quality requires deviation_mm and angle_deg")
+        elif self.deviation_mm is not None or self.angle_deg is not None:
+            raise ValueError("deviation_mm and angle_deg require custom quality")
+        return self
 
 
 class ExportSTLInput(CompatInput):
@@ -591,49 +634,78 @@ async def register_export_tools(
         }
 
     @mcp.tool()
-    async def export_stl(input_data: ExportFileInput) -> dict[str, Any]:
+    async def export_stl(input_data: StlMeshInput) -> dict[str, Any]:
         """Export the active document to STL, like File > Save As with the STL type.
 
-        Use it for 3D printing. An assembly is exported whole, with lightweight
-        components resolved first. SolidWorks picks the format from the file's
-        extension, so end `file_path` in .stl. Needs: an open, active part or assembly.
-        Changes: writes the file, creating its folder and replacing a file already
-        there; the open document is unchanged. Returns: `export` with `file_path` and
-        `format`.
+        Needs: an active part or assembly. Changes: writes or replaces one .stl
+        file and restores the export settings. Defaults to fine binary output in mm.
+        Custom quality requires both tolerances. Smaller values refine curved faces.
+        Returns triangle count and enclosed volume under export. When mass properties
+        are available, compares the mesh with the model. A failed volume check
+        leaves the file in place.
 
         Args:
-            input_data: The export. `file_path` (ending in .stl) is required;
-                `format_type` is not needed: the file extension decides the
-                format, and `options` is not used yet.
+            input_data: Output path, mesh settings and optional volume error limit.
 
         Returns:
-            dict[str, Any]: The file written.
+            dict[str, Any]: File details and measurements.
         """
-        input_data = _file_input(input_data, "stl")
-        if hasattr(adapter, "export_stl"):
-            result = await adapter.export_stl(input_data.model_dump())
-        else:
-            result = await adapter.export_file(input_data.file_path, "stl")
-
-        require_success(result, context="Failed to export STL")
-        if hasattr(adapter, "export_stl"):
-            return {
-                "status": "success",
-                "message": f"Exported to STL format: {input_data.file_path}",
-                "data": result.data,
-                "execution_time": result.execution_time,
-            }
-        return {
-            "status": "success",
-            "message": f"Exported to STL format: {input_data.file_path}",
-            "export": {
+        if isinstance(input_data, ExportSTLInput):
+            input_data = {
                 "file_path": input_data.file_path,
+                "units": input_data.units,
+                "binary": input_data.binary_format,
+                "quality": {"High": "fine", "Low": "coarse"}.get(
+                    input_data.resolution, input_data.resolution
+                ),
+                **(input_data.model_extra or {}),
+            }
+        elif isinstance(input_data, ExportFileInput):
+            input_data = input_data.model_dump(exclude_none=True)
+        request = normalize_input(input_data, StlMeshInput)
+        if hasattr(adapter, "export_stl"):
+            result = await adapter.export_stl(request.model_dump())
+        else:
+            settings = request.model_dump(
+                exclude={"file_path", "format_type", "max_volume_error_pct"}
+            )
+            result = await adapter.export_file(
+                request.file_path, "stl", stl_options=settings
+            )
+        require_success(result, context="Failed to export STL")
+        data = result.data
+        limit = request.max_volume_error_pct
+        if limit is not None:
+            if "volume_error_pct" not in data:
+                raise ToolOperationError(
+                    f"STL written to {request.file_path}. Cannot check volume because model volume is unavailable.",
+                    result.execution_time,
+                    data,
+                )
+            if data["volume_error_pct"] > limit:
+                raise ToolOperationError(
+                    f"STL written to {request.file_path}. STL volume {data['stl_volume_mm3']:.10g} mm3, "
+                    f"model volume {data['model_volume_mm3']:.10g} mm3. "
+                    f"Volume error {data['volume_error_pct']:.8g}% exceeds {limit}%. "
+                    "Use fine quality or smaller custom tolerances.",
+                    result.execution_time,
+                    data,
+                )
+        response = {
+            "status": "success",
+            "message": f"Exported to STL format: {request.file_path}",
+            "export": {
+                "file_path": request.file_path,
                 "format": "STL",
                 "use_case": "3D printing and rapid prototyping",
                 "size_estimate": "Unknown",
+                **data,
             },
             "execution_time": result.execution_time,
         }
+        if hasattr(adapter, "export_stl"):
+            response["data"] = data
+        return response
 
     @mcp.tool()
     async def export_pdf(input_data: ExportFileInput) -> dict[str, Any]:
