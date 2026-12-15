@@ -2,9 +2,9 @@
  "tools": {
   "total": 365,
   "by_level": {
-   "stable": 324,
+   "stable": 326,
    "beta": 21,
-   "experimental": 10,
+   "experimental": 8,
    "planned": 10
   },
   "list": [
@@ -1915,8 +1915,8 @@
    {
     "name": "measure_clearance",
     "family": "modeling",
-    "level": "experimental",
-    "reason": "not yet checked by a live test on real SolidWorks.",
+    "level": "stable",
+    "reason": "",
     "summary": "Find the smallest gap from component_a to one or more component_b instances."
    },
    {
@@ -2475,8 +2475,8 @@
    {
     "name": "sweep_mate",
     "family": "modeling",
-    "level": "experimental",
-    "reason": "not yet checked by a live test on real SolidWorks.",
+    "level": "stable",
+    "reason": "",
     "summary": "Sample a distance or angle mate in an assembly and restore it."
    },
    {
