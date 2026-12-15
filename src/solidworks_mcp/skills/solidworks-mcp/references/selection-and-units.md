@@ -96,4 +96,6 @@ as a `"face:x,y,z"` spec: that one is in metres.
 Each sketch tool returns an `id` (e.g. "Line_1"). `add_sketch_constraint`,
 `add_sketch_dimension`, `sketch_mirror`, `sketch_offset` and the sketch
 patterns take these ids. `check_sketch_fully_defined` says whether the
-sketch still has free geometry.
+sketch still has free geometry. Use `fully_define_sketch` before `exit_sketch`
+to infer relations and add dimensions from the origin. Review the result for
+unintended constraints. Set `dimensions` to false to add only relations.

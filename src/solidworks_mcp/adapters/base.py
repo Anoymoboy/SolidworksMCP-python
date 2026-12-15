@@ -820,6 +820,19 @@ class SolidWorksAdapter(ABC):
             error="add_sketch_dimension is not implemented by this adapter",
         )
 
+    async def fully_define_sketch(
+        self,
+        sketch_name: str | None = None,
+        relations: bool = True,
+        dimensions: bool = True,
+        datum: str = "origin",
+    ) -> AdapterResult[dict[str, Any]]:
+        """Add constraints and report the change in sketch definition."""
+        return AdapterResult(
+            status=AdapterResultStatus.ERROR,
+            error="fully_define_sketch is not implemented by this adapter",
+        )
+
     async def check_sketch_fully_defined(
         self, sketch_name: str | None = None
     ) -> AdapterResult[dict[str, Any]]:
@@ -3905,6 +3918,7 @@ class SolidWorksAdapter(ABC):
         file_path: str,
         format_type: str,
         *,
+        selected_only: bool = False,
         stl_options: dict[str, Any] | None = None,
     ) -> AdapterResult[dict[str, float] | None]:
         """Export the current model to a file.
@@ -3912,6 +3926,7 @@ class SolidWorksAdapter(ABC):
         Args:
             file_path (str): Path to the target file.
             format_type (str): The format type value.
+            selected_only: Keep and require a nonempty selection.
             stl_options: Validated STL settings for export and readback.
 
         Returns:
@@ -4097,6 +4112,8 @@ class SolidWorksAdapter(ABC):
         source_file: str,
         target_format: str,
         target_file: str | None = None,
+        *,
+        selected_only: bool = False,
     ) -> AdapterResult[dict[str, Any]]:
         """Convert a SolidWorks file on disk to another format.
 
@@ -4113,6 +4130,8 @@ class SolidWorksAdapter(ABC):
         target_format: str,
         patterns: list[str] | None = None,
         recursive: bool = False,
+        *,
+        selected_only: bool = False,
     ) -> AdapterResult[dict[str, Any]]:
         """Convert every matching SolidWorks file in a folder to one format.
 

@@ -96,7 +96,11 @@ def test_export(monkeypatch, tmp_path):
     ext = SimpleNamespace(
         SaveAs2=save, CreateMassProperty2=lambda: SimpleNamespace(Volume=0.000024)
     )
-    doc = adapter.currentModel = SimpleNamespace(Extension=ext)
+    doc = adapter.currentModel = SimpleNamespace(
+        Extension=ext,
+        ClearSelection2=lambda all_marks: None,
+        SelectionManager=SimpleNamespace(GetSelectedObjectCount2=lambda mark: 0),
+    )
     result = asyncio.run(adapter.export_file(str(path), "stl", stl_options=CUSTOM))
     assert result.is_success, result.error
     assert result.data["volume_error_pct"] < 0.001

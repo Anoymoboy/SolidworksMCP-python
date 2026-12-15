@@ -25,6 +25,13 @@ checking the result, and what doesn't work yet.
   after every SolidWorks call on purpose: driving SolidWorks back-to-back
   crashes it.
 
+## Export
+
+Neutral and mesh exports clear the selection and report how many entities
+they cleared. An extrude can leave a body selected. Set `selected_only` to
+true only when you want that selection exported. The reply gives the number
+of selected entities. An empty selection stops the export.
+
 ## File exchange
 
 After export, run `validate_export` with `file_path` while the source is active.

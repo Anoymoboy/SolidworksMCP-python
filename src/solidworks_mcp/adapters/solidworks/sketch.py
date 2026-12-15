@@ -209,6 +209,18 @@ class SolidWorksSketchMixin:
     async def exit_sketch(self) -> AdapterResult[None]:
         return _exit_sketch_impl(self)
 
+    async def fully_define_sketch(
+        self,
+        sketch_name: str | None = None,
+        relations: bool = True,
+        dimensions: bool = True,
+        datum: str = "origin",
+    ) -> AdapterResult[dict[str, Any]]:
+        """Add constraints and report the change in sketch definition."""
+        return _fully_define_sketch_impl(
+            self, sketch_name, relations, dimensions, datum
+        )
+
     async def check_sketch_fully_defined(
         self, sketch_name: str | None = None
     ) -> AdapterResult[dict[str, Any]]:
@@ -2439,73 +2451,139 @@ def _state_from_bool(flag: bool | None) -> str:
     return "unknown"
 
 
+_CONSTRAINT_STATES = {2: "under_defined", 3: "fully_defined", 4: "over_defined"}
+
+
+def _constraint_status(sketch: Any) -> int:
+    """Read swConstrainedStatus_e from the sketch, independent of feature status."""
+    return int(_sw_type_info.flagged(sketch, "ISketch").GetConstrainedStatus())
+
+
+def _definition_snapshot(sketch: Any, feature: Any) -> tuple[str, int, int]:
+    status = _constraint_status(sketch)
+    if status not in _CONSTRAINT_STATES:
+        raise RuntimeError(
+            f"FullyDefineSketch cannot verify constraint status {status}"
+        )
+    manager = _sw_type_info.flagged(sketch.RelationManager, "ISketchRelationManager")
+    relations = manager.GetRelationsCount(0)  # swAll
+    count = 0
+    display = feature.GetFirstDisplayDimension()
+    while display is not None:
+        count += 1
+        display = feature.GetNextDisplayDimension(display)
+    return _CONSTRAINT_STATES[status], relations, count
+
+
+def _active_feature(model: Any, active: Any) -> Any:
+    """ISketch may not expose IFeature.Name on a late-bound dispatch."""
+    name = getattr(active, "Name", None)
+    if name:
+        return _sw_type_info.flagged(model.FeatureByName(name), "IFeature")
+    for feature in model.FeatureManager.GetFeatures(False):
+        _sw_type_info.flag_methods(feature, "IFeature")
+        if (
+            feature.GetTypeName2() in ("ProfileFeature", "3DProfileFeature")
+            and feature.GetSpecificFeature2() == active
+        ):
+            return feature
+    raise RuntimeError("FullyDefineSketch could not identify the active sketch feature")
+
+
+def _fully_define_sketch_impl(
+    adapter: Any, sketch_name: str | None, relations: bool, dimensions: bool, datum: str
+) -> AdapterResult[dict[str, Any]]:
+    from .features import _null_callout
+
+    def define() -> dict[str, Any]:
+        if not adapter.currentModel:
+            raise RuntimeError("No active model")
+        if datum != "origin":
+            raise ValueError("Sketch datum must be origin")
+        model = _sw_type_info.flagged(adapter.currentModel, "IModelDoc2")
+        manager = _sw_type_info.flagged(model.SketchManager, "ISketchManager")
+        active = manager.ActiveSketch
+        if active is None and sketch_name:
+            feature = _sw_type_info.flagged(
+                model.FeatureByName(sketch_name), "IFeature"
+            )
+            if (
+                not feature
+                or feature.GetTypeName2() != "ProfileFeature"
+                or not feature.Select2(False, 0)
+            ):
+                raise RuntimeError(f"Sketch not found: {sketch_name}")
+            model.EditSketch()
+            active = manager.ActiveSketch
+        if active is None:
+            raise RuntimeError("No active sketch")
+        feature = _active_feature(model, active)
+        name = feature.Name
+        if sketch_name and sketch_name.casefold() != name.casefold():
+            raise RuntimeError("A different sketch is open")
+        adapter.currentSketchManager = manager
+        adapter.currentSketch = active
+        adapter._last_sketch_name = name
+        null = _null_callout()
+        add_to_db = manager.AddToDB
+        try:
+            manager.AddToDB = False
+            model.ClearSelection2(True)
+            before, r0, d0 = _definition_snapshot(active, feature)
+            # Mark 2 | 4 selects one origin for both baseline datums.
+            if dimensions and not model.Extension.SelectByID2(
+                "Point1@Origin", "EXTSKETCHPOINT", 0.0, 0.0, 0.0, False, 6, null, 0
+            ):
+                raise RuntimeError("FullyDefineSketch could not select the origin")
+            # All ten swSketchFullyDefineRelationType_e bits. Baselines below and left.
+            result = manager.FullyDefineSketch(
+                True,
+                relations,
+                0x3FF if relations else 0,
+                dimensions,
+                1,
+                null,
+                1,
+                null,
+                1,
+                1,
+            )
+            # The typelib returns a LONG with unspecified semantics, including zero.
+            if result is False:
+                raise RuntimeError("FullyDefineSketch returned False")
+            after, r1, d1 = _definition_snapshot(active, feature)
+            if after == "over_defined":
+                raise RuntimeError(f"Sketch {name} is over-defined")
+            return {
+                "state_before": before,
+                "state_after": after,
+                "relations_added": r1 - r0,
+                "dimensions_added": d1 - d0,
+            }
+        finally:
+            manager.AddToDB = add_to_db
+            model.ClearSelection2(True)
+
+    return cast(
+        AdapterResult[dict[str, Any]],
+        adapter._handle_com_operation("fully_define_sketch", define),
+    )
+
+
 def _check_sketch_fully_defined_impl(
     adapter: Any,
     sketch_name: str | None = None,
 ) -> AdapterResult[dict[str, Any]]:
-    """Check whether a sketch is fully constrained (fully defined).
+    """Read the same constraint status as Fully Define Sketch.
 
-    Queries the SolidWorks sketch object through multiple probe methods
-    because different API versions expose this information differently:
-
-    * ``ISketch.IsFullyConstrained`` (SolidWorks 2018+)
-    * ``ISketch.GetStatus`` returning a status integer
-    * ``ISketch.FullyDefined`` property
-
-    All raw values are normalised through ``_probe_to_flag`` which handles
-    bool, int, float, and string representations.  When the targeted sketch
-    cannot be found, the active model\'s current sketch is probed instead.
-
-    Args:
-        adapter: A ``PyWin32Adapter`` with a non-``None`` ``currentModel``.
-        sketch_name: Name of the sketch feature as it appears in the
-            FeatureManager tree (e.g. ``"Sketch1"``).  When ``None``, the
-            adapter\'s ``_last_sketch_name`` is used, then the currently open
-            sketch.
-
-    Returns:
-        AdapterResult[dict[str, Any]]: On success, ``data`` is a dict:
-
-        .. code-block:: python
-
-            {
-                "sketch_name": "Sketch1",
-                "fully_defined": True,          # bool or None
-                "state": "fully_defined",        # or "not_fully_defined" / "unknown"
-                "source_api": "IsFullyConstrained",  # probe that succeeded
-            }
-
-        On failure, ``status`` is ``ERROR``.
-
-    Raises:
-        Exception: Propagated through ``_handle_com_operation`` on unexpected
-            COM errors.
-
-    Example::
-
-        result = pywin32_sketch_ops.check_sketch_fully_defined(adapter, "Sketch1")
-        if result.data["fully_defined"]:
-            print("Sketch is fully constrained")
-        else:
-            print("Sketch state:", result.data["state"])
+    A named sketch takes priority, followed by the open sketch and then
+    the last sketch. Keep older probes for dispatches without a known
+    GetConstrainedStatus value.
     """
     if not adapter.currentModel:
         return AdapterResult(status=AdapterResultStatus.ERROR, error="No active model")
 
     def _get_sketch_payload() -> dict[str, Any]:
-        """Main inner closure that locates the sketch and probes its constraint status.
-
-        Resolves the sketch feature by name (falling back to the last-known
-        name and then the currently open sketch).  Iterates through multiple
-        API probes in priority order, stops at the first conclusive result.
-
-        Returns:
-            dict[str, Any]: Payload dict with keys ``sketch_name``,
-            ``fully_defined``, ``state``, and ``source_api``.
-
-        Raises:
-            Exception: On unexpected COM errors during feature lookup.
-        """
         sketch_feature = None
         sketch_obj = None
         resolved_name = sketch_name
@@ -2517,7 +2595,10 @@ def _check_sketch_fully_defined_impl(
             if not sketch_feature:
                 raise Exception(f"Sketch not found: {sketch_name}")
             sketch_obj = adapter._attempt(
-                lambda: sketch_feature.GetSpecificFeature2(), default=None
+                lambda: _sw_type_info.flagged(
+                    sketch_feature, "IFeature"
+                ).GetSpecificFeature2(),
+                default=None,
             )
         else:
             sketch_obj = adapter.currentSketch or adapter._attempt(
@@ -2531,12 +2612,25 @@ def _check_sketch_fully_defined_impl(
                     default=None,
                 )
                 sketch_obj = adapter._attempt(
-                    lambda: sketch_feature.GetSpecificFeature2(), default=None
+                    lambda: _sw_type_info.flagged(
+                        sketch_feature, "IFeature"
+                    ).GetSpecificFeature2(),
+                    default=None,
                 )
                 resolved_name = adapter._last_sketch_name
 
         if sketch_obj is None and sketch_feature is None:
             raise Exception("No active sketch found")
+
+        status = adapter._attempt(lambda: _constraint_status(sketch_obj), default=None)
+        if status in _CONSTRAINT_STATES:
+            return {
+                "sketch_name": resolved_name,
+                "is_fully_defined": status == 3,
+                "definition_state": _CONSTRAINT_STATES[status],
+                "source": "sketch.GetConstrainedStatus",
+                "raw_status": status,
+            }
 
         probes: list[tuple[str, Any]] = []
 

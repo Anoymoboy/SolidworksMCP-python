@@ -4,7 +4,24 @@ Build 2-D sketch geometry (lines, circles, arcs, splines, polygons) and apply ge
 
 > **Prerequisite:** An active part document with an active sketch edit session.
 
-**Total tools in this category: 26**
+**Total tools in this category: 28**
+
+---
+
+### `fully_define_sketch`
+
+Add missing relations and dimensions to the open sketch. Give `sketch_name` to
+edit a closed sketch first. Close any other sketch before doing so. The target
+stays open for inspection.
+
+Both `relations` and `dimensions` default to true. Set either to false to skip it.
+The only supported `datum` is `"origin"`. Baseline dimensions appear below
+and to the left of the sketch.
+
+The result's `data` contains `state_before`, `state_after`, `relations_added`
+and `dimensions_added`. A partial pass can leave the sketch `under_defined`.
+Check for `fully_defined` before leaving the sketch. An over-defined result
+is an error. Inspect the sketch for conflicting constraints.
 
 ---
 
