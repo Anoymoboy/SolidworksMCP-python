@@ -1636,6 +1636,9 @@ async def test_mock_session_tracks_edits_per_document() -> None:
     assert pending["count"] == 2 and pending["documents"][1]["modified"]
     await adapter.save_file("saved.sldprt")
     assert (await adapter.list_unsaved_documents()).data["count"] == 1
+    refused = await adapter.restart_solidworks()
+    assert refused.error.startswith("Restart refused: 1 document(s)")
+    assert refused.data["unsaved"][0]["title"] == "Blank"
     await adapter.close_model()
     assert (await adapter.get_solidworks_health()).data["open_count"] == 1
     await adapter.activate_document("Blank")
@@ -2239,6 +2242,22 @@ async def test_mock_member_cut_list_and_current_drawing_sheet() -> None:
 
 
 @pytest.mark.asyncio
+async def test_mock_restart_reopens_saved_documents() -> None:
+    adapter = MockSolidWorksAdapter({})
+    assert not (await adapter.restart_solidworks()).is_success
+    await adapter.connect()
+    model = (await adapter.open_model("bracket.sldprt")).data
+    restarted = (await adapter.restart_solidworks()).data
+    assert restarted["reopened"] == [
+        {"title": model.name, "path": model.path, "type": model.type}
+    ]
+    assert restarted["active_document"] == model.name
+    closed = (await adapter.restart_solidworks(reopen=False)).data
+    assert closed["reopened"] == [] and closed["active_document"] is None
+    assert closed["documents_before"] == 1
+    assert (await adapter.list_open_documents()).data == []
+
+
 async def test_study_requests_require_the_right_document_and_study(mock_adapter):
     await mock_adapter.create_part()
     event = await mock_adapter.add_fatigue_event("Static", 100)

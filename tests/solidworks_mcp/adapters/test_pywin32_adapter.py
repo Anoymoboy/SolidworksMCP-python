@@ -626,6 +626,34 @@ class TestPyWin32AdapterBranches:
             await adapter._acquire_solidworks_application()
 
     @pytest.mark.asyncio
+    async def test_acquire_never_starts_a_second_solidworks(self, monkeypatch) -> None:
+        """While SolidWorks runs unregistered, connect waits instead of Dispatch."""
+        adapter = self._build_adapter(monkeypatch)
+        monkeypatch.setattr(
+            "solidworks_mcp.adapters.pywin32_adapter.asyncio.sleep", AsyncMock()
+        )
+        monkeypatch.setattr(
+            "solidworks_mcp.adapters.pywin32_adapter.win32com",
+            SimpleNamespace(
+                client=SimpleNamespace(GetActiveObject=Mock(return_value=None))
+            ),
+            raising=False,
+        )
+        dispatch = Mock()
+        monkeypatch.setattr(
+            "solidworks_mcp.adapters.pywin32_adapter._dynamic_module",
+            SimpleNamespace(Dispatch=dispatch),
+            raising=False,
+        )
+        monkeypatch.setattr(
+            "solidworks_mcp.adapters.pywin32_adapter._solidworks_running",
+            lambda: True,
+        )
+        with pytest.raises(SolidWorksMCPError, match="does not answer automation"):
+            await adapter._acquire_solidworks_application()
+        dispatch.assert_not_called()
+
+    @pytest.mark.asyncio
     async def test_com_coordinator_wait_ready_timeout_and_no_revision_branch(
         self, monkeypatch
     ) -> None:
