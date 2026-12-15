@@ -90,6 +90,11 @@ DEFAULT_RULES: tuple[ErrorRule, ...] = (
         ),
         patterns=(r"solidworks opened a dialog during",),
     ),
+    ErrorRule(
+        error_type=INVALID_INPUT,
+        hint="Omit strength_mpa or choose a static study with solid bodies.",
+        patterns=(r"strength_mpa requires a static study",),
+    ),
     # Before not_supported: its "not available" pattern would also match.
     ErrorRule(
         error_type="flow_simulation_unavailable",

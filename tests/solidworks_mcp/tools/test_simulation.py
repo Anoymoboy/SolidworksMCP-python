@@ -17,6 +17,7 @@ from solidworks_mcp.tools.simulation import (
     CreateSolidCopyInput,
     CreateStudyInput,
     MeshStudyInput,
+    StudyResultsInput,
     register_simulation_tools,
 )
 
@@ -153,6 +154,87 @@ async def test_the_workflow_through_the_tools(
     assert "execution_time" in results
     skipped = await tools["get_study_results"]({"reactions": False})
     assert skipped["data"]["reaction_force_n"] is None
+    compared = await tools["get_study_results"]({"strength_mpa": 100})
+    fos = compared["data"]["factor_of_safety"]
+    assert fos["min"] == results["data"]["factor_of_safety"]["min"]
+    assert fos["against_strength"] == {
+        "strength_mpa": 100,
+        "basis": "custom",
+        "von_mises_max_mpa": 10,
+        "min": 10,
+    }
+    assert "against_ultimate" not in fos
+
+
+def test_strength_input() -> None:
+    for value in (0, -1, True, float("inf"), float("nan")):
+        with pytest.raises(ValueError):
+            StudyResultsInput(strength_mpa=value)
+    with pytest.raises(ValueError):
+        StudyResultsInput(strength_basis="unknown")
+
+
+@pytest.mark.asyncio
+async def test_strength_without_yield(
+    mcp_server: Any, mock_adapter: Any, mock_config: Any
+) -> None:
+    await register_simulation_tools(mcp_server, mock_adapter, mock_config)
+    tools = await _tools(mcp_server)
+    await _block(mock_adapter)
+    await mock_adapter.create_study("Plastic")
+    await mock_adapter.set_study_material("ABS")
+    await mock_adapter.add_fixture(["mock:1"])
+    await mock_adapter.add_load(["mock:0"], "force", 300)
+    await mock_adapter.run_study()
+    read = tools["get_study_results"]
+    fos = (await read())["data"]["factor_of_safety"]
+    assert fos["min"] is None and "no yield strength" in fos["reason"]
+    assert "strength_mpa" in fos["reason"] and "against_ultimate" not in fos
+
+    custom = await mock_adapter.create_material(
+        "Resin", {"density_kg_m3": 1100, "tensile_strength_mpa": 50}
+    )
+    assert custom.is_success
+    await mock_adapter.run_study()
+    automatic = (await read())["data"]["factor_of_safety"]
+    assert automatic["min"] is None
+    assert automatic["against_ultimate"] == {
+        "strength_mpa": 50,
+        "basis": "ultimate",
+        "von_mises_max_mpa": 3,
+        "min": 16.6667,
+    }
+    compared = await read({"strength_mpa": 40, "strength_basis": "yield"})
+    fos = compared["data"]["factor_of_safety"]
+    assert fos["against_ultimate"] == automatic["against_ultimate"]
+    assert fos["against_strength"]["basis"] == "yield"
+    assert fos["against_strength"]["min"] == 13.3333
+    assert "reason" not in fos
+
+
+def test_component_strengths() -> None:
+    from solidworks_mcp.tools.simulation import _compare_strength
+
+    data = {
+        "factor_of_safety": {"min": None},
+        "von_mises_mpa": {"max": {"value": 30}},
+        "component_stress": [
+            {"von_mises_max_mpa": {"value": 30}},
+            {"von_mises_max_mpa": {"value": 20}},
+            {"von_mises_max_mpa": {"value": 0}},
+            {"von_mises_max_mpa": None},
+        ],
+    }
+    _compare_strength(data, StudyResultsInput(strength_mpa=100))
+    assert [c["factor_of_safety"] for c in data["component_stress"]] == [
+        3.3333,
+        5,
+        None,
+        None,
+    ]
+    data["von_mises_mpa"]["max"]["value"] = 0
+    _compare_strength(data, StudyResultsInput(strength_mpa=100))
+    assert data["factor_of_safety"]["against_strength"]["min"] is None
 
 
 @pytest.mark.asyncio
@@ -485,6 +567,9 @@ async def test_beam_results_message(mcp_server, mock_adapter, mock_config) -> No
     )
     await tools["set_study_beams"]({"bodies": [face]})
     await tools["run_study"]({})
+    refused = await tools["get_study_results"]({"strength_mpa": 100})
+    assert refused["error_type"] == "invalid_input"
+    assert "Beams-only" in refused["message"]
     only = await tools["get_study_results"]({})
     assert only["message"].endswith("max beam stress (worst case) 1.0 MPa")
     from solidworks_mcp.adapters.base import AdapterResult, AdapterResultStatus

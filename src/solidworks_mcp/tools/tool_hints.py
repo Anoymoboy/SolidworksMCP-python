@@ -354,7 +354,7 @@ TOOL_HINTS: dict[str, ToolHints] = {
     "create_solid_copy": _overwrites("Create Solid Copy of Part"),
     "mesh_study": _sets("Mesh Simulation Study"),
     "run_study": _sets("Run Simulation Study"),
-    "get_study_results": _reads("Get Simulation Results"),
+    "get_study_results": _reads("Get Simulation Results and Check Strength"),
     "list_studies": _reads("List Simulation Studies"),
     "list_study_setup": _reads("List Simulation Study Setup"),
     "remove_study_item": _discards("Remove Simulation Study Item"),

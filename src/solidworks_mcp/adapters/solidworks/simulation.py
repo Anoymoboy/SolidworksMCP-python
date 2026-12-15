@@ -482,6 +482,44 @@ def results_payload(
     }
 
 
+def strength_factor(strength: float, peak: float | None) -> float | None:
+    """Compare with the reported peak in MPa. Zero stress has no finite ratio."""
+    return round(strength / peak, 4) if peak else None
+
+
+def strength_comparison(
+    data: dict[str, Any], strength: float, basis: str
+) -> dict[str, Any]:
+    """Keep stress ratios separate from the solver's automatic minimum."""
+    peak = ((data.get("von_mises_mpa") or {}).get("max") or {}).get("value")
+    return {
+        "strength_mpa": strength,
+        "basis": basis,
+        "von_mises_max_mpa": peak,
+        "min": strength_factor(strength, peak),
+    }
+
+
+def add_material_factors(data: dict[str, Any], props: dict[str, Any] | None) -> None:
+    """Unknown properties do not establish that the material lacks yield strength."""
+    if "factor_of_safety" not in data:
+        return
+    fos = data["factor_of_safety"]
+    no_yield = props is not None and not props.get("yield_strength_mpa")
+    tensile = (props or {}).get("tensile_strength_mpa")
+    if no_yield and tensile and tensile > 0:
+        fos["against_ultimate"] = strength_comparison(data, tensile, "ultimate")
+    if fos["min"] is None:
+        reason = (
+            "The part material has no yield strength in the library."
+            if no_yield
+            else "SolidWorks returned no automatic factor of safety."
+        )
+        fos["reason"] = (
+            f"{reason} Supply strength_mpa to compare against a known strength."
+        )
+
+
 def missing_for_run(
     material: str | None,
     fixture_count: int,
@@ -886,15 +924,34 @@ class SimulationSession:
 
         On an assembly each component has its own: ``"per component"``.
         """
+        if is_assembly(self._adapter):
+            return "per component"
+        return self._part_assignment()[0] or None
+
+    def _part_assignment(self) -> tuple[str, str]:
         from .documentation import _read_material
         from .io import _sw_type_info
 
-        if is_assembly(self._adapter):
-            return "per component"
-
         part = _sw_type_info.flagged(self._adapter.currentModel, "IPartDoc")
-        name, _library = self._try(lambda: _read_material(part, None), ("", ""))
-        return name or None
+        return self._try(lambda: _read_material(part, None), ("", ""))
+
+    def part_properties(self) -> dict[str, float | None] | None:
+        """Use the part library because Simulation cannot identify the study material."""
+        from .documentation import (
+            find_library_material,
+            library_files,
+            material_library_folders,
+            material_properties,
+        )
+
+        name, database = self._part_assignment()
+        if not name:
+            return None
+        files = library_files(
+            material_library_folders(self._adapter, self._adapter.swApp)
+        )
+        found = find_library_material(files, name, database)
+        return material_properties(found[0], name) if found else None
 
     def solid_bodies(self, study: Any) -> list[Any]:
         """Every ``ICWSolidBody`` of the study."""
@@ -1706,6 +1763,10 @@ class SolidWorksSimulationMixin:
                 from .simulation_probe import read_component_stress
 
                 payload["component_stress"] = read_component_stress(sess, self, results)
+            props = None
+            if "component_stress" not in payload and "factor_of_safety" in payload:
+                props = sess._try(sess.part_properties)
+            add_material_factors(payload, props)
             return {"study": target.Name, "study_type": "static", **payload}
 
         return self._sim("get_study_results", _read)
