@@ -2,9 +2,9 @@
  "tools": {
   "total": 364,
   "by_level": {
-   "stable": 324,
+   "stable": 325,
    "beta": 21,
-   "experimental": 9,
+   "experimental": 8,
    "planned": 10
   },
   "list": [
@@ -2118,8 +2118,8 @@
    {
     "name": "replace_references",
     "family": "file_management",
-    "level": "experimental",
-    "reason": "not yet checked by a live test on real SolidWorks.",
+    "level": "stable",
+    "reason": "",
     "summary": "Repoint many file references in closed documents after checking every target."
    },
    {
