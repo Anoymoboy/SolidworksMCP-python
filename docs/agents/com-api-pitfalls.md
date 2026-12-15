@@ -3294,6 +3294,16 @@ SOLIDWORKS 2025, checked live on `IEquationMgr`:
   their old values until a rebuild.
 - An equation added with `Add2` while linked is not written to the file.
 
+## 123. A reference axis off the origin: one 3D-sketch line
+
+SOLIDWORKS 2025: `IModelDoc2.InsertAxis2(True)` with a single sketch line
+selected (`SelectByID2("Line1@3DSketch1", "EXTSKETCHSEGMENT", ...)`) makes
+an axis along that line, anywhere in space. `IRefAxis.GetRefAxisParams`
+(from `Feature.GetSpecificFeature2`) gives its two end points in metres,
+the line's own ends. Hide the sketch afterwards (`Select2` the sketch
+feature, `BlankSketch`); the axis keeps its place and a rebuild does not
+move it.
+
 ## Operational: heavy documents can crash SolidWorks — throttle the loop
 
 Not a COM API pitfall, but it kills a batch run the same way: silently, mid-loop.

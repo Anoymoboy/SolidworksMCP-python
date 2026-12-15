@@ -10935,7 +10935,13 @@ class MockSolidWorksAdapter(
             execution_time=self._delays["feature_operation"],
         )
 
-    async def create_axis(self, reference: str) -> AdapterResult[dict[str, Any]]:
+    async def create_axis(
+        self,
+        reference: str | None = None,
+        through_mm: list[float] | None = None,
+        direction: list[float] | None = None,
+        to_mm: list[float] | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
         """Mock creating a reference axis along a principal direction.
 
         Mirrors the live adapter's plane-pair mapping (``_AXIS_PLANE_PAIRS``
@@ -10951,6 +10957,25 @@ class MockSolidWorksAdapter(
             AdapterResult[dict[str, Any]]: The plane pair used and the
             feature counter before/after, or error for an unknown reference.
         """
+        from .solidworks import reference_axis as _ra
+
+        try:
+            line = _ra.axis_request(reference, through_mm, direction, to_mm)
+        except ValueError as exc:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
+        if line is not None:
+            self._operation_count += 1
+            self._feature_tree_count += 2  # the hidden sketch and the axis
+            self._axes.append(f"Axis{len(self._axes) + 1}")
+            return AdapterResult(
+                status=AdapterResultStatus.SUCCESS,
+                data={
+                    "name": self._axes[-1],
+                    "reference": "line",
+                    "sketch": f"3DSketch{len(self._axes)}",
+                    **_ra.read_back([v / 1000.0 for v in (*line[0], *line[1])], *line),
+                },
+            )
         key = str(reference or "").strip().lower().lstrip("+-")
         if key not in _AXIS_PLANE_PAIRS:
             return AdapterResult(

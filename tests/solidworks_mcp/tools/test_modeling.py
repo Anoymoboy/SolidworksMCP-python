@@ -1426,7 +1426,7 @@ class TestReferenceGeometryTools:
 
     def test_create_axis_input_rejects_blank_reference(self):
         """CreateAxisInput.model_post_init rejects a blank reference."""
-        with pytest.raises(ValueError, match="reference is required"):
+        with pytest.raises(ValueError, match="Give reference"):
             CreateAxisInput(reference="   ")
 
     @pytest.mark.asyncio

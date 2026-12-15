@@ -14,6 +14,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Reference axis anywhere.** `create_axis` takes `through_mm` with a
+  `reference`, `direction` or `to_mm`, builds the axis along a line in a
+  hidden 3D sketch and reads its position back.
+
 - **Equations from a file.** `link_equation_file` links a part's equations
   to an external .txt file and takes its values (again on each call), or
   unlinks them; `list_equations` reports the linked file.

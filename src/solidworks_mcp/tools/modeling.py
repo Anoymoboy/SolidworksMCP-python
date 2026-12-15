@@ -20,6 +20,7 @@ from ..adapters.base import (
 from ..adapters.solidworks import component_patterns as _cp
 from ..adapters.solidworks import exploded_views as _ev
 from ..adapters.solidworks import mates as _mt
+from ..adapters.solidworks import reference_axis as _ra
 from ..adapters.solidworks.configurations import config_name, normalize_scope
 from .input_compat import CompatInput
 from .tool_boundary import (
@@ -1356,14 +1357,27 @@ class CreateAxisInput(CompatInput):
         reference (str): Principal axis direction.
     """
 
-    reference: str = Field(
-        description="Principal axis direction: 'x', 'y' or 'z' "
-        "(case-insensitive; a leading +/- is stripped)"
+    reference: str | None = Field(
+        default=None,
+        description="Principal direction: 'x', 'y' or 'z' (case-insensitive; a "
+        "leading +/- is stripped). Alone, the axis goes through the origin; "
+        "with through_mm, through that point",
+    )
+    through_mm: list[float] | None = Field(
+        default=None,
+        description="[x, y, z] mm: a point the axis passes through; give one of "
+        "reference, direction or to_mm with it",
+    )
+    direction: list[float] | None = Field(
+        default=None, description="[dx, dy, dz]: the axis direction (with through_mm)"
+    )
+    to_mm: list[float] | None = Field(
+        default=None,
+        description="[x, y, z] mm: a second point on the axis (with through_mm)",
     )
 
     def model_post_init(self, __context: Any) -> None:
-        if not self.reference.strip():
-            raise ValueError("reference is required")
+        _ra.axis_request(self.reference, self.through_mm, self.direction, self.to_mm)
 
 
 class AddBoundingBoxInput(CompatInput):
@@ -3248,27 +3262,46 @@ async def register_modeling_tools(
 
     @mcp.tool()
     async def create_axis(input_data: CreateAxisInput) -> dict[str, Any]:
-        """Add a reference axis along the model's x, y or z direction, through the origin.
+        """Add a reference axis: along x, y or z through the origin, or through any point along a direction or to a second point.
 
-        Use it before `pattern_circular`, which rotates features about an axis. It is
-        built where two default planes meet. Needs: an open part. Changes: adds an axis
-        feature. Returns: `axis` with `name` (e.g. "Axis1", for
-        `create_reference_plane`'s `axis`), `reference`, `planes` and the feature counts.
+        Use it before `pattern_circular`, which rotates features about an axis,
+        or for a joint axis off the origin. `reference` alone: built where two
+        default planes meet. `through_mm` with `reference`, `direction` or
+        `to_mm`: built along a line in a hidden 3D sketch, and read back.
+        Needs: an open part. Changes: adds an axis feature (and the hidden
+        sketch). Returns: `axis` with `name` (e.g. "Axis1", for
+        `create_reference_plane`'s `axis`), `reference`, and either `planes`
+        or `through_mm`, `direction`, `start_mm`, `end_mm` read back.
 
         Args:
-            input_data: The axis. `reference` ("x", "y" or "z") is required.
+            input_data: The axis: `reference`, or `through_mm` with one of
+                `reference`, `direction` or `to_mm`.
 
         Returns:
             dict[str, Any]: The new axis.
         """
         input_data = normalize_input(input_data, CreateAxisInput)
-        result = await adapter.create_axis(input_data.reference)
+        if input_data.through_mm is None:
+            result = await adapter.create_axis(input_data.reference)
+        else:
+            result = await adapter.create_axis(
+                input_data.reference,
+                input_data.through_mm,
+                input_data.direction,
+                input_data.to_mm,
+            )
         require_success(result, context="Failed to create axis")
         data = result.data if isinstance(result.data, dict) else {}
-        axis_name = data.get("reference", input_data.reference)
+        if data.get("through_mm") is not None:
+            message = (
+                f"Created {data.get('name')} through {data['through_mm']} mm "
+                f"along {data.get('direction')}"
+            )
+        else:
+            message = f"Created {data.get('reference', input_data.reference)} axis"
         return {
             "status": "success",
-            "message": f"Created {axis_name} axis",
+            "message": message,
             "axis": data,
             "execution_time": result.execution_time,
         }
