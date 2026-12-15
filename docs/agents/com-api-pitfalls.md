@@ -3320,6 +3320,17 @@ Reading the copy back: while an original with the same file name is open,
 although the copy holds the new one. Close the originals and it reads the
 new path; opening the copy loads the part from the new folder.
 
+## 125. Telling interferences apart: `GetInterferenceBody`
+
+SOLIDWORKS 2025: `IInterference.Components` gives only the component pair,
+so many overlaps between the same two components (or inside one multibody
+part, where the same component is listed twice) look identical.
+`IInterference.GetInterferenceBody()` returns the overlap as a temporary
+body in assembly space; `GetBodyBox()` on it (metres) says where each one
+is. `IsFastener` and `Volume` are properties. `GetInterferenceCount` once
+raised "Internal application error" on a large assembly and worked on the
+next call, so the adapter retries it once.
+
 ## Operational: heavy documents can crash SolidWorks — throttle the loop
 
 Not a COM API pitfall, but it kills a batch run the same way: silently, mid-loop.

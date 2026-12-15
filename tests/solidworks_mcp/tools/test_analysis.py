@@ -114,6 +114,28 @@ class TestAnalysisTools:
         assert result["data"]["interference_count"] == 1
         assert "Component1" in result["data"]["interfering_bodies"]
         mock_adapter.check_interference.assert_called_once()
+        assert result["message"].startswith("1 interference(s): 0 between")
+
+        mock_adapter.check_interference.return_value = Mock(
+            is_success=True,
+            data={
+                "interference_count": 2,
+                "between_components": 1,
+                "within_one_component": 1,
+                "below_min_volume": 3,
+            },
+            execution_time=0.1,
+        )
+        result = await tool_func(input_data=input_data)
+        assert result["message"] == (
+            "2 interference(s): 1 between components, 1 inside one component; "
+            "3 smaller ones left out"
+        )
+        mock_adapter.check_interference.return_value = Mock(
+            is_success=True, data={"interference_count": None}, execution_time=0.1
+        )
+        result = await tool_func(input_data=input_data)
+        assert result["message"] == "Interference check completed"
 
     @pytest.mark.asyncio
     async def test_mass_properties_adapter_error(
