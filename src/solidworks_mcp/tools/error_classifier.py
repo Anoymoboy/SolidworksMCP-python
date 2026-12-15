@@ -1504,6 +1504,7 @@ DEFAULT_RULES: tuple[ErrorRule, ...] = (
             "or .sldasm for an assembly."
         ),
         patterns=(
+            r"Invalid import body",
             r"is not a file import_model reads",
             r"file_path must be the path of a STEP",
             r"save_as must be a \.sldprt or \.sldasm path",
@@ -1521,6 +1522,7 @@ DEFAULT_RULES: tuple[ErrorRule, ...] = (
             "a file of surfaces only imports with no solid bodies."
         ),
         patterns=(
+            r"Export check |Import body removal |Invalid STL ",
             r"SOLIDWORKS could not import",
             r"opened the file but not as a part or assembly",
             r"imported with no solid bodies",

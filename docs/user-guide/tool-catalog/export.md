@@ -4,7 +4,36 @@ Convert SolidWorks models to industry-standard interchange and manufacturing for
 
 > **Prerequisite:** An active document or a valid file path to an existing model.
 
-**Total tools in this category: 18**
+**Total tools in this category: 19**
+
+---
+
+### `validate_export`
+
+Check an export before handing it off. The tool measures the active model
+first. It opens STEP, IGES or Parasolid in a temporary document, closes it
+without saving and reactivates the original.
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `file_path` | string | Required | File ending in .step, .stp, .igs, .iges, .x_t, .x_b or .stl |
+| `expected` | object | Active model | Supply `volume_mm3` and optionally `solid_bodies` to override the reference |
+| `volume_tolerance_pct` | number | 0.5 | Maximum absolute percentage difference |
+
+```json
+{"file_path":"C:/work/block.step","expected":{"solid_bodies":1,"volume_mm3":24000}}
+```
+
+Read `matches` and `problems` even when the call succeeds. The reply includes
+`file`, `solid_bodies`, `surface_bodies`, `volume_mm3`, `expected_volume_mm3`
+and `volume_error_pct`. An unexpected sheet or load problem also fails the check.
+For a zero reference and nonzero volume, the percentage is undefined (null).
+
+Binary and ASCII STL files are read directly. Export in millimetres. The
+tool sums signed triangle volumes and reports `triangle_count`. Both body
+counts are null. Use a closed, consistently oriented mesh. Curves are
+faceted, so a coarser mesh may need a larger tolerance. Matching volume
+and counts cannot establish that features are in the right locations.
 
 ---
 

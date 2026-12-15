@@ -260,6 +260,7 @@ SUPPORT_LEVELS: dict[str, Support] = {
     "export_iges": _EXPORT_FORMAT,
     "export_image": _STABLE,
     "export_pdf": _EXPORT_FORMAT,
+    "validate_export": _beta("STL assumes millimetres and checks volume only."),
     "export_step": _EXPORT_FORMAT,
     "export_stl": _EXPORT_FORMAT,
     "export_parasolid": _STABLE,

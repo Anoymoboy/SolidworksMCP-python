@@ -3233,14 +3233,26 @@ class SolidWorksAdapter(ABC):
         """
         return self._not_implemented("replace_reference")
 
+    async def validate_export(
+        self,
+        file_path: str,
+        expected: dict[str, Any] | None = None,
+        volume_tolerance_pct: float = 0.5,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Compare exported geometry with expected measurements or the active model."""
+        return self._not_implemented("validate_export")
+
     async def import_model(
-        self, file_path: str, save_as: str | None = None
+        self,
+        file_path: str,
+        save_as: str | None = None,
+        bodies: list[str | int] | None = None,
     ) -> AdapterResult[dict[str, Any]]:
         """Open a STEP, IGES or Parasolid file as a part or assembly.
 
         Returns:
             AdapterResult[dict[str, Any]]: ``document_type``, ``format``,
-            ``title``, ``solid_body_count``, ``volume_mm3``,
+            ``title``, ``solid_bodies``, ``surface_bodies``, ``volume_mm3``, load diagnostics,
             ``bounding_box_mm``, ``saved_as`` and ``route``.
         """
         return self._not_implemented("import_model")
