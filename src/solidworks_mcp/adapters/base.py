@@ -3235,6 +3235,22 @@ class SolidWorksAdapter(ABC):
         """
         return self._not_implemented("list_references")
 
+    async def replace_references(
+        self,
+        document_path: str,
+        replacements: list[dict[str, str]] | None = None,
+        folder_map: dict[str, str] | None = None,
+        all_levels: bool = False,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Validate and repoint references across closed files."""
+        return self._not_implemented("replace_references")
+
+    async def save_assembly_references(
+        self, file_path: str | None = None
+    ) -> AdapterResult[dict[str, Any]]:
+        """Save the assembly and its modified references silently."""
+        return self._not_implemented("save_assembly_references")
+
     async def replace_reference(
         self, document_path: str, old_reference: str, new_reference: str
     ) -> AdapterResult[dict[str, Any]]:

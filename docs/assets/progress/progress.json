@@ -1,8 +1,8 @@
 {
  "tools": {
-  "total": 365,
+  "total": 366,
   "by_level": {
-   "stable": 325,
+   "stable": 326,
    "beta": 22,
    "experimental": 8,
    "planned": 10
@@ -2123,6 +2123,13 @@
     "summary": "Point a closed assembly or drawing at a different file in place of one it references."
    },
    {
+    "name": "replace_references",
+    "family": "file_management",
+    "level": "stable",
+    "reason": "",
+    "summary": "Repoint many file references in closed documents after checking every target."
+   },
+   {
     "name": "reset_circuit_breaker",
     "family": "server_admin",
     "level": "stable",
@@ -2568,11 +2575,11 @@
  "com": {
   "type_library": "83A33D31-27C5-11CE-BFD4-00400513BB57x0x34x0",
   "core": {
-   "covered": 411,
+   "covered": 413,
    "total": 2838
   },
   "api": {
-   "covered": 546,
+   "covered": 548,
    "total": 5985
   },
   "interfaces": [
@@ -2658,6 +2665,7 @@
      "GetActiveConfiguration",
      "GetActiveSketch2",
      "GetConfigurationNames",
+     "GetDependencies2",
      "GetDesignTable",
      "GetEquationMgr",
      "GetFeatureCount",
@@ -2728,6 +2736,7 @@
      "SaveAs",
      "SaveAs2",
      "SaveAs3",
+     "SaveAs4",
      "SaveBMP",
      "Scale",
      "Select",

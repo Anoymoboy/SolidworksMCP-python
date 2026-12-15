@@ -121,7 +121,14 @@ To turn a feature off without deleting it, `suppress_feature`. After
    list every configuration's views.
 5. `check_interference`, then `verify_model` with `component_count`,
    `mate_count` and `no_interference: true`.
-6. `save_assembly`, or `pack_and_go_assembly` for a self-contained folder.
+6. Use `save_assembly` with `save_references` to save modified parts silently.
+   Use `pack_and_go_assembly` for a self-contained folder.
+
+To repair many links, close the assembly and call `replace_references` with
+`document_path` and either `folder_map` or `replacements`. Set `all_levels`
+to edit nested assemblies too. Close same-named open files and run
+`list_references` again if they hide the stored paths. Earlier changes
+remain on disk if a write fails.
 
 ## A drawing
 

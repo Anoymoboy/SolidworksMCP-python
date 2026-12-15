@@ -442,6 +442,7 @@ SUPPORT_LEVELS: dict[str, Support] = {
     "get_view": _STABLE,
     "set_appearance": _STABLE,
     "list_references": _STABLE,
+    "replace_references": _STABLE,
     "replace_reference": _STABLE,
     "print_document": _STABLE,
     "add_model_note": _STABLE,

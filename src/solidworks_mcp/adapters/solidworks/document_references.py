@@ -17,6 +17,8 @@ from __future__ import annotations
 
 import ntpath
 import os
+from collections.abc import Callable
+from pathlib import Path
 from typing import Any
 
 #: The file types a reference can be swapped between.
@@ -118,12 +120,260 @@ def read(adapter: Any, app: Any, path: str, all_levels: bool) -> dict[str, Any]:
     return {"document": path, **describe(raw)}
 
 
+def _open_models(adapter: Any, app: Any) -> dict[str, Any]:
+    """Index the session by full path, including loaded component documents."""
+    from .com_utils import flag
+    from .io import _coerce_dispatch_sequence
+
+    flag(adapter, app, "GetDocuments")
+    models = {}
+    for model in _coerce_dispatch_sequence(app.GetDocuments()):
+        flag(adapter, model, "GetPathName", "GetSaveFlag")
+        if path := model.GetPathName():
+            models[os.path.normcase(os.path.normpath(path))] = model
+    return models
+
+
+def batch_replace(
+    document_path: str,
+    replacements: list[dict[str, str]] | None,
+    folder_map: dict[str, str] | None,
+    all_levels: bool,
+    opened: set[str],
+    dependencies: Callable[[str], Any],
+    replace: Callable[[str, str, str], bool],
+) -> dict[str, Any]:
+    """Plan the entire destination tree before the first write. Read each file twice."""
+
+    root = checked_path(document_path)
+    if (replacements is None) == (folder_map is None) or not (
+        replacements or folder_map
+    ):
+        raise ValueError(
+            "Invalid reference batch. Give exactly one nonempty replacements list or folder_map."
+        )
+    explicit = {}
+    for item in replacements or []:
+        swap = replace_request(root, item.get("old"), item.get("new"), os.path.isfile)
+        key = os.path.normcase(swap["old"])
+        if key in explicit:
+            raise ValueError(f"Invalid reference batch. Duplicate source {key}.")
+        explicit[key] = swap["new"]
+    folders = {}
+    for source, target in (folder_map or {}).items():
+        if not Path(source).is_absolute() or not Path(target).is_absolute():
+            raise ValueError("Invalid reference batch. Use absolute folder paths.")
+        folders[Path(os.path.normpath(source))] = Path(target)
+
+    pending = [root]
+    plans: dict[str, dict[str, str]] = {}
+    seen = set()
+    unchanged = []
+    matched = set()
+    while pending:
+        doc = pending.pop()
+        key = os.path.normcase(doc)
+        if key in seen:
+            continue
+        seen.add(key)
+        if not os.path.isfile(doc):
+            raise ValueError(f"document_path {doc} does not exist.")
+        if key in opened:
+            raise ValueError(
+                f"{doc} is open in SOLIDWORKS; close it before replacing references."
+            )
+        changes: dict[str, str] = {}
+        plans[doc] = changes
+        sources = set()
+        for _, old in pairs(dependencies(doc)):
+            path = Path(old)
+            source_key = os.path.normcase(os.path.normpath(old))
+            new = explicit.get(source_key)
+            if folders:
+                new = next(
+                    (
+                        str(folders[parent] / path.name)
+                        for parent in path.parents
+                        if parent in folders
+                    ),
+                    None,
+                )
+            if new:
+                target = replace_request(doc, old, new, os.path.isfile)["new"]
+                matched.add(source_key)
+                if source_key not in sources:
+                    changes[old] = target
+                    sources.add(source_key)
+            else:
+                unchanged.append(old)
+                target = old
+            if all_levels and target.lower().endswith(".sldasm"):
+                pending.append(target)
+        if sources.intersection(map(os.path.normcase, changes.values())):
+            raise ValueError(
+                f"Invalid reference batch. Overlapping sources and targets in {doc}."
+            )
+    if missing := explicit.keys() - matched:
+        raise ValueError(f"Invalid reference batch. No reference to {sorted(missing)}.")
+
+    return _apply_changes(plans, unchanged, opened, dependencies, replace)
+
+
+def _apply_changes(
+    plans: dict[str, dict[str, str]],
+    unchanged: list[str],
+    opened: set[str],
+    dependencies: Callable[[str], Any],
+    replace: Callable[[str, str, str], bool],
+) -> dict[str, Any]:
+    """Check both ends of each swap, even when the target was already referenced."""
+    documents = []
+    masked = []
+    count = 0
+    for doc, changes in plans.items():
+        try:
+            for old, new in changes.items():
+                action = f"replacing {old} with {new} in {doc}"
+                if not replace(doc, old, new):
+                    raise RuntimeError(
+                        f"SOLIDWORKS did not replace {old} with {new} in {doc}."
+                    )
+                count += 1
+            action = f"checking {doc}"
+            after = describe(dependencies(doc))
+            documents.append({"document": doc, **after})
+            paths = {
+                os.path.normcase(os.path.normpath(row["path"]))
+                for row in after["references"]
+            }
+            for old, new in changes.items():
+                if (
+                    os.path.normcase(new) in paths
+                    and os.path.normcase(old) not in paths
+                ):
+                    continue
+                # The open file must actually occur in the dependency readback.
+                mask = next(
+                    (
+                        p
+                        for p in paths & opened
+                        if same(os.path.basename(p), os.path.basename(new))
+                        and not same(p, new)
+                    ),
+                    None,
+                )
+                if not mask:
+                    raise RuntimeError(
+                        f"SOLIDWORKS did not replace {old} with {new} in {doc}."
+                    )
+                masked.append(
+                    {"document": doc, "old": old, "new": new, "reported": mask}
+                )
+        except Exception as exc:
+            raise RuntimeError(
+                f"Reference batch failed while {action}. {exc} Earlier changes remain on disk."
+            ) from exc
+    return {
+        "replaced": count,
+        "unchanged": unchanged,
+        "masked_by_open": masked,
+        "documents": documents,
+    }
+
+
 class SolidWorksDocumentReferencesMixin:
     """List and repoint document references."""
 
     swApp: Any
     _attempt: Any
     _handle_com_operation: Any
+    currentModel: Any
+
+    async def replace_references(
+        self,
+        document_path: str,
+        replacements: list[dict[str, str]] | None = None,
+        folder_map: dict[str, str] | None = None,
+        all_levels: bool = False,
+    ) -> Any:
+        """See SolidWorksAdapter.replace_references."""
+        from .com_utils import run_clean
+
+        def _batch() -> dict[str, Any]:
+            app = _app(self)
+            return batch_replace(
+                document_path,
+                replacements,
+                folder_map,
+                all_levels,
+                set(_open_models(self, app)),
+                lambda doc: app.GetDocumentDependencies2(doc, False, False, False),
+                app.ReplaceReferencedDocument,
+            )
+
+        return run_clean(self, "replace_references", _batch)
+
+    async def save_assembly_references(self, file_path: str | None = None) -> Any:
+        """Save silently with swSaveAsOptions_SaveReferenced and check dirty flags."""
+        from .com_utils import flag, run_clean
+        from .io import _byref_int
+
+        def _save() -> dict[str, Any]:
+            model = self.currentModel
+            flag(
+                self,
+                model,
+                "GetType",
+                "GetPathName",
+                "GetDependencies2",
+                "GetSaveFlag",
+                "Save3",
+                "SaveAs4",
+            )
+            if (
+                model is None
+                or model.GetType() != 2
+                or not (target := file_path or model.GetPathName())
+            ):
+                raise ValueError(
+                    "save_references requires an active assembly and a path for its first save."
+                )
+            app = _app(self)
+
+            def references() -> dict[str, Any]:
+                opened = _open_models(self, app)
+                return {
+                    path: opened[key]
+                    for _, path in pairs(model.GetDependencies2(True, True, False))
+                    if (key := os.path.normcase(os.path.normpath(path))) in opened
+                }
+
+            refs = references()
+            saved = [target, *(path for path, doc in refs.items() if doc.GetSaveFlag())]
+            errors, warnings = _byref_int(), _byref_int()
+            options = 1 | 4  # Silent | SaveReferenced
+            ok = (
+                model.SaveAs4(target, 0, options, errors, warnings)
+                if file_path
+                else model.Save3(options, errors, warnings)
+            )
+            if not ok or errors.value:
+                raise RuntimeError(
+                    f"Assembly save failed for {target} (errors {errors.value}, warnings {warnings.value})."
+                )
+            refs.update(references())
+            refs[target] = model
+            if dirty := [path for path, doc in refs.items() if doc.GetSaveFlag()]:
+                raise RuntimeError(
+                    f"Assembly save failed. Still modified: {', '.join(dirty)}."
+                )
+            return {
+                "file_path": target,
+                "saved_documents": saved,
+                "warnings": warnings.value,
+            }
+
+        return run_clean(self, "save_assembly_references", _save)
 
     async def list_references(
         self, document_path: str, all_levels: bool = False
