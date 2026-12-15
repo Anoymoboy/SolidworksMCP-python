@@ -951,6 +951,33 @@ DEFAULT_RULES: tuple[ErrorRule, ...] = (
         patterns=(r"No component named .*; the assembly has",),
     ),
     ErrorRule(
+        error_type="not_found",
+        hint="Use one of the configurations the error lists (list_configurations on the part).",
+        patterns=(r"has no configuration named .*; it has:",),
+    ),
+    ErrorRule(
+        error_type=INVALID_INPUT,
+        hint=(
+            "Component configuration: component from list_components, "
+            "configuration from the part's list_configurations; an open assembly "
+            "with the component resolved."
+        ),
+        patterns=(
+            r"configuration must name one of the file's configurations",
+            r"configuration is required",
+            r"set_component_configuration needs an active assembly",
+            r"file is not loaded \(suppressed or lightweight\)",
+        ),
+    ),
+    ErrorRule(
+        error_type=OPERATION_FAILED,
+        hint="Rebuild the assembly and try set_component_configuration again.",
+        patterns=(
+            r"SOLIDWORKS did not switch .* to '",
+            r"was inserted showing .*, not '",
+        ),
+    ),
+    ErrorRule(
         error_type=OPERATION_FAILED,
         hint="Rebuild the assembly (rebuild_model) and check its components load.",
         patterns=(

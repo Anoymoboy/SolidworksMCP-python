@@ -3,6 +3,7 @@
 from .appearance import SolidWorksAppearanceMixin
 from .body_scale import SolidWorksScaleBodyMixin
 from .bounding_box import SolidWorksBoundingBoxMixin
+from .component_configuration import SolidWorksComponentConfigurationMixin
 from .component_mass import SolidWorksComponentMassMixin
 from .component_patterns import SolidWorksComponentPatternsMixin
 from .component_transform import SolidWorksComponentTransformMixin
@@ -100,6 +101,7 @@ __all__ = [
     "SolidWorksComponentMassMixin",
     "SolidWorksComponentPatternsMixin",
     "SolidWorksComponentTransformMixin",
+    "SolidWorksComponentConfigurationMixin",
     "SolidWorksAppearanceMixin",
     "SolidWorksModelNotesMixin",
     "SolidWorksExplodedViewsMixin",

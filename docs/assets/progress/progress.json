@@ -1,8 +1,8 @@
 {
  "tools": {
-  "total": 357,
+  "total": 358,
   "by_level": {
-   "stable": 317,
+   "stable": 318,
    "beta": 21,
    "experimental": 9,
    "planned": 10
@@ -2191,6 +2191,13 @@
     "level": "stable",
     "reason": "",
     "summary": "Give one edge flange its own bend radius and, optionally, its own bend calculation (K-factor, allowance, deduction or table)."
+   },
+   {
+    "name": "set_component_configuration",
+    "family": "modeling",
+    "level": "stable",
+    "reason": "",
+    "summary": "Switch which configuration of its part an assembly component shows."
    },
    {
     "name": "set_component_state",

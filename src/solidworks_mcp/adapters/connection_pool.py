@@ -2715,6 +2715,7 @@ class ConnectionPoolAdapter(SolidWorksAdapter):
         z: float = 0.0,
         rotation: list[float] | None = None,
         anchor: str = "center",
+        configuration: str | None = None,
     ) -> AdapterResult[dict[str, Any]]:
         """Insert component using pool.
 
@@ -2732,7 +2733,18 @@ class ConnectionPoolAdapter(SolidWorksAdapter):
         return await self._execute_with_pool(
             "insert_component",
             lambda adapter: adapter.insert_component(
-                file_path, x, y, z, rotation, anchor
+                file_path, x, y, z, rotation, anchor, configuration
+            ),
+        )
+
+    async def set_component_configuration(
+        self, component: str, configuration: str
+    ) -> AdapterResult[dict[str, Any]]:
+        """set_component_configuration using pool."""
+        return await self._execute_with_pool(
+            "set_component_configuration",
+            lambda adapter: adapter.set_component_configuration(
+                component, configuration
             ),
         )
 

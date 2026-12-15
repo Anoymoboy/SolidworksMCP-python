@@ -3278,6 +3278,7 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
         z: float = 0.0,
         rotation: list[float] | None = None,
         anchor: str = "center",
+        configuration: str | None = None,
     ) -> AdapterResult[dict[str, Any]]:
         """Insert component through circuit breaker.
 
@@ -3294,7 +3295,9 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
         """
         return await self._execute_with_circuit_breaker(
             "insert_component",
-            lambda: self.adapter.insert_component(file_path, x, y, z, rotation, anchor),
+            lambda: self.adapter.insert_component(
+                file_path, x, y, z, rotation, anchor, configuration
+            ),
             input_dict={
                 "file_path": file_path,
                 "x": x,
@@ -3302,7 +3305,19 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
                 "z": z,
                 "rotation": rotation,
                 "anchor": anchor,
+                "configuration": configuration,
             },
+        )
+
+    async def set_component_configuration(
+        self, component: str, configuration: str
+    ) -> AdapterResult[dict[str, Any]]:
+        """set_component_configuration through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "set_component_configuration",
+            lambda: self.adapter.set_component_configuration(component, configuration),
+            input_dict={"component": component, "configuration": configuration},
+            error_results_are_failures=False,
         )
 
     async def get_component_transform(

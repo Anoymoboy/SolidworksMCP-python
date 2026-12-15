@@ -72,6 +72,8 @@ _PART_OR_ASSEMBLY: frozenset[str] = frozenset({"Part", "Assembly"})
 #: Bounding-box centre (mm, in its own coordinates) of the canned block every
 #: mock component is: 40 x 30 x 20 mm drawn from its origin.
 _MOCK_CENTER_MM: list[float] = [20.0, 15.0, 10.0]
+# Every mock component file has these configurations.
+_MOCK_COMPONENT_CONFIGS: list[str] = ["Default", "Long"]
 
 #: Orientations the mock accepts for a drawing view. Kept in step with
 #: ``_NAMED_VIEWS`` in ``adapters/solidworks/io.py`` by a test — the two lists
@@ -263,6 +265,7 @@ class MockSolidWorksAdapter(
         self._components: list[str] = []
         # Each component's (rotation matrix, origin mm), for the transform tools.
         self._component_placements: dict[str, tuple[Any, list[float]]] = {}
+        self._component_configs: dict[str, str] = {}
         # Mates added via add_mate, in order, so the geometry summary can
         # report a mate count without real geometry.
         self._mates: list[dict[str, Any]] = []
@@ -5683,6 +5686,7 @@ class MockSolidWorksAdapter(
         z: float = 0.0,
         rotation: list[float] | None = None,
         anchor: str = "center",
+        configuration: str | None = None,
     ) -> AdapterResult[dict[str, Any]]:
         """Mock inserting a component into the active assembly.
 
@@ -5696,15 +5700,25 @@ class MockSolidWorksAdapter(
             z (float): Z position in millimetres. Defaults to 0.0.
             rotation (list[float] | None): Degrees about the assembly X, Y, Z.
             anchor (str): ``center`` (bounding-box centre) or ``origin``.
+            configuration (str | None): One of ``_MOCK_COMPONENT_CONFIGS``.
 
         Returns:
             AdapterResult[dict[str, Any]]: The result produced by the operation.
         """
+        import os as _os
+
+        from .solidworks import component_configuration as _cc
         from .solidworks import component_transform as _ct
 
         try:
             turn = _ct.rotation_request(rotation)
             anchor = _ct.anchor_request(anchor)
+            wanted = _cc.configuration_request(configuration)
+            config = _cc.pick_configuration(
+                _MOCK_COMPONENT_CONFIGS,
+                wanted or "Default",
+                _os.path.basename(file_path),
+            )
         except ValueError as exc:
             return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
         await asyncio.sleep(self._delays["model_operation"])
@@ -5715,12 +5729,14 @@ class MockSolidWorksAdapter(
         matrix = _ct.rotation_matrix(turn or [0.0, 0.0, 0.0])
         origin = _ct.placement([x, y, z], matrix, anchor, _MOCK_CENTER_MM)
         self._component_placements[name] = (matrix, origin)
+        self._component_configs[name] = config
 
         return AdapterResult(
             status=AdapterResultStatus.SUCCESS,
             data={
                 "component": name,
                 "file_path": file_path,
+                "configuration": config,
                 "position": {"x": x, "y": y, "z": z},
                 "anchor": anchor,
                 "rotation": turn,
@@ -5749,6 +5765,42 @@ class MockSolidWorksAdapter(
         if placed is None:
             placed = (_ct.rotation_matrix([0.0, 0.0, 0.0]), [-20.0, -15.0, -10.0])
         return name, placed
+
+    async def set_component_configuration(
+        self, component: str, configuration: str
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mock: every component file has ``_MOCK_COMPONENT_CONFIGS``."""
+        from .solidworks import component_configuration as _cc
+
+        if not str(component or "").strip():
+            return AdapterResult(
+                status=AdapterResultStatus.ERROR, error="component is required."
+            )
+        try:
+            wanted = _cc.configuration_request(configuration)
+            if wanted is None:
+                raise ValueError("configuration is required.")
+        except ValueError as exc:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
+        guard = self._mock_doc_error({"Assembly"}, "set_component_configuration")
+        if guard is not None:
+            return guard
+        try:
+            name, _ = self._mock_component(component)
+            real = _cc.pick_configuration(_MOCK_COMPONENT_CONFIGS, wanted, name)
+        except (LookupError, ValueError) as exc:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
+        previous = self._component_configs.get(name, "Default")
+        self._component_configs[name] = real
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data={
+                "component": name,
+                "configuration": real,
+                "previous": previous,
+                "configurations": list(_MOCK_COMPONENT_CONFIGS),
+            },
+        )
 
     async def get_component_transform(
         self, component: str
