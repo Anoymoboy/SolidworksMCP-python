@@ -186,13 +186,15 @@ Covers top-level application control: document management, add-in registration, 
 | Get active document (`ActiveDoc`) | Implemented | Internal — used by all adapter ops |
 | Clear all selection marks | Implemented | `clear_selection` calls `ClearSelection2(True)` and checks `GetSelectedObjectCount2(-1)`. |
 | Unsaved work | Implemented | `list_unsaved_documents` reads `GetDocuments`, `GetSaveFlag` and `GetPathName` without activation. |
+| Restart and recover | Implemented | `restart_solidworks`: `ExitApp`, waits for `GetProcessID` to end (ends it after 60 s), starts `GetExecutablePath`\SLDWORKS.exe, rebinds with `GetActiveObject`, waits for `StartupProcessCompleted`, reopens with `OpenDoc6`. Refused while unsaved or with a second copy running. |
 | Session health | Implemented | `get_solidworks_health` times `RevisionNumber`, reads `GetProcessID`, `ActiveDoc` and document save flags, and checks Windows memory and dialogs. |
 | List open documents (`GetDocuments`) | Implemented | `list_open_documents` — read-only enumeration with per-doc `is_active` |
 | Activate a specific document (`ActivateDoc3`) | Implemented | `activate_document` — resolves by title / path / file name, verifies against `ActiveDoc` |
 | Run a VBA macro (`RunMacro2`) | Implemented (beta) | `execute_macro` |
 | Get/set user preferences (`SetUserPreferenceInteger`) | Partial | `set_units` sets the document unit system (`swUnitSystem`, verified via read-back) |
 | SolidWorks version info (`RevisionNumber`) | Implemented | Internal version detection in features.py |
-| Add-in management | **Missing** (Low) | `GetAddInObject`, etc. |
+| Application preferences | Experimental | `get_solidworks_options` and `set_solidworks_options` use ISldWorks Get/SetUserPreferenceToggle, IntegerValue and DoubleValue for nine settings. |
+| Add-in management | Experimental | `list_addins` and `set_addin` use GetAddInObject, LoadAddIn, UnloadAddIn and the current user startup flag. |
 | Application events (document open/close callbacks) | **Missing** (Low) | Event sink registration |
 | Frame/window handle | **Missing** (Low) | UI manipulation |
 
@@ -813,7 +815,6 @@ refuses curved edges with the reason. `export_flat_pattern` writes the DXF.
 | Dynamic mirror sketch | `ISketchManager::InsertSketchMirror` | Live symmetry |
 | Sketch picture | `ISketchManager::InsertSketchPicture` | Image reference |
 | Print drawing | `IModelDoc2::Print3` | Paper/plotter output |
-| Add-in management | `ISldWorks::GetAddInObject` | Add-in integration |
 | ~~FEA stub~~ | SW Simulation COM API | Done for linear static, frequency, buckling and steady-state and transient thermal, and constant-amplitude fatigue studies: the `simulation` tools (`create_study` ... `get_study_results`, `add_thermal_load`, `set_thermal_transient`, `add_fatigue_event`); nonlinear and dynamic remain |
 | Motion study | SW Motion COM API | Requires Motion license |
 | ~~Flow simulation~~ | Flow Simulation API (`NIKCommonApi2`) | Done for internal flow on parts: the flow tools; external flow, heat transfer and plots remain |

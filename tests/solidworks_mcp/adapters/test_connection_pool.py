@@ -844,6 +844,20 @@ class TestConnectionPoolAdapterExtras:
             async def set_units(self, unit_system):
                 return _ok({"unit_system": unit_system})
 
+            async def get_solidworks_options(self):
+                return _ok("get_solidworks_options")
+
+            async def set_solidworks_options(self, options):
+                return _ok("set_solidworks_options")
+
+            async def list_addins(self):
+                return _ok("list_addins")
+
+            async def set_addin(
+                self, clsid: str, loaded: bool | None, load_at_startup: bool | None
+            ):
+                return _ok("set_addin")
+
             async def clear_selection(self):
                 return _ok({"method": "clear_selection"})
 
@@ -852,6 +866,9 @@ class TestConnectionPoolAdapterExtras:
 
             async def get_solidworks_health(self):
                 return _ok({"method": "get_solidworks_health"})
+
+            async def restart_solidworks(self, reopen, timeout_seconds):
+                return _ok({"reopen": reopen, "timeout": timeout_seconds})
 
             async def list_open_documents(self):
                 return _ok([])
@@ -946,6 +963,12 @@ class TestConnectionPoolAdapterExtras:
             assert (await wrapped.mirror_feature(["F1"], "Right")).is_success
             assert (await wrapped.pattern_circular(["F1"], "Axis1", 4)).is_success
             assert (await wrapped.set_units("mm")).is_success
+            assert (await wrapped.get_solidworks_options()).is_success
+            assert (
+                await wrapped.set_solidworks_options({"backup_copies": 2})
+            ).is_success
+            assert (await wrapped.list_addins()).is_success
+            assert (await wrapped.set_addin("id", True, None)).is_success
             assert (await wrapped.clear_selection()).data == {
                 "method": "clear_selection"
             }
@@ -954,6 +977,10 @@ class TestConnectionPoolAdapterExtras:
             }
             assert (await wrapped.get_solidworks_health()).data == {
                 "method": "get_solidworks_health"
+            }
+            assert (await wrapped.restart_solidworks(False, 60.0)).data == {
+                "reopen": False,
+                "timeout": 60.0,
             }
             assert (await wrapped.list_open_documents()).is_success
             assert (await wrapped.activate_document("Part1")).is_success

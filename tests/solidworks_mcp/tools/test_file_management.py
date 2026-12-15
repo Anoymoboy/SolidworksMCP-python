@@ -294,6 +294,45 @@ class TestFileManagementTools:
         assert "does not support batch_file_operations" in batch_result["message"]
 
     @pytest.mark.asyncio
+    async def test_restart_solidworks(self, mcp_server, mock_adapter, mock_config):
+        from solidworks_mcp.adapters.base import AdapterResult, AdapterResultStatus
+
+        await register_file_management_tools(mcp_server, mock_adapter, mock_config)
+        tool = {t.name: t.fn for t in await mcp_server.list_tools()}[
+            "restart_solidworks"
+        ]
+        await mock_adapter.create_part(name="Draft")
+        refused = await tool()
+        assert refused["error_type"] == "unsaved_documents"
+        assert refused["data"]["unsaved"][0]["title"] == "Draft"
+        assert (await tool({"timeout_seconds": 5}))["error_type"] == "invalid_input"
+        mock_adapter.restart_solidworks = AsyncMock(
+            return_value=AdapterResult(
+                status=AdapterResultStatus.SUCCESS,
+                data={
+                    "old_pid": 7,
+                    "new_pid": 9,
+                    "seconds": 41.5,
+                    "reopened": [{"title": "arm"}],
+                    "failed": [{"title": "link", "error": "Failed to open model"}],
+                },
+            )
+        )
+        done = await tool({"reopen": False, "timeout_seconds": 120})
+        mock_adapter.restart_solidworks.assert_awaited_with(False, 120.0)
+        assert done["message"] == (
+            "SolidWorks restarted in 41.5 s (process 7 -> 9); reopened 1 "
+            "document(s); could not reopen: link (Failed to open model)"
+        )
+        mock_adapter.restart_solidworks.return_value.data["failed"] = []
+        assert (await tool())["message"].endswith("reopened 1 document(s)")
+        mock_adapter.restart_solidworks.return_value = AdapterResult(
+            status=AdapterResultStatus.ERROR,
+            error="SolidWorks (process 7) did not close within 300 s.",
+        )
+        assert (await tool())["error_type"] == "solidworks_unavailable"
+
+    @pytest.mark.asyncio
     async def test_session_tools(self, mcp_server, mock_adapter, mock_config):
         await register_file_management_tools(mcp_server, mock_adapter, mock_config)
         tools = {t.name: t.fn for t in await mcp_server.list_tools()}
@@ -2335,3 +2374,55 @@ async def test_reference_copy_treats_an_unresolvable_target_as_a_new_file(
     )
 
     assert str(target_dir / "bracket_1.sldprt") in result["copied_files"]
+
+
+@pytest.mark.asyncio
+async def test_application_settings(mcp_server):
+    from solidworks_mcp.adapters.mock_adapter import MockSolidWorksAdapter
+
+    adapter = MockSolidWorksAdapter()
+    await register_file_management_tools(mcp_server, adapter, {})
+    tools = {tool.name: tool.fn for tool in await mcp_server.list_tools()}
+    before = (await tools["get_solidworks_options"]())["options"]
+    assert len(before) == 9
+    for invalid in (
+        {},
+        {"unknown": 1},
+        {"backup_copies": True},
+        {"verification_on_rebuild": 1},
+        {"auto_recover_interval": 121},
+        {"transparency_quality": "low"},
+        {"lightweight_loading": None},
+        {"large_assembly_threshold": 0},
+        {"shaded_deviation": float("nan")},
+    ):
+        assert (await tools["set_solidworks_options"](invalid))[
+            "error_type"
+        ] == "invalid_input"
+    changed = await tools["set_solidworks_options"]({"backup_copies": 4})
+    assert changed["before"] == {"backup_copies": before["backup_copies"]}
+    assert (await tools["get_solidworks_options"]())["options"] == {
+        **before,
+        "backup_copies": 4,
+    }
+    entry = (await tools["list_addins"]())["addins"][0]
+    cid = entry["clsid"].lower()
+    for invalid in (
+        {"clsid": cid},
+        {"clsid": "path", "loaded": True},
+        {"clsid": cid, "loaded": 1},
+    ):
+        assert (await tools["set_addin"](invalid))["error_type"] == "invalid_input"
+    updated = await tools["set_addin"](
+        {"clsid": cid, "loaded": False, "load_at_startup": True}
+    )
+    assert updated["before"] == entry
+    assert (await tools["list_addins"]())["addins"][0] == {
+        **entry,
+        "loaded": False,
+        "load_at_startup": True,
+    }
+    unknown = await tools["set_addin"](
+        {"clsid": "{00000000-0000-0000-0000-000000000000}", "loaded": False}
+    )
+    assert unknown["error_type"] == "addin_failed"

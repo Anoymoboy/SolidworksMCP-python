@@ -2735,6 +2735,36 @@ class ConnectionPoolAdapter(SolidWorksAdapter):
             "set_units", lambda adapter: adapter.set_units(unit_system)
         )
 
+    async def get_solidworks_options(self) -> AdapterResult[dict[str, Any]]:
+        """Get solidworks options."""
+        return await self._execute_with_pool(
+            "get_solidworks_options", lambda adapter: adapter.get_solidworks_options()
+        )
+
+    async def set_solidworks_options(
+        self, options: dict[str, Any]
+    ) -> AdapterResult[dict[str, Any]]:
+        """Set solidworks options."""
+        return await self._execute_with_pool(
+            "set_solidworks_options",
+            lambda adapter: adapter.set_solidworks_options(options),
+        )
+
+    async def list_addins(self) -> AdapterResult[dict[str, Any]]:
+        """List addins."""
+        return await self._execute_with_pool(
+            "list_addins", lambda adapter: adapter.list_addins()
+        )
+
+    async def set_addin(
+        self, clsid: str, loaded: bool | None, load_at_startup: bool | None
+    ) -> AdapterResult[dict[str, Any]]:
+        """Set addin."""
+        return await self._execute_with_pool(
+            "set_addin",
+            lambda adapter: adapter.set_addin(clsid, loaded, load_at_startup),
+        )
+
     async def clear_selection(self) -> AdapterResult[dict[str, Any]]:
         """Clear the active selection and verify the count."""
         return await self._execute_with_pool(
@@ -2751,6 +2781,15 @@ class ConnectionPoolAdapter(SolidWorksAdapter):
         """Read process and document health."""
         return await self._execute_with_pool(
             "get_solidworks_health", lambda adapter: adapter.get_solidworks_health()
+        )
+
+    async def restart_solidworks(
+        self, reopen: bool = True, timeout_seconds: float = 300.0
+    ) -> AdapterResult[dict[str, Any]]:
+        """Restart SolidWorks using pool."""
+        return await self._execute_with_pool(
+            "restart_solidworks",
+            lambda adapter: adapter.restart_solidworks(reopen, timeout_seconds),
         )
 
     async def list_open_documents(self) -> AdapterResult[list[dict[str, Any]]]:
