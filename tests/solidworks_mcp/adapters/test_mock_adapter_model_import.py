@@ -47,3 +47,17 @@ async def test_dxf_import(tmp_path: Any) -> None:
     assert inches.data["saved_as"].endswith("plate.sldprt")
     assert "No file to import" in (missing.error or "")
     assert "is not a DXF or DWG file" in (wrong.error or "")
+
+
+@pytest.mark.asyncio
+async def test_keep_bodies(tmp_path):
+    adapter = MockSolidWorksAdapter({})
+    await adapter.connect()
+    step = tmp_path / "vendor.step"
+    step.touch()
+    adapter._mock_neutral_files[str(step)] = {"A": 100.0, "B": 200.0, "Sheet": None}
+    result = await adapter.import_model(str(step), bodies=[2, "Sheet"])
+    assert result.data["solid_bodies"] == result.data["surface_bodies"] == 1
+    assert result.data["volume_mm3"] == 200
+    assert not (await adapter.validate_export(str(step))).data["matches"]
+    assert not (await adapter.import_model(str(step), bodies=[4])).is_success

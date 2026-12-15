@@ -25,7 +25,7 @@ async def test_a_wheel_turns_and_a_block_falls() -> None:
     made = await adapter.create_motion_study("Spin", 1.0, "-y")
     motor = await adapter.add_motion_motor(wheel, [20, 0, 5], 60)
     early = await adapter.get_motion_results([wheel])
-    ran = await adapter.run_motion_study()
+    ran = await adapter.run_motion_study("Spin")
     read = await adapter.get_motion_results([wheel, block, base], max_samples=6)
 
     assert made.data["gravity"]["direction"] == "-y"
@@ -104,6 +104,13 @@ async def test_mock_motor_profiles() -> None:
 async def test_mock_motion_refusals() -> None:
     empty = MockSolidWorksAdapter({})
     await empty.connect()
+    assert (
+        await empty.add_motion_motor("wheel", [0, 0, 0], 60)
+    ).error == "No active model"
+    assert (await empty.get_motion_results(["wheel"])).error == "No active model"
+    assert (
+        await empty.add_motion_damper("base", [0, 30, 10], "wheel", [0, 0, 10], 5e-4)
+    ).error == "No active model"
     nothing = await empty.create_motion_study("S", 1)
     await empty.create_part()
     part = await empty.run_motion_study()

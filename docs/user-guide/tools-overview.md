@@ -53,7 +53,7 @@ The SolidWorks MCP Server provides 357 specialized tools for CAD automation. Thi
 
     Multi-format export including STEP, IGES, Parasolid, STL, 3MF, PDF, DWG, and image formats.
 
-    [**18 tools available** :octicons-arrow-right-24:](#export-tools)
+    [**19 tools available** :octicons-arrow-right-24:](#export-tools)
 
 - :material-code-braces:{ .lg .middle } **VBA Generation**
 
@@ -164,7 +164,7 @@ The SolidWorks MCP Server provides 357 specialized tools for CAD automation. Thi
 | **Drawing Automation** | 7 | Medium | Model dimensions without overlaps, BOMs, sheet scale, A3 drawing packages, GD&T frames and datum tags |
 | **Engineering Data** | 21 | Medium | Dimensions, measuring, materials, appearances and properties |
 | **Analysis** | 8 | High | Engineering validation and analysis |
-| **Export** | 18 | Low | File format conversion and sharing (Parasolid, 3MF, ACIS, AMF, IFC and VDA-FS read back) |
+| **Export** | 19 | Low | File format conversion and sharing (Parasolid, 3MF, ACIS, AMF, IFC and VDA-FS read back) |
 | **Automation** | 3 | High | VBA generation and batch processing |
 | **File Management** | 26 | Low | File operations, STEP/IGES/Parasolid and DXF/DWG import, session, and organization |
 | **VBA Generation** | 10 | Very High | Complex operation automation |
@@ -175,7 +175,7 @@ The SolidWorks MCP Server provides 357 specialized tools for CAD automation. Thi
 | **Configurations** | 17 | Medium | Variants of a part, dimension values per configuration, design tables, and equations, read back |
 | **Simulation** | 42 | High | Static, frequency, buckling, steady and transient thermal, fatigue and motion studies on parts and assemblies, internal flow, frames, contacts, bolts and pins, and changing a setup |
 
-**Total: 363 Tools**
+**Total: 364 Tools**
 
 ## Tool Design Principles
 
@@ -297,7 +297,7 @@ result = await batch_process_files(
 
 #### Development (All Tools)
 
-Full access to all 109 tools for local development.
+The development profile includes all 361 registered tools.
 
 #### Restricted (74 Tools)
 
@@ -512,6 +512,7 @@ volume = props.data["volume"]
 
 | Tool Name | Description | Complexity | Use Case |
 |-----------|-------------|------------|----------|
+| `validate_export` | Compare body counts and volume | Low | Check a handoff |
 | `export_step` | Export to STEP format | Low | CAD data exchange |
 | `export_iges` | Export to IGES format | Low | Legacy CAD systems |
 | `export_stl` | Export to STL format | Low | 3D printing |
@@ -636,4 +637,4 @@ await export_stl(
     Ready to explore? Jump to any tool category above or check out the [Quick Start Guide](../getting-started/quickstart.md) for hands-on examples.
 
 !!! info "Development Status"
-    All 109 tools are implemented and ready for use. Documentation and examples are continuously being expanded.
+    See the [progress page](../progress.md) for each tool's support level and limitations.

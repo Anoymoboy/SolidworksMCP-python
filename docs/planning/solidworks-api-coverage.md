@@ -90,6 +90,7 @@
 
 | Tool Name | What It Does | SW API Category |
 |---|---|---|
+| `validate_export` | Compare a temporary import or STL mesh with reference measurements | ISldWorks::LoadFile4 / CloseDoc / ActivateDoc3, IBody2::GetMassProperties |
 | `export_step` | STEP export (AP214/AP203) | IModelDoc2::SaveAs4 |
 | `export_iges` | IGES export | IModelDoc2::SaveAs4 |
 | `export_stl` | STL mesh quality, units, binary or ASCII, triangle count and volume check | ISldWorks::Get/SetUserPreferenceIntegerValue, Get/SetUserPreferenceDoubleValue, Get/SetUserPreferenceToggle, IModelDocExtension::SaveAs2, IModelDoc2::SaveAs3, IBody2::GetMassProperties, IModelDocExtension::CreateMassProperty2 |
@@ -528,6 +529,8 @@ Extends `IModelDoc2` for drawings: sheets, views, annotations, BOM tables, revis
 
 | Operation | Status | Tool / Notes |
 |---|---|---|
+| Export volume and solid count (`LoadFile4`, `GetBodies2`, `GetMassProperties`) | Implemented | `validate_export` (STL volume from triangles) |
+| Import diagnostics and body selection (`IBody2::Select2`, `IFeatureManager::InsertDeleteBody2`) | Implemented | `import_model` |
 | STEP export | Implemented | `export_step` |
 | IGES export | Implemented | `export_iges` |
 | STL export | Implemented | `export_stl` |

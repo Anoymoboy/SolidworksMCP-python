@@ -10,7 +10,8 @@ from solidworks_mcp.adapters.base import AdapterResult, AdapterResultStatus
 from solidworks_mcp.adapters.circuit_breaker import CircuitBreakerAdapter
 
 _CALLS: dict[str, tuple[Any, ...]] = {
-    "import_model": ("C:/parts/bracket.step", "C:/parts/bracket.sldprt"),
+    "import_model": ("C:/parts/bracket.step", "C:/parts/bracket.sldprt", [1]),
+    "validate_export": ("C:/parts/bracket.step", {"volume_mm3": 42}, 1.0),
     "import_dxf": ("C:/parts/plate.dxf", "in", "C:/parts/plate.sldprt"),
 }
 

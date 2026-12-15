@@ -24,6 +24,14 @@ checking the result, and what doesn't work yet.
   after every SolidWorks call on purpose: driving SolidWorks back-to-back
   crashes it.
 
+## File exchange
+
+After export, run `validate_export` with `file_path` while the source is active.
+Check the match flag and problem list. STL checks volume only and assumes
+millimetres. For vendor parts, inspect `import_model` for sheets, load
+warnings and body names. Use `bodies` to keep names or 1-based indexes
+(solids first) before saving.
+
 ## The build order
 
 A solid feature always comes from a closed sketch:

@@ -8,7 +8,9 @@ Interconnect is off during the import and put back after.
 
 from __future__ import annotations
 
+from types import SimpleNamespace
 from typing import Any
+from unittest.mock import MagicMock
 
 import pytest
 
@@ -55,8 +57,20 @@ def test_import_request_needs_the_file(tmp_path: Any) -> None:
 class _Doc:
     def __init__(self, kind: int) -> None:
         self.kind = kind
-        self.saved: list[str] = []
+        self.saved = []
         self.save_ok = True
+        self.solids = [
+            SimpleNamespace(
+                Name="Body1", GetMassProperties=lambda density: [0, 0, 0, 0.000024]
+            )
+        ]
+        self.sheets = []
+
+    def GetBodies2(self, kind, visible):
+        return self.sheets if kind else self.solids
+
+    def GetComponents(self, top):
+        return []
 
     def GetType(self) -> int:  # noqa: N802
         return self.kind
@@ -71,11 +85,26 @@ class _Doc:
 
 class _App:
     def __init__(self) -> None:
+        self.ActiveDoc = None
+        self.opened = []
+        self.closed = []
+        self.code = 0
         self.toggle = True
         self.toggles: list[Any] = []
         self.doc: Any = _Doc(1)
         self.data: Any = "import data"
         self.loaded: list[Any] = []
+
+    def GetDocuments(self):
+        return self.opened
+
+    def CloseDoc(self, title):
+        self.closed.append(title)
+        self.opened.remove(self.doc)
+
+    def ActivateDoc3(self, title, use_prefs, rebuild, errors):
+        assert title == "source"
+        return self.ActiveDoc
 
     def GetUserPreferenceToggle(self, which: int) -> bool:  # noqa: N802
         return self.toggle
@@ -89,6 +118,8 @@ class _App:
 
     def LoadFile4(self, path: str, options: str, data: Any, errors: Any) -> Any:  # noqa: N802
         self.loaded.append((path, options, data, self.toggle))
+        errors.value = self.code
+        self.opened.append(self.doc)
         return self.doc
 
 
@@ -118,6 +149,7 @@ class _Box:
 
 @pytest.fixture
 def adapter(monkeypatch: pytest.MonkeyPatch) -> _Mixin:
+    monkeypatch.setattr(io, "_as_com", lambda adapter, obj, interface: obj)
     monkeypatch.setattr(io._sw_type_info, "flagged", lambda obj, name: obj)
     monkeypatch.setattr(io._sw_type_info, "flag_doc", lambda doc, kind: 0)
     monkeypatch.setattr(
@@ -126,16 +158,10 @@ def adapter(monkeypatch: pytest.MonkeyPatch) -> _Mixin:
     monkeypatch.setattr(io, "_byref_int", _Box)
     monkeypatch.setattr(mi, "_null", lambda: "null dispatch")
     monkeypatch.setattr(
-        mi,
-        "read_back",
-        lambda adapter, doc, kind: {
-            "solid_body_count": adapter.bodies,
-            "volume_mm3": 24000.0,
-            "bounding_box_mm": [60.0, 40.0, 10.0],
-        },
+        io, "_extreme_point_box", lambda adapter, bodies: {"size": [60, 40, 10]}
     )
+    monkeypatch.setattr(io, "_component_names", lambda adapter, doc: [])
     mixin = _Mixin()
-    mixin.bodies = 1  # type: ignore[attr-defined]
     return mixin
 
 
@@ -158,6 +184,13 @@ async def test_a_step_file(adapter: _Mixin, step: str, tmp_path: Any) -> None:
         "format": "STEP",
         "title": "bracket.SLDPRT",
         "solid_body_count": 1,
+        "solid_bodies": 1,
+        "surface_bodies": 0,
+        "body_names": ["Body1"],
+        "errors": [],
+        "warnings": [],
+        "problems": [],
+        "load_code": 0,
         "volume_mm3": 24000.0,
         "bounding_box_mm": [60.0, 40.0, 10.0],
         "saved_as": target,
@@ -179,7 +212,7 @@ async def test_parasolid_takes_a_null_dispatch(adapter: _Mixin, tmp_path: Any) -
 
     assert result.data["format"] == "Parasolid" and result.data["saved_as"] is None
     assert adapter.swApp.loaded[0][2] == "null dispatch"
-    assert adapter.swApp.toggles == [(691, False)]
+    assert adapter.swApp.toggles == []
 
 
 @pytest.mark.asyncio
@@ -197,7 +230,7 @@ async def test_import_refusals(adapter: _Mixin, step: str, tmp_path: Any) -> Non
     app.doc = _Doc(1)
     app.doc.save_ok = False
     unsaved = await adapter.import_model(step, str(tmp_path / "x.sldprt"))
-    adapter.bodies = 0  # type: ignore[attr-defined]
+    app.doc.solids = []
     empty = await adapter.import_model(step)
 
     assert "No file to import at" in (missing.error or "")
@@ -211,34 +244,23 @@ async def test_import_refusals(adapter: _Mixin, step: str, tmp_path: Any) -> Non
 
 
 def test_read_back(monkeypatch: pytest.MonkeyPatch) -> None:
-    from solidworks_mcp.adapters.solidworks import part_features
-
+    monkeypatch.setattr(io, "_as_com", lambda adapter, obj, interface: obj)
     monkeypatch.setattr(io._sw_type_info, "flagged", lambda obj, name: obj)
-    monkeypatch.setattr(
-        part_features,
-        "snapshot",
-        lambda adapter: {
-            "volume_mm3": 24000.0,
-            "body_count": 1,
-            "box_size_mm": [60, 40, 10],
-        },
-    )
     monkeypatch.setattr(io, "_component_names", lambda adapter, asm: ["a-1", "b-1"])
 
     class _Asm:
+        def GetComponents(self, top):
+            return [
+                SimpleNamespace(GetBodies2=lambda kind: [] if kind else _Doc(1).solids)
+            ]
+
         def GetBox(self, options: int) -> list[float]:  # noqa: N802
             return [0.0, 0.0, 0.0, 0.1, 0.05, 0.02]
 
     mixin = _Mixin()
-    part = mi.read_back(mixin, object(), 1)
     asm = mi.read_back(mixin, _Asm(), 2)
 
-    assert part == {
-        "solid_body_count": 1,
-        "volume_mm3": 24000.0,
-        "bounding_box_mm": [60, 40, 10],
-    }
-    assert asm["component_count"] == 2 and asm["volume_mm3"] is None
+    assert asm["component_count"] == 2 and asm["volume_mm3"] == 24000
     assert asm["bounding_box_mm"] == [100.0, 50.0, 20.0]
     monkeypatch.setattr(io, "_box_from_metres", lambda raw, method: None)
     assert mi.read_back(mixin, _Asm(), 2)["bounding_box_mm"] is None
@@ -254,3 +276,66 @@ def test_null_is_a_dispatch_null(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setitem(sys.modules, "win32com", types.SimpleNamespace(client=client))
 
     assert mi._null() == ("VARIANT", 9, None)
+
+
+@pytest.mark.asyncio
+async def test_validate_restores_even_on_failure(adapter, step, tmp_path):
+    app = adapter.swApp
+    assert "No active model" in (await adapter.validate_export(step)).error
+    original = _Doc(1)
+    original.GetTitle = lambda: "source"
+    app.ActiveDoc = original
+    app.opened = [original]
+    result = await adapter.validate_export(step)
+    assert result.data["matches"] and app.closed == ["bracket.SLDPRT"]
+    assert adapter.currentModel is original
+    app.doc.kind = 3
+    assert not (await adapter.validate_export(step)).is_success
+    assert len(app.closed) == 2 and adapter.currentModel is original
+    app.doc.kind = 1
+    app.opened.append(app.doc)
+    assert "new document" in (await adapter.validate_export(step)).error
+    assert len(app.closed) == 2
+    app.opened = [original]
+    app.CloseDoc = lambda title: None
+    assert "could not close" in (await adapter.validate_export(step)).error
+    app.ActivateDoc3 = lambda *a: None
+    assert "could not restore" in (await adapter.validate_export(step)).error
+    mesh = tmp_path / "a.stl"
+    mesh.write_text("vertex 1 0 0\nvertex 0 2 0\nvertex 0 0 3\nendfacet")
+    result = await adapter.validate_export(str(mesh), {"volume_mm3": 1})
+    assert result.data["matches"] and len(app.loaded) == 5
+
+
+@pytest.mark.asyncio
+async def test_retain_and_diagnostics(adapter, step):
+    app = adapter.swApp
+    app.code = 8
+    doc = app.doc
+    doc.sheets = [SimpleNamespace(Name="Sheet")]
+    result = await adapter.import_model(step)
+    assert result.data["warnings"] == ["The file is read-only."]
+    assert result.data["surface_bodies"] == 1
+    assert "did not knit" in result.data["problems"][-1]
+    assert "newly imported part" in (await adapter.import_model(step, bodies=[1])).error
+    app.opened = []
+    doc.SelectionManager = MagicMock()
+    doc.FeatureManager = MagicMock()
+    doc.ClearSelection2 = MagicMock()
+    doc.ForceRebuild3 = MagicMock()
+    body = doc.solids[0]
+    body.Select2 = MagicMock(return_value=False)
+    mi._retain(adapter, doc, [1, 2])
+    with pytest.raises(RuntimeError, match="selection"):
+        mi._retain(adapter, doc, ["Sheet"])
+    body.Select2.return_value = True
+    doc.FeatureManager.InsertDeleteBody2.return_value = None
+    with pytest.raises(RuntimeError, match="feature"):
+        mi._retain(adapter, doc, [2])
+    doc.FeatureManager.InsertDeleteBody2.return_value = object()
+    with pytest.raises(RuntimeError, match="unexpected"):
+        mi._retain(adapter, doc, [2])
+    doc.ForceRebuild3.side_effect = lambda top: doc.solids.clear()
+    result = await adapter.import_model(step, bodies=["Sheet"])
+    assert result.data["body_names"] == ["Sheet"] and result.data["volume_mm3"] == 0
+    doc.FeatureManager.InsertDeleteBody2.assert_called_with(False)

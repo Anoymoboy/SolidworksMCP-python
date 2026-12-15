@@ -12,6 +12,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `validate_export` checks STEP, IGES and Parasolid body counts and volume.
+  It checks STL volume directly from the triangles.
+- `import_model` reports solid and surface counts, volume and load problems.
+  Choose part bodies by name or index to keep only those bodies.
+
 ### Fixed
 
 - **check_interference tells overlaps apart.** Each one now has its box and
