@@ -1,8 +1,8 @@
 {
  "tools": {
-  "total": 374,
+  "total": 375,
   "by_level": {
-   "stable": 334,
+   "stable": 335,
    "beta": 22,
    "experimental": 8,
    "planned": 10
@@ -1668,6 +1668,13 @@
     "summary": "Insert a part or sub-assembly file into the active assembly at a position in mm."
    },
    {
+    "name": "insert_components",
+    "family": "modeling",
+    "level": "stable",
+    "reason": "",
+    "summary": "Insert 1 to 100 parts or assemblies and rebuild once."
+   },
+   {
     "name": "insert_forming_tool",
     "family": "sheet_metal",
     "level": "stable",
@@ -2635,7 +2642,7 @@
    "total": 2838
   },
   "api": {
-   "covered": 554,
+   "covered": 556,
    "total": 5985
   },
   "interfaces": [

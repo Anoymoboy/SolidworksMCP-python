@@ -1583,11 +1583,14 @@ class ConnectionPoolAdapter(SolidWorksAdapter):
         kind: str,
         points_mm: list[list[float]],
         offset_mm: float = 10.0,
+        arc_condition: str | list[str] | None = None,
     ) -> AdapterResult[dict[str, Any]]:
         """add_dimension using pool."""
         return await self._execute_with_pool(
             "add_dimension",
-            lambda adapter: adapter.add_dimension(view, kind, points_mm, offset_mm),
+            lambda adapter: adapter.add_dimension(
+                view, kind, points_mm, offset_mm, arc_condition
+            ),
         )
 
     async def auto_dimension_view(
@@ -2835,6 +2838,14 @@ class ConnectionPoolAdapter(SolidWorksAdapter):
 
     # Assembly operations
 
+    async def insert_components(
+        self, items: list[dict[str, Any]]
+    ) -> AdapterResult[dict[str, Any]]:
+        """Insert 1 to 100 components by origin and return their measured positions."""
+        return await self._execute_with_pool(
+            "insert_components", lambda adapter: adapter.insert_components(items)
+        )
+
     async def insert_component(
         self,
         file_path: str,
@@ -3343,10 +3354,12 @@ class ConnectionPoolAdapter(SolidWorksAdapter):
             ),
         )
 
-    async def list_mates(self) -> AdapterResult[dict[str, Any]]:
+    async def list_mates(
+        self, subassembly: str | None = None
+    ) -> AdapterResult[dict[str, Any]]:
         """list_mates using pool."""
         return await self._execute_with_pool(
-            "list_mates", lambda adapter: adapter.list_mates()
+            "list_mates", lambda adapter: adapter.list_mates(subassembly)
         )
 
     async def edit_mate(
@@ -3365,10 +3378,12 @@ class ConnectionPoolAdapter(SolidWorksAdapter):
             ),
         )
 
-    async def delete_mate(self, name: str) -> AdapterResult[dict[str, Any]]:
+    async def delete_mate(
+        self, name: str, subassembly: str | None = None
+    ) -> AdapterResult[dict[str, Any]]:
         """delete_mate using pool."""
         return await self._execute_with_pool(
-            "delete_mate", lambda adapter: adapter.delete_mate(name)
+            "delete_mate", lambda adapter: adapter.delete_mate(name, subassembly)
         )
 
     async def set_component_state(
@@ -3396,6 +3411,7 @@ class ConnectionPoolAdapter(SolidWorksAdapter):
         face_a: list[float] | None = None,
         face_b: list[float] | None = None,
         limits: list[float] | None = None,
+        subassembly: str | None = None,
     ) -> AdapterResult[dict[str, Any]]:
         """Add mate using pool.
 
@@ -3432,6 +3448,7 @@ class ConnectionPoolAdapter(SolidWorksAdapter):
                 face_a,
                 face_b,
                 limits,
+                subassembly,
             ),
         )
 
@@ -4824,12 +4841,14 @@ class ConnectionPoolAdapter(SolidWorksAdapter):
         self,
         view_name: str | None = None,
         include_hole_wizard: bool = True,
+        features: list[str] | None = None,
+        marked_only: bool | None = None,
     ) -> AdapterResult[dict[str, Any]]:
         """Bring model dimensions into drawing views using pool."""
         return await self._execute_with_pool(
             "insert_model_dimensions",
             lambda adapter: adapter.insert_model_dimensions(
-                view_name, include_hole_wizard
+                view_name, include_hole_wizard, features, marked_only
             ),
         )
 

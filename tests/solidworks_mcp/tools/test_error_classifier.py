@@ -30,6 +30,14 @@ def classifier() -> ErrorClassifier:
 @pytest.mark.parametrize(
     ("message", "expected"),
     [
+        ("arc_condition needs an arc endpoint.", "invalid_input"),
+        ("Give x_mm and y_mm together or use position_mm alone.", "invalid_input"),
+        (
+            "features must be a nonempty list of feature or sketch names.",
+            "invalid_input",
+        ),
+        ("Cannot remove imported dimension D1@Boss in Front.", "operation_failed"),
+        ("Arc condition failed at endpoint 1.", "operation_failed"),
         (
             "COM error in add_line: (-2147023174, 'The RPC server is unavailable.', None, None)",
             "solidworks_unavailable",

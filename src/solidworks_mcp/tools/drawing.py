@@ -67,6 +67,7 @@ class AddDimensionInput(CompatInput):
         view (str): The view to dimension in.
         kind (str): The kind of dimension.
         points_mm (list[list[float]]): Model points on the edges or vertices.
+        arc_condition (str | list[str] | None): One setting or one per end.
         offset_mm (float): How far the text sits from the geometry.
     """
 
@@ -80,6 +81,10 @@ class AddDimensionInput(CompatInput):
         description="Model points [x, y, z] in mm on the edges or vertices to "
         "dimension (list_edges reports them), e.g. [[0, 20, 10], [60, 20, 10]]"
     )
+    arc_condition: str | list[str] | None = Field(
+        default=None,
+        description="Linear distances only. Use center (default), min or max for all arcs, or two settings in endpoint order. Use center for a straight edge.",
+    )
     offset_mm: float = Field(
         default=10.0,
         gt=0,
@@ -90,6 +95,7 @@ class AddDimensionInput(CompatInput):
         self.view = _dv.view_name(self.view)
         self.kind = _dv.choice(self.kind, _dd.KINDS, "kind")
         self.points_mm = _dd.points_for(self.kind, self.points_mm)
+        _dd.arc_settings(self.kind, self.arc_condition)
 
 
 class AutoDimensionViewInput(CompatInput):
@@ -761,6 +767,8 @@ class EditDrawingAnnotationInput(CompatInput):
         name (str): The annotation's name.
         view (str | None): Its view, when names repeat.
         text (str | None): A note's new text.
+        x_mm (float | None): Sheet x coordinate.
+        y_mm (float | None): Sheet y coordinate.
         position_mm (list[float] | None): Where to move it on the sheet.
         prefix (str | None): Dimension text before the value.
         suffix (str | None): Dimension text after the value.
@@ -776,6 +784,12 @@ class EditDrawingAnnotationInput(CompatInput):
         default=None,
         description="Its view (a sheet note's view is the sheet, e.g. 'Sheet1'); "
         "needed only when views share the name",
+    )
+    x_mm: float | None = Field(
+        default=None, description="Sheet x in mm from the left. Give y_mm too."
+    )
+    y_mm: float | None = Field(
+        default=None, description="Sheet y in mm from the bottom. Give x_mm too."
     )
     text: str | None = Field(default=None, description="A note's new text")
     position_mm: list[float] | None = Field(
@@ -805,6 +819,12 @@ class EditDrawingAnnotationInput(CompatInput):
         }
 
     def model_post_init(self, __context: Any) -> None:
+        if self.x_mm is not None or self.y_mm is not None:
+            if self.x_mm is None or self.y_mm is None or self.position_mm is not None:
+                raise ValueError(
+                    "Give x_mm and y_mm together or use position_mm alone."
+                )
+            self.position_mm = [self.x_mm, self.y_mm]
         _da.edit_request(
             self.name, self.view, self.text, self.position_mm, self.dimension_text()
         )
@@ -1184,7 +1204,9 @@ async def register_drawing_tools(
 
         Give the `view` and model points (mm, as `list_edges` reports them) on
         the edges or vertices: two for a distance or an angle, one on the
-        circle or arc for a diameter or radius. The dimension reads the model,
+        circle or arc for a diameter or radius. For a distance, give `arc_condition`
+        as center, min or max for all arcs or as a pair in endpoint order.
+        The dimension reads the model,
         so its value is read back. `insert_model_dimensions` brings in the
         model's own dimensions; use this for what they miss. Needs: an active
         drawing with the view. Changes: adds a dimension. Returns: `data` with
@@ -1207,7 +1229,11 @@ async def register_drawing_tools(
             "added.",
         )
         result = await adapter.add_dimension(
-            input_data.view, input_data.kind, input_data.points_mm, input_data.offset_mm
+            input_data.view,
+            input_data.kind,
+            input_data.points_mm,
+            input_data.offset_mm,
+            input_data.arc_condition,
         )
         require_success(result, "Failed to add the dimension")
         data = result.data or {}
@@ -2051,6 +2077,8 @@ async def register_drawing_tools(
     ) -> dict[str, Any]:
         """Change a drawing note's text, a dimension's prefix, suffix or callouts, or move either on the sheet.
 
+        Move one named annotation with `x_mm` and `y_mm` or `position_mm`.
+        Moves return `old_position_mm` and `new_position_mm` in sheet coordinates.
         Name it as `analyze_drawing_annotations` lists it. A dimension's value
         follows the model: change it there with `set_dimension`. The sheet
         format's own items are left to `update_title_block`. Needs: an

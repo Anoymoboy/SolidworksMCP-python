@@ -136,9 +136,8 @@ async def test_base_default_sketch_helpers_return_error() -> None:
     result = await adapter.add_sketch_constraint("e1", None, "coincident")
     assert result.status == AdapterResultStatus.ERROR
 
-    result = await adapter.add_sketch_dimension("e1", None, "length", 5.0)
-    assert result.status == AdapterResultStatus.ERROR
-    assert "add_sketch_dimension" in (result.error or "")
+    result = await adapter.add_sketch_dimension("e1", None, "length", 25)
+    assert result.is_error and "add_sketch_dimension" in result.error
 
     result = await adapter.sketch_linear_pattern(["e1"], 1.0, 0.0, 5.0, 2)
     assert result.status == AdapterResultStatus.ERROR
@@ -1227,3 +1226,9 @@ async def test_base_defaults_report_missing_capability_drawing(capability: str) 
     assert capability in (result.error or ""), (
         f"the default for {capability} does not name the missing capability"
     )
+
+
+@pytest.mark.asyncio
+async def test_sketch_dimension_requires_an_implementation():
+    result = await _Adapter({}).add_sketch_dimension("Line1", None, "linear", 30.0)
+    assert result.error == "add_sketch_dimension is not implemented by this adapter"

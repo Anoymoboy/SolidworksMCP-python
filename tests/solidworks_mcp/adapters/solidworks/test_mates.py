@@ -532,6 +532,101 @@ def test_limit_requests_and_readback() -> None:
     assert limited["limits"] == {"min": 10.0, "max": 50.0}
 
 
+@pytest.fixture
+def wrist(asm: _Mixin, monkeypatch: pytest.MonkeyPatch) -> Any:
+    from unittest.mock import MagicMock
+
+    top = MagicMock()
+    top.GetTitle.return_value = "Arm"
+    child = asm.currentModel
+    child.Visible = False
+    child.GetPathName = lambda: "Wrist.SLDASM"
+    child.GetTitle = lambda: "Wrist"
+    child.Save3 = MagicMock(return_value=True)
+    comp = MagicMock()
+    comp.GetPathName.return_value = "Wrist.SLDASM"
+    comp.GetModelDoc2.return_value = child
+    comp.ReferencedConfiguration = "Default"
+    asm.currentModel = top
+    asm.swApp = MagicMock()
+    asm.swApp.OpenDoc6.return_value = child
+    asm.swApp.ActivateDoc3.side_effect = lambda title, *args: (
+        top if title == "Arm" else child
+    )
+    monkeypatch.setattr(io._sw_type_info, "flagged", lambda obj, *names: obj)
+    monkeypatch.setattr(io, "_find_components", lambda *args: {"Wrist-1": comp})
+    return asm, top, child, comp
+
+
+@pytest.mark.asyncio
+async def test_hidden_child_then_visible_child(wrist: Any) -> None:
+    asm, top, child, comp = wrist
+    comp.GetModelDoc2.return_value = None
+    listed = await asm.list_mates("Wrist-1")
+    assert listed.data["count"] == 3
+    asm.swApp.CloseDoc.assert_called_once_with("Wrist")
+    child.Save3.assert_not_called()
+    top.EditRebuild3.assert_not_called()
+    child.Visible = True
+    comp.GetModelDoc2.return_value = child
+    deleted = await asm.delete_mate("Distance1", "Wrist-1")
+    assert deleted.data["count"] == 2 and deleted.data["mated_in"] == "Wrist.SLDASM"
+    child.Save3.assert_called_once()
+    asm.swApp.CloseDoc.assert_called_once()
+    top.EditRebuild3.assert_called_once()
+    assert asm.currentModel is top
+
+
+@pytest.mark.parametrize(
+    ("failure", "reason"),
+    [
+        ("part", "saved subassembly"),
+        ("open", "Could not open"),
+        ("wrong", "Could not activate"),
+        ("config", "Activate configuration"),
+        ("save", "Could not save"),
+        ("read", "identify the new mate"),
+        ("restore", "restore Arm"),
+        ("rebuild", "rebuild Arm"),
+    ],
+)
+def test_scoped_edit_errors(wrist: Any, failure: str, reason: str) -> None:
+    asm, top, child, comp = wrist
+    if failure == "part":
+        comp.GetPathName.return_value = "block.sldprt"
+    if failure == "open":
+        asm.swApp.OpenDoc6.return_value = None
+    if failure == "wrong":
+        child.GetPathName = lambda: "other.SLDASM"
+    if failure == "config":
+        comp.ReferencedConfiguration = "B"
+    if failure == "save":
+        child.Save3.return_value = False
+    if failure == "restore":
+        asm.swApp.ActivateDoc3.side_effect = [child, None]
+    if failure == "rebuild":
+        top.EditRebuild3.return_value = False
+    with pytest.raises((RuntimeError, ValueError), match=reason):
+        mt.scoped_mate(asm, "add_mate", "Wrist-1", dict)
+    assert asm.currentModel is top
+    asm.swApp.CloseDoc.assert_not_called()
+
+
+def test_local_add_reads_new_feature(wrist: Any) -> None:
+    asm, top, child, _ = wrist
+    feature = child.group.subs.pop(1)
+
+    def add() -> dict[str, Any]:
+        assert asm.currentModel is child
+        child.group.subs.append(feature)
+        return {"mate_type": "distance"}
+
+    result = mt.scoped_mate(asm, "add_mate", "Wrist-1", add)
+    assert result["readback"]["distance_mm"] == 15
+    assert result["name"] == "Distance1"
+    assert asm.currentModel is top
+
+
 @pytest.mark.asyncio
 async def test_sweep_rebuilds_and_restores_active_only(asm: _Mixin) -> None:
     from unittest.mock import AsyncMock

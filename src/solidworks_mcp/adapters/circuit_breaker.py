@@ -1924,16 +1924,20 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
         kind: str,
         points_mm: list[list[float]],
         offset_mm: float = 10.0,
+        arc_condition: str | list[str] | None = None,
     ) -> AdapterResult[dict[str, Any]]:
         """add_dimension through circuit breaker."""
         return await self._execute_with_circuit_breaker(
             "add_dimension",
-            lambda: self.adapter.add_dimension(view, kind, points_mm, offset_mm),
+            lambda: self.adapter.add_dimension(
+                view, kind, points_mm, offset_mm, arc_condition
+            ),
             input_dict={
                 "view": view,
                 "kind": kind,
                 "points_mm": points_mm,
                 "offset_mm": offset_mm,
+                "arc_condition": arc_condition,
             },
             error_results_are_failures=False,
         )
@@ -3423,6 +3427,17 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
 
     # Assembly operations
 
+    async def insert_components(
+        self, items: list[dict[str, Any]]
+    ) -> AdapterResult[dict[str, Any]]:
+        """Insert 1 to 100 components by origin and return their measured positions."""
+        return await self._execute_with_circuit_breaker(
+            "insert_components",
+            lambda: self.adapter.insert_components(items),
+            input_dict={"items": items},
+            error_results_are_failures=False,
+        )
+
     async def insert_component(
         self,
         file_path: str,
@@ -4061,11 +4076,13 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
             error_results_are_failures=False,
         )
 
-    async def list_mates(self) -> AdapterResult[dict[str, Any]]:
+    async def list_mates(
+        self, subassembly: str | None = None
+    ) -> AdapterResult[dict[str, Any]]:
         """list_mates through circuit breaker."""
         return await self._execute_with_circuit_breaker(
             "list_mates",
-            lambda: self.adapter.list_mates(),
+            lambda: self.adapter.list_mates(subassembly),
             error_results_are_failures=False,
         )
 
@@ -4093,12 +4110,14 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
             error_results_are_failures=False,
         )
 
-    async def delete_mate(self, name: str) -> AdapterResult[dict[str, Any]]:
+    async def delete_mate(
+        self, name: str, subassembly: str | None = None
+    ) -> AdapterResult[dict[str, Any]]:
         """delete_mate through circuit breaker."""
         return await self._execute_with_circuit_breaker(
             "delete_mate",
-            lambda: self.adapter.delete_mate(name),
-            input_dict={"name": name},
+            lambda: self.adapter.delete_mate(name, subassembly),
+            input_dict={"name": name, "subassembly": subassembly},
             error_results_are_failures=False,
         )
 
@@ -4128,6 +4147,7 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
         face_a: list[float] | None = None,
         face_b: list[float] | None = None,
         limits: list[float] | None = None,
+        subassembly: str | None = None,
     ) -> AdapterResult[dict[str, Any]]:
         """Add mate through circuit breaker.
 
@@ -4164,6 +4184,7 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
                 face_a,
                 face_b,
                 limits,
+                subassembly,
             ),
             input_dict={
                 "component_a": component_a,
@@ -4177,6 +4198,7 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
                 "face_a": face_a,
                 "face_b": face_b,
                 "limits": limits,
+                "subassembly": subassembly,
             },
         )
 
@@ -6105,16 +6127,20 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
         self,
         view_name: str | None = None,
         include_hole_wizard: bool = True,
+        features: list[str] | None = None,
+        marked_only: bool | None = None,
     ) -> AdapterResult[dict[str, Any]]:
         """Bring model dimensions into drawing views through circuit breaker."""
         return await self._execute_with_circuit_breaker(
             "insert_model_dimensions",
             lambda: self.adapter.insert_model_dimensions(
-                view_name, include_hole_wizard
+                view_name, include_hole_wizard, features, marked_only
             ),
             input_dict={
                 "view_name": view_name,
                 "include_hole_wizard": include_hole_wizard,
+                "features": features,
+                "marked_only": marked_only,
             },
         )
 

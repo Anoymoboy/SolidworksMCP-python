@@ -269,6 +269,8 @@ Extends `IModelDoc2` for assemblies: component insertion, mating, explode views,
 
 | Operation | Status | Tool / Notes |
 |---|---|---|
+| Batch insert (`AddComponent4`, `AddComponent5`, `Transform2`, `FixComponent`, `UnfixComponent`, `EditRebuild3`) | Implemented | `insert_components` (1 to 100 origins with readback) |
+| Sub-assembly mates (`GetModelDoc2`, `OpenDoc6`, `ActivateDoc3`, `Save3`, `CloseDoc`) | Implemented | `add_mate`, `list_mates`, `delete_mate` with `subassembly` |
 | `AddComponent5` — insert component | Implemented | `insert_component` (`rotation`, `anchor`) |
 | `IComponent2.Transform2` — read and set placement | Implemented | `get_component_transform`, `set_component_transform` |
 | Component configuration (`AddComponent4` config name, `IComponent2.ReferencedConfiguration`) | Implemented | `insert_component` (`configuration`), `set_component_configuration` |
@@ -318,6 +320,9 @@ Extends `IModelDoc2` for drawings: sheets, views, annotations, BOM tables, revis
 | Move/align views (`IView::Position`, `AlignWithView`) | Implemented | `move_drawing_view`, `align_drawing_view` |
 | Break view | **Covered** | `create_break_view` (break lines between two model points; read back by how much the view shortens). Broken-out sections remain |
 | Crop view | **Covered** | `crop_view` (a circle around a model point) |
+| Move one annotation and read both positions (`IAnnotation::SetPosition2`, `GetPosition`) | Implemented | `edit_drawing_annotation` |
+| Filter imported dimensions (`IDrawingDoc::InsertModelAnnotations3`, `IDimension::FullName`, `DeleteSelection2`) | Implemented | `insert_model_dimensions` |
+| Linear arc ends (`IDimension::SetArcEndCondition`, `GetArcEndCondition`) | Implemented | `add_dimension` |
 | Dimension in drawing (`AddDimension2`) | Implemented | `add_dimension` (not in detail views) |
 | Auto-dimension (`AutoDimension`) | Implemented | `auto_dimension_view` (baseline, chain, ordinate) |
 | Geometric tolerance (FCF) | Implemented | `add_gtol` |

@@ -43,10 +43,12 @@ async def test_edit_and_delete() -> None:
         "name": "DetailItem1",
         "type": "note",
         "position_mm": [30.0, 40.0],
+        "old_position_mm": [10.0, 10.0],
+        "new_position_mm": [30.0, 40.0],
         "text": "EDITED",
     }
     assert dim.data["dimension_text"]["suffix"] == " TYP"
-    assert dim.data["position_mm"] is None
+    assert dim.data["position_mm"] == [100, 180]
     assert gone.data["deleted"] == {
         "view": "Sheet1",
         "name": "DetailItem1",

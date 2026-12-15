@@ -66,6 +66,15 @@ async def test_the_tools(mcp_server, mock_adapter, mock_config) -> None:  # noqa
         {"view": "Drawing View1", "point_mm": [0, 20, 10]}
     )
 
+    arc = await tools["add_dimension"](
+        {
+            "view": "Drawing View1",
+            "kind": "horizontal",
+            "points_mm": [[0, 20, 10], [30, 25, 10]],
+            "arc_condition": "max",
+        }
+    )
+    assert arc["data"]["value"] == 35
     assert width["message"] == "Added linear dimension 60 (60.0 mm) in Drawing View1"
     assert auto["message"] == "Added 2 dimensions to Drawing View1: 60, 40"
     assert callout["message"] == "Added hole callout ⌀10 THRU in Drawing View1"

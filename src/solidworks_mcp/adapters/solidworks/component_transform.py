@@ -243,7 +243,12 @@ def part_center(adapter: Any, component: Any) -> list[float] | None:
 
 
 def write_placement(
-    adapter: Any, component: Any, matrix: Matrix, origin_mm: list[float]
+    adapter: Any,
+    component: Any,
+    matrix: Matrix,
+    origin_mm: list[float],
+    *,
+    rebuild: bool = True,
 ) -> None:
     """Set the component's ``Transform2`` and rebuild the assembly."""
     from .com_utils import flag
@@ -256,6 +261,8 @@ def write_placement(
     if transform is None:
         raise RuntimeError("SOLIDWORKS would not make the placement transform.")
     component.Transform2 = transform
+    if not rebuild:
+        return
     model = _sw_type_info.flagged(adapter.currentModel, "IModelDoc2")
     adapter._attempt(lambda: model.EditRebuild3(), default=None)
 

@@ -13,6 +13,7 @@ from fastmcp import FastMCP
 from pydantic import Field, field_validator
 
 from ..adapters.base import SolidWorksAdapter
+from ..adapters.solidworks.documentation import feature_names
 from .input_compat import CompatInput
 from .tool_boundary import (
     normalize_input,
@@ -27,6 +28,8 @@ class InsertModelDimensionsInput(CompatInput):
 
     Attributes:
         view_name (str | None): One view, or every view when omitted.
+        features (list[str] | None): Feature or sketch owners.
+        marked_only (bool | None): Import only marked dimensions when true.
         include_hole_wizard (bool): Also import Hole Wizard location dims.
     """
 
@@ -38,6 +41,18 @@ class InsertModelDimensionsInput(CompatInput):
     include_hole_wizard: bool = Field(
         default=True, description="Also import Hole Wizard location dimensions"
     )
+
+    features: list[str] | None = Field(
+        default=None,
+        description="Keep only these dimension owners, e.g. Sketch1 or Boss-Extrude1.",
+    )
+    marked_only: bool | None = Field(
+        default=None,
+        description="True for marked dimensions only. False includes unmarked dimensions. Omit both filters for the original import and automatic fallback.",
+    )
+
+    def model_post_init(self, __context: Any) -> None:
+        feature_names(self.features)
 
 
 class ArrangeDimensionsInput(CompatInput):
@@ -280,14 +295,14 @@ async def register_drawing_automation_tools(
     ) -> dict[str, Any]:
         """Bring the model's dimensions into the active drawing's views, each dimension shown once.
 
-        Imports the model's "marked for drawing" dimensions view by view; a repeat in a
+        Imports model dimensions by feature or marking. A repeat in a
         later view is deleted. Pictorial views (isometric, dimetric, trimetric) are
-        skipped unless named. Falls back to SolidWorks AutoDimension only when nothing
+        skipped unless named. Only unfiltered calls fall back to AutoDimension if nothing
         could be imported. SolidWorks places them inside the views, so run
         `arrange_dimensions` next. Needs: an open, active drawing with views. Changes:
         adds dimensions to the views. Returns: `data` with per-view `views`
         (before/after counts, `duplicates_removed`), `dimensions_added`,
-        `unique_dimensions`, `skipped_pictorial_views` and the `method` used. An unknown
+        `inserted_names`, `removed_count`, `unique_dimensions`, `skipped_pictorial_views` and the `method` used. An unknown
         view is `not_found`.
 
         Args:
@@ -300,7 +315,10 @@ async def register_drawing_automation_tools(
         input_data = normalize_input(input_data, InsertModelDimensionsInput)
         _supports("insert_model_dimensions")
         result = await adapter.insert_model_dimensions(
-            input_data.view_name, input_data.include_hole_wizard
+            input_data.view_name,
+            input_data.include_hole_wizard,
+            input_data.features,
+            input_data.marked_only,
         )
         require_success(result, context="Failed to insert model dimensions")
         data = result.data or {}
