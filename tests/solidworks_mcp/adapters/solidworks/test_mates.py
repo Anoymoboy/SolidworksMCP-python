@@ -15,6 +15,7 @@ from typing import Any
 import pytest
 
 from solidworks_mcp.adapters.base import AdapterResult, AdapterResultStatus
+from solidworks_mcp.adapters.solidworks import configurations as cf
 from solidworks_mcp.adapters.solidworks import io
 from solidworks_mcp.adapters.solidworks import mates as mt
 
@@ -80,14 +81,34 @@ def test_describe_and_messages() -> None:
 # ---- fake COM ----------------------------------------------------------------------
 
 
+#: The fake assembly's active configuration (a mate value can differ per one).
+_ACTIVE = ["Default"]
+
+
 class _Dim:
     def __init__(self, value: float) -> None:
-        self.SystemValue = value
+        self.base = value
+        self.by_config: dict[str, float] = {}
         self.calls: list[Any] = []
+        self.ignore_named = False
+
+    @property
+    def SystemValue(self) -> float:  # noqa: N802
+        return self.by_config.get(_ACTIVE[0], self.base)
+
+    @SystemValue.setter
+    def SystemValue(self, value: float) -> None:  # noqa: N802
+        self.base = value
 
     def SetSystemValue3(self, value: float, where: int, configs: Any) -> int:  # noqa: N802
         self.calls.append((round(value, 6), where))
-        self.SystemValue = value
+        if where == 2:
+            self.base, self.by_config = value, {}
+        elif where == 1:
+            self.by_config[_ACTIVE[0]] = value
+        elif not self.ignore_named:
+            for config in configs:
+                self.by_config[config] = value
         return 0
 
 
@@ -175,7 +196,19 @@ class _Feature:
         return self.selectable
 
 
+class _Config:
+    @property
+    def Name(self) -> str:  # noqa: N802
+        return _ACTIVE[0]
+
+
+class _Manager:
+    ActiveConfiguration = _Config()
+
+
 class _Assembly:
+    ConfigurationManager = _Manager()
+
     def __init__(self) -> None:
         self.group = _Feature(self, "Mates", "MateGroup")
         self.tree = [_Feature(self, "Origin", "OriginProfileFeature"), self.group]
@@ -190,6 +223,18 @@ class _Assembly:
         self.rebuild_ok = True
         self.keep = False
         self.position = 5.0
+
+        self.configs = ["Default", "PoseB"]
+        self.show_ok = True
+
+    def GetConfigurationNames(self) -> list[str]:  # noqa: N802
+        return list(self.configs)
+
+    def ShowConfiguration2(self, name: str) -> bool:  # noqa: N802
+        if self.show_ok and name in self.configs:
+            _ACTIVE[0] = name
+            return True
+        return False
 
     def FirstFeature(self) -> Any:  # noqa: N802
         return self.tree[0]
@@ -234,6 +279,8 @@ def asm(monkeypatch: pytest.MonkeyPatch) -> _Mixin:
     )
     monkeypatch.setattr(io, "_doc_type", lambda adapter: 2)
     monkeypatch.setattr(mt, "_null", lambda: "<null dispatch>")
+    monkeypatch.setattr(cf, "_names_variant", lambda names: list(names))
+    _ACTIVE[0] = "Default"
     monkeypatch.setattr(
         io,
         "_component_transforms",
@@ -287,6 +334,71 @@ async def test_edit_a_distance_an_angle_and_a_flip(asm: _Mixin) -> None:
     assert back.data["mate"]["alignment"] == "aligned"
     side = await asm.edit_mate("Angle1", flip=True)
     assert side.data["mate"]["flipped"] is True
+
+
+def test_mate_scope() -> None:
+    assert mt.mate_scope(None, False) == ("all", [])
+    assert mt.mate_scope(None, True) == ("all", [])
+    assert mt.mate_scope("all", True) == ("all", [])
+    assert mt.mate_scope("this", False) == ("this", [])
+    assert mt.mate_scope(["PoseB", "PoseB"], False) == ("named", ["PoseB"])
+    with pytest.raises(ValueError, match="flip turns the mate over in every"):
+        mt.mate_scope("this", True)
+    with pytest.raises(ValueError, match="configurations must be"):
+        mt.mate_scope(3, False)
+
+
+@pytest.mark.asyncio
+async def test_a_value_for_one_configuration(asm: _Mixin) -> None:
+    doc = asm.currentModel
+
+    this = await asm.edit_mate("Distance1", distance_mm=30, configurations="this")
+    named = await asm.edit_mate("Distance1", distance_mm=60, configurations=["poseb"])
+    angle = await asm.edit_mate("Angle1", angle_deg=45, configurations="PoseB")
+
+    assert this.data["scope"] == "this" and this.data["values"] == {"Default": 30.0}
+    assert this.data["active"] == "Default"
+    assert doc.distance.dim.calls == [(0.03, 1), (0.06, 3)]
+    assert named.data["values"] == {"PoseB": 60.0}
+    assert named.data["mate"]["distance_mm"] == 30.0  # Default is still active
+    assert doc.distance.dim.by_config == {"Default": 0.03, "PoseB": 0.06}
+    assert angle.data["values"] == {"PoseB": pytest.approx(45.0)}
+    assert _ACTIVE[0] == "Default"
+
+
+@pytest.mark.asyncio
+async def test_a_value_for_one_configuration_refused(asm: _Mixin) -> None:
+    doc = asm.currentModel
+
+    unknown = await asm.edit_mate("Distance1", distance_mm=30, configurations="Nope")
+    flip = await asm.edit_mate("Distance1", flip=True, configurations="this")
+    doc.distance.dim.ignore_named = True
+    ignored = await asm.edit_mate("Distance1", distance_mm=30, configurations="PoseB")
+    doc.distance.dim.ignore_named = False
+    doc.rebuild_ok = False
+    put_back = await asm.edit_mate("Distance1", distance_mm=30, configurations="PoseB")
+    doc.rebuild_ok = True
+    doc.show_ok = False
+    stuck = await asm.edit_mate("Distance1", distance_mm=30, configurations="PoseB")
+
+    assert "No configuration named 'Nope'" in (unknown.error or "")
+    assert "flip turns the mate over" in (flip.error or "")
+    assert "was set to 30.0 but reads back PoseB: 15.0." in (ignored.error or "")
+    assert "could not be rebuilt" in (put_back.error or "")
+    assert doc.distance.dim.by_config == {"PoseB": pytest.approx(0.015)}
+    assert "did not activate configuration 'PoseB'" in (stuck.error or "")
+    assert _ACTIVE[0] == "Default"
+
+
+@pytest.mark.asyncio
+async def test_a_value_in_the_active_configuration_put_back(asm: _Mixin) -> None:
+    doc = asm.currentModel
+    doc.rebuild_ok = False
+
+    result = await asm.edit_mate("Distance1", distance_mm=30, configurations="this")
+
+    assert "could not be rebuilt" in (result.error or "")
+    assert doc.distance.dim.by_config == {"Default": pytest.approx(0.015)}
 
 
 @pytest.mark.asyncio

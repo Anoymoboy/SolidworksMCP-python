@@ -5766,6 +5766,51 @@ class MockSolidWorksAdapter(
             placed = (_ct.rotation_matrix([0.0, 0.0, 0.0]), [-20.0, -15.0, -10.0])
         return name, placed
 
+    async def verify_configuration_poses(
+        self, tolerance_mm: float | None = None
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mock: a saved assembly reopens with every pose as it was."""
+        from .solidworks import component_transform as _ct
+        from .solidworks import poses as _ps
+
+        try:
+            tolerance = _ps.tolerance_request(tolerance_mm)
+        except ValueError as exc:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
+        guard = self._mock_doc_error({"Assembly"}, "verify_configuration_poses")
+        if guard is not None:
+            return guard
+        path = getattr(self._current_model, "path", None)
+        if not path:
+            return AdapterResult(
+                status=AdapterResultStatus.ERROR,
+                error="The assembly has never been saved: save it first "
+                "(save_file); its poses are checked by reopening the file.",
+            )
+        configs = self._mock_configs()
+        shown = {}
+        for name in self._components:
+            _, (matrix, origin) = self._mock_component(name)
+            placed = _ct.describe(matrix, origin, None)
+            shown[name] = {
+                "origin_mm": placed["origin_mm"],
+                "rotation_deg": placed["rotation_deg"],
+            }
+        self._operation_count += 1
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data={
+                "file": path,
+                "configurations": list(configs["names"]),
+                "reopened_in": configs["active"],
+                "active": configs["active"],
+                "tolerance_mm": tolerance,
+                "poses": {c: dict(shown) for c in configs["names"]},
+                "changed": {},
+                "all_match": True,
+            },
+        )
+
     async def set_component_configuration(
         self, component: str, configuration: str
     ) -> AdapterResult[dict[str, Any]]:
@@ -10553,18 +10598,32 @@ class MockSolidWorksAdapter(
         distance_mm: float | None = None,
         angle_deg: float | None = None,
         flip: bool = False,
+        configurations: Any = None,
     ) -> AdapterResult[dict[str, Any]]:
         """Mock changing a mate's distance or angle, or flipping it."""
+        from .solidworks import configurations as _cf
         from .solidworks import mates as _mt
 
         try:
             wanted = _mt.mate_name(name)
             distance, angle, flipping = _mt.edit_request(distance_mm, angle_deg, flip)
+            scope, asked = _mt.mate_scope(configurations, flipping)
         except ValueError as exc:
             return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
         mate = self._mock_find_mate("edit_mate", wanted)
         if isinstance(mate, AdapterResult):
             return mate
+        configs = self._mock_configs()
+        try:
+            targets = {
+                "this": [configs["active"]],
+                "all": [],
+                "named": [],
+            }[scope] or (
+                _cf.resolve_names(asked, configs["names"]) if scope == "named" else []
+            )
+        except LookupError as exc:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
         before = self._mock_mate_view(mate)
         for value, kind in ((distance, "distance"), (angle, "angle")):
             if value is not None and mate["mate_type"] != kind:
@@ -10583,15 +10642,18 @@ class MockSolidWorksAdapter(
         elif flipping:
             mate["flipped"] = not mate["flipped"]
         self._operation_count += 1
-        return AdapterResult(
-            status=AdapterResultStatus.SUCCESS,
-            data={
-                "mate": self._mock_mate_view(mate),
-                "before": before,
-                # The mock has no geometry to move (see add_mate).
-                "moved_components": [],
-            },
-        )
+        data: dict[str, Any] = {
+            "mate": self._mock_mate_view(mate),
+            "before": before,
+            # The mock has no geometry to move (see add_mate).
+            "moved_components": [],
+            "scope": scope,
+            "active": configs["active"],
+        }
+        value = distance if distance is not None else angle
+        if value is not None and scope != "all":
+            data["values"] = dict.fromkeys(targets, value)
+        return AdapterResult(status=AdapterResultStatus.SUCCESS, data=data)
 
     async def delete_mate(self, name: str) -> AdapterResult[dict[str, Any]]:
         """Mock deleting a mate by name."""

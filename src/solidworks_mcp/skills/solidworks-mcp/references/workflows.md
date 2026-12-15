@@ -98,6 +98,12 @@ To turn a feature off without deleting it, `suppress_feature`. After
    `list_mates` shows the mates; `edit_mate` changes a distance or angle or
    flips a mate (the reply names the components that moved); `delete_mate`
    removes one.
+   Poses (an arm folded, extended): `add_configuration` for each, then, with
+   it active, `edit_mate` with `configurations: "this"` (a value in every
+   configuration gives them all the same pose) or `set_component_transform`
+   for a free component. Save the assembly and run
+   `verify_configuration_poses`: it reopens the file and compares every
+   configuration's placements and lists any component that moved.
    For an exploded view: `add_explode_step` (components, an axis such as
    `x` or `-z`, `distance_mm`), `list_explode_steps`, `set_exploded`
    (false to collapse) and `delete_explode_step`; `auto_explode` lets

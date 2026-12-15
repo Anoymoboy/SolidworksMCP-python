@@ -11,7 +11,7 @@ from solidworks_mcp.adapters.circuit_breaker import CircuitBreakerAdapter
 
 _CALLS: dict[str, tuple[Any, ...]] = {
     "list_mates": (),
-    "edit_mate": ("Distance1", 30, None, True),
+    "edit_mate": ("Distance1", 30, None, True, "this"),
     "delete_mate": ("Distance1",),
 }
 

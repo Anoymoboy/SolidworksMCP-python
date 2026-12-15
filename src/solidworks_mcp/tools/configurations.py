@@ -18,6 +18,7 @@ from ..adapters.base import AdapterResult, SolidWorksAdapter
 from ..adapters.solidworks import configurations as _cf
 from ..adapters.solidworks import display_states as _ds
 from ..adapters.solidworks import equations as _eq
+from ..adapters.solidworks import poses as _ps
 from .input_compat import CompatInput
 from .tool_boundary import (
     normalize_input,
@@ -162,6 +163,23 @@ class EditEquationInput(EquationTargetInput):
         self.equation = _eq.equation_text(self.equation)
 
 
+class VerifyPosesInput(CompatInput):
+    """Input schema for checking an assembly's saved poses.
+
+    Attributes:
+        tolerance_mm (float | None): How far an origin may move and match.
+    """
+
+    tolerance_mm: float | None = Field(
+        default=None,
+        description="How far (mm) a component may sit from its saved place and "
+        "still match; default 0.01",
+    )
+
+    def model_post_init(self, __context: Any) -> None:
+        self.tolerance_mm = _ps.tolerance_request(self.tolerance_mm)
+
+
 def _reply(result: AdapterResult[Any], message: str) -> dict[str, Any]:
     return {
         "status": "success",
@@ -277,6 +295,36 @@ async def register_configuration_tools(
             f"Activated {data.get('name')} (was {data.get('previous')}): "
             f"{_listing(data)}",
         )
+
+    @mcp.tool()
+    async def verify_configuration_poses(
+        input_data: VerifyPosesInput | None = None,
+    ) -> dict[str, Any]:
+        """Save, close and reopen the active assembly, then check every configuration comes back in the pose it was saved in.
+
+        Use it after giving configurations their own poses (`edit_mate` with
+        `configurations`, or `set_component_transform` while a configuration
+        is active): a pose that only looked right before saving is not proof.
+        Each configuration's component placements are read before saving and
+        after reopening and compared. Needs: an assembly saved at least once.
+        Changes: saves the assembly; it is reopened, with the configuration
+        that was active active again. Returns: `data` with `file`,
+        `configurations`, `reopened_in`, `poses` (each configuration's
+        component `origin_mm` and `rotation_deg` after reopening), `changed`
+        (per configuration, the components that moved, saved against
+        reopened) and `all_match`.
+
+        Args:
+            input_data: optional `tolerance_mm` (default 0.01).
+
+        Returns:
+            dict[str, Any]: Each configuration's pose after reopening.
+        """
+        input_data = normalize_input(input_data or {}, VerifyPosesInput)
+        _supports("verify_configuration_poses")
+        result = await adapter.verify_configuration_poses(input_data.tolerance_mm)
+        require_success(result, context="Failed to check the saved poses")
+        return _reply(result, _ps.summary(result.data or {}))
 
     @mcp.tool()
     async def delete_configuration(
@@ -492,4 +540,4 @@ async def register_configuration_tools(
             f"Applied {data.get('name')} (was {data.get('previous')}): {_states(data)}",
         )
 
-    return 11
+    return 12

@@ -978,6 +978,35 @@ DEFAULT_RULES: tuple[ErrorRule, ...] = (
         ),
     ),
     ErrorRule(
+        error_type=INVALID_INPUT,
+        hint=(
+            "Saved poses: save the assembly once (save_file) before "
+            "verify_configuration_poses; tolerance_mm is a positive number."
+        ),
+        patterns=(
+            r"The assembly has never been saved: save it first",
+            r"tolerance_mm must be a positive number",
+            r"verify_configuration_poses needs an active assembly",
+            r"flip turns the mate over in every configuration",
+        ),
+    ),
+    ErrorRule(
+        error_type=OPERATION_FAILED,
+        hint=(
+            "Check the assembly saves and opens by hand (save_file, close_model, "
+            "open_model), then try verify_configuration_poses again."
+        ),
+        patterns=(r"Could not (save|close|reopen) .* to check its poses",),
+    ),
+    ErrorRule(
+        error_type=OPERATION_FAILED,
+        hint=(
+            "Another mate or an equation may hold the value; list_mates and "
+            "list_equations show what drives it."
+        ),
+        patterns=(r"was set to \S+ but reads back .*:",),
+    ),
+    ErrorRule(
         error_type=OPERATION_FAILED,
         hint="Rebuild the assembly (rebuild_model) and check its components load.",
         patterns=(

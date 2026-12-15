@@ -3048,6 +3048,23 @@ class SolidWorksAdapter(ABC):
         """
         return self._not_implemented("set_component_configuration")
 
+    async def verify_configuration_poses(
+        self, tolerance_mm: float | None = None
+    ) -> AdapterResult[dict[str, Any]]:
+        """Save, close and reopen the active assembly, then compare each configuration's pose.
+
+        Args:
+            tolerance_mm (float | None): How far (mm) a component's origin may
+                move and still count as the same place; default 0.01.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``file``, ``configurations``,
+            ``reopened_in``, ``active``, ``poses`` (configuration to
+            component to ``origin_mm`` and ``rotation_deg``, after
+            reopening), ``changed`` and ``all_match``.
+        """
+        return self._not_implemented("verify_configuration_poses")
+
     async def get_component_transform(
         self, component: str
     ) -> AdapterResult[dict[str, Any]]:
@@ -3367,12 +3384,19 @@ class SolidWorksAdapter(ABC):
         distance_mm: float | None = None,
         angle_deg: float | None = None,
         flip: bool = False,
+        configurations: Any = None,
     ) -> AdapterResult[dict[str, Any]]:
         """Change a distance or angle mate's value, or flip its alignment.
 
+        Args:
+            configurations: Where the new value applies: None or ``"all"``
+                every configuration, ``"this"`` the active one, or a name or
+                list of names. A flip always applies to every configuration.
+
         Returns:
             AdapterResult[dict[str, Any]]: The ``mate`` read back, ``before``,
-            and ``moved_components``.
+            ``moved_components``, ``scope``, ``active`` and (unless every
+            configuration) the ``values`` read back in each one.
         """
         return self._not_implemented("edit_mate")
 

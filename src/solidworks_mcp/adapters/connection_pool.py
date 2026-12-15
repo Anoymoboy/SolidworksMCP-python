@@ -2748,6 +2748,15 @@ class ConnectionPoolAdapter(SolidWorksAdapter):
             ),
         )
 
+    async def verify_configuration_poses(
+        self, tolerance_mm: float | None = None
+    ) -> AdapterResult[dict[str, Any]]:
+        """verify_configuration_poses using pool."""
+        return await self._execute_with_pool(
+            "verify_configuration_poses",
+            lambda adapter: adapter.verify_configuration_poses(tolerance_mm),
+        )
+
     async def get_component_transform(
         self, component: str
     ) -> AdapterResult[dict[str, Any]]:
@@ -3150,11 +3159,14 @@ class ConnectionPoolAdapter(SolidWorksAdapter):
         distance_mm: float | None = None,
         angle_deg: float | None = None,
         flip: bool = False,
+        configurations: Any = None,
     ) -> AdapterResult[dict[str, Any]]:
         """edit_mate using pool."""
         return await self._execute_with_pool(
             "edit_mate",
-            lambda adapter: adapter.edit_mate(name, distance_mm, angle_deg, flip),
+            lambda adapter: adapter.edit_mate(
+                name, distance_mm, angle_deg, flip, configurations
+            ),
         )
 
     async def delete_mate(self, name: str) -> AdapterResult[dict[str, Any]]:

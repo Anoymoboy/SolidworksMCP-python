@@ -49,9 +49,13 @@ async def test_the_tools(mcp_server, mock_adapter, mock_config) -> None:  # noqa
 
     assert listed["message"] == "2 mate(s): Distance1 (distance), Angle1 (angle)"
     assert (
-        distance["message"] == "Set Distance1 to 30.0 mm, flipped False; moved nothing"
+        distance["message"]
+        == "Set Distance1 to 30.0 mm in every configuration, flipped False; "
+        "moved nothing"
     )
-    assert angle["message"].startswith("Set Angle1 to 45.0°, flipped True")
+    assert angle["message"].startswith(
+        "Set Angle1 to 45.0° in every configuration, flipped True"
+    )
     assert flipped["message"] == "Set Distance1 to 30.0 mm, flipped True; moved nothing"
     assert deleted["message"] == "Deleted Angle1; 1 mate(s) left"
     assert unknown["status"] == "error" and unknown["error_type"] == "not_found"
@@ -71,6 +75,32 @@ async def test_a_coincident_flip_has_no_value(
     assert flipped["message"] == (
         "Set Coincident1, alignment anti_aligned; moved nothing"
     )
+
+
+@pytest.mark.asyncio
+async def test_a_value_for_one_configuration(
+    mcp_server, mock_adapter, mock_config
+) -> None:  # noqa: ANN001
+    await register_modeling_tools(mcp_server, mock_adapter, mock_config)
+    tools: dict[str, Any] = {t.name: t.fn for t in await mcp_server.list_tools()}
+    await mock_adapter.create_assembly()
+    await mock_adapter.add_mate(
+        "a-1", "b-1", "Front Plane", "Front Plane", "distance", distance=15
+    )
+    await mock_adapter.add_configuration("PoseB")
+
+    this = await tools["edit_mate"](
+        {"name": "Distance1", "distance_mm": 60, "configurations": "this"}
+    )
+    flip = await tools["edit_mate"](
+        {"name": "Distance1", "flip": True, "configurations": ["PoseB"]}
+    )
+
+    assert this["message"] == (
+        "Set Distance1 to 60.0 mm in PoseB, flipped False; moved nothing"
+    )
+    assert this["data"]["values"] == {"PoseB": 60.0}
+    assert flip["status"] == "error" and flip["error_type"] == "invalid_input"
 
 
 def test_limit_fields_pair_up() -> None:
