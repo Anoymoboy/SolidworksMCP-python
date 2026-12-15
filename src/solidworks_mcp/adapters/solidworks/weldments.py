@@ -146,9 +146,7 @@ def check_3d_arc(
     return None
 
 
-def _arc_mismatch(
-    geometry: dict[str, Any], length_m: Any, radius_m: Any
-) -> str | None:
+def _arc_mismatch(geometry: dict[str, Any], length_m: Any, radius_m: Any) -> str | None:
     """How the arc SOLIDWORKS made differs from the three points, or ``None``.
 
     Unreadable values are not checked. Allowed: 0.01 mm or 0.1 %.

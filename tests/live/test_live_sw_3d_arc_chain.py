@@ -37,9 +37,7 @@ async def test_small_arcs_in_a_chain(scratch):
     adapter = scratch.adapter
     assert (await adapter.create_part(template=_part_template())).is_success
     assert (await adapter.create_3d_sketch()).is_success
-    assert (
-        await adapter.add_3d_line([-500, -500, -500], [500, 500, 500])
-    ).is_success
+    assert (await adapter.add_3d_line([-500, -500, -500], [500, 500, 500])).is_success
     _flag(adapter.currentModel, "ViewZoomtofit2").ViewZoomtofit2()
     replies = []
     for kind, *points in CHAIN:
