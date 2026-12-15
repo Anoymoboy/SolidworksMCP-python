@@ -813,7 +813,13 @@ def test_real_adapter_resolves_to_the_io_mixin() -> None:
     )
 
 
-CAPABILITIESOpenDocumentsCapability = ["list_open_documents", "activate_document"]
+CAPABILITIESOpenDocumentsCapability = [
+    "list_open_documents",
+    "activate_document",
+    "clear_selection",
+    "list_unsaved_documents",
+    "get_solidworks_health",
+]
 
 
 @pytest.mark.parametrize("capability", CAPABILITIESOpenDocumentsCapability)

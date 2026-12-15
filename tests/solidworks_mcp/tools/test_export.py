@@ -26,7 +26,7 @@ class TestExportTools:
     async def test_register_export_tools(self, mcp_server, mock_adapter, mock_config):
         """Test that export tools register correctly."""
         tool_count = await register_export_tools(mcp_server, mock_adapter, mock_config)
-        assert tool_count == 18
+        assert tool_count == 19
 
     @pytest.mark.asyncio
     async def test_export_step_success(self, mcp_server, mock_adapter, mock_config):
@@ -891,3 +891,34 @@ async def test_stl_volume_limit(mcp_server, mock_config, tmp_path):
     )
     assert failed["data"] == data
     assert path.exists()
+
+
+@pytest.mark.asyncio
+async def test_validate_export(mcp_server, mock_config, tmp_path):
+    from solidworks_mcp.adapters.mock_adapter import MockSolidWorksAdapter
+
+    adapter = MockSolidWorksAdapter({})
+    await adapter.connect()
+    await register_export_tools(mcp_server, adapter, mock_config)
+    validate = next(
+        t.fn for t in await mcp_server.list_tools() if t.name == "validate_export"
+    )
+    path = str(tmp_path / "block.step")
+    assert (await validate({"file_path": path}))["status"] == "error"
+    assert (await validate({"file_path": path, "expected": {"volume_mm3": 1}}))[
+        "status"
+    ] == "error"
+    await adapter.create_part()
+    await adapter.export_file(path, "step")
+    assert (await validate({"file_path": path}))["data"]["matches"]
+    mesh = str(tmp_path / "block.stl")
+    await adapter.export_file(mesh, "stl")
+    result = await validate({"file_path": mesh, "expected": {"volume_mm3": 12000}})
+    assert result["status"] == "success" and not result["data"]["matches"]
+    assert (
+        result["data"]["volume_error_pct"] == 100
+        and result["data"]["triangle_count"] == 12
+    )
+    assert (await validate({"file_path": path, "volume_tolerance_pct": -1}))[
+        "status"
+    ] == "error"

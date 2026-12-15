@@ -4,7 +4,7 @@ Open, save, and manage SolidWorks documents. Load parts and assemblies, save-as 
 
 > **Prerequisite:** SolidWorks running. File-write operations need writable output paths.
 
-**Total tools in this category: 23**
+**Total tools in this category: 26**
 
 ---
 
@@ -249,6 +249,14 @@ result back so you can check it, and `save_as` writes a `.sldprt` (or
 |-----------|------|----------|---------|-------------|
 | `file_path` | `str` | ✅ | — | The neutral file |
 | `save_as` | `str` | — | — | A `.sldprt` / `.sldasm` to save the import as |
+| `bodies` | list | — | All | Keep only these names or 1-based indexes in a newly imported part |
+
+The reply reports `solid_bodies`, `surface_bodies`, solid `volume_mm3`,
+`load_code`, translated `errors` and `warnings`, and `problems`. A surface-only
+part has zero solid volume. For parts, `body_names` lists solids first and
+then sheets. For example, `"bodies": [1]` keeps the first body. Check names
+when order matters. The tool verifies the remaining names before saving.
+For assemblies it totals component bodies and leaves the assembly intact.
 
 ```json
 {"file_path": "C:/supplier/bracket.step", "save_as": "C:/work/bracket.sldprt"}
@@ -417,6 +425,72 @@ Files are copied as saved: the tool refuses while one of them is open with unsav
 | `preview_image` | `str?` | Path to the isometric PNG preview, or `null` if export was skipped or failed |
 
 Measured live: a saved assembly of one part used twice packs into two files, and the copy's one reference reads back inside the new folder. SOLIDWORKS' own Pack and Go object lists only the top assembly through the API (pitfall #124), so this tool does not use it.
+
+---
+
+### `clear_selection`
+
+Clear all selection marks before exporting a whole model. This needs an active document.
+A successful call returns `selection_count` equal to zero. If items remain selected,
+finish the active command and retry before exporting.
+
+**Parameters:** none
+
+**Sample call:**
+
+```json
+{}
+```
+
+---
+
+### `list_unsaved_documents`
+
+Check for work to save before closing files or restarting SolidWorks. This read-only
+call leaves the active document and selection alone.
+
+**Parameters:** none
+
+**Sample call:**
+
+```json
+{}
+```
+
+**Response fields:**
+
+| Field | Description |
+|-------|-------------|
+| `documents` | Modified or never-saved files. Each has a `title`, `type`, `path`, `modified` and `never_saved`. An empty path means the document has never been saved. |
+| `count` | Number of documents in the list. |
+| `open_count` | All open documents, including clean files. |
+
+---
+
+### `get_solidworks_health`
+
+Check the running session before starting a large job. This read-only snapshot
+does not dismiss existing dialogs. A blocked COM call can delay the check itself.
+
+**Parameters:** none
+
+**Sample call:**
+
+```json
+{}
+```
+
+**Response fields:**
+
+| Field | Description |
+|-------|-------------|
+| `pid`, `revision` | SolidWorks process ID and revision. |
+| `working_set_mb`, `private_mb` | Resident and private memory in MB (1,048,576 bytes each). Unavailable readings are null. |
+| `responding`, `response_ms` | Whether SolidWorks answered and how long the revision call took. If the probe fails, the error includes these fields in `data`. |
+| `open_count`, `modified_count` | Open documents and those flagged as changed. A new blank file can have no changes. |
+| `active_document` | Active title, or null if no document is active. |
+| `dialog_open` | Whether this process has a modal dialog. Null if the process is unknown. |
+| `warnings` | Advice for a dialog, a response of at least one second, memory of at least 8 GB or missing memory readings. |
 
 ---
 

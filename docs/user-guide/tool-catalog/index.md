@@ -1,6 +1,6 @@
-# Tool Catalog — All 361 Tools
+# Tool Catalog — All 365 Tools
 
-This reference documents all **361 MCP tools** registered by the SolidWorks MCP server.
+This reference documents all **365 MCP tools** registered by the SolidWorks MCP server.
 Each section covers one functional category with parameter tables and copy-paste sample calls.
 
 ![Tool categories overview — 109 tools across 12 functional areas](../../assets/images/tool-categories-overview.svg)
@@ -21,8 +21,8 @@ Each section covers one functional category with parameter tables and copy-paste
 | [Weldment Tools](weldments.md) | 17 | 3D sketch lines and arcs, sketch lengths, the weldment profile library (and custom profiles saved into it), structural members (build, read, edit) with miter or butt corners, gaps and profile alignment, Trim/Extend, flat plane trims, many-member miters, end caps, gussets, one body's mass, cut list folders and the drawing cut list table. |
 | [Surfacing Tools](surfacing.md) | 22 | Splines in 3D sketches, curves through XYZ points, projected and composite curves, helixes; extruded, revolved, planar, swept, lofted, boundary, filled and offset surfaces, each reported with its area; knit (into solids), trim, untrim, extend and thicken; move, delete and fillet faces; cut with a surface; surface bodies listed with their open edges. |
 | [Analysis Tools](analysis.md) | 8 | Check a finished part or assembly against expected values, extract mass (per component too), volume, center of mass, inertia, interference and material metadata, and override the mass and centre of mass. |
-| [Export Tools](export.md) | 18 | Convert SolidWorks models to industry-standard interchange and manufacturing formats such as STEP, IGES, Parasolid, ACIS, STL, 3MF, AMF, IFC, VDA-FS, DWG, PDF, and images (with an on-screen section cut and a view set and read back), and print to an installed printer. |
-| [File Management Tools](file-management.md) | 23 | Open, save, and manage SolidWorks documents; import STEP, IGES and Parasolid files and DXF/DWG sketches; list and repair file references; load parts and assemblies, switch the active document, enumerate what's open, inspect model metadata, classify model families, and read the live UI selection. |
+| [Export Tools](export.md) | 19 | Convert SolidWorks models to industry-standard interchange and manufacturing formats such as STEP, IGES, Parasolid, ACIS, STL, 3MF, AMF, IFC, VDA-FS, DWG, PDF, and images (with an on-screen section cut and a view set and read back), and print to an installed printer. |
+| [File Management Tools](file-management.md) | 26 | Open, save, and manage SolidWorks documents; import STEP, IGES and Parasolid files and DXF/DWG sketches; list and repair file references; load parts and assemblies, switch the active document, enumerate what's open, inspect model metadata, classify model families, and read the live UI selection. |
 | [Automation Tools](automation.md) | 3 | Generate VBA code, batch file processing and document templates. |
 | [VBA Generation Tools](vba-generation.md) | 10 | Generate and execute VBA macro code for operations that exceed direct COM call complexity or require procedural automation. |
 | [Template Management Tools](template-management.md) | 2 | Create, extract, apply, compare, and manage SolidWorks document templates in a reusable library workflow. |

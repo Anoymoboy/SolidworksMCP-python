@@ -5,12 +5,15 @@ from __future__ import annotations
 import os
 from datetime import datetime
 from pathlib import Path
+from time import perf_counter
 from types import SimpleNamespace
 from typing import Any, cast
 
 from .. import sw_type_info as _sw_type_info
 from ..base import AdapterResult, AdapterResultStatus, MassProperties, SolidWorksModel
+from .dialog_watch import solidworks_dialogs
 from .face_selection import mate_entity_label
+from .session_tools import process_memory
 
 try:
     import pythoncom
@@ -582,16 +585,40 @@ def _interference_details(adapter: Any, interferences: Any) -> list[dict[str, An
                 name = adapter._attempt(lambda c=comp: c.Name2, default=None)
                 names.append(str(name) if name else "<unnamed>")
 
-        details.append(
-            {
-                "components": names,
-                "component_count": int(component_count)
-                if component_count
-                else len(names),
-                "volume_mm3": volume_mm3,
-            }
-        )
+        entry: dict[str, Any] = {
+            "components": names,
+            "component_count": int(component_count) if component_count else len(names),
+            "volume_mm3": volume_mm3,
+            # Bodies of one multibody part overlapping each other: SOLIDWORKS
+            # names the same component twice.
+            "within_one_component": len(names) > 1 and len(set(names)) == 1,
+            "is_fastener": bool(
+                adapter._attempt(lambda w=wrapped: w.IsFastener, default=False)
+            ),
+        }
+        entry.update(_overlap_box(adapter, wrapped))
+        details.append(entry)
     return details
+
+
+def _overlap_box(adapter: Any, interference: Any) -> dict[str, Any]:
+    """Where the overlap is: the box of ``GetInterferenceBody()``, in mm.
+
+    Measured live (SOLIDWORKS 2025): the body is the overlap volume in
+    assembly space, so two pairs between the same components (one multibody
+    part against another) are told apart by where they are.
+    """
+    _sw_type_info.flag_methods(interference, "IInterference")
+    body = adapter._attempt(lambda: interference.GetInterferenceBody(), default=None)
+    body = _as_com(adapter, body, "IBody2") if body is not None else None
+    box = adapter._attempt(lambda: list(body.GetBodyBox()), default=None)
+    if not box or len(box) != 6:
+        return {"box_mm": None, "center_mm": None}
+    mm = [round(float(v) * 1000, 4) for v in box]
+    return {
+        "box_mm": mm,
+        "center_mm": [round((mm[i] + mm[i + 3]) / 2, 4) for i in range(3)],
+    }
 
 
 def _component_pairs(adapter: Any, assembly: Any) -> list[tuple[str, Any]]:
@@ -941,6 +968,19 @@ def _coerce_dispatch_sequence(raw: Any) -> list[Any]:
     if isinstance(raw, (list, tuple)):
         return [d for d in raw if d is not None]
     return [raw]
+
+
+def _session_documents(app: Any) -> list[Any]:
+    """Wrap raw dispatches from GetDocuments and flag zero-argument methods."""
+    docs = _coerce_dispatch_sequence(app.GetDocuments())
+    raw_dispatch = getattr(_dynamic, "PyIDispatchType", ())
+    return [
+        _sw_type_info.flagged(
+            _dynamic.Dispatch(doc) if isinstance(doc, raw_dispatch) else doc,
+            "IModelDoc2",
+        )
+        for doc in docs
+    ]
 
 
 def _describe_open_document(
@@ -2149,6 +2189,132 @@ class SolidWorksIOMixin:
             AdapterResult[dict[str, Any]],
             adapter._handle_com_operation("get_model_info", _get_info),
         )
+
+    async def clear_selection(self) -> AdapterResult[dict[str, Any]]:
+        """Clear all selection marks on the actual active document."""
+        adapter = self._adapter(self)
+        if not adapter.is_connected():
+            return AdapterResult(
+                status=AdapterResultStatus.ERROR, error="Not connected to SolidWorks"
+            )
+
+        def clear() -> dict[str, Any]:
+            model = _sw_type_info.flagged(adapter.swApp.ActiveDoc, "IModelDoc2")
+            if model is None:
+                raise RuntimeError("No active document")
+            model.ClearSelection2(True)
+            manager = _sw_type_info.flagged(model.SelectionManager, "ISelectionMgr")
+            count = manager.GetSelectedObjectCount2(-1)
+            if count != 0:
+                raise RuntimeError(
+                    f"Selection did not clear (remaining count: {count})"
+                )
+            return {"selection_count": count}
+
+        return cast(
+            AdapterResult[dict[str, Any]],
+            adapter._handle_com_operation("clear_selection", clear),
+        )
+
+    async def list_unsaved_documents(self) -> AdapterResult[dict[str, Any]]:
+        """Read save flags without activating or changing any document."""
+        adapter = self._adapter(self)
+        if not adapter.is_connected():
+            return AdapterResult(
+                status=AdapterResultStatus.ERROR, error="Not connected to SolidWorks"
+            )
+
+        def unsaved() -> dict[str, Any]:
+            app = _sw_type_info.flagged(adapter.swApp, "ISldWorks")
+            docs = _session_documents(app)
+            pending = []
+            for doc in docs:
+                path = doc.GetPathName() or ""
+                modified = bool(doc.GetSaveFlag())
+                if modified or not path:
+                    pending.append(
+                        {
+                            "title": doc.GetTitle(),
+                            "path": path,
+                            "type": _DOC_TYPE_NAMES.get(doc.GetType(), "Unknown"),
+                            "modified": modified,
+                            "never_saved": not path,
+                        }
+                    )
+            return {
+                "documents": pending,
+                "count": len(pending),
+                "open_count": len(docs),
+            }
+
+        return cast(
+            AdapterResult[dict[str, Any]],
+            adapter._handle_com_operation("list_unsaved_documents", unsaved),
+        )
+
+    async def get_solidworks_health(self) -> AdapterResult[dict[str, Any]]:
+        """Time one COM round trip separately from document and memory reads."""
+        adapter = self._adapter(self)
+        if not adapter.is_connected():
+            return AdapterResult(
+                status=AdapterResultStatus.ERROR, error="Not connected to SolidWorks"
+            )
+
+        # Preserve the ping result if the probe or a later document read fails.
+        probe: dict[str, Any] = {}
+
+        def health() -> dict[str, Any]:
+            app = _sw_type_info.flagged(adapter.swApp, "ISldWorks")
+            start = perf_counter()
+            probe["responding"] = False
+            try:
+                revision = app.RevisionNumber()
+                probe["responding"] = True
+            finally:
+                probe["response_ms"] = (perf_counter() - start) * 1000
+            pid, working, private = process_memory(
+                adapter._attempt(lambda: app.GetProcessID(), default=None)
+            )
+            dialog = any(d.pid == pid for d in solidworks_dialogs()) if pid else None
+            docs = _session_documents(app)
+            active = _sw_type_info.flagged(app.ActiveDoc, "IModelDoc2")
+            warnings = []
+            if working is None or private is None:
+                warnings.append(
+                    "Cannot read SolidWorks memory. Check the process in Task Manager."
+                )
+            elif max(working, private) >= 8192:
+                warnings.append(
+                    "SolidWorks uses at least 8 GB. Save work and close unused documents."
+                )
+            if probe["response_ms"] >= 1000:
+                warnings.append(
+                    "SolidWorks took at least a second to answer. Wait before starting more work."
+                )
+            if dialog:
+                warnings.append(
+                    "A modal dialog is open. Review it in SolidWorks before continuing."
+                )
+            return {
+                "pid": pid,
+                "working_set_mb": working,
+                "private_mb": private,
+                "revision": revision,
+                **probe,
+                "open_count": len(docs),
+                "modified_count": sum(bool(doc.GetSaveFlag()) for doc in docs),
+                "active_document": active.GetTitle() if active is not None else None,
+                "dialog_open": dialog,
+                "warnings": warnings,
+            }
+
+        result = cast(
+            AdapterResult[dict[str, Any]],
+            adapter._handle_com_operation("get_solidworks_health", health),
+        )
+        if result.status == AdapterResultStatus.ERROR and probe:
+            result.data = probe
+        return result
 
     async def list_open_documents(self) -> AdapterResult[list[dict[str, Any]]]:
         """Enumerate every document currently open in SolidWorks.
@@ -3870,6 +4036,7 @@ class SolidWorksIOMixin:
         ignore_hidden = bool(options.get("ignore_hidden", False))
         wanted = options.get("components") or []
         wanted_names = {str(name) for name in wanted} if wanted else set()
+        min_volume = float(options.get("min_volume_mm3") or 0.0)
 
         def _check() -> dict[str, Any]:
             assembly = _sw_type_info.flagged(adapter.currentModel, "IAssemblyDoc")
@@ -3896,8 +4063,12 @@ class SolidWorksIOMixin:
             try:
                 # A real return value: 0 means SolidWorks found nothing, and a
                 # COM failure raises instead of flattening into a false clean
-                # result.
-                count = int(manager.GetInterferenceCount() or 0)
+                # result. On a large assembly SOLIDWORKS has answered
+                # "Internal application error" once and then worked: retry once.
+                try:
+                    count = int(manager.GetInterferenceCount() or 0)
+                except Exception:
+                    count = int(manager.GetInterferenceCount() or 0)
                 interferences = (
                     adapter._attempt(lambda: manager.GetInterferences(), default=None)
                     if count
@@ -3915,11 +4086,25 @@ class SolidWorksIOMixin:
                     for item in details
                     if wanted_names & set(item.get("components", []))
                 ]
+            filtered = bool(wanted_names) or min_volume > 0
+            below = [
+                item
+                for item in details
+                if min_volume > 0 and (item["volume_mm3"] or 0.0) < min_volume
+            ]
+            details = [item for item in details if item not in below]
 
             return {
-                "interference_found": bool(details) if wanted_names else count > 0,
-                "interference_count": len(details) if wanted_names else count,
+                "interference_found": bool(details) if filtered else count > 0,
+                "interference_count": len(details) if filtered else count,
                 "interferences": details,
+                "between_components": sum(
+                    not item["within_one_component"] for item in details
+                ),
+                "within_one_component": sum(
+                    item["within_one_component"] for item in details
+                ),
+                "below_min_volume": len(below),
                 "coincident_treated_as_interference": coincident,
                 "scope": sorted(wanted_names) if wanted_names else "whole assembly",
                 # Said plainly rather than silently dropped: a caller passing a

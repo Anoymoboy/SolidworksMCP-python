@@ -294,6 +294,63 @@ class TestFileManagementTools:
         assert "does not support batch_file_operations" in batch_result["message"]
 
     @pytest.mark.asyncio
+    async def test_session_tools(self, mcp_server, mock_adapter, mock_config):
+        await register_file_management_tools(mcp_server, mock_adapter, mock_config)
+        tools = {t.name: t.fn for t in await mcp_server.list_tools()}
+        assert (await tools["clear_selection"]())["error_type"] == "no_active_document"
+        await mock_adapter.create_part()
+        await mock_adapter.create_sketch("Front")
+        listed = await tools["list_unsaved_documents"]()
+        assert listed["count"] == listed["open_count"] == 1
+        assert listed["documents"][0]["never_saved"]
+        assert listed["message"].startswith("1 of 1 open document(s) unsaved: ")
+        assert listed["message"].endswith(" (never saved)")
+        cleared = await tools["clear_selection"]()
+        assert cleared["selection_count"] == 0
+        assert cleared["message"] == "Selection cleared: nothing is selected"
+        health = await tools["get_solidworks_health"]()
+        assert health["modified_count"] == 1
+        assert " open, 1 unsaved" in health["message"]
+        from solidworks_mcp.adapters.base import AdapterResult, AdapterResultStatus
+
+        mock_adapter.list_unsaved_documents = AsyncMock(
+            return_value=AdapterResult(
+                status=AdapterResultStatus.SUCCESS,
+                data={"documents": [], "count": 0, "open_count": 3},
+            )
+        )
+        mock_adapter.get_solidworks_health = AsyncMock(
+            return_value=AdapterResult(
+                status=AdapterResultStatus.SUCCESS,
+                data={
+                    "revision": "33.5.0",
+                    "response_ms": 2.4,
+                    "working_set_mb": 9100.0,
+                    "open_count": 3,
+                    "modified_count": 0,
+                    "warnings": ["memory above 8 GB"],
+                },
+            )
+        )
+        assert (await tools["list_unsaved_documents"]())["message"] == (
+            "No unsaved documents (3 open)"
+        )
+        assert (await tools["get_solidworks_health"]())["message"] == (
+            "SolidWorks 33.5.0 answered in 2 ms; 9,100 MB in use, 3 open, "
+            "0 unsaved; memory above 8 GB"
+        )
+        mock_adapter.clear_selection = AsyncMock(
+            return_value=Mock(
+                is_success=False,
+                error="Selection did not clear (remaining count: 1)",
+                execution_time=0.1,
+            )
+        )
+        assert (await tools["clear_selection"]())[
+            "error_type"
+        ] == "selection_not_cleared"
+
+    @pytest.mark.asyncio
     async def test_list_open_documents_success(
         self, mcp_server, mock_adapter, mock_config
     ):

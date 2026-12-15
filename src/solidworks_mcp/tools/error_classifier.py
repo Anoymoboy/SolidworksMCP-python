@@ -1519,6 +1519,7 @@ DEFAULT_RULES: tuple[ErrorRule, ...] = (
             "or .sldasm for an assembly."
         ),
         patterns=(
+            r"Invalid import body",
             r"is not a file import_model reads",
             r"file_path must be the path of a STEP",
             r"save_as must be a \.sldprt or \.sldasm path",
@@ -1536,6 +1537,7 @@ DEFAULT_RULES: tuple[ErrorRule, ...] = (
             "a file of surfaces only imports with no solid bodies."
         ),
         patterns=(
+            r"Export check |Import body removal |Invalid STL ",
             r"SOLIDWORKS could not import",
             r"opened the file but not as a part or assembly",
             r"imported with no solid bodies",
@@ -2270,6 +2272,11 @@ DEFAULT_RULES: tuple[ErrorRule, ...] = (
         error_type="stl_export_failed",
         hint="Check the STL export preferences and the output file before retrying.",
         patterns=(r"STL preference", r"STL readback failed"),
+    ),
+    ErrorRule(
+        error_type="selection_not_cleared",
+        hint="Finish the active command in SolidWorks and retry clear_selection before exporting.",
+        patterns=(r"selection did not clear",),
     ),
 )
 

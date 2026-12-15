@@ -1,9 +1,9 @@
 {
  "tools": {
-  "total": 361,
+  "total": 365,
   "by_level": {
-   "stable": 321,
-   "beta": 21,
+   "stable": 324,
+   "beta": 22,
    "experimental": 9,
    "planned": 10
   },
@@ -742,6 +742,13 @@
     "level": "stable",
     "reason": "",
     "summary": "Take the on-screen section cut off the active part or assembly, so the whole model shows again."
+   },
+   {
+    "name": "clear_selection",
+    "family": "file_management",
+    "level": "stable",
+    "reason": "",
+    "summary": "Clear the active document's selection and verify that nothing remains selected."
    },
    {
     "name": "close_model",
@@ -1598,6 +1605,13 @@
     "summary": "Read every segment's length in a 2D or 3D sketch and the total (Tools > Measure on all its entities)."
    },
    {
+    "name": "get_solidworks_health",
+    "family": "file_management",
+    "level": "stable",
+    "reason": "",
+    "summary": "Check SolidWorks memory, COM response time, open documents and modal dialogs."
+   },
+   {
     "name": "get_structural_member",
     "family": "weldments",
     "level": "stable",
@@ -1841,6 +1855,13 @@
     "level": "planned",
     "reason": "no adapter implements it yet.",
     "summary": "List the templates in the shared template library."
+   },
+   {
+    "name": "list_unsaved_documents",
+    "family": "file_management",
+    "level": "stable",
+    "reason": "",
+    "summary": "List modified and never-saved documents without switching the active document."
    },
    {
     "name": "list_weldment_profiles",
@@ -2522,6 +2543,13 @@
     "summary": "Check the active drawing for what it lacks; each finding names the tool that fixes it."
    },
    {
+    "name": "validate_export",
+    "family": "export",
+    "level": "beta",
+    "reason": "STL assumes millimetres and checks volume only.",
+    "summary": "Check an exported STEP, IGES, Parasolid or STL file against the model."
+   },
+   {
     "name": "verify_configuration_poses",
     "family": "configurations",
     "level": "stable",
@@ -2540,11 +2568,11 @@
  "com": {
   "type_library": "83A33D31-27C5-11CE-BFD4-00400513BB57x0x34x0",
   "core": {
-   "covered": 408,
+   "covered": 411,
    "total": 2838
   },
   "api": {
-   "covered": 542,
+   "covered": 546,
    "total": 5985
   },
   "interfaces": [
@@ -2566,6 +2594,7 @@
      "GetMathUtility",
      "GetModeler",
      "GetOpenDocumentByName",
+     "GetProcessID",
      "GetUserPreferenceDoubleValue",
      "GetUserPreferenceIntegerValue",
      "GetUserPreferenceStringValue",
@@ -2598,6 +2627,7 @@
      "BlankRefGeom",
      "BlankSketch",
      "ClearSelection2",
+     "Close",
      "CloseFamilyTable",
      "Create3PointArc",
      "CreateArc",
@@ -2875,6 +2905,7 @@
      "InsertCutBlend",
      "InsertCutSurface",
      "InsertCutSwept5",
+     "InsertDeleteBody2",
      "InsertEndCapFeature3",
      "InsertFeatureChamfer",
      "InsertFillSurface2",

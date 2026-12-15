@@ -1605,6 +1605,50 @@ async def test_mock_save_body_requires_file_path(tmp_path) -> None:
 
 
 @pytest.mark.asyncio
+async def test_mock_session_tracks_edits_per_document() -> None:
+    adapter = MockSolidWorksAdapter({})
+    assert not (await adapter.list_unsaved_documents()).is_success
+    assert not (await adapter.get_solidworks_health()).is_success
+    await adapter.connect()
+    assert not (await adapter.clear_selection()).is_success
+    await adapter.create_part(name="Blank")
+    await adapter.open_model("part.sldprt")
+    assert (await adapter.list_unsaved_documents()).data == {
+        "count": 1,
+        "open_count": 2,
+        "documents": [
+            {
+                "title": "Blank",
+                "path": "",
+                "type": "Part",
+                "modified": False,
+                "never_saved": True,
+            }
+        ],
+    }
+    await adapter.create_sketch("Front")
+    assert (await adapter.get_solidworks_health()).data["modified_count"] == 1
+    pending = (await adapter.list_unsaved_documents()).data
+    assert pending["count"] == 2 and pending["documents"][1]["modified"]
+    await adapter.save_file("saved.sldprt")
+    assert (await adapter.list_unsaved_documents()).data["count"] == 1
+    await adapter.close_model()
+    assert (await adapter.get_solidworks_health()).data["open_count"] == 1
+    await adapter.activate_document("Blank")
+    assert (await adapter.select_feature("Front Plane")).is_success
+    assert (await adapter.clear_selection()).data == {"selection_count": 0}
+    assert not adapter._selection
+    assert (await adapter.get_selected_entities()).data == []
+    await adapter.create_sketch("Front")
+    await adapter.save_file("blank.sldprt")
+    assert (await adapter.list_unsaved_documents()).data["count"] == 0
+    await adapter.set_dimension("D1@Sketch1", 11)
+    assert (await adapter.get_solidworks_health()).data["modified_count"] == 1
+    await adapter.save_file()
+    assert (await adapter.list_unsaved_documents()).data["count"] == 0
+
+
+@pytest.mark.asyncio
 async def test_mock_list_open_documents_reports_active() -> None:
     """The mock marks only the most recently created model active."""
     adapter = MockSolidWorksAdapter({})
