@@ -2454,6 +2454,7 @@ class SolidWorksAdapter(ABC):
         kind: str,
         points_mm: list[list[float]],
         offset_mm: float = 10.0,
+        arc_condition: str | list[str] | None = None,
     ) -> AdapterResult[dict[str, Any]]:
         """Dimension view geometry picked by model points (mm).
 
@@ -6187,6 +6188,8 @@ class SolidWorksAdapter(ABC):
         self,
         view_name: str | None = None,
         include_hole_wizard: bool = True,
+        features: list[str] | None = None,
+        marked_only: bool | None = None,
     ) -> AdapterResult[dict[str, Any]]:
         """Bring model dimensions into drawing views.
 

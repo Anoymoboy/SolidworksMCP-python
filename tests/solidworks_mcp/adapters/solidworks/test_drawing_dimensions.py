@@ -140,6 +140,16 @@ class _Dim:
         self.Value = value
         self.FullName = name
         self.DrivenState = 1
+        self.codes = [0, 0]
+        self.status = 0
+
+    def GetArcEndCondition(self, index: int) -> int:  # noqa: N802
+        return self.codes[index - 1]
+
+    def SetArcEndCondition(self, index: int, code: int) -> int:  # noqa: N802
+        self.codes[index - 1] = code
+        self.Value = {1: 30, 2: 25, 3: 35}[code]
+        return self.status
 
 
 class _Display:
@@ -217,6 +227,10 @@ class _DimDrawing(_Drawing):
             return None
         if self.picked == [HOLE]:
             return self._add_dim(_Display(6, 10.0, self._name(), "<MOD-DIAM>"))
+        if self.picked == [LEFT, HOLE]:
+            display = _Display(2, 30, self._name())
+            display._dim.codes = [0, 1]
+            return self._add_dim(display)
         a, b = self.picked
         gap = abs(a.a[0] - b.a[0]) + abs(a.a[1] - b.a[1])
         return self._add_dim(_Display(2, gap, self._name()))
@@ -441,3 +455,38 @@ def test_the_box_falls_back_to_the_outline(drawing: _DimMixin) -> None:
         210.0,
         190.0,
     ]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("condition", "value"), [(None, 30), ("max", 35), (["center", "min"], 25)]
+)
+async def test_arc_distance(drawing, condition, value):
+    result = await drawing.add_dimension(
+        "Drawing View1",
+        "horizontal",
+        [[0, 20, 10], [35, 20, 10]],
+        arc_condition=condition,
+    )
+    assert result.data["value"] == value
+    assert result.data["arc_condition"] == [
+        None,
+        {25: "min", 30: "center", 35: "max"}[value],
+    ]
+
+
+def test_both_arc_ends_and_refusals(drawing):
+    display = _Display(2, 30, "RD1")
+    display._dim.codes = [1, 1]
+    assert dd.apply_arc_settings(display, ["min", "max"], ["min", "max"]) == [
+        "min",
+        "max",
+    ]
+    assert display._dim.codes == [2, 3]
+    display._dim.status = -1
+    with pytest.raises(RuntimeError, match="Arc condition failed"):
+        dd.apply_arc_settings(display, ["center", "center"], "center")
+    with pytest.raises(ValueError, match="arc_condition"):
+        dd.arc_settings("horizontal", ["min"])
+    with pytest.raises(ValueError, match="arc_condition"):
+        dd.arc_targets(["max", "center"], [False, True], ["max", "center"])

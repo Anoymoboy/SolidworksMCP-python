@@ -14,6 +14,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Move one drawing annotation by sheet coordinates and read both positions.
+  Filter model dimensions by owner or drawing mark. Set each arc end of a
+  linear drawing dimension to the center, nearest point or farthest point.
 - Read and change nine SolidWorks settings with `get_solidworks_options` and
   `set_solidworks_options`. Inspect installed add-ins with `list_addins` and
   change their current or startup state with `set_addin`.

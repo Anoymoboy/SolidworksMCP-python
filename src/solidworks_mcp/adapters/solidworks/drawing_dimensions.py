@@ -63,6 +63,67 @@ _SELECTED = {1: "edge", 2: "face", 3: "vertex", 24: "sketch_segment", 30: "silho
 # ---- pure helpers ------------------------------------------------------------------
 
 
+# swArcEndCondition_e. Zero denotes a non-arc endpoint.
+ARC_CODES = {"center": 1, "min": 2, "max": 3}
+
+
+def arc_settings(kind: str, requested: Any) -> list[str]:
+    """Validate scalar or per-end settings before creating a dimension."""
+    if requested is None:
+        return ["center", "center"]
+    values = [requested] * 2 if isinstance(requested, str) else requested
+    if (
+        kind not in ("horizontal", "vertical", "aligned")
+        or not isinstance(values, list)
+        or len(values) != 2
+        or any(not isinstance(v, str) or v not in ARC_CODES for v in values)
+    ):
+        raise ValueError(
+            "arc_condition needs center, min or max, or two such settings for a linear distance."
+        )
+    return values
+
+
+def arc_targets(
+    settings: list[str], arcs: list[bool], requested: Any
+) -> list[str | None]:
+    """A scalar applies to all arcs. A pair addresses the two endpoints."""
+    if (not any(arcs) and requested is not None) or (
+        isinstance(requested, list)
+        and any(
+            not arc and setting != "center"
+            for arc, setting in zip(arcs, settings, strict=True)
+        )
+    ):
+        raise ValueError(
+            "arc_condition needs an arc endpoint. Use center for the straight end of a pair."
+        )
+    return [
+        setting if arc else None for arc, setting in zip(arcs, settings, strict=True)
+    ]
+
+
+def apply_arc_settings(
+    display: Any, settings: list[str], requested: Any
+) -> list[str | None]:
+    """Read both IDimension endpoints, change only arcs and verify each setting."""
+    from .io import _sw_type_info
+
+    dd = _sw_type_info.flagged(display, "IDisplayDimension")
+    dim = _sw_type_info.flagged(dd.GetDimension2(0), "IDimension")
+    codes = [int(dim.GetArcEndCondition(i)) for i in (1, 2)]
+    targets = arc_targets(settings, [code != 0 for code in codes], requested)
+    for index, target in enumerate(targets, 1):
+        if target is None or codes[index - 1] == ARC_CODES[target]:
+            continue
+        status = dim.SetArcEndCondition(index, ARC_CODES[target])
+        if status != 0 or dim.GetArcEndCondition(index) != ARC_CODES[target]:
+            raise RuntimeError(
+                f"Arc condition failed at endpoint {index} (status {status}). The dimension was created."
+            )
+    return targets
+
+
 def points_for(kind: str, points: Any) -> list[list[float]]:
     """The model points a ``kind`` of dimension needs (one or two).
 
@@ -320,6 +381,7 @@ class SolidWorksDrawingDimensionsMixin:
         kind: str,
         points_mm: list[list[float]],
         offset_mm: float = 10.0,
+        arc_condition: str | list[str] | None = None,
     ) -> Any:
         """See ``SolidWorksAdapter.add_dimension``."""
         from .simulation import _invalid
@@ -329,6 +391,7 @@ class SolidWorksDrawingDimensionsMixin:
             asked = _dv.choice(kind, KINDS, "kind")
             points = points_for(asked, points_mm)
             offset = offset_value(offset_mm)
+            settings = arc_settings(asked, arc_condition)
         except ValueError as exc:
             return _invalid(str(exc))
 
@@ -349,7 +412,12 @@ class SolidWorksDrawingDimensionsMixin:
                     f"SOLIDWORKS made no dimension from what the points selected "
                     f"({', '.join(selected) or 'nothing'})."
                 )
+            ends = None
+            if asked in ("horizontal", "vertical", "aligned"):
+                ends = apply_arc_settings(display, settings, arc_condition)
             made = describe(frame["info"]["name"], read_dimension(self, display))
+            if ends and any(ends):
+                made["arc_condition"] = ends
             return {
                 **made,
                 "selected": selected,

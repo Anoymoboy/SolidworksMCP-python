@@ -318,6 +318,9 @@ Extends `IModelDoc2` for drawings: sheets, views, annotations, BOM tables, revis
 | Move/align views (`IView::Position`, `AlignWithView`) | Implemented | `move_drawing_view`, `align_drawing_view` |
 | Break view | **Covered** | `create_break_view` (break lines between two model points; read back by how much the view shortens). Broken-out sections remain |
 | Crop view | **Covered** | `crop_view` (a circle around a model point) |
+| Move one annotation and read both positions (`IAnnotation::SetPosition2`, `GetPosition`) | Implemented | `edit_drawing_annotation` |
+| Filter imported dimensions (`IDrawingDoc::InsertModelAnnotations3`, `IDimension::FullName`, `DeleteSelection2`) | Implemented | `insert_model_dimensions` |
+| Linear arc ends (`IDimension::SetArcEndCondition`, `GetArcEndCondition`) | Implemented | `add_dimension` |
 | Dimension in drawing (`AddDimension2`) | Implemented | `add_dimension` (not in detail views) |
 | Auto-dimension (`AutoDimension`) | Implemented | `auto_dimension_view` (baseline, chain, ordinate) |
 | Geometric tolerance (FCF) | Implemented | `add_gtol` |

@@ -1567,11 +1567,14 @@ class ConnectionPoolAdapter(SolidWorksAdapter):
         kind: str,
         points_mm: list[list[float]],
         offset_mm: float = 10.0,
+        arc_condition: str | list[str] | None = None,
     ) -> AdapterResult[dict[str, Any]]:
         """add_dimension using pool."""
         return await self._execute_with_pool(
             "add_dimension",
-            lambda adapter: adapter.add_dimension(view, kind, points_mm, offset_mm),
+            lambda adapter: adapter.add_dimension(
+                view, kind, points_mm, offset_mm, arc_condition
+            ),
         )
 
     async def auto_dimension_view(
@@ -4808,12 +4811,14 @@ class ConnectionPoolAdapter(SolidWorksAdapter):
         self,
         view_name: str | None = None,
         include_hole_wizard: bool = True,
+        features: list[str] | None = None,
+        marked_only: bool | None = None,
     ) -> AdapterResult[dict[str, Any]]:
         """Bring model dimensions into drawing views using pool."""
         return await self._execute_with_pool(
             "insert_model_dimensions",
             lambda adapter: adapter.insert_model_dimensions(
-                view_name, include_hole_wizard
+                view_name, include_hole_wizard, features, marked_only
             ),
         )
 
