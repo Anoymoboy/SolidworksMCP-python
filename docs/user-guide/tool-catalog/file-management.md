@@ -4,6 +4,7 @@ Open, save, and manage SolidWorks documents. Load parts and assemblies, save-as 
 
 > **Prerequisite:** SolidWorks running. File-write operations need writable output paths.
 
+**Total tools in this category: 27**
 **Total tools in this category: 26**
 **Total tools in this category: 24**
 
@@ -460,6 +461,50 @@ Files are copied as saved: the tool refuses while one of them is open with unsav
 Measured live: a saved assembly of one part used twice packs into two files, and the copy's one reference reads back inside the new folder. SOLIDWORKS' own Pack and Go object lists only the top assembly through the API (pitfall #124), so this tool does not use it.
 
 ---
+
+### `get_solidworks_options`
+
+Read all nine application settings in `options`. No document or arguments are required.
+Save the original values before tuning performance.
+
+### `set_solidworks_options`
+
+Supply one or more keys in `input_data`. The tool checks each write and returns
+`before` and `after` for the supplied keys. On failure, earlier changes remain.
+Read the options again before restoring them.
+
+| Key | Accepted values |
+| --- | --- |
+| `verification_on_rebuild` | Boolean. Disabling verification reduces rebuild checks. |
+| `large_assembly_mode` | Boolean |
+| `large_assembly_threshold` | 1 to 1,000,000 components |
+| `lightweight_loading` | Boolean |
+| `shaded_deviation` | Greater than zero and at most 1 metre. Smaller deviations give smoother shading. A setting of the active document (image quality is per document; asked of the application it reads 0): `null` with no document open, and setting it needs one. |
+| `transparency_quality` | `high` or `normal` during movement |
+| `automatic_drawing_rebuild` | Boolean default for automatic drawing view updates |
+| `backup_copies` | 1 to 10 copies per document. The backup enable switch is separate. |
+| `auto_recover_interval` | 0 to 120 in the configured interval units. Zero disables recovery. |
+
+```json
+{"input_data":{"large_assembly_mode":true,"transparency_quality":"normal"}}
+```
+
+### `list_addins`
+
+No arguments. Each entry in `addins` gives its `name`, `clsid`, `loaded` and
+`load_at_startup`. A loaded flag means SolidWorks returned an automation object.
+The current user's startup choice overrides the machine default.
+
+### `set_addin`
+
+Copy a registered CLSID from the list. Supply `loaded` for this session,
+`load_at_startup` for the current user, or both. Only unload an idle add-in.
+The session change runs first and persists if the startup change fails.
+Check `before` and `after`. The tool accepts no DLL path.
+
+```json
+{"input_data":{"clsid":"{F80FA0F1-B13D-11D4-944A-000629992CFE}","loaded":true}}
+```
 
 ### `clear_selection`
 

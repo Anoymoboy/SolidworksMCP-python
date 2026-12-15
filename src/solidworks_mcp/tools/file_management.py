@@ -7,15 +7,16 @@ and reference management.
 import os
 import shutil
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from fastmcp import FastMCP
-from pydantic import Field, StrictInt
+from pydantic import BaseModel, ConfigDict, Field, StrictInt
 
 from ..adapters.base import SolidWorksAdapter
 from ..adapters.solidworks import document_references as _dr
 from ..adapters.solidworks import dxf_import as _dx
 from ..adapters.solidworks import model_import as _mi
+from ..adapters.solidworks.addin_registry import CLSID
 from ..adapters.solidworks.file_conversion import MODEL_EXTENSIONS, export_selection
 from ..utils.feature_tree_classifier import (
     build_component_tree,
@@ -33,6 +34,63 @@ from .tool_boundary import (
 )
 
 # Input schemas using Python 3.14 built-in types
+
+
+class SolidWorksOptionsInput(BaseModel):
+    """Change only the supplied application preferences."""
+
+    model_config = ConfigDict(strict=True, extra="forbid", allow_inf_nan=False)
+    verification_on_rebuild: bool | None = Field(
+        None, description="Check geometry more thoroughly during rebuilds."
+    )
+    large_assembly_mode: bool | None = Field(
+        None, description="Enable large assembly settings."
+    )
+    large_assembly_threshold: int | None = Field(
+        None,
+        ge=1,
+        le=1000000,
+        description="Component count that triggers large assembly settings.",
+    )
+    lightweight_loading: bool | None = Field(
+        None, description="Load parts lightweight when opening assemblies."
+    )
+    shaded_deviation: float | None = Field(
+        None, gt=0, le=1, description="Shaded chord deviation in metres for new parts."
+    )
+    transparency_quality: Literal["high", "normal"] | None = Field(
+        None, description="Transparency quality while moving the model."
+    )
+    automatic_drawing_rebuild: bool | None = Field(
+        None, description="Update drawing views automatically by default."
+    )
+    backup_copies: int | None = Field(
+        None,
+        ge=1,
+        le=10,
+        description="Backup copies per document when backups are enabled.",
+    )
+    auto_recover_interval: int | None = Field(
+        None,
+        ge=0,
+        le=120,
+        description="Recovery interval in the configured units. Zero disables recovery.",
+    )
+
+
+class SetAddinInput(BaseModel):
+    """Select a registered CLSID and specify one or both states."""
+
+    model_config = ConfigDict(strict=True, extra="forbid")
+    clsid: str = Field(
+        pattern=CLSID, description="Braced identifier returned by list_addins."
+    )
+    loaded: bool | None = Field(
+        None, description="Load or unload in the current session."
+    )
+    load_at_startup: bool | None = Field(
+        None, description="Load at startup for this Windows user."
+    )
 
 
 class SaveFileInput(CompatInput):
@@ -1878,5 +1936,71 @@ async def register_file_management_tools(
             "execution_time": result.execution_time,
         }
 
-    tool_count = 28  # Total number of registered tools in this module
+    def application_result(result: Any, message: str) -> dict[str, Any]:
+        require_success(
+            result, context="Failed to manage SolidWorks application settings"
+        )
+        return {
+            "status": "success",
+            "message": message,
+            "execution_time": result.execution_time,
+            **result.data,
+        }
+
+    @mcp.tool()
+    async def get_solidworks_options() -> dict[str, Any]:
+        """Read nine performance, drawing, backup and recovery settings.
+
+        Read-only. Save the returned options before using set_solidworks_options
+        so you can restore them in the running SolidWorks session."""
+        return application_result(
+            await adapter.get_solidworks_options(), "Read SolidWorks options"
+        )
+
+    @mcp.tool()
+    async def set_solidworks_options(
+        input_data: SolidWorksOptionsInput,
+    ) -> dict[str, Any]:
+        """Tune application settings after saving the original values with get_solidworks_options.
+
+        Changes: Only supplied preferences. Earlier writes remain if one fails.
+        Returns before and after values for each requested setting."""
+        options = normalize_input(input_data, SolidWorksOptionsInput).model_dump(
+            exclude_unset=True
+        )
+        if not options or None in options.values():
+            raise InvalidInputError(
+                "Supply at least one option and omit unchanged keys instead of using null"
+            )
+        return application_result(
+            await adapter.set_solidworks_options(options), "Updated SolidWorks options"
+        )
+
+    @mcp.tool()
+    async def list_addins() -> dict[str, Any]:
+        """List installed SolidWorks add-ins before using set_addin.
+
+        Read-only. Each entry gives the name, CLSID, current load state and
+        startup choice for the current user."""
+        return application_result(
+            await adapter.list_addins(), "Listed SolidWorks add-ins"
+        )
+
+    @mcp.tool()
+    async def set_addin(input_data: SetAddinInput) -> dict[str, Any]:
+        """Select an installed add-in by CLSID from list_addins. Only unload idle add-ins.
+
+        Changes: The current session or the current user startup choice, or both.
+        The session change runs first. Returns before and after states."""
+        request = normalize_input(input_data, SetAddinInput)
+        if request.loaded is None and request.load_at_startup is None:
+            raise InvalidInputError("Supply loaded or load_at_startup")
+        return application_result(
+            await adapter.set_addin(
+                request.clsid, request.loaded, request.load_at_startup
+            ),
+            "Updated SolidWorks add-in",
+        )
+
+    tool_count = 32  # Total number of registered tools in this module
     return tool_count

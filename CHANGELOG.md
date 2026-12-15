@@ -14,6 +14,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Read and change nine SolidWorks settings with `get_solidworks_options` and
+  `set_solidworks_options`. Inspect installed add-ins with `list_addins` and
+  change their current or startup state with `set_addin`.
 - `restart_solidworks` closes SolidWorks, starts it again, reconnects and
   reopens the open documents. It refuses while anything is unsaved or a
   second SolidWorks runs, and ends a SolidWorks stuck while closing.

@@ -14,9 +14,10 @@ checking the result, and what doesn't work yet.
 
 - Before saving or restarting, call `list_unsaved_documents`. Review every
   changed file and choose a path for any new document. Check again after saving.
-- If SolidWorks slows down, call `get_solidworks_health`. Review any dialog
-  before continuing. Save your work, then `restart_solidworks` gives the
-  memory back and reopens the documents.
+- If SolidWorks slows down, call `get_solidworks_health` and review any
+  dialog. Save, then `restart_solidworks` frees memory and reopens files.
+- Save `get_solidworks_options` before `set_solidworks_options`; `set_addin`
+  takes a CLSID from `list_addins`. Never unload an add-in in use.
 
 - Call `get_model_info` first. It says which document is active (it follows
   a switch the user made in the SolidWorks window). `list_open_documents`

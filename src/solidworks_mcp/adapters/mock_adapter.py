@@ -226,6 +226,31 @@ class MockSolidWorksAdapter(
         """
         super().__init__(config)
         cfg: dict[str, Any] = dict(self.config_dict)
+        self._options: dict[str, Any] = {
+            "verification_on_rebuild": False,
+            "large_assembly_mode": True,
+            "large_assembly_threshold": 500,
+            "lightweight_loading": True,
+            "shaded_deviation": 0.0001,
+            "transparency_quality": "normal",
+            "automatic_drawing_rebuild": True,
+            "backup_copies": 1,
+            "auto_recover_interval": 10,
+        }
+        self._addins = [
+            {
+                "name": "SOLIDWORKS Simulation",
+                "clsid": "{081FC34C-496D-42E2-8A3D-E885172C6BCB}",
+                "loaded": True,
+                "load_at_startup": False,
+            },
+            {
+                "name": "SOLIDWORKS Utilities",
+                "clsid": "{F80FA0F1-B13D-11D4-944A-000629992CFE}",
+                "loaded": False,
+                "load_at_startup": False,
+            },
+        ]
         self._connected = False
         self._current_model = None
         self._models: dict[str, SolidWorksModel] = {}
@@ -5721,6 +5746,45 @@ class MockSolidWorksAdapter(
             status=AdapterResultStatus.SUCCESS,
             data={"unit_system": token, "verified": True},
             execution_time=0.1,
+        )
+
+    async def get_solidworks_options(self) -> AdapterResult[dict[str, Any]]:
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS, data={"options": self._options.copy()}
+        )
+
+    async def set_solidworks_options(
+        self, options: dict[str, Any]
+    ) -> AdapterResult[dict[str, Any]]:
+        before = {k: self._options[k] for k in options}
+        self._options.update(options)
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data={"before": before, "after": options.copy()},
+        )
+
+    async def list_addins(self) -> AdapterResult[dict[str, Any]]:
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data={"addins": [entry.copy() for entry in self._addins]},
+        )
+
+    async def set_addin(
+        self, clsid: str, loaded: bool | None, load_at_startup: bool | None
+    ) -> AdapterResult[dict[str, Any]]:
+        for entry in self._addins:
+            if entry["clsid"] == clsid.upper():
+                before = entry.copy()
+                if loaded is not None:
+                    entry["loaded"] = loaded
+                if load_at_startup is not None:
+                    entry["load_at_startup"] = load_at_startup
+                return AdapterResult(
+                    status=AdapterResultStatus.SUCCESS,
+                    data={"before": before, "after": entry.copy()},
+                )
+        return AdapterResult(
+            status=AdapterResultStatus.ERROR, error=f"Add-in {clsid} is not registered"
         )
 
     def _mark_modified(self) -> None:

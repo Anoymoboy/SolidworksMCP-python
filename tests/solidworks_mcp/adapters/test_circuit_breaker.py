@@ -1010,6 +1010,10 @@ def test_wrappers_do_not_silently_fall_through_to_base_multibody() -> None:
 
 
 CAPABILITIESOpenDocumentsCapability = [
+    "get_solidworks_options",
+    "set_solidworks_options",
+    "list_addins",
+    "set_addin",
     "list_open_documents",
     "activate_document",
     "clear_selection",

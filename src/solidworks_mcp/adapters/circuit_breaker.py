@@ -3302,6 +3302,44 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
             input_dict={"unit_system": unit_system},
         )
 
+    async def get_solidworks_options(self) -> AdapterResult[dict[str, Any]]:
+        """Get solidworks options."""
+        return await self._execute_with_circuit_breaker(
+            "get_solidworks_options",
+            lambda: self.adapter.get_solidworks_options(),
+            input_dict={},
+        )
+
+    async def set_solidworks_options(
+        self, options: dict[str, Any]
+    ) -> AdapterResult[dict[str, Any]]:
+        """Set solidworks options."""
+        return await self._execute_with_circuit_breaker(
+            "set_solidworks_options",
+            lambda: self.adapter.set_solidworks_options(options),
+            input_dict={"options": options},
+        )
+
+    async def list_addins(self) -> AdapterResult[dict[str, Any]]:
+        """List addins."""
+        return await self._execute_with_circuit_breaker(
+            "list_addins", lambda: self.adapter.list_addins(), input_dict={}
+        )
+
+    async def set_addin(
+        self, clsid: str, loaded: bool | None, load_at_startup: bool | None
+    ) -> AdapterResult[dict[str, Any]]:
+        """Set addin."""
+        return await self._execute_with_circuit_breaker(
+            "set_addin",
+            lambda: self.adapter.set_addin(clsid, loaded, load_at_startup),
+            input_dict={
+                "clsid": clsid,
+                "loaded": loaded,
+                "load_at_startup": load_at_startup,
+            },
+        )
+
     async def clear_selection(self) -> AdapterResult[dict[str, Any]]:
         """Clear the active selection and verify the count."""
         return await self._execute_with_circuit_breaker(
