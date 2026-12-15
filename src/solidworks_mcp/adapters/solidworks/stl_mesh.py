@@ -4,7 +4,7 @@ import math
 import struct
 from collections.abc import Iterator
 from pathlib import Path
-from typing import BinaryIO
+from typing import Any, BinaryIO
 
 MM_PER_UNIT = {"mm": 1.0, "cm": 10.0, "m": 1000.0, "in": 25.4}
 _FACET = struct.Struct("<12fH")
@@ -125,3 +125,17 @@ def write_box(path: Path, units: str, binary: bool) -> None:
                     out.write(b"endloop\nendfacet\n")
         if not binary:
             out.write(b"endsolid mock\n")
+
+
+def read_stl(path: str) -> dict[str, Any]:
+    """An STL file's triangle count and volume, coordinates read as mm.
+
+    STL carries no units or bodies: the body counts are ``None``.
+    """
+    measured = measure(Path(path), "mm", None)
+    return {
+        "triangle_count": int(measured["triangles"]),
+        "volume_mm3": measured["stl_volume_mm3"],
+        "solid_bodies": None,
+        "surface_bodies": None,
+    }

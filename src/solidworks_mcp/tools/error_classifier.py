@@ -958,6 +958,7 @@ DEFAULT_RULES: tuple[ErrorRule, ...] = (
             r"absolute path|a \.sldprt)",
             r"(document_path|new_reference) .* does not exist",
             r"old_reference and new_reference must be the same file type",
+            r"Invalid reference batch|save_references requires",
             r"new_reference must be a different file",
         ),
     ),
@@ -965,6 +966,16 @@ DEFAULT_RULES: tuple[ErrorRule, ...] = (
         error_type="not_found",
         hint="list_references gives the paths the document references.",
         patterns=(r"does not reference .*; it references",),
+    ),
+    ErrorRule(
+        error_type=OPERATION_FAILED,
+        hint="Check list_references before retrying. Close same-named files to see stored paths.",
+        patterns=(r"Reference batch failed",),
+    ),
+    ErrorRule(
+        error_type=OPERATION_FAILED,
+        hint="Check write access to the assembly and its modified parts. Inspect any remaining unsaved documents.",
+        patterns=(r"Assembly save failed",),
     ),
     ErrorRule(
         error_type=OPERATION_FAILED,
@@ -1504,6 +1515,7 @@ DEFAULT_RULES: tuple[ErrorRule, ...] = (
             "or .sldasm for an assembly."
         ),
         patterns=(
+            r"Invalid import body",
             r"is not a file import_model reads",
             r"file_path must be the path of a STEP",
             r"save_as must be a \.sldprt or \.sldasm path",
@@ -1521,6 +1533,7 @@ DEFAULT_RULES: tuple[ErrorRule, ...] = (
             "a file of surfaces only imports with no solid bodies."
         ),
         patterns=(
+            r"Export check |Import body removal |Invalid STL ",
             r"SOLIDWORKS could not import",
             r"opened the file but not as a part or assembly",
             r"imported with no solid bodies",

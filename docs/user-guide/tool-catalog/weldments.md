@@ -49,6 +49,8 @@ Coincident or collinear points are `invalid_input`.
 
 **Returns:** `segment_name` (e.g. `Arc1`), `entity_id`, `sketch`, `length_mm`, `radius_mm`, `center_mm`.
 
+The arc SOLIDWORKS made is read back: if its length or radius differs from the circle through the three points (more than 0.01 mm or 0.1 %), it is undone and the error says what was made. Measured live: 3 mm elbow arcs among 100-400 mm lines, with the view zoomed out, come out exactly as asked.
+
 **Example:** the R500 end of a 1700 × 1000 base: `start_mm [1700, 0, 0]`, `through_mm [2200, 0, -500]`, `end_mm [1700, 0, -1000]` gives `Arc1`, 1570.80 mm, centred at (1700, 0, -500).
 
 ---

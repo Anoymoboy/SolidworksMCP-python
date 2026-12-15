@@ -36,6 +36,10 @@ async def test_the_tool(mcp_server, mock_adapter, mock_config, tmp_path: Any) ->
     )
     missing = await tools["import_model"]({"file_path": str(tmp_path / "gone.step")})
 
+    kept = await tools["import_model"]({"file_path": str(step), "bodies": [1]})
+    assert kept["data"]["body_names"] == ["Body1"]
+    missing_body = await tools["import_model"]({"file_path": str(step), "bodies": [2]})
+    assert missing_body["error_type"] == "invalid_input"
     assert plain["message"] == (
         "Imported STEP as a part (1 body(ies), 24000.0 mm³, box [60.0, 40.0, 10.0] mm)"
     )

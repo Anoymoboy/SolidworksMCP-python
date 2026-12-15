@@ -14,6 +14,9 @@ from __future__ import annotations
 import os
 from typing import Any
 
+from .import_diagnostics import compare, diagnostics, keep_indices
+from .stl_mesh import read_stl
+
 #: Extensions the import takes, by kind.
 FORMATS = {
     ".step": "STEP",
@@ -93,28 +96,109 @@ def _null() -> Any:
     return win32.VARIANT(pythoncom.VT_DISPATCH, None)
 
 
-def read_back(adapter: Any, doc: Any, kind: int) -> dict[str, Any]:
-    """Bodies, volume and box of the imported document."""
-    from .io import _box_from_metres, _component_names, _sw_type_info
-    from .part_features import snapshot
+def _objects(adapter: Any, raw: Any, interface: str) -> list[Any]:
+    """COM arrays can contain bare PyIDispatch handles."""
+    from .io import _as_com, _coerce_dispatch_sequence
 
-    if kind == 1:
-        snap = snapshot(adapter)
-        return {
-            "solid_body_count": snap["body_count"],
-            "volume_mm3": snap["volume_mm3"],
-            "bounding_box_mm": snap["box_size_mm"],
-        }
-    assembly = _sw_type_info.flagged(doc, "IAssemblyDoc")
-    box = _box_from_metres(
-        adapter._attempt(lambda: assembly.GetBox(0), default=None), "assembly_box"
+    return [
+        _as_com(adapter, obj, interface) or obj
+        for obj in _coerce_dispatch_sequence(raw)
+    ]
+
+
+def _part_bodies(adapter: Any, doc: Any) -> tuple[list[Any], list[Any]]:
+    from .io import _sw_type_info
+
+    part = _sw_type_info.flagged(doc, "IPartDoc")
+    return _objects(adapter, part.GetBodies2(0, False), "IBody2"), _objects(
+        adapter, part.GetBodies2(1, False), "IBody2"
     )
+
+
+def _retain(adapter: Any, doc: Any, selectors: list[str | int]) -> None:
+    """Delete unselected bodies and verify names even if rebuild reorders them."""
+    from .io import _sw_type_info
+
+    solids, sheets = _part_bodies(adapter, doc)
+    bodies = solids + sheets
+    names = [str(b.Name) for b in bodies]
+    keep = keep_indices(names, selectors)
+    if len(keep) == len(names):
+        return
+    doc.ClearSelection2(True)
+    try:
+        manager = _sw_type_info.flagged(doc.SelectionManager, "ISelectionMgr")
+        data = manager.CreateSelectData()
+        for i, body in enumerate(bodies):
+            if i not in keep and not body.Select2(True, data):
+                raise RuntimeError("Import body removal failed during selection.")
+        if doc.FeatureManager.InsertDeleteBody2(False) is None:
+            raise RuntimeError("Import body removal failed to create the feature.")
+        doc.ForceRebuild3(False)
+    finally:
+        doc.ClearSelection2(True)
+    remaining = _part_bodies(adapter, doc)
+    expected = sorted((i < len(solids), names[i]) for i in keep)
+    actual = sorted(
+        (kind == 0, str(b.Name)) for kind, group in enumerate(remaining) for b in group
+    )
+    if actual != expected:
+        raise RuntimeError("Import body removal left unexpected bodies.")
+
+
+def read_back(adapter: Any, doc: Any, kind: int) -> dict[str, Any]:
+    """Measure all solids and count unknit sheets, including hidden bodies."""
+    from .io import (
+        _bodies_volume_mm3,
+        _box_from_metres,
+        _component_names,
+        _extreme_point_box,
+        _sw_type_info,
+    )
+
+    extra: dict[str, Any] = {}
+    if kind == 1:
+        solids, sheets = _part_bodies(adapter, doc)
+        box = _extreme_point_box(adapter, solids) if solids else None
+        extra["body_names"] = [str(b.Name) for b in solids + sheets]
+    elif kind == 2:
+        assembly = _sw_type_info.flagged(doc, "IAssemblyDoc")
+        box = _box_from_metres(
+            adapter._attempt(lambda: assembly.GetBox(0), default=None), "assembly_box"
+        )
+        extra["component_count"] = len(_component_names(adapter, assembly))
+        solids, sheets = [], []
+        for component in _objects(
+            adapter, assembly.GetComponents(False), "IComponent2"
+        ):
+            solids.extend(_objects(adapter, component.GetBodies2(0), "IBody2"))
+            sheets.extend(_objects(adapter, component.GetBodies2(1), "IBody2"))
+    else:
+        raise RuntimeError(
+            f"SOLIDWORKS opened the file but not as a part or assembly (document type {kind!r})."
+        )
     return {
-        "solid_body_count": None,
-        "volume_mm3": None,
-        "bounding_box_mm": None if box is None else box.get("size"),
-        "component_count": len(_component_names(adapter, assembly)),
+        **extra,
+        "solid_body_count": len(solids),
+        "solid_bodies": len(solids),
+        "surface_bodies": len(sheets),
+        "volume_mm3": _bodies_volume_mm3(adapter, solids),
+        "bounding_box_mm": box.get("size") if box else None,
     }
+
+
+def _title(doc: Any) -> str:
+    from .io import _sw_type_info
+
+    return str(_sw_type_info.flagged(doc, "IModelDoc2").GetTitle() or "")
+
+
+def _open_titles(adapter: Any) -> set[str]:
+    from .com_utils import flag
+
+    flag(adapter, adapter.swApp, "GetDocuments")
+    docs = _objects(adapter, adapter.swApp.GetDocuments(), "IModelDoc2")
+    return {_title(d).casefold() for d in docs}
 
 
 class SolidWorksModelImportMixin:
@@ -125,7 +209,123 @@ class SolidWorksModelImportMixin:
     _attempt: Any
     _handle_com_operation: Any
 
-    async def import_model(self, file_path: str, save_as: str | None = None) -> Any:
+    def _load_neutral(self, path: str) -> tuple[Any, int]:
+        from .com_utils import flag
+        from .io import _byref_int, _sw_type_info
+
+        app = self.swApp
+        flag(
+            self,
+            app,
+            "LoadFile4",
+            "GetImportFileData",
+            "GetUserPreferenceToggle",
+            "SetUserPreferenceToggle",
+        )
+        was = self._attempt(
+            lambda: app.GetUserPreferenceToggle(INTERCONNECT_TOGGLE), default=None
+        )
+        if was is not None:
+            self._attempt(
+                lambda: app.SetUserPreferenceToggle(INTERCONNECT_TOGGLE, False)
+            )
+        try:
+            data = self._attempt(lambda: app.GetImportFileData(path), default=None)
+            errors = _byref_int()
+            doc = self._attempt(
+                lambda: app.LoadFile4(
+                    path,
+                    "r",
+                    data if data is not None else _null(),
+                    errors,
+                ),
+                default=None,
+            )
+        finally:
+            if was is not None:
+                self._attempt(
+                    lambda: app.SetUserPreferenceToggle(INTERCONNECT_TOGGLE, bool(was))
+                )
+        code = int(errors.value or 0)
+        if doc is None:
+            details = " ".join(diagnostics(code, 0)["problems"])
+            raise RuntimeError(
+                f"SOLIDWORKS could not import {os.path.basename(path)!r} (error code {code}). {details}"
+            )
+        return _sw_type_info.flagged(doc, "IModelDoc2"), code
+
+    async def validate_export(
+        self,
+        file_path: str,
+        expected: dict[str, Any] | None = None,
+        volume_tolerance_pct: float = 0.5,
+    ) -> Any:
+        """Compare a temporary import or STL mesh against the original."""
+
+        def _validate() -> dict[str, Any]:
+            from .io import _byref_int, _sw_type_info
+
+            app = self.swApp
+            original = app.ActiveDoc
+            reference = expected
+            if reference is None:
+                if original is None:
+                    raise ValueError("No active model. Supply expected measurements.")
+                original = _sw_type_info.flagged(original, "IModelDoc2")
+                reference = read_back(self, original, original.GetType())
+            if file_path.lower().endswith(".stl"):
+                return compare(
+                    file_path, read_stl(file_path), reference, volume_tolerance_pct
+                )
+            path = import_request(file_path, None)["path"]
+            title = _title(original) if original is not None else None
+            before = _open_titles(self)
+            if title:
+                before.add(title.casefold())
+            temporary = None
+            try:
+                doc, code = self._load_neutral(path)
+                name = _title(doc)
+                if not name or name.casefold() in before or code & (512 | 65536):
+                    raise RuntimeError(
+                        "Export check requires a new document. Close the existing import first."
+                    )
+                temporary = name
+                found = read_back(self, doc, doc.GetType())
+                found.update(diagnostics(code, found["surface_bodies"]))
+                return compare(path, found, reference, volume_tolerance_pct)
+            finally:
+                try:
+                    if temporary:
+                        app.CloseDoc(temporary)
+                        if temporary.casefold() in _open_titles(self):
+                            raise RuntimeError(
+                                "Export check could not close the temporary document."
+                            )
+                finally:
+                    self.currentModel = (
+                        app.ActivateDoc3(title, False, 0, _byref_int())
+                        if title
+                        else None
+                    )
+                    if title and (
+                        self.currentModel is None
+                        or _title(self.currentModel) != title
+                        or app.ActiveDoc is None
+                        or _title(app.ActiveDoc) != title
+                    ):
+                        raise RuntimeError(
+                            "Export check could not restore the original document."
+                        )
+
+        return self._handle_com_operation("validate_export", _validate)
+
+    async def import_model(
+        self,
+        file_path: str,
+        save_as: str | None = None,
+        bodies: list[str | int] | None = None,
+    ) -> Any:
         """See ``SolidWorksAdapter.import_model``."""
         from ..base import AdapterResult, AdapterResultStatus
         from .simulation import _invalid
@@ -138,65 +338,29 @@ class SolidWorksModelImportMixin:
             return _invalid(str(exc))
 
         def _import() -> dict[str, Any]:
-            from .com_utils import flag
-            from .io import _byref_int, _sw_type_info
+            from .io import _sw_type_info
 
-            app = self.swApp
-            flag(
-                self,
-                app,
-                "LoadFile4",
-                "GetImportFileData",
-                "GetUserPreferenceToggle",
-                "SetUserPreferenceToggle",
-            )
-            was = self._attempt(
-                lambda: app.GetUserPreferenceToggle(INTERCONNECT_TOGGLE), default=None
-            )
-            self._attempt(
-                lambda: app.SetUserPreferenceToggle(INTERCONNECT_TOGGLE, False)
-            )
-            try:
-                data = self._attempt(
-                    lambda: app.GetImportFileData(request["path"]), default=None
-                )
-                errors = _byref_int()
-                doc = self._attempt(
-                    lambda: app.LoadFile4(
-                        request["path"],
-                        "r",
-                        data if data is not None else _null(),
-                        errors,
-                    ),
-                    default=None,
-                )
-            finally:
-                if was is not None:
-                    self._attempt(
-                        lambda: app.SetUserPreferenceToggle(
-                            INTERCONNECT_TOGGLE, bool(was)
-                        )
-                    )
-            if doc is None:
-                raise RuntimeError(
-                    f"SOLIDWORKS could not import {os.path.basename(request['path'])!r} "
-                    f"(error code {getattr(errors, 'value', None)!r})."
-                )
-            doc = _sw_type_info.flagged(doc, "IModelDoc2")
-            flag(self, doc, "GetType", "GetTitle", "SaveAs")
-            kind = self._attempt(lambda: int(doc.GetType()), default=None)
-            if kind not in KINDS:
-                raise RuntimeError(
-                    "SOLIDWORKS opened the file but not as a part or assembly "
-                    f"(document type {kind!r})."
-                )
+            before = _open_titles(self) if bodies is not None else set()
+            doc, code = self._load_neutral(request["path"])
+            kind = doc.GetType()
             self._attempt(lambda: _sw_type_info.flag_doc(doc, kind), default=0)
             self.currentModel = doc
+            if bodies is not None:
+                if (
+                    kind != 1
+                    or _title(doc).casefold() in before
+                    or code & (512 | 65536)
+                ):
+                    raise ValueError(
+                        "Invalid import body selection. A newly imported part is required."
+                    )
+                _retain(self, doc, bodies)
             found = read_back(self, doc, kind)
-            if kind == 1 and not found["solid_body_count"]:
+            found.update(diagnostics(code, found["surface_bodies"]))
+            if kind == 1 and not found["solid_bodies"] and not found["surface_bodies"]:
                 raise RuntimeError(
-                    f"{os.path.basename(request['path'])!r} imported with no solid "
-                    "bodies (surfaces only, or a translation failure)."
+                    f"{os.path.basename(request['path'])!r} imported with no solid bodies or surfaces. "
+                    + " ".join(found["problems"])
                 )
             saved = None
             target = request["save_as"]
