@@ -1,4 +1,4 @@
-"""Read Windows process counters for the connected SolidWorks instance."""
+"""Selection and process helpers for the connected SolidWorks instance."""
 
 from __future__ import annotations
 
@@ -7,6 +7,22 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import PureWindowsPath
 from typing import Any
+
+from .. import sw_type_info
+
+
+def selection_count(model: Any) -> int:
+    """Count entities across all selection marks."""
+    manager = sw_type_info.flagged(model.SelectionManager, "ISelectionMgr")
+    return manager.GetSelectedObjectCount2(-1)
+
+
+def clear_model_selection(model: Any) -> None:
+    """Clear all marks and refuse to continue if anything remains."""
+    sw_type_info.flagged(model, "IModelDoc2").ClearSelection2(True)
+    count = selection_count(model)
+    if count != 0:
+        raise RuntimeError(f"Selection did not clear (remaining count: {count})")
 
 
 class _Counters(ctypes.Structure):

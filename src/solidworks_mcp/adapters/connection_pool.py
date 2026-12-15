@@ -2666,6 +2666,7 @@ class ConnectionPoolAdapter(SolidWorksAdapter):
         file_path: str,
         format_type: str,
         *,
+        selected_only: bool = False,
         stl_options: dict[str, Any] | None = None,
     ) -> AdapterResult[dict[str, float] | None]:
         """Export file using pool.
@@ -2673,6 +2674,7 @@ class ConnectionPoolAdapter(SolidWorksAdapter):
         Args:
             file_path (str): Path to the target file.
             format_type (str): The format type value.
+            selected_only: Keep and require a nonempty selection.
             stl_options: Validated STL settings for export and readback.
 
         Returns:
@@ -2683,6 +2685,7 @@ class ConnectionPoolAdapter(SolidWorksAdapter):
             lambda adapter: adapter.export_file(
                 file_path,
                 format_type,
+                **({"selected_only": True} if selected_only else {}),
                 **({"stl_options": stl_options} if stl_options is not None else {}),
             ),
         )
@@ -3478,12 +3481,17 @@ class ConnectionPoolAdapter(SolidWorksAdapter):
         source_file: str,
         target_format: str,
         target_file: str | None = None,
+        *,
+        selected_only: bool = False,
     ) -> AdapterResult[dict[str, Any]]:
         """convert_file_format using pool."""
         return await self._execute_with_pool(
             "convert_file_format",
             lambda adapter: adapter.convert_file_format(
-                source_file, target_format, target_file
+                source_file,
+                target_format,
+                target_file,
+                **({"selected_only": True} if selected_only else {}),
             ),
         )
 
@@ -3494,12 +3502,19 @@ class ConnectionPoolAdapter(SolidWorksAdapter):
         target_format: str,
         patterns: list[str] | None = None,
         recursive: bool = False,
+        *,
+        selected_only: bool = False,
     ) -> AdapterResult[dict[str, Any]]:
         """batch_export using pool."""
         return await self._execute_with_pool(
             "batch_export",
             lambda adapter: adapter.batch_export(
-                source_directory, output_directory, target_format, patterns, recursive
+                source_directory,
+                output_directory,
+                target_format,
+                patterns,
+                recursive,
+                **({"selected_only": True} if selected_only else {}),
             ),
         )
 

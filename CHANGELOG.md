@@ -21,6 +21,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Model exports include the whole model by default.** A selection left by
+  an extrude could silently limit a STEP file to one body. Neutral and mesh
+  exports now clear the selection and report how many entities they cleared.
+  Set `selected_only` to true to keep a nonempty selection.
+
 - **add_3d_arc checks the arc it made.** Each arc's length and radius are
   read back and compared with the circle through its three points; an arc
   that differs (a robot-arm run reported arcs much longer than asked) is

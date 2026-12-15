@@ -90,8 +90,15 @@
 
 ### Export (`export.py`)
 
+Neutral and mesh exports count all marks with
+`ISelectionMgr::GetSelectedObjectCount2(-1)`. By default they call
+`IModelDoc2::ClearSelection2(true)` and verify the count is zero before
+saving. With `selected_only` they require a nonempty selection and keep it.
+
 | Tool Name | What It Does | SW API Category |
 |---|---|---|
+| `export_step` | STEP export (AP214/AP203) | IModelDoc2::SaveAs3 |
+| `export_iges` | IGES export | IModelDoc2::SaveAs3 |
 | `validate_export` | Compare a temporary import or STL mesh with reference measurements | ISldWorks::LoadFile4 / CloseDoc / ActivateDoc3, IBody2::GetMassProperties |
 | `export_step` | STEP export (AP214/AP203) | IModelDoc2::SaveAs4 |
 | `export_iges` | IGES export | IModelDoc2::SaveAs4 |

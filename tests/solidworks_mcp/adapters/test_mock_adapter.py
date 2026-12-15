@@ -2187,3 +2187,23 @@ async def test_mock_sweep_checks_guides_and_orientation(mock_adapter):
         SweepParameters(path="Sketch2", guide_curves=["Curve1"])
     )
     assert ok.is_success
+
+
+@pytest.mark.asyncio
+async def test_study_requests_require_the_right_document_and_study(mock_adapter):
+    await mock_adapter.create_part()
+    event = await mock_adapter.add_fatigue_event("Static", 100)
+    assert event.is_error and "no simulation study" in event.error
+    motor = await mock_adapter.add_motion_motor("arm-1", [0, 0, 0], 60)
+    damper = await mock_adapter.add_motion_damper(
+        "arm-1", [0, 0, 0], "base-1", [10, 0, 0], 1
+    )
+    results = await mock_adapter.get_motion_results(["arm-1"])
+    for result in (motor, damper, results):
+        assert result.is_error and "works on an assembly" in result.error
+
+    await mock_adapter.create_assembly()
+    assert (await mock_adapter.create_motion_study("First", 1)).is_success
+    assert (await mock_adapter.create_motion_study("Second", 2)).is_success
+    run = await mock_adapter.run_motion_study("First")
+    assert run.data["study"] == "First" and run.data["duration_s"] == 1

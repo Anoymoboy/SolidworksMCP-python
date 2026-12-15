@@ -5527,6 +5527,7 @@ class MockSolidWorksAdapter(
         file_path: str,
         format_type: str,
         *,
+        selected_only: bool = False,
         stl_options: dict[str, Any] | None = None,
     ) -> AdapterResult[dict[str, float] | None]:
         """Mock exporting a file.
@@ -5534,6 +5535,7 @@ class MockSolidWorksAdapter(
         Args:
             file_path (str): Path to the target file.
             format_type (str): The format type value.
+            selected_only: Keep and require a nonempty selection.
             stl_options: Validated STL settings for export and readback.
 
         Returns:
@@ -5543,6 +5545,24 @@ class MockSolidWorksAdapter(
             return AdapterResult(
                 status=AdapterResultStatus.ERROR, error="No active model"
             )
+
+        from .solidworks.file_conversion import EMPTY_SELECTION, MODEL_FORMATS
+
+        metadata: dict[str, Any] = {
+            "exported_format": format_type,
+            "file_path": file_path,
+        }
+        if format_type.lower() in MODEL_FORMATS:
+            count = len(self._selection)
+            if selected_only:
+                if not count:
+                    return AdapterResult(
+                        status=AdapterResultStatus.ERROR, error=EMPTY_SELECTION
+                    )
+                metadata["export_selection"] = {"selection_count": count}
+            else:
+                await self.clear_selection()
+                metadata["export_selection"] = {"selection_cleared": count}
 
         # Simulate export time based on format
         export_times = {
@@ -5594,7 +5614,7 @@ class MockSolidWorksAdapter(
             status=AdapterResultStatus.SUCCESS,
             data=measurements,
             execution_time=delay,
-            metadata={"exported_format": format_type, "file_path": file_path},
+            metadata=metadata,
         )
 
     def _written_size(self, path: str) -> int | None:

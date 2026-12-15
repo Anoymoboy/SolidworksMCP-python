@@ -273,3 +273,31 @@ async def test_batch_export_failures(
     assert unknown.error.startswith("target_format must be one of")
     assert none.error == f"No SolidWorks files match ['*.slddrw'] in {src}."
     assert many.error.startswith("2 files match; at most 1 per batch_export")
+
+
+@pytest.mark.asyncio
+async def test_convert_selection(tmp_path: Path) -> None:
+    from unittest.mock import AsyncMock
+
+    part = _file(tmp_path, "a.sldprt")
+    fake = _Fake(open_docs=[part], active=part)
+    target = tmp_path / "a.step"
+    target.write_bytes(b"previous")
+    fake.export_file = AsyncMock(return_value=_bad(fc.EMPTY_SELECTION))
+    refused = await fake.convert_file_format(part, "step", selected_only=True)
+    assert fc.EMPTY_SELECTION in refused.error
+    assert target.read_bytes() == b"previous"
+    fake.export_file.assert_awaited_once_with(str(target), "step", selected_only=True)
+
+    async def save(path, fmt, *, selected_only):
+        assert selected_only and fmt == "step"
+        Path(path).write_bytes(b"selected")
+        result = _ok()
+        result.metadata = {"export_selection": {"selection_count": 1}}
+        return result
+
+    fake.export_file = save
+    batch = await fake.batch_export(
+        str(tmp_path), str(tmp_path), "step", selected_only=True
+    )
+    assert batch.data["exported"][0]["selection_count"] == 1
