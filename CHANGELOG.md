@@ -28,6 +28,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and binary or ASCII output. It reads back triangle count and volume.
   Set `max_volume_error_pct` to flag a poor match with the model while
   keeping the exported file.
+- `clear_selection` verifies that nothing remains selected before export.
+  `list_unsaved_documents` finds changed and never-saved files.
+  `get_solidworks_health` reports memory, response time, document counts and modal dialogs.
 
 - **Reference axis anywhere.** `create_axis` takes `through_mm` with a
   `reference`, `direction` or `to_mm`, builds the axis along a line in a

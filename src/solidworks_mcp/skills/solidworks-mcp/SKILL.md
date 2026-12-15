@@ -12,6 +12,11 @@ checking the result, and what doesn't work yet.
 
 ## Before anything
 
+- Before saving or restarting, call `list_unsaved_documents`. Review every
+  changed file and choose a path for any new document. Check again after saving.
+- If SolidWorks slows down, call `get_solidworks_health`. Review any dialog
+  before continuing. Call `clear_selection` before a whole-model export.
+
 - Call `get_model_info` first. It says which document is active (it follows
   a switch the user made in the SolidWorks window). `list_open_documents`
   lists every open document; `activate_document` switches.

@@ -3714,6 +3714,27 @@ class SolidWorksAdapter(ABC):
             error="set_units is not implemented by this adapter",
         )
 
+    async def clear_selection(self) -> AdapterResult[dict[str, Any]]:
+        """Clear the active selection and verify the count."""
+        return AdapterResult(
+            status=AdapterResultStatus.ERROR,
+            error="clear_selection is not implemented by this adapter",
+        )
+
+    async def list_unsaved_documents(self) -> AdapterResult[dict[str, Any]]:
+        """List modified and never-saved documents."""
+        return AdapterResult(
+            status=AdapterResultStatus.ERROR,
+            error="list_unsaved_documents is not implemented by this adapter",
+        )
+
+    async def get_solidworks_health(self) -> AdapterResult[dict[str, Any]]:
+        """Read process and document health."""
+        return AdapterResult(
+            status=AdapterResultStatus.ERROR,
+            error="get_solidworks_health is not implemented by this adapter",
+        )
+
     async def list_open_documents(self) -> AdapterResult[list[dict[str, Any]]]:
         """Enumerate every document currently open in SolidWorks.
 

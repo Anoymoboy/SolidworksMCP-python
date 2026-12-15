@@ -3278,6 +3278,28 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
             input_dict={"unit_system": unit_system},
         )
 
+    async def clear_selection(self) -> AdapterResult[dict[str, Any]]:
+        """Clear the active selection and verify the count."""
+        return await self._execute_with_circuit_breaker(
+            "clear_selection", lambda: self.adapter.clear_selection(), input_dict={}
+        )
+
+    async def list_unsaved_documents(self) -> AdapterResult[dict[str, Any]]:
+        """List modified and never-saved documents."""
+        return await self._execute_with_circuit_breaker(
+            "list_unsaved_documents",
+            lambda: self.adapter.list_unsaved_documents(),
+            input_dict={},
+        )
+
+    async def get_solidworks_health(self) -> AdapterResult[dict[str, Any]]:
+        """Read process and document health."""
+        return await self._execute_with_circuit_breaker(
+            "get_solidworks_health",
+            lambda: self.adapter.get_solidworks_health(),
+            input_dict={},
+        )
+
     async def list_open_documents(self) -> AdapterResult[list[dict[str, Any]]]:
         """List open documents through circuit breaker.
 
