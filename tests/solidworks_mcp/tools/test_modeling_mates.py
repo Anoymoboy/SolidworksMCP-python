@@ -170,3 +170,33 @@ async def test_add_mate_tool_makes_limit_and_lock_mates(
     assert lock["message"] == f"Added lock mate between {a} and {b}"
     assert outside["status"] == "error" and "must lie between" in outside["message"]
     assert outside["error_type"] == "invalid_input"
+
+
+@pytest.mark.asyncio
+async def test_clearance_and_sweep_tools(
+    mcp_server: Any, mock_adapter: Any, mock_config: Any
+) -> None:
+    await register_modeling_tools(mcp_server, mock_adapter, mock_config)
+    tools = {t.name: t.fn for t in await mcp_server.list_tools()}
+    await mock_adapter.create_assembly()
+    for z in (0, 50):
+        await mock_adapter.insert_component("block.SLDPRT", 0, 0, z)
+    a, b = (await mock_adapter.list_components()).data
+    await mock_adapter.add_mate(a, b, mate_type="distance", distance=30)
+    measured = await tools["measure_clearance"]({"component_a": a, "component_b": [b]})
+    assert measured["data"]["clearance_mm"] == 30
+    args = {
+        "name": "Distance1",
+        "start": 30,
+        "end": -10,
+        "steps": 5,
+        "clearance_pairs": [[a, b]],
+    }
+    swept = await tools["sweep_mate"](args)
+    assert swept["data"]["first_collision"] == 0
+    assert swept["data"]["restored_value"] == 30
+    for steps in (1, 101, True, 2.5):
+        error = await tools["sweep_mate"]({**args, "steps": steps})
+        assert error["error_type"] == "invalid_input"
+    error = await tools["measure_clearance"]({"component_a": a, "component_b": a})
+    assert error["error_type"] == "invalid_input"

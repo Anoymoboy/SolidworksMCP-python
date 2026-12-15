@@ -267,6 +267,8 @@ Extends `IModelDoc2` for assemblies: component insertion, mating, explode views,
 | `GetComponentByName` | Implemented | `list_components` names them; component tools take those names |
 | `AddMate5` — add mate constraint | Implemented | `add_mate` (lock; limit distance and angle via `min_*`/`max_*`) |
 | List mates (`MateGroup` sub-features, `IMate2`) | Implemented | `list_mates` |
+| Minimum component gap and closest points (`IModelDoc2.ClosestDistance`) | Experimental | `measure_clearance` |
+| Sample a mate, check contacts and restore (`IDimension.SetSystemValue3`, `IMate2.Flipped`, `EditRebuild3`, `IInterferenceDetectionMgr`) | Experimental | `sweep_mate` |
 | Edit and delete mates (`IMate2.DisplayDimension`, `Flipped`, `EditDelete`) | Implemented | `edit_mate`, `delete_mate` |
 | Poses per configuration (`IDimension.SetSystemValue3` this/named configurations, reopen and compare `IComponent2.Transform2`) | Implemented | `edit_mate` (`configurations`), `verify_configuration_poses` |
 | `CheckInterferences` | Simulated | `check_interference` (real adapter path present) |

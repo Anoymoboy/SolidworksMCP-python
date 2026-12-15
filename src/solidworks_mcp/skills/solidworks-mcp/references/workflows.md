@@ -103,6 +103,12 @@ To turn a feature off without deleting it, `suppress_feature`. After
    `list_mates` shows the mates; `edit_mate` changes a distance or angle or
    flips a mate (the reply names the components that moved); `delete_mate`
    removes one.
+   Use `measure_clearance` with `component_a` and one or more names in
+   `component_b`. At zero gap, inspect overlap with `check_interference`.
+   Use `sweep_mate` with `name`, `start`, `end`, `steps` and optional
+   `clearance_pairs` to sample a joint in mm or degrees. Negative distances
+   temporarily flip the mate across configurations. Verify restoration.
+   Only the sampled poses were checked.
    Poses (an arm folded, extended): `add_configuration` for each, then, with
    it active, `edit_mate` with `configurations: "this"` (a value in every
    configuration gives them all the same pose) or `set_component_transform`
