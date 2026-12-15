@@ -261,6 +261,7 @@ TOOL_HINTS: dict[str, ToolHints] = {
     "delete_hole": _adds("Delete Hole"),
     "measure_cavity_volume": _reads("Measure Cavity Volume"),
     # export
+    "validate_export": _reads("Validate Export"),
     "export_step": _overwrites("Export STEP"),
     "export_iges": _overwrites("Export IGES"),
     "export_stl": _overwrites("Export STL"),
@@ -298,6 +299,9 @@ TOOL_HINTS: dict[str, ToolHints] = {
     "list_addins": _reads("List Add-Ins"),
     "set_addin": _sets("Set Add-In"),
     "list_open_documents": _reads("List Open Documents"),
+    "clear_selection": _sets("Clear Selection"),
+    "list_unsaved_documents": _reads("List Unsaved Documents"),
+    "get_solidworks_health": _reads("Get SolidWorks Health"),
     "activate_document": _sets("Activate Document"),
     "save_body_as_part": _overwrites("Save Body as Part"),
     # macro_recording

@@ -3316,6 +3316,28 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
             },
         )
 
+    async def clear_selection(self) -> AdapterResult[dict[str, Any]]:
+        """Clear the active selection and verify the count."""
+        return await self._execute_with_circuit_breaker(
+            "clear_selection", lambda: self.adapter.clear_selection(), input_dict={}
+        )
+
+    async def list_unsaved_documents(self) -> AdapterResult[dict[str, Any]]:
+        """List modified and never-saved documents."""
+        return await self._execute_with_circuit_breaker(
+            "list_unsaved_documents",
+            lambda: self.adapter.list_unsaved_documents(),
+            input_dict={},
+        )
+
+    async def get_solidworks_health(self) -> AdapterResult[dict[str, Any]]:
+        """Read process and document health."""
+        return await self._execute_with_circuit_breaker(
+            "get_solidworks_health",
+            lambda: self.adapter.get_solidworks_health(),
+            input_dict={},
+        )
+
     async def list_open_documents(self) -> AdapterResult[list[dict[str, Any]]]:
         """List open documents through circuit breaker.
 
@@ -3738,14 +3760,37 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
             error_results_are_failures=False,
         )
 
+    async def validate_export(
+        self,
+        file_path: str,
+        expected: dict[str, Any] | None = None,
+        volume_tolerance_pct: float = 0.5,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Compare exported geometry with expected measurements or the active model."""
+        return await self._execute_with_circuit_breaker(
+            "validate_export",
+            lambda: self.adapter.validate_export(
+                file_path, expected, volume_tolerance_pct
+            ),
+            input_dict={
+                "file_path": file_path,
+                "expected": expected,
+                "volume_tolerance_pct": volume_tolerance_pct,
+            },
+            error_results_are_failures=False,
+        )
+
     async def import_model(
-        self, file_path: str, save_as: str | None = None
+        self,
+        file_path: str,
+        save_as: str | None = None,
+        bodies: list[str | int] | None = None,
     ) -> AdapterResult[dict[str, Any]]:
         """import_model through circuit breaker."""
         return await self._execute_with_circuit_breaker(
             "import_model",
-            lambda: self.adapter.import_model(file_path, save_as),
-            input_dict={"file_path": file_path, "save_as": save_as},
+            lambda: self.adapter.import_model(file_path, save_as, bodies),
+            input_dict={"file_path": file_path, "save_as": save_as, "bodies": bodies},
             error_results_are_failures=False,
         )
 

@@ -835,6 +835,14 @@ class TestConnectionPoolAdapterExtras:
                 self, clsid: str, loaded: bool | None, load_at_startup: bool | None
             ):
                 return _ok("set_addin")
+            async def clear_selection(self):
+                return _ok({"method": "clear_selection"})
+
+            async def list_unsaved_documents(self):
+                return _ok({"method": "list_unsaved_documents"})
+
+            async def get_solidworks_health(self):
+                return _ok({"method": "get_solidworks_health"})
 
             async def list_open_documents(self):
                 return _ok([])
@@ -935,6 +943,15 @@ class TestConnectionPoolAdapterExtras:
             ).is_success
             assert (await wrapped.list_addins()).is_success
             assert (await wrapped.set_addin("id", True, None)).is_success
+            assert (await wrapped.clear_selection()).data == {
+                "method": "clear_selection"
+            }
+            assert (await wrapped.list_unsaved_documents()).data == {
+                "method": "list_unsaved_documents"
+            }
+            assert (await wrapped.get_solidworks_health()).data == {
+                "method": "get_solidworks_health"
+            }
             assert (await wrapped.list_open_documents()).is_success
             assert (await wrapped.activate_document("Part1")).is_success
             assert (await wrapped.insert_component("a.sldprt")).is_success

@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 from fastmcp import FastMCP
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, StrictInt
 
 from ..adapters.base import SolidWorksAdapter
 from ..adapters.solidworks import document_references as _dr
@@ -203,6 +203,11 @@ class ImportModelInput(CompatInput):
 
     file_path: str = Field(
         description="Full path to a .step, .stp, .igs, .iges, .x_t or .x_b file"
+    )
+    bodies: list[str | StrictInt] | None = Field(
+        default=None,
+        min_length=1,
+        description="Keep only these part body names or 1-based indexes, solids first",
     )
     save_as: str | None = Field(
         default=None,
@@ -1203,10 +1208,12 @@ async def register_file_management_tools(
         with `save_as` and insert it into an assembly. Needs: the file on
         disk. Changes: opens a new document (and writes `save_as` when
         given). Returns: `data` with `document_type`, `format`, `title`,
-        `solid_body_count`, `volume_mm3`, `bounding_box_mm` and `saved_as`.
+        `solid_bodies`, `surface_bodies`, `volume_mm3`, `bounding_box_mm`,
+        `errors`, `warnings`, `problems` and `saved_as`. For parts, `body_names`
+        lists solids first, followed by sheets. Body indexes start at one.
 
         Args:
-            input_data: `file_path` is required; `save_as` is optional.
+            input_data: `file_path` is required. Use `bodies` to keep selected part bodies before `save_as`.
 
         Returns:
             dict[str, Any]: The imported model, read back.
@@ -1217,7 +1224,9 @@ async def register_file_management_tools(
             "import_model",
             "The active adapter does not support import_model; nothing was opened.",
         )
-        result = await adapter.import_model(input_data.file_path, input_data.save_as)
+        result = await adapter.import_model(
+            input_data.file_path, input_data.save_as, input_data.bodies
+        )
         require_success(result, context="Failed to import the model")
         data = result.data or {}
         return {
@@ -1575,6 +1584,78 @@ async def register_file_management_tools(
         return report
 
     @mcp.tool()
+    async def clear_selection() -> dict[str, Any]:
+        """Clear the active document's selection and verify that nothing remains selected.
+
+        Use before exporting the entire model. Needs: an active document.
+        Changes: clears all selection marks. Returns: selection_count, which must be zero.
+        """
+        result = await adapter.clear_selection()
+        require_success(result, context="Failed to clear selection")
+        return {
+            "status": "success",
+            "message": "Selection cleared: nothing is selected",
+            "execution_time": result.execution_time,
+            **(result.data or {}),
+        }
+
+    @mcp.tool()
+    async def list_unsaved_documents() -> dict[str, Any]:
+        """List modified and never-saved documents without switching the active document.
+
+        Use before saving or restarting. Needs: SolidWorks running. Read-only.
+        Returns: documents with title, path, type, modified and never_saved,
+        their count and the total open_count.
+        """
+        result = await adapter.list_unsaved_documents()
+        require_success(result, context="Failed to list unsaved documents")
+        data = result.data or {}
+        docs = data.get("documents") or []
+        names = ", ".join(
+            str(d.get("title")) + (" (never saved)" if d.get("never_saved") else "")
+            for d in docs
+        )
+        return {
+            "status": "success",
+            "message": (
+                f"{len(docs)} of {data.get('open_count', 0)} open document(s) "
+                f"unsaved: {names}"
+                if docs
+                else f"No unsaved documents ({data.get('open_count', 0)} open)"
+            ),
+            "execution_time": result.execution_time,
+            **(result.data or {}),
+        }
+
+    @mcp.tool()
+    async def get_solidworks_health() -> dict[str, Any]:
+        """Check SolidWorks memory, COM response time, open documents and modal dialogs.
+
+        Needs: SolidWorks running. Read-only. Returns: pid, working_set_mb,
+        private_mb, revision, responding, response_ms, open_count, modified_count,
+        active_document, dialog_open and warnings. A blocked COM call can delay this check.
+        """
+        result = await adapter.get_solidworks_health()
+        require_success(
+            result, context="Failed to read SolidWorks health", with_data=True
+        )
+        data = result.data or {}
+        warnings = data.get("warnings") or []
+        return {
+            "status": "success",
+            "message": (
+                f"SolidWorks {data.get('revision')} answered in "
+                f"{float(data.get('response_ms') or 0):.0f} ms; "
+                f"{float(data.get('working_set_mb') or 0):,.0f} MB in use, "
+                f"{data.get('open_count', 0)} open, "
+                f"{data.get('modified_count', 0)} unsaved"
+                + (f"; {'; '.join(warnings)}" if warnings else "")
+            ),
+            "execution_time": result.execution_time,
+            **(result.data or {}),
+        }
+
+    @mcp.tool()
     async def list_open_documents() -> dict[str, Any]:
         """List every document open in SolidWorks and say which one is active.
 
@@ -1737,5 +1818,5 @@ async def register_file_management_tools(
             "Updated SolidWorks add-in",
         )
 
-    tool_count = 27  # Total number of registered tools in this module
+    tool_count = 30  # Total number of registered tools in this module
     return tool_count

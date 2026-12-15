@@ -188,6 +188,32 @@ async def test_add_3d_arc_errors() -> None:
     assert "did not create the arc" in (await harness.add_3d_arc(*_SEMI)).error
 
 
+@pytest.mark.asyncio
+async def test_add_3d_arc_undoes_a_different_arc() -> None:
+    """An arc SOLIDWORKS made longer than the three points describe is undone."""
+    harness, _calls = _arc_harness()
+    undone: list = []
+    harness.currentModel.EditUndo2 = lambda n: undone.append(n)
+    await harness.create_3d_sketch()
+    long_way = ([1700, 0, 0], [2200, 0, -500], [1700, 0, -1000])
+    _Arc.GetLength = lambda self: 1.5 * math.pi * 0.5  # 3/4 of the circle
+    try:
+        result = await harness.add_3d_arc(*long_way)
+    finally:
+        _Arc.GetLength = lambda self: self._read(math.pi * 0.5)
+    assert "SOLIDWORKS made a different arc (length 2356.194 mm" in result.error
+    assert undone == [1]
+
+
+def test_arc_mismatch_skips_unreadable_values() -> None:
+    from solidworks_mcp.adapters.solidworks.weldments import _arc_mismatch
+
+    geometry = {"length_mm": 100.0, "radius_mm": 50.0}
+    assert _arc_mismatch(geometry, None, "x") is None
+    assert _arc_mismatch(geometry, 0.1, 0.05) is None
+    assert _arc_mismatch(geometry, 0.1, 0.06) == "radius 60.000 mm, expected 50.000 mm"
+
+
 # ---- butt corners and alignment when building ------------------------------------------
 
 

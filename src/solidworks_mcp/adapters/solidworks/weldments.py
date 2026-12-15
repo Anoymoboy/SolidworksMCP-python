@@ -146,6 +146,24 @@ def check_3d_arc(
     return None
 
 
+def _arc_mismatch(geometry: dict[str, Any], length_m: Any, radius_m: Any) -> str | None:
+    """How the arc SOLIDWORKS made differs from the three points, or ``None``.
+
+    Unreadable values are not checked. Allowed: 0.01 mm or 0.1 %.
+    """
+    for label, read, want in (
+        ("length", length_m, geometry["length_mm"]),
+        ("radius", radius_m, geometry["radius_mm"]),
+    ):
+        try:
+            got = float(read) * 1000.0
+        except (TypeError, ValueError):
+            continue
+        if abs(got - want) > max(0.01, want * 0.001):
+            return f"{label} {got:.3f} mm, expected {want:.3f} mm"
+    return None
+
+
 def arc_through(
     start_mm: list[float], through_mm: list[float], end_mm: list[float]
 ) -> dict[str, Any]:
@@ -816,6 +834,18 @@ class SolidWorksWeldmentsMixin:
             geometry = arc_through(start_mm, through_mm, end_mm)
             length = self._attempt(lambda: arc.GetLength())
             radius = self._attempt(lambda: arc.GetRadius())
+            made = _arc_mismatch(geometry, length, radius)
+            if made:
+                # A robot-arm run reported 3D arcs "much longer than
+                # requested"; not reproduced, so check every arc against
+                # its three points and take a wrong one back out.
+                model = _flag(adapter.currentModel, "EditUndo2")
+                self._attempt(lambda: model.EditUndo2(1))
+                raise RuntimeError(
+                    f"SOLIDWORKS made a different arc ({made}) from the three "
+                    "points given, so it was undone. Check that through_mm lies "
+                    "on the arc between the ends"
+                )
             return {
                 "entity_id": entity_id,
                 "segment_name": str(arc.GetName()),

@@ -89,6 +89,7 @@ def test_only_modal_solidworks_dialogs_are_found() -> None:
     ]
 
     found = solidworks_dialogs(_win32(gui))
+    assert [d.pid for d in found] == [10]
 
     assert [(d.hwnd, d.buttons, d.texts) for d in found] == [
         (2, ["Yes", "Cancel"], ["Continue the import?"])

@@ -1583,6 +1583,62 @@ class TestCheckInterferenceMoreErrors:
         assert result.data["interference_found"] is True
         assert result.data["scope"] == ["part-1"]
 
+    @pytest.mark.asyncio
+    async def test_reports_where_and_filters_small_overlaps(self, monkeypatch) -> None:
+        """Each pair has its overlap box; one multibody part's own pairs are
+        marked; overlaps under min_volume_mm3 are counted, not listed; a
+        first internal error is retried."""
+        adapter = _build_adapter(monkeypatch)
+        adapter.currentModel = MagicMock()
+        adapter.currentModel.GetType.return_value = 2
+        monkeypatch.setattr(
+            "solidworks_mcp.adapters.solidworks.io._dynamic",
+            SimpleNamespace(Dispatch=lambda obj: obj),
+        )
+        body = SimpleNamespace(
+            GetBodyBox=lambda: [0.0, -0.005, -0.01, 0.01, 0.005, 0.01]
+        )
+
+        def pair(volume, names, fastener=False):
+            return SimpleNamespace(
+                Volume=volume,
+                GetComponentCount=lambda: len(names),
+                Components=[SimpleNamespace(Name2=n) for n in names],
+                IsFastener=fastener,
+                GetInterferenceBody=lambda: body,
+            )
+
+        manager = MagicMock()
+        manager.GetInterferenceCount.side_effect = [
+            Exception("Internal application error"),
+            3,
+        ]
+        manager.GetInterferences.return_value = [
+            pair(2e-6, ["multi-1", "multi-1"]),
+            pair(4e-6, ["block-1", "multi-1"], fastener=True),
+            pair(1e-12, ["block-1", "block-2"]),
+        ]
+        adapter.currentModel.InterferenceDetectionManager = manager
+
+        result = await adapter.check_interference({"min_volume_mm3": 0.01})
+
+        data = result.data
+        assert data["interference_count"] == 2 and data["below_min_volume"] == 1
+        assert data["between_components"] == 1 and data["within_one_component"] == 1
+        inside, between = data["interferences"]
+        assert inside["within_one_component"] is True
+        assert inside["box_mm"] == [0.0, -5.0, -10.0, 10.0, 5.0, 10.0]
+        assert inside["center_mm"] == [5.0, 0.0, 0.0]
+        assert between["is_fastener"] is True
+        assert manager.GetInterferenceCount.call_count == 2
+
+    def test_overlap_box_missing_body(self, monkeypatch) -> None:
+        from solidworks_mcp.adapters.solidworks.io import _overlap_box
+
+        adapter = _build_adapter(monkeypatch)
+        item = SimpleNamespace(GetInterferenceBody=lambda: None)
+        assert _overlap_box(adapter, item) == {"box_mm": None, "center_mm": None}
+
 
 @pytest.mark.asyncio
 async def test_pywin32_adapter_many_guard_paths(monkeypatch):
@@ -3685,6 +3741,100 @@ async def test_set_units_validates_then_applies(monkeypatch) -> None:
 
     assert "Unrecognised unit system 'furlong'" in (unknown.error or "")
     assert done.data == {"unit_system": applied[0]}
+
+
+@pytest.mark.asyncio
+async def test_session_tools_disconnected_and_clear_selection():
+    offline = _DocsHarness(None, None)
+    for method in (
+        offline.clear_selection,
+        offline.list_unsaved_documents,
+        offline.get_solidworks_health,
+    ):
+        assert "Not connected" in (await method()).error
+    app = SimpleNamespace(ActiveDoc=None)
+    harness = _DocsHarness(object(), app)
+    assert "No active document" in (await harness.clear_selection()).error
+    count = Mock(side_effect=[2, 0])
+    app.ActiveDoc = SimpleNamespace(
+        ClearSelection2=Mock(),
+        SelectionManager=SimpleNamespace(GetSelectedObjectCount2=count),
+    )
+    assert "remaining count: 2" in (await harness.clear_selection()).error
+    assert (await harness.clear_selection()).data == {"selection_count": 0}
+    assert count.call_args_list == [call(-1), call(-1)]
+    assert app.ActiveDoc.ClearSelection2.call_args_list == [call(True), call(True)]
+
+
+@pytest.mark.asyncio
+async def test_session_document_flags_and_health(monkeypatch):
+    clean = _Doc("clean", "clean.sldprt")
+    clean.GetSaveFlag = lambda: False
+    new = _Doc("new", "")
+    new.GetSaveFlag = lambda: False
+    dirty = _Doc("dirty", "dirty.sldprt")
+    dirty.GetSaveFlag = lambda: True
+    raw = type("PyIDispatch", (), {})()
+    monkeypatch.setattr(
+        _io_module._dynamic, "PyIDispatchType", type(raw), raising=False
+    )
+    monkeypatch.setattr(_io_module._dynamic, "Dispatch", lambda obj: dirty)
+    app = SimpleNamespace(
+        ActiveDoc=clean,
+        GetDocuments=lambda: (clean, new, raw),
+        RevisionNumber=lambda: "34.0",
+        GetProcessID=lambda: 123,
+    )
+    harness = _DocsHarness(None, app)
+    assert (await harness.list_unsaved_documents()).data == {
+        "count": 2,
+        "open_count": 3,
+        "documents": [
+            {
+                "title": "new",
+                "type": "Part",
+                "path": "",
+                "modified": False,
+                "never_saved": True,
+            },
+            {
+                "title": "dirty",
+                "type": "Part",
+                "path": "dirty.sldprt",
+                "modified": True,
+                "never_saved": False,
+            },
+        ],
+    }
+    assert app.ActiveDoc is clean
+    clock = iter([0, 2, 3, 3.01, 4, 4.01])
+    monkeypatch.setattr(_io_module, "perf_counter", lambda: next(clock))
+    monkeypatch.setattr(_io_module, "process_memory", lambda pid: (pid, 1024, 8192))
+    monkeypatch.setattr(
+        _io_module, "solidworks_dialogs", lambda: [SimpleNamespace(pid=123)]
+    )
+    health = (await harness.get_solidworks_health()).data
+    assert health["pid"] == 123 and health["response_ms"] == 2000
+    assert health["revision"] == "34.0" and health["active_document"] == "clean"
+    assert health["modified_count"] == 1 and health["open_count"] == 3
+    assert health["dialog_open"] and len(health["warnings"]) == 3
+    dirty.GetSaveFlag = Mock(side_effect=RuntimeError("cannot read flag"))
+    assert "cannot read flag" in (await harness.list_unsaved_documents()).error
+    app.GetDocuments = lambda: None
+    app.ActiveDoc = None
+    del app.GetProcessID
+    monkeypatch.setattr(_io_module, "process_memory", lambda pid: (456, 10, 20))
+    health = (await harness.get_solidworks_health()).data
+    assert not health["dialog_open"] and health["warnings"] == []
+    assert health["active_document"] is None and health["open_count"] == 0
+    monkeypatch.setattr(_io_module, "process_memory", lambda pid: (None, None, None))
+    health = (await harness.get_solidworks_health()).data
+    assert health["dialog_open"] is None and len(health["warnings"]) == 1
+    app.RevisionNumber = Mock(side_effect=RuntimeError("RPC failed"))
+    monkeypatch.setattr(_io_module, "perf_counter", Mock(side_effect=[10, 12]))
+    failed = await harness.get_solidworks_health()
+    assert "RPC failed" in failed.error
+    assert failed.data == {"responding": False, "response_ms": 2000}
 
 
 @pytest.mark.asyncio

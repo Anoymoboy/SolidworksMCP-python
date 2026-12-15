@@ -3233,14 +3233,26 @@ class SolidWorksAdapter(ABC):
         """
         return self._not_implemented("replace_reference")
 
+    async def validate_export(
+        self,
+        file_path: str,
+        expected: dict[str, Any] | None = None,
+        volume_tolerance_pct: float = 0.5,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Compare exported geometry with expected measurements or the active model."""
+        return self._not_implemented("validate_export")
+
     async def import_model(
-        self, file_path: str, save_as: str | None = None
+        self,
+        file_path: str,
+        save_as: str | None = None,
+        bodies: list[str | int] | None = None,
     ) -> AdapterResult[dict[str, Any]]:
         """Open a STEP, IGES or Parasolid file as a part or assembly.
 
         Returns:
             AdapterResult[dict[str, Any]]: ``document_type``, ``format``,
-            ``title``, ``solid_body_count``, ``volume_mm3``,
+            ``title``, ``solid_bodies``, ``surface_bodies``, ``volume_mm3``, load diagnostics,
             ``bounding_box_mm``, ``saved_as`` and ``route``.
         """
         return self._not_implemented("import_model")
@@ -3744,6 +3756,27 @@ class SolidWorksAdapter(ABC):
         return AdapterResult(
             status=AdapterResultStatus.ERROR,
             error="set_addin is not implemented by this adapter",
+        )
+
+    async def clear_selection(self) -> AdapterResult[dict[str, Any]]:
+        """Clear the active selection and verify the count."""
+        return AdapterResult(
+            status=AdapterResultStatus.ERROR,
+            error="clear_selection is not implemented by this adapter",
+        )
+
+    async def list_unsaved_documents(self) -> AdapterResult[dict[str, Any]]:
+        """List modified and never-saved documents."""
+        return AdapterResult(
+            status=AdapterResultStatus.ERROR,
+            error="list_unsaved_documents is not implemented by this adapter",
+        )
+
+    async def get_solidworks_health(self) -> AdapterResult[dict[str, Any]]:
+        """Read process and document health."""
+        return AdapterResult(
+            status=AdapterResultStatus.ERROR,
+            error="get_solidworks_health is not implemented by this adapter",
         )
 
     async def list_open_documents(self) -> AdapterResult[list[dict[str, Any]]]:

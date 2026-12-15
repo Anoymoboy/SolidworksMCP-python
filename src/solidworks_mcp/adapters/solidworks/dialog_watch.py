@@ -46,6 +46,7 @@ class Dialog:
     title: str
     buttons: list[str] = field(default_factory=list)
     texts: list[str] = field(default_factory=list)
+    pid: int | None = None
 
     def describe(self) -> str:
         """``'Title' ("text") (buttons: Yes, No)`` for an error message."""
@@ -109,9 +110,10 @@ def solidworks_dialogs(win32: Any = None) -> list[Dialog]:
         owner = gui.GetWindow(hwnd, 4)  # GW_OWNER
         if not owner or gui.IsWindowEnabled(owner):
             return True
-        if not is_solidworks(process.GetWindowThreadProcessId(hwnd)[1]):
+        pid = process.GetWindowThreadProcessId(hwnd)[1]
+        if not is_solidworks(pid):
             return True
-        dialog = Dialog(hwnd=hwnd, title=gui.GetWindowText(hwnd))
+        dialog = Dialog(hwnd=hwnd, title=gui.GetWindowText(hwnd), pid=pid)
 
         def child(sub: int, _: Any) -> bool:
             kind, text = gui.GetClassName(sub), gui.GetWindowText(sub).strip()
