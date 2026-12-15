@@ -76,6 +76,7 @@ from .solidworks import (
     SolidWorksRayCastingMixin,
     SolidWorksScaleBodyMixin,
     SolidWorksSelectionMixin,
+    SolidWorksSessionRestartMixin,
     SolidWorksSheetMetalConvertMixin,
     SolidWorksSheetMetalFeaturesMixin,
     SolidWorksSheetMetalFlangeEditMixin,
@@ -106,10 +107,12 @@ from .solidworks import (
     SolidWorksWrapMixin,
     bitmap,
 )
+from .solidworks.app_preferences import AppPreferencesMixin
 from .solidworks.dialog_watch import DialogWatch
 from .solidworks.dialog_watch import timeout_seconds as dialog_timeout_seconds
 from .solidworks.features import _null_callout, _select_feature_by_name
 from .solidworks.io import _byref_int
+from .solidworks.session_restart import solidworks_running as _solidworks_running
 
 try:
     import pythoncom
@@ -450,6 +453,17 @@ class _ComSessionCoordinator:
             except pywintypes.com_error as active_error:
                 last_error = active_error
 
+            if _solidworks_running():
+                # SolidWorks runs but has not registered for automation yet
+                # (still starting, or stuck). Dispatch would start a second,
+                # hidden copy that then holds the registration (seen live).
+                last_error = SolidWorksMCPError(
+                    "SolidWorks is running but does not answer automation yet "
+                    "(still starting, or stuck). Wait for it to finish "
+                    "starting, or close it, then retry."
+                )
+                await asyncio.sleep(1.0)
+                continue
             try:
                 app = _dynamic_dispatch("SldWorks.Application")
                 if app is not None:
@@ -1949,6 +1963,7 @@ class _FeatureSelectionService:
 
 
 class PyWin32Adapter(
+    AppPreferencesMixin,
     SolidWorksDrawingStandardMixin,
     SolidWorksDisplayStatesMixin,
     SolidWorksWrapMixin,
@@ -1995,6 +2010,7 @@ class PyWin32Adapter(
     SolidWorksComponentMassMixin,
     SolidWorksComponentConfigurationMixin,
     SolidWorksPosesMixin,
+    SolidWorksSessionRestartMixin,
     SolidWorksComponentTransformMixin,
     SolidWorksMassOverrideMixin,
     SolidWorksFileConversionMixin,

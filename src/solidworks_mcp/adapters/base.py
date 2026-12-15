@@ -3789,6 +3789,38 @@ class SolidWorksAdapter(ABC):
             error="set_units is not implemented by this adapter",
         )
 
+    async def get_solidworks_options(self) -> AdapterResult[dict[str, Any]]:
+        """Get solidworks options."""
+        return AdapterResult(
+            status=AdapterResultStatus.ERROR,
+            error="get_solidworks_options is not implemented by this adapter",
+        )
+
+    async def set_solidworks_options(
+        self, options: dict[str, Any]
+    ) -> AdapterResult[dict[str, Any]]:
+        """Set solidworks options."""
+        return AdapterResult(
+            status=AdapterResultStatus.ERROR,
+            error="set_solidworks_options is not implemented by this adapter",
+        )
+
+    async def list_addins(self) -> AdapterResult[dict[str, Any]]:
+        """List addins."""
+        return AdapterResult(
+            status=AdapterResultStatus.ERROR,
+            error="list_addins is not implemented by this adapter",
+        )
+
+    async def set_addin(
+        self, clsid: str, loaded: bool | None, load_at_startup: bool | None
+    ) -> AdapterResult[dict[str, Any]]:
+        """Set addin."""
+        return AdapterResult(
+            status=AdapterResultStatus.ERROR,
+            error="set_addin is not implemented by this adapter",
+        )
+
     async def clear_selection(self) -> AdapterResult[dict[str, Any]]:
         """Clear the active selection and verify the count."""
         return AdapterResult(
@@ -3808,6 +3840,26 @@ class SolidWorksAdapter(ABC):
         return AdapterResult(
             status=AdapterResultStatus.ERROR,
             error="get_solidworks_health is not implemented by this adapter",
+        )
+
+    async def restart_solidworks(
+        self, reopen: bool = True, timeout_seconds: float = 300.0
+    ) -> AdapterResult[dict[str, Any]]:
+        """Close and restart SolidWorks, then reopen the documents that were open.
+
+        Refused while any document has unsaved changes or was never saved.
+
+        Args:
+            reopen: Reopen the documents that had a window (the active one last).
+            timeout_seconds: Limit for closing and starting again.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: old_pid, new_pid, seconds, reopened
+            and failed documents and the active document.
+        """
+        return AdapterResult(
+            status=AdapterResultStatus.ERROR,
+            error="restart_solidworks is not implemented by this adapter",
         )
 
     async def list_open_documents(self) -> AdapterResult[list[dict[str, Any]]]:

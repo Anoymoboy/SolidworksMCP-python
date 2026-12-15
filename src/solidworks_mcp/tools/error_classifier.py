@@ -63,6 +63,16 @@ class ErrorRule:
 
 DEFAULT_RULES: tuple[ErrorRule, ...] = (
     ErrorRule(
+        "option_failed",
+        "Read get_solidworks_options before retrying. Earlier changes remain set.",
+        patterns=(r"SolidWorks option \w+ (?:failed|returned)",),
+    ),
+    ErrorRule(
+        "addin_failed",
+        "Check list_addins, the installed DLL and whether the add-in is in use. Recheck both states.",
+        patterns=(r"Add-in \{[\da-f-]+\}",),
+    ),
+    ErrorRule(
         error_type="solidworks_unavailable",
         hint=(
             "SolidWorks is not reachable - it was closed or crashed. Restart "
@@ -2321,6 +2331,25 @@ DEFAULT_RULES: tuple[ErrorRule, ...] = (
         error_type="stl_export_failed",
         hint="Check the STL export preferences and the output file before retrying.",
         patterns=(r"STL preference", r"STL readback failed"),
+    ),
+    ErrorRule(
+        error_type="unsaved_documents",
+        hint="Save each listed document (save_file) or close it (close_model), then restart.",
+        patterns=(r"Restart refused: \d+ document\(s\) have unsaved",),
+    ),
+    ErrorRule(
+        error_type="solidworks_unavailable",
+        hint="Close the other SolidWorks windows (Task Manager lists SLDWORKS.exe), then restart.",
+        patterns=(r"Restart refused: \d+ other SolidWorks process",),
+    ),
+    ErrorRule(
+        error_type="solidworks_unavailable",
+        hint="Check SolidWorks in Task Manager; start it by hand if it is not running. The next call reconnects.",
+        patterns=(
+            r"did not close within",
+            r"did not start again within",
+            r"reported its program as",
+        ),
     ),
     ErrorRule(
         error_type=INVALID_INPUT,

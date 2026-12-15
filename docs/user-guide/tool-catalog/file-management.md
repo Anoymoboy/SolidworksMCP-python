@@ -4,6 +4,7 @@ Open, save, and manage SolidWorks documents. Load parts and assemblies, save-as 
 
 > **Prerequisite:** SolidWorks running. File-write operations need writable output paths.
 
+**Total tools in this category: 27**
 **Total tools in this category: 26**
 **Total tools in this category: 24**
 
@@ -461,6 +462,50 @@ Measured live: a saved assembly of one part used twice packs into two files, and
 
 ---
 
+### `get_solidworks_options`
+
+Read all nine application settings in `options`. No document or arguments are required.
+Save the original values before tuning performance.
+
+### `set_solidworks_options`
+
+Supply one or more keys in `input_data`. The tool checks each write and returns
+`before` and `after` for the supplied keys. On failure, earlier changes remain.
+Read the options again before restoring them.
+
+| Key | Accepted values |
+| --- | --- |
+| `verification_on_rebuild` | Boolean. Disabling verification reduces rebuild checks. |
+| `large_assembly_mode` | Boolean |
+| `large_assembly_threshold` | 1 to 1,000,000 components |
+| `lightweight_loading` | Boolean |
+| `shaded_deviation` | Greater than zero and at most 1 metre. Smaller deviations give smoother shading. A setting of the active document (image quality is per document; asked of the application it reads 0): `null` with no document open, and setting it needs one. |
+| `transparency_quality` | `high` or `normal` during movement |
+| `automatic_drawing_rebuild` | Boolean default for automatic drawing view updates |
+| `backup_copies` | 1 to 10 copies per document. The backup enable switch is separate. |
+| `auto_recover_interval` | 0 to 120 in the configured interval units. Zero disables recovery. |
+
+```json
+{"input_data":{"large_assembly_mode":true,"transparency_quality":"normal"}}
+```
+
+### `list_addins`
+
+No arguments. Each entry in `addins` gives its `name`, `clsid`, `loaded` and
+`load_at_startup`. A loaded flag means SolidWorks returned an automation object.
+The current user's startup choice overrides the machine default.
+
+### `set_addin`
+
+Copy a registered CLSID from the list. Supply `loaded` for this session,
+`load_at_startup` for the current user, or both. Only unload an idle add-in.
+The session change runs first and persists if the startup change fails.
+Check `before` and `after`. The tool accepts no DLL path.
+
+```json
+{"input_data":{"clsid":"{F80FA0F1-B13D-11D4-944A-000629992CFE}","loaded":true}}
+```
+
 ### `clear_selection`
 
 Clear all selection marks in the active document. Whole-model exports do this automatically.
@@ -524,6 +569,43 @@ does not dismiss existing dialogs. A blocked COM call can delay the check itself
 | `active_document` | Active title, or null if no document is active. |
 | `dialog_open` | Whether this process has a modal dialog. Null if the process is unknown. |
 | `warnings` | Advice for a dialog, a response of at least one second, memory of at least 8 GB or missing memory readings. |
+
+---
+
+### `restart_solidworks`
+
+Close SolidWorks, start it again, reconnect and reopen the documents that had a
+window (the active one last). Use it when SolidWorks has slowed down or stopped
+answering. Refused while any document is unsaved or was never saved (the error
+lists them in `data.unsaved`), and while another SolidWorks process runs (the
+server could reach only that one afterwards). A SolidWorks that has not exited
+60 s after closing is ended; nothing unsaved can be lost. If another program
+starts SolidWorks first, that copy is used. Takes about 45 s.
+
+**Parameters:**
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `reopen` | bool | Reopen the documents (default true). |
+| `timeout_seconds` | number | Limit for closing and starting again, 30 to 1800 (default 300). |
+
+**Sample call:**
+
+```json
+{}
+```
+
+**Response fields:**
+
+| Field | Description |
+|-------|-------------|
+| `old_pid`, `new_pid` | The process before and after. |
+| `seconds` | Time the restart took. |
+| `documents_before` | Documents open before, including parts loaded only by an assembly. |
+| `reopened`, `failed` | Documents reopened, and those that failed with the error. |
+| `active_document` | The reopened active document, or null. |
+| `forced_close` | True when SolidWorks had to be ended after closing hung. |
+| `started_by_another_client` | True when another program started SolidWorks first and that copy was used. |
 
 ---
 
