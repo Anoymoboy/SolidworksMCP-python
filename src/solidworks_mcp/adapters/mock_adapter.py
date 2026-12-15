@@ -9962,6 +9962,9 @@ class MockSolidWorksAdapter(
                 "interference_found": None,
                 "interference_count": None,
                 "interferences": [],
+                "between_components": None,
+                "within_one_component": None,
+                "below_min_volume": 0,
                 "coincident_treated_as_interference": bool(
                     options.get("coincident", False)
                 ),

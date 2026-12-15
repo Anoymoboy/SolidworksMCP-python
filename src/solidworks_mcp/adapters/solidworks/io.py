@@ -585,16 +585,40 @@ def _interference_details(adapter: Any, interferences: Any) -> list[dict[str, An
                 name = adapter._attempt(lambda c=comp: c.Name2, default=None)
                 names.append(str(name) if name else "<unnamed>")
 
-        details.append(
-            {
-                "components": names,
-                "component_count": int(component_count)
-                if component_count
-                else len(names),
-                "volume_mm3": volume_mm3,
-            }
-        )
+        entry: dict[str, Any] = {
+            "components": names,
+            "component_count": int(component_count) if component_count else len(names),
+            "volume_mm3": volume_mm3,
+            # Bodies of one multibody part overlapping each other: SOLIDWORKS
+            # names the same component twice.
+            "within_one_component": len(names) > 1 and len(set(names)) == 1,
+            "is_fastener": bool(
+                adapter._attempt(lambda w=wrapped: w.IsFastener, default=False)
+            ),
+        }
+        entry.update(_overlap_box(adapter, wrapped))
+        details.append(entry)
     return details
+
+
+def _overlap_box(adapter: Any, interference: Any) -> dict[str, Any]:
+    """Where the overlap is: the box of ``GetInterferenceBody()``, in mm.
+
+    Measured live (SOLIDWORKS 2025): the body is the overlap volume in
+    assembly space, so two pairs between the same components (one multibody
+    part against another) are told apart by where they are.
+    """
+    _sw_type_info.flag_methods(interference, "IInterference")
+    body = adapter._attempt(lambda: interference.GetInterferenceBody(), default=None)
+    body = _as_com(adapter, body, "IBody2") if body is not None else None
+    box = adapter._attempt(lambda: list(body.GetBodyBox()), default=None)
+    if not box or len(box) != 6:
+        return {"box_mm": None, "center_mm": None}
+    mm = [round(float(v) * 1000, 4) for v in box]
+    return {
+        "box_mm": mm,
+        "center_mm": [round((mm[i] + mm[i + 3]) / 2, 4) for i in range(3)],
+    }
 
 
 def _component_pairs(adapter: Any, assembly: Any) -> list[tuple[str, Any]]:
@@ -4012,6 +4036,7 @@ class SolidWorksIOMixin:
         ignore_hidden = bool(options.get("ignore_hidden", False))
         wanted = options.get("components") or []
         wanted_names = {str(name) for name in wanted} if wanted else set()
+        min_volume = float(options.get("min_volume_mm3") or 0.0)
 
         def _check() -> dict[str, Any]:
             assembly = _sw_type_info.flagged(adapter.currentModel, "IAssemblyDoc")
@@ -4038,8 +4063,12 @@ class SolidWorksIOMixin:
             try:
                 # A real return value: 0 means SolidWorks found nothing, and a
                 # COM failure raises instead of flattening into a false clean
-                # result.
-                count = int(manager.GetInterferenceCount() or 0)
+                # result. On a large assembly SOLIDWORKS has answered
+                # "Internal application error" once and then worked: retry once.
+                try:
+                    count = int(manager.GetInterferenceCount() or 0)
+                except Exception:
+                    count = int(manager.GetInterferenceCount() or 0)
                 interferences = (
                     adapter._attempt(lambda: manager.GetInterferences(), default=None)
                     if count
@@ -4057,11 +4086,25 @@ class SolidWorksIOMixin:
                     for item in details
                     if wanted_names & set(item.get("components", []))
                 ]
+            filtered = bool(wanted_names) or min_volume > 0
+            below = [
+                item
+                for item in details
+                if min_volume > 0 and (item["volume_mm3"] or 0.0) < min_volume
+            ]
+            details = [item for item in details if item not in below]
 
             return {
-                "interference_found": bool(details) if wanted_names else count > 0,
-                "interference_count": len(details) if wanted_names else count,
+                "interference_found": bool(details) if filtered else count > 0,
+                "interference_count": len(details) if filtered else count,
                 "interferences": details,
+                "between_components": sum(
+                    not item["within_one_component"] for item in details
+                ),
+                "within_one_component": sum(
+                    item["within_one_component"] for item in details
+                ),
+                "below_min_volume": len(below),
                 "coincident_treated_as_interference": coincident,
                 "scope": sorted(wanted_names) if wanted_names else "whole assembly",
                 # Said plainly rather than silently dropped: a caller passing a

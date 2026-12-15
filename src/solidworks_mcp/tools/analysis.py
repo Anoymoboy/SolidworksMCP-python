@@ -137,6 +137,12 @@ class InterferenceCheckInput(CompatInput):
     tolerance: float = Field(
         default=0.001, description="Interference detection tolerance in mm"
     )
+    min_volume_mm3: float = Field(
+        default=0.0,
+        ge=0,
+        description="Leave out overlaps smaller than this (mm³); they are "
+        "counted in below_min_volume",
+    )
 
 
 class GeometryAnalysisInput(CompatInput):
@@ -586,12 +592,16 @@ async def register_analysis_tools(
         measurement. To fail a build on interference, use `verify_model` with
         `no_interference`. Needs: an open, active assembly. Read-only. Returns: `data`
         with `interference_found`, `interference_count`, `interferences` (component
-        pairs and overlap volume in mm³) and `scope`.
+        pairs, overlap volume in mm³, `box_mm` and `center_mm` of the overlap in
+        assembly space, `within_one_component` for bodies of one multibody part,
+        `is_fastener`), `between_components`, `within_one_component`,
+        `below_min_volume` and `scope`.
 
         Args:
             input_data: Nothing is required. `components` limits the report to
-                interferences involving those components; `tolerance`,
-                `include_hidden` and `check_all_components` are not used.
+                interferences involving those components; `min_volume_mm3`
+                leaves out smaller overlaps; `tolerance`, `include_hidden` and
+                `check_all_components` are not used.
 
         Returns:
             dict[str, Any]: The interferences found.
@@ -606,9 +616,22 @@ async def register_analysis_tools(
         )
         result = await adapter.check_interference(input_data.model_dump())
         require_success(result, "Interference check failed")
+        data = result.data or {}
+        count = data.get("interference_count")
         return {
             "status": "success",
-            "message": "Interference check completed",
+            "message": (
+                "Interference check completed"
+                if count is None
+                else f"{count} interference(s): "
+                f"{data.get('between_components', 0)} between components, "
+                f"{data.get('within_one_component', 0)} inside one component"
+                + (
+                    f"; {data['below_min_volume']} smaller ones left out"
+                    if data.get("below_min_volume")
+                    else ""
+                )
+            ),
             "data": result.data,
             "execution_time": result.execution_time,
         }
