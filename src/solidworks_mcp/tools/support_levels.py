@@ -284,7 +284,7 @@ SUPPORT_LEVELS: dict[str, Support] = {
     "import_model": _STABLE,
     "import_dxf": _STABLE,
     "manage_file_properties": _PLANNED,
-    "pack_and_go_assembly": _UNCHECKED,
+    "pack_and_go_assembly": _STABLE,
     "save_as": _beta("replaces an existing file whatever `overwrite` says."),
     "save_assembly": _STABLE,
     "save_body_as_part": _STABLE,

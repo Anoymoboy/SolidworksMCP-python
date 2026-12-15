@@ -472,6 +472,24 @@ DEFAULT_RULES: tuple[ErrorRule, ...] = (
     ),
     ErrorRule(
         error_type=INVALID_INPUT,
+        hint="Save the open files, or find the missing ones with list_references, "
+        "then pack again.",
+        patterns=(
+            r"Save these first; Pack and Go copies files as saved",
+            r"file\(s\) the assembly uses are not on disk",
+        ),
+    ),
+    ErrorRule(
+        error_type=OPERATION_FAILED,
+        hint="Check the folder is writable and the copies are not open, then "
+        "pack into a new folder.",
+        patterns=(
+            r"SOLIDWORKS did not repoint ",
+            r"still uses files outside ",
+        ),
+    ),
+    ErrorRule(
+        error_type=INVALID_INPUT,
         hint="Give reference alone, or through_mm with one of reference, "
         "direction or to_mm.",
         patterns=(

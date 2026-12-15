@@ -12,6 +12,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Pack and Go works on the real server.** The circuit breaker and
+  connection pool lacked `pack_and_go_assembly`, so every call failed; a test
+  now checks both wrappers have every method the tools call. SOLIDWORKS' own
+  Pack and Go object listed only the top assembly, so the tool now copies
+  every file the assembly uses at every level, repoints the copies at each
+  other and reads the references back. It no longer closes every open
+  document when a same-named file is open.
+
 ### Added
 
 - **Reference axis anywhere.** `create_axis` takes `through_mm` with a

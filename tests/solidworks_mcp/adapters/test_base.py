@@ -1090,6 +1090,10 @@ async def test_base_defaults_report_missing_capability_reference_geometry() -> N
     assert not point_result.is_success
     assert "create_reference_point" in (point_result.error or "")
 
+    packed = await adapter.pack_and_go_assembly("C:/a.SLDASM", "C:/out")
+    assert not packed.is_success
+    assert "pack_and_go_assembly is not implemented" in (packed.error or "")
+
 
 @pytest.mark.parametrize("cls", WRAPPERS, ids=lambda c: c.__name__)
 def test_set_units_exists_on_every_layer(cls: type) -> None:

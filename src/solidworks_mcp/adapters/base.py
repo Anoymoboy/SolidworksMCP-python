@@ -3762,6 +3762,23 @@ class SolidWorksAdapter(ABC):
         """
         pass
 
+    async def pack_and_go_assembly(
+        self, source_path: str, target_dir: str
+    ) -> AdapterResult[dict[str, Any]]:
+        """Copy an assembly and every file it uses into one folder.
+
+        Args:
+            source_path (str): The saved assembly.
+            target_dir (str): The folder to copy into.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: The files written, or an error.
+        """
+        return AdapterResult(
+            status=AdapterResultStatus.ERROR,
+            error="pack_and_go_assembly is not implemented by this adapter",
+        )
+
     # Export Operations
     @abstractmethod
     async def export_image(self, payload: dict) -> AdapterResult[dict]:
