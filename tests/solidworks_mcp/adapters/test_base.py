@@ -831,7 +831,14 @@ async def test_base_default_reports_missing_capability() -> None:
     assert "save_body_as_part" in (result.error or "")
 
 
-CAPABILITIESOpenDocumentsCapability = ["list_open_documents", "activate_document"]
+CAPABILITIESOpenDocumentsCapability = [
+    "get_solidworks_options",
+    "set_solidworks_options",
+    "list_addins",
+    "set_addin",
+    "list_open_documents",
+    "activate_document",
+]
 
 
 @pytest.mark.parametrize("capability", CAPABILITIESOpenDocumentsCapability)
@@ -854,10 +861,13 @@ async def test_base_defaults_report_missing_capability_open_documents(
 ) -> None:
     """The base default returns an error that names the missing capability."""
     method = getattr(SolidWorksAdapter, capability)
-    result = await (
-        method(None)
-        if capability == "list_open_documents"
-        else method(None, "whatever")
+    result = await method(
+        None,
+        *{
+            "activate_document": ("whatever",),
+            "set_addin": ("id", True, None),
+            "set_solidworks_options": ({},),
+        }.get(capability, ()),
     )
     assert not result.is_success
     assert capability in (result.error or "")

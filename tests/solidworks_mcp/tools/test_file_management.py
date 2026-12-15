@@ -2278,3 +2278,55 @@ async def test_reference_copy_treats_an_unresolvable_target_as_a_new_file(
     )
 
     assert str(target_dir / "bracket_1.sldprt") in result["copied_files"]
+
+
+@pytest.mark.asyncio
+async def test_application_settings(mcp_server):
+    from solidworks_mcp.adapters.mock_adapter import MockSolidWorksAdapter
+
+    adapter = MockSolidWorksAdapter()
+    await register_file_management_tools(mcp_server, adapter, {})
+    tools = {tool.name: tool.fn for tool in await mcp_server.list_tools()}
+    before = (await tools["get_solidworks_options"]())["options"]
+    assert len(before) == 9
+    for invalid in (
+        {},
+        {"unknown": 1},
+        {"backup_copies": True},
+        {"verification_on_rebuild": 1},
+        {"auto_recover_interval": 121},
+        {"transparency_quality": "low"},
+        {"lightweight_loading": None},
+        {"large_assembly_threshold": 0},
+        {"shaded_deviation": float("nan")},
+    ):
+        assert (await tools["set_solidworks_options"](invalid))[
+            "error_type"
+        ] == "invalid_input"
+    changed = await tools["set_solidworks_options"]({"backup_copies": 4})
+    assert changed["before"] == {"backup_copies": before["backup_copies"]}
+    assert (await tools["get_solidworks_options"]())["options"] == {
+        **before,
+        "backup_copies": 4,
+    }
+    entry = (await tools["list_addins"]())["addins"][0]
+    cid = entry["clsid"].lower()
+    for invalid in (
+        {"clsid": cid},
+        {"clsid": "path", "loaded": True},
+        {"clsid": cid, "loaded": 1},
+    ):
+        assert (await tools["set_addin"](invalid))["error_type"] == "invalid_input"
+    updated = await tools["set_addin"](
+        {"clsid": cid, "loaded": False, "load_at_startup": True}
+    )
+    assert updated["before"] == entry
+    assert (await tools["list_addins"]())["addins"][0] == {
+        **entry,
+        "loaded": False,
+        "load_at_startup": True,
+    }
+    unknown = await tools["set_addin"](
+        {"clsid": "{00000000-0000-0000-0000-000000000000}", "loaded": False}
+    )
+    assert unknown["error_type"] == "addin_failed"

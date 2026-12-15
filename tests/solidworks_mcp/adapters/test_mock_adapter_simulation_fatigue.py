@@ -50,3 +50,10 @@ async def test_no_document() -> None:
     empty = MockSolidWorksAdapter({})
     await empty.connect()
     assert (await empty.add_fatigue_event("Static", 10)).error
+
+
+@pytest.mark.asyncio
+async def test_fatigue_requires_a_target_study():
+    adapter = await _block()
+    result = await adapter.add_fatigue_event("Static", 10, study="Missing")
+    assert not result.is_success

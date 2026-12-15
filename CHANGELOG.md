@@ -12,6 +12,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Read and change nine SolidWorks settings with `get_solidworks_options` and
+  `set_solidworks_options`. Inspect installed add-ins with `list_addins` and
+  change their current or startup state with `set_addin`. All four are experimental.
+
 ### Fixed
 
 - **Pack and Go works on the real server.** The circuit breaker and

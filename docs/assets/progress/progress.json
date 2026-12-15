@@ -1,10 +1,10 @@
 {
  "tools": {
-  "total": 360,
+  "total": 364,
   "by_level": {
    "stable": 321,
    "beta": 21,
-   "experimental": 8,
+   "experimental": 12,
    "planned": 10
   },
   "list": [
@@ -1591,6 +1591,13 @@
     "summary": "Read every segment's length in a 2D or 3D sketch and the total (Tools > Measure on all its entities)."
    },
    {
+    "name": "get_solidworks_options",
+    "family": "file_management",
+    "level": "experimental",
+    "reason": "not yet checked by a live test on real SolidWorks.",
+    "summary": "Read nine performance, drawing, backup and recovery settings."
+   },
+   {
     "name": "get_structural_member",
     "family": "weldments",
     "level": "stable",
@@ -1673,6 +1680,13 @@
     "level": "stable",
     "reason": "",
     "summary": "Link the active part's equations to an external .txt file (one equation per line), or unlink them."
+   },
+   {
+    "name": "list_addins",
+    "family": "file_management",
+    "level": "experimental",
+    "reason": "not yet checked by a live test on real SolidWorks.",
+    "summary": "List installed SolidWorks add-ins before using set_addin."
    },
    {
     "name": "list_appearances",
@@ -2186,6 +2200,13 @@
     "summary": "Select a feature, sketch, plane or component by name in the active document."
    },
    {
+    "name": "set_addin",
+    "family": "file_management",
+    "level": "experimental",
+    "reason": "not yet checked by a live test on real SolidWorks.",
+    "summary": "Select an installed add-in by CLSID from list_addins. Only unload idle add-ins."
+   },
+   {
     "name": "set_appearance",
     "family": "engineering_data",
     "level": "stable",
@@ -2303,6 +2324,13 @@
     "level": "stable",
     "reason": "",
     "summary": "Set the active drawing sheet's scale, e.g. 1:2; views that use the sheet scale follow it."
+   },
+   {
+    "name": "set_solidworks_options",
+    "family": "file_management",
+    "level": "experimental",
+    "reason": "not yet checked by a live test on real SolidWorks.",
+    "summary": "Tune application settings after saving the original values with get_solidworks_options."
    },
    {
     "name": "set_study_beams",
@@ -2533,11 +2561,11 @@
  "com": {
   "type_library": "83A33D31-27C5-11CE-BFD4-00400513BB57x0x34x0",
   "core": {
-   "covered": 407,
+   "covered": 409,
    "total": 2838
   },
   "api": {
-   "covered": 540,
+   "covered": 542,
    "total": 5985
   },
   "interfaces": [
@@ -2575,7 +2603,8 @@
      "RunMacro2",
      "SetUserPreferenceDoubleValue",
      "SetUserPreferenceIntegerValue",
-     "SetUserPreferenceToggle"
+     "SetUserPreferenceToggle",
+     "UnloadAddIn"
     ],
     "total": 330
    },
@@ -2586,6 +2615,7 @@
      "AddDiameterDimension2",
      "AddDimension",
      "AddDimension2",
+     "AddIns",
      "AddRadialDimension2",
      "AddRelation",
      "BlankRefGeom",

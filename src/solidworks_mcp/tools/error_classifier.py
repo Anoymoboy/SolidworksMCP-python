@@ -63,6 +63,16 @@ class ErrorRule:
 
 DEFAULT_RULES: tuple[ErrorRule, ...] = (
     ErrorRule(
+        "option_failed",
+        "Read get_solidworks_options before retrying. Earlier changes remain set.",
+        patterns=(r"SolidWorks option \w+ (?:failed|returned)",),
+    ),
+    ErrorRule(
+        "addin_failed",
+        "Check list_addins, the installed DLL and whether the add-in is in use. Recheck both states.",
+        patterns=(r"Add-in \{[\da-f-]+\}",),
+    ),
+    ErrorRule(
         error_type="solidworks_unavailable",
         hint=(
             "SolidWorks is not reachable - it was closed or crashed. Restart "

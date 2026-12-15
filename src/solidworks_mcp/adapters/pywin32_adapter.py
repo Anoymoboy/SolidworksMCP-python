@@ -106,6 +106,7 @@ from .solidworks import (
     SolidWorksWrapMixin,
     bitmap,
 )
+from .solidworks.app_preferences import AppPreferencesMixin
 from .solidworks.dialog_watch import DialogWatch
 from .solidworks.dialog_watch import timeout_seconds as dialog_timeout_seconds
 from .solidworks.features import _null_callout, _select_feature_by_name
@@ -1947,6 +1948,7 @@ class _FeatureSelectionService:
 
 
 class PyWin32Adapter(
+    AppPreferencesMixin,
     SolidWorksDrawingStandardMixin,
     SolidWorksDisplayStatesMixin,
     SolidWorksWrapMixin,

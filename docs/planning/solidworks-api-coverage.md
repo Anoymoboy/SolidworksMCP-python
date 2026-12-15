@@ -179,7 +179,8 @@ Covers top-level application control: document management, add-in registration, 
 | Run a VBA macro (`RunMacro2`) | Implemented (beta) | `execute_macro` |
 | Get/set user preferences (`SetUserPreferenceInteger`) | Partial | `set_units` sets the document unit system (`swUnitSystem`, verified via read-back) |
 | SolidWorks version info (`RevisionNumber`) | Implemented | Internal version detection in features.py |
-| Add-in management | **Missing** (Low) | `GetAddInObject`, etc. |
+| Application preferences | Experimental | `get_solidworks_options` and `set_solidworks_options` use ISldWorks Get/SetUserPreferenceToggle, IntegerValue and DoubleValue for nine settings. |
+| Add-in management | Experimental | `list_addins` and `set_addin` use GetAddInObject, LoadAddIn, UnloadAddIn and the current user startup flag. |
 | Application events (document open/close callbacks) | **Missing** (Low) | Event sink registration |
 | Frame/window handle | **Missing** (Low) | UI manipulation |
 
@@ -792,7 +793,6 @@ refuses curved edges with the reason. `export_flat_pattern` writes the DXF.
 | Dynamic mirror sketch | `ISketchManager::InsertSketchMirror` | Live symmetry |
 | Sketch picture | `ISketchManager::InsertSketchPicture` | Image reference |
 | Print drawing | `IModelDoc2::Print3` | Paper/plotter output |
-| Add-in management | `ISldWorks::GetAddInObject` | Add-in integration |
 | ~~FEA stub~~ | SW Simulation COM API | Done for linear static, frequency, buckling and steady-state and transient thermal, and constant-amplitude fatigue studies: the `simulation` tools (`create_study` ... `get_study_results`, `add_thermal_load`, `set_thermal_transient`, `add_fatigue_event`); nonlinear and dynamic remain |
 | Motion study | SW Motion COM API | Requires Motion license |
 | ~~Flow simulation~~ | Flow Simulation API (`NIKCommonApi2`) | Done for internal flow on parts: the flow tools; external flow, heat transfer and plots remain |

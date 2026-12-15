@@ -216,3 +216,20 @@ async def test_a_mock_torque_and_damper() -> None:
         ghost_damper.error or ""
     )
     assert ran.data["features"] == 2
+
+
+@pytest.mark.asyncio
+async def test_motion_requires_an_assembly_and_finds_a_named_study():
+    adapter = MockSolidWorksAdapter({})
+    for result in (
+        await adapter.add_motion_motor("disc", [20, 0, 5], 60),
+        await adapter.add_motion_damper("base", [0, 0, 0], "disc", [1, 0, 0], 1),
+        await adapter.get_motion_results(["disc"]),
+    ):
+        assert result.error == "No active model"
+    adapter = await _assembly()
+    _, wheel, _ = (await adapter.list_components()).data
+    await adapter.create_motion_study("Spin", 1.0, "-y")
+    assert (
+        await adapter.add_motion_motor(wheel, [20, 0, 5], 60, study="Spin")
+    ).is_success

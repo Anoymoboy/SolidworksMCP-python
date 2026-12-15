@@ -10,6 +10,13 @@ description says what it does and what it needs; this skill covers what
 spans tools: the order to call them in, units, choosing faces and edges,
 checking the result, and what doesn't work yet.
 
+## Session settings
+
+Save `get_solidworks_options` before tuning with `set_solidworks_options`.
+Read back after an error. Earlier writes persist. Use `list_addins` to find
+the CLSID for `set_addin`. Change startup only when requested. Never unload
+an add-in in use.
+
 ## Before anything
 
 - Call `get_model_info` first. It says which document is active (it follows
