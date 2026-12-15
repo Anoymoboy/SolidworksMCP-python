@@ -1775,5 +1775,5 @@ async def register_file_management_tools(
             "execution_time": result.execution_time,
         }
 
-    tool_count = 26  # Total number of registered tools in this module
+    tool_count = 27  # Total number of registered tools in this module
     return tool_count
