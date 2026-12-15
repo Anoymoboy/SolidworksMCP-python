@@ -119,7 +119,7 @@ def _local_tag(element: Any) -> str:
 
 
 def material_properties(path: str, name: str) -> dict[str, float | None] | None:
-    """Elastic modulus, Poisson's ratio and yield strength of one library material.
+    """Elastic modulus, Poisson's ratio and strengths of one library material.
 
     Read from the ``<physicalproperties>`` of ``<material name=...>`` in a
     ``.sldmat`` file (UTF-16 XML; values in SI: Pa). Kept apart from
@@ -131,8 +131,8 @@ def material_properties(path: str, name: str) -> dict[str, float | None] | None:
         name: Exact material name.
 
     Returns:
-        dict | None: ``elastic_modulus_mpa``, ``poisson_ratio`` and
-        ``yield_strength_mpa`` (each None when the library does not define it),
+        dict | None: ``elastic_modulus_mpa``, ``poisson_ratio``,
+        ``yield_strength_mpa`` and ``tensile_strength_mpa`` (None if missing),
         or None when the material is not in the file (or the file is refused).
     """
     try:
@@ -145,15 +145,19 @@ def material_properties(path: str, name: str) -> dict[str, float | None] | None:
         found: dict[str, float | None] = {}
         for prop in material.iter():
             tag = _local_tag(prop)
-            if tag in {"EX", "NUXY", "SIGYLD"} and tag not in found:
+            if tag in {"EX", "NUXY", "SIGYLD", "SIGXT"} and tag not in found:
                 try:
                     found[tag] = float(prop.get("value", ""))
                 except ValueError:
                     found[tag] = None
+        tensile = found.get("SIGXT")
         ex, sigyld = found.get("EX"), found.get("SIGYLD")
         return {
             "elastic_modulus_mpa": None if ex is None else round(ex / 1e6, 4),
             "poisson_ratio": found.get("NUXY"),
+            "tensile_strength_mpa": None
+            if tensile is None
+            else round(tensile / 1e6, 4),
             "yield_strength_mpa": None if sigyld is None else round(sigyld / 1e6, 4),
         }
     return None

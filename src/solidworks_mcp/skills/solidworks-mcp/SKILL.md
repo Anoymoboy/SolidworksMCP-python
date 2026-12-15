@@ -15,14 +15,20 @@ checking the result, and what doesn't work yet.
 - Before saving or restarting, call `list_unsaved_documents`. Review every
   changed file and choose a path for any new document. Check again after saving.
 - If SolidWorks slows down, call `get_solidworks_health`. Review any dialog
-  before continuing. Call `clear_selection` before a whole-model export.
-
+  before continuing.
 - Call `get_model_info` first. It says which document is active (it follows
   a switch the user made in the SolidWorks window). `list_open_documents`
   lists every open document; `activate_document` switches.
 - Call tools one at a time and wait for each result. The server pauses
   after every SolidWorks call on purpose: driving SolidWorks back-to-back
   crashes it.
+
+## Export
+
+Neutral and mesh exports clear the selection and report how many entities
+they cleared. An extrude can leave a body selected. Set `selected_only` to
+true only when you want that selection exported. The reply gives the number
+of selected entities. An empty selection stops the export.
 
 ## File exchange
 

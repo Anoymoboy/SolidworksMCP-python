@@ -17,13 +17,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Move one drawing annotation by sheet coordinates and read both positions.
   Filter model dimensions by owner or drawing mark. Set each arc end of a
   linear drawing dimension to the center, nearest point or farthest point.
-
+- `get_study_results` compares peak solid von Mises stress with a supplied
+  strength for the study and each assembly component. It explains a missing
+  automatic factor and reports a tensile comparison for parts without yield data.
 - `validate_export` checks STEP, IGES and Parasolid body counts and volume.
   It checks STL volume directly from the triangles.
 - `import_model` reports solid and surface counts, volume and load problems.
   Choose part bodies by name or index to keep only those bodies.
 
 ### Fixed
+
+- **Model exports include the whole model by default.** A selection left by
+  an extrude could silently limit a STEP file to one body. Neutral and mesh
+  exports now clear the selection and report how many entities they cleared.
+  Set `selected_only` to true to keep a nonempty selection.
 
 - **add_3d_arc checks the arc it made.** Each arc's length and radius are
   read back and compared with the circle through its three points; an arc
@@ -45,6 +52,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `fully_define_sketch` adds geometric relations and dimensions to the open
+  or named sketch. It reports both definition states and the counts added.
+
 - `export_stl` accepts coarse, fine or custom mesh settings, file units
   and binary or ASCII output. It reads back triangle count and volume.
   Set `max_volume_error_pct` to flag a poor match with the model while
@@ -52,6 +62,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `clear_selection` verifies that nothing remains selected before export.
   `list_unsaved_documents` finds changed and never-saved files.
   `get_solidworks_health` reports memory, response time, document counts and modal dialogs.
+- `measure_clearance` finds the nearest assembly component and reports the
+  gap and closest points in mm. `sweep_mate` samples a distance or angle
+  mate, checks collisions and optional gaps, then restores the mate.
+  Both tools await live verification.
 - `replace_references` checks a batch of file or folder changes before
   editing closed assemblies and drawings. It reports paths hidden by open files.
 - `save_assembly` can now save modified open references silently with
