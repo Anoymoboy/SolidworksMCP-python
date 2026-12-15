@@ -820,6 +820,19 @@ class SolidWorksAdapter(ABC):
             error="add_sketch_dimension is not implemented by this adapter",
         )
 
+    async def fully_define_sketch(
+        self,
+        sketch_name: str | None = None,
+        relations: bool = True,
+        dimensions: bool = True,
+        datum: str = "origin",
+    ) -> AdapterResult[dict[str, Any]]:
+        """Add constraints and report the change in sketch definition."""
+        return AdapterResult(
+            status=AdapterResultStatus.ERROR,
+            error="fully_define_sketch is not implemented by this adapter",
+        )
+
     async def check_sketch_fully_defined(
         self, sketch_name: str | None = None
     ) -> AdapterResult[dict[str, Any]]:

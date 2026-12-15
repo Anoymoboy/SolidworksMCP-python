@@ -570,6 +570,32 @@ class TestSketchingToolsBranchCoverage:
         assert result["status"] == "error" and "sketch failed" in result["message"]
 
     @pytest.mark.asyncio
+    async def test_fully_define_sketch(self, mcp_server, mock_config):
+        data = {"state_after": "fully_defined"}
+        call = AsyncMock(
+            return_value=Mock(is_success=True, data=data, execution_time=0.1)
+        )
+        await register_sketching_tools(
+            mcp_server, SimpleNamespace(fully_define_sketch=call), mock_config
+        )
+        tool = {t.name: t.fn for t in await mcp_server.list_tools()}[
+            "fully_define_sketch"
+        ]
+        assert (await tool())["data"] == data
+        call.assert_awaited_once_with(None, True, True, "origin")
+        assert (await tool({"datum": "edge"}))["status"] == "error"
+        assert (await tool({"relations": "false"}))["status"] == "error"
+        for error, kind in [
+            ("Sketch Sketch1 is over-defined", "sketch_over_defined"),
+            ("FullyDefineSketch returned False", "sketch_definition_failed"),
+            ("No active sketch", "no_active_sketch"),
+        ]:
+            call.return_value = Mock(is_success=False, error=error, data=None)
+            result = await tool({"sketch_name": "Sketch1", "dimensions": False})
+            assert result["error_type"] == kind, result
+            call.assert_awaited_with("Sketch1", True, False, "origin")
+
+    @pytest.mark.asyncio
     async def test_check_sketch_fully_defined_success_empty_payload_and_exception(
         self, mcp_server, mock_config
     ):

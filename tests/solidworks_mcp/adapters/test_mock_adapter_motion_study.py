@@ -24,7 +24,7 @@ async def test_a_wheel_turns_and_a_block_falls() -> None:
 
     made = await adapter.create_motion_study("Spin", 1.0, "-y")
     motor = await adapter.add_motion_motor(wheel, [20, 0, 5], 60)
-    early = await adapter.get_motion_results([wheel])
+    early = await adapter.get_motion_results([wheel], study="Spin")
     ran = await adapter.run_motion_study()
     read = await adapter.get_motion_results([wheel, block, base], max_samples=6)
 
@@ -107,6 +107,11 @@ async def test_mock_motion_refusals() -> None:
     nothing = await empty.create_motion_study("S", 1)
     await empty.create_part()
     part = await empty.run_motion_study()
+    assert (await empty.add_motion_motor("wheel", [0, 0, 0], 60)).is_error
+    assert (
+        await empty.add_motion_damper("base", [0, 0, 0], "wheel", [0, 1, 0], 1)
+    ).is_error
+    assert (await empty.get_motion_results(["wheel"])).is_error
 
     adapter = await _assembly()
     base, wheel, _block = (await adapter.list_components()).data

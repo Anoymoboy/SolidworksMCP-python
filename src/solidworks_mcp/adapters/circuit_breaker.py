@@ -3080,6 +3080,27 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
             },
         )
 
+    async def fully_define_sketch(
+        self,
+        sketch_name: str | None = None,
+        relations: bool = True,
+        dimensions: bool = True,
+        datum: str = "origin",
+    ) -> AdapterResult[dict[str, Any]]:
+        """Add constraints and report the change in sketch definition."""
+        return await self._execute_with_circuit_breaker(
+            "fully_define_sketch",
+            lambda: self.adapter.fully_define_sketch(
+                sketch_name, relations, dimensions, datum
+            ),
+            input_dict={
+                "sketch_name": sketch_name,
+                "relations": relations,
+                "dimensions": dimensions,
+                "datum": datum,
+            },
+        )
+
     async def check_sketch_fully_defined(
         self, sketch_name: str | None = None
     ) -> AdapterResult[dict[str, Any]]:

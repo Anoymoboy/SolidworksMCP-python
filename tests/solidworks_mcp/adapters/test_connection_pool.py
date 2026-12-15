@@ -472,6 +472,14 @@ class TestConnectionPoolAdapterCoverage:
         arc_result = await pool.add_arc(0.0, 0.0, 1.0, 0.0, 0.0, 1.0)
         dim_result = await pool.add_sketch_dimension("Line1", None, "linear", 2.5)
         sketch_result = await pool.check_sketch_fully_defined("Sketch1")
+        stub.fully_define_sketch = AsyncMock(return_value=sketch_result)
+        assert (
+            await pool.fully_define_sketch("Sketch1", False, True, "origin")
+            is sketch_result
+        )
+        stub.fully_define_sketch.assert_awaited_once_with(
+            "Sketch1", False, True, "origin"
+        )
         image_result = await pool.export_image({"output": "preview.png"})
         export_file_result = await pool.export_file("model.step", "step")
         settings = {"quality": "fine", "units": "mm", "binary": True}

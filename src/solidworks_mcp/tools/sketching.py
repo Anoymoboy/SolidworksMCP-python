@@ -281,6 +281,25 @@ class AddRelationInput(BaseModel):
     )
 
 
+class FullyDefineSketchInput(CompatInput):
+    """Choose the sketch and constraints to add."""
+
+    sketch_name: str | None = Field(
+        default=None,
+        min_length=1,
+        description="Edit this sketch. Omit for the active sketch.",
+    )
+    relations: bool = Field(
+        default=True, strict=True, description="Infer geometric relations."
+    )
+    dimensions: bool = Field(
+        default=True, strict=True, description="Add missing dimensions."
+    )
+    datum: Literal["origin"] = Field(
+        default="origin", description="Use the origin for both baseline dimensions."
+    )
+
+
 class CheckSketchDefinitionInput(CompatInput):
     """Input schema for checking sketch definition status.
 
@@ -764,6 +783,42 @@ async def register_sketching_tools(
         return {
             "status": "success",
             "message": "Exited sketch editing mode",
+            "execution_time": result.execution_time,
+        }
+
+    @mcp.tool()
+    async def fully_define_sketch(
+        input_data: FullyDefineSketchInput | None = None,
+    ) -> dict[str, Any]:
+        """Constrain the active or named sketch with Fully Define Sketch.
+
+        Needs an open part. Changes: adds constraints and leaves the sketch open. Returns the
+        states before and after, and counts of added relations and dimensions.
+        Check state_after when using only one type of constraint.
+
+        Args:
+            input_data: Optional sketch_name, relations and dimensions (both on
+                by default), and datum (origin).
+        """
+        args = normalize_input(input_data or {}, FullyDefineSketchInput)
+        require_capability(
+            adapter,
+            "fully_define_sketch",
+            "The active adapter does not support fully_define_sketch.",
+        )
+        result = await adapter.fully_define_sketch(
+            args.sketch_name, args.relations, args.dimensions, args.datum
+        )
+        require_success(result, context="Failed to fully define sketch")
+        return {
+            "status": "success",
+            "message": (
+                f"Sketch {result.data['state_before']} -> "
+                f"{result.data['state_after']}: "
+                f"{result.data.get('relations_added', 0)} relation(s) and "
+                f"{result.data.get('dimensions_added', 0)} dimension(s) added"
+            ),
+            "data": result.data,
             "execution_time": result.execution_time,
         }
 

@@ -24,6 +24,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `fully_define_sketch` adds geometric relations and dimensions to the open
+  or named sketch. It reports both definition states and the counts added.
+
 - `export_stl` accepts coarse, fine or custom mesh settings, file units
   and binary or ASCII output. It reads back triangle count and volume.
   Set `max_volume_error_pct` to flag a poor match with the model while
