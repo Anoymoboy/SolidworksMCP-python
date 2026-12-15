@@ -48,6 +48,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `clear_selection` verifies that nothing remains selected before export.
   `list_unsaved_documents` finds changed and never-saved files.
   `get_solidworks_health` reports memory, response time, document counts and modal dialogs.
+- `measure_clearance` finds the nearest assembly component and reports the
+  gap and closest points in mm. `sweep_mate` samples a distance or angle
+  mate, checks collisions and optional gaps, then restores the mate.
+  Both tools await live verification.
 - `replace_references` checks a batch of file or folder changes before
   editing closed assemblies and drawings. It reports paths hidden by open files.
 - `save_assembly` can now save modified open references silently with

@@ -1,8 +1,8 @@
 {
  "tools": {
-  "total": 365,
+  "total": 367,
   "by_level": {
-   "stable": 325,
+   "stable": 327,
    "beta": 22,
    "experimental": 8,
    "planned": 10
@@ -1913,6 +1913,13 @@
     "summary": "Measure the inside of a shelled part below and above a level, e.g. fluid up to a fill line."
    },
    {
+    "name": "measure_clearance",
+    "family": "modeling",
+    "level": "stable",
+    "reason": "",
+    "summary": "Find the smallest gap from component_a to one or more component_b instances."
+   },
+   {
     "name": "measure_entities",
     "family": "engineering_data",
     "level": "stable",
@@ -2473,6 +2480,13 @@
     "summary": "Suppress or unsuppress a feature of the active model; suppressed features stay in the tree but are not built."
    },
    {
+    "name": "sweep_mate",
+    "family": "modeling",
+    "level": "stable",
+    "reason": "",
+    "summary": "Sample a distance or angle mate in an assembly and restore it."
+   },
+   {
     "name": "thicken_surface",
     "family": "surfacing",
     "level": "stable",
@@ -2568,11 +2582,11 @@
  "com": {
   "type_library": "83A33D31-27C5-11CE-BFD4-00400513BB57x0x34x0",
   "core": {
-   "covered": 412,
+   "covered": 413,
    "total": 2838
   },
   "api": {
-   "covered": 546,
+   "covered": 547,
    "total": 5985
   },
   "interfaces": [
@@ -2629,6 +2643,7 @@
      "ClearSelection2",
      "Close",
      "CloseFamilyTable",
+     "ClosestDistance",
      "Create3PointArc",
      "CreateArc",
      "CreateCenterLine",

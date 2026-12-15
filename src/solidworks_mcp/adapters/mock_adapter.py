@@ -9953,6 +9953,11 @@ class MockSolidWorksAdapter(
         await asyncio.sleep(self._delays["model_operation"])
         options = params if isinstance(params, dict) else {}
 
+        if len(self._components) >= 2 and self._mates and options.get("coincident"):
+            from .solidworks.clearance import mock_interference
+
+            return mock_interference(self, options)
+
         if len(self._components) < 2:
             return AdapterResult(
                 status=AdapterResultStatus.ERROR,
@@ -10897,6 +10902,28 @@ class MockSolidWorksAdapter(
                 error=_mt.unknown_mate(name, [m["name"] for m in self._mates]),
             )
         return found
+
+    async def measure_clearance(
+        self, component_a: str, component_b: str | list[str]
+    ) -> AdapterResult[dict[str, Any]]:
+        """Find the nearest component and the two closest points in mm."""
+        from .solidworks.clearance import mock_measure
+
+        return await mock_measure(self, component_a, component_b)
+
+    async def sweep_mate(
+        self,
+        name: str,
+        start: float,
+        end: float,
+        steps: int,
+        components: list[str] | None = None,
+        clearance_pairs: list[tuple[str, str]] | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Sample a mate in mm or degrees, then restore its value."""
+        from .solidworks.clearance import sweep
+
+        return await sweep(self, name, start, end, steps, components, clearance_pairs)
 
     async def list_mates(self) -> AdapterResult[dict[str, Any]]:
         """Mock listing the mates add_mate made."""
