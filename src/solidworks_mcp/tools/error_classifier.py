@@ -1645,6 +1645,20 @@ DEFAULT_RULES: tuple[ErrorRule, ...] = (
         patterns=(r"but not as a child of",),
     ),
     ErrorRule(
+        error_type=INVALID_INPUT,
+        hint="Use distinct names from list_components and a distance or angle from list_mates. Give 2 to 100 steps.",
+        patterns=(r"Invalid clearance or sweep",),
+    ),
+    ErrorRule(
+        error_type=OPERATION_FAILED,
+        hint="Check the mate value and flip with list_mates before moving anything else. Resolve components and rebuild the assembly.",
+        patterns=(
+            r"Clearance unavailable",
+            r"Mate sweep failed",
+            r"Mate restoration failed",
+        ),
+    ),
+    ErrorRule(
         error_type="not_found",
         hint="Use a mate name list_mates reports, e.g. 'Distance1'.",
         patterns=(r"No mate named .* in the assembly",),

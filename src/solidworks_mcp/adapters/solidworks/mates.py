@@ -419,6 +419,28 @@ class SolidWorksMatesMixin:
             self._attempt(lambda: self.currentModel.EditRebuild3(), default=False)
         )
 
+    async def measure_clearance(
+        self, component_a: str, component_b: str | list[str]
+    ) -> Any:
+        """Find the nearest component and the two closest points in mm."""
+        from .clearance import measure
+
+        return await measure(self, component_a, component_b)
+
+    async def sweep_mate(
+        self,
+        name: str,
+        start: float,
+        end: float,
+        steps: int,
+        components: list[str] | None = None,
+        clearance_pairs: list[tuple[str, str]] | None = None,
+    ) -> Any:
+        """Sample a mate in mm or degrees, then restore its value."""
+        from .clearance import sweep
+
+        return await sweep(self, name, start, end, steps, components, clearance_pairs)
+
     async def list_mates(self) -> Any:
         """See ``SolidWorksAdapter.list_mates``."""
 
