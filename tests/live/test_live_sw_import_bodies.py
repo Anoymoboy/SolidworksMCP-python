@@ -23,6 +23,10 @@ async def test_import_bodies(scratch, tmp_path):
         assert result.is_success, result.error
     path = str(tmp_path / "pair.step")
     scratch.written_files.append(path)
+    # With a body still selected after the extrude, SOLIDWORKS exports only
+    # the selected body.
+    cleared = await tools["clear_selection"]()
+    assert cleared["selection_count"] == 0, cleared
     made = await _call(tools["export_step"], {"file_path": path}, "export two blocks")
     assert made["status"] == "success", made
     assert (await adapter.close_model(False)).is_success

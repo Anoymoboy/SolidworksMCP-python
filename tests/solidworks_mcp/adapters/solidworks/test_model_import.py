@@ -302,8 +302,10 @@ async def test_validate_restores_even_on_failure(adapter, step, tmp_path):
     app.ActivateDoc3 = lambda *a: None
     assert "could not restore" in (await adapter.validate_export(step)).error
     mesh = tmp_path / "a.stl"
-    mesh.write_text("vertex 1 0 0\nvertex 0 2 0\nvertex 0 0 3\nendfacet")
-    result = await adapter.validate_export(str(mesh), {"volume_mm3": 1})
+    from solidworks_mcp.adapters.solidworks.stl_mesh import write_box
+
+    write_box(mesh, "mm", binary=False)
+    result = await adapter.validate_export(str(mesh), {"volume_mm3": 24000})
     assert result.data["matches"] and len(app.loaded) == 5
 
 
