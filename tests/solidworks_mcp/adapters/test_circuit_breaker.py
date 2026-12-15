@@ -484,6 +484,9 @@ class TestCircuitBreakerCoverage:
         sketch_result = await cb.check_sketch_fully_defined("Sketch1")
         image_result = await cb.export_image({"output": "preview.png"})
         export_file_result = await cb.export_file("model.step", "step")
+        settings = {"quality": "fine", "units": "mm", "binary": True}
+        await cb.export_file("model.stl", "stl", stl_options=settings)
+        inner.export_file.assert_awaited_with("model.stl", "stl", stl_options=settings)
 
         assert part_result is file_result
         assert default_part_result is model_result

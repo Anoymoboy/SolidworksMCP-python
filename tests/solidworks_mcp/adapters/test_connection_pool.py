@@ -474,6 +474,9 @@ class TestConnectionPoolAdapterCoverage:
         sketch_result = await pool.check_sketch_fully_defined("Sketch1")
         image_result = await pool.export_image({"output": "preview.png"})
         export_file_result = await pool.export_file("model.step", "step")
+        settings = {"quality": "fine", "units": "mm", "binary": True}
+        await pool.export_file("model.stl", "stl", stl_options=settings)
+        stub.export_file.assert_awaited_with("model.stl", "stl", stl_options=settings)
 
         assert cut_result.data.name == "Cut1"
         assert fillet_result.data.name == "Fillet1"
