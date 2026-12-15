@@ -2,9 +2,9 @@
  "tools": {
   "total": 365,
   "by_level": {
-   "stable": 324,
+   "stable": 325,
    "beta": 22,
-   "experimental": 9,
+   "experimental": 8,
    "planned": 10
   },
   "list": [
@@ -1383,8 +1383,8 @@
    {
     "name": "fully_define_sketch",
     "family": "sketching",
-    "level": "experimental",
-    "reason": "not yet checked by a live test on real SolidWorks.",
+    "level": "stable",
+    "reason": "",
     "summary": "Constrain the active or named sketch with Fully Define Sketch."
    },
    {

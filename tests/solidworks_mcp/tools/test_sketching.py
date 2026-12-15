@@ -571,7 +571,12 @@ class TestSketchingToolsBranchCoverage:
 
     @pytest.mark.asyncio
     async def test_fully_define_sketch(self, mcp_server, mock_config):
-        data = {"state_after": "fully_defined"}
+        data = {
+            "state_before": "under_defined",
+            "state_after": "fully_defined",
+            "relations_added": 9,
+            "dimensions_added": 7,
+        }
         call = AsyncMock(
             return_value=Mock(is_success=True, data=data, execution_time=0.1)
         )
@@ -581,7 +586,12 @@ class TestSketchingToolsBranchCoverage:
         tool = {t.name: t.fn for t in await mcp_server.list_tools()}[
             "fully_define_sketch"
         ]
-        assert (await tool())["data"] == data
+        done = await tool()
+        assert done["data"] == data
+        assert done["message"] == (
+            "Sketch under_defined -> fully_defined: 9 relation(s) and "
+            "7 dimension(s) added"
+        )
         call.assert_awaited_once_with(None, True, True, "origin")
         assert (await tool({"datum": "edge"}))["status"] == "error"
         assert (await tool({"relations": "false"}))["status"] == "error"
