@@ -422,7 +422,7 @@ Measured live: a saved assembly of one part used twice packs into two files, and
 
 ### `clear_selection`
 
-Clear all selection marks before exporting a whole model. This needs an active document.
+Clear all selection marks in the active document. Whole-model exports do this automatically.
 A successful call returns `selection_count` equal to zero. If items remain selected,
 finish the active command and retry before exporting.
 

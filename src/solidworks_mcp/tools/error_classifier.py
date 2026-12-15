@@ -2257,6 +2257,11 @@ DEFAULT_RULES: tuple[ErrorRule, ...] = (
         patterns=(r"STL preference", r"STL readback failed"),
     ),
     ErrorRule(
+        error_type=INVALID_INPUT,
+        hint="Select an entity or omit selected_only to export the whole model.",
+        patterns=(r"selected_only requires at least one selected entity",),
+    ),
+    ErrorRule(
         error_type="selection_not_cleared",
         hint="Finish the active command in SolidWorks and retry clear_selection before exporting.",
         patterns=(r"selection did not clear",),

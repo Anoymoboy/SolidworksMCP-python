@@ -99,7 +99,7 @@ The SolidWorks MCP Server provides 357 specialized tools for CAD automation. Thi
 
     ---
 
-    Check session health, find unsaved work and clear selections before export. Manage files, custom properties and references.
+    Check session health, find unsaved work and clear selections. Manage files, custom properties and references.
 
     [**26 tools available** :octicons-arrow-right-24:](tool-catalog/file-management.md)
 

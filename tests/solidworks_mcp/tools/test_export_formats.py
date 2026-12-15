@@ -68,3 +68,55 @@ async def test_sat_amf_ifc_vda(
     assert ifc["message"].startswith("Exported IFC (IFC2X3, ")
     assert vda["message"].startswith("Exported VDA-FS 2.0 (")
     assert wrong["status"] == "error" and wrong["error_type"] == "invalid_input"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "fmt,suffix",
+    [
+        ("step", "stp"),
+        ("iges", "igs"),
+        ("stl", "stl"),
+        ("parasolid", "x_b"),
+        ("3mf", "3mf"),
+        ("sat", "sat"),
+        ("amf", "amf"),
+        ("ifc", "ifc"),
+        ("vda", "vda"),
+    ],
+)
+async def test_export_selection(
+    mcp_server, mock_adapter, mock_config, tmp_path, fmt, suffix, monkeypatch
+):
+    tools = await _tools(mcp_server, mock_adapter, mock_config)
+    await mock_adapter.create_part()
+    monkeypatch.setattr(
+        "solidworks_mcp.adapters.mock_adapter.asyncio.sleep", AsyncMock()
+    )
+    export = tools["export_" + fmt]
+    args = {"file_path": str(tmp_path / ("out." + suffix))}
+    mock_adapter._selection[:] = ["A", "B"]
+    kept = await export({**args, "selected_only": True})
+    assert kept["selection_count"] == 2, kept
+    assert mock_adapter._selection == ["A", "B"]
+    whole = await export(args)
+    assert whole["selection_cleared"] == 2, whole
+    assert mock_adapter._selection == []
+    assert (await export(args))["selection_cleared"] == 0
+    empty = await export({**args, "selected_only": True})
+    assert empty["error_type"] == "invalid_input", empty
+
+
+@pytest.mark.asyncio
+async def test_save_model_extensions(mcp_server, mock_adapter, mock_config, tmp_path):
+    from solidworks_mcp.tools.file_management import register_file_management_tools
+
+    await register_file_management_tools(mcp_server, mock_adapter, mock_config)
+    tools = {t.name: t.fn for t in await mcp_server.list_tools()}
+    await mock_adapter.create_part()
+    mock_adapter._selection.append("Body")
+    args = {"file_path": str(tmp_path / "out.STP")}
+    kept = await tools["save_file"]({**args, "selected_only": True})
+    assert kept["selection_count"] == 1, kept
+    whole = await tools["save_as"](args)
+    assert whole["selection_cleared"] == 1, whole

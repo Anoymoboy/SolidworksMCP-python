@@ -474,9 +474,23 @@ class TestConnectionPoolAdapterCoverage:
         sketch_result = await pool.check_sketch_fully_defined("Sketch1")
         image_result = await pool.export_image({"output": "preview.png"})
         export_file_result = await pool.export_file("model.step", "step")
+        stub.convert_file_format = AsyncMock(return_value=export_file_result)
+        stub.batch_export = AsyncMock(return_value=export_file_result)
+        await pool.convert_file_format("a.sldprt", "step", selected_only=True)
+        stub.convert_file_format.assert_awaited_once_with(
+            "a.sldprt", "step", None, selected_only=True
+        )
+        await pool.batch_export("in", "out", "step", selected_only=True)
+        stub.batch_export.assert_awaited_once_with(
+            "in", "out", "step", None, False, selected_only=True
+        )
         settings = {"quality": "fine", "units": "mm", "binary": True}
-        await pool.export_file("model.stl", "stl", stl_options=settings)
-        stub.export_file.assert_awaited_with("model.stl", "stl", stl_options=settings)
+        await pool.export_file(
+            "model.stl", "stl", stl_options=settings, selected_only=True
+        )
+        stub.export_file.assert_awaited_with(
+            "model.stl", "stl", stl_options=settings, selected_only=True
+        )
 
         assert cut_result.data.name == "Cut1"
         assert fillet_result.data.name == "Fillet1"

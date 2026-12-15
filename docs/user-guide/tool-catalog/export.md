@@ -6,6 +6,24 @@ Convert SolidWorks models to industry-standard interchange and manufacturing for
 
 **Total tools in this category: 18**
 
+### Whole models and selections
+
+STEP, IGES, Parasolid, SAT, STL, 3MF, AMF, IFC, VDA-FS and glTF exports
+clear the active selection before saving. This includes bodies left selected
+by an extrude. The reply gives `selection_cleared`, including zero when
+nothing was selected. If clearing fails, the export stops.
+
+Set `selected_only` to `true` to keep the selection. The reply gives
+`selection_count` across all marks. An empty selection returns
+`invalid_input`. This count describes selected entities, not the number
+of bodies in the file. For STL the volume check still compares the mesh
+with the whole model.
+
+The same rule applies to model exports through `save_as` and `save_file`.
+For `convert_file_format` and `batch_export`, check each file's result.
+Use selected-only conversion only for documents with an existing selection.
+PDF, DWG and image exports leave selections alone.
+
 ---
 
 ### `export_step`

@@ -14,6 +14,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Model exports include the whole model by default.** A selection left by
+  an extrude could silently limit a STEP file to one body. Neutral and mesh
+  exports now clear the selection and report how many entities they cleared.
+  Set `selected_only` to true to keep a nonempty selection.
+
 - **check_interference tells overlaps apart.** Each one now has its box and
   centre in assembly space, whether it is inside one multibody part, and the
   fastener flag; `min_volume_mm3` leaves out tiny overlaps (counted in

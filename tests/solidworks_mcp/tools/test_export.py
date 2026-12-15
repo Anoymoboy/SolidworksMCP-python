@@ -634,7 +634,9 @@ async def _tool(mcp_server, name: str):
 class _ExportFallbackAdapter:
     """Test suite for ExportFallbackAdapter."""
 
-    async def export_file(self, file_path: str, format_type: str, *, stl_options=None):
+    async def export_file(
+        self, file_path: str, format_type: str, *, stl_options=None, selected_only=False
+    ):
         """Test helper for export file."""
         if not file_path:
             return SimpleNamespace(
