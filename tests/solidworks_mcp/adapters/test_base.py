@@ -136,6 +136,10 @@ async def test_base_default_sketch_helpers_return_error() -> None:
     result = await adapter.add_sketch_constraint("e1", None, "coincident")
     assert result.status == AdapterResultStatus.ERROR
 
+    result = await adapter.add_sketch_dimension("e1", None, "length", 5.0)
+    assert result.status == AdapterResultStatus.ERROR
+    assert "add_sketch_dimension" in (result.error or "")
+
     result = await adapter.sketch_linear_pattern(["e1"], 1.0, 0.0, 5.0, 2)
     assert result.status == AdapterResultStatus.ERROR
 

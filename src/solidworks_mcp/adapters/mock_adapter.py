@@ -2396,14 +2396,7 @@ class MockSolidWorksAdapter(
         max_samples: int = 50,
     ) -> AdapterResult[dict[str, Any]]:
         """Mock motion: motored components turn about z, free unmated ones fall."""
-        from .solidworks.motion_study import (
-            GRAVITY_DIRECTIONS,
-            MAX_SAMPLES,
-            frame_times,
-            sample,
-            summary,
-            track,
-        )
+        from .solidworks.motion_study import MAX_SAMPLES
 
         names = [str(c).strip() for c in (components or []) if str(c).strip()]
         if not names:
@@ -2420,7 +2413,50 @@ class MockSolidWorksAdapter(
                 status=AdapterResultStatus.ERROR,
                 error=f"max_samples must be a whole number from 2 to {MAX_SAMPLES}.",
             )
-        failure = self._mock_motion_check("get_motion_results")
+        return self._mock_motion_results(names, study, max_samples)
+
+    async def trace_motion_point(
+        self,
+        component_name: str,
+        point_mm: list[float] | None = None,
+        study: str | None = None,
+        samples: int | None = None,
+        reference_mm: list[float] | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Trace the same simulated motion as get_motion_results."""
+        from .solidworks.motion_study import trace_request
+        from .solidworks.simulation import _invalid
+
+        try:
+            name, point, reference = trace_request(
+                component_name, point_mm, samples, reference_mm
+            )
+        except ValueError as exc:
+            return _invalid(str(exc))
+        return self._mock_motion_results([name], study, samples, point, reference)
+
+    def _mock_motion_results(
+        self,
+        names: list[str],
+        study: str | None,
+        samples: int | None,
+        point: list[float] | None = None,
+        reference: list[float] | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        from .solidworks import component_transform as ct
+        from .solidworks.motion_study import (
+            GRAVITY_DIRECTIONS,
+            frame_times,
+            point_trace,
+            sample,
+            summary,
+            trace_times,
+            track,
+        )
+
+        failure = self._mock_motion_check(
+            "get_motion_results" if point is None else "trace_motion_point"
+        )
         if failure:
             return failure
         entry, problem = self._mock_motion_study(study)
@@ -2440,21 +2476,39 @@ class MockSolidWorksAdapter(
                 "run_motion_study first.",
             )
         mated = {c for mate in self._mates for c in mate["components"]}
-        times = frame_times(entry["duration_s"])
+        times = (
+            frame_times(entry["duration_s"])
+            if point is None
+            else trace_times(entry["duration_s"], samples)
+        )
         results = {}
         for name in names:
+            _, (placement, start) = self._mock_component(name)
+            falls = not self._mock_is_fixed(name) and name not in mated
             transforms = []
             for t in times:
-                angle = math.radians(self._mock_turn(entry["motors"], name, t))
-                origin = [0.0, 0.0, 0.0]
-                falls = not self._mock_is_fixed(name) and name not in mated
+                # The mock motor turns about the component's own Z axis.
+                angle = self._mock_turn(entry["motors"], name, t)
+                turn = ct.rotation_matrix([0.0, 0.0, angle])
+                matrix = [
+                    [sum(row[k] * turn[k][j] for k in range(3)) for j in range(3)]
+                    for row in placement
+                ]
+                origin = list(start)
                 if entry["gravity"] is not None and falls:
                     axis, reverse = GRAVITY_DIRECTIONS[entry["gravity"]]
-                    origin[axis] = (-1 if reverse else 1) * 9.80665 * t * t / 2
-                c, s = math.cos(angle), math.sin(angle)
-                transforms.append([c, s, 0.0, -s, c, 0.0, 0.0, 0.0, 1.0, *origin])
+                    origin[axis] += (-1 if reverse else 1) * 9806.65 * t * t / 2
+                transforms.append(ct.to_array(matrix, origin))
+            if point is not None:
+                return AdapterResult(
+                    status=AdapterResultStatus.SUCCESS,
+                    data=point_trace(
+                        entry["name"], name, point, reference, times, transforms
+                    ),
+                )
+            assert samples is not None
             rows = track(transforms, times)
-            results[name] = {**summary(rows), "frames": sample(rows, max_samples)}
+            results[name] = {**summary(rows), "frames": sample(rows, samples)}
         return AdapterResult(
             status=AdapterResultStatus.SUCCESS,
             data={

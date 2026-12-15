@@ -13,6 +13,7 @@ from solidworks_mcp.tools.simulation import (
     AddMotionSpringInput,
     AddMotionTorqueInput,
     CreateMotionStudyInput,
+    TraceMotionPointInput,
     register_simulation_tools,
 )
 
@@ -21,6 +22,10 @@ def test_inputs_validate() -> None:
     assert CreateMotionStudyInput(name="S", duration_s=1, gravity="Y").gravity == "+y"
     assert CreateMotionStudyInput(name="S", duration_s=1, gravity=None).gravity is None
     for model, kwargs in (
+        (TraceMotionPointInput, {"component": "wheel", "samples": 1}),
+        (TraceMotionPointInput, {"component": "wheel", "samples": 3.5}),
+        (TraceMotionPointInput, {"component": "wheel", "point_mm": [0, 1]}),
+        (TraceMotionPointInput, {"component": "wheel", "reference_mm": [0, 1]}),
         (CreateMotionStudyInput, {"name": "S", "duration_s": 0}),
         (CreateMotionStudyInput, {"name": "S", "duration_s": 1, "gravity": "up"}),
         (
@@ -89,7 +94,7 @@ async def test_the_tools(mcp_server, mock_adapter, mock_config) -> None:  # noqa
     tools: dict[str, Any] = {t.name: t.fn for t in await mcp_server.list_tools()}
     await mock_adapter.create_assembly()
     for _ in range(3):
-        await mock_adapter.insert_component("disc.SLDPRT")
+        await mock_adapter.insert_component("disc.SLDPRT", anchor="origin")
     base, wheel, block = (await mock_adapter.list_components()).data
     await mock_adapter.add_mate(base, wheel, mate_type="concentric")
 
@@ -155,6 +160,18 @@ async def test_the_tools(mcp_server, mock_adapter, mock_config) -> None:  # noqa
     read = await tools["get_motion_results"](
         {"components": [wheel, block], "max_samples": 3}
     )
+    traced = await tools["trace_motion_point"](
+        {
+            "component": wheel,
+            "study": "Spin",
+            "point_mm": [5, 0, 0],
+            "reference_mm": [0, 0, 0],
+            "samples": 6,
+        }
+    )
+    assert traced["status"] == "success"
+    assert len(traced["data"]["path"]) == 6
+    assert traced["data"]["max_distance_mm"] == pytest.approx(5)
     blank = await tools["run_motion_study"]()
 
     assert made["message"] == "Motion study Spin: 1.0 s, gravity -y"

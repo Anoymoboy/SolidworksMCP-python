@@ -38,6 +38,7 @@ _CALLS: dict[str, tuple[Any, ...]] = {
         "Spin",
     ),
     "run_motion_study": ("Spin",),
+    "trace_motion_point": ("wheel-1", [5, 0, 2], "Spin", 10, [1, 2, 3]),
     "get_motion_results": (["wheel-1"], "Spin", 10),
 }
 

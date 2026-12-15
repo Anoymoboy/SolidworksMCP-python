@@ -654,6 +654,37 @@ class MotionStudyInput(CompatInput):
     study: str | None = _MOTION_STUDY_FIELD
 
 
+class TraceMotionPointInput(CompatInput):
+    """Input for a point fixed to a moving component."""
+
+    component: str = Field(description="Component instance name, e.g. gripper-1")
+    point_mm: list[float] | None = Field(
+        default=None,
+        min_length=3,
+        max_length=3,
+        description="Local [x, y, z] in mm, defaulting to the component origin",
+    )
+    study: str | None = _MOTION_STUDY_FIELD
+    samples: int | None = Field(
+        default=None,
+        strict=True,
+        ge=2,
+        le=1000,
+        description="Evenly spaced times including both ends. Omit for every output frame.",
+    )
+    reference_mm: list[float] | None = Field(
+        default=None,
+        min_length=3,
+        max_length=3,
+        description="Assembly [x, y, z] in mm for maximum distance",
+    )
+
+    def model_post_init(self, __context: Any) -> None:
+        _motion.trace_request(
+            self.component, self.point_mm, self.samples, self.reference_mm
+        )
+
+
 class GetMotionResultsInput(CompatInput):
     """Input schema for motion results.
 
@@ -2050,6 +2081,34 @@ async def register_simulation_tools(
             for name, got in (data.get("components") or {}).items()
         ]
         return _success(result, "; ".join(parts) or "No components")
+
+    @mcp.tool()
+    async def trace_motion_point(input_data: TraceMotionPointInput) -> dict[str, Any]:
+        """Trace a point on a moving component in assembly coordinates after a motion study.
+
+        After run_motion_study, use point_mm for the local tip or omit it
+        for the origin. By default read every output frame. Between frames
+        SOLIDWORKS shows the preceding frame. Read-only. Restores the study time.
+
+        Args:
+            input_data: Component, optional point, study, sample count and
+                assembly reference in mm.
+
+        Returns:
+            dict[str, Any]: Time and XYZ path, sampled length and bounds,
+                plus maximum distance if reference_mm was supplied.
+        """
+        input_data = normalize_input(input_data, TraceMotionPointInput)
+        _supports("trace_motion_point")
+        result = await adapter.trace_motion_point(
+            input_data.component,
+            input_data.point_mm,
+            input_data.study,
+            input_data.samples,
+            input_data.reference_mm,
+        )
+        require_success(result, context="Failed to trace the motion point")
+        return _success(result, f"Traced a point on {input_data.component}")
 
     @mcp.tool()
     async def add_remote_load(input_data: AddRemoteLoadInput) -> dict[str, Any]:

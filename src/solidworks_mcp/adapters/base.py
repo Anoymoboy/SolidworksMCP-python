@@ -1522,6 +1522,22 @@ class SolidWorksAdapter(ABC):
         """
         return self._not_implemented("get_motion_results")
 
+    async def trace_motion_point(
+        self,
+        component_name: str,
+        point_mm: list[float] | None = None,
+        study: str | None = None,
+        samples: int | None = None,
+        reference_mm: list[float] | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Trace a component-local point in assembly mm over a solved study.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: Path rows, length, bounds and
+            maximum distance if an assembly reference was supplied.
+        """
+        return self._not_implemented("trace_motion_point")
+
     async def create_flow_project(
         self,
         name: str,

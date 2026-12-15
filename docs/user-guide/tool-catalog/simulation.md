@@ -13,7 +13,7 @@ throughout.
 > Simulation (SOLIDWORKS Premium, Simulation Standard or higher, or the Student
 > Edition). `create_study` loads the Simulation add-in when it is not loaded.
 
-**Total tools in this category: 42**
+**Total tools in this category: 43**
 
 ## Recommended order
 
@@ -531,6 +531,27 @@ and a free disc fell 4 903.3 mm in 1 s (g t^2 / 2).
 
 Not available: contact and mate reaction forces (the results interfaces
 take no settings through the API), torsional springs and time-varying loads.
+
+### `trace_motion_point`
+
+After `run_motion_study`, trace a point fixed to a top-level `component`.
+Give `point_mm` as [x, y, z] in the component's own coordinates. Omit it
+to follow the component origin. Set `study` to select a study by name.
+
+```json
+{"component": "gripper-1", "point_mm": [0, 0, 85], "samples": 51, "reference_mm": [120, 0, 0]}
+```
+
+Each row of `path` gives `time_s` and assembly coordinates `x_mm`, `y_mm`,
+`z_mm`. The default includes every output frame. Set `samples` to 2 through
+1000 for evenly spaced times including both ends. SOLIDWORKS shows the
+preceding frame between output times, so positions can repeat. The tool
+restores the study time.
+
+`path_length_mm` sums straight lines between returned points.
+`bounding_box_mm` gives the minimum and maximum XYZ triples as `min` and
+`max`. Supply an assembly point in `reference_mm` to get `max_distance_mm`.
+A sparse sample can miss the farthest reach or shorten a curved path.
 
 ---
 

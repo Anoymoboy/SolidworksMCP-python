@@ -1018,6 +1018,22 @@ class ConnectionPoolAdapter(SolidWorksAdapter):
             lambda adapter: adapter.get_motion_results(components, study, max_samples),
         )
 
+    async def trace_motion_point(
+        self,
+        component_name: str,
+        point_mm: list[float] | None = None,
+        study: str | None = None,
+        samples: int | None = None,
+        reference_mm: list[float] | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """trace_motion_point using pool."""
+        return await self._execute_with_pool(
+            "trace_motion_point",
+            lambda adapter: adapter.trace_motion_point(
+                component_name, point_mm, study, samples, reference_mm
+            ),
+        )
+
     async def create_flow_project(
         self,
         name: str,

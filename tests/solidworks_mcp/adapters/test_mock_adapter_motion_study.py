@@ -223,3 +223,28 @@ async def test_a_mock_torque_and_damper() -> None:
         ghost_damper.error or ""
     )
     assert ran.data["features"] == 2
+
+
+@pytest.mark.asyncio
+async def test_trace_circle_and_origin() -> None:
+    adapter = await _assembly()
+    wheel = (
+        await adapter.insert_component("wheel.SLDPRT", x=30, anchor="origin")
+    ).data["component"]
+    await adapter.create_motion_study("Spin", 1, None)
+    await adapter.add_motion_motor(wheel, [20, 0, 5], 60)
+    assert (await adapter.trace_motion_point(wheel, samples=1)).error
+    assert "has no results" in (await adapter.trace_motion_point(wheel)).error
+    await adapter.run_motion_study()
+    trace = (
+        await adapter.trace_motion_point(wheel, [10, 0, 3], "Spin", 5, [35, 0, 3])
+    ).data
+    assert [r["time_s"] for r in trace["path"]] == [0, 0.25, 0.5, 0.75, 1]
+    assert [r["y_mm"] for r in trace["path"]] == pytest.approx([0, 10, 0, -10, 0])
+    assert trace["bounding_box_mm"] == {"min": [20, -10, 3], "max": [40, 10, 3]}
+    assert trace["path_length_mm"] == pytest.approx(40 * 2**0.5)
+    assert trace["max_distance_mm"] == pytest.approx(15)
+    origin = (await adapter.trace_motion_point(wheel)).data
+    assert origin["path"][0]["x_mm"] == 30
+    assert len(origin["path"]) == 26
+    assert origin["path_length_mm"] == 0
