@@ -2762,6 +2762,14 @@ class ConnectionPoolAdapter(SolidWorksAdapter):
 
     # Assembly operations
 
+    async def insert_components(
+        self, items: list[dict[str, Any]]
+    ) -> AdapterResult[dict[str, Any]]:
+        """Insert 1 to 100 components by origin and return their measured positions."""
+        return await self._execute_with_pool(
+            "insert_components", lambda adapter: adapter.insert_components(items)
+        )
+
     async def insert_component(
         self,
         file_path: str,
@@ -3244,10 +3252,12 @@ class ConnectionPoolAdapter(SolidWorksAdapter):
             "add_exploded_view", lambda adapter: adapter.add_exploded_view()
         )
 
-    async def list_mates(self) -> AdapterResult[dict[str, Any]]:
+    async def list_mates(
+        self, subassembly: str | None = None
+    ) -> AdapterResult[dict[str, Any]]:
         """list_mates using pool."""
         return await self._execute_with_pool(
-            "list_mates", lambda adapter: adapter.list_mates()
+            "list_mates", lambda adapter: adapter.list_mates(subassembly)
         )
 
     async def edit_mate(
@@ -3266,10 +3276,12 @@ class ConnectionPoolAdapter(SolidWorksAdapter):
             ),
         )
 
-    async def delete_mate(self, name: str) -> AdapterResult[dict[str, Any]]:
+    async def delete_mate(
+        self, name: str, subassembly: str | None = None
+    ) -> AdapterResult[dict[str, Any]]:
         """delete_mate using pool."""
         return await self._execute_with_pool(
-            "delete_mate", lambda adapter: adapter.delete_mate(name)
+            "delete_mate", lambda adapter: adapter.delete_mate(name, subassembly)
         )
 
     async def set_component_state(
@@ -3297,6 +3309,7 @@ class ConnectionPoolAdapter(SolidWorksAdapter):
         face_a: list[float] | None = None,
         face_b: list[float] | None = None,
         limits: list[float] | None = None,
+        subassembly: str | None = None,
     ) -> AdapterResult[dict[str, Any]]:
         """Add mate using pool.
 
@@ -3333,6 +3346,7 @@ class ConnectionPoolAdapter(SolidWorksAdapter):
                 face_a,
                 face_b,
                 limits,
+                subassembly,
             ),
         )
 

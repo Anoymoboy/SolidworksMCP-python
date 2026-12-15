@@ -81,6 +81,16 @@ To turn a feature off without deleting it, `suppress_feature`. After
 
 ## An assembly
 
+For repeated parts, use `insert_components` with 1 to 100 entries in
+`items`. Give `file_path`, `x_mm`, `y_mm` and `z_mm` for each origin.
+Add `configuration` and `fixed` as needed. Check the retained names before
+retrying a failed batch.
+
+To work inside a saved child, pass its instance name from `list_components`
+as `subassembly` to `add_mate`, `list_mates` or `delete_mate`. Use local
+component names. Adding or deleting saves the entire child file and
+rebuilds the parent.
+
 1. Save each part first (`save_part`): `insert_component` takes a file path.
 2. `create_assembly`, then `insert_component` for each part, with a
    position in mm. The position places the part's bounding-box centre;

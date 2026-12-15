@@ -4,7 +4,7 @@ Create and manipulate SolidWorks parts, assemblies, and drawings. These are the 
 
 > **Prerequisite:** An active SolidWorks session. Most feature tools require an open Part document.
 
-**Total tools in this category: 45**
+**Total tools in this category: 46**
 
 ## Measured change
 
@@ -101,6 +101,29 @@ Create a new, empty assembly document and make it active, ready for `insert_comp
 
 ---
 
+### `insert_components`
+
+Insert 1 to 100 saved parts or assemblies into the active assembly. Each
+entry in `items` sets the component origin in assembly coordinates, in mm.
+Give a configuration by name. Set `fixed` to true to fix the component or
+false to float it. Omit either option to keep the SolidWorks default.
+
+```json
+{"items":[
+  {"file_path":"C:/parts/bolt.SLDPRT","x_mm":10,"y_mm":0,"z_mm":5,"fixed":true},
+  {"file_path":"C:/parts/bolt.SLDPRT","x_mm":50,"y_mm":0,"z_mm":5,"configuration":"Long"}
+]}
+```
+
+After one rebuild, `inserted` lists each `name`, `file_path` and measured
+`position_mm` ([x, y, z]) in request order. `count` gives the total.
+The first insertion error stops the batch. Already inserted components stay
+in the assembly, including an instance whose placement or fixing failed.
+Check the error's `data` for the retained list, one-based `failed_item` and
+`reason` before retrying. A null position means the transform was unreadable.
+
+---
+
 ### `insert_component`
 
 Insert a saved part or sub-assembly into the active assembly. SolidWorks puts
@@ -158,6 +181,19 @@ false`.
 
 ### `add_mate`: limit and lock mates
 
+For a mate inside a saved sub-assembly, give its top-level instance name
+from `list_components`. Use local names for its parts.
+
+```json
+{"subassembly":"Wrist-1","component_a":"Bracket-1","component_b":"Pin-1","mate_type":"distance","distance":30}
+```
+
+The tool activates the child, saves it silently and rebuilds the parent.
+The save includes any pending edits in that file and affects all instances
+that reference it. The active child configuration must match the instance.
+The reply's `mate` includes `subassembly`, the path `mated_in`, the new
+mate's `name` and its `readback` from the child mate list.
+
 A limit mate is a distance or angle mate with a range: give
 `min_distance`/`max_distance` (mm) or `min_angle`/`max_angle` (degrees), and
 a `distance` or `angle` between them. SOLIDWORKS names it `LimitDistanceN`
@@ -180,7 +216,8 @@ concentric, distance, angle, lock...), `alignment`, `flipped`, the
 `components` it joins, `distance_mm` or `angle_deg`, `limits` (`min`/`max`
 for a limit mate, else null), and `suppressed`.
 
-**Prerequisite:** Active assembly document. No parameters.
+Give `subassembly` to list a child's mates without saving it. Omit it to
+list the active assembly's mates.
 
 ---
 
@@ -213,8 +250,9 @@ A 15 mm distance mate set to 30 moved the free block 15 mm; a flip put it
 
 ### `delete_mate`
 
-Delete a mate by name; the components stay where they are. The reply lists
-the mates left.
+Delete a mate by name. The components stay where they are. The reply lists
+the mates left. Give `subassembly` to delete and save inside the child.
+This saves any other changes in the same file and rebuilds the parent.
 
 ```json
 {"name": "Distance1"}

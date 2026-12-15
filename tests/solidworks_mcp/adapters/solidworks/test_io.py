@@ -4488,3 +4488,39 @@ class TestLockAndLimitMates:
         assert "leave out face_a and face_b" in (faces.error or "")
         assert "for a distance or angle mate only" in (bad.error or "")
         assert "Failed to select base-1 for the lock mate" in (unselectable.error or "")
+
+
+@pytest.mark.asyncio
+async def test_add_mate_runs_on_child_only(monkeypatch: pytest.MonkeyPatch) -> None:
+    from solidworks_mcp.adapters.solidworks import mates
+
+    adapter = TestLockAndLimitMates._assembly(monkeypatch)
+    child = adapter.currentModel
+    child.GetTitle.return_value = "Wrist"
+    child.GetPathName.return_value = "Wrist.SLDASM"
+    child.Visible = True
+    child.Save3.return_value = True
+    top = MagicMock()
+    top.GetType.return_value = 2
+    top.GetTitle.return_value = "Arm"
+    wrist = MagicMock()
+    wrist.Name2 = "Wrist-1"
+    wrist.GetPathName.return_value = "Wrist.SLDASM"
+    wrist.GetModelDoc2.return_value = child
+    wrist.ReferencedConfiguration = "Default"
+    child.ConfigurationManager.ActiveConfiguration.Name = "Default"
+    top.GetComponents.return_value = [wrist]
+    adapter.currentModel = top
+    adapter.swApp = MagicMock()
+    adapter.swApp.ActivateDoc3.side_effect = [child, top]
+    listings = iter([{"mates": []}, {"mates": [{"name": "Coincident1"}]}])
+    monkeypatch.setattr(mates, "_listing", lambda a: next(listings))
+    result = await adapter.add_mate("base-1", "arm-1", subassembly="Wrist-1")
+    assert result.is_success, result.error
+    assert result.data["name"] == "Coincident1"
+    assert result.data["mated_in"] == "Wrist.SLDASM"
+    assert adapter.currentModel is top
+    top.AddMate5.assert_not_called()
+    child.AddMate5.assert_called_once()
+    child.Save3.assert_called_once()
+    top.EditRebuild3.assert_called_once()

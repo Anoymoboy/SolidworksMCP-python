@@ -374,6 +374,86 @@ def read(adapter: Any, feature: Any) -> dict[str, Any]:
     )
 
 
+def _listing(adapter: Any) -> dict[str, Any]:
+    mates = [read(adapter, f) for f in mate_features(adapter)]
+    return {"mates": mates, "count": len(mates)}
+
+
+def scoped_mate(
+    adapter: Any, operation: str, subassembly: str | None, action: Any
+) -> dict[str, Any]:
+    """Run the normal mate code with the child as the active document.
+
+    Keep user windows open. Never close a failed edit that might be unsaved.
+    """
+    from .configurations import active_config
+    from .io import _byref_int, _find_components, _sw_type_info
+
+    if subassembly is None:
+        return action()
+    top = _sw_type_info.flagged(adapter.currentModel, "IModelDoc2", "IAssemblyDoc")
+    component = _find_components(adapter, top, [subassembly])[subassembly]
+    path = component.GetPathName()
+    if not path or not path.lower().endswith(".sldasm"):
+        raise ValueError(f"Expected a saved subassembly for {subassembly!r}.")
+    app = adapter.swApp
+    title = top.GetTitle()
+    config = component.ReferencedConfiguration
+    child = _sw_type_info.flagged(component.GetModelDoc2(), "IModelDoc2")
+    visible = bool(child and child.Visible)
+    writing = operation != "list_mates"
+    try:
+        if not visible:
+            child = _sw_type_info.flagged(
+                app.OpenDoc6(path, 2, 1, "", _byref_int(), _byref_int()), "IModelDoc2"
+            )
+        if not child:
+            raise RuntimeError(f"Could not open {path}.")
+        child_title = child.GetTitle()
+        active = _sw_type_info.flagged(
+            app.ActivateDoc3(child_title, False, 0, _byref_int()),
+            "IModelDoc2",
+            "IAssemblyDoc",
+        )
+        if not active or active.GetPathName().casefold() != path.casefold():
+            raise RuntimeError(f"Could not activate {path}.")
+        adapter.currentModel = active
+        if config and config != active_config(adapter):
+            raise RuntimeError(f"Activate configuration {config!r} in {path} first.")
+        adding = operation == "add_mate"
+        before = {m["name"] for m in _listing(adapter)["mates"]} if adding else set()
+        result = action()
+        if writing:
+            errors = _byref_int()
+            if not active.Save3(1, errors, _byref_int()):
+                raise RuntimeError(
+                    f"Could not save {path} (Save3 error {errors.value}). The edit may be unsaved."
+                )
+        if adding:
+            new = [m for m in _listing(adapter)["mates"] if m["name"] not in before]
+            if len(new) != 1:
+                raise RuntimeError(f"Saved {path} but could not identify the new mate.")
+            result.update(name=new[0]["name"], readback=new[0])
+        if not visible:
+            app.CloseDoc(child_title)
+        return {**result, "subassembly": subassembly, "mated_in": path}
+    except Exception as exc:
+        raise RuntimeError(
+            f"Subassembly operation failed for {subassembly}: {exc}"
+        ) from exc
+    finally:
+        adapter.currentModel = top
+        restored = _sw_type_info.flagged(
+            app.ActivateDoc3(title, False, 0, _byref_int()), "IModelDoc2"
+        )
+        if not restored or restored.GetTitle() != title:
+            raise RuntimeError(f"Subassembly operation failed to restore {title}.")
+        if writing and not top.EditRebuild3():
+            raise RuntimeError(
+                f"Subassembly operation failed to rebuild {title}. Check the child before retrying."
+            )
+
+
 class SolidWorksMatesMixin:
     """List, edit and delete the mates of the active assembly."""
 
@@ -419,12 +499,11 @@ class SolidWorksMatesMixin:
             self._attempt(lambda: self.currentModel.EditRebuild3(), default=False)
         )
 
-    async def list_mates(self) -> Any:
+    async def list_mates(self, subassembly: str | None = None) -> Any:
         """See ``SolidWorksAdapter.list_mates``."""
 
         def _list() -> dict[str, Any]:
-            mates = [read(self, f) for f in mate_features(self)]
-            return {"mates": mates, "count": len(mates)}
+            return scoped_mate(self, "list_mates", subassembly, lambda: _listing(self))
 
         return self._mate_op("list_mates", _list)
 
@@ -583,7 +662,7 @@ class SolidWorksMatesMixin:
 
         return self._mate_op("edit_mate", _edit)
 
-    async def delete_mate(self, name: str) -> Any:
+    async def delete_mate(self, name: str, subassembly: str | None = None) -> Any:
         """See ``SolidWorksAdapter.delete_mate``."""
         from .simulation import _invalid
 
@@ -610,4 +689,7 @@ class SolidWorksMatesMixin:
                 raise RuntimeError(f"SOLIDWORKS did not delete mate {found!r}.")
             return {"deleted": found, "mates": left, "count": len(left)}
 
-        return self._mate_op("delete_mate", _delete)
+        return self._mate_op(
+            "delete_mate",
+            lambda: scoped_mate(self, "delete_mate", subassembly, _delete),
+        )

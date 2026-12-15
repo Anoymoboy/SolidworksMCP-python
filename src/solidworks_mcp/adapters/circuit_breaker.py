@@ -3333,6 +3333,17 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
 
     # Assembly operations
 
+    async def insert_components(
+        self, items: list[dict[str, Any]]
+    ) -> AdapterResult[dict[str, Any]]:
+        """Insert 1 to 100 components by origin and return their measured positions."""
+        return await self._execute_with_circuit_breaker(
+            "insert_components",
+            lambda: self.adapter.insert_components(items),
+            input_dict={"items": items},
+            error_results_are_failures=False,
+        )
+
     async def insert_component(
         self,
         file_path: str,
@@ -3934,11 +3945,13 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
             error_results_are_failures=False,
         )
 
-    async def list_mates(self) -> AdapterResult[dict[str, Any]]:
+    async def list_mates(
+        self, subassembly: str | None = None
+    ) -> AdapterResult[dict[str, Any]]:
         """list_mates through circuit breaker."""
         return await self._execute_with_circuit_breaker(
             "list_mates",
-            lambda: self.adapter.list_mates(),
+            lambda: self.adapter.list_mates(subassembly),
             error_results_are_failures=False,
         )
 
@@ -3966,12 +3979,14 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
             error_results_are_failures=False,
         )
 
-    async def delete_mate(self, name: str) -> AdapterResult[dict[str, Any]]:
+    async def delete_mate(
+        self, name: str, subassembly: str | None = None
+    ) -> AdapterResult[dict[str, Any]]:
         """delete_mate through circuit breaker."""
         return await self._execute_with_circuit_breaker(
             "delete_mate",
-            lambda: self.adapter.delete_mate(name),
-            input_dict={"name": name},
+            lambda: self.adapter.delete_mate(name, subassembly),
+            input_dict={"name": name, "subassembly": subassembly},
             error_results_are_failures=False,
         )
 
@@ -4001,6 +4016,7 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
         face_a: list[float] | None = None,
         face_b: list[float] | None = None,
         limits: list[float] | None = None,
+        subassembly: str | None = None,
     ) -> AdapterResult[dict[str, Any]]:
         """Add mate through circuit breaker.
 
@@ -4037,6 +4053,7 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
                 face_a,
                 face_b,
                 limits,
+                subassembly,
             ),
             input_dict={
                 "component_a": component_a,
@@ -4050,6 +4067,7 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
                 "face_a": face_a,
                 "face_b": face_b,
                 "limits": limits,
+                "subassembly": subassembly,
             },
         )
 

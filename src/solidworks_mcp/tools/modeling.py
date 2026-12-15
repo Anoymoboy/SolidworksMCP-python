@@ -648,6 +648,42 @@ class CreateAssemblyInput(CompatInput):
     components: list[str] = Field(default_factory=list, description="Component list")
 
 
+class ComponentItem(BaseModel):
+    """One origin in assembly coordinates, in millimetres."""
+
+    model_config = {"extra": "forbid", "allow_inf_nan": False}
+    file_path: str = Field(
+        pattern=r"\S", description="Path of the saved part or assembly"
+    )
+    x_mm: float = Field(
+        strict=True, description="Component origin along assembly X in mm"
+    )
+    y_mm: float = Field(
+        strict=True, description="Component origin along assembly Y in mm"
+    )
+    z_mm: float = Field(
+        strict=True, description="Component origin along assembly Z in mm"
+    )
+    configuration: str | None = Field(
+        default=None, description="Configuration to show, or omit for the file default"
+    )
+    fixed: bool | None = Field(
+        default=None,
+        strict=True,
+        description="True fixes the component and false floats it",
+    )
+
+
+class InsertComponentsInput(CompatInput):
+    """Components to insert in order."""
+
+    items: list[ComponentItem] = Field(
+        min_length=1,
+        max_length=100,
+        description="1 to 100 components in insertion order",
+    )
+
+
 class InsertComponentInput(CompatInput):
     """Input schema for inserting a component into an assembly.
 
@@ -1128,7 +1164,17 @@ class EditMateInput(CompatInput):
         _mt.mate_scope(self.configurations, flip)
 
 
-class DeleteMateInput(CompatInput):
+class ListMatesInput(CompatInput):
+    """Optional top-level sub-assembly instance from list_components."""
+
+    subassembly: str | None = Field(
+        default=None,
+        pattern=r"\S",
+        description="Saved sub-assembly instance from list_components, e.g. Wrist-1",
+    )
+
+
+class DeleteMateInput(ListMatesInput):
     """Input schema for deleting a mate.
 
     Attributes:
@@ -1141,7 +1187,7 @@ class DeleteMateInput(CompatInput):
         self.name = _mt.mate_name(self.name)
 
 
-class AddMateInput(CompatInput):
+class AddMateInput(ListMatesInput):
     """Input schema for mating two assembly components.
 
     Attributes:
@@ -2258,6 +2304,39 @@ async def register_modeling_tools(
         }
 
     @mcp.tool()
+    async def insert_components(input_data: InsertComponentsInput) -> dict[str, Any]:
+        """Insert 1 to 100 parts or assemblies and rebuild once.
+
+        Needs: an active assembly. Changes: inserts items in order and keeps
+        earlier inserts on failure. Returns: inserted names, paths and measured
+        origin positions in mm, plus count.
+
+        Args:
+            input_data: Each item needs file_path, x_mm, y_mm and z_mm.
+                Optionally give configuration and fixed (true fixes, false floats).
+
+        Returns:
+            dict[str, Any]: Inserted components in request order.
+        """
+        request = normalize_input(input_data, InsertComponentsInput)
+        require_capability(
+            adapter,
+            "insert_components",
+            "The active adapter does not support insert_components.",
+        )
+        result = await adapter.insert_components(
+            [item.model_dump(exclude_none=True) for item in request.items]
+        )
+        require_success(result, context="Failed to insert components", with_data=True)
+        data = result.data or {}
+        return {
+            "status": "success",
+            "message": f"Inserted {data['count']} component(s)",
+            **data,
+            "execution_time": result.execution_time,
+        }
+
+    @mcp.tool()
     async def insert_component(input_data: InsertComponentInput) -> dict[str, Any]:
         """Insert a part or sub-assembly file into the active assembly at a position in mm.
 
@@ -2415,6 +2494,7 @@ async def register_modeling_tools(
     async def add_mate(input_data: AddMateInput) -> dict[str, Any]:
         """Mate two components of the active assembly: coincident, concentric, parallel, perpendicular, tangent, distance, angle, limit or lock.
 
+        Give subassembly to save the entire child file. Use names local to it.
         Each side is a named reference plane or axis (`entity_a`, e.g. "Front Plane"),
         or a face given by a point on it (`face_a`, mm, in that part's own coordinates):
         a pin's round face and a hole's face make a concentric mate. A limit mate is a
@@ -2448,6 +2528,7 @@ async def register_modeling_tools(
             input_data.face_a,
             input_data.face_b,
             input_data.limits(),
+            input_data.subassembly,
         )
         require_success(result, context="Failed to add mate")
         data = result.data if isinstance(result.data, dict) else {}
@@ -2469,18 +2550,26 @@ async def register_modeling_tools(
         }
 
     @mcp.tool()
-    async def list_mates() -> dict[str, Any]:
+    async def list_mates(input_data: ListMatesInput | None = None) -> dict[str, Any]:
         """List the mates of the active assembly: type, components, distance or angle.
 
+        Give subassembly to inspect a child assembly by instance name.
         Use it to see how an assembly is held together before changing it.
         Needs: an open assembly. Changes: nothing. Returns: `data` with
         `mates` (each `name`, `type`, `alignment`, `flipped`, `components`,
         `distance_mm`, `angle_deg`, `suppressed`) and `count`.
+
+        Args:
+            input_data: Optional subassembly instance from list_components.
+
+        Returns:
+            dict[str, Any]: The mates in the requested assembly.
         """
         require_capability(
             adapter, "list_mates", "The active adapter does not support list_mates."
         )
-        result = await adapter.list_mates()
+        request = normalize_input(input_data or {}, ListMatesInput)
+        result = await adapter.list_mates(request.subassembly)
         require_success(result, context="Failed to list the mates")
         data = result.data or {}
         return {
@@ -2566,6 +2655,7 @@ async def register_modeling_tools(
     async def delete_mate(input_data: DeleteMateInput) -> dict[str, Any]:
         """Delete a mate from the active assembly by name.
 
+        Give subassembly to delete there and save the entire child file.
         The components stay where they are, free to move where the mate held
         them. Needs: an open assembly. Changes: removes the mate. Returns:
         `data` with `deleted` and the `mates` left (as `list_mates`).
@@ -2582,7 +2672,7 @@ async def register_modeling_tools(
             "delete_mate",
             "The active adapter does not support delete_mate; no mate was deleted.",
         )
-        result = await adapter.delete_mate(input_data.name)
+        result = await adapter.delete_mate(input_data.name, input_data.subassembly)
         require_success(result, context="Failed to delete the mate")
         data = result.data or {}
         return {

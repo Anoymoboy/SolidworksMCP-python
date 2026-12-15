@@ -272,6 +272,9 @@ class MockSolidWorksAdapter(
         # Mates added via add_mate, in order, so the geometry summary can
         # report a mate count without real geometry.
         self._mates: list[dict[str, Any]] = []
+        self._component_paths: dict[str, str] = {}
+        self._saved_mates: dict[str, list[dict[str, Any]]] = {}
+        self._saved_instances: dict[str, list[str]] = {}
         self._component_states: dict[str, dict[str, bool]] = {}
         # Drawing views placed via create_drawing_view / add_drawing_view /
         # create_technical_drawing, in sheet order. See list_drawing_views.
@@ -4217,6 +4220,12 @@ class MockSolidWorksAdapter(
         await asyncio.sleep(self._delays["model_operation"])
         self._operation_count += 1
 
+        self._mates = []
+        self._components = []
+        self._component_states.clear()
+        self._component_paths.clear()
+        self._component_configs.clear()
+        self._component_placements.clear()
         model_id = name or f"Assembly{len(self._models) + 1}"
         model = SolidWorksModel(
             path=f"Mock://{model_id}.sldasm",
@@ -4571,6 +4580,9 @@ class MockSolidWorksAdapter(
         await asyncio.sleep(0.02)
         self._operation_count += 1
         resolved_path = file_path or self._current_model.path
+        if self._current_model.type == "Assembly":
+            self._saved_mates[resolved_path.casefold()] = self._mates
+            self._saved_instances[resolved_path.casefold()] = self._components
         model = self._current_model
         self._modified_paths.discard(model.path)
         if file_path and file_path != model.path:
@@ -5781,6 +5793,48 @@ class MockSolidWorksAdapter(
             execution_time=0.05,
         )
 
+    async def insert_components(
+        self, items: list[dict[str, Any]]
+    ) -> AdapterResult[dict[str, Any]]:
+        """Record each successful insert, including when a later item fails."""
+        from .solidworks.io import batch_failure
+
+        if not 1 <= len(items) <= 100:
+            return AdapterResult(
+                status=AdapterResultStatus.ERROR,
+                error="Expected 1 to 100 component items.",
+            )
+        guard = self._mock_doc_error({"Assembly"}, "insert_components")
+        if guard is not None:
+            return guard
+        rows = []
+        for index, item in enumerate(items, 1):
+            result = await self.insert_component(
+                item["file_path"],
+                item["x_mm"],
+                item["y_mm"],
+                item["z_mm"],
+                anchor="origin",
+                configuration=item.get("configuration"),
+            )
+            if not result.is_success:
+                return batch_failure(rows, index, str(result.error))
+            name = result.data["component"]
+            if item.get("fixed") is not None:
+                await self.set_component_state(name, fixed=item["fixed"])
+            transform = await self.get_component_transform(name)
+            rows.append(
+                {
+                    "name": name,
+                    "file_path": item["file_path"],
+                    "position_mm": transform.data["origin_mm"],
+                }
+            )
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data={"inserted": rows, "count": len(rows)},
+        )
+
     async def insert_component(
         self,
         file_path: str,
@@ -5838,6 +5892,7 @@ class MockSolidWorksAdapter(
         origin = _ct.placement([x, y, z], matrix, anchor, _MOCK_CENTER_MM)
         self._component_placements[name] = (matrix, origin)
         self._component_configs[name] = config
+        self._component_paths[name] = file_path
 
         return AdapterResult(
             status=AdapterResultStatus.SUCCESS,
@@ -5977,7 +6032,9 @@ class MockSolidWorksAdapter(
             data={
                 "component": name,
                 **_ct.describe(matrix, origin, _MOCK_CENTER_MM),
-                "fixed": name == self._components[0],
+                "fixed": self._component_states.get(name, {}).get(
+                    "fixed", name == self._components[0]
+                ),
             },
         )
 
@@ -10881,32 +10938,53 @@ class MockSolidWorksAdapter(
             "suppressed": False,
         }
 
+    def _mate_scope(self, subassembly: str | None) -> Any:
+        if subassembly is None:
+            return self._mates, {}
+        path = self._component_paths.get(subassembly, "")
+        if not path.lower().endswith(".sldasm"):
+            return AdapterResult(
+                status=AdapterResultStatus.ERROR,
+                error=f"Expected a saved subassembly for {subassembly!r}.",
+            )
+        return self._saved_mates.setdefault(path.casefold(), []), {
+            "subassembly": subassembly,
+            "mated_in": path,
+        }
+
     def _mock_find_mate(
-        self, operation: str, name: Any
+        self, operation: str, name: Any, mates: list[dict[str, Any]] | None = None
     ) -> dict[str, Any] | AdapterResult[dict[str, Any]]:
         from .solidworks import mates as _mt
 
         guard = self._mock_doc_error({"Assembly"}, operation)
         if guard is not None:
             return guard
+        mates = self._mates if mates is None else mates
         wanted = name.casefold()
-        found = next((m for m in self._mates if m["name"].casefold() == wanted), None)
+        found = next((m for m in mates if m["name"].casefold() == wanted), None)
         if found is None:
             return AdapterResult(
                 status=AdapterResultStatus.ERROR,
-                error=_mt.unknown_mate(name, [m["name"] for m in self._mates]),
+                error=_mt.unknown_mate(name, [m["name"] for m in mates]),
             )
         return found
 
-    async def list_mates(self) -> AdapterResult[dict[str, Any]]:
+    async def list_mates(
+        self, subassembly: str | None = None
+    ) -> AdapterResult[dict[str, Any]]:
         """Mock listing the mates add_mate made."""
         guard = self._mock_doc_error({"Assembly"}, "list_mates")
         if guard is not None:
             return guard
-        mates = [self._mock_mate_view(m) for m in self._mates]
+        scope = self._mate_scope(subassembly)
+        if isinstance(scope, AdapterResult):
+            return scope
+        source, details = scope
+        mates = [self._mock_mate_view(m) for m in source]
         return AdapterResult(
             status=AdapterResultStatus.SUCCESS,
-            data={"mates": mates, "count": len(mates)},
+            data={**details, "mates": mates, "count": len(mates)},
         )
 
     async def edit_mate(
@@ -10972,7 +11050,9 @@ class MockSolidWorksAdapter(
             data["values"] = dict.fromkeys(targets, value)
         return AdapterResult(status=AdapterResultStatus.SUCCESS, data=data)
 
-    async def delete_mate(self, name: str) -> AdapterResult[dict[str, Any]]:
+    async def delete_mate(
+        self, name: str, subassembly: str | None = None
+    ) -> AdapterResult[dict[str, Any]]:
         """Mock deleting a mate by name."""
         from .solidworks import mates as _mt
 
@@ -10980,15 +11060,24 @@ class MockSolidWorksAdapter(
             wanted = _mt.mate_name(name)
         except ValueError as exc:
             return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
-        mate = self._mock_find_mate("delete_mate", wanted)
+        scope = self._mate_scope(subassembly)
+        if isinstance(scope, AdapterResult):
+            return scope
+        mates, details = scope
+        mate = self._mock_find_mate("delete_mate", wanted, mates)
         if isinstance(mate, AdapterResult):
             return mate
-        self._mates.remove(mate)
+        mates.remove(mate)
         self._operation_count += 1
-        left = [self._mock_mate_view(m) for m in self._mates]
+        left = [self._mock_mate_view(m) for m in mates]
         return AdapterResult(
             status=AdapterResultStatus.SUCCESS,
-            data={"deleted": mate["name"], "mates": left, "count": len(left)},
+            data={
+                **details,
+                "deleted": mate["name"],
+                "mates": left,
+                "count": len(left),
+            },
         )
 
     async def set_component_state(
@@ -11040,6 +11129,7 @@ class MockSolidWorksAdapter(
         face_a: list[float] | None = None,
         face_b: list[float] | None = None,
         limits: list[float] | None = None,
+        subassembly: str | None = None,
     ) -> AdapterResult[dict[str, Any]]:
         """Mock mating two components in the active assembly.
 
@@ -11088,11 +11178,24 @@ class MockSolidWorksAdapter(
             bounds = limit_request(mate_type, distance, angle, limits)
         except ValueError as exc:
             return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
+        scope = self._mate_scope(subassembly)
+        if isinstance(scope, AdapterResult):
+            return scope
+        mates, details = scope
+        if subassembly is not None:
+            instances = self._saved_instances.get(details["mated_in"].casefold())
+            if instances is not None and not {component_a, component_b}.issubset(
+                instances
+            ):
+                return AdapterResult(
+                    status=AdapterResultStatus.ERROR,
+                    error=f"Component(s) not found: choose from {instances}",
+                )
         await asyncio.sleep(self._delays["model_operation"])
         self._operation_count += 1
         prefix = ("Limit" if bounds else "") + mate_type.capitalize()
-        count = sum(1 for m in self._mates if m["name"].startswith(prefix)) + 1
-        self._mates.append(
+        count = sum(1 for m in mates if m["name"].startswith(prefix)) + 1
+        mates.append(
             {
                 "name": f"{prefix}{count}",
                 "mate_type": mate_type,
@@ -11107,9 +11210,14 @@ class MockSolidWorksAdapter(
             }
         )
 
+        if details:
+            details.update(
+                name=mates[-1]["name"], readback=self._mock_mate_view(mates[-1])
+            )
         return AdapterResult(
             status=AdapterResultStatus.SUCCESS,
             data={
+                **details,
                 "mate_type": mate_type,
                 "alignment": alignment,
                 "components": [component_a, component_b],
@@ -11119,7 +11227,7 @@ class MockSolidWorksAdapter(
                 ],
                 "distance": distance or None,
                 "angle": angle or None,
-                "limits": self._mates[-1]["limits"],
+                "limits": mates[-1]["limits"],
                 # The real adapter fills these by comparing every component's
                 # Transform2 before and after the mate. The mock has no
                 # geometry to move, so it reports "not determinable" rather

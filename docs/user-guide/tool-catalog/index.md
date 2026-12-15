@@ -1,6 +1,6 @@
-# Tool Catalog — All 365 Tools
+# Tool Catalog — All 366 Tools
 
-This reference documents all **365 MCP tools** registered by the SolidWorks MCP server.
+This reference documents all **366 MCP tools** registered by the SolidWorks MCP server.
 Each section covers one functional category with parameter tables and copy-paste sample calls.
 
 ![Tool categories overview — 109 tools across 12 functional areas](../../assets/images/tool-categories-overview.svg)
@@ -9,7 +9,7 @@ Each section covers one functional category with parameter tables and copy-paste
 
 | Category | Count | Description |
 |----------|-------|-------------|
-| [Modeling Tools](modeling.md) | 45 | Create and manipulate SolidWorks parts, assemblies, and drawings — sketches, extrusions, revolves, dimensions, feature renaming, chamfers/fillets, bounding boxes, mates (list, edit, delete), exploded views (several per configuration), component patterns and mirrors, and the document unit system. |
+| [Modeling Tools](modeling.md) | 46 | Create and manipulate SolidWorks parts, assemblies, and drawings — sketches, extrusions, revolves, dimensions, feature renaming, chamfers/fillets, bounding boxes, mates (list, edit, delete), exploded views (several per configuration), component patterns and mirrors, and the document unit system. |
 | [Part Feature Tools](part-features.md) | 13 | Shells, drafts, ribs, wraps, scaling, linear patterns, Hole Wizard holes, cosmetic threads, combining and splitting bodies, and revolved, swept and lofted cuts, each judged by the volume change it made (a feature that changes nothing is removed and reported). |
 | [Configuration Tools](configurations.md) | 15 | Variants of a part: add (or derive), activate and delete configurations, display states, dimension values kept to one configuration or applied to all, design tables that drive a family of configurations, and global variables and equations, each read back.
 | [Sketching Tools](sketching.md) | 27 | Build 2-D sketch geometry (lines, circles, arcs, splines, polygons, text), constrain and dimension it, trim, extend, fillet, chamfer or split it, convert model edges into it, and intersect it with faces. |

@@ -330,6 +330,7 @@ SUPPORT_LEVELS: dict[str, Support] = {
         "on SolidWorks its message doesn't name the dependent features it removed."
     ),
     "get_dimension": _STABLE,
+    "insert_components": _STABLE,
     "insert_component": _STABLE,
     "get_component_transform": _STABLE,
     "set_component_transform": _STABLE,

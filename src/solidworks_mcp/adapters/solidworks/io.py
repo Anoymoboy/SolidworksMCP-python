@@ -222,6 +222,114 @@ def _select_component(adapter: Any, component: Any, name: str, append: bool) -> 
         raise Exception(f"Failed to select {name} for the lock mate")
 
 
+def _insert_one(
+    adapter: Any,
+    path: str,
+    x: float,
+    y: float,
+    z: float,
+    wanted: str | None,
+    *,
+    rebuild: bool,
+) -> tuple[Any, list[str], list[str], str, str]:
+    """Load the document, insert it and identify the new instance by name."""
+    from . import component_configuration as _cc
+
+    assembly = _sw_type_info.flagged(adapter.currentModel, "IAssemblyDoc")
+    before = _component_names(adapter, assembly)
+
+    # The document has to be loaded before it can be inserted, and the
+    # errors/warnings out-parameters must be byref VARIANTs: with
+    # pythoncom.Missing OpenDoc6 returns None and the part stays
+    # unloaded, after which every AddComponent overload does nothing.
+    app = adapter.swApp
+    opened = adapter._attempt(
+        lambda: app.OpenDoc6(
+            path,
+            2 if path.lower().endswith(".sldasm") else 1,
+            1,
+            "",
+            _byref_int(),
+            _byref_int(),
+        ),
+        default=None,
+    )
+    if not opened:
+        raise Exception(f"Could not load '{path}' - OpenDoc6 returned nothing.")
+    title = adapter._attempt(
+        lambda: _sw_type_info.flagged(adapter.currentModel, "IModelDoc2").GetTitle(),
+        default=None,
+    )
+    if title:
+        adapter._attempt(
+            lambda: app.ActivateDoc3(title, False, 0, _byref_int()),
+            default=None,
+        )
+
+    config = ""
+    if wanted is not None:
+        config = _cc.pick_configuration(
+            _cc.doc_configurations(adapter, opened),
+            wanted,
+            os.path.basename(path),
+        )
+
+    component = adapter._attempt(
+        lambda: assembly.AddComponent4(
+            path, config, x / 1000.0, y / 1000.0, z / 1000.0
+        ),
+        default=None,
+    )
+    if component is None:
+        component = adapter._attempt(
+            lambda: assembly.AddComponent5(
+                path,
+                0,
+                "",
+                bool(config),
+                config,
+                x / 1000.0,
+                y / 1000.0,
+                z / 1000.0,
+            ),
+            default=None,
+        )
+
+    if rebuild:
+        adapter._attempt(lambda: assembly.EditRebuild3(), default=None)
+
+    after = _component_names(adapter, assembly)
+    if len(after) <= len(before):
+        raise Exception(
+            f"Component was not inserted - the assembly still has "
+            f"{len(after)} component(s). The most common cause is a "
+            f"part with no solid geometry: SolidWorks refuses those "
+            f"silently. Check '{path}' opens with a body."
+        )
+
+    added = [n for n in after if n not in before]
+    name = added[-1] if added else after[-1]
+    return assembly, before, after, name, config
+
+
+def batch_failure(
+    inserted: list[dict[str, Any]], index: int | None, reason: str
+) -> AdapterResult[dict[str, Any]]:
+    """Keep partial progress available at the tool boundary."""
+    names = ", ".join(row["name"] for row in inserted) or "none"
+    where = f"item {index}" if index is not None else "final rebuild or readback"
+    return AdapterResult(
+        status=AdapterResultStatus.ERROR,
+        error=f"Component batch stopped at {where}: {reason}. Inserted components were kept: {names}.",
+        data={
+            "inserted": inserted,
+            "count": len(inserted),
+            "failed_item": index,
+            "reason": reason,
+        },
+    )
+
+
 def _place_inserted(
     adapter: Any,
     assembly: Any,
@@ -2727,6 +2835,100 @@ class SolidWorksIOMixin:
             )
         return result
 
+    async def insert_components(
+        self, items: list[dict[str, Any]]
+    ) -> AdapterResult[dict[str, Any]]:
+        """Insert by origin. Rebuild once, including after a partial insertion."""
+        from . import component_configuration as cc
+        from . import component_transform as ct
+        from .com_utils import flag
+        from .component_patterns import _null
+
+        adapter = self._adapter(self)
+        if not 1 <= len(items) <= 100:
+            return AdapterResult(
+                status=AdapterResultStatus.ERROR,
+                error="Expected 1 to 100 component items.",
+            )
+        rows: list[dict[str, Any]] = []
+        index: int | None = None
+
+        def _batch() -> dict[str, Any]:
+            nonlocal index
+            if _doc_type(adapter) != 2:
+                raise ValueError("insert_components needs an active assembly.")
+            assembly = _sw_type_info.flagged(
+                adapter.currentModel, "IAssemblyDoc", "IModelDoc2"
+            )
+            ok = False
+            try:
+                for number, item in enumerate(items, 1):
+                    index = number
+                    path = os.path.abspath(item["file_path"])
+                    if not os.path.isfile(path):
+                        raise FileNotFoundError(f"Component file not found: {path}")
+                    point = [item[k] for k in ("x_mm", "y_mm", "z_mm")]
+                    wanted = cc.configuration_request(item.get("configuration"))
+                    _, _, _, name, config = _insert_one(
+                        adapter, path, *point, wanted, rebuild=False
+                    )
+                    rows.append({"name": name, "file_path": path, "position_mm": None})
+                    comp = _find_components(adapter, assembly, [name])[name]
+                    if config and cc.shown(adapter, comp) != config:
+                        raise ValueError(
+                            f"{name} did not show configuration {config!r}"
+                        )
+                    ct.write_placement(
+                        adapter,
+                        comp,
+                        ct.rotation_matrix([0, 0, 0]),
+                        point,
+                        rebuild=False,
+                    )
+                    fixed = item.get("fixed")
+                    if fixed is not None and ct.is_fixed(adapter, comp) != fixed:
+                        assembly.ClearSelection2(True)
+                        if not comp.Select4(False, _null(), False):
+                            raise RuntimeError(f"Failed to select {name}")
+                        flag(adapter, assembly, "FixComponent", "UnfixComponent")
+                        if fixed:
+                            assembly.FixComponent()
+                        else:
+                            assembly.UnfixComponent()
+                        assembly.ClearSelection2(True)
+                        if ct.is_fixed(adapter, comp) != fixed:
+                            raise RuntimeError(
+                                f"Could not set fixed={fixed} for {name}"
+                            )
+                index = None
+            finally:
+                if rows:
+                    ok = adapter._attempt(
+                        lambda: assembly.EditRebuild3(), default=False
+                    )
+                    components = dict(_component_pairs(adapter, assembly))
+                    for row in rows:
+                        row["position_mm"] = adapter._attempt(
+                            lambda r=row: ct.read_placement(
+                                adapter, components[r["name"]]
+                            )[1],
+                            default=None,
+                        )
+            if not ok:
+                raise RuntimeError("Assembly rebuild failed")
+            for number, row in enumerate(rows, 1):
+                if row["position_mm"] is None:
+                    index = number
+                    raise RuntimeError(f"Cannot read placement of {row['name']}")
+            return {"inserted": rows, "count": len(rows)}
+
+        result = adapter._handle_com_operation("insert_components", _batch)
+        if not result.is_success:
+            failure = batch_failure(rows, index, str(result.error))
+            failure.execution_time = result.execution_time
+            return failure
+        return result
+
     async def insert_component(
         self,
         file_path: str,
@@ -2816,83 +3018,9 @@ class SolidWorksIOMixin:
             )
 
         def _insert() -> dict[str, Any]:
-            assembly = _sw_type_info.flagged(adapter.currentModel, "IAssemblyDoc")
-            before = _component_names(adapter, assembly)
-
-            # The document has to be loaded before it can be inserted, and the
-            # errors/warnings out-parameters must be byref VARIANTs: with
-            # pythoncom.Missing OpenDoc6 returns None and the part stays
-            # unloaded, after which every AddComponent overload does nothing.
-            app = adapter.swApp
-            opened = adapter._attempt(
-                lambda: app.OpenDoc6(
-                    path,
-                    2 if path.lower().endswith(".sldasm") else 1,
-                    1,
-                    "",
-                    _byref_int(),
-                    _byref_int(),
-                ),
-                default=None,
+            assembly, before, after, name, config = _insert_one(
+                adapter, path, x, y, z, wanted, rebuild=True
             )
-            if not opened:
-                raise Exception(
-                    f"Could not load '{file_path}' - OpenDoc6 returned nothing."
-                )
-            config = ""
-            if wanted is not None:
-                config = _cc.pick_configuration(
-                    _cc.doc_configurations(adapter, opened),
-                    wanted,
-                    os.path.basename(path),
-                )
-
-            title = adapter._attempt(
-                lambda: _sw_type_info.flagged(
-                    adapter.currentModel, "IModelDoc2"
-                ).GetTitle(),
-                default=None,
-            )
-            if title:
-                adapter._attempt(
-                    lambda: app.ActivateDoc3(title, False, 0, _byref_int()),
-                    default=None,
-                )
-
-            component = adapter._attempt(
-                lambda: assembly.AddComponent4(
-                    path, config, x / 1000.0, y / 1000.0, z / 1000.0
-                ),
-                default=None,
-            )
-            if component is None:
-                component = adapter._attempt(
-                    lambda: assembly.AddComponent5(
-                        path,
-                        0,
-                        "",
-                        bool(config),
-                        config,
-                        x / 1000.0,
-                        y / 1000.0,
-                        z / 1000.0,
-                    ),
-                    default=None,
-                )
-
-            adapter._attempt(lambda: assembly.EditRebuild3(), default=None)
-
-            after = _component_names(adapter, assembly)
-            if len(after) <= len(before):
-                raise Exception(
-                    f"Component was not inserted - the assembly still has "
-                    f"{len(after)} component(s). The most common cause is a "
-                    f"part with no solid geometry: SolidWorks refuses those "
-                    f"silently. Check '{file_path}' opens with a body."
-                )
-
-            added = [n for n in after if n not in before]
-            name = added[-1] if added else after[-1]
             placed = _place_inserted(adapter, assembly, name, [x, y, z], turn, anchor)
             inserted = dict(_component_pairs(adapter, assembly)).get(name)
             showing = (
@@ -2935,6 +3063,7 @@ class SolidWorksIOMixin:
         face_a: list[float] | None = None,
         face_b: list[float] | None = None,
         limits: list[float] | None = None,
+        subassembly: str | None = None,
     ) -> AdapterResult[dict[str, Any]]:
         """Mate two components together.
 
@@ -2999,7 +3128,7 @@ class SolidWorksIOMixin:
                     f"Use one of: {', '.join(sorted(_MATE_TYPES))}."
                 ),
             )
-        from .mates import limit_request, limits_of
+        from .mates import limit_request, limits_of, scoped_mate
 
         try:
             bounds = limit_request(mate_key, distance, angle, limits)
@@ -3161,7 +3290,9 @@ class SolidWorksIOMixin:
 
         return cast(
             AdapterResult[dict[str, Any]],
-            adapter._handle_com_operation("add_mate", _mate),
+            adapter._handle_com_operation(
+                "add_mate", lambda: scoped_mate(adapter, "add_mate", subassembly, _mate)
+            ),
         )
 
     async def set_component_state(

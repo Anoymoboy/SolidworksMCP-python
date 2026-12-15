@@ -14,6 +14,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `insert_components` places up to 100 components, rebuilds once and reads
+  back their origins. A failed batch reports the components it kept.
+- `add_mate`, `list_mates` and `delete_mate` accept a `subassembly` instance.
+  Adding or deleting a mate saves the child and rebuilds the parent.
+
 - `validate_export` checks STEP, IGES and Parasolid body counts and volume.
   It checks STL volume directly from the triangles.
 - `import_model` reports solid and surface counts, volume and load problems.

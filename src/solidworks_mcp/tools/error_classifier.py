@@ -1645,6 +1645,24 @@ DEFAULT_RULES: tuple[ErrorRule, ...] = (
         patterns=(r"but not as a child of",),
     ),
     ErrorRule(
+        error_type=OPERATION_FAILED,
+        hint="Check the retained names with list_components before retrying the remaining items.",
+        patterns=(r"Component batch stopped",),
+    ),
+    ErrorRule(
+        error_type=OPERATION_FAILED,
+        hint="Check the subassembly path, active configuration and write access. Inspect the mate list before retrying.",
+        patterns=(r"Subassembly operation failed",),
+    ),
+    ErrorRule(
+        error_type=INVALID_INPUT,
+        hint="Use a saved subassembly instance from list_components or give 1 to 100 batch items.",
+        patterns=(
+            r"Expected a saved subassembly",
+            r"Expected 1 to 100 component items",
+        ),
+    ),
+    ErrorRule(
         error_type="not_found",
         hint="Use a mate name list_mates reports, e.g. 'Distance1'.",
         patterns=(r"No mate named .* in the assembly",),

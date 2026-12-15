@@ -1,8 +1,8 @@
 {
  "tools": {
-  "total": 365,
+  "total": 366,
   "by_level": {
-   "stable": 325,
+   "stable": 326,
    "beta": 22,
    "experimental": 8,
    "planned": 10
@@ -1652,6 +1652,13 @@
     "level": "stable",
     "reason": "",
     "summary": "Insert a part or sub-assembly file into the active assembly at a position in mm."
+   },
+   {
+    "name": "insert_components",
+    "family": "modeling",
+    "level": "stable",
+    "reason": "",
+    "summary": "Insert 1 to 100 parts or assemblies and rebuild once."
    },
    {
     "name": "insert_forming_tool",

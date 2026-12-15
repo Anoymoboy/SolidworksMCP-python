@@ -259,6 +259,8 @@ Extends `IModelDoc2` for assemblies: component insertion, mating, explode views,
 
 | Operation | Status | Tool / Notes |
 |---|---|---|
+| Batch insert (`AddComponent4`, `AddComponent5`, `Transform2`, `FixComponent`, `UnfixComponent`, `EditRebuild3`) | Implemented | `insert_components` (1 to 100 origins with readback) |
+| Sub-assembly mates (`GetModelDoc2`, `OpenDoc6`, `ActivateDoc3`, `Save3`, `CloseDoc`) | Implemented | `add_mate`, `list_mates`, `delete_mate` with `subassembly` |
 | `AddComponent5` — insert component | Implemented | `insert_component` (`rotation`, `anchor`) |
 | `IComponent2.Transform2` — read and set placement | Implemented | `get_component_transform`, `set_component_transform` |
 | Component configuration (`AddComponent4` config name, `IComponent2.ReferencedConfiguration`) | Implemented | `insert_component` (`configuration`), `set_component_configuration` |
