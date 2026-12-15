@@ -3694,6 +3694,39 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
             error_results_are_failures=False,
         )
 
+    async def replace_references(
+        self,
+        document_path: str,
+        replacements: list[dict[str, str]] | None = None,
+        folder_map: dict[str, str] | None = None,
+        all_levels: bool = False,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Validate and repoint references across closed files."""
+        return await self._execute_with_circuit_breaker(
+            "replace_references",
+            lambda: self.adapter.replace_references(
+                document_path, replacements, folder_map, all_levels
+            ),
+            input_dict={
+                "document_path": document_path,
+                "replacements": replacements,
+                "folder_map": folder_map,
+                "all_levels": all_levels,
+            },
+            error_results_are_failures=False,
+        )
+
+    async def save_assembly_references(
+        self, file_path: str | None = None
+    ) -> AdapterResult[dict[str, Any]]:
+        """Save the assembly and its modified references silently."""
+        return await self._execute_with_circuit_breaker(
+            "save_assembly_references",
+            lambda: self.adapter.save_assembly_references(file_path),
+            input_dict={"file_path": file_path},
+            error_results_are_failures=False,
+        )
+
     async def replace_reference(
         self, document_path: str, old_reference: str, new_reference: str
     ) -> AdapterResult[dict[str, Any]]:

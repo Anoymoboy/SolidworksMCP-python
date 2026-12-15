@@ -1,6 +1,6 @@
 # Tools Overview
 
-The SolidWorks MCP Server provides 357 specialized tools for CAD automation. This page is a navigation map, not a tutorial.
+The SolidWorks MCP Server provides 361 specialized tools for CAD automation. This page is a navigation map, not a tutorial.
 
 ## Read this first
 
@@ -166,7 +166,7 @@ The SolidWorks MCP Server provides 357 specialized tools for CAD automation. Thi
 | **Analysis** | 8 | High | Engineering validation and analysis |
 | **Export** | 18 | Low | File format conversion and sharing (Parasolid, 3MF, ACIS, AMF, IFC and VDA-FS read back) |
 | **Automation** | 3 | High | VBA generation and batch processing |
-| **File Management** | 26 | Low | File operations, STEP/IGES/Parasolid and DXF/DWG import, session, and organization |
+| **File Management** | 27 | Low | File operations, STEP/IGES/Parasolid and DXF/DWG import, session, and organization |
 | **VBA Generation** | 10 | Very High | Complex operation automation |
 | **Template Management** | 2 | Medium | Template comparison and listing |
 | **Macro Recording** | 1 | High | Running a recorded macro |
@@ -175,7 +175,7 @@ The SolidWorks MCP Server provides 357 specialized tools for CAD automation. Thi
 | **Configurations** | 17 | Medium | Variants of a part, dimension values per configuration, design tables, and equations, read back |
 | **Simulation** | 42 | High | Static, frequency, buckling, steady and transient thermal, fatigue and motion studies on parts and assemblies, internal flow, frames, contacts, bolts and pins, and changing a setup |
 
-**Total: 363 Tools**
+**Total: 364 Tools**
 
 ## Tool Design Principles
 
@@ -297,7 +297,7 @@ result = await batch_process_files(
 
 #### Development (All Tools)
 
-Full access to all 109 tools for local development.
+Full access to all 361 tools for local development.
 
 #### Restricted (74 Tools)
 
@@ -636,4 +636,4 @@ await export_stl(
     Ready to explore? Jump to any tool category above or check out the [Quick Start Guide](../getting-started/quickstart.md) for hands-on examples.
 
 !!! info "Development Status"
-    All 109 tools are implemented and ready for use. Documentation and examples are continuously being expanded.
+    All 361 tools are implemented and ready for use. Documentation and examples are continuously being expanded.

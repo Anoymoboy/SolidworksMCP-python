@@ -31,6 +31,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `clear_selection` verifies that nothing remains selected before export.
   `list_unsaved_documents` finds changed and never-saved files.
   `get_solidworks_health` reports memory, response time, document counts and modal dialogs.
+- `replace_references` checks a batch of file or folder changes before
+  editing closed assemblies and drawings. It reports paths hidden by open files.
+- `save_assembly` can now save modified open references silently with
+  `save_references`. It checks the save flags and lists the saved documents.
 
 - **Reference axis anywhere.** `create_axis` takes `through_mm` with a
   `reference`, `direction` or `to_mm`, builds the axis along a line in a

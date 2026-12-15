@@ -3066,6 +3066,30 @@ class ConnectionPoolAdapter(SolidWorksAdapter):
             lambda adapter: adapter.list_references(document_path, all_levels),
         )
 
+    async def replace_references(
+        self,
+        document_path: str,
+        replacements: list[dict[str, str]] | None = None,
+        folder_map: dict[str, str] | None = None,
+        all_levels: bool = False,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Validate and repoint references across closed files."""
+        return await self._execute_with_pool(
+            "replace_references",
+            lambda adapter: adapter.replace_references(
+                document_path, replacements, folder_map, all_levels
+            ),
+        )
+
+    async def save_assembly_references(
+        self, file_path: str | None = None
+    ) -> AdapterResult[dict[str, Any]]:
+        """Save the assembly and its modified references silently."""
+        return await self._execute_with_pool(
+            "save_assembly_references",
+            lambda adapter: adapter.save_assembly_references(file_path),
+        )
+
     async def replace_reference(
         self, document_path: str, old_reference: str, new_reference: str
     ) -> AdapterResult[dict[str, Any]]:

@@ -227,6 +227,26 @@ class ReplaceReferenceInput(CompatInput):
         self.new_reference = _dr.checked_path(self.new_reference, "new_reference")
 
 
+class ReferenceSwap(CompatInput):
+    """One stored path and its target."""
+
+    old: str = Field(description="Full path of the existing reference")
+    new: str = Field(description="Full path of its replacement")
+
+
+class ReplaceReferencesInput(CompatInput):
+    """A batch of path changes in closed documents."""
+
+    document_path: str = Field(description="Absolute path of the closed document")
+    replacements: list[ReferenceSwap] | None = Field(
+        None, description="Explicit old and new file paths"
+    )
+    folder_map: dict[str, str] | None = Field(
+        None, description="Source folders mapped to destination folders"
+    )
+    all_levels: bool = Field(False, description="Also rewrite closed subassemblies")
+
+
 class LoadAssemblyInput(CompatInput):
     """Input schema for loading an assembly file.
 
@@ -265,6 +285,10 @@ class SaveAssemblyInput(CompatInput):
         description="Optional output path. If omitted, saves the active assembly to its existing location.",
     )
     overwrite: bool = Field(default=False, description="Overwrite existing file")
+    save_references: bool = Field(
+        False,
+        description="Silently save modified open references and verify their save flags",
+    )
     include_references: bool = Field(
         default=False,
         description="When true and file_path is set, copy referenced assembly files into the target folder.",
@@ -1289,6 +1313,45 @@ async def register_file_management_tools(
         }
 
     @mcp.tool()
+    async def replace_references(input_data: ReplaceReferencesInput) -> dict[str, Any]:
+        """Repoint many file references in closed documents after checking every target.
+
+        Give either replacements (old and new paths) or folder_map (keep each
+        filename under its new folder). Set all_levels to edit nested assemblies.
+        Needs: closed documents and existing targets. Changes: files on disk.
+        Returns: replaced count, unchanged paths, masked_by_open and documents
+        read back. A write failure leaves earlier replacements in place.
+
+        Args:
+            input_data: The document path and one mapping.
+
+        Returns:
+            dict[str, Any]: The batch result.
+        """
+        request = _coerce_input(ReplaceReferencesInput, input_data)
+        require_capability(
+            adapter,
+            "replace_references",
+            "The active adapter does not support replace_references.",
+        )
+        swaps = (
+            None
+            if request.replacements is None
+            else [{"old": item.old, "new": item.new} for item in request.replacements]
+        )
+        result = await adapter.replace_references(
+            request.document_path, swaps, request.folder_map, request.all_levels
+        )
+        require_success(result, context="Failed to replace references")
+        data = result.data or {}
+        return {
+            "status": "success",
+            "message": f"Replaced {data.get('replaced')} reference(s).",
+            "data": data,
+            "execution_time": result.execution_time,
+        }
+
+    @mcp.tool()
     async def load_assembly(input_data: LoadAssemblyInput) -> dict[str, Any]:
         """Open an assembly (.sldasm) from disk and make it the active document.
 
@@ -1397,7 +1460,8 @@ async def register_file_management_tools(
         Args:
             input_data: The save. Nothing is required: give `file_path` for a new
                 path or omit it to save in place; `overwrite` and
-                `include_references` are off.
+                `include_references` are off. Set `save_references` to save modified
+                open references silently and return `saved_documents`.
 
         Returns:
             dict[str, Any]: The save result.
@@ -1407,7 +1471,34 @@ async def register_file_management_tools(
         else:
             input_data = _coerce_input(SaveAssemblyInput, input_data)
 
-        # If file_path provided, use save_as; otherwise use regular save
+        if input_data.save_references:
+            if input_data.include_references:
+                raise InvalidInputError(
+                    "save_references requires include_references to be off. Copying uses the last saved files."
+                )
+            require_capability(
+                adapter,
+                "save_assembly_references",
+                "The active adapter does not support saving references.",
+            )
+            target = (
+                _prepare_save_target(
+                    input_data.file_path,
+                    required_extension=".sldasm",
+                    overwrite=input_data.overwrite,
+                )
+                if input_data.file_path
+                else None
+            )
+            result = await adapter.save_assembly_references(target)
+            require_success(result, context="Failed to save assembly and references")
+            return {
+                "status": "success",
+                "message": "Saved assembly and modified references.",
+                **(result.data or {}),
+                "execution_time": result.execution_time,
+            }
+
         if input_data.file_path:
             file_path = _prepare_save_target(
                 input_data.file_path,
