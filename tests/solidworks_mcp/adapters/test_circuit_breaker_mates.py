@@ -10,6 +10,8 @@ from solidworks_mcp.adapters.base import AdapterResult, AdapterResultStatus
 from solidworks_mcp.adapters.circuit_breaker import CircuitBreakerAdapter
 
 _CALLS: dict[str, tuple[Any, ...]] = {
+    "measure_clearance": ("a", ["b", "c"]),
+    "sweep_mate": ("Distance1", 30, -10, 5, ["a", "b"], [("a", "b")]),
     "list_mates": (),
     "edit_mate": ("Distance1", 30, None, True, "this"),
     "delete_mate": ("Distance1",),

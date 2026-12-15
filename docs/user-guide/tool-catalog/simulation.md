@@ -789,11 +789,26 @@ static or buckling study without a load (a frequency study needs none). It meshe
 Read-only. Every result has `study_type`. For a static study:
 `displacement_mm` (`max_resultant`, and min/max of `ux`, `uy`, `uz`),
 `von_mises_mpa` (nodal min/max), `factor_of_safety` (`min`, SOLIDWORKS'
-automatic criterion; `null` when the material has no yield strength),
+automatic criterion, which can return `null`),
 `reaction_force_n` (the summed reactions `{x, y, z}`, which balance the applied
 loads; `null` with `"reactions": false`) and `mesh` (`adaptive`, `node_count`, `element_count` of the solved mesh;
 after an H-adaptive run, the final loop's). Each min/max comes with the `node`
 where it occurs.
+
+For static solids, pass `{"strength_mpa": 100, "strength_basis": "yield"}`.
+The automatic minimum stays unchanged. `factor_of_safety.against_strength`
+reports the strength in MPa (`strength_mpa`), its label (`basis`), the peak
+stress (`von_mises_max_mpa`) and their ratio (`min`). The ratio is rounded
+to four decimal places. Zero or unavailable stress gives `null`. Each
+`component_stress` entry also gets a numeric `factor_of_safety` from its
+own peak and the same strength. Beams-only studies reject this input.
+
+Without a supplied strength, a missing automatic minimum comes with a
+`reason`. If the part library lists tensile strength and no positive yield
+strength, `factor_of_safety.against_ultimate` gives the same comparison
+with basis `ultimate`. Check that the active part material matches the solved
+study. Simulation cannot reliably report the study material. Assemblies
+can use different materials, so they have no single library fallback.
 
 The reactions take most of the time on a fine mesh: SOLIDWORKS works them out
 at every node, about 20 s per 130 000 nodes (a 309 000-node part took 48.6 s in
@@ -824,6 +839,9 @@ largest of them is the model's `von_mises_mpa.max`.
 
 | Parameter | Type | Required | Default | Description |
 |-----------|------|----------|---------|-------------|
+| `strength_mpa` | `float` | No | omitted | Positive strength in MPa |
+| `strength_basis` | `str` | No | `custom` | Label only. Use `yield`, `ultimate` or `custom` |
+| `reactions` | `bool` | No | true | Read summed reactions |
 | `study` | `str` | ❌ | active study | Study name |
 
 ---

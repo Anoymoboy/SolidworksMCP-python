@@ -962,6 +962,26 @@ async def test_mesh_study_errors() -> None:
 
 
 @pytest.mark.asyncio
+async def test_strength_fallback(monkeypatch: pytest.MonkeyPatch) -> None:
+    adapter = _Adapter()
+    study = await _ready(adapter)
+    await adapter.run_study()
+    study.Results = _Results(fos=False)
+    monkeypatch.setattr(
+        doc,
+        "material_properties",
+        lambda path, name: {"yield_strength_mpa": 0, "tensile_strength_mpa": 80},
+    )
+    fos = (await adapter.get_study_results()).data["factor_of_safety"]
+    assert fos["min"] is None and "no yield strength" in fos["reason"]
+    assert fos["against_ultimate"]["min"] == round(80 / 14.1954, 4)
+    adapter.currentModel.material = ""
+    unknown = (await adapter.get_study_results()).data["factor_of_safety"]
+    assert "no yield strength" not in unknown["reason"]
+    assert "strength_mpa" in unknown["reason"]
+
+
+@pytest.mark.asyncio
 async def test_run_and_results() -> None:
     adapter = _Adapter()
     study = await _ready(adapter)

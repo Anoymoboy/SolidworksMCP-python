@@ -10,6 +10,8 @@ from solidworks_mcp.adapters.base import SolidWorksAdapter
 from solidworks_mcp.adapters.mock_adapter import MockSolidWorksAdapter
 
 _CALLS: dict[str, tuple[Any, ...]] = {
+    "measure_clearance": ("a", ["b", "c"]),
+    "sweep_mate": ("Distance1", 30, -10, 5, ["a", "b"], [("a", "b")]),
     "list_mates": (),
     "edit_mate": ("Distance1", 30, None, True),
     "delete_mate": ("Distance1",),

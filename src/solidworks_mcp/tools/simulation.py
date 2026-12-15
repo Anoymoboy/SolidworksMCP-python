@@ -36,6 +36,7 @@ from ..adapters.solidworks import simulation_thermal as _th
 from ..adapters.solidworks import simulation_transient as _tr
 from .input_compat import CompatInput
 from .tool_boundary import (
+    ToolOperationError,
     normalize_input,
     require_capability,
     require_success,
@@ -1029,6 +1030,17 @@ class StudyResultsInput(StudyInput):
         reactions (bool): Whether to read the summed reaction force.
     """
 
+    strength_mpa: float | None = Field(
+        default=None,
+        gt=0,
+        allow_inf_nan=False,
+        strict=True,
+        description="Known strength in MPa for comparison with peak solid von Mises stress",
+    )
+    strength_basis: Literal["yield", "ultimate", "custom"] = Field(
+        default="custom",
+        description="Label for strength_mpa only",
+    )
     reactions: bool = Field(
         default=True,
         description="Read the summed reaction force (reaction_force_n). "
@@ -1327,6 +1339,27 @@ def _success(result: AdapterResult[Any], message: str) -> dict[str, Any]:
         "data": result.data,
         "execution_time": result.execution_time,
     }
+
+
+def _compare_strength(data: dict[str, Any], request: StudyResultsInput) -> None:
+    """Add the requested comparison to a static result with solid bodies."""
+    strength = request.strength_mpa
+    if strength is None:
+        return
+    if "factor_of_safety" not in data:
+        raise ToolOperationError(
+            "strength_mpa requires a static study with solids. "
+            "Beams-only studies omit von Mises stress."
+        )
+
+    fos = data["factor_of_safety"]
+    fos.pop("reason", None)
+    fos["against_strength"] = _sim.strength_comparison(
+        data, strength, request.strength_basis
+    )
+    for row in data.get("component_stress", []):
+        stress = (row.get("von_mises_max_mpa") or {}).get("value")
+        row["factor_of_safety"] = _sim.strength_factor(strength, stress)
 
 
 def _faces_text(data: dict[str, Any]) -> str:
@@ -2311,7 +2344,11 @@ async def register_simulation_tools(
         `heat_flux_w_m2` (transient: `history`).
 
         Args:
-            input_data: Optional: `study` (the active one) and `reactions` (true).
+            input_data: Optional: `study` (the active one), `reactions` (true).
+                For static solids, supply positive `strength_mpa` for a separate
+                factor against peak von Mises stress, also per component.
+                `strength_basis` only labels it (yield, ultimate or custom).
+                A part with tensile strength but no yield adds `against_ultimate`.
 
         Returns:
             dict[str, Any]: The results.
@@ -2323,6 +2360,7 @@ async def register_simulation_tools(
         result = await adapter.get_study_results(input_data.study, input_data.reactions)
         require_success(result, context="Failed to read the study results")
         data = result.data or {}
+        _compare_strength(data, input_data)
         if data.get("study_type") == "fatigue":
             life = data.get("life_cycles") or {}
             damage = data.get("damage_percent") or {}

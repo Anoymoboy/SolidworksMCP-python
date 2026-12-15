@@ -12,6 +12,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from ..adapters.base import SolidWorksAdapter
 from ..adapters.solidworks import export_formats as _ef
 from ..adapters.solidworks import printing as _pr
+from ..adapters.solidworks.file_conversion import export_selection
 from .input_compat import CompatInput
 from .tool_boundary import (
     InvalidInputError,
@@ -85,6 +86,16 @@ class ExportFileInput(CompatInput):
     )
 
 
+class ModelExportInput(ExportFileInput):
+    """STEP or IGES export of the active model."""
+
+    selected_only: bool = Field(
+        default=False,
+        strict=True,
+        description="Keep a nonempty selection. By default export the whole model and clear all selections.",
+    )
+
+
 class ExportReadBackInput(CompatInput):
     """Input schema for an export that is read back.
 
@@ -93,6 +104,11 @@ class ExportReadBackInput(CompatInput):
     """
 
     file_path: str = Field(description="Full path for the exported file")
+    selected_only: bool = Field(
+        default=False,
+        strict=True,
+        description="Keep a nonempty selection. By default export the whole model and clear all selections.",
+    )
 
 
 class ModelSectionInput(CompatInput):
@@ -293,6 +309,11 @@ class StlMeshInput(BaseModel):
     """Export a single STL from the active document."""
 
     model_config = ConfigDict(strict=True, extra="forbid", allow_inf_nan=False)
+    selected_only: bool = Field(
+        default=False,
+        strict=True,
+        description="Keep a nonempty selection. By default export the whole model and clear all selections.",
+    )
     file_path: str = Field(min_length=5, description="Output path ending in .stl")
     format_type: Literal["stl", "STL"] | None = Field(
         default=None,
@@ -504,6 +525,11 @@ class BatchExportInput(CompatInput):
         source_directory (str): The source directory value.
     """
 
+    selected_only: bool = Field(
+        default=False,
+        strict=True,
+        description="For model exports, keep and require a selection in each source document.",
+    )
     source_directory: str = Field(description="Directory containing SolidWorks files")
     output_directory: str = Field(description="Directory for exported files")
     format_type: str | None = Field(default=None, description="Target export format")
@@ -617,7 +643,7 @@ async def register_export_tools(
         }
 
     @mcp.tool()
-    async def export_step(input_data: ExportFileInput) -> dict[str, Any]:
+    async def export_step(input_data: ModelExportInput) -> dict[str, Any]:
         """Export the active document to STEP, like File > Save As with the STEP type.
 
         Use it to hand a model to another CAD system; it is the most widely read
@@ -640,7 +666,11 @@ async def register_export_tools(
         if hasattr(adapter, "export_step"):
             result = await adapter.export_step(input_data.model_dump())
         else:
-            result = await adapter.export_file(file_path, "step")
+            result = await adapter.export_file(
+                file_path,
+                "step",
+                selected_only=getattr(input_data, "selected_only", False),
+            )
 
         require_success(result, context="Failed to export STEP")
         if hasattr(adapter, "export_step"):
@@ -648,6 +678,7 @@ async def register_export_tools(
                 "status": "success",
                 "message": f"Exported to STEP format: {file_path}",
                 "data": result.data,
+                **export_selection(result),
                 "execution_time": result.execution_time,
             }
         return {
@@ -658,11 +689,12 @@ async def register_export_tools(
                 "format": "STEP",
                 "size_estimate": "Unknown",  # Would get actual file size
             },
+            **export_selection(result),
             "execution_time": result.execution_time,
         }
 
     @mcp.tool()
-    async def export_iges(input_data: ExportFileInput) -> dict[str, Any]:
+    async def export_iges(input_data: ModelExportInput) -> dict[str, Any]:
         """Export the active document to IGES, like File > Save As with the IGES type.
 
         Use it only when the receiver can't read STEP; prefer `export_step`. SolidWorks
@@ -683,7 +715,11 @@ async def register_export_tools(
         if hasattr(adapter, "export_iges"):
             result = await adapter.export_iges(input_data.model_dump())
         else:
-            result = await adapter.export_file(input_data.file_path, "iges")
+            result = await adapter.export_file(
+                input_data.file_path,
+                "iges",
+                selected_only=getattr(input_data, "selected_only", False),
+            )
 
         require_success(result, context="Failed to export IGES")
         if hasattr(adapter, "export_iges"):
@@ -691,6 +727,7 @@ async def register_export_tools(
                 "status": "success",
                 "message": f"Exported to IGES format: {input_data.file_path}",
                 "data": result.data,
+                **export_selection(result),
                 "execution_time": result.execution_time,
             }
         return {
@@ -701,6 +738,7 @@ async def register_export_tools(
                 "format": "IGES",
                 "size_estimate": "Unknown",
             },
+            **export_selection(result),
             "execution_time": result.execution_time,
         }
 
@@ -738,10 +776,18 @@ async def register_export_tools(
             result = await adapter.export_stl(request.model_dump())
         else:
             settings = request.model_dump(
-                exclude={"file_path", "format_type", "max_volume_error_pct"}
+                exclude={
+                    "file_path",
+                    "format_type",
+                    "max_volume_error_pct",
+                    "selected_only",
+                }
             )
             result = await adapter.export_file(
-                request.file_path, "stl", stl_options=settings
+                request.file_path,
+                "stl",
+                stl_options=settings,
+                selected_only=request.selected_only,
             )
         require_success(result, context="Failed to export STL")
         data = result.data
@@ -772,6 +818,7 @@ async def register_export_tools(
                 "size_estimate": "Unknown",
                 **data,
             },
+            **export_selection(result),
             "execution_time": result.execution_time,
         }
         if hasattr(adapter, "export_stl"):
@@ -957,6 +1004,7 @@ async def register_export_tools(
             input_data.format_type,
             list(input_data.file_patterns),
             input_data.recursive or input_data.include_subdirectories,
+            **({"selected_only": True} if input_data.selected_only else {}),
         )
         require_success(result, "Batch export failed")
         counts = (result.data or {}).get("counts", {})
@@ -1001,7 +1049,9 @@ async def register_export_tools(
         """
         input_data = normalize_input(input_data, ExportReadBackInput)
         path = _checked(input_data.file_path, "parasolid")
-        result = await adapter.export_file(path, "parasolid")
+        result = await adapter.export_file(
+            path, "parasolid", selected_only=input_data.selected_only
+        )
         require_success(result, context="Failed to export Parasolid")
         found = _read_back(path, "parasolid")
         return {
@@ -1009,6 +1059,7 @@ async def register_export_tools(
             "message": f"Exported Parasolid ({found['encoding']}, "
             f"{found['file_size_bytes']} bytes): {found['file_path']}",
             "data": found,
+            **export_selection(result),
             "execution_time": result.execution_time,
         }
 
@@ -1031,7 +1082,9 @@ async def register_export_tools(
         """
         input_data = normalize_input(input_data, ExportReadBackInput)
         path = _checked(input_data.file_path, "3mf")
-        result = await adapter.export_file(path, "3mf")
+        result = await adapter.export_file(
+            path, "3mf", selected_only=input_data.selected_only
+        )
         require_success(result, context="Failed to export 3MF")
         found = _read_back(path, "3mf")
         return {
@@ -1039,6 +1092,7 @@ async def register_export_tools(
             "message": f"Exported 3MF: {found['triangles']} triangles, box "
             f"{found['bounding_box_mm']} mm: {found['file_path']}",
             "data": found,
+            **export_selection(result),
             "execution_time": result.execution_time,
         }
 
@@ -1059,13 +1113,16 @@ async def register_export_tools(
         """
         input_data = normalize_input(input_data, ExportReadBackInput)
         path = _checked(input_data.file_path, "sat")
-        result = await adapter.export_file(path, "sat")
+        result = await adapter.export_file(
+            path, "sat", selected_only=input_data.selected_only
+        )
         require_success(result, context="Failed to export ACIS")
         found = _read_back(path, "sat")
         return {
             "status": "success",
             "message": f"Exported ACIS {found['acis_version']} ({found['file_size_bytes']} bytes): {found['file_path']}",
             "data": found,
+            **export_selection(result),
             "execution_time": result.execution_time,
         }
 
@@ -1087,13 +1144,16 @@ async def register_export_tools(
         """
         input_data = normalize_input(input_data, ExportReadBackInput)
         path = _checked(input_data.file_path, "amf")
-        result = await adapter.export_file(path, "amf")
+        result = await adapter.export_file(
+            path, "amf", selected_only=input_data.selected_only
+        )
         require_success(result, context="Failed to export AMF")
         found = _read_back(path, "amf")
         return {
             "status": "success",
             "message": f"Exported AMF: {found['triangles']} triangles, box {found['bounding_box_mm']} mm: {found['file_path']}",
             "data": found,
+            **export_selection(result),
             "execution_time": result.execution_time,
         }
 
@@ -1113,13 +1173,16 @@ async def register_export_tools(
         """
         input_data = normalize_input(input_data, ExportReadBackInput)
         path = _checked(input_data.file_path, "ifc")
-        result = await adapter.export_file(path, "ifc")
+        result = await adapter.export_file(
+            path, "ifc", selected_only=input_data.selected_only
+        )
         require_success(result, context="Failed to export IFC")
         found = _read_back(path, "ifc")
         return {
             "status": "success",
             "message": f"Exported IFC ({found['schema']}, {found['file_size_bytes']} bytes): {found['file_path']}",
             "data": found,
+            **export_selection(result),
             "execution_time": result.execution_time,
         }
 
@@ -1139,13 +1202,16 @@ async def register_export_tools(
         """
         input_data = normalize_input(input_data, ExportReadBackInput)
         path = _checked(input_data.file_path, "vda")
-        result = await adapter.export_file(path, "vda")
+        result = await adapter.export_file(
+            path, "vda", selected_only=input_data.selected_only
+        )
         require_success(result, context="Failed to export VDA-FS")
         found = _read_back(path, "vda")
         return {
             "status": "success",
             "message": f"Exported VDA-FS {found['vda_version']} ({found['file_size_bytes']} bytes): {found['file_path']}",
             "data": found,
+            **export_selection(result),
             "execution_time": result.execution_time,
         }
 

@@ -3098,6 +3098,27 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
             },
         )
 
+    async def fully_define_sketch(
+        self,
+        sketch_name: str | None = None,
+        relations: bool = True,
+        dimensions: bool = True,
+        datum: str = "origin",
+    ) -> AdapterResult[dict[str, Any]]:
+        """Add constraints and report the change in sketch definition."""
+        return await self._execute_with_circuit_breaker(
+            "fully_define_sketch",
+            lambda: self.adapter.fully_define_sketch(
+                sketch_name, relations, dimensions, datum
+            ),
+            input_dict={
+                "sketch_name": sketch_name,
+                "relations": relations,
+                "dimensions": dimensions,
+                "datum": datum,
+            },
+        )
+
     async def check_sketch_fully_defined(
         self, sketch_name: str | None = None
     ) -> AdapterResult[dict[str, Any]]:
@@ -3226,6 +3247,7 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
         file_path: str,
         format_type: str,
         *,
+        selected_only: bool = False,
         stl_options: dict[str, Any] | None = None,
     ) -> AdapterResult[dict[str, float] | None]:
         """Export file through circuit breaker.
@@ -3233,6 +3255,7 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
         Args:
             file_path (str): Path to the target file.
             format_type (str): The format type value.
+            selected_only: Keep and require a nonempty selection.
             stl_options: Validated STL settings for export and readback.
 
         Returns:
@@ -3243,6 +3266,7 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
             lambda: self.adapter.export_file(
                 file_path,
                 format_type,
+                **({"selected_only": True} if selected_only else {}),
                 **({"stl_options": stl_options} if stl_options is not None else {}),
             ),
             input_dict={"file_path": file_path, "format_type": format_type},
@@ -3952,6 +3976,43 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
             error_results_are_failures=False,
         )
 
+    async def measure_clearance(
+        self, component_a: str, component_b: str | list[str]
+    ) -> AdapterResult[dict[str, Any]]:
+        """Find the nearest component and the two closest points in mm."""
+        return await self._execute_with_circuit_breaker(
+            "measure_clearance",
+            lambda: self.adapter.measure_clearance(component_a, component_b),
+            input_dict={"component_a": component_a, "component_b": component_b},
+            error_results_are_failures=False,
+        )
+
+    async def sweep_mate(
+        self,
+        name: str,
+        start: float,
+        end: float,
+        steps: int,
+        components: list[str] | None = None,
+        clearance_pairs: list[tuple[str, str]] | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Sample a mate in mm or degrees, then restore its value."""
+        return await self._execute_with_circuit_breaker(
+            "sweep_mate",
+            lambda: self.adapter.sweep_mate(
+                name, start, end, steps, components, clearance_pairs
+            ),
+            input_dict={
+                "name": name,
+                "start": start,
+                "end": end,
+                "steps": steps,
+                "components": components,
+                "clearance_pairs": clearance_pairs,
+            },
+            error_results_are_failures=False,
+        )
+
     async def list_mates(self) -> AdapterResult[dict[str, Any]]:
         """list_mates through circuit breaker."""
         return await self._execute_with_circuit_breaker(
@@ -4257,12 +4318,17 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
         source_file: str,
         target_format: str,
         target_file: str | None = None,
+        *,
+        selected_only: bool = False,
     ) -> AdapterResult[dict[str, Any]]:
         """convert_file_format through circuit breaker."""
         return await self._execute_with_circuit_breaker(
             "convert_file_format",
             lambda: self.adapter.convert_file_format(
-                source_file, target_format, target_file
+                source_file,
+                target_format,
+                target_file,
+                **({"selected_only": True} if selected_only else {}),
             ),
             input_dict={
                 "source_file": source_file,
@@ -4279,12 +4345,19 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
         target_format: str,
         patterns: list[str] | None = None,
         recursive: bool = False,
+        *,
+        selected_only: bool = False,
     ) -> AdapterResult[dict[str, Any]]:
         """batch_export through circuit breaker."""
         return await self._execute_with_circuit_breaker(
             "batch_export",
             lambda: self.adapter.batch_export(
-                source_directory, output_directory, target_format, patterns, recursive
+                source_directory,
+                output_directory,
+                target_format,
+                patterns,
+                recursive,
+                **({"selected_only": True} if selected_only else {}),
             ),
             input_dict={
                 "source_directory": source_directory,

@@ -75,6 +75,17 @@ Simulation under Tools > Add-ins.
    SOLIDWORKS works them out at every node, about 20 s per 130 000 nodes. On a
    fine mesh, once the balance is checked, re-read with `reactions: false`.
 
+For static solids, pass a positive `strength_mpa` to `get_study_results`.
+Use `strength_basis` to label it yield, ultimate or custom (default).
+Read `factor_of_safety.against_strength.min` for strength divided by peak
+von Mises stress. Each assembly component uses its own peak. Zero stress
+gives null. Omit the strength for beams-only studies.
+
+If the automatic minimum is null, read `factor_of_safety.reason` when no
+strength was supplied. A part with tensile strength and no yield strength
+also gives `factor_of_safety.against_ultimate.min`. Verify that the active
+part's library material matches the solved study before using that ratio.
+
 ## Check before reporting
 
 A study with the wrong face still solves. Estimate the answer by hand first:

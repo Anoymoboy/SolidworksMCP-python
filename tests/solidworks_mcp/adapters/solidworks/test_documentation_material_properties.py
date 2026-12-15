@@ -17,6 +17,7 @@ _LIBRARY = """<?xml version="1.0" encoding="UTF-16"?>
       <physicalproperties>
         <EX displayname="Elastic Modulus" value="0.21E+12"/>
         <NUXY displayname="Poisson's Ratio" value="0.28"/>
+        <SIGXT value="4.1E+8"/>
         <SIGYLD displayname="Yield Strength" value="2.20594E+8"/>
       </physicalproperties>
     </material>
@@ -44,6 +45,7 @@ def test_material_properties_reads_si_values_as_mpa(library: Path) -> None:
         "elastic_modulus_mpa": 210000.0,
         "poisson_ratio": 0.28,
         "yield_strength_mpa": 220.594,
+        "tensile_strength_mpa": 410.0,
     }
 
 
@@ -55,6 +57,7 @@ def test_material_properties_missing_or_bad_values(
         "elastic_modulus_mpa": None,
         "poisson_ratio": None,
         "yield_strength_mpa": None,
+        "tensile_strength_mpa": None,
     }
     assert doc.material_properties(str(library), "Unobtainium") is None
     assert doc.material_properties(str(tmp_path / "missing.sldmat"), "x") is None
