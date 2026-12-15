@@ -3307,9 +3307,13 @@ class MockSolidWorksAdapter(
         defaulted = entry["mesh"] is None
         if defaulted:
             await self.mesh_study(study=entry["name"])
-        e, _nu, yld = self._MOCK_MATERIAL_PROPERTIES.get(
-            material or "", (200000.0, 0.3, 250.0)
-        )
+        props = None
+        e, yld = 200000.0, 250.0
+        if material and not self._mock_is_assembly():
+            assigned = await self.get_material_properties()
+            props = (assigned.data or {}).get("properties", {})
+            e = props.get("elastic_modulus_mpa") or e
+            yld = props.get("yield_strength_mpa")
         force = sum(load["force_n"] for load in entry["loads"])
         stress = force / 100.0
         stretch = force * 10.0 / (e * 100.0)
@@ -3323,6 +3327,7 @@ class MockSolidWorksAdapter(
             total = [sum(load["vector"][k] for load in remote) for k in range(3)]
             reactions = [1.0, *(-c for c in total), 0.0, 0.0, 0.0, 0.0, 0.0]
         entry["results"] = {
+            "properties": props,
             "reactions": reactions,
             "ux": (1, -stretch, 2, 0.0),
             "uy": (3, -stretch * 0.01, 4, stretch * 0.01),
@@ -3440,7 +3445,7 @@ class MockSolidWorksAdapter(
         self, study: str | None = None, reactions: bool = True
     ) -> AdapterResult[dict[str, Any]]:
         """Mock results of a solved study."""
-        from .solidworks.simulation import results_payload
+        from .solidworks.simulation import add_material_factors, results_payload
         from .solidworks.simulation_modes import buckling_payload, frequency_payload
 
         failure = self._mock_study_doc_check("get_study_results")
@@ -3558,6 +3563,7 @@ class MockSolidWorksAdapter(
                 )
                 for i, name in enumerate(self._components)
             ]
+        add_material_factors(payload, raw["properties"])
         return AdapterResult(
             status=AdapterResultStatus.SUCCESS,
             data={"study": entry["name"], "study_type": "static", **payload},

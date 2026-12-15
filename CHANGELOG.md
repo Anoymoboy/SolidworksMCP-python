@@ -14,6 +14,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `get_study_results` compares peak solid von Mises stress with a supplied
+  strength for the study and each assembly component. It explains a missing
+  automatic factor and reports a tensile comparison for parts without yield data.
 - `validate_export` checks STEP, IGES and Parasolid body counts and volume.
   It checks STL volume directly from the triangles.
 - `import_model` reports solid and surface counts, volume and load problems.
