@@ -1583,6 +1583,62 @@ class TestCheckInterferenceMoreErrors:
         assert result.data["interference_found"] is True
         assert result.data["scope"] == ["part-1"]
 
+    @pytest.mark.asyncio
+    async def test_reports_where_and_filters_small_overlaps(self, monkeypatch) -> None:
+        """Each pair has its overlap box; one multibody part's own pairs are
+        marked; overlaps under min_volume_mm3 are counted, not listed; a
+        first internal error is retried."""
+        adapter = _build_adapter(monkeypatch)
+        adapter.currentModel = MagicMock()
+        adapter.currentModel.GetType.return_value = 2
+        monkeypatch.setattr(
+            "solidworks_mcp.adapters.solidworks.io._dynamic",
+            SimpleNamespace(Dispatch=lambda obj: obj),
+        )
+        body = SimpleNamespace(
+            GetBodyBox=lambda: [0.0, -0.005, -0.01, 0.01, 0.005, 0.01]
+        )
+
+        def pair(volume, names, fastener=False):
+            return SimpleNamespace(
+                Volume=volume,
+                GetComponentCount=lambda: len(names),
+                Components=[SimpleNamespace(Name2=n) for n in names],
+                IsFastener=fastener,
+                GetInterferenceBody=lambda: body,
+            )
+
+        manager = MagicMock()
+        manager.GetInterferenceCount.side_effect = [
+            Exception("Internal application error"),
+            3,
+        ]
+        manager.GetInterferences.return_value = [
+            pair(2e-6, ["multi-1", "multi-1"]),
+            pair(4e-6, ["block-1", "multi-1"], fastener=True),
+            pair(1e-12, ["block-1", "block-2"]),
+        ]
+        adapter.currentModel.InterferenceDetectionManager = manager
+
+        result = await adapter.check_interference({"min_volume_mm3": 0.01})
+
+        data = result.data
+        assert data["interference_count"] == 2 and data["below_min_volume"] == 1
+        assert data["between_components"] == 1 and data["within_one_component"] == 1
+        inside, between = data["interferences"]
+        assert inside["within_one_component"] is True
+        assert inside["box_mm"] == [0.0, -5.0, -10.0, 10.0, 5.0, 10.0]
+        assert inside["center_mm"] == [5.0, 0.0, 0.0]
+        assert between["is_fastener"] is True
+        assert manager.GetInterferenceCount.call_count == 2
+
+    def test_overlap_box_missing_body(self, monkeypatch) -> None:
+        from solidworks_mcp.adapters.solidworks.io import _overlap_box
+
+        adapter = _build_adapter(monkeypatch)
+        item = SimpleNamespace(GetInterferenceBody=lambda: None)
+        assert _overlap_box(adapter, item) == {"box_mm": None, "center_mm": None}
+
 
 @pytest.mark.asyncio
 async def test_pywin32_adapter_many_guard_paths(monkeypatch):

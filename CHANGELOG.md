@@ -14,6 +14,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **check_interference tells overlaps apart.** Each one now has its box and
+  centre in assembly space, whether it is inside one multibody part, and the
+  fastener flag; `min_volume_mm3` leaves out tiny overlaps (counted in
+  `below_min_volume`); the reply counts pairs between components and inside
+  one. A first "Internal application error" from SOLIDWORKS is retried once.
+
 - **Pack and Go works on the real server.** The circuit breaker and
   connection pool lacked `pack_and_go_assembly`, so every call failed; a test
   now checks both wrappers have every method the tools call. SOLIDWORKS' own

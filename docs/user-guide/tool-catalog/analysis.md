@@ -113,14 +113,24 @@ Find where the components of the active assembly overlap (Tools > Interference D
 | `include_hidden` | `bool` | — | `False` | Include hidden components |
 | `components` | `List[str]` | ✅ | `` | List of component names to check for interference |
 | `tolerance` | `float` | — | `0.001` | Interference detection tolerance in mm |
+| `min_volume_mm3` | `float` | — | `0` | Leave out smaller overlaps; they are counted in `below_min_volume` |
 
 **Sample call:**
 
 ```json
 {
-  "components": []
+  "components": [],
+  "min_volume_mm3": 0.01
 }
 ```
+
+Each entry in `interferences` has the component pair, `volume_mm3`, `box_mm`
+(`[xmin, ymin, zmin, xmax, ymax, zmax]` of the overlap, assembly space) and
+`center_mm`, `within_one_component` (bodies of one multibody part overlapping
+each other, such as an imported board) and `is_fastener`. The reply counts
+`between_components` and `within_one_component`. Measured live: two blocks at
+the same place overlap by 24,000 mm³, and a two-body part's own 10x10x20 mm
+overlap is reported once, inside that part.
 
 ---
 
