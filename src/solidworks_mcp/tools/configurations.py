@@ -147,6 +147,28 @@ class EquationTargetInput(CompatInput):
         self.index, self.name = _eq.check_target(self.index, self.name)
 
 
+class LinkEquationFileInput(CompatInput):
+    """Input schema for linking equations to an external file.
+
+    Attributes:
+        file_path (str | None): The ``.txt`` file of equations.
+        link (bool): Link (and read the file), or unlink.
+    """
+
+    file_path: str | None = Field(
+        default=None,
+        description='A .txt file of equations, one per line ("Depth"= 30); '
+        "required to link",
+    )
+    link: bool = Field(
+        default=True,
+        description="Link and read the file; false unlinks (the equations stay)",
+    )
+
+    def model_post_init(self, __context: Any) -> None:
+        self.file_path = _eq.equation_file_request(self.file_path, self.link)
+
+
 class EditEquationInput(EquationTargetInput):
     """Input schema for replacing an equation's text.
 
@@ -447,6 +469,43 @@ async def register_configuration_tools(
         )
 
     @mcp.tool()
+    async def link_equation_file(input_data: LinkEquationFileInput) -> dict[str, Any]:
+        """Link the active part's equations to an external .txt file (one equation per line), or unlink them.
+
+        Linking brings in the file's equations and takes its values, so several
+        parts can share one set of sizes; call it again after the file changes
+        to read it again. A linked part also reads the file when it opens
+        (rebuild_model then moves the dimensions). An equation added with
+        add_equation while linked is not written to the file. Needs: an active
+        part. Changes: the part's equations and the dimensions they drive.
+        Returns: `data` with `file`, `linked`, `from_file` (the names the file
+        sets), `not_taken` (names the part did not take: unknown dimension or
+        bad syntax), `equations` and `count`.
+
+        Args:
+            input_data: `file_path` to link; `link: false` to unlink.
+
+        Returns:
+            dict[str, Any]: The equations after linking.
+        """
+        input_data = normalize_input(input_data, LinkEquationFileInput)
+        _supports("link_equation_file")
+        result = await adapter.link_equation_file(input_data.file_path, input_data.link)
+        require_success(result, context="Failed to link the equation file")
+        data = result.data or {}
+        if not data.get("linked"):
+            message = f"Unlinked the equations from {data.get('file') or 'no file'}"
+        else:
+            message = (
+                f"Linked the equations to {data.get('file')}: "
+                f"{len(data.get('from_file') or [])} from the file, "
+                f"{data.get('count')} in the part"
+            )
+            if data.get("not_taken"):
+                message += f"; not taken: {', '.join(data['not_taken'])}"
+        return _reply(result, message)
+
+    @mcp.tool()
     async def list_display_states() -> dict[str, Any]:
         """List the display states of the active configuration (colours, hidden parts and display modes kept by name).
 
@@ -540,4 +599,4 @@ async def register_configuration_tools(
             f"Applied {data.get('name')} (was {data.get('previous')}): {_states(data)}",
         )
 
-    return 12
+    return 13

@@ -11,6 +11,11 @@ Measured live on SOLIDWORKS 2025 (``spikes/configurations/probe_configurations.p
   SOLIDWORKS cannot use is dropped silently, so the text is read back.
 * ``Value(i)`` is in model units (mm for lengths); ``Delete(i)`` returns -1
   for a bad index; ``EditRebuild3`` makes the dimensions follow.
+* An external file (pitfall #122): ``FilePath`` then ``LinkToFile = True``
+  brings in the file's new equations, but one the part already has keeps its
+  old value until ``UpdateValuesFromExternalEquationFile()``. A linked part
+  reads the file again when it opens (the dimensions follow on a rebuild);
+  an equation added while linked is not written to the file.
 
 The module has two halves: pure helpers (parsing, the mock evaluator,
 messages; no COM, unit-tested directly) and the COM side (the mixin).
@@ -20,6 +25,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Callable
+from pathlib import Path
 from typing import Any
 
 _EXAMPLE = '"Width" = 40 or "D1@Sketch1" = "Width" / 2'
@@ -50,6 +56,52 @@ def equation_text(value: Any) -> str:
         f'equation must read "Name" = expression, e.g. {_EXAMPLE} '
         "(names in double quotes, lengths in mm)."
     )
+
+
+def equation_file_request(file_path: Any, link: bool) -> str | None:
+    """The equation file's absolute path (None when unlinking).
+
+    Raises:
+        ValueError: Unless linking names an existing ``.txt`` file.
+    """
+    if not link:
+        return None
+    if not isinstance(file_path, str) or not file_path.strip():
+        raise ValueError(
+            "file_path is required to link: a .txt file of equations, one per "
+            'line ("Name"= expression).'
+        )
+    path = Path(file_path.strip())
+    if path.suffix.lower() != ".txt":
+        raise ValueError(f"The equation file must be a .txt file, not {path.name!r}.")
+    if not path.is_file():
+        raise ValueError(f"No equation file at {path}.")
+    return str(path.resolve())
+
+
+def file_names(text: str) -> list[str]:
+    """The names an equation file sets, in order (lines that are no equation skipped)."""
+    names = []
+    for line in text.lstrip("\ufeff").splitlines():
+        name = lhs_name(line)
+        if name is not None and name not in names:
+            names.append(name)
+    return names
+
+
+def read_file_names(path: str) -> list[str]:
+    """The names the equation file at ``path`` sets.
+
+    Raises:
+        ValueError: When it sets none.
+    """
+    names = file_names(Path(path).read_text(encoding="utf-8-sig", errors="replace"))
+    if not names:
+        raise ValueError(
+            f"{path} has no equations: write one per line, e.g. "
+            f"{_EXAMPLE.split(' or ')[0]}."
+        )
+    return names
 
 
 def lhs_name(text: str) -> str | None:
@@ -451,6 +503,13 @@ def rebuild(adapter: Any) -> list[dict[str, Any]]:
     return read_rows(adapter, manager(adapter))
 
 
+def linked_file(adapter: Any, mgr: Any) -> str | None:
+    """The external file the equations are linked to, or None."""
+    if not adapter._attempt(lambda: bool(mgr.LinkToFile), default=False):
+        return None
+    return str(adapter._attempt(lambda: mgr.FilePath, default="") or "") or None
+
+
 def put_text(adapter: Any, mgr: Any, index: int, text: str) -> None:
     """Put ``Equation(index)`` (late binding cannot assign an indexed property)."""
     import pythoncom
@@ -488,8 +547,13 @@ class SolidWorksEquationsMixin:
         """See ``SolidWorksAdapter.list_equations``."""
 
         def _list() -> dict[str, Any]:
-            rows = read_rows(self, manager(self))
-            return {"equations": rows, "count": len(rows)}
+            mgr = manager(self)
+            rows = read_rows(self, mgr)
+            return {
+                "equations": rows,
+                "count": len(rows),
+                "linked_file": linked_file(self, mgr),
+            }
 
         return self._equation_op("list_equations", _list)
 
@@ -571,3 +635,50 @@ class SolidWorksEquationsMixin:
             return {**target, "equations": after}
 
         return self._equation_op("delete_equation", _delete)
+
+    async def link_equation_file(
+        self, file_path: str | None = None, link: bool = True
+    ) -> Any:
+        """See ``SolidWorksAdapter.link_equation_file``."""
+        from .com_utils import flag
+        from .simulation import _invalid
+
+        try:
+            path = equation_file_request(file_path, link)
+            names = [] if path is None else read_file_names(path)
+        except ValueError as exc:
+            return _invalid(str(exc))
+
+        def _link() -> dict[str, Any]:
+            mgr = manager(self)
+            if path is None:
+                was = linked_file(self, mgr)
+                self._attempt(lambda: setattr(mgr, "LinkToFile", False))
+                if linked_file(self, mgr) is not None:
+                    raise RuntimeError("SOLIDWORKS kept the equations linked.")
+                rows = read_rows(self, mgr)
+                return {
+                    "file": was,
+                    "linked": False,
+                    "equations": rows,
+                    "count": len(rows),
+                }
+            self._attempt(lambda: setattr(mgr, "FilePath", path))
+            self._attempt(lambda: setattr(mgr, "LinkToFile", True))
+            if linked_file(self, mgr) is None:
+                raise RuntimeError(f"SOLIDWORKS did not link the equations to {path}.")
+            # Linking adds the file's new equations; one the part had already
+            # keeps its old value until the values are read from the file.
+            flag(self, mgr, "UpdateValuesFromExternalEquationFile")
+            self._attempt(lambda: mgr.UpdateValuesFromExternalEquationFile())
+            rows = rebuild(self)
+            return {
+                "file": path,
+                "linked": True,
+                "from_file": names,
+                "not_taken": [n for n in names if find_by_name(n, rows) is None],
+                "equations": rows,
+                "count": len(rows),
+            }
+
+        return self._equation_op("link_equation_file", _link)

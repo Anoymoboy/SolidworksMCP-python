@@ -8,7 +8,7 @@ with global variables and equations. Lengths are millimetres.
 > deleting configurations also work on an assembly (each assembly
 > configuration keeps its own exploded views, see `add_exploded_view`).
 
-**Total tools in this category: 16**
+**Total tools in this category: 17**
 
 ## Read back every time
 
@@ -194,6 +194,30 @@ first.
 |-----------|------|----------|---------|-------------|
 | `index` | `int` | one of | — | The equation's index |
 | `name` | `str` | one of | — | The name it sets |
+
+### `link_equation_file`
+
+Link the part's equations to an external `.txt` file, one equation per line
+(`"Depth"= 30`), so several parts can share one set of sizes. Linking brings
+in the file's equations and takes its values; an equation the part already
+has takes the file's text. Call it again after the file changes to read it
+again. A linked part also reads the file when it opens (`rebuild_model` then
+moves the dimensions). An equation added with `add_equation` while linked is
+not written to the file. `not_taken` names lines the part did not take (a
+dimension it does not have, or bad syntax). `link: false` unlinks; the
+equations stay. `list_equations` reports the `linked_file`.
+
+| Parameter | Type | Required | Default | Description |
+|-----------|------|----------|---------|-------------|
+| `file_path` | `str` | to link | — | The `.txt` file of equations |
+| `link` | `bool` | ❌ | `true` | Link and read the file; `false` unlinks |
+
+```json
+{"file_path": "C:/work/arm/sizes.txt"}
+```
+
+A block whose depth `"Depth" = 10` drove went to 30 mm, then 45 mm, as the
+linked file changed (24 000, 72 000 and 108 000 mm³, measured live).
 
 ## Design tables
 

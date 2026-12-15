@@ -442,6 +442,7 @@ Extends `IModelDoc2` for drawings: sheets, views, annotations, BOM tables, revis
 | `Equation` (get / put) | Implemented | `list_equations`; `edit_equation` puts the text and reads it back |
 | `Add2` | Implemented | `add_equation` (all configurations; `Add3` refuses under late binding) |
 | `Delete` | Implemented | `delete_equation` |
+| External file (`FilePath`, `LinkToFile`, `UpdateValuesFromExternalEquationFile`) | Implemented | `link_equation_file`; `list_equations` reports the `linked_file` |
 | Global variables (`GlobalVariable`) | Implemented | `add_equation` with `"Name" = value`; `list_equations` flags them |
 | Linked values | No API route | Nothing in the type library creates one (`IDisplayDimension.IsLinked` / `Unlink` only); use `add_equation` global variables |
 

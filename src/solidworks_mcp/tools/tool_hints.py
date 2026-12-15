@@ -386,6 +386,7 @@ TOOL_HINTS: dict[str, ToolHints] = {
     "add_equation": _adds("Add Equation"),
     "edit_equation": _sets("Edit Equation"),
     "delete_equation": _discards("Delete Equation"),
+    "link_equation_file": _sets("Link Equation File"),
     "pattern_linear": _adds("Linear Pattern"),
     "add_hole": _adds("Add Hole Wizard Holes"),
     "add_cosmetic_thread": _adds("Add Cosmetic Thread"),

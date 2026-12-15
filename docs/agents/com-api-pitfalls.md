@@ -3280,6 +3280,20 @@ SOLIDWORKS 2025, checked live (save, close, reopen):
 - A pose that reads right before saving is no proof: reopen the file and
   read each configuration's `Transform2` again (`verify_configuration_poses`).
 
+## 122. An external equation file: link, then update the values
+
+SOLIDWORKS 2025, checked live on `IEquationMgr`:
+
+- `FilePath = path` then `LinkToFile = True` brings in the file's equations
+  the part does not have, but an equation it already has keeps its old
+  value. `UpdateValuesFromExternalEquationFile()` (flag it as a method) then
+  takes the file's text and values; `EditRebuild3` moves the dimensions.
+- A line naming a dimension the part does not have is skipped without an
+  error: compare the names in the file with the equations read back.
+- A linked part reads the file again when it opens, but its dimensions keep
+  their old values until a rebuild.
+- An equation added with `Add2` while linked is not written to the file.
+
 ## Operational: heavy documents can crash SolidWorks — throttle the loop
 
 Not a COM API pitfall, but it kills a batch run the same way: silently, mid-loop.

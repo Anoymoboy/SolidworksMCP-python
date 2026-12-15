@@ -2234,6 +2234,22 @@ class SolidWorksAdapter(ABC):
         """
         return self._not_implemented("delete_equation")
 
+    async def link_equation_file(
+        self, file_path: str | None = None, link: bool = True
+    ) -> AdapterResult[dict[str, Any]]:
+        """Link the part's equations to an external ``.txt`` file, or unlink them.
+
+        Linking brings in the file's equations and takes its values; calling
+        it again re-reads the file. ``link=False`` unlinks (the equations
+        stay).
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``file``, ``linked``,
+            ``from_file`` (the names the file sets), ``not_taken`` (those the
+            part did not take), ``equations`` and ``count``.
+        """
+        return self._not_implemented("link_equation_file")
+
     async def create_section_view(
         self,
         view: str,

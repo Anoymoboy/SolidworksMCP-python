@@ -450,6 +450,27 @@ DEFAULT_RULES: tuple[ErrorRule, ...] = (
         ),
     ),
     ErrorRule(
+        error_type=INVALID_INPUT,
+        hint=(
+            "An equation file is a .txt file with one equation per line, e.g. "
+            '"Depth"= 30; give its full path to link, or link: false to unlink.'
+        ),
+        patterns=(
+            r"file_path is required to link",
+            r"The equation file must be a \.txt file",
+            r"No equation file at ",
+            r" has no equations: write one per line",
+        ),
+    ),
+    ErrorRule(
+        error_type=OPERATION_FAILED,
+        hint="Check the file opens and the part is not read-only, then link again.",
+        patterns=(
+            r"SOLIDWORKS did not link the equations to ",
+            r"SOLIDWORKS kept the equations linked",
+        ),
+    ),
+    ErrorRule(
         error_type=OPERATION_FAILED,
         hint=(
             "Check each quoted name with list_equations (global variables) and "

@@ -1388,6 +1388,15 @@ class ConnectionPoolAdapter(SolidWorksAdapter):
             "delete_equation", lambda adapter: adapter.delete_equation(index, name)
         )
 
+    async def link_equation_file(
+        self, file_path: str | None = None, link: bool = True
+    ) -> AdapterResult[dict[str, Any]]:
+        """link_equation_file using pool."""
+        return await self._execute_with_pool(
+            "link_equation_file",
+            lambda adapter: adapter.link_equation_file(file_path, link),
+        )
+
     async def create_section_view(
         self,
         view: str,

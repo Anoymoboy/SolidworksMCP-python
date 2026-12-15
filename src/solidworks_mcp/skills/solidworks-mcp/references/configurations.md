@@ -51,6 +51,10 @@ Check a variant: activate it and run `get_mass_properties` or
 - Equations apply to every configuration. For a value that differs by
   configuration, use `set_dimension` with `configurations` on a dimension
   no equation drives.
+- Sizes shared by several parts: write them to a .txt file, one equation
+  per line, and `link_equation_file` each part to it. Link again after
+  changing the file; a part that reopens reads it but needs
+  `rebuild_model`. The reply names lines the part did not take.
 
 Check: `list_equations` gives each evaluated value; then the volume. A block
 60 x 40 mm with `"Depth" = 25` driving its depth measures 60 000 mm³.
