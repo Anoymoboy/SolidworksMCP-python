@@ -52,6 +52,7 @@ from .poses import SolidWorksPosesMixin
 from .printing import SolidWorksPrintingMixin
 from .ray_casting import SolidWorksRayCastingMixin
 from .selection import SolidWorksSelectionMixin
+from .session_restart import SolidWorksSessionRestartMixin
 from .sheet_metal import SolidWorksSheetMetalMixin
 from .sheet_metal_convert import SolidWorksSheetMetalConvertMixin
 from .sheet_metal_features import SolidWorksSheetMetalFeaturesMixin
@@ -104,6 +105,7 @@ __all__ = [
     "SolidWorksComponentTransformMixin",
     "SolidWorksComponentConfigurationMixin",
     "SolidWorksPosesMixin",
+    "SolidWorksSessionRestartMixin",
     "SolidWorksAppearanceMixin",
     "SolidWorksModelNotesMixin",
     "SolidWorksExplodedViewsMixin",

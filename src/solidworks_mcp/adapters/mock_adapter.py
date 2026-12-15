@@ -5794,6 +5794,48 @@ class MockSolidWorksAdapter(
             },
         )
 
+    async def restart_solidworks(
+        self, reopen: bool = True, timeout_seconds: float = 300.0
+    ) -> AdapterResult[dict[str, Any]]:
+        """Refuse like SolidWorks would while anything is unsaved, else 'restart'."""
+        pending = await self.list_unsaved_documents()
+        if not pending.is_success:
+            return pending
+        unsaved = pending.data["documents"]
+        if unsaved:
+            names = ", ".join(d["title"] for d in unsaved)
+            return AdapterResult(
+                status=AdapterResultStatus.ERROR,
+                error=(
+                    f"Restart refused: {len(unsaved)} document(s) have unsaved "
+                    f"changes or were never saved: {names}. Save or close them first."
+                ),
+                data={"unsaved": unsaved},
+            )
+        models = list(self._models.values())
+        active = self._current_model
+        if not reopen:
+            self._models.clear()
+            self._current_model = None
+        reopened = (
+            [{"title": m.name, "path": m.path, "type": m.type} for m in models]
+            if reopen
+            else []
+        )
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data={
+                "restarted": True,
+                "old_pid": 1234,
+                "new_pid": 1235,
+                "seconds": 0.0,
+                "documents_before": len(models),
+                "reopened": reopened,
+                "failed": [],
+                "active_document": active.name if reopen and active else None,
+            },
+        )
+
     async def list_open_documents(self) -> AdapterResult[list[dict[str, Any]]]:
         """Mock enumerating the currently open documents.
 

@@ -283,6 +283,7 @@ SUPPORT_LEVELS: dict[str, Support] = {
     "clear_selection": _STABLE,
     "list_unsaved_documents": _STABLE,
     "get_solidworks_health": _STABLE,
+    "restart_solidworks": _STABLE,
     "load_assembly": _UNCHECKED,
     "load_part": _UNCHECKED,
     "import_model": _STABLE,

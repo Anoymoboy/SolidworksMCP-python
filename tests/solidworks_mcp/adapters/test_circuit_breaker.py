@@ -1015,6 +1015,7 @@ CAPABILITIESOpenDocumentsCapability = [
     "clear_selection",
     "list_unsaved_documents",
     "get_solidworks_health",
+    "restart_solidworks",
 ]
 
 

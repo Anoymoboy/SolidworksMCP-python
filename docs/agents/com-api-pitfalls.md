@@ -3331,6 +3331,30 @@ is. `IsFastener` and `Volume` are properties. `GetInterferenceCount` once
 raised "Internal application error" on a large assembly and worked on the
 next call, so the adapter retries it once.
 
+## 126. Restarting SolidWorks: one copy, a stuck exit, and other clients
+
+Measured on SOLIDWORKS 2025 while building `restart_solidworks`:
+
+- `ISldWorks.GetExecutablePath` returns the install folder; the program is
+  `SLDWORKS.exe` in it. `GetProcessID` gives the process to wait on.
+- A second, hidden `SLDWORKS.exe` can run unseen: a client that calls
+  `Dispatch("SldWorks.Application")` while SolidWorks is still loading (and
+  not yet in the Running Object Table) starts another copy. When the
+  connected copy closed, the other one took the registration, so the new
+  SolidWorks could never be reached. `connect()` no longer calls `Dispatch`
+  while any `SLDWORKS.exe` runs, and a restart is refused while another
+  copy runs.
+- `ExitApp` on a copy that had run for two days closed its windows and then
+  spun one core for over five minutes without exiting. With nothing unsaved,
+  ending the process after 60 s loses nothing.
+- Another automation client (an older MCP server process) started a hidden
+  SolidWorks within a second of the old one ending. The restart waits two
+  seconds, uses such a copy if one appeared (and makes it visible), and only
+  otherwise starts the program itself.
+- A restart takes about 45 s; `StartupProcessCompleted` turns true when the
+  start-up work is done. Window titles drop `.SLDPRT` when Windows hides
+  known extensions.
+
 ## Operational: heavy documents can crash SolidWorks — throttle the loop
 
 Not a COM API pitfall, but it kills a batch run the same way: silently, mid-loop.

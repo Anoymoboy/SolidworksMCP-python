@@ -3324,6 +3324,16 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
             input_dict={},
         )
 
+    async def restart_solidworks(
+        self, reopen: bool = True, timeout_seconds: float = 300.0
+    ) -> AdapterResult[dict[str, Any]]:
+        """Restart SolidWorks through the circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "restart_solidworks",
+            lambda: self.adapter.restart_solidworks(reopen, timeout_seconds),
+            input_dict={"reopen": reopen, "timeout_seconds": timeout_seconds},
+        )
+
     async def list_open_documents(self) -> AdapterResult[list[dict[str, Any]]]:
         """List open documents through circuit breaker.
 

@@ -26,6 +26,7 @@ from .tool_boundary import (
     InvalidInputError,
     ToolOperationError,
     UnsupportedOperationError,
+    normalize_input,
     require_capability,
     require_success,
     with_tool_boundary,
@@ -266,6 +267,20 @@ class ReplaceReferencesInput(CompatInput):
         None, description="Source folders mapped to destination folders"
     )
     all_levels: bool = Field(False, description="Also rewrite closed subassemblies")
+
+
+class RestartSolidWorksInput(CompatInput):
+    """Options for restarting SolidWorks."""
+
+    reopen: bool = Field(
+        True, description="Reopen the documents that had a window, the active one last"
+    )
+    timeout_seconds: float = Field(
+        300.0,
+        ge=30,
+        le=1800,
+        description="Limit in seconds for SolidWorks to close and start again",
+    )
 
 
 class LoadAssemblyInput(CompatInput):
@@ -1721,6 +1736,52 @@ async def register_file_management_tools(
         }
 
     @mcp.tool()
+    async def restart_solidworks(
+        input_data: RestartSolidWorksInput | None = None,
+    ) -> dict[str, Any]:
+        """Close SolidWorks, start it again, reconnect and reopen the documents that were open.
+
+        Use when SolidWorks has slowed down (get_solidworks_health) or stopped
+        answering. Refused while any document is unsaved or was never saved:
+        it lists them (list_unsaved_documents gives the same list).
+        Changes: ends the SolidWorks process and starts a new one; takes about
+        a minute. Returns: old_pid, new_pid, seconds, reopened, failed and
+        active_document.
+
+        Args:
+            input_data: Optional reopen (true) and timeout_seconds (300).
+
+        Returns:
+            dict[str, Any]: The restart, with what was reopened.
+        """
+        args = normalize_input(input_data or {}, RestartSolidWorksInput)
+        require_capability(
+            adapter,
+            "restart_solidworks",
+            "The active adapter does not support restart_solidworks.",
+        )
+        result = await adapter.restart_solidworks(args.reopen, args.timeout_seconds)
+        require_success(result, context="Failed to restart SolidWorks", with_data=True)
+        data = result.data or {}
+        failed = data.get("failed") or []
+        reopened = data.get("reopened") or []
+        message = (
+            f"SolidWorks restarted in {data.get('seconds')} s "
+            f"(process {data.get('old_pid')} -> {data.get('new_pid')}); "
+            f"reopened {len(reopened)} document(s)"
+        )
+        if failed:
+            message += "; could not reopen: " + ", ".join(
+                f"{d['title']} ({d['error']})" for d in failed
+            )
+        return {
+            "status": "success",
+            "message": message,
+            "data": data,
+            "execution_time": result.execution_time,
+        }
+
+    @mcp.tool()
     async def list_open_documents() -> dict[str, Any]:
         """List every document open in SolidWorks and say which one is active.
 
@@ -1817,5 +1878,5 @@ async def register_file_management_tools(
             "execution_time": result.execution_time,
         }
 
-    tool_count = 27  # Total number of registered tools in this module
+    tool_count = 28  # Total number of registered tools in this module
     return tool_count

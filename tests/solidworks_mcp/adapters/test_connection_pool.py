@@ -853,6 +853,9 @@ class TestConnectionPoolAdapterExtras:
             async def get_solidworks_health(self):
                 return _ok({"method": "get_solidworks_health"})
 
+            async def restart_solidworks(self, reopen, timeout_seconds):
+                return _ok({"reopen": reopen, "timeout": timeout_seconds})
+
             async def list_open_documents(self):
                 return _ok([])
 
@@ -954,6 +957,10 @@ class TestConnectionPoolAdapterExtras:
             }
             assert (await wrapped.get_solidworks_health()).data == {
                 "method": "get_solidworks_health"
+            }
+            assert (await wrapped.restart_solidworks(False, 60.0)).data == {
+                "reopen": False,
+                "timeout": 60.0,
             }
             assert (await wrapped.list_open_documents()).is_success
             assert (await wrapped.activate_document("Part1")).is_success

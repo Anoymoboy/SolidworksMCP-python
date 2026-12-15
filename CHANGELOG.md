@@ -14,6 +14,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `restart_solidworks` closes SolidWorks, starts it again, reconnects and
+  reopens the open documents. It refuses while anything is unsaved or a
+  second SolidWorks runs, and ends a SolidWorks stuck while closing.
 - `get_study_results` compares peak solid von Mises stress with a supplied
   strength for the study and each assembly component. It explains a missing
   automatic factor and reports a tensile comparison for parts without yield data.
@@ -24,11 +27,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Connecting no longer starts a second SolidWorks.** While SolidWorks was
+  still loading, connect started a hidden copy that then took the
+  automation registration; it now waits for the running one.
 - **Model exports include the whole model by default.** A selection left by
   an extrude could silently limit a STEP file to one body. Neutral and mesh
   exports now clear the selection and report how many entities they cleared.
   Set `selected_only` to true to keep a nonempty selection.
-
 - **add_3d_arc checks the arc it made.** Each arc's length and radius are
   read back and compared with the circle through its three points; an arc
   that differs (a robot-arm run reported arcs much longer than asked) is
