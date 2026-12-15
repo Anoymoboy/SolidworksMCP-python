@@ -397,6 +397,77 @@ def frame_times(duration_s: float, max_samples: int = MAX_TRACKED) -> list[float
     return [round(k * step, 9) for k in picks]
 
 
+def trace_request(
+    component_name: str,
+    point_mm: list[float] | None,
+    samples: int | None,
+    reference_mm: list[float] | None,
+) -> tuple[str, list[float], list[float] | None]:
+    """Check the component name, sample count and both coordinate triples."""
+    from .sketch_edits import model_point
+
+    name = (component_name or "").strip()
+    if not name:
+        raise ValueError("component must name the component to trace.")
+    if samples is not None and (
+        not isinstance(samples, int) or not 2 <= samples <= 1000
+    ):
+        raise ValueError("samples must be a whole number from 2 to 1000.")
+    point = (
+        model_point(point_mm, "point_mm") if point_mm is not None else [0.0, 0.0, 0.0]
+    )
+    reference = (
+        model_point(reference_mm, "reference_mm") if reference_mm is not None else None
+    )
+    if not all(math.isfinite(v) for v in point + (reference or [])):
+        raise ValueError("Motion trace coordinates must be finite.")
+    return name, point, reference
+
+
+def trace_times(duration: float, samples: int | None) -> list[float]:
+    """Include both ends, with no display limit on native frames."""
+    intervals = samples - 1 if samples else max(1, math.ceil(duration * FPS - 1e-9))
+    return [duration * (i / intervals) for i in range(intervals + 1)]
+
+
+def point_trace(
+    study: str,
+    name: str,
+    point: list[float],
+    reference: list[float] | None,
+    times: list[float],
+    transforms: list[list[float]],
+) -> dict[str, Any]:
+    """Apply scale before rotation and translation. Measure the sampled polyline."""
+    from itertools import pairwise
+
+    from .simulation_probe import transform_point
+
+    positions = []
+    for data in transforms:
+        scale = data[12] if len(data) > 12 else 1.0
+        positions.append(transform_point(data, [scale * v for v in point]))
+    result: dict[str, Any] = {
+        "study": study,
+        "component": name,
+        "point_mm": point,
+        "duration_s": times[-1],
+        "path": [
+            {"time_s": t, "x_mm": x, "y_mm": y, "z_mm": z}
+            for t, (x, y, z) in zip(times, positions, strict=True)
+        ],
+        "path_length_mm": math.fsum(math.dist(a, b) for a, b in pairwise(positions)),
+        "bounding_box_mm": {
+            "min": [min(axis) for axis in zip(*positions, strict=True)],
+            "max": [max(axis) for axis in zip(*positions, strict=True)],
+        },
+    }
+    if reference is not None:
+        result["reference_mm"] = reference
+        result["max_distance_mm"] = max(math.dist(p, reference) for p in positions)
+    return result
+
+
 def _rotation(data: list[float]) -> list[list[float]]:
     return [data[0:3], data[3:6], data[6:9]]
 
@@ -486,6 +557,29 @@ def summary(rows: list[dict[str, Any]]) -> dict[str, Any]:
 # ---- COM side ---------------------------------------------------------------------
 
 
+def _read_transforms(
+    adapter: Any,
+    target: Any,
+    comps: dict[str, Any],
+    times: list[float],
+    duration: float,
+) -> dict[str, list[list[float]]]:
+    """Read all requested components at each time. Nudge frame boundaries (#91)."""
+    frame = duration / max(1, math.ceil(duration * FPS - 1e-9))
+    transforms: dict[str, list[list[float]]] = {n: [] for n in comps}
+    for t in times:
+        at_frame = frame and abs(t - round(t / frame) * frame) < 1e-9
+        seek = min(duration, t + frame * 1e-3) if at_frame and t else t
+        if not target.SetTime(seek):
+            raise RuntimeError(f"SOLIDWORKS could not set motion time to {t} s.")
+        for n, comp in comps.items():
+            data = list(adapter._attempt(lambda c=comp: c.Transform2.ArrayData) or ())
+            if len(data) < 12:
+                raise RuntimeError(f"SOLIDWORKS did not place {n} at {t} s.")
+            transforms[n].append(data)
+    return transforms
+
+
 class MotionUnavailableError(RuntimeError):
     """SOLIDWORKS Motion is not there (licence or add-in)."""
 
@@ -529,6 +623,8 @@ def _flagged_study(adapter: Any, study: Any) -> Any:
         "Calculate",
         "SetDuration",
         "GetDuration",
+        "GetTime",
+        "GetResults",
         "SetTime",
         "GetMotionFeaturesCount",
     )
@@ -1186,17 +1282,7 @@ class SolidWorksMotionStudyMixin:
             comps = {n: component(self, n) for n in names}
             duration = float(self._attempt(lambda: target.GetDuration(), 0.0))
             times = frame_times(duration)
-            frame = duration / max(1, math.ceil(duration * FPS - 1e-9))
-            transforms: dict[str, list[list[float]]] = {n: [] for n in names}
-            for t in times:
-                target.SetTime(t + frame * 1e-3)
-                for n, comp in comps.items():
-                    data = list(
-                        self._attempt(lambda c=comp: c.Transform2.ArrayData) or ()
-                    )
-                    if len(data) < 12:
-                        raise RuntimeError(f"SOLIDWORKS did not place {n} at {t} s.")
-                    transforms[n].append(data)
+            transforms = _read_transforms(self, target, comps, times, duration)
             results = {}
             for n in names:
                 rows = track(transforms[n], times)
@@ -1208,3 +1294,58 @@ class SolidWorksMotionStudyMixin:
             }
 
         return run_clean(self, "get_motion_results", _read)
+
+    async def trace_motion_point(
+        self,
+        component_name: str,
+        point_mm: list[float] | None = None,
+        study: str | None = None,
+        samples: int | None = None,
+        reference_mm: list[float] | None = None,
+    ) -> Any:
+        """See SolidWorksAdapter.trace_motion_point."""
+        from .com_utils import run_clean
+        from .simulation import _invalid
+
+        try:
+            name, point, reference = trace_request(
+                component_name, point_mm, samples, reference_mm
+            )
+        except ValueError as exc:
+            return _invalid(str(exc))
+        failure = self._motion_check("trace_motion_point")
+        if failure:
+            return failure
+
+        def _read() -> dict[str, Any]:
+            target = get_study(self, study)
+            target.Activate()
+            duration = float(target.GetDuration())
+            if (
+                target.StudyType != MOTION_ANALYSIS
+                or duration <= 0
+                or target.GetResults(MOTION_ANALYSIS) is None
+            ):
+                raise ValueError(
+                    f"Motion study {target.Name!r} has no results; call run_motion_study first."
+                )
+            comps = {name: component(self, name)}
+            times = trace_times(duration, samples)
+            original = float(target.GetTime())
+            try:
+                transforms = _read_transforms(self, target, comps, times, duration)
+            finally:
+                # Measured live: SetTime returns False when the timeline is
+                # already at that time (the last sample is the end), so the
+                # time read back decides.
+                if not target.SetTime(original) and not math.isclose(
+                    float(target.GetTime()), original, abs_tol=1e-6
+                ):
+                    raise RuntimeError(
+                        f"SOLIDWORKS could not restore motion time to {original} s."
+                    )
+            return point_trace(
+                str(target.Name), name, point, reference, times, transforms[name]
+            )
+
+        return run_clean(self, "trace_motion_point", _read)

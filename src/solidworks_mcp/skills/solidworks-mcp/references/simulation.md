@@ -227,6 +227,12 @@ one swings amplitude (1 - cos 2 pi f t) / 2; a mass on a spring swings with peri
 mass under a force moves F t^2 / (2 m); a torque turns alpha t^2 / 2 with
 alpha = T / I. Needs SOLIDWORKS Motion. No reaction forces.
 
+After `run_motion_study`, use `trace_motion_point` with `component` and
+`point_mm` in local mm to follow a gripper tip. Omit the point for the origin.
+Give `reference_mm` in assembly mm to measure maximum sampled reach. Omit
+`samples` for every frame or request 2 to 1000 evenly spaced times. Sparse
+samples can miss a peak.
+
 ## Flow through a part (Flow Simulation)
 
 For a pressure drop or the flow through a pipe, duct or manifold: close the

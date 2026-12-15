@@ -14,6 +14,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `trace_motion_point` follows a component point through a solved motion
+  study. It reports the assembly path, length, bounds and optional maximum
+  distance from a reference point.
 - `insert_components` places up to 100 components, rebuilds once and reads
   back their origins. A failed batch reports the components it kept.
 - `add_mate`, `list_mates` and `delete_mate` accept a `subassembly` instance.

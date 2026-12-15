@@ -173,9 +173,9 @@ The SolidWorks MCP Server provides 357 specialized tools for CAD automation. Thi
 | **Docs Discovery** | 2 | Medium | API and COM discovery workflows |
 | **Part Features** | 13 | Medium | Shells, drafts, ribs, wraps, scaling, linear patterns, holes, threads, combine and split, revolved, swept and lofted cuts, judged by their measured change |
 | **Configurations** | 17 | Medium | Variants of a part, dimension values per configuration, design tables, and equations, read back |
-| **Simulation** | 42 | High | Static, frequency, buckling, steady and transient thermal, fatigue and motion studies on parts and assemblies, internal flow, frames, contacts, bolts and pins, and changing a setup |
+| **Simulation** | 43 | High | Static, frequency, buckling, steady and transient thermal, fatigue and motion studies on parts and assemblies, internal flow, frames, contacts, bolts and pins, and changing a setup |
 
-**Total: 374 Tools**
+**Total: 375 Tools**
 
 ## Tool Design Principles
 

@@ -1,6 +1,6 @@
-# Tool Catalog — All 374 Tools
+# Tool Catalog — All 375 Tools
 
-This reference documents all **374 MCP tools** registered by the SolidWorks MCP server.
+This reference documents all **375 MCP tools** registered by the SolidWorks MCP server.
 Each section covers one functional category with parameter tables and copy-paste sample calls.
 
 ![Tool categories overview — 109 tools across 12 functional areas](../../assets/images/tool-categories-overview.svg)
@@ -28,7 +28,7 @@ Each section covers one functional category with parameter tables and copy-paste
 | [Template Management Tools](template-management.md) | 2 | Create, extract, apply, compare, and manage SolidWorks document templates in a reusable library workflow. |
 | [Macro Recording Tools](macro-recording.md) | 1 | Record, replay, analyze, and optimize SolidWorks VBA macros, including macro libraries and batch execution workflows. |
 | [Docs Discovery Tools](docs-discovery.md) | 5 | Look up SolidWorks API interfaces and member signatures, read from the installed SolidWorks type library. |
-| [Simulation Tools](simulation.md) | 42 | SOLIDWORKS Simulation linear static, frequency, buckling, steady-state and transient thermal, and fatigue studies, Motion Analysis of assemblies (gravity, motors, springs, dampers, forces, torques, positions over time), and Flow Simulation internal and external flow and heat transfer, on parts and assemblies: material, fixtures (fixed, immovable, roller, hinge, symmetry), loads (force, pressure, torque) and remote loads, listing and removing study items, mesh controls, results at points and per component, gravity, H-adaptive, mesh, solve, results, frames as beams and trusses, contacts, bolts and pins, and a solid copy of sheet metal. |
+| [Simulation Tools](simulation.md) | 43 | SOLIDWORKS Simulation linear static, frequency, buckling, steady-state and transient thermal, and fatigue studies, Motion Analysis of assemblies (gravity, motors, springs, dampers, forces, torques, positions over time), and Flow Simulation internal and external flow and heat transfer, on parts and assemblies: material, fixtures (fixed, immovable, roller, hinge, symmetry), loads (force, pressure, torque) and remote loads, listing and removing study items, mesh controls, results at points and per component, gravity, H-adaptive, mesh, solve, results, frames as beams and trusses, contacts, bolts and pins, and a solid copy of sheet metal. |
 
 ## Standard Response Envelope
 

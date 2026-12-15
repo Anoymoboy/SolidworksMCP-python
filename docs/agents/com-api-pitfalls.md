@@ -2688,6 +2688,8 @@ Measured on SOLIDWORKS 2025 (`spikes/simulation/probe_motion*.py`):
 - Motion Analysis outputs 25 frames per second (`ceil(25 x duration)`
   frames). `SetTime` goes to the frame at or before `t`. Nudge `t` a little
   past the frame time.
+- `SetTime` returns False when the timeline is already at that time (seen
+  restoring the end time after a trace). Read `GetTime()` to decide.
 - `CreateDefinition(79)` is a linear spring: `SetEndPoints(face_a,
   face_b)`, `SpringConstant` in N/m, `FreeLength` in m. The free length
   defaults to 0 through the API (the UI uses the current gap), so always

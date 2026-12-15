@@ -620,6 +620,25 @@ DEFAULT_RULES: tuple[ErrorRule, ...] = (
         ),
     ),
     ErrorRule(
+        error_type=OPERATION_FAILED,
+        hint="Check the motion timeline and component placement, then run the study again.",
+        patterns=(
+            r"SOLIDWORKS could not (set|restore) motion time",
+            r"SOLIDWORKS did not place .* at .* s",
+            r"The component's placement could not be read",
+        ),
+    ),
+    ErrorRule(
+        error_type=INVALID_INPUT,
+        hint="Give a component name, local point_mm and optional assembly reference_mm as finite XYZ triples in mm. Omit samples or give an integer from 2 to 1000.",
+        patterns=(
+            r"component must name the component to trace",
+            r"Motion trace coordinates must be finite",
+            r"\b(point_mm|reference_mm) must be a model point",
+            r"\bsamples must be a whole number from 2 to 1000",
+        ),
+    ),
+    ErrorRule(
         error_type=INVALID_INPUT,
         hint=(
             "Motion: create_motion_study on an assembly (duration_s above 0 to "
@@ -672,7 +691,7 @@ DEFAULT_RULES: tuple[ErrorRule, ...] = (
             r"damping_n_s_mm must be a number above 0",
             r"(create_motion_study|add_motion_motor|add_motion_spring|"
             r"add_motion_force|add_motion_torque|add_motion_damper|"
-            r"run_motion_study|get_motion_results) works on an assembly",
+            r"run_motion_study|get_motion_results|trace_motion_point) works on an assembly",
         ),
     ),
     ErrorRule(

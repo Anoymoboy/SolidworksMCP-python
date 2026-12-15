@@ -1,8 +1,8 @@
 {
  "tools": {
-  "total": 374,
+  "total": 375,
   "by_level": {
-   "stable": 334,
+   "stable": 335,
    "beta": 22,
    "experimental": 8,
    "planned": 10
@@ -2541,6 +2541,13 @@
     "level": "stable",
     "reason": "",
     "summary": "Thicken a surface body into a solid (Insert > Boss/Base > Thicken), or fill a closed one."
+   },
+   {
+    "name": "trace_motion_point",
+    "family": "simulation",
+    "level": "stable",
+    "reason": "",
+    "summary": "Trace a point on a moving component in assembly coordinates after a motion study."
    },
    {
     "name": "trace_sketch_picture",

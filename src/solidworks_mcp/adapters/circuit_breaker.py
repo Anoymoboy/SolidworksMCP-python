@@ -1183,6 +1183,24 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
             error_results_are_failures=False,
         )
 
+    async def trace_motion_point(
+        self,
+        component_name: str,
+        point_mm: list[float] | None = None,
+        study: str | None = None,
+        samples: int | None = None,
+        reference_mm: list[float] | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """trace_motion_point through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "trace_motion_point",
+            lambda: self.adapter.trace_motion_point(
+                component_name, point_mm, study, samples, reference_mm
+            ),
+            input_dict={"component": component_name, "study": study},
+            error_results_are_failures=False,
+        )
+
     async def create_flow_project(
         self,
         name: str,

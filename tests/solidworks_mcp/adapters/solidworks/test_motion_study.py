@@ -331,6 +331,9 @@ class _Study:
         self.StudyType, self.IsActive = 1, False
         self.features: list[Any] = []
         self.duration, self.calc, self.stuck_type = 5.0, True, False
+        self.time = 0.16
+        self.solved = False
+        self.fail_at = None
         self.no_feature = self.no_count = False
 
     def __setattr__(self, name: str, value: Any) -> None:
@@ -384,9 +387,22 @@ class _Study:
         return self.duration
 
     def Calculate(self) -> bool:  # noqa: N802
+        self.solved = self.calc
         return self.calc
 
+    def GetTime(self) -> float:  # noqa: N802
+        return self.time
+
+    def GetResults(self, kind: int) -> object | None:  # noqa: N802
+        assert kind == 4
+        return object() if self.solved else None
+
     def SetTime(self, t: float) -> bool:  # noqa: N802
+        if t == self.fail_at:
+            return False
+        if getattr(self, "refuse_same", False) and t == self.time:
+            return False  # SOLIDWORKS refuses to move to where it already is
+        self.time = t
         motors = [f for f in self.features if isinstance(f, _Motor)]
         for comp in self.owner.components.values():
             if comp.Name2 == "gone-1":
@@ -845,3 +861,56 @@ async def test_a_torque_and_a_damper(faces: dict[str, Any]) -> None:
     assert "a torque turns about" in (flat.error or "")
     assert "set the torque to" in (drifted.error or "")
     assert "set the damper to" in (damp_drift.error or "")
+
+
+def test_trace_scale_rotation_then_translation() -> None:
+    transform = [*_turned(90, (0.01, -0.02, 0.03)), 2.0, 0.0, 0.0, 0.0]
+    result = ms.point_trace(
+        "Spin", "wheel", [3, 4, 5], None, [0.0, 1.0], [transform, transform]
+    )
+    assert result["path"][0] == pytest.approx(
+        {"time_s": 0, "x_mm": 2, "y_mm": -14, "z_mm": 40}
+    )
+    assert result["path_length_mm"] == 0
+    assert "max_distance_mm" not in result
+    assert len(ms.trace_times(100, None)) == 2501
+    assert len(ms.trace_times(1, 1000)) == 1000
+
+
+@pytest.mark.asyncio
+async def test_trace_restores_time_even_on_error(faces: dict[str, Any]) -> None:
+    adapter = _Adapter()
+    assert (await _Adapter(None).trace_motion_point("wheel-1")).error
+    assert (await adapter.trace_motion_point(" ")).error
+    assert (await adapter.trace_motion_point("wheel-1", samples=1001)).error
+    assert (
+        await adapter.trace_motion_point("wheel-1", reference_mm=[0, 0, math.inf])
+    ).error
+    await adapter.create_motion_study("Spin", 1.0, None)
+    await adapter.add_motion_motor("wheel-1", [20, 0, 5], 60)
+    study = adapter.currentModel.study("Spin")
+    early = await adapter.trace_motion_point("wheel-1")
+    assert "has no results" in early.error
+    await adapter.run_motion_study()
+    read = await adapter.trace_motion_point("wheel-1", [10, 0, 5], "Spin", 6, [0, 0, 5])
+    assert read.is_success, read.error
+    assert study.time == 0.16
+    assert read.data["max_distance_mm"] == pytest.approx(10)
+    assert read.data["path"][1]["y_mm"] == pytest.approx(
+        10 * math.sin(math.radians(72)), abs=0.004
+    )
+    assert (await adapter.trace_motion_point("gone-1")).error
+    assert study.time == 0.16
+    study.fail_at = 1.0
+    assert "could not set" in (await adapter.trace_motion_point("wheel-1")).error
+    assert study.time == 0.16
+    study.fail_at = 0.16
+    assert (
+        "could not restore"
+        in (await adapter.trace_motion_point("wheel-1", samples=2)).error
+    )
+    study.fail_at = None
+    study.refuse_same = True
+    assert study.time == 1.0
+    assert (await adapter.trace_motion_point("wheel-1", samples=2)).is_success
+    assert study.time == 1.0
