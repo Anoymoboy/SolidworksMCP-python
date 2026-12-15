@@ -1,9 +1,9 @@
 {
  "tools": {
-  "total": 364,
+  "total": 365,
   "by_level": {
    "stable": 325,
-   "beta": 21,
+   "beta": 22,
    "experimental": 8,
    "planned": 10
   },
@@ -2543,6 +2543,13 @@
     "summary": "Check the active drawing for what it lacks; each finding names the tool that fixes it."
    },
    {
+    "name": "validate_export",
+    "family": "export",
+    "level": "beta",
+    "reason": "STL assumes millimetres and checks volume only.",
+    "summary": "Check an exported STEP, IGES, Parasolid or STL file against the model."
+   },
+   {
     "name": "verify_configuration_poses",
     "family": "configurations",
     "level": "stable",
@@ -2561,11 +2568,11 @@
  "com": {
   "type_library": "83A33D31-27C5-11CE-BFD4-00400513BB57x0x34x0",
   "core": {
-   "covered": 411,
+   "covered": 412,
    "total": 2838
   },
   "api": {
-   "covered": 544,
+   "covered": 546,
    "total": 5985
   },
   "interfaces": [
@@ -2900,6 +2907,7 @@
      "InsertCutBlend",
      "InsertCutSurface",
      "InsertCutSwept5",
+     "InsertDeleteBody2",
      "InsertEndCapFeature3",
      "InsertFeatureChamfer",
      "InsertFillSurface2",

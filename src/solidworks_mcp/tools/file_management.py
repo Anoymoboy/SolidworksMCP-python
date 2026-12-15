@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Any
 
 from fastmcp import FastMCP
-from pydantic import Field
+from pydantic import Field, StrictInt
 
 from ..adapters.base import SolidWorksAdapter
 from ..adapters.solidworks import document_references as _dr
@@ -144,6 +144,11 @@ class ImportModelInput(CompatInput):
 
     file_path: str = Field(
         description="Full path to a .step, .stp, .igs, .iges, .x_t or .x_b file"
+    )
+    bodies: list[str | StrictInt] | None = Field(
+        default=None,
+        min_length=1,
+        description="Keep only these part body names or 1-based indexes, solids first",
     )
     save_as: str | None = Field(
         default=None,
@@ -1168,10 +1173,12 @@ async def register_file_management_tools(
         with `save_as` and insert it into an assembly. Needs: the file on
         disk. Changes: opens a new document (and writes `save_as` when
         given). Returns: `data` with `document_type`, `format`, `title`,
-        `solid_body_count`, `volume_mm3`, `bounding_box_mm` and `saved_as`.
+        `solid_bodies`, `surface_bodies`, `volume_mm3`, `bounding_box_mm`,
+        `errors`, `warnings`, `problems` and `saved_as`. For parts, `body_names`
+        lists solids first, followed by sheets. Body indexes start at one.
 
         Args:
-            input_data: `file_path` is required; `save_as` is optional.
+            input_data: `file_path` is required. Use `bodies` to keep selected part bodies before `save_as`.
 
         Returns:
             dict[str, Any]: The imported model, read back.
@@ -1182,7 +1189,9 @@ async def register_file_management_tools(
             "import_model",
             "The active adapter does not support import_model; nothing was opened.",
         )
-        result = await adapter.import_model(input_data.file_path, input_data.save_as)
+        result = await adapter.import_model(
+            input_data.file_path, input_data.save_as, input_data.bodies
+        )
         require_success(result, context="Failed to import the model")
         data = result.data or {}
         return {

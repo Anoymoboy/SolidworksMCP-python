@@ -300,6 +300,8 @@ class MockSolidWorksAdapter(
         # Design tables by part: parameters and rows ({configuration, values}).
         self._mock_design_tables: dict[str, dict[str, Any]] = {}
         # Explode steps and the exploded flag, by assembly.
+        self._mock_neutral_files: dict[str, dict[str, float | None]] = {}
+        self._mock_imported: dict[str, dict[str, Any]] = {}
         self._mock_explodes: dict[str, dict[str, Any]] = {}
         # Display states per document and configuration (list_display_states).
         self._mock_display_states: dict[tuple[str, str], list[str]] = {}
@@ -9972,6 +9974,9 @@ class MockSolidWorksAdapter(
                 "interference_found": None,
                 "interference_count": None,
                 "interferences": [],
+                "between_components": None,
+                "within_one_component": None,
+                "below_min_volume": 0,
                 "coincident_treated_as_interference": bool(
                     options.get("coincident", False)
                 ),
@@ -10336,14 +10341,71 @@ class MockSolidWorksAdapter(
             },
         )
 
+    async def validate_export(
+        self,
+        file_path: str,
+        expected: dict[str, Any] | None = None,
+        volume_tolerance_pct: float = 0.5,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Compare exported geometry with expected measurements or the active model."""
+        from .solidworks import model_import as mi
+
+        if expected is None and not self._current_model:
+            return AdapterResult(
+                status=AdapterResultStatus.ERROR,
+                error="No active model. Supply expected measurements.",
+            )
+        try:
+            if file_path.lower().endswith(".stl"):
+                found = mi.read_stl(file_path)
+            else:
+                mi.checked_paths(file_path, None)
+                if os.path.abspath(file_path) not in getattr(
+                    self, "_exported_paths", set()
+                ):
+                    mi.import_request(file_path, None)
+                found = self._mock_import_geometry(file_path, None)
+            reference = expected or self._mock_imported.get(
+                self._mock_doc_key(), {"solid_bodies": 1, "volume_mm3": 24000.0}
+            )
+            data = mi.compare(file_path, found, reference, volume_tolerance_pct)
+        except (ValueError, OSError, RuntimeError) as exc:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
+        return AdapterResult(status=AdapterResultStatus.SUCCESS, data=data)
+
+    def _mock_import_geometry(
+        self, path: str, bodies: list[str | int] | None
+    ) -> dict[str, Any]:
+        from .solidworks.import_diagnostics import diagnostics, keep_indices
+
+        volumes = self._mock_neutral_files.get(path, {"Body1": 24000.0})
+        names = list(volumes)
+        if bodies is not None:
+            keep = keep_indices(names, bodies)
+            names = [name for i, name in enumerate(names) if i in keep]
+        solids = [volumes[n] for n in names if volumes[n] is not None]
+        sheets = len(names) - len(solids)
+        return {
+            "solid_body_count": len(solids),
+            "solid_bodies": len(solids),
+            "surface_bodies": sheets,
+            "volume_mm3": sum(solids),
+            "body_names": names,
+            **diagnostics(0, sheets),
+        }
+
     async def import_model(
-        self, file_path: str, save_as: str | None = None
+        self,
+        file_path: str,
+        save_as: str | None = None,
+        bodies: list[str | int] | None = None,
     ) -> AdapterResult[dict[str, Any]]:
         """Mock importing a neutral file: the canned 60 x 40 x 10 mm block."""
         from .solidworks import model_import as _mi
 
         try:
             request = _mi.import_request(file_path, save_as)
+            geometry = self._mock_import_geometry(request["path"], bodies)
         except (ValueError, FileNotFoundError) as exc:
             return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
         if request["save_as"] and not request["save_as"].casefold().endswith(".sldprt"):
@@ -10354,6 +10416,7 @@ class MockSolidWorksAdapter(
         created = await self.create_part(
             name=os.path.splitext(os.path.basename(request["path"]))[0]
         )
+        self._mock_imported[self._mock_doc_key()] = geometry
         self._operation_count += 1
         return AdapterResult(
             status=AdapterResultStatus.SUCCESS,
@@ -10361,8 +10424,7 @@ class MockSolidWorksAdapter(
                 "document_type": "part",
                 "format": request["format"],
                 "title": getattr(created.data, "name", None),
-                "solid_body_count": 1,
-                "volume_mm3": 24000.0,
+                **geometry,
                 "bounding_box_mm": [60.0, 40.0, 10.0],
                 "saved_as": request["save_as"],
                 "route": "LoadFile4",

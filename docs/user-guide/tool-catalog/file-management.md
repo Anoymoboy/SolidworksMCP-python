@@ -250,6 +250,14 @@ result back so you can check it, and `save_as` writes a `.sldprt` (or
 |-----------|------|----------|---------|-------------|
 | `file_path` | `str` | ✅ | — | The neutral file |
 | `save_as` | `str` | — | — | A `.sldprt` / `.sldasm` to save the import as |
+| `bodies` | list | — | All | Keep only these names or 1-based indexes in a newly imported part |
+
+The reply reports `solid_bodies`, `surface_bodies`, solid `volume_mm3`,
+`load_code`, translated `errors` and `warnings`, and `problems`. A surface-only
+part has zero solid volume. For parts, `body_names` lists solids first and
+then sheets. For example, `"bodies": [1]` keeps the first body. Check names
+when order matters. The tool verifies the remaining names before saving.
+For assemblies it totals component bodies and leaves the assembly intact.
 
 ```json
 {"file_path": "C:/supplier/bracket.step", "save_as": "C:/work/bracket.sldprt"}
