@@ -17,6 +17,7 @@ from ..adapters.solidworks import document_references as _dr
 from ..adapters.solidworks import dxf_import as _dx
 from ..adapters.solidworks import model_import as _mi
 from ..adapters.solidworks.addin_registry import CLSID
+from ..adapters.solidworks.file_conversion import MODEL_EXTENSIONS, export_selection
 from ..utils.feature_tree_classifier import (
     build_component_tree,
     classify_feature_tree_snapshot,
@@ -100,6 +101,11 @@ class SaveFileInput(CompatInput):
         force_save (bool): The force save value.
     """
 
+    selected_only: bool = Field(
+        default=False,
+        strict=True,
+        description="For model exports, keep and require a selection in each source document.",
+    )
     force_save: bool = Field(default=True, description="Force save even if no changes")
     file_path: str | None = Field(
         default=None,
@@ -116,6 +122,11 @@ class SaveAsInput(CompatInput):
         overwrite (bool): The overwrite value.
     """
 
+    selected_only: bool = Field(
+        default=False,
+        strict=True,
+        description="Keep a nonempty selection. By default export the whole model and clear all selections.",
+    )
     file_path: str = Field(description="Full path for the new file")
     format_type: str = Field(
         default="solidworks", description="File format (solidworks, step, iges, etc.)"
@@ -168,6 +179,11 @@ class FormatConversionInput(CompatInput):
         units (str): The units value.
     """
 
+    selected_only: bool = Field(
+        default=False,
+        strict=True,
+        description="For model exports, keep and require a selection in each source document.",
+    )
     source_file: str = Field(description="Source file path")
     target_file: str | None = Field(default=None, description="Target file path")
     source_format: str | None = Field(default=None, description="Source file format")
@@ -309,6 +325,20 @@ class ReplaceReferencesInput(CompatInput):
         None, description="Source folders mapped to destination folders"
     )
     all_levels: bool = Field(False, description="Also rewrite closed subassemblies")
+
+
+class RestartSolidWorksInput(CompatInput):
+    """Options for restarting SolidWorks."""
+
+    reopen: bool = Field(
+        True, description="Reopen the documents that had a window, the active one last"
+    )
+    timeout_seconds: float = Field(
+        300.0,
+        ge=30,
+        le=1800,
+        description="Limit in seconds for SolidWorks to close and start again",
+    )
 
 
 class LoadAssemblyInput(CompatInput):
@@ -755,6 +785,31 @@ async def register_file_management_tools(
             "copy_method": "tool_dependency_copy",
         }
 
+    async def _export_as(
+        input_data: SaveFileInput | SaveAsInput, format_type: str
+    ) -> dict[str, Any]:
+        """Use the same model export path for both save tools."""
+        require_capability(
+            adapter,
+            "export_file",
+            "Active adapter does not support save_file or export_file; "
+            f"no file was saved as {input_data.file_path}.",
+        )
+        result = await adapter.export_file(
+            input_data.file_path,
+            format_type,
+            **({"selected_only": True} if input_data.selected_only else {}),
+        )
+        require_success(result, "Failed to export file")
+        return {
+            "status": "success",
+            **export_selection(result),
+            "message": f"File exported as: {input_data.file_path}",
+            "file_path": input_data.file_path,
+            "format": format_type,
+            "execution_time": result.execution_time,
+        }
+
     @mcp.tool()
     async def save_file(input_data: SaveFileInput) -> dict[str, Any]:
         """Save the active document, to its own path or to a new path in its own format.
@@ -774,6 +829,11 @@ async def register_file_management_tools(
             dict[str, Any]: The save result.
         """
         input_data = _coerce_input(SaveFileInput, input_data)
+        model_format = MODEL_EXTENSIONS.get(
+            Path(input_data.file_path or "").suffix.lower()
+        )
+        if model_format:
+            return await _export_as(input_data, model_format)
         require_capability(
             adapter,
             "save_file",
@@ -807,7 +867,10 @@ async def register_file_management_tools(
             dict[str, Any]: The path written.
         """
         input_data = _coerce_input(SaveAsInput, input_data)
-        if hasattr(adapter, "save_file") and input_data.format_type.lower() in {
+        format_type = MODEL_EXTENSIONS.get(
+            Path(input_data.file_path).suffix.lower(), input_data.format_type
+        )
+        if hasattr(adapter, "save_file") and format_type.lower() in {
             "solidworks",
             "sldprt",
             "sldasm",
@@ -823,24 +886,7 @@ async def register_file_management_tools(
                 "execution_time": result.execution_time,
             }
 
-        require_capability(
-            adapter,
-            "export_file",
-            "Active adapter does not support save_file or export_file; "
-            f"no file was saved as {input_data.file_path}.",
-        )
-        result = await adapter.export_file(
-            input_data.file_path,
-            input_data.format_type,
-        )
-        require_success(result, "Failed to export file")
-        return {
-            "status": "success",
-            "message": f"File exported as: {input_data.file_path}",
-            "file_path": input_data.file_path,
-            "format": input_data.format_type,
-            "execution_time": result.execution_time,
-        }
+        return await _export_as(input_data, format_type)
 
     @mcp.tool()
     async def get_file_properties() -> dict[str, Any]:
@@ -1135,6 +1181,7 @@ async def register_file_management_tools(
             input_data.source_file,
             input_data.target_format,
             input_data.target_file or input_data.output_path,
+            **({"selected_only": True} if input_data.selected_only else {}),
         )
         require_success(result, "Failed to convert file format")
         data = result.data or {}
@@ -1678,7 +1725,7 @@ async def register_file_management_tools(
     async def clear_selection() -> dict[str, Any]:
         """Clear the active document's selection and verify that nothing remains selected.
 
-        Use before exporting the entire model. Needs: an active document.
+        Whole-model exports already do this. Needs: an active document.
         Changes: clears all selection marks. Returns: selection_count, which must be zero.
         """
         result = await adapter.clear_selection()
@@ -1744,6 +1791,52 @@ async def register_file_management_tools(
             ),
             "execution_time": result.execution_time,
             **(result.data or {}),
+        }
+
+    @mcp.tool()
+    async def restart_solidworks(
+        input_data: RestartSolidWorksInput | None = None,
+    ) -> dict[str, Any]:
+        """Close SolidWorks, start it again, reconnect and reopen the documents that were open.
+
+        Use when SolidWorks has slowed down (get_solidworks_health) or stopped
+        answering. Refused while any document is unsaved or was never saved:
+        it lists them (list_unsaved_documents gives the same list).
+        Changes: ends the SolidWorks process and starts a new one; takes about
+        a minute. Returns: old_pid, new_pid, seconds, reopened, failed and
+        active_document.
+
+        Args:
+            input_data: Optional reopen (true) and timeout_seconds (300).
+
+        Returns:
+            dict[str, Any]: The restart, with what was reopened.
+        """
+        args = normalize_input(input_data or {}, RestartSolidWorksInput)
+        require_capability(
+            adapter,
+            "restart_solidworks",
+            "The active adapter does not support restart_solidworks.",
+        )
+        result = await adapter.restart_solidworks(args.reopen, args.timeout_seconds)
+        require_success(result, context="Failed to restart SolidWorks", with_data=True)
+        data = result.data or {}
+        failed = data.get("failed") or []
+        reopened = data.get("reopened") or []
+        message = (
+            f"SolidWorks restarted in {data.get('seconds')} s "
+            f"(process {data.get('old_pid')} -> {data.get('new_pid')}); "
+            f"reopened {len(reopened)} document(s)"
+        )
+        if failed:
+            message += "; could not reopen: " + ", ".join(
+                f"{d['title']} ({d['error']})" for d in failed
+            )
+        return {
+            "status": "success",
+            "message": message,
+            "data": data,
+            "execution_time": result.execution_time,
         }
 
     @mcp.tool()
@@ -1909,5 +2002,5 @@ async def register_file_management_tools(
             "Updated SolidWorks add-in",
         )
 
-    tool_count = 31  # Total number of registered tools in this module
+    tool_count = 32  # Total number of registered tools in this module
     return tool_count

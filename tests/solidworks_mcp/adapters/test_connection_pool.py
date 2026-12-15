@@ -472,11 +472,33 @@ class TestConnectionPoolAdapterCoverage:
         arc_result = await pool.add_arc(0.0, 0.0, 1.0, 0.0, 0.0, 1.0)
         dim_result = await pool.add_sketch_dimension("Line1", None, "linear", 2.5)
         sketch_result = await pool.check_sketch_fully_defined("Sketch1")
+        stub.fully_define_sketch = AsyncMock(return_value=sketch_result)
+        assert (
+            await pool.fully_define_sketch("Sketch1", False, True, "origin")
+            is sketch_result
+        )
+        stub.fully_define_sketch.assert_awaited_once_with(
+            "Sketch1", False, True, "origin"
+        )
         image_result = await pool.export_image({"output": "preview.png"})
         export_file_result = await pool.export_file("model.step", "step")
+        stub.convert_file_format = AsyncMock(return_value=export_file_result)
+        stub.batch_export = AsyncMock(return_value=export_file_result)
+        await pool.convert_file_format("a.sldprt", "step", selected_only=True)
+        stub.convert_file_format.assert_awaited_once_with(
+            "a.sldprt", "step", None, selected_only=True
+        )
+        await pool.batch_export("in", "out", "step", selected_only=True)
+        stub.batch_export.assert_awaited_once_with(
+            "in", "out", "step", None, False, selected_only=True
+        )
         settings = {"quality": "fine", "units": "mm", "binary": True}
-        await pool.export_file("model.stl", "stl", stl_options=settings)
-        stub.export_file.assert_awaited_with("model.stl", "stl", stl_options=settings)
+        await pool.export_file(
+            "model.stl", "stl", stl_options=settings, selected_only=True
+        )
+        stub.export_file.assert_awaited_with(
+            "model.stl", "stl", stl_options=settings, selected_only=True
+        )
 
         assert cut_result.data.name == "Cut1"
         assert fillet_result.data.name == "Fillet1"
@@ -845,6 +867,9 @@ class TestConnectionPoolAdapterExtras:
             async def get_solidworks_health(self):
                 return _ok({"method": "get_solidworks_health"})
 
+            async def restart_solidworks(self, reopen, timeout_seconds):
+                return _ok({"reopen": reopen, "timeout": timeout_seconds})
+
             async def list_open_documents(self):
                 return _ok([])
 
@@ -952,6 +977,10 @@ class TestConnectionPoolAdapterExtras:
             }
             assert (await wrapped.get_solidworks_health()).data == {
                 "method": "get_solidworks_health"
+            }
+            assert (await wrapped.restart_solidworks(False, 60.0)).data == {
+                "reopen": False,
+                "timeout": 60.0,
             }
             assert (await wrapped.list_open_documents()).is_success
             assert (await wrapped.activate_document("Part1")).is_success

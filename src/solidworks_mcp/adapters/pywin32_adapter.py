@@ -76,6 +76,7 @@ from .solidworks import (
     SolidWorksRayCastingMixin,
     SolidWorksScaleBodyMixin,
     SolidWorksSelectionMixin,
+    SolidWorksSessionRestartMixin,
     SolidWorksSheetMetalConvertMixin,
     SolidWorksSheetMetalFeaturesMixin,
     SolidWorksSheetMetalFlangeEditMixin,
@@ -111,6 +112,7 @@ from .solidworks.dialog_watch import DialogWatch
 from .solidworks.dialog_watch import timeout_seconds as dialog_timeout_seconds
 from .solidworks.features import _null_callout, _select_feature_by_name
 from .solidworks.io import _byref_int
+from .solidworks.session_restart import solidworks_running as _solidworks_running
 
 try:
     import pythoncom
@@ -451,6 +453,17 @@ class _ComSessionCoordinator:
             except pywintypes.com_error as active_error:
                 last_error = active_error
 
+            if _solidworks_running():
+                # SolidWorks runs but has not registered for automation yet
+                # (still starting, or stuck). Dispatch would start a second,
+                # hidden copy that then holds the registration (seen live).
+                last_error = SolidWorksMCPError(
+                    "SolidWorks is running but does not answer automation yet "
+                    "(still starting, or stuck). Wait for it to finish "
+                    "starting, or close it, then retry."
+                )
+                await asyncio.sleep(1.0)
+                continue
             try:
                 app = _dynamic_dispatch("SldWorks.Application")
                 if app is not None:
@@ -1997,6 +2010,7 @@ class PyWin32Adapter(
     SolidWorksComponentMassMixin,
     SolidWorksComponentConfigurationMixin,
     SolidWorksPosesMixin,
+    SolidWorksSessionRestartMixin,
     SolidWorksComponentTransformMixin,
     SolidWorksMassOverrideMixin,
     SolidWorksFileConversionMixin,
@@ -2913,6 +2927,7 @@ class PyWin32Adapter(
         file_path: str,
         format_type: str,
         *,
+        selected_only: bool = False,
         stl_options: dict[str, Any] | None = None,
     ) -> AdapterResult[dict[str, float] | None]:
         """Export the current model to a file.
@@ -2920,6 +2935,7 @@ class PyWin32Adapter(
         Args:
             file_path (str): Path to the target file.
             format_type (str): The format type value.
+            selected_only: Keep and require a nonempty selection.
             stl_options: Validated STL settings for export and readback.
 
         Returns:
@@ -2933,6 +2949,11 @@ class PyWin32Adapter(
             return AdapterResult(
                 status=AdapterResultStatus.ERROR, error="No active model"
             )
+
+        from .solidworks.file_conversion import EMPTY_SELECTION, MODEL_FORMATS
+        from .solidworks.session_tools import clear_model_selection, selection_count
+
+        selection: dict[str, int] = {}
 
         def _export_operation() -> dict[str, float] | None:
             """Build internal export operation.
@@ -2968,15 +2989,25 @@ class PyWin32Adapter(
             resolved_path = os.path.abspath(file_path)
             os.makedirs(os.path.dirname(resolved_path), exist_ok=True)
 
-            if stl_options is None and os.path.exists(resolved_path):
-                self._attempt(lambda: os.remove(resolved_path))
-
             # Prefer swApp.ActiveDoc — more reliably typed than the late-bound
             # IDispatch reference stored in self.currentModel after OpenDoc6.
             # Use getattr so tests can pass a SimpleNamespace without ActiveDoc.
             target_doc = (
                 getattr(self.swApp, "ActiveDoc", None) if self.swApp else None
             ) or self.currentModel
+
+            if format_lower in MODEL_FORMATS:
+                count = selection_count(target_doc)
+                if selected_only:
+                    if not count:
+                        raise ValueError(EMPTY_SELECTION)
+                    selection["selection_count"] = count
+                else:
+                    clear_model_selection(target_doc)
+                    selection["selection_cleared"] = count
+
+            if stl_options is None and os.path.exists(resolved_path):
+                self._attempt(lambda: os.remove(resolved_path))
 
             # ----------------------------------------------------------------
             # STL export: use Extension.SaveAs2 + ISTLExportData
@@ -3040,7 +3071,10 @@ class PyWin32Adapter(
 
             return None
 
-        return self._handle_com_operation("export_file", _export_operation)
+        result = self._handle_com_operation("export_file", _export_operation)
+        if selection:
+            result.metadata = {**(result.metadata or {}), "export_selection": selection}
+        return result
 
     def _get_document_type(self) -> str:
         """Helper method to get document type.

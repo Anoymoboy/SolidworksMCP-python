@@ -148,6 +148,22 @@ def _no_solidworks_launch() -> Generator[None]:
 
 
 @pytest.fixture(autouse=True)
+def _no_running_solidworks(
+    request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Fake-COM connect tests must not see this machine's SLDWORKS.exe.
+
+    connect() skips its Dispatch fallback while SolidWorks runs; outside a
+    live run the answer must not depend on what runs here.
+    """
+    if _REAL_INTEGRATION or request.node.get_closest_marker("solidworks_only"):
+        return
+    from solidworks_mcp.adapters import pywin32_adapter
+
+    monkeypatch.setattr(pywin32_adapter, "_solidworks_running", lambda: False)
+
+
+@pytest.fixture(autouse=True)
 def _no_real_type_library(
     request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch
 ) -> None:

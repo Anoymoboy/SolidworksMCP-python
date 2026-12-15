@@ -37,9 +37,25 @@ ALIASES = {"stp": "step", "igs": "iges", "x_t": "parasolid", "x_b": "parasolid"}
 #: Formats only a drawing exports, and formats a drawing cannot export.
 DRAWING_ONLY = frozenset({"pdf", "dwg"})
 DRAWING_FORMATS = DRAWING_ONLY | {"jpg"}
+MODEL_FORMATS = (FORMATS.keys() - DRAWING_FORMATS) | {"gltf"}
+MODEL_EXTENSIONS = {
+    suffix: fmt
+    for fmt, (_, suffixes) in FORMATS.items()
+    if fmt in MODEL_FORMATS
+    for suffix in suffixes
+} | {".gltf": "gltf"}
+EMPTY_SELECTION = "selected_only requires at least one selected entity"
+
+
 SOURCE_TYPES = {".sldprt": "Part", ".sldasm": "Assembly", ".slddrw": "Drawing"}
 DEFAULT_PATTERNS = ("*.sldprt", "*.sldasm", "*.slddrw")
 MAX_BATCH = 100
+
+
+def export_selection(result: AdapterResult[Any]) -> dict[str, int]:
+    """Keep selection fields separate from mesh measurements."""
+    meta = getattr(result, "metadata", None)
+    return meta.get("export_selection", {}) if isinstance(meta, dict) else {}
 
 
 def format_name(target_format: Any) -> str:
@@ -182,7 +198,9 @@ class SolidWorksFileConversionMixin:
         """The size of the file the export wrote, or ``None``."""
         return os.path.getsize(path) if os.path.isfile(path) else None
 
-    async def _convert(self, request: dict[str, Any]) -> dict[str, Any]:
+    async def _convert(
+        self, request: dict[str, Any], selected_only: bool
+    ) -> dict[str, Any]:
         """Run one checked conversion.
 
         Raises:
@@ -200,10 +218,13 @@ class SolidWorksFileConversionMixin:
             switched = await self.open_model(request["source"])
         if not switched.is_success:
             raise RuntimeError(f"Could not open {request['source']}: {switched.error}")
-        if os.path.exists(request["target"]):
+        # Model exports handle replacement after checking the selection.
+        if request["format"] in DRAWING_FORMATS and os.path.exists(request["target"]):
             os.remove(request["target"])
         exported = await self.export_file(
-            request["target"], FORMATS[request["format"]][0]
+            request["target"],
+            FORMATS[request["format"]][0],
+            **({"selected_only": True} if selected_only else {}),
         )
         size = self._written_size(request["target"]) if exported.is_success else None
         closed = None
@@ -227,6 +248,7 @@ class SolidWorksFileConversionMixin:
             "target_file": request["target"],
             "format": request["format"],
             "document_type": request["kind"],
+            **export_selection(exported),
             "size_bytes": size,
             "was_open": was_open,
             "closed": None if closed is None else bool(closed.is_success),
@@ -237,6 +259,8 @@ class SolidWorksFileConversionMixin:
         source_file: str,
         target_format: str,
         target_file: str | None = None,
+        *,
+        selected_only: bool = False,
     ) -> AdapterResult[dict[str, Any]]:
         """Convert one SolidWorks file on disk to ``target_format``.
 
@@ -248,7 +272,8 @@ class SolidWorksFileConversionMixin:
         try:
             request = conversion_request(source_file, target_format, target_file)
             return AdapterResult(
-                status=AdapterResultStatus.SUCCESS, data=await self._convert(request)
+                status=AdapterResultStatus.SUCCESS,
+                data=await self._convert(request, selected_only),
             )
         except (ValueError, FileNotFoundError, RuntimeError, OSError) as exc:
             return _error(str(exc))
@@ -260,6 +285,8 @@ class SolidWorksFileConversionMixin:
         target_format: str,
         patterns: list[str] | None = None,
         recursive: bool = False,
+        *,
+        selected_only: bool = False,
     ) -> AdapterResult[dict[str, Any]]:
         """Convert every matching SolidWorks file in a folder to one format.
 
@@ -305,7 +332,7 @@ class SolidWorksFileConversionMixin:
             try:
                 os.makedirs(folder, exist_ok=True)
                 request = conversion_request(source, fmt, None, folder)
-                exported.append(await self._convert(request))
+                exported.append(await self._convert(request, selected_only))
             except (ValueError, FileNotFoundError, RuntimeError, OSError) as exc:
                 failed.append({"source_file": source, "error": str(exc)})
         data = {

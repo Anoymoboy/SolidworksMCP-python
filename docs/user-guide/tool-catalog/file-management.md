@@ -508,7 +508,7 @@ Check `before` and `after`. The tool accepts no DLL path.
 
 ### `clear_selection`
 
-Clear all selection marks before exporting a whole model. This needs an active document.
+Clear all selection marks in the active document. Whole-model exports do this automatically.
 A successful call returns `selection_count` equal to zero. If items remain selected,
 finish the active command and retry before exporting.
 
@@ -569,6 +569,43 @@ does not dismiss existing dialogs. A blocked COM call can delay the check itself
 | `active_document` | Active title, or null if no document is active. |
 | `dialog_open` | Whether this process has a modal dialog. Null if the process is unknown. |
 | `warnings` | Advice for a dialog, a response of at least one second, memory of at least 8 GB or missing memory readings. |
+
+---
+
+### `restart_solidworks`
+
+Close SolidWorks, start it again, reconnect and reopen the documents that had a
+window (the active one last). Use it when SolidWorks has slowed down or stopped
+answering. Refused while any document is unsaved or was never saved (the error
+lists them in `data.unsaved`), and while another SolidWorks process runs (the
+server could reach only that one afterwards). A SolidWorks that has not exited
+60 s after closing is ended; nothing unsaved can be lost. If another program
+starts SolidWorks first, that copy is used. Takes about 45 s.
+
+**Parameters:**
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `reopen` | bool | Reopen the documents (default true). |
+| `timeout_seconds` | number | Limit for closing and starting again, 30 to 1800 (default 300). |
+
+**Sample call:**
+
+```json
+{}
+```
+
+**Response fields:**
+
+| Field | Description |
+|-------|-------------|
+| `old_pid`, `new_pid` | The process before and after. |
+| `seconds` | Time the restart took. |
+| `documents_before` | Documents open before, including parts loaded only by an assembly. |
+| `reopened`, `failed` | Documents reopened, and those that failed with the error. |
+| `active_document` | The reopened active document, or null. |
+| `forced_close` | True when SolidWorks had to be ended after closing hung. |
+| `started_by_another_client` | True when another program started SolidWorks first and that copy was used. |
 
 ---
 

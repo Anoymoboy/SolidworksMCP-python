@@ -56,7 +56,8 @@
 |---|---|---|
 | `create_sketch` | Creates a new sketch on a named reference plane | ISketchManager::InsertSketch |
 | `exit_sketch` | Exits sketch editing mode | ISketchManager::InsertSketch (exit) |
-| `check_sketch_fully_defined` | Reports under/fully/over-defined status | ISketch::IsFullyDefined |
+| `check_sketch_fully_defined` | Reports under/fully/over-defined status | ISketch::GetConstrainedStatus |
+| `fully_define_sketch` | Add relations and baseline dimensions from the origin | ISketchManager::FullyDefineSketch |
 | `add_line` | Adds a line segment | ISketchManager::CreateLine |
 | `add_circle` | Adds a circle | ISketchManager::CreateCircle |
 | `add_rectangle` | Adds a 2-corner rectangle (4 lines) | ISketchManager::CreateCornerRectangle |
@@ -89,8 +90,15 @@
 
 ### Export (`export.py`)
 
+Neutral and mesh exports count all marks with
+`ISelectionMgr::GetSelectedObjectCount2(-1)`. By default they call
+`IModelDoc2::ClearSelection2(true)` and verify the count is zero before
+saving. With `selected_only` they require a nonempty selection and keep it.
+
 | Tool Name | What It Does | SW API Category |
 |---|---|---|
+| `export_step` | STEP export (AP214/AP203) | IModelDoc2::SaveAs3 |
+| `export_iges` | IGES export | IModelDoc2::SaveAs3 |
 | `validate_export` | Compare a temporary import or STL mesh with reference measurements | ISldWorks::LoadFile4 / CloseDoc / ActivateDoc3, IBody2::GetMassProperties |
 | `export_step` | STEP export (AP214/AP203) | IModelDoc2::SaveAs4 |
 | `export_iges` | IGES export | IModelDoc2::SaveAs4 |
@@ -178,6 +186,7 @@ Covers top-level application control: document management, add-in registration, 
 | Get active document (`ActiveDoc`) | Implemented | Internal — used by all adapter ops |
 | Clear all selection marks | Implemented | `clear_selection` calls `ClearSelection2(True)` and checks `GetSelectedObjectCount2(-1)`. |
 | Unsaved work | Implemented | `list_unsaved_documents` reads `GetDocuments`, `GetSaveFlag` and `GetPathName` without activation. |
+| Restart and recover | Implemented | `restart_solidworks`: `ExitApp`, waits for `GetProcessID` to end (ends it after 60 s), starts `GetExecutablePath`\SLDWORKS.exe, rebinds with `GetActiveObject`, waits for `StartupProcessCompleted`, reopens with `OpenDoc6`. Refused while unsaved or with a second copy running. |
 | Session health | Implemented | `get_solidworks_health` times `RevisionNumber`, reads `GetProcessID`, `ActiveDoc` and document save flags, and checks Windows memory and dialogs. |
 | List open documents (`GetDocuments`) | Implemented | `list_open_documents` — read-only enumeration with per-doc `is_active` |
 | Activate a specific document (`ActivateDoc3`) | Implemented | `activate_document` — resolves by title / path / file name, verifies against `ActiveDoc` |
@@ -350,7 +359,8 @@ Extends `IModelDoc2` for drawings: sheets, views, annotations, BOM tables, revis
 | Convert entities (`SketchUseEdge3`) | Implemented | `sketch_convert_entities` (a face or edges) |
 | Intersection curve (`Sketch3DIntersections`) | Implemented | `sketch_intersection_curve` |
 | 3D sketch | Implemented | `create_3d_sketch`, `add_3d_line`, `add_3d_arc`; `add_spline` takes `z` in a 3D sketch and closes with `closed` (`CreateSpline2`) |
-| `ISketch::IsFullyDefined` | Implemented | `check_sketch_fully_defined` |
+| `ISketch::GetConstrainedStatus` | Implemented | `check_sketch_fully_defined`, `fully_define_sketch` |
+| `ISketchManager::FullyDefineSketch` | Implemented | `fully_define_sketch` |
 | Sketch fillet and chamfer (`CreateFillet`, `CreateChamfer`) | Implemented | `sketch_fillet`, `sketch_chamfer` |
 | `SketchChamfer` | Implemented | `sketch_chamfer` |
 | Dynamic mirror (live symmetry) | **Missing** (Low) | `ISketchManager::InsertSketchMirror` |
@@ -593,7 +603,7 @@ Extends `IModelDoc2` for drawings: sheets, views, annotations, BOM tables, revis
 | Contacts and connectors | **Covered** | `add_contact_set` (no penetration, bonded, free), `add_bolt_connector`, `add_pin_connector`; `get_study_results` gives `connector_forces`. No friction, springs, bearings or weld connectors |
 | Frequency (modal) and buckling studies | **Covered** | `create_study` with `study_type` and `modes`; `get_study_results` gives frequencies and mass participation, or load factors |
 | FEA mesh generation | **Covered** | `mesh_study`, or meshed by `run_study`; `add_mesh_control` on faces or edges |
-| FEA result extraction | **Covered** | `get_study_results`: displacement, von Mises, factor of safety, reactions, beam stresses, connector forces, per-component stress on assemblies; `probe_study_results` at points (nearest node) |
+| FEA result extraction | **Covered** | `get_study_results`: displacement, von Mises, automatic factor of safety, supplied strength ratios per study and component, tensile fallback for parts, reactions, beam stresses, connector forces, per-component stress on assemblies; `probe_study_results` at points (nearest node) |
 | Flow simulation | **Covered** | `create_flow_project`, `add_flow_boundary`, `add_flow_goal`, `run_flow_project`, `get_flow_results`, `get_flow_field` (min/max and values at points), `set_flow_heat_transfer`, `add_flow_heat_source`, `set_flow_ambient`, `set_flow_mesh`, `export_flow_plot` (colour maps), `add_flow_lids`: internal and external flow, forces and heat transfer on parts and assemblies (no fans, porous media, rotating regions, moving walls or transient runs: not in the documented API) |
 | Thermal studies | **Covered** | `create_study` (thermal), `add_thermal_load` (temperature, heat power, heat flux, convection), `set_thermal_transient` (time steps from a starting temperature); `get_study_results` gives temperatures, heat flux and a transient's history |
 | Fatigue study | **Covered** | `create_study` (fatigue), `add_fatigue_event` (constant amplitude, fully reversed, zero based or a ratio, Kf); life, damage and load factor. Library S-N curves only; no mean-stress correction (the solve ignores it) |

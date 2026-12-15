@@ -99,7 +99,7 @@ The SolidWorks MCP Server provides 357 specialized tools for CAD automation. Thi
 
     ---
 
-    Check session health, find unsaved work and clear selections before export. Manage files, custom properties and references.
+    Check session health, find unsaved work and clear selections. Manage files, custom properties and references.
 
     [**26 tools available** :octicons-arrow-right-24:](tool-catalog/file-management.md)
 
@@ -158,7 +158,7 @@ The SolidWorks MCP Server provides 357 specialized tools for CAD automation. Thi
 | Category | Tool Count | Complexity Level | Primary Use Case |
 |----------|------------|------------------|------------------|
 | **Modeling** | 47 | High | Part/assembly creation and modification, mates listed, edited and deleted, exploded views (several per configuration), component patterns and mirrors |
-| **Sketching** | 27 | Medium | 2D geometry and constraint management |
+| **Sketching** | 28 | Medium | 2D geometry and constraint management |
 | **Drawing** | 38 | Medium | Technical documentation creation |
 | **Drawing Analysis** | 8 | Medium | Quality assurance and compliance |
 | **Drawing Automation** | 7 | Medium | Model dimensions without overlaps, BOMs, sheet scale, A3 drawing packages, GD&T frames and datum tags |
@@ -166,7 +166,7 @@ The SolidWorks MCP Server provides 357 specialized tools for CAD automation. Thi
 | **Analysis** | 8 | High | Engineering validation and analysis |
 | **Export** | 19 | Low | File format conversion and sharing (Parasolid, 3MF, ACIS, AMF, IFC and VDA-FS read back) |
 | **Automation** | 3 | High | VBA generation and batch processing |
-| **File Management** | 31 | Low | File operations, STEP/IGES/Parasolid and DXF/DWG import, session, and organization |
+| **File Management** | 32 | Low | File operations, STEP/IGES/Parasolid and DXF/DWG import, session, and organization |
 | **VBA Generation** | 10 | Very High | Complex operation automation |
 | **Template Management** | 2 | Medium | Template comparison and listing |
 | **Macro Recording** | 1 | High | Running a recorded macro |
@@ -175,7 +175,7 @@ The SolidWorks MCP Server provides 357 specialized tools for CAD automation. Thi
 | **Configurations** | 17 | Medium | Variants of a part, dimension values per configuration, design tables, and equations, read back |
 | **Simulation** | 42 | High | Static, frequency, buckling, steady and transient thermal, fatigue and motion studies on parts and assemblies, internal flow, frames, contacts, bolts and pins, and changing a setup |
 
-**Total: 371 Tools**
+**Total: 373 Tools**
 
 ## Tool Design Principles
 

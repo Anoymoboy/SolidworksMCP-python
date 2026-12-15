@@ -254,6 +254,42 @@ class TestMockAdapterDelayBranches:
         assert "Unknown sketch entity" in (result.error or "")
 
     @pytest.mark.asyncio
+    async def test_auto_definition(self, mock_adapter):
+        a = mock_adapter
+        assert (await a.fully_define_sketch()).is_error
+        await a.connect()
+        await a.create_part()
+        assert (await a.fully_define_sketch()).is_error
+        assert (await a.fully_define_sketch("unknown")).is_error
+        await a.create_sketch("Front")
+        await a.add_rectangle(10, 20, 70, 60)
+        await a.add_circle(30, 35, 5)
+        assert (await a.check_sketch_fully_defined()).data[
+            "definition_state"
+        ] == "under_defined"
+        assert (await a.fully_define_sketch(datum="bad")).is_error
+        partial = await a.fully_define_sketch(dimensions=False)
+        assert partial.data == {
+            "state_before": "under_defined",
+            "state_after": "under_defined",
+            "relations_added": 4,
+            "dimensions_added": 0,
+        }
+        await a.exit_sketch()
+        await a.create_sketch("Front")
+        assert (await a.fully_define_sketch("Sketch1")).is_error
+        await a.exit_sketch()
+        result = await a.fully_define_sketch("Sketch1", relations=False)
+        assert result.data == {
+            "state_before": "under_defined",
+            "state_after": "fully_defined",
+            "relations_added": 0,
+            "dimensions_added": 7,
+        }
+        assert (await a.check_sketch_fully_defined()).data["is_fully_defined"]
+        assert (await a.fully_define_sketch()).data["dimensions_added"] == 0
+
+    @pytest.mark.asyncio
     async def test_check_sketch_fully_defined_success(self, mock_adapter) -> None:
         """check_sketch_fully_defined success path returns is_fully_defined=True (line 1466)."""
         await mock_adapter.connect()
@@ -1596,6 +1632,9 @@ async def test_mock_session_tracks_edits_per_document() -> None:
     assert pending["count"] == 2 and pending["documents"][1]["modified"]
     await adapter.save_file("saved.sldprt")
     assert (await adapter.list_unsaved_documents()).data["count"] == 1
+    refused = await adapter.restart_solidworks()
+    assert refused.error.startswith("Restart refused: 1 document(s)")
+    assert refused.data["unsaved"][0]["title"] == "Blank"
     await adapter.close_model()
     assert (await adapter.get_solidworks_health()).data["open_count"] == 1
     await adapter.activate_document("Blank")
@@ -2151,3 +2190,39 @@ async def test_mock_sweep_checks_guides_and_orientation(mock_adapter):
         SweepParameters(path="Sketch2", guide_curves=["Curve1"])
     )
     assert ok.is_success
+
+
+@pytest.mark.asyncio
+async def test_mock_restart_reopens_saved_documents() -> None:
+    adapter = MockSolidWorksAdapter({})
+    assert not (await adapter.restart_solidworks()).is_success
+    await adapter.connect()
+    model = (await adapter.open_model("bracket.sldprt")).data
+    restarted = (await adapter.restart_solidworks()).data
+    assert restarted["reopened"] == [
+        {"title": model.name, "path": model.path, "type": model.type}
+    ]
+    assert restarted["active_document"] == model.name
+    closed = (await adapter.restart_solidworks(reopen=False)).data
+    assert closed["reopened"] == [] and closed["active_document"] is None
+    assert closed["documents_before"] == 1
+    assert (await adapter.list_open_documents()).data == []
+
+
+async def test_study_requests_require_the_right_document_and_study(mock_adapter):
+    await mock_adapter.create_part()
+    event = await mock_adapter.add_fatigue_event("Static", 100)
+    assert event.is_error and "no simulation study" in event.error
+    motor = await mock_adapter.add_motion_motor("arm-1", [0, 0, 0], 60)
+    damper = await mock_adapter.add_motion_damper(
+        "arm-1", [0, 0, 0], "base-1", [10, 0, 0], 1
+    )
+    results = await mock_adapter.get_motion_results(["arm-1"])
+    for result in (motor, damper, results):
+        assert result.is_error and "works on an assembly" in result.error
+
+    await mock_adapter.create_assembly()
+    assert (await mock_adapter.create_motion_study("First", 1)).is_success
+    assert (await mock_adapter.create_motion_study("Second", 2)).is_success
+    run = await mock_adapter.run_motion_study("First")
+    assert run.data["study"] == "First" and run.data["duration_s"] == 1

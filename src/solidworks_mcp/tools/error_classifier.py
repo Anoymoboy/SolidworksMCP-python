@@ -100,6 +100,11 @@ DEFAULT_RULES: tuple[ErrorRule, ...] = (
         ),
         patterns=(r"solidworks opened a dialog during",),
     ),
+    ErrorRule(
+        error_type=INVALID_INPUT,
+        hint="Omit strength_mpa or choose a static study with solid bodies.",
+        patterns=(r"strength_mpa requires a static study",),
+    ),
     # Before not_supported: its "not available" pattern would also match.
     ErrorRule(
         error_type="flow_simulation_unavailable",
@@ -178,6 +183,21 @@ DEFAULT_RULES: tuple[ErrorRule, ...] = (
         patterns=(
             r"(requires|needs) an? (active )?(part|assembly|drawing)"
             r"( or (part|assembly|drawing))? document",
+        ),
+    ),
+    ErrorRule(
+        error_type="sketch_over_defined",
+        hint="Remove conflicting relations or dimensions before trying again.",
+        patterns=(r"sketch .* is over-defined",),
+    ),
+    ErrorRule(
+        error_type="sketch_definition_failed",
+        hint="Check the sketch name, close any other sketch and use the origin as datum.",
+        patterns=(
+            r"FullyDefineSketch",
+            r"Sketch not found:",
+            r"A different sketch is open",
+            r"Sketch datum must be origin",
         ),
     ),
     ErrorRule(
@@ -2292,6 +2312,30 @@ DEFAULT_RULES: tuple[ErrorRule, ...] = (
         error_type="stl_export_failed",
         hint="Check the STL export preferences and the output file before retrying.",
         patterns=(r"STL preference", r"STL readback failed"),
+    ),
+    ErrorRule(
+        error_type="unsaved_documents",
+        hint="Save each listed document (save_file) or close it (close_model), then restart.",
+        patterns=(r"Restart refused: \d+ document\(s\) have unsaved",),
+    ),
+    ErrorRule(
+        error_type="solidworks_unavailable",
+        hint="Close the other SolidWorks windows (Task Manager lists SLDWORKS.exe), then restart.",
+        patterns=(r"Restart refused: \d+ other SolidWorks process",),
+    ),
+    ErrorRule(
+        error_type="solidworks_unavailable",
+        hint="Check SolidWorks in Task Manager; start it by hand if it is not running. The next call reconnects.",
+        patterns=(
+            r"did not close within",
+            r"did not start again within",
+            r"reported its program as",
+        ),
+    ),
+    ErrorRule(
+        error_type=INVALID_INPUT,
+        hint="Select an entity or omit selected_only to export the whole model.",
+        patterns=(r"selected_only requires at least one selected entity",),
     ),
     ErrorRule(
         error_type="selection_not_cleared",

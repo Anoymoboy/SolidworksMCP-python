@@ -951,6 +951,92 @@ def test_add_sketch_dimension_returns_generated_id_when_model_missing() -> None:
     assert result.data.startswith("Dimension_")
 
 
+def _definition_adapter(status=3):
+    a = _FakeSketchAdapter()
+    active = SimpleNamespace(
+        Name="Sketch1",
+        GetConstrainedStatus=Mock(side_effect=[2, status]),
+        RelationManager=SimpleNamespace(GetRelationsCount=Mock(side_effect=[1, 4])),
+    )
+    feature = SimpleNamespace(
+        Name="Sketch1",
+        GetTypeName2=lambda: "ProfileFeature",
+        GetSpecificFeature2=lambda: active,
+        Select2=Mock(return_value=True),
+        GetFirstDisplayDimension=Mock(side_effect=[1, 1]),
+        GetNextDisplayDimension=Mock(side_effect=[None, 2, 3, None]),
+    )
+    manager = SimpleNamespace(
+        ActiveSketch=active, AddToDB=True, FullyDefineSketch=Mock(return_value=0)
+    )
+    a.currentModel = SimpleNamespace(
+        SketchManager=manager,
+        FeatureByName=lambda name: feature if name == "Sketch1" else None,
+        FeatureManager=SimpleNamespace(GetFeatures=lambda _: [feature]),
+        EditSketch=Mock(side_effect=lambda: setattr(manager, "ActiveSketch", active)),
+        ClearSelection2=Mock(),
+        Extension=SimpleNamespace(SelectByID2=Mock(return_value=True)),
+    )
+    return a
+
+
+@pytest.mark.asyncio
+async def test_define_named_sketch():
+    a = _definition_adapter()
+    model = a.currentModel
+    manager = model.SketchManager
+    del manager.ActiveSketch.Name
+    manager.ActiveSketch = None
+    result = await SolidWorksSketchMixin.fully_define_sketch(a, "Sketch1")
+    assert result.data == {
+        "state_before": "under_defined",
+        "state_after": "fully_defined",
+        "relations_added": 3,
+        "dimensions_added": 2,
+    }, result.error
+    model.EditSketch.assert_called_once()
+    null = model.Extension.SelectByID2.call_args.args[7]
+    model.Extension.SelectByID2.assert_called_once_with(
+        "Point1@Origin", "EXTSKETCHPOINT", 0, 0, 0, False, 6, null, 0
+    )
+    manager.FullyDefineSketch.assert_called_once_with(
+        True, True, 1023, True, 1, null, 1, null, 1, 1
+    )
+    assert manager.AddToDB
+    a.currentSketch.GetConstrainedStatus = Mock(return_value=4)
+    assert (
+        sketch._check_sketch_fully_defined_impl(a, None).data["definition_state"]
+        == "over_defined"
+    )
+
+
+@pytest.mark.asyncio
+async def test_definition_failures():
+    define = SolidWorksSketchMixin.fully_define_sketch
+    assert (await define(_FakeSketchAdapter())).is_error
+    a = _definition_adapter()
+    assert (await define(a, datum="edge")).is_error
+    assert (await define(a, "Sketch2")).is_error
+    manager = a.currentModel.SketchManager
+    del manager.ActiveSketch.Name
+    a.currentModel.FeatureManager.GetFeatures = lambda _: []
+    assert "identify" in (await define(a)).error
+    manager.ActiveSketch = None
+    assert "No active sketch" in (await define(a)).error
+    assert "not found" in (await define(a, "bad")).error
+    assert "over-defined" in (await define(_definition_adapter(4))).error
+    assert "cannot verify" in (await define(_definition_adapter(7))).error
+    a = _definition_adapter()
+    a.currentModel.Extension.SelectByID2.return_value = False
+    assert "origin" in (await define(a)).error
+    a = _definition_adapter()
+    manager = a.currentModel.SketchManager
+    manager.FullyDefineSketch.return_value = False
+    assert "returned False" in (await define(a, dimensions=False)).error
+    assert manager.AddToDB
+    a.currentModel.Extension.SelectByID2.assert_not_called()
+
+
 def test_check_sketch_fully_defined_variants() -> None:
     adapter = _FakeSketchAdapter()
 

@@ -294,6 +294,45 @@ class TestFileManagementTools:
         assert "does not support batch_file_operations" in batch_result["message"]
 
     @pytest.mark.asyncio
+    async def test_restart_solidworks(self, mcp_server, mock_adapter, mock_config):
+        from solidworks_mcp.adapters.base import AdapterResult, AdapterResultStatus
+
+        await register_file_management_tools(mcp_server, mock_adapter, mock_config)
+        tool = {t.name: t.fn for t in await mcp_server.list_tools()}[
+            "restart_solidworks"
+        ]
+        await mock_adapter.create_part(name="Draft")
+        refused = await tool()
+        assert refused["error_type"] == "unsaved_documents"
+        assert refused["data"]["unsaved"][0]["title"] == "Draft"
+        assert (await tool({"timeout_seconds": 5}))["error_type"] == "invalid_input"
+        mock_adapter.restart_solidworks = AsyncMock(
+            return_value=AdapterResult(
+                status=AdapterResultStatus.SUCCESS,
+                data={
+                    "old_pid": 7,
+                    "new_pid": 9,
+                    "seconds": 41.5,
+                    "reopened": [{"title": "arm"}],
+                    "failed": [{"title": "link", "error": "Failed to open model"}],
+                },
+            )
+        )
+        done = await tool({"reopen": False, "timeout_seconds": 120})
+        mock_adapter.restart_solidworks.assert_awaited_with(False, 120.0)
+        assert done["message"] == (
+            "SolidWorks restarted in 41.5 s (process 7 -> 9); reopened 1 "
+            "document(s); could not reopen: link (Failed to open model)"
+        )
+        mock_adapter.restart_solidworks.return_value.data["failed"] = []
+        assert (await tool())["message"].endswith("reopened 1 document(s)")
+        mock_adapter.restart_solidworks.return_value = AdapterResult(
+            status=AdapterResultStatus.ERROR,
+            error="SolidWorks (process 7) did not close within 300 s.",
+        )
+        assert (await tool())["error_type"] == "solidworks_unavailable"
+
+    @pytest.mark.asyncio
     async def test_session_tools(self, mcp_server, mock_adapter, mock_config):
         await register_file_management_tools(mcp_server, mock_adapter, mock_config)
         tools = {t.name: t.fn for t in await mcp_server.list_tools()}
