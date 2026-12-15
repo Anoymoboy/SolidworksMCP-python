@@ -1674,6 +1674,17 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
             error_results_are_failures=False,
         )
 
+    async def link_equation_file(
+        self, file_path: str | None = None, link: bool = True
+    ) -> AdapterResult[dict[str, Any]]:
+        """link_equation_file through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "link_equation_file",
+            lambda: self.adapter.link_equation_file(file_path, link),
+            input_dict={"file_path": file_path, "link": link},
+            error_results_are_failures=False,
+        )
+
     async def create_section_view(
         self,
         view: str,

@@ -14,6 +14,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Equations from a file.** `link_equation_file` links a part's equations
+  to an external .txt file and takes its values (again on each call), or
+  unlinks them; `list_equations` reports the linked file.
+
 - **Poses per configuration.** `edit_mate` takes `configurations` (`"this"`
   or names) so a mate's distance or angle can differ per configuration, and
   `verify_configuration_poses` saves, closes and reopens an assembly and

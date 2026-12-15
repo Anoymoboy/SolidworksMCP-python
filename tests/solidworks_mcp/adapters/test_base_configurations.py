@@ -21,6 +21,7 @@ _CALLS = {
     "add_equation": ('"Width" = 60',),
     "edit_equation": ('"Width" = 80', 0),
     "delete_equation": (None, "Width"),
+    "link_equation_file": ("C:/eq.txt", True),
 }
 
 

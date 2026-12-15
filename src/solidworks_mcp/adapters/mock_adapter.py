@@ -265,6 +265,7 @@ class MockSolidWorksAdapter(
         self._components: list[str] = []
         # Each component's (rotation matrix, origin mm), for the transform tools.
         self._component_placements: dict[str, tuple[Any, list[float]]] = {}
+        self._linked_equation_files: dict[str, str] = {}
         self._component_configs: dict[str, str] = {}
         # Mates added via add_mate, in order, so the geometry summary can
         # report a mate count without real geometry.
@@ -7097,7 +7098,63 @@ class MockSolidWorksAdapter(
         if guard is not None:
             return guard
         rows, _ = self._mock_solve(self._mock_equations())
-        return self._mock_equation_reply(equations=rows, count=len(rows))
+        return self._mock_equation_reply(
+            equations=rows,
+            count=len(rows),
+            linked_file=self._linked_equation_files.get(self._mock_doc_key()),
+        )
+
+    async def link_equation_file(
+        self, file_path: str | None = None, link: bool = True
+    ) -> AdapterResult[dict[str, Any]]:
+        """Mock linking equations to a file: each line replaces or adds one."""
+        from pathlib import Path
+
+        from .solidworks import equations as _eq
+
+        try:
+            path = _eq.equation_file_request(file_path, link)
+            names = [] if path is None else _eq.read_file_names(path)
+        except ValueError as exc:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
+        guard = self._mock_config_guard("link_equation_file")
+        if guard is not None:
+            return guard
+        key = self._mock_doc_key()
+        texts = self._mock_equations()
+        if path is None:
+            was = self._linked_equation_files.pop(key, None)
+            rows, _ = self._mock_solve(texts)
+            return self._mock_equation_reply(
+                file=was, linked=False, equations=rows, count=len(rows)
+            )
+        for line in Path(path).read_text(encoding="utf-8-sig").splitlines():
+            name = _eq.lhs_name(line)
+            if name is None:
+                continue
+            rows, _ = self._mock_solve(texts)
+            found = _eq.find_by_name(name, rows)
+            trial = list(texts)
+            if found is None:
+                trial.append(line.strip())
+            else:
+                trial[found["index"]] = line.strip()
+            try:
+                self._mock_solve(trial)
+            except ValueError:
+                continue
+            texts[:] = trial
+        self._linked_equation_files[key] = path
+        rows, driven = self._mock_solve(texts)
+        self._mock_apply(driven)
+        return self._mock_equation_reply(
+            file=path,
+            linked=True,
+            from_file=names,
+            not_taken=[n for n in names if _eq.find_by_name(n, rows) is None],
+            equations=rows,
+            count=len(rows),
+        )
 
     async def add_equation(self, equation: str) -> AdapterResult[dict[str, Any]]:
         """Mock adding an equation: refused (nothing added) unless it evaluates."""

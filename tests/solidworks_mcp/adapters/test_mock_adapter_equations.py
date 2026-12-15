@@ -103,3 +103,36 @@ async def test_equations_need_a_part() -> None:
     ]
 
     assert all(not r.is_success for r in results)
+
+
+@pytest.mark.asyncio
+async def test_equations_from_a_file(tmp_path) -> None:  # noqa: ANN001
+    adapter = await _part()
+    await adapter.add_equation(WIDTH)
+    await adapter.add_equation(DRIVER)
+    file = tmp_path / "sizes.txt"
+    file.write_text('"Width"= 70\n\n"Depth"= 5\n"D9@Nothing"= 1\n', encoding="utf-8")
+
+    linked = await adapter.link_equation_file(str(file))
+    driven = (await adapter.get_dimension("D1@Sketch1")).data
+    listed = await adapter.list_equations()
+    unlinked = await adapter.link_equation_file(link=False)
+    bad = await adapter.link_equation_file(str(tmp_path / "gone.txt"))
+    drawing = MockSolidWorksAdapter({})
+    await drawing.connect()
+    await drawing.create_assembly()
+    refused = await drawing.link_equation_file(str(file))
+
+    assert linked.data["linked"] is True
+    assert linked.data["not_taken"] == ["D9@Nothing"]
+    assert [r["equation"] for r in linked.data["equations"]] == [
+        '"Width"= 70',
+        DRIVER,
+        '"Depth"= 5',
+    ]
+    assert driven == 70.0
+    assert listed.data["linked_file"] == str(file.resolve())
+    assert unlinked.data["linked"] is False
+    assert unlinked.data["file"] == str(file.resolve())
+    assert "No equation file at" in (bad.error or "")
+    assert refused.status.value == "error"

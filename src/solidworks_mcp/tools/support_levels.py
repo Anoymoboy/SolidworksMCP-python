@@ -356,6 +356,7 @@ SUPPORT_LEVELS: dict[str, Support] = {
     "add_equation": _STABLE,
     "edit_equation": _STABLE,
     "delete_equation": _STABLE,
+    "link_equation_file": _STABLE,
     "pattern_linear": _STABLE,
     "add_hole": _STABLE,
     "add_cosmetic_thread": _STABLE,

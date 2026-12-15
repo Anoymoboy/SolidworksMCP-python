@@ -1,8 +1,8 @@
 {
  "tools": {
-  "total": 359,
+  "total": 360,
   "by_level": {
-   "stable": 319,
+   "stable": 320,
    "beta": 21,
    "experimental": 9,
    "planned": 10
@@ -1668,6 +1668,13 @@
     "summary": "Knit surface bodies that share edges into one, or into a solid (Insert > Surface > Knit)."
    },
    {
+    "name": "link_equation_file",
+    "family": "configurations",
+    "level": "stable",
+    "reason": "",
+    "summary": "Link the active part's equations to an external .txt file (one equation per line), or unlink them."
+   },
+   {
     "name": "list_appearances",
     "family": "engineering_data",
     "level": "stable",
@@ -2530,7 +2537,7 @@
    "total": 2838
   },
   "api": {
-   "covered": 540,
+   "covered": 541,
    "total": 5985
   },
   "interfaces": [

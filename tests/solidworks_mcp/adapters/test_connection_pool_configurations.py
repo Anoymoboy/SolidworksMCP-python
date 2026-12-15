@@ -23,6 +23,7 @@ _CALLS: dict[str, tuple[Any, ...]] = {
     "add_equation": ('"Width" = 60',),
     "edit_equation": ('"Width" = 80', None, "Width"),
     "delete_equation": (0, None),
+    "link_equation_file": ("C:/eq.txt", False),
 }
 
 
