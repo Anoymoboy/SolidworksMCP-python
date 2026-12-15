@@ -2,9 +2,9 @@
  "tools": {
   "total": 368,
   "by_level": {
-   "stable": 324,
+   "stable": 328,
    "beta": 22,
-   "experimental": 12,
+   "experimental": 8,
    "planned": 10
   },
   "list": [
@@ -1607,8 +1607,8 @@
    {
     "name": "get_solidworks_options",
     "family": "file_management",
-    "level": "experimental",
-    "reason": "not yet checked by a live test on real SolidWorks.",
+    "level": "stable",
+    "reason": "",
     "summary": "Read nine performance, drawing, backup and recovery settings."
    },
    {
@@ -1698,8 +1698,8 @@
    {
     "name": "list_addins",
     "family": "file_management",
-    "level": "experimental",
-    "reason": "not yet checked by a live test on real SolidWorks.",
+    "level": "stable",
+    "reason": "",
     "summary": "List installed SolidWorks add-ins before using set_addin."
    },
    {
@@ -2223,8 +2223,8 @@
    {
     "name": "set_addin",
     "family": "file_management",
-    "level": "experimental",
-    "reason": "not yet checked by a live test on real SolidWorks.",
+    "level": "stable",
+    "reason": "",
     "summary": "Select an installed add-in by CLSID from list_addins. Only unload idle add-ins."
    },
    {
@@ -2349,8 +2349,8 @@
    {
     "name": "set_solidworks_options",
     "family": "file_management",
-    "level": "experimental",
-    "reason": "not yet checked by a live test on real SolidWorks.",
+    "level": "stable",
+    "reason": "",
     "summary": "Tune application settings after saving the original values with get_solidworks_options."
    },
    {

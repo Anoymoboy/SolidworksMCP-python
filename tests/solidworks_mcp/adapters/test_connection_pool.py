@@ -835,6 +835,7 @@ class TestConnectionPoolAdapterExtras:
                 self, clsid: str, loaded: bool | None, load_at_startup: bool | None
             ):
                 return _ok("set_addin")
+
             async def clear_selection(self):
                 return _ok({"method": "clear_selection"})
 

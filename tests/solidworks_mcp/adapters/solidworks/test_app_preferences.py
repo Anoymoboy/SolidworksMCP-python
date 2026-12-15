@@ -80,7 +80,9 @@ async def test_preferences():
     nudged = await adapter.set_solidworks_options({"shaded_deviation": 0.0002})
     assert nudged["after"]["shaded_deviation"] == pytest.approx(0.000202)
     app.ActiveDoc = None
-    assert (await adapter.get_solidworks_options())["options"]["shaded_deviation"] is None
+    assert (await adapter.get_solidworks_options())["options"][
+        "shaded_deviation"
+    ] is None
     with pytest.raises(RuntimeError, match="document setting: open the part"):
         await adapter.set_solidworks_options({"shaded_deviation": 0.002})
     values[102] = None
