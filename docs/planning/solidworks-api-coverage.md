@@ -174,6 +174,9 @@ Covers top-level application control: document management, add-in registration, 
 | Create new document (`NewDocument`) | Implemented | `create_part`, `create_assembly`, `create_drawing` |
 | Close document (`CloseDoc`) | Implemented | `close_model` |
 | Get active document (`ActiveDoc`) | Implemented | Internal — used by all adapter ops |
+| Clear all selection marks | Implemented | `clear_selection` calls `ClearSelection2(True)` and checks `GetSelectedObjectCount2(-1)`. |
+| Unsaved work | Implemented | `list_unsaved_documents` reads `GetDocuments`, `GetSaveFlag` and `GetPathName` without activation. |
+| Session health | Implemented | `get_solidworks_health` times `RevisionNumber`, reads `GetProcessID`, `ActiveDoc` and document save flags, and checks Windows memory and dialogs. |
 | List open documents (`GetDocuments`) | Implemented | `list_open_documents` — read-only enumeration with per-doc `is_active` |
 | Activate a specific document (`ActivateDoc3`) | Implemented | `activate_document` — resolves by title / path / file name, verifies against `ActiveDoc` |
 | Run a VBA macro (`RunMacro2`) | Implemented (beta) | `execute_macro` |

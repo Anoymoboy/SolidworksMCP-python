@@ -5,12 +5,15 @@ from __future__ import annotations
 import os
 from datetime import datetime
 from pathlib import Path
+from time import perf_counter
 from types import SimpleNamespace
 from typing import Any, cast
 
 from .. import sw_type_info as _sw_type_info
 from ..base import AdapterResult, AdapterResultStatus, MassProperties, SolidWorksModel
+from .dialog_watch import solidworks_dialogs
 from .face_selection import mate_entity_label
+from .session_tools import process_memory
 
 try:
     import pythoncom
@@ -941,6 +944,19 @@ def _coerce_dispatch_sequence(raw: Any) -> list[Any]:
     if isinstance(raw, (list, tuple)):
         return [d for d in raw if d is not None]
     return [raw]
+
+
+def _session_documents(app: Any) -> list[Any]:
+    """Wrap raw dispatches from GetDocuments and flag zero-argument methods."""
+    docs = _coerce_dispatch_sequence(app.GetDocuments())
+    raw_dispatch = getattr(_dynamic, "PyIDispatchType", ())
+    return [
+        _sw_type_info.flagged(
+            _dynamic.Dispatch(doc) if isinstance(doc, raw_dispatch) else doc,
+            "IModelDoc2",
+        )
+        for doc in docs
+    ]
 
 
 def _describe_open_document(
@@ -2149,6 +2165,132 @@ class SolidWorksIOMixin:
             AdapterResult[dict[str, Any]],
             adapter._handle_com_operation("get_model_info", _get_info),
         )
+
+    async def clear_selection(self) -> AdapterResult[dict[str, Any]]:
+        """Clear all selection marks on the actual active document."""
+        adapter = self._adapter(self)
+        if not adapter.is_connected():
+            return AdapterResult(
+                status=AdapterResultStatus.ERROR, error="Not connected to SolidWorks"
+            )
+
+        def clear() -> dict[str, Any]:
+            model = _sw_type_info.flagged(adapter.swApp.ActiveDoc, "IModelDoc2")
+            if model is None:
+                raise RuntimeError("No active document")
+            model.ClearSelection2(True)
+            manager = _sw_type_info.flagged(model.SelectionManager, "ISelectionMgr")
+            count = manager.GetSelectedObjectCount2(-1)
+            if count != 0:
+                raise RuntimeError(
+                    f"Selection did not clear (remaining count: {count})"
+                )
+            return {"selection_count": count}
+
+        return cast(
+            AdapterResult[dict[str, Any]],
+            adapter._handle_com_operation("clear_selection", clear),
+        )
+
+    async def list_unsaved_documents(self) -> AdapterResult[dict[str, Any]]:
+        """Read save flags without activating or changing any document."""
+        adapter = self._adapter(self)
+        if not adapter.is_connected():
+            return AdapterResult(
+                status=AdapterResultStatus.ERROR, error="Not connected to SolidWorks"
+            )
+
+        def unsaved() -> dict[str, Any]:
+            app = _sw_type_info.flagged(adapter.swApp, "ISldWorks")
+            docs = _session_documents(app)
+            pending = []
+            for doc in docs:
+                path = doc.GetPathName() or ""
+                modified = bool(doc.GetSaveFlag())
+                if modified or not path:
+                    pending.append(
+                        {
+                            "title": doc.GetTitle(),
+                            "path": path,
+                            "type": _DOC_TYPE_NAMES.get(doc.GetType(), "Unknown"),
+                            "modified": modified,
+                            "never_saved": not path,
+                        }
+                    )
+            return {
+                "documents": pending,
+                "count": len(pending),
+                "open_count": len(docs),
+            }
+
+        return cast(
+            AdapterResult[dict[str, Any]],
+            adapter._handle_com_operation("list_unsaved_documents", unsaved),
+        )
+
+    async def get_solidworks_health(self) -> AdapterResult[dict[str, Any]]:
+        """Time one COM round trip separately from document and memory reads."""
+        adapter = self._adapter(self)
+        if not adapter.is_connected():
+            return AdapterResult(
+                status=AdapterResultStatus.ERROR, error="Not connected to SolidWorks"
+            )
+
+        # Preserve the ping result if the probe or a later document read fails.
+        probe: dict[str, Any] = {}
+
+        def health() -> dict[str, Any]:
+            app = _sw_type_info.flagged(adapter.swApp, "ISldWorks")
+            start = perf_counter()
+            probe["responding"] = False
+            try:
+                revision = app.RevisionNumber()
+                probe["responding"] = True
+            finally:
+                probe["response_ms"] = (perf_counter() - start) * 1000
+            pid, working, private = process_memory(
+                adapter._attempt(lambda: app.GetProcessID(), default=None)
+            )
+            dialog = any(d.pid == pid for d in solidworks_dialogs()) if pid else None
+            docs = _session_documents(app)
+            active = _sw_type_info.flagged(app.ActiveDoc, "IModelDoc2")
+            warnings = []
+            if working is None or private is None:
+                warnings.append(
+                    "Cannot read SolidWorks memory. Check the process in Task Manager."
+                )
+            elif max(working, private) >= 8192:
+                warnings.append(
+                    "SolidWorks uses at least 8 GB. Save work and close unused documents."
+                )
+            if probe["response_ms"] >= 1000:
+                warnings.append(
+                    "SolidWorks took at least a second to answer. Wait before starting more work."
+                )
+            if dialog:
+                warnings.append(
+                    "A modal dialog is open. Review it in SolidWorks before continuing."
+                )
+            return {
+                "pid": pid,
+                "working_set_mb": working,
+                "private_mb": private,
+                "revision": revision,
+                **probe,
+                "open_count": len(docs),
+                "modified_count": sum(bool(doc.GetSaveFlag()) for doc in docs),
+                "active_document": active.GetTitle() if active is not None else None,
+                "dialog_open": dialog,
+                "warnings": warnings,
+            }
+
+        result = cast(
+            AdapterResult[dict[str, Any]],
+            adapter._handle_com_operation("get_solidworks_health", health),
+        )
+        if result.status == AdapterResultStatus.ERROR and probe:
+            result.data = probe
+        return result
 
     async def list_open_documents(self) -> AdapterResult[list[dict[str, Any]]]:
         """Enumerate every document currently open in SolidWorks.

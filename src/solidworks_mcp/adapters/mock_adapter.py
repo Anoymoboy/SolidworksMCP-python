@@ -212,6 +212,7 @@ class MockSolidWorksAdapter(
         # fillet/chamfer on another.
         if model is not self.__dict__.get("_active_model"):
             self.__dict__.get("_selection", []).clear()
+            self._selection_cleared = False
         self.__dict__["_active_model"] = model
 
     def __init__(self, config: object | None = None) -> None:
@@ -228,6 +229,7 @@ class MockSolidWorksAdapter(
         self._connected = False
         self._current_model = None
         self._models: dict[str, SolidWorksModel] = {}
+        self._modified_paths: set[str] = set()
         self._features: dict[str, SolidWorksFeature] = {}
         # Names suppressed via suppress_feature. Kept beside _features rather
         # than on SolidWorksFeature, which has no suppression field.
@@ -390,6 +392,7 @@ class MockSolidWorksAdapter(
         self._connected = False
         self._current_model = None
         self._models.clear()
+        self._modified_paths.clear()
         self._features.clear()
         self._sketches.clear()
         self._current_sketch = None
@@ -485,6 +488,7 @@ class MockSolidWorksAdapter(
 
         self._current_model = model
         self._models[file_path] = model
+        self._modified_paths.discard(file_path)
 
         return AdapterResult(
             status=AdapterResultStatus.SUCCESS,
@@ -513,6 +517,8 @@ class MockSolidWorksAdapter(
             # Simulate save operation
             await asyncio.sleep(self._delays["model_operation"])
 
+        self._models.pop(self._current_model.path, None)
+        self._modified_paths.discard(self._current_model.path)
         self._current_model = None
 
         return AdapterResult(
@@ -834,6 +840,8 @@ class MockSolidWorksAdapter(
                 status=AdapterResultStatus.ERROR,
                 error="No active model",
             )
+        if self._selection_cleared and not self._selection:
+            return AdapterResult(status=AdapterResultStatus.SUCCESS, data=[])
         await asyncio.sleep(self._delays["feature_operation"] / 4)
         return AdapterResult(
             status=AdapterResultStatus.SUCCESS,
@@ -4041,6 +4049,7 @@ class MockSolidWorksAdapter(
             properties={"created": datetime.now().isoformat(), "mock": True},
         )
         self._features[feature.id or feature.name] = feature
+        self._mark_modified()
         self._selection.clear()
         return AdapterResult(
             status=AdapterResultStatus.SUCCESS,
@@ -4323,6 +4332,7 @@ class MockSolidWorksAdapter(
 
         feature_key = feature.id or feature.name
         self._features[feature_key] = feature
+        self._mark_modified()
 
         return AdapterResult(
             status=AdapterResultStatus.SUCCESS,
@@ -4366,6 +4376,7 @@ class MockSolidWorksAdapter(
 
         feature_key = feature.id or feature.name
         self._features[feature_key] = feature
+        self._mark_modified()
 
         return AdapterResult(
             status=AdapterResultStatus.SUCCESS,
@@ -4416,6 +4427,7 @@ class MockSolidWorksAdapter(
 
         feature_key = feature.id or feature.name
         self._features[feature_key] = feature
+        self._mark_modified()
 
         return AdapterResult(
             status=AdapterResultStatus.SUCCESS,
@@ -4458,6 +4470,7 @@ class MockSolidWorksAdapter(
 
         feature_key = feature.id or feature.name
         self._features[feature_key] = feature
+        self._mark_modified()
 
         return AdapterResult(
             status=AdapterResultStatus.SUCCESS,
@@ -4483,6 +4496,7 @@ class MockSolidWorksAdapter(
 
         sketch_id = f"Sketch{len(self._sketches) + 1}"
         self._sketches[sketch_id] = plane
+        self._mark_modified()
         self._current_sketch = sketch_id
         self._mock_lines = {}
         self._mock_arcs = {}
@@ -4555,6 +4569,13 @@ class MockSolidWorksAdapter(
         await asyncio.sleep(0.02)
         self._operation_count += 1
         resolved_path = file_path or self._current_model.path
+        model = self._current_model
+        self._modified_paths.discard(model.path)
+        if file_path and file_path != model.path:
+            self._models.pop(model.path, None)
+            model.path = file_path
+            model.name = file_path.replace("\\", "/").split("/")[-1]
+            self._models[file_path] = model
         return AdapterResult(
             status=AdapterResultStatus.SUCCESS,
             data={"file_path": resolved_path, "saved": True},
@@ -4585,6 +4606,7 @@ class MockSolidWorksAdapter(
 
         line_id = f"Line{random.randint(1000, 9999)}"
         self._sketch_entity_ids.add(line_id)
+        self._mark_modified()
         self._mock_lines[line_id] = [float(x1), float(y1), float(x2), float(y2)]
 
         return AdapterResult(
@@ -4617,6 +4639,7 @@ class MockSolidWorksAdapter(
 
         centerline_id = f"Centerline_{random.randint(1000, 9999)}"
         self._sketch_entity_ids.add(centerline_id)
+        self._mark_modified()
 
         return AdapterResult(
             status=AdapterResultStatus.SUCCESS,
@@ -4671,6 +4694,7 @@ class MockSolidWorksAdapter(
 
         spline_id = f"Spline_{random.randint(1000, 9999)}"
         self._sketch_entity_ids.add(spline_id)
+        self._mark_modified()
 
         return AdapterResult(
             status=AdapterResultStatus.SUCCESS,
@@ -4701,6 +4725,7 @@ class MockSolidWorksAdapter(
 
         circle_id = f"Circle{random.randint(1000, 9999)}"
         self._sketch_entity_ids.add(circle_id)
+        self._mark_modified()
 
         return AdapterResult(
             status=AdapterResultStatus.SUCCESS,
@@ -4747,6 +4772,7 @@ class MockSolidWorksAdapter(
 
         arc_id = f"Arc_{random.randint(1000, 9999)}"
         self._sketch_entity_ids.add(arc_id)
+        self._mark_modified()
 
         return AdapterResult(
             status=AdapterResultStatus.SUCCESS,
@@ -4778,6 +4804,7 @@ class MockSolidWorksAdapter(
 
         rect_id = f"Rectangle{random.randint(1000, 9999)}"
         self._sketch_entity_ids.add(rect_id)
+        self._mark_modified()
 
         return AdapterResult(
             status=AdapterResultStatus.SUCCESS,
@@ -4815,6 +4842,7 @@ class MockSolidWorksAdapter(
 
         ellipse_id = f"Ellipse_{random.randint(1000, 9999)}"
         self._sketch_entity_ids.add(ellipse_id)
+        self._mark_modified()
 
         return AdapterResult(
             status=AdapterResultStatus.SUCCESS,
@@ -4852,6 +4880,7 @@ class MockSolidWorksAdapter(
         # sketch_circular_pattern / sketch_mirror / sketch_offset calls.
         polygon_id = f"Polygon_{len(self._sketch_entity_ids) + 1}"
         self._sketch_entity_ids.add(polygon_id)
+        self._mark_modified()
         _ = sides  # informational only; the sides count is no longer part of the ID
 
         return AdapterResult(
@@ -5545,6 +5574,7 @@ class MockSolidWorksAdapter(
             self._dimensions[name] = value
         else:  # the active configuration only, as SOLIDWORKS does
             tracked["values"][tracked["active"]][name] = value
+        self._mark_modified()
 
         return AdapterResult(
             status=AdapterResultStatus.SUCCESS, data=None, execution_time=0.1
@@ -5583,11 +5613,83 @@ class MockSolidWorksAdapter(
         props = dict(self._current_model.properties or {})
         props["units"] = token
         self._current_model.properties = props
+        self._mark_modified()
 
         return AdapterResult(
             status=AdapterResultStatus.SUCCESS,
             data={"unit_system": token, "verified": True},
             execution_time=0.1,
+        )
+
+    def _mark_modified(self) -> None:
+        """Keep the mock save flag with the document across activation changes."""
+        if self._current_model is not None:
+            self._modified_paths.add(self._current_model.path)
+
+    async def clear_selection(self) -> AdapterResult[dict[str, Any]]:
+        """Clear the selection used by mock feature operations."""
+        if not self._current_model:
+            return AdapterResult(
+                status=AdapterResultStatus.ERROR, error="No active document"
+            )
+        self._selection.clear()
+        self._selection_cleared = True
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS, data={"selection_count": 0}
+        )
+
+    async def list_unsaved_documents(self) -> AdapterResult[dict[str, Any]]:
+        """Mock paths identify new documents until their first save."""
+        if not self._connected:
+            return AdapterResult(
+                status=AdapterResultStatus.ERROR, error="Not connected to SolidWorks"
+            )
+        pending = []
+        for model in self._models.values():
+            never = not model.path or model.path.startswith("Mock://")
+            modified = model.path in self._modified_paths
+            if modified or never:
+                pending.append(
+                    {
+                        "title": model.name,
+                        "path": "" if never else model.path,
+                        "type": model.type,
+                        "modified": modified,
+                        "never_saved": never,
+                    }
+                )
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data={
+                "documents": pending,
+                "count": len(pending),
+                "open_count": len(self._models),
+            },
+        )
+
+    async def get_solidworks_health(self) -> AdapterResult[dict[str, Any]]:
+        """Return simulated process values and actual mock document counts."""
+        if not self._connected:
+            return AdapterResult(
+                status=AdapterResultStatus.ERROR, error="Not connected to SolidWorks"
+            )
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data={
+                "pid": 1234,
+                "working_set_mb": 512.0,
+                "private_mb": 384.0,
+                "revision": "Mock",
+                "responding": True,
+                "response_ms": 1.0,
+                "open_count": len(self._models),
+                "modified_count": len(self._modified_paths.intersection(self._models)),
+                "active_document": self._current_model.name
+                if self._current_model
+                else None,
+                "dialog_open": False,
+                "warnings": [],
+            },
         )
 
     async def list_open_documents(self) -> AdapterResult[list[dict[str, Any]]]:
@@ -5719,6 +5821,7 @@ class MockSolidWorksAdapter(
 
         name = f"component-{len(self._components) + 1}"
         self._components.append(name)
+        self._mark_modified()
         matrix = _ct.rotation_matrix(turn or [0.0, 0.0, 0.0])
         origin = _ct.placement([x, y, z], matrix, anchor, _MOCK_CENTER_MM)
         self._component_placements[name] = (matrix, origin)
@@ -6023,6 +6126,7 @@ class MockSolidWorksAdapter(
             properties={"created": datetime.now().isoformat(), "mock": True},
         )
         self._features[feature.id or feature.name] = feature
+        self._mark_modified()
         before = 1000.0
         return {
             "name": feature.name,
@@ -6072,6 +6176,7 @@ class MockSolidWorksAdapter(
             properties={"created": datetime.now().isoformat(), "mock": True},
         )
         self._features[feature.id or feature.name] = feature
+        self._mark_modified()
         return AdapterResult(
             status=AdapterResultStatus.SUCCESS,
             data={
@@ -7139,6 +7244,7 @@ class MockSolidWorksAdapter(
         self._linked_equation_files[key] = path
         rows, driven = self._mock_solve(texts)
         self._mock_apply(driven)
+        self._mark_modified()
         return self._mock_equation_reply(
             file=path,
             linked=True,
@@ -7174,6 +7280,7 @@ class MockSolidWorksAdapter(
             return _error(_eq.refused_message(text, str(exc)))
         texts.append(text)
         self._mock_apply(driven)
+        self._mark_modified()
         return self._mock_equation_reply(**after[-1], equations=after)
 
     async def edit_equation(
@@ -7208,6 +7315,7 @@ class MockSolidWorksAdapter(
             return _error(_eq.kept_message(target["equation"], text, str(exc)))
         texts[target["index"]] = text
         self._mock_apply(driven)
+        self._mark_modified()
         return self._mock_equation_reply(
             **after[target["index"]], previous=target["equation"], equations=after
         )
@@ -9221,6 +9329,7 @@ class MockSolidWorksAdapter(
         name = f"Line_e{self._mock_edit_lines}"
         self._mock_lines[name] = [float(v) for v in ends]
         self._sketch_entity_ids.add(name)
+        self._mark_modified()
         return name
 
     def _mock_sketch_reply(
@@ -9323,6 +9432,7 @@ class MockSolidWorksAdapter(
         name = f"Arc_e{len(self._mock_arcs) + 1}"
         self._mock_arcs[name] = (radius * (math.pi - angle), [*pa, *pb])
         self._sketch_entity_ids.add(name)
+        self._mark_modified()
         return self._mock_sketch_reply(
             before, {"entity": target, "other": second, "radius_mm": radius}
         )
@@ -9590,6 +9700,7 @@ class MockSolidWorksAdapter(
             )
         arc_id = f"Arc{len(self._sketch_entity_ids) + 1}"
         self._sketch_entity_ids.add(arc_id)
+        self._mark_modified()
         return AdapterResult(
             status=AdapterResultStatus.SUCCESS, data={"id": arc_id, **arc}
         )
@@ -9885,6 +9996,7 @@ class MockSolidWorksAdapter(
             )
 
         del self._features[key]
+        self._mark_modified()
         self._suppressed_features.discard(name)
         self._operation_count += 1
         after = [f.name for f in self._features.values()]
@@ -9921,6 +10033,8 @@ class MockSolidWorksAdapter(
             )
 
         was = name in self._suppressed_features
+        if was != suppress:
+            self._mark_modified()
         if suppress:
             self._suppressed_features.add(name)
         else:
@@ -9988,6 +10102,7 @@ class MockSolidWorksAdapter(
             )
 
         self._features[key].name = new
+        self._mark_modified()
         if old_name in self._suppressed_features:
             self._suppressed_features.discard(old_name)
             self._suppressed_features.add(new)
@@ -10023,6 +10138,7 @@ class MockSolidWorksAdapter(
         for key in doomed:
             self._suppressed_features.discard(self._features[key].name)
             del self._features[key]
+            self._mark_modified()
         self._operation_count += 1
         after = [f.name for f in self._features.values()]
 
@@ -12039,6 +12155,7 @@ class MockSolidWorksAdapter(
             self._custom_properties: dict[tuple[str, str], dict[str, str]] = {}
         key = (self._mock_doc_key(), configuration or "")
         self._custom_properties.setdefault(key, {})[name] = str(value)
+        self._mark_modified()
         self._operation_count += 1
         return AdapterResult(
             status=AdapterResultStatus.SUCCESS,
@@ -12107,6 +12224,7 @@ class MockSolidWorksAdapter(
         state = self._mock_sheet_metal() or {}
         state["counts"][kind] = state["counts"].get(kind, 0) + 1
         name = f"{kind}{state['counts'][kind]}"
+        self._mark_modified()
         self._features[name] = SolidWorksFeature(
             name=name,
             type=kind,

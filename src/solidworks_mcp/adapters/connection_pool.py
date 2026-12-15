@@ -2714,6 +2714,24 @@ class ConnectionPoolAdapter(SolidWorksAdapter):
             "set_units", lambda adapter: adapter.set_units(unit_system)
         )
 
+    async def clear_selection(self) -> AdapterResult[dict[str, Any]]:
+        """Clear the active selection and verify the count."""
+        return await self._execute_with_pool(
+            "clear_selection", lambda adapter: adapter.clear_selection()
+        )
+
+    async def list_unsaved_documents(self) -> AdapterResult[dict[str, Any]]:
+        """List modified and never-saved documents."""
+        return await self._execute_with_pool(
+            "list_unsaved_documents", lambda adapter: adapter.list_unsaved_documents()
+        )
+
+    async def get_solidworks_health(self) -> AdapterResult[dict[str, Any]]:
+        """Read process and document health."""
+        return await self._execute_with_pool(
+            "get_solidworks_health", lambda adapter: adapter.get_solidworks_health()
+        )
+
     async def list_open_documents(self) -> AdapterResult[list[dict[str, Any]]]:
         """List open documents using pool.
 

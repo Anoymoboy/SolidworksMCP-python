@@ -987,7 +987,13 @@ def test_wrappers_do_not_silently_fall_through_to_base_multibody() -> None:
         )
 
 
-CAPABILITIESOpenDocumentsCapability = ["list_open_documents", "activate_document"]
+CAPABILITIESOpenDocumentsCapability = [
+    "list_open_documents",
+    "activate_document",
+    "clear_selection",
+    "list_unsaved_documents",
+    "get_solidworks_health",
+]
 
 
 @pytest.mark.parametrize("capability", CAPABILITIESOpenDocumentsCapability)
