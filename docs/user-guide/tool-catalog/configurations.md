@@ -8,7 +8,7 @@ with global variables and equations. Lengths are millimetres.
 > deleting configurations also work on an assembly (each assembly
 > configuration keeps its own exploded views, see `add_exploded_view`).
 
-**Total tools in this category: 15**
+**Total tools in this category: 16**
 
 ## Read back every time
 
@@ -51,6 +51,33 @@ Make a configuration the active one; the part rebuilds with its values.
 | Parameter | Type | Required | Default | Description |
 |-----------|------|----------|---------|-------------|
 | `name` | `str` | ✅ | — | The configuration (names match ignoring case) |
+
+---
+
+### `verify_configuration_poses`
+
+Save, close and reopen the active assembly, then check every configuration
+comes back in the pose it was saved in. Give configurations their own poses
+with `edit_mate` and `configurations: "this"` (a mate's distance or angle in
+the active configuration only), or `set_component_transform` while one is
+active (a free component's place belongs to the active configuration). Each
+configuration's component placements are read before saving and after
+reopening; `changed` lists the components that moved, saved against
+reopened, and `all_match` says whether there were none. The configuration
+active before is active again afterwards. An assembly never saved is
+refused (save it with `save_file` first).
+
+| Parameter | Type | Required | Default | Description |
+|-----------|------|----------|---------|-------------|
+| `tolerance_mm` | `float` | ❌ | `0.01` | How far a component may sit from its saved place and still match |
+
+```json
+{}
+```
+
+Three blocks, the second held 30 mm from the first by a distance mate set
+to 60 mm in `PoseB` only and the third moved 300 mm up in `PoseB`, reopened
+with both poses intact (measured live).
 
 ---
 

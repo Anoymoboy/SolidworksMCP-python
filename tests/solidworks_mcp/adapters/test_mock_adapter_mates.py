@@ -43,6 +43,25 @@ async def test_list_edit_and_delete() -> None:
 
 
 @pytest.mark.asyncio
+async def test_a_value_per_configuration() -> None:
+    adapter = await _assembly()
+    await adapter.add_configuration("PoseB")
+
+    this = await adapter.edit_mate("Distance1", distance_mm=30, configurations="this")
+    named = await adapter.edit_mate("Angle1", angle_deg=45, configurations=["default"])
+    every = await adapter.edit_mate("Distance1", distance_mm=20, configurations="all")
+    unknown = await adapter.edit_mate("Distance1", distance_mm=5, configurations="X")
+    flip = await adapter.edit_mate("Distance1", flip=True, configurations="this")
+
+    assert this.data["scope"] == "this" and this.data["values"] == {"PoseB": 30.0}
+    assert this.data["active"] == "PoseB"
+    assert named.data["values"] == {"Default": 45.0}
+    assert every.data["scope"] == "all" and "values" not in every.data
+    assert "No configuration named 'X'" in (unknown.error or "")
+    assert "flip turns the mate over" in (flip.error or "")
+
+
+@pytest.mark.asyncio
 async def test_mate_refusals() -> None:
     adapter = await _assembly()
     part = MockSolidWorksAdapter({})

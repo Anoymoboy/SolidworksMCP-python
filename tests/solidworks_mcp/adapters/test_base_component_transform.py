@@ -15,6 +15,7 @@ from solidworks_mcp.adapters.mock_adapter import MockSolidWorksAdapter
         ("get_component_transform", ("arm-1",)),
         ("set_component_transform", ("arm-1", [1.0, 2.0, 3.0], [0, 0, 90], "origin")),
         ("set_component_configuration", ("arm-1", "Long")),
+        ("verify_configuration_poses", (0.05,)),
     ],
 )
 async def test_base_default_says_the_adapter_lacks_it(method, args) -> None:

@@ -14,6 +14,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Poses per configuration.** `edit_mate` takes `configurations` (`"this"`
+  or names) so a mate's distance or angle can differ per configuration, and
+  `verify_configuration_poses` saves, closes and reopens an assembly and
+  checks every configuration comes back in its saved pose.
+
 - **Component configurations.** `insert_component` takes `configuration`,
   and `set_component_configuration` switches the configuration of its file
   an assembly component shows; both check the name and read it back.

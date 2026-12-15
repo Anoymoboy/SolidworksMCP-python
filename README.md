@@ -5,7 +5,7 @@
 **Let Claude, ChatGPT and other AI agents drive SolidWorks: parts, assemblies, drawings and simulation, from a plain-English description.**
 
 [![CI](https://github.com/Anoymoboy/SolidworksMCP-python/actions/workflows/ci.yml/badge.svg)](https://github.com/Anoymoboy/SolidworksMCP-python/actions/workflows/ci.yml)
-[![Tools](https://img.shields.io/badge/MCP%20tools-358-brightgreen)](docs/progress.md)
+[![Tools](https://img.shields.io/badge/MCP%20tools-359-brightgreen)](docs/progress.md)
 [![Proven live](https://img.shields.io/badge/proven%20on%20real%20SolidWorks-312-success)](docs/progress.md)
 [![Python 3.13+](https://img.shields.io/badge/python-3.13+-blue.svg)](https://www.python.org/downloads/)
 [![SolidWorks 2026](https://img.shields.io/badge/tested%20on-SolidWorks%202026-red)](https://www.solidworks.com/)
@@ -49,7 +49,7 @@ await adapter.create_extrusion(ExtrusionParameters(depth=10))
 
 ## Why this one
 
-- **The broadest tool set we know of.** 358 tools across modeling, surfacing, sheet metal, weldments, assemblies, drawings, simulation, flow, motion and file exchange. The other open-source SolidWorks MCP servers we surveyed expose between about 20 and 200.
+- **The broadest tool set we know of.** 359 tools across modeling, surfacing, sheet metal, weldments, assemblies, drawings, simulation, flow, motion and file exchange. The other open-source SolidWorks MCP servers we surveyed expose between about 20 and 200.
 - **Proven on real SolidWorks, not just mocked.** 312 tools are marked *stable*, and every stable tool has a live test that drives SolidWorks 2026 and reads the result back: a volume, a count, a measured distance.
 - **Honest about what works.** Each tool carries a support level (stable, beta, experimental, planned) and the reason it isn't stable yet. A tool that can't do something says so; it never returns made-up success. The [progress page](docs/progress.md) lists all of them.
 - **The agent checks its own work.** `verify_model` compares a part or assembly with the size, volume, mass, feature and mate counts you expect and names what is wrong. Features report the volume they added or removed.

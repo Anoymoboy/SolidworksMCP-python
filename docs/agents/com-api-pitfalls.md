@@ -3264,6 +3264,22 @@ SOLIDWORKS 2025, checked live:
   against the file's `GetConfigurationNames` (`IComponent2.GetModelDoc2`
   once inserted) and read the result back.
 
+## 121. Poses per configuration: set the value in one configuration
+
+SOLIDWORKS 2025, checked live (save, close, reopen):
+
+- An assembly configuration keeps its own component placements. A mate
+  value set with `IDimension.SetSystemValue3(value, 1, None)` (this
+  configuration) or `(value, 3, names)` stays in those configurations, and a
+  free component moved with `Transform2` while a configuration is active
+  moves in that one only; both came back after reopening.
+- `SetSystemValue3(value, 2, None)` (every configuration) gives every
+  configuration the same pose. A robot-arm run reported three named poses
+  that all reopened in one position; its exact calls were not recorded, and
+  setting a value in every configuration has that effect.
+- A pose that reads right before saving is no proof: reopen the file and
+  read each configuration's `Transform2` again (`verify_configuration_poses`).
+
 ## Operational: heavy documents can crash SolidWorks — throttle the loop
 
 Not a COM API pitfall, but it kills a batch run the same way: silently, mid-loop.

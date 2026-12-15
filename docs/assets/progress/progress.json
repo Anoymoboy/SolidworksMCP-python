@@ -1,8 +1,8 @@
 {
  "tools": {
-  "total": 358,
+  "total": 359,
   "by_level": {
-   "stable": 318,
+   "stable": 319,
    "beta": 21,
    "experimental": 9,
    "planned": 10
@@ -2506,6 +2506,13 @@
     "level": "stable",
     "reason": "",
     "summary": "Check the active drawing for what it lacks; each finding names the tool that fixes it."
+   },
+   {
+    "name": "verify_configuration_poses",
+    "family": "configurations",
+    "level": "stable",
+    "reason": "",
+    "summary": "Save, close and reopen the active assembly, then check every configuration comes back in the pose it was saved in."
    },
    {
     "name": "verify_model",

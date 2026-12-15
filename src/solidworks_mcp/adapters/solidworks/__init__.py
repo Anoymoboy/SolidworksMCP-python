@@ -48,6 +48,7 @@ from .model_section import SolidWorksModelSectionMixin
 from .model_view import SolidWorksModelViewMixin
 from .motion_study import SolidWorksMotionStudyMixin
 from .part_features import SolidWorksPartFeaturesMixin
+from .poses import SolidWorksPosesMixin
 from .printing import SolidWorksPrintingMixin
 from .ray_casting import SolidWorksRayCastingMixin
 from .selection import SolidWorksSelectionMixin
@@ -102,6 +103,7 @@ __all__ = [
     "SolidWorksComponentPatternsMixin",
     "SolidWorksComponentTransformMixin",
     "SolidWorksComponentConfigurationMixin",
+    "SolidWorksPosesMixin",
     "SolidWorksAppearanceMixin",
     "SolidWorksModelNotesMixin",
     "SolidWorksExplodedViewsMixin",

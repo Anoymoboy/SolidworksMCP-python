@@ -14,6 +14,7 @@ _CALLS: dict[str, tuple[Any, ...]] = {
     "set_component_transform": ("arm-1", [1.0, 2.0, 3.0], [0, 0, 90], "origin"),
     "insert_component": ("a.sldprt", 1.0, 2.0, 3.0, [0, 0, 90], "origin", "Long"),
     "set_component_configuration": ("arm-1", "Long"),
+    "verify_configuration_poses": (0.05,),
 }
 
 

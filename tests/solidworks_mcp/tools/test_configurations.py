@@ -39,7 +39,7 @@ async def test_the_tools(mcp_server, mock_adapter, mock_config) -> None:  # noqa
     active = await tools["delete_configuration"]({"name": "Default"})
     deleted = await tools["delete_configuration"]({"name": "Long"})
 
-    assert count == 11
+    assert count == 12
     assert added["message"] == (
         "Added configuration Long, a copy of Default: configurations Default, "
         "Long; active Long"

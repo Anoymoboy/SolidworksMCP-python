@@ -262,6 +262,7 @@ Extends `IModelDoc2` for assemblies: component insertion, mating, explode views,
 | `AddMate5` — add mate constraint | Implemented | `add_mate` (lock; limit distance and angle via `min_*`/`max_*`) |
 | List mates (`MateGroup` sub-features, `IMate2`) | Implemented | `list_mates` |
 | Edit and delete mates (`IMate2.DisplayDimension`, `Flipped`, `EditDelete`) | Implemented | `edit_mate`, `delete_mate` |
+| Poses per configuration (`IDimension.SetSystemValue3` this/named configurations, reopen and compare `IComponent2.Transform2`) | Implemented | `edit_mate` (`configurations`), `verify_configuration_poses` |
 | `CheckInterferences` | Simulated | `check_interference` (real adapter path present) |
 | Exploded view and steps (`CreateExplodedView`, `AddExplodeStep2`) | Implemented | `add_explode_step`, `list_explode_steps`, `delete_explode_step` |
 | Collapse / explode (`ShowExploded2`) | Implemented | `set_exploded` |

@@ -15,7 +15,11 @@ Measured live on SOLIDWORKS 2025 (``spikes/assembly/probe_mates.py``;
   those turn over through their feature definition instead:
   ``IConcentricMateFeatureData.MateAlignment`` and ``ModifyDefinition``;
 - selecting the mate and ``EditDelete`` removes it, leaving the components
-  where they are.
+  where they are;
+- ``SetSystemValue3(value, 1, None)`` (this configuration) or
+  ``(value, 3, names)`` keeps a different value per configuration, and the
+  values survive a save and reopen (pitfall #121): that is how an assembly
+  keeps one pose per configuration.
 """
 
 from __future__ import annotations
@@ -46,8 +50,6 @@ MATE_TYPES = {
 }
 #: ``swMateAlign_e`` by code.
 ALIGNMENTS = {0: "aligned", 1: "anti_aligned", 2: "closest"}
-#: ``swSetValue_InAllConfigurations``.
-ALL_CONFIGURATIONS = 2
 #: Mates flipped by turning their alignment over, with the interface of their
 #: feature definition. ``IMate2.Flipped`` does nothing on these.
 ALIGNMENT_FLIP = {
@@ -99,6 +101,25 @@ def edit_request(
     if angle is not None and angle > 180:
         raise ValueError("angle_deg must be at most 180 degrees.")
     return distance, angle, bool(flip)
+
+
+def mate_scope(configurations: Any, flip: bool) -> tuple[str, list[str]]:
+    """``(scope, names)`` for edit_mate's ``configurations``; None is every one.
+
+    Raises:
+        ValueError: For a bad value, or a flip limited to some configurations.
+    """
+    from .configurations import normalize_scope
+
+    scope, names = (
+        ("all", []) if configurations is None else normalize_scope(configurations)
+    )
+    if flip and scope != "all":
+        raise ValueError(
+            "flip turns the mate over in every configuration; leave "
+            "configurations out to flip it."
+        )
+    return scope, names
 
 
 def limit_request(
@@ -407,12 +428,39 @@ class SolidWorksMatesMixin:
 
         return self._mate_op("list_mates", _list)
 
+    def _mate_values(self, name: str, configs: list[str]) -> dict[str, Any]:
+        """The mate's distance (mm) or angle (degrees) in each configuration.
+
+        Each configuration is shown in turn (the mate is found again after
+        every switch), then the active one again.
+        """
+        from .configurations import active_config, show
+
+        active = active_config(self)
+        values: dict[str, Any] = {}
+        try:
+            for config in sorted(configs, key=lambda c: c != active):
+                if config != active:
+                    show(self, config)
+                feature, _ = self._find_mate(name)
+                mate = read(self, feature)
+                values[config] = (
+                    mate["distance_mm"]
+                    if mate["distance_mm"] is not None
+                    else mate["angle_deg"]
+                )
+        finally:
+            if active and active_config(self) != active:
+                show(self, active)
+        return {c: values[c] for c in configs}
+
     async def edit_mate(
         self,
         name: str,
         distance_mm: float | None = None,
         angle_deg: float | None = None,
         flip: bool = False,
+        configurations: Any = None,
     ) -> Any:
         """See ``SolidWorksAdapter.edit_mate``."""
         from .simulation import _invalid
@@ -420,10 +468,19 @@ class SolidWorksMatesMixin:
         try:
             wanted = mate_name(name)
             distance, angle, flipping = edit_request(distance_mm, angle_deg, flip)
+            scope, asked = mate_scope(configurations, flipping)
         except ValueError as exc:
             return _invalid(str(exc))
 
         def _edit() -> dict[str, Any]:
+            from .configurations import (
+                SCOPE_CODES,
+                _names_variant,
+                active_config,
+                config_names,
+                resolve_names,
+            )
+
             feature, _ = self._find_mate(wanted)
             current = read(self, feature)
             kind = current["type"]
@@ -431,6 +488,19 @@ class SolidWorksMatesMixin:
                 raise ValueError(wrong_kind(current["name"], kind, "distance"))
             if angle is not None and kind != "angle":
                 raise ValueError(wrong_kind(current["name"], kind, "angle"))
+            active = active_config(self)
+            targets = {
+                "this": [active] if active else [],
+                "all": [],
+                "named": resolve_names(asked, config_names(self))
+                if scope == "named"
+                else [],
+            }[scope]
+            # A value kept per configuration is put back per configuration.
+            old_values = (
+                self._mate_values(current["name"], targets) if scope == "named" else {}
+            )
+            feature, _ = self._find_mate(wanted)
             mate = _mate(self, feature)
             before = self._positions()
             new_value = (
@@ -444,14 +514,14 @@ class SolidWorksMatesMixin:
                 if dim is None
                 else self._attempt(lambda: float(dim.SystemValue), default=None)
             )
+            code = SCOPE_CODES[scope]
+            names = _names_variant(targets) if scope == "named" else None
             if new_value is not None:
                 if dim is None:
                     raise RuntimeError(
                         f"SOLIDWORKS gave no dimension for mate {current['name']!r}."
                     )
-                self._attempt(
-                    lambda: dim.SetSystemValue3(new_value, ALL_CONFIGURATIONS, None)
-                )
+                self._attempt(lambda: dim.SetSystemValue3(new_value, code, names))
             by_alignment = flipping and kind in ALIGNMENT_FLIP
             old_alignment = 1 if current["alignment"] == "anti_aligned" else 0
             if by_alignment:
@@ -459,10 +529,17 @@ class SolidWorksMatesMixin:
             elif flipping:
                 self._attempt(lambda: setattr(mate, "Flipped", not current["flipped"]))
             if not self._rebuild():
-                if dim is not None and old_value is not None:
-                    self._attempt(
-                        lambda: dim.SetSystemValue3(old_value, ALL_CONFIGURATIONS, None)
-                    )
+                if dim is not None and old_values:
+                    kept = {c: v for c, v in old_values.items() if v is not None}
+                    for config, old in kept.items():
+                        back = old / 1000.0 if kind == "distance" else math.radians(old)
+                        self._attempt(
+                            lambda b=back, c=config: dim.SetSystemValue3(
+                                b, 3, _names_variant([c])
+                            )
+                        )
+                elif dim is not None and old_value is not None:
+                    self._attempt(lambda: dim.SetSystemValue3(old_value, code, None))
                 if by_alignment:
                     self._attempt(
                         lambda: set_alignment(self, feature, kind, old_alignment)
@@ -480,11 +557,29 @@ class SolidWorksMatesMixin:
                 current["flipped"],
             ):
                 raise RuntimeError(not_flipped(current["name"], kind))
-            return {
+            reply = {
                 "mate": after,
                 "before": current,
                 "moved_components": moved(before, self._positions()),
+                "scope": scope,
+                "active": active,
             }
+            if new_value is not None and scope != "all":
+                asked_value = distance if distance is not None else angle
+                values = self._mate_values(current["name"], targets)
+                wrong = {
+                    c: v
+                    for c, v in values.items()
+                    if v is None or abs(v - asked_value) > 1e-6
+                }
+                if wrong:
+                    shown = ", ".join(f"{c}: {v}" for c, v in wrong.items())
+                    raise RuntimeError(
+                        f"{current['name']} was set to {asked_value} but reads "
+                        f"back {shown}."
+                    )
+                reply["values"] = values
+            return reply
 
         return self._mate_op("edit_mate", _edit)
 

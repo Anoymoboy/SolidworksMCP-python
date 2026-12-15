@@ -3320,6 +3320,17 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
             error_results_are_failures=False,
         )
 
+    async def verify_configuration_poses(
+        self, tolerance_mm: float | None = None
+    ) -> AdapterResult[dict[str, Any]]:
+        """verify_configuration_poses through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "verify_configuration_poses",
+            lambda: self.adapter.verify_configuration_poses(tolerance_mm),
+            input_dict={"tolerance_mm": tolerance_mm},
+            error_results_are_failures=False,
+        )
+
     async def get_component_transform(
         self, component: str
     ) -> AdapterResult[dict[str, Any]]:
@@ -3818,16 +3829,20 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
         distance_mm: float | None = None,
         angle_deg: float | None = None,
         flip: bool = False,
+        configurations: Any = None,
     ) -> AdapterResult[dict[str, Any]]:
         """edit_mate through circuit breaker."""
         return await self._execute_with_circuit_breaker(
             "edit_mate",
-            lambda: self.adapter.edit_mate(name, distance_mm, angle_deg, flip),
+            lambda: self.adapter.edit_mate(
+                name, distance_mm, angle_deg, flip, configurations
+            ),
             input_dict={
                 "name": name,
                 "distance_mm": distance_mm,
                 "angle_deg": angle_deg,
                 "flip": flip,
+                "configurations": configurations,
             },
             error_results_are_failures=False,
         )

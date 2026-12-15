@@ -1101,6 +1101,7 @@ class EditMateInput(CompatInput):
         distance_mm (float | None): A distance mate's new value.
         angle_deg (float | None): An angle mate's new value.
         flip (bool): Flip the mate's alignment.
+        configurations (str | list[str] | None): Where the value applies.
     """
 
     name: str = Field(description="The mate's name, e.g. 'Distance1' (list_mates)")
@@ -1113,10 +1114,17 @@ class EditMateInput(CompatInput):
     flip: bool = Field(
         default=False, description="Flip the mate: put the component on the other side"
     )
+    configurations: str | list[str] | None = Field(
+        default=None,
+        description="Where the new distance or angle applies: every configuration "
+        "when omitted or 'all'; 'this' (the active one) or configuration names to "
+        "give each configuration its own pose. A flip applies to all.",
+    )
 
     def model_post_init(self, __context: Any) -> None:
         self.name = _mt.mate_name(self.name)
-        _mt.edit_request(self.distance_mm, self.angle_deg, self.flip)
+        flip = _mt.edit_request(self.distance_mm, self.angle_deg, self.flip)[2]
+        _mt.mate_scope(self.configurations, flip)
 
 
 class DeleteMateInput(CompatInput):
@@ -2478,9 +2486,13 @@ async def register_modeling_tools(
         assembly is rebuilt; a change the other mates can't satisfy is put
         back and reported. A coincident, concentric, parallel or tangent mate
         flips by its alignment (aligned / anti-aligned); a flip that changes
-        nothing is an error. Needs: an open assembly. Changes: the mate and the
-        components it moves. Returns: `data` with the `mate` read back, its
-        values `before`, and `moved_components`.
+        nothing is an error. A value applies to every configuration unless
+        `configurations` is 'this' or names some: that is how each
+        configuration keeps its own pose (check it with
+        `verify_configuration_poses`). Needs: an open assembly. Changes: the
+        mate and the components it moves. Returns: `data` with the `mate`
+        read back, its values `before`, `moved_components`, `scope`, `active`
+        and, for some configurations, the `values` read back in each.
 
         Args:
             input_data: `name` is required; at least one of `distance_mm`,
@@ -2500,6 +2512,7 @@ async def register_modeling_tools(
             input_data.distance_mm,
             input_data.angle_deg,
             input_data.flip,
+            input_data.configurations,
         )
         require_success(result, context="Failed to change the mate")
         data = result.data or {}
@@ -2517,9 +2530,20 @@ async def register_modeling_tools(
             if mate.get("type") in ("coincident", "concentric", "parallel", "tangent")
             else f"flipped {mate.get('flipped')}"
         )
+        values = data.get("values")
+        where = (
+            f" in {', '.join(values)}"
+            if values
+            else (
+                " in every configuration"
+                if input_data.distance_mm is not None
+                or input_data.angle_deg is not None
+                else ""
+            )
+        )
         return {
             "status": "success",
-            "message": f"Set {mate.get('name')}{value}, {side}; moved {moved}",
+            "message": f"Set {mate.get('name')}{value}{where}, {side}; moved {moved}",
             "data": data,
             "execution_time": result.execution_time,
         }

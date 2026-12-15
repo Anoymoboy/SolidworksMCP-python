@@ -196,10 +196,15 @@ components that moved; a change the other mates can't satisfy is put back.
 | `distance_mm` | `float` | — | — | A distance mate's new distance |
 | `angle_deg` | `float` | — | — | An angle mate's new angle |
 | `flip` | `bool` | — | `false` | Flip the mate |
+| `configurations` | `str` or `list[str]` | — | every one | Where a new distance or angle applies: `"all"`, `"this"` (the active configuration) or configuration names. A flip applies to all |
 
 ```json
 {"name": "Distance1", "distance_mm": 30}
 ```
+
+A value set for some configurations only gives each its own pose: a mate at
+30 mm in `Default` and 60 mm in `PoseB` reopened that way
+(`verify_configuration_poses` checks it).
 
 A 15 mm distance mate set to 30 moved the free block 15 mm; a flip put it
 30 mm on the other side (measured live).
