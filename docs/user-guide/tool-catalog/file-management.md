@@ -527,6 +527,43 @@ does not dismiss existing dialogs. A blocked COM call can delay the check itself
 
 ---
 
+### `restart_solidworks`
+
+Close SolidWorks, start it again, reconnect and reopen the documents that had a
+window (the active one last). Use it when SolidWorks has slowed down or stopped
+answering. Refused while any document is unsaved or was never saved (the error
+lists them in `data.unsaved`), and while another SolidWorks process runs (the
+server could reach only that one afterwards). A SolidWorks that has not exited
+60 s after closing is ended; nothing unsaved can be lost. If another program
+starts SolidWorks first, that copy is used. Takes about 45 s.
+
+**Parameters:**
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `reopen` | bool | Reopen the documents (default true). |
+| `timeout_seconds` | number | Limit for closing and starting again, 30 to 1800 (default 300). |
+
+**Sample call:**
+
+```json
+{}
+```
+
+**Response fields:**
+
+| Field | Description |
+|-------|-------------|
+| `old_pid`, `new_pid` | The process before and after. |
+| `seconds` | Time the restart took. |
+| `documents_before` | Documents open before, including parts loaded only by an assembly. |
+| `reopened`, `failed` | Documents reopened, and those that failed with the error. |
+| `active_document` | The reopened active document, or null. |
+| `forced_close` | True when SolidWorks had to be ended after closing hung. |
+| `started_by_another_client` | True when another program started SolidWorks first and that copy was used. |
+
+---
+
 ### `list_open_documents`
 
 List every document open in SolidWorks and say which one is active.

@@ -298,6 +298,7 @@ TOOL_HINTS: dict[str, ToolHints] = {
     "clear_selection": _sets("Clear Selection"),
     "list_unsaved_documents": _reads("List Unsaved Documents"),
     "get_solidworks_health": _reads("Get SolidWorks Health"),
+    "restart_solidworks": _discards("Restart SolidWorks"),
     "activate_document": _sets("Activate Document"),
     "save_body_as_part": _overwrites("Save Body as Part"),
     # macro_recording

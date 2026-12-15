@@ -2732,6 +2732,15 @@ class ConnectionPoolAdapter(SolidWorksAdapter):
             "get_solidworks_health", lambda adapter: adapter.get_solidworks_health()
         )
 
+    async def restart_solidworks(
+        self, reopen: bool = True, timeout_seconds: float = 300.0
+    ) -> AdapterResult[dict[str, Any]]:
+        """Restart SolidWorks using pool."""
+        return await self._execute_with_pool(
+            "restart_solidworks",
+            lambda adapter: adapter.restart_solidworks(reopen, timeout_seconds),
+        )
+
     async def list_open_documents(self) -> AdapterResult[list[dict[str, Any]]]:
         """List open documents using pool.
 

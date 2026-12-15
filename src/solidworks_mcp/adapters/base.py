@@ -3763,6 +3763,26 @@ class SolidWorksAdapter(ABC):
             error="get_solidworks_health is not implemented by this adapter",
         )
 
+    async def restart_solidworks(
+        self, reopen: bool = True, timeout_seconds: float = 300.0
+    ) -> AdapterResult[dict[str, Any]]:
+        """Close and restart SolidWorks, then reopen the documents that were open.
+
+        Refused while any document has unsaved changes or was never saved.
+
+        Args:
+            reopen: Reopen the documents that had a window (the active one last).
+            timeout_seconds: Limit for closing and starting again.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: old_pid, new_pid, seconds, reopened
+            and failed documents and the active document.
+        """
+        return AdapterResult(
+            status=AdapterResultStatus.ERROR,
+            error="restart_solidworks is not implemented by this adapter",
+        )
+
     async def list_open_documents(self) -> AdapterResult[list[dict[str, Any]]]:
         """Enumerate every document currently open in SolidWorks.
 

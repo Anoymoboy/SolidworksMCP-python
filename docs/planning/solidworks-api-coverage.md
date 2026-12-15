@@ -178,6 +178,7 @@ Covers top-level application control: document management, add-in registration, 
 | Get active document (`ActiveDoc`) | Implemented | Internal — used by all adapter ops |
 | Clear all selection marks | Implemented | `clear_selection` calls `ClearSelection2(True)` and checks `GetSelectedObjectCount2(-1)`. |
 | Unsaved work | Implemented | `list_unsaved_documents` reads `GetDocuments`, `GetSaveFlag` and `GetPathName` without activation. |
+| Restart and recover | Implemented | `restart_solidworks`: `ExitApp`, waits for `GetProcessID` to end (ends it after 60 s), starts `GetExecutablePath`\SLDWORKS.exe, rebinds with `GetActiveObject`, waits for `StartupProcessCompleted`, reopens with `OpenDoc6`. Refused while unsaved or with a second copy running. |
 | Session health | Implemented | `get_solidworks_health` times `RevisionNumber`, reads `GetProcessID`, `ActiveDoc` and document save flags, and checks Windows memory and dialogs. |
 | List open documents (`GetDocuments`) | Implemented | `list_open_documents` — read-only enumeration with per-doc `is_active` |
 | Activate a specific document (`ActivateDoc3`) | Implemented | `activate_document` — resolves by title / path / file name, verifies against `ActiveDoc` |

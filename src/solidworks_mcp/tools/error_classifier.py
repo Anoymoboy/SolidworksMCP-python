@@ -2270,6 +2270,25 @@ DEFAULT_RULES: tuple[ErrorRule, ...] = (
         patterns=(r"STL preference", r"STL readback failed"),
     ),
     ErrorRule(
+        error_type="unsaved_documents",
+        hint="Save each listed document (save_file) or close it (close_model), then restart.",
+        patterns=(r"Restart refused: \d+ document\(s\) have unsaved",),
+    ),
+    ErrorRule(
+        error_type="solidworks_unavailable",
+        hint="Close the other SolidWorks windows (Task Manager lists SLDWORKS.exe), then restart.",
+        patterns=(r"Restart refused: \d+ other SolidWorks process",),
+    ),
+    ErrorRule(
+        error_type="solidworks_unavailable",
+        hint="Check SolidWorks in Task Manager; start it by hand if it is not running. The next call reconnects.",
+        patterns=(
+            r"did not close within",
+            r"did not start again within",
+            r"reported its program as",
+        ),
+    ),
+    ErrorRule(
         error_type="selection_not_cleared",
         hint="Finish the active command in SolidWorks and retry clear_selection before exporting.",
         patterns=(r"selection did not clear",),

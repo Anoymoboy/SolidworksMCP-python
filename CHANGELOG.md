@@ -14,6 +14,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `restart_solidworks` closes SolidWorks, starts it again, reconnects and
+  reopens the open documents. It refuses while anything is unsaved or a
+  second SolidWorks runs, and ends a SolidWorks stuck while closing.
+
 - `validate_export` checks STEP, IGES and Parasolid body counts and volume.
   It checks STL volume directly from the triangles.
 - `import_model` reports solid and surface counts, volume and load problems.
@@ -21,6 +25,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Connecting no longer starts a second SolidWorks.** While SolidWorks was
+  still loading, connect started a hidden copy that then took the
+  automation registration; it now waits for the running one.
 - **add_3d_arc checks the arc it made.** Each arc's length and radius are
   read back and compared with the circle through its three points; an arc
   that differs (a robot-arm run reported arcs much longer than asked) is
