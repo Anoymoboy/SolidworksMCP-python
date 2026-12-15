@@ -254,6 +254,42 @@ class TestMockAdapterDelayBranches:
         assert "Unknown sketch entity" in (result.error or "")
 
     @pytest.mark.asyncio
+    async def test_auto_definition(self, mock_adapter):
+        a = mock_adapter
+        assert (await a.fully_define_sketch()).is_error
+        await a.connect()
+        await a.create_part()
+        assert (await a.fully_define_sketch()).is_error
+        assert (await a.fully_define_sketch("unknown")).is_error
+        await a.create_sketch("Front")
+        await a.add_rectangle(10, 20, 70, 60)
+        await a.add_circle(30, 35, 5)
+        assert (await a.check_sketch_fully_defined()).data[
+            "definition_state"
+        ] == "under_defined"
+        assert (await a.fully_define_sketch(datum="bad")).is_error
+        partial = await a.fully_define_sketch(dimensions=False)
+        assert partial.data == {
+            "state_before": "under_defined",
+            "state_after": "under_defined",
+            "relations_added": 4,
+            "dimensions_added": 0,
+        }
+        await a.exit_sketch()
+        await a.create_sketch("Front")
+        assert (await a.fully_define_sketch("Sketch1")).is_error
+        await a.exit_sketch()
+        result = await a.fully_define_sketch("Sketch1", relations=False)
+        assert result.data == {
+            "state_before": "under_defined",
+            "state_after": "fully_defined",
+            "relations_added": 0,
+            "dimensions_added": 7,
+        }
+        assert (await a.check_sketch_fully_defined()).data["is_fully_defined"]
+        assert (await a.fully_define_sketch()).data["dimensions_added"] == 0
+
+    @pytest.mark.asyncio
     async def test_check_sketch_fully_defined_success(self, mock_adapter) -> None:
         """check_sketch_fully_defined success path returns is_fully_defined=True (line 1466)."""
         await mock_adapter.connect()

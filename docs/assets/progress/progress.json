@@ -1,8 +1,8 @@
 {
  "tools": {
-  "total": 367,
+  "total": 368,
   "by_level": {
-   "stable": 327,
+   "stable": 328,
    "beta": 22,
    "experimental": 8,
    "planned": 10
@@ -1381,6 +1381,13 @@
     "summary": "Find SolidWorks API members related to an interface or member name."
    },
    {
+    "name": "fully_define_sketch",
+    "family": "sketching",
+    "level": "stable",
+    "reason": "",
+    "summary": "Constrain the active or named sketch with Fully Define Sketch."
+   },
+   {
     "name": "generate_drawing_package",
     "family": "drawing_automation",
     "level": "stable",
@@ -2582,11 +2589,11 @@
  "com": {
   "type_library": "83A33D31-27C5-11CE-BFD4-00400513BB57x0x34x0",
   "core": {
-   "covered": 413,
+   "covered": 414,
    "total": 2838
   },
   "api": {
-   "covered": 547,
+   "covered": 549,
    "total": 5985
   },
   "interfaces": [
@@ -2979,6 +2986,7 @@
      "CreatePoint",
      "CreatePolygon",
      "CreateSpline2",
+     "FullyDefineSketch",
      "InsertSketch",
      "SketchExtend",
      "SketchOffset2",

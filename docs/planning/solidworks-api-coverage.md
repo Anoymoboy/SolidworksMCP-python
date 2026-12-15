@@ -56,7 +56,8 @@
 |---|---|---|
 | `create_sketch` | Creates a new sketch on a named reference plane | ISketchManager::InsertSketch |
 | `exit_sketch` | Exits sketch editing mode | ISketchManager::InsertSketch (exit) |
-| `check_sketch_fully_defined` | Reports under/fully/over-defined status | ISketch::IsFullyDefined |
+| `check_sketch_fully_defined` | Reports under/fully/over-defined status | ISketch::GetConstrainedStatus |
+| `fully_define_sketch` | Add relations and baseline dimensions from the origin | ISketchManager::FullyDefineSketch |
 | `add_line` | Adds a line segment | ISketchManager::CreateLine |
 | `add_circle` | Adds a circle | ISketchManager::CreateCircle |
 | `add_rectangle` | Adds a 2-corner rectangle (4 lines) | ISketchManager::CreateCornerRectangle |
@@ -349,7 +350,8 @@ Extends `IModelDoc2` for drawings: sheets, views, annotations, BOM tables, revis
 | Convert entities (`SketchUseEdge3`) | Implemented | `sketch_convert_entities` (a face or edges) |
 | Intersection curve (`Sketch3DIntersections`) | Implemented | `sketch_intersection_curve` |
 | 3D sketch | Implemented | `create_3d_sketch`, `add_3d_line`, `add_3d_arc`; `add_spline` takes `z` in a 3D sketch and closes with `closed` (`CreateSpline2`) |
-| `ISketch::IsFullyDefined` | Implemented | `check_sketch_fully_defined` |
+| `ISketch::GetConstrainedStatus` | Implemented | `check_sketch_fully_defined`, `fully_define_sketch` |
+| `ISketchManager::FullyDefineSketch` | Implemented | `fully_define_sketch` |
 | Sketch fillet and chamfer (`CreateFillet`, `CreateChamfer`) | Implemented | `sketch_fillet`, `sketch_chamfer` |
 | `SketchChamfer` | Implemented | `sketch_chamfer` |
 | Dynamic mirror (live symmetry) | **Missing** (Low) | `ISketchManager::InsertSketchMirror` |

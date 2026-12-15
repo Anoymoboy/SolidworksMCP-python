@@ -482,6 +482,14 @@ class TestCircuitBreakerCoverage:
         arc_result = await cb.add_arc(0.0, 0.0, 1.0, 0.0, 0.0, 1.0)
         dim_result = await cb.add_sketch_dimension("Line1", None, "linear", 5.0)
         sketch_result = await cb.check_sketch_fully_defined("Sketch1")
+        inner.fully_define_sketch = AsyncMock(return_value=sketch_result)
+        assert (
+            await cb.fully_define_sketch("Sketch1", False, True, "origin")
+            is sketch_result
+        )
+        inner.fully_define_sketch.assert_awaited_once_with(
+            "Sketch1", False, True, "origin"
+        )
         image_result = await cb.export_image({"output": "preview.png"})
         export_file_result = await cb.export_file("model.step", "step")
         settings = {"quality": "fine", "units": "mm", "binary": True}

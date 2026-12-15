@@ -418,6 +418,7 @@ SUPPORT_LEVELS: dict[str, Support] = {
     "add_sketch_constraint": _STABLE,
     "add_sketch_dimension": _STABLE,
     "add_spline": _STABLE,
+    "fully_define_sketch": _STABLE,
     "check_sketch_fully_defined": _STABLE,
     "create_sketch": _beta(
         "echoes a `sketch_name` you pass instead of SolidWorks' own name."

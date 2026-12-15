@@ -407,6 +407,7 @@ TOOL_HINTS: dict[str, ToolHints] = {
     "add_circle": _adds("Add Sketch Circle"),
     "add_rectangle": _adds("Add Sketch Rectangle"),
     "exit_sketch": _sets("Exit Sketch"),
+    "fully_define_sketch": _adds("Fully Define Sketch"),
     "check_sketch_fully_defined": _reads("Check Sketch Fully Defined"),
     "add_arc": _adds("Add Sketch Arc"),
     "add_spline": _adds("Add Sketch Spline"),

@@ -238,6 +238,7 @@ class MockSolidWorksAdapter(
         # component name. See ``_flatten_assembly_components`` for shape.
         # Empty means "use the canned default fixture" (see list_features).
         self._assembly_components: dict[str, dict[str, Any]] = {}
+        self._sketch_pending: dict[str, tuple[int, int]] = {}
         self._sketches: dict[str, str] = {}
         self._current_sketch: str | None = None
         # Sheet metal state per document key (see create_base_flange).
@@ -396,6 +397,7 @@ class MockSolidWorksAdapter(
         self._models.clear()
         self._modified_paths.clear()
         self._features.clear()
+        self._sketch_pending.clear()
         self._sketches.clear()
         self._current_sketch = None
         self._selection.clear()
@@ -4588,6 +4590,13 @@ class MockSolidWorksAdapter(
             execution_time=0.02,
         )
 
+    def _record_geometry(self, dimensions: int, relations: int = 0) -> None:
+        """Approximate missing dimensions and candidate relations per sketch."""
+        name = self._current_sketch
+        assert name is not None
+        dims, rels = self._sketch_pending.get(name, (0, 0))
+        self._sketch_pending[name] = (dims + dimensions, rels + relations)
+
     async def add_line(
         self, x1: float, y1: float, x2: float, y2: float
     ) -> AdapterResult[str]:
@@ -4612,6 +4621,7 @@ class MockSolidWorksAdapter(
 
         line_id = f"Line{random.randint(1000, 9999)}"
         self._sketch_entity_ids.add(line_id)
+        self._record_geometry(4)
         self._mark_modified()
         self._mock_lines[line_id] = [float(x1), float(y1), float(x2), float(y2)]
 
@@ -4645,6 +4655,7 @@ class MockSolidWorksAdapter(
 
         centerline_id = f"Centerline_{random.randint(1000, 9999)}"
         self._sketch_entity_ids.add(centerline_id)
+        self._record_geometry(4)
         self._mark_modified()
 
         return AdapterResult(
@@ -4700,6 +4711,7 @@ class MockSolidWorksAdapter(
 
         spline_id = f"Spline_{random.randint(1000, 9999)}"
         self._sketch_entity_ids.add(spline_id)
+        self._record_geometry(4)
         self._mark_modified()
 
         return AdapterResult(
@@ -4731,6 +4743,7 @@ class MockSolidWorksAdapter(
 
         circle_id = f"Circle{random.randint(1000, 9999)}"
         self._sketch_entity_ids.add(circle_id)
+        self._record_geometry(3)
         self._mark_modified()
 
         return AdapterResult(
@@ -4778,6 +4791,7 @@ class MockSolidWorksAdapter(
 
         arc_id = f"Arc_{random.randint(1000, 9999)}"
         self._sketch_entity_ids.add(arc_id)
+        self._record_geometry(5)
         self._mark_modified()
 
         return AdapterResult(
@@ -4810,6 +4824,7 @@ class MockSolidWorksAdapter(
 
         rect_id = f"Rectangle{random.randint(1000, 9999)}"
         self._sketch_entity_ids.add(rect_id)
+        self._record_geometry(4, 4)
         self._mark_modified()
 
         return AdapterResult(
@@ -4848,6 +4863,7 @@ class MockSolidWorksAdapter(
 
         ellipse_id = f"Ellipse_{random.randint(1000, 9999)}"
         self._sketch_entity_ids.add(ellipse_id)
+        self._record_geometry(5)
         self._mark_modified()
 
         return AdapterResult(
@@ -4886,6 +4902,7 @@ class MockSolidWorksAdapter(
         # sketch_circular_pattern / sketch_mirror / sketch_offset calls.
         polygon_id = f"Polygon_{len(self._sketch_entity_ids) + 1}"
         self._sketch_entity_ids.add(polygon_id)
+        self._record_geometry(4)
         self._mark_modified()
         _ = sides  # informational only; the sides count is no longer part of the ID
 
@@ -5240,6 +5257,52 @@ class MockSolidWorksAdapter(
             execution_time=self._delays["sketch_operation"] / 2,
         )
 
+    async def fully_define_sketch(
+        self,
+        sketch_name: str | None = None,
+        relations: bool = True,
+        dimensions: bool = True,
+        datum: str = "origin",
+    ) -> AdapterResult[dict[str, Any]]:
+        """Add constraints and report the change in sketch definition."""
+        if not self._current_model:
+            return AdapterResult(
+                status=AdapterResultStatus.ERROR, error="No active model"
+            )
+        name = sketch_name or self._current_sketch
+        if not name:
+            return AdapterResult(
+                status=AdapterResultStatus.ERROR, error="No active sketch"
+            )
+        if name not in self._sketches:
+            return AdapterResult(
+                status=AdapterResultStatus.ERROR, error=f"Sketch not found: {name}"
+            )
+        if self._current_sketch and self._current_sketch != name:
+            return AdapterResult(
+                status=AdapterResultStatus.ERROR, error="A different sketch is open"
+            )
+        if datum != "origin":
+            return AdapterResult(
+                status=AdapterResultStatus.ERROR, error="Sketch datum must be origin"
+            )
+        self._current_sketch = name
+        pending, inferred = self._sketch_pending.get(name, (0, 0))
+        added = pending if dimensions else 0
+        self._sketch_pending[name] = (
+            pending - added,
+            0 if relations or dimensions else inferred,
+        )
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data={
+                "state_before": "under_defined" if pending else "fully_defined",
+                "state_after": "under_defined" if pending - added else "fully_defined",
+                "relations_added": inferred if relations else 0,
+                "dimensions_added": added,
+            },
+        )
+
     async def check_sketch_fully_defined(
         self, sketch_name: str | None = None
     ) -> AdapterResult[dict[str, Any]]:
@@ -5260,7 +5323,12 @@ class MockSolidWorksAdapter(
         await asyncio.sleep(self._delays["sketch_operation"] / 3)
         self._operation_count += 1
 
-        resolved_name = sketch_name or self._current_sketch or "Sketch1"
+        resolved_name = (
+            sketch_name
+            or self._current_sketch
+            or next(reversed(self._sketches), "Sketch1")
+        )
+        defined = self._sketch_pending.get(resolved_name, (0, 0))[0] == 0
         if sketch_name and sketch_name not in self._sketches:
             return AdapterResult(
                 status=AdapterResultStatus.ERROR,
@@ -5271,10 +5339,10 @@ class MockSolidWorksAdapter(
             status=AdapterResultStatus.SUCCESS,
             data={
                 "sketch_name": resolved_name,
-                "is_fully_defined": True,
-                "definition_state": "fully_defined",
+                "is_fully_defined": defined,
+                "definition_state": "fully_defined" if defined else "under_defined",
                 "source": "mock",
-                "raw_status": True,
+                "raw_status": defined,
             },
             execution_time=self._delays["sketch_operation"] / 3,
         )

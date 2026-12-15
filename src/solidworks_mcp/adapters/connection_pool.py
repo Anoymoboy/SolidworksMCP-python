@@ -2521,6 +2521,21 @@ class ConnectionPoolAdapter(SolidWorksAdapter):
             ),
         )
 
+    async def fully_define_sketch(
+        self,
+        sketch_name: str | None = None,
+        relations: bool = True,
+        dimensions: bool = True,
+        datum: str = "origin",
+    ) -> AdapterResult[dict[str, Any]]:
+        """Add constraints and report the change in sketch definition."""
+        return await self._execute_with_pool(
+            "fully_define_sketch",
+            lambda adapter: adapter.fully_define_sketch(
+                sketch_name, relations, dimensions, datum
+            ),
+        )
+
     async def check_sketch_fully_defined(
         self, sketch_name: str | None = None
     ) -> AdapterResult[dict[str, Any]]:

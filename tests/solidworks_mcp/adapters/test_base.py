@@ -496,6 +496,7 @@ async def test_base_default_optional_methods_return_not_implemented_errors():
     """Concrete adapters inherit default error responses for optional APIs."""
     adapter = _DummyAdapter({})
 
+    assert (await adapter.fully_define_sketch()).is_error
     fully_defined = await adapter.check_sketch_fully_defined()
     assert fully_defined.is_error
     assert "not implemented" in (fully_defined.error or "").lower()

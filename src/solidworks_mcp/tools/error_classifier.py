@@ -171,6 +171,21 @@ DEFAULT_RULES: tuple[ErrorRule, ...] = (
         ),
     ),
     ErrorRule(
+        error_type="sketch_over_defined",
+        hint="Remove conflicting relations or dimensions before trying again.",
+        patterns=(r"sketch .* is over-defined",),
+    ),
+    ErrorRule(
+        error_type="sketch_definition_failed",
+        hint="Check the sketch name, close any other sketch and use the origin as datum.",
+        patterns=(
+            r"FullyDefineSketch",
+            r"Sketch not found:",
+            r"A different sketch is open",
+            r"Sketch datum must be origin",
+        ),
+    ),
+    ErrorRule(
         error_type="no_active_sketch",
         hint="Create or open a sketch first (create_sketch), then retry.",
         patterns=(r"no active sketch",),
