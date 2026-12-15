@@ -32,7 +32,8 @@
 | `save_file` | Saves the active document in place | IModelDoc2::Save3 |
 | `save_as` | Saves the active document to a new path/format | IModelDoc2::SaveAs4 |
 | `save_part` | Type-safe save with path validation for parts | IModelDoc2::Save3 |
-| `save_assembly` | Type-safe save with path validation + reference copy | IModelDoc2::Save3 / GetDependencies2 |
+| `save_assembly` | Save modified references silently and check open documents | IModelDoc2::Save3 / SaveAs4 / GetDependencies2 / GetSaveFlag |
+| `replace_references` | Validate and rewrite a closed document tree | ISldWorks::GetDocuments / GetDocumentDependencies2 / ReplaceReferencedDocument |
 | `get_file_properties` | Returns file metadata (simulated) | IModelDoc2::CustomPropertyManager |
 | `get_model_info` | Compact model context summary (type, config, feature count) | IModelDoc2 introspection |
 | `pack_and_go_assembly` | Copies assembly + all referenced parts to a new folder | IModelDocExtension::GetPackAndGo / SavePackAndGo |
@@ -559,8 +560,8 @@ Extends `IModelDoc2` for drawings: sheets, views, annotations, BOM tables, revis
 | `IPackAndGo::SetSaveToName` | Implemented | Internal |
 | `IPackAndGo::FlattenToSingleFolder` | Implemented | Internal |
 | `GetDependencies2` (fallback) | Implemented | `save_assembly` include_references |
-| Update file references (`ReplaceReferencedDocument`) | Implemented | `replace_reference` |
-| Find and repair broken references (`GetDocumentDependencies2`) | Implemented | `list_references` then `replace_reference` |
+| Update file references (`ReplaceReferencedDocument`) | Implemented | `replace_reference`, `replace_references` |
+| Find and repair broken references (`GetDocumentDependencies2`) | Implemented | `list_references` then `replace_reference` or `replace_references` |
 | `IModelDoc2::FileFindReferences` | **Missing** (Low) | List where-used |
 
 ---
@@ -769,7 +770,7 @@ refuses curved edges with the reason. `export_flat_pattern` writes the DXF.
 | Ordinate dimensions (drawing) | `IModelDocExtension::AddOrdinateDimension` | Drawing chain dims |
 | Hole callout (drawing) | `IModelDocExtension::AddHoleCallout` | Auto hole annotation |
 | BOM table | `IDrawingDoc::AddBomTable4` | Assembly documentation |
-| ~~Update file references~~ | `ISldWorks::ReplaceReferencedDocument` | Done: `replace_reference` |
+| ~~Update file references~~ | `ISldWorks::ReplaceReferencedDocument` | Done: `replace_reference`, `replace_references` |
 | 3D sketch | `ISketchManager::Insert3DSketch` | Space curves |
 | ~~Sketch text~~ | `IModelDoc2::InsertSketchText` | Done: `add_sketch_text` |
 | Sketch split | `ISketchManager::SketchSplit` | Split entity at a point |

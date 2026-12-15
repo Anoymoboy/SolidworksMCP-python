@@ -4578,6 +4578,10 @@ class MockSolidWorksAdapter(
             model.path = file_path
             model.name = file_path.replace("\\", "/").split("/")[-1]
             self._models[file_path] = model
+        if self._current_model.properties and self._current_model.properties.get(
+            "modified"
+        ):
+            self._current_model.properties["modified"] = False
         return AdapterResult(
             status=AdapterResultStatus.SUCCESS,
             data={"file_path": resolved_path, "saved": True},
@@ -5571,6 +5575,8 @@ class MockSolidWorksAdapter(
         await asyncio.sleep(0.1)  # Fast operation
         self._operation_count += 1
 
+        if self._current_model and self._current_model.properties is not None:
+            self._current_model.properties["modified"] = True
         tracked = self._mock_tracked_configs()
         if tracked is None:
             self._dimensions[name] = value
@@ -5824,6 +5830,10 @@ class MockSolidWorksAdapter(
         name = f"component-{len(self._components) + 1}"
         self._components.append(name)
         self._mark_modified()
+        if self._current_model and self._current_model.type == "Assembly":
+            self._mock_references.setdefault(self._current_model.path, []).append(
+                file_path
+            )
         matrix = _ct.rotation_matrix(turn or [0.0, 0.0, 0.0])
         origin = _ct.placement([x, y, z], matrix, anchor, _MOCK_CENTER_MM)
         self._component_placements[name] = (matrix, origin)
@@ -10181,6 +10191,86 @@ class MockSolidWorksAdapter(
         return AdapterResult(
             status=AdapterResultStatus.SUCCESS,
             data={"document": path, **_dr.describe(raw)},
+        )
+
+    async def replace_references(
+        self,
+        document_path: str,
+        replacements: list[dict[str, str]] | None = None,
+        folder_map: dict[str, str] | None = None,
+        all_levels: bool = False,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Use the same preflight and readback on the mock reference graph."""
+        import os
+
+        from .solidworks import document_references as dr
+
+        def dependencies(doc: str) -> list[str]:
+            return [
+                v
+                for path in self._mock_references.get(doc, [])
+                for v in (os.path.splitext(os.path.basename(path))[0], path)
+            ]
+
+        def replace(doc: str, old: str, new: str) -> bool:
+            self._mock_references[doc] = [
+                new if dr.same(path, old) else path
+                for path in self._mock_references[doc]
+            ]
+            return True
+
+        try:
+            data = dr.batch_replace(
+                document_path,
+                replacements,
+                folder_map,
+                all_levels,
+                {os.path.normcase(m.path) for m in self._models.values()},
+                dependencies,
+                replace,
+            )
+        except (ValueError, RuntimeError) as exc:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
+        return AdapterResult(status=AdapterResultStatus.SUCCESS, data=data)
+
+    async def save_assembly_references(
+        self, file_path: str | None = None
+    ) -> AdapterResult[dict[str, Any]]:
+        """Clear modified flags on the active assembly and loaded dependencies."""
+        model = self._current_model
+        if (
+            not model
+            or model.type != "Assembly"
+            or not (target := file_path or model.path)
+        ):
+            return AdapterResult(
+                status=AdapterResultStatus.ERROR,
+                error="save_references requires an active assembly and a path for its first save.",
+            )
+        saved = [target]
+        pending = [model.path]
+        seen = set()
+        while pending:
+            path = pending.pop()
+            if path in seen:
+                continue
+            seen.add(path)
+            pending.extend(self._mock_references.get(path, []))
+            doc = self._models.get(path)
+            if doc and doc.properties and doc.properties.get("modified"):
+                doc.properties["modified"] = False
+                if doc is not model:
+                    saved.append(path)
+        if file_path:
+            self._mock_references[target] = list(
+                self._mock_references.get(model.path, [])
+            )
+            self._models.pop(model.path, None)
+            model.path = target
+            self._models[target] = model
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data={"file_path": target, "saved_documents": saved, "warnings": 0},
         )
 
     async def replace_reference(
