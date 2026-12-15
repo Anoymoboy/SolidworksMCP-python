@@ -52,7 +52,8 @@ Then **stop and wait** for the user to paste the output.
 
 ## 4. Safety (non-negotiable)
 
-- Ask before the first live run of a session; never relaunch SolidWorks.
+- Ask before the first live run of a session. If SolidWorks goes bad, restart
+  it yourself (check for unsaved documents first).
 - One test per process, paced (`SW_TEST_PACE_SECONDS=8`), `-x`.
 - No exploratory or destructive probes against the user's live session.
 

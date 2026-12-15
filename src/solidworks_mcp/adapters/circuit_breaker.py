@@ -3163,6 +3163,16 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
 
     # Export operations
 
+    async def pack_and_go_assembly(
+        self, source_path: str, target_dir: str
+    ) -> AdapterResult[dict[str, Any]]:
+        """Pack and Go an assembly through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "pack_and_go_assembly",
+            lambda: self.adapter.pack_and_go_assembly(source_path, target_dir),
+            input_dict={"source_path": source_path, "target_dir": target_dir},
+        )
+
     async def export_image(self, payload: dict) -> AdapterResult[dict]:
         """Export viewport image through circuit breaker.
 

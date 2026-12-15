@@ -2,9 +2,9 @@
  "tools": {
   "total": 360,
   "by_level": {
-   "stable": 320,
+   "stable": 321,
    "beta": 21,
-   "experimental": 9,
+   "experimental": 8,
    "planned": 10
   },
   "list": [
@@ -1971,9 +1971,9 @@
    {
     "name": "pack_and_go_assembly",
     "family": "file_management",
-    "level": "experimental",
-    "reason": "not yet checked by a live test on real SolidWorks.",
-    "summary": "Copy an assembly and every part it references into one folder, with the references updated (SolidWorks Pack and Go)."
+    "level": "stable",
+    "reason": "",
+    "summary": "Copy an assembly and every file it uses, at every level, into one folder, with the copies pointing at each other (Pack and Go)."
    },
    {
     "name": "pattern_circular",
@@ -2533,11 +2533,11 @@
  "com": {
   "type_library": "83A33D31-27C5-11CE-BFD4-00400513BB57x0x34x0",
   "core": {
-   "covered": 403,
+   "covered": 401,
    "total": 2838
   },
   "api": {
-   "covered": 541,
+   "covered": 537,
    "total": 5985
   },
   "interfaces": [
@@ -2545,7 +2545,6 @@
     "name": "ISldWorks",
     "covered": [
      "ActivateDoc3",
-     "CloseAllDocuments",
      "CloseDoc",
      "Frame",
      "GetAddInObject",
@@ -2746,7 +2745,6 @@
      "SaveAs",
      "SaveAs2",
      "SaveAs3",
-     "SavePackAndGo",
      "SelectByID2",
      "SetUserPreferenceInteger",
      "SetUserPreferenceToggle"

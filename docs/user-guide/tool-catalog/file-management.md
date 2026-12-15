@@ -377,9 +377,11 @@ Save the active assembly in place, or as a new .sldasm, optionally copying the p
 
 Copy an assembly and every part it references into one folder, with the references updated (SolidWorks Pack and Go).
 
-The active assembly (or `source_path`) is opened, every referenced component is enumerated via the native SolidWorks IPackAndGo COM API, and all files are written into `target_dir` with internal paths rewritten so the copy opens without any dependency on the original file locations.
+Every file the assembly uses, at every level, is found on disk, copied into `target_dir`, and each copy's references are repointed to the other copies. The copy's references are then read back: every one must be a file in `target_dir`, so the copy opens with no dependency on the original locations. The originals are not changed.
 
-**Prerequisite:** SolidWorks running with the assembly loaded (or openable). `target_dir` must be writable.
+Files are copied as saved: the tool refuses while one of them is open with unsaved changes, or when one is missing. Two files with the same name (from different folders) become `name_2`, `name_3` and so on.
+
+**Prerequisite:** SolidWorks running; the assembly saved on disk. `target_dir` must be writable.
 
 **Parameters:**
 
@@ -405,22 +407,16 @@ The active assembly (or `source_path`) is opened, every referenced component is 
 | Field | Type | Description |
 |-------|------|-------------|
 | `status` | `str` | `"success"` or `"error"` |
-| `file_path` | `str` | Path to the copied root assembly file |
-| `copied_file_count` | `int` | Total number of files written |
+| `source_assembly` | `str` | The assembly packed |
+| `target_dir` | `str` | The folder written |
+| `source_files` | `list[str]` | Every file the assembly uses, the assembly first |
 | `copied_files` | `list[str]` | Absolute paths of every copied file |
-| `all_files_saved` | `bool` | `true` when every per-file save status is `swPackAndGoSaveStatus_Ok` (0) |
-| `save_status_warnings` | `list[str]` | Human-readable description of any non-zero per-file statuses (empty list on full success) |
+| `renamed` | `dict` | Original path to new file name, for files renamed to avoid a clash |
+| `relinked` | `int` | References repointed in the copies |
+| `references_checked` | `int` | References read back from the copies, all inside `target_dir` |
 | `preview_image` | `str?` | Path to the isometric PNG preview, or `null` if export was skipped or failed |
 
-**`swPackAndGoSaveStatus_e` reference** (values reported in `save_status_warnings`):
-
-| Code | Name | Meaning |
-|------|------|---------|
-| `0` | `Ok` | File was written successfully |
-| `2` | `FileAlreadyExist` | Target file already existed and was not overwritten |
-| `3` | `MissingSource` | Source reference file could not be found |
-
-All zeros in the per-file status array (`all_files_saved: true`) means SolidWorks confirmed every file was written successfully via its native Pack-and-Go engine.
+Measured live: a saved assembly of one part used twice packs into two files, and the copy's one reference reads back inside the new folder. SOLIDWORKS' own Pack and Go object lists only the top assembly through the API (pitfall #124), so this tool does not use it.
 
 ---
 

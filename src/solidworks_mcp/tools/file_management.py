@@ -1440,14 +1440,18 @@ async def register_file_management_tools(
     async def pack_and_go_assembly(
         input_data: PackAndGoInput | None = None,
     ) -> dict[str, Any]:
-        """Copy an assembly and every part it references into one folder, with the references updated (SolidWorks Pack and Go).
+        """Copy an assembly and every file it uses, at every level, into one folder, with the copies pointing at each other (Pack and Go).
 
-        Use it to hand over or archive an assembly as a self-contained folder. It
-        refuses a folder that already has files unless `overwrite` is on, and can add an
-        isometric PNG preview. Needs: the .sldasm on disk. Changes: writes the copies
-        into `target_dir`, creating it if needed. Returns: `source_assembly`,
-        `target_dir`, `copied_files`, `source_files`, `all_files_saved` and, with a
-        preview, `preview_image`.
+        Use it to hand over or archive an assembly as a self-contained folder. Files
+        are copied as saved: it refuses while one of them has unsaved changes, and
+        when a file is missing. Two files with the same name get `_2`, `_3`
+        (listed in `renamed`). Every copy's references are read back and must be
+        files in the folder. It refuses a folder that already has files unless
+        `overwrite` is on, and can add an isometric PNG preview. Needs: the .sldasm
+        on disk. Changes: writes the copies into `target_dir`, creating it if
+        needed; the originals are unchanged. Returns: `source_assembly`,
+        `target_dir`, `source_files`, `copied_files`, `renamed`, `relinked`,
+        `references_checked` and, with a preview, `preview_image`.
 
         Args:
             input_data: The copy. `source_path` (a .sldasm) and `target_dir` are

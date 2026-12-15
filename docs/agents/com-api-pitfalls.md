@@ -3304,6 +3304,22 @@ the line's own ends. Hide the sketch afterwards (`Select2` the sketch
 feature, `BlankSketch`); the axis keeps its place and a rebuild does not
 move it.
 
+## 124. Pack and Go through the API lists only the top assembly
+
+SOLIDWORKS 2025: `IModelDocExtension.GetPackAndGo()` (through a comtypes
+vtable bridge, and through IDispatch) gave `GetDocumentNamesCount() == 1`
+for a saved assembly of one part, even after resolving lightweight
+components and reopening; `SavePackAndGo` then copied the assembly alone,
+still pointing at the original part. `GetDocumentDependencies2` listed the
+part correctly. Build the copy instead: walk `GetDocumentDependencies2`
+level by level, copy the files, and `ReplaceReferencedDocument(copy, old,
+new)` on each closed copy.
+
+Reading the copy back: while an original with the same file name is open,
+`GetDocumentDependencies2` on the copy reports the open original's path,
+although the copy holds the new one. Close the originals and it reads the
+new path; opening the copy loads the part from the new folder.
+
 ## Operational: heavy documents can crash SolidWorks — throttle the loop
 
 Not a COM API pitfall, but it kills a batch run the same way: silently, mid-loop.
