@@ -25,7 +25,7 @@ async def test_a_wheel_turns_and_a_block_falls() -> None:
     made = await adapter.create_motion_study("Spin", 1.0, "-y")
     motor = await adapter.add_motion_motor(wheel, [20, 0, 5], 60)
     early = await adapter.get_motion_results([wheel])
-    ran = await adapter.run_motion_study()
+    ran = await adapter.run_motion_study(study="Spin")
     read = await adapter.get_motion_results([wheel, block, base], max_samples=6)
 
     assert made.data["gravity"]["direction"] == "-y"
@@ -195,6 +195,10 @@ async def test_a_mock_force() -> None:
 async def test_a_mock_torque_and_damper() -> None:
     adapter = await _assembly()
     base, wheel, block = (await adapter.list_components()).data
+    early_damper = await adapter.add_motion_damper(
+        base, [0, 30, 10], block, [0, 0, 10], 1
+    )
+    assert "has: none" in (early_damper.error or "")
     early = await adapter.add_motion_torque(wheel, [20, 0, 5], 1)
     await adapter.create_motion_study("Load", 1.0, None)
     torque = await adapter.add_motion_torque(wheel, [20, 0, 5], 0.001)
@@ -216,3 +220,15 @@ async def test_a_mock_torque_and_damper() -> None:
         ghost_damper.error or ""
     )
     assert ran.data["features"] == 2
+
+
+@pytest.mark.asyncio
+async def test_motion_needs_an_active_assembly() -> None:
+    adapter = MockSolidWorksAdapter({})
+    await adapter.connect()
+    motor = await adapter.add_motion_motor("wheel", [20, 0, 5], 60)
+    damper = await adapter.add_motion_damper(
+        "base", [0, 30, 10], "wheel", [0, 0, 10], 1
+    )
+    results = await adapter.get_motion_results(["wheel"])
+    assert motor.error == damper.error == results.error == "No active model"

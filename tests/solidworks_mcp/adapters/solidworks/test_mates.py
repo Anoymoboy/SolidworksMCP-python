@@ -530,3 +530,34 @@ def test_limit_requests_and_readback() -> None:
     assert mt.limits_of("distance", 0.03, 0.0, 0.0) is None
     limited = mt.describe({"type": 5, "value": 0.03, "min_var": -0.02, "max_var": 0.02})
     assert limited["limits"] == {"min": 10.0, "max": 50.0}
+
+
+@pytest.mark.asyncio
+async def test_sweep_rebuilds_and_restores_active_only(asm: _Mixin) -> None:
+    from unittest.mock import AsyncMock
+
+    doc = asm.currentModel
+    doc.distance.dim.by_config["PoseB"] = 0.08
+    asm.list_components = AsyncMock(
+        return_value=AdapterResult(
+            status=AdapterResultStatus.SUCCESS, data=["block-1", "block-2"]
+        )
+    )
+    observed = []
+
+    async def inspect(options: dict[str, Any]) -> AdapterResult:
+        assert options["coincident"]
+        observed.append((doc.position, doc.distance.Flipped))
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data={"interference_count": 0, "interferences": []},
+        )
+
+    asm.check_interference = inspect
+    result = await asm.sweep_mate("Distance1", 30, -10, 3)
+    assert result.is_success, result.error
+    assert observed == [(20, False), (0, False), (0, True)]
+    assert result.data["restored_value"] == 15
+    assert not doc.distance.Flipped
+    assert doc.distance.dim.by_config == {"Default": 0.015, "PoseB": 0.08}
+    assert doc.position == 5

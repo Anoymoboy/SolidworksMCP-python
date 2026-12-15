@@ -13,6 +13,8 @@ async def test_a_cycled_block() -> None:
     assert (await adapter.create_study("Static")).is_success
     assert (await adapter.create_study("Modes", "frequency")).is_success
     assert (await adapter.create_study("Fat", "fatigue")).is_success
+    missing = await adapter.add_fatigue_event("Static", 10, study="Absent")
+    assert "Absent" in (missing.error or "")
     short = await adapter.run_study()
     wrong = await adapter.add_fatigue_event("Static", 10, study="Static")
     modal = await adapter.add_fatigue_event("Modes", 10)

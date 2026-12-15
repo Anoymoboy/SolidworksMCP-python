@@ -3395,6 +3395,24 @@ class SolidWorksAdapter(ABC):
         """
         return self._not_implemented("add_exploded_view")
 
+    async def measure_clearance(
+        self, component_a: str, component_b: str | list[str]
+    ) -> AdapterResult[dict[str, Any]]:
+        """Find the nearest component and the two closest points in mm."""
+        return self._not_implemented("measure_clearance")
+
+    async def sweep_mate(
+        self,
+        name: str,
+        start: float,
+        end: float,
+        steps: int,
+        components: list[str] | None = None,
+        clearance_pairs: list[tuple[str, str]] | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Sample a mate in mm or degrees, then restore its value."""
+        return self._not_implemented("sweep_mate")
+
     async def list_mates(self) -> AdapterResult[dict[str, Any]]:
         """List the active assembly's mates.
 

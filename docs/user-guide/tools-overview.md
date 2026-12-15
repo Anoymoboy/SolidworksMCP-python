@@ -1,6 +1,6 @@
 # Tools Overview
 
-The SolidWorks MCP Server provides 357 specialized tools for CAD automation. This page is a navigation map, not a tutorial.
+The SolidWorks MCP Server provides 362 specialized tools for CAD automation. This page is a navigation map, not a tutorial.
 
 ## Read this first
 
@@ -21,7 +21,7 @@ The SolidWorks MCP Server provides 357 specialized tools for CAD automation. Thi
 
     Core 3D modeling operations including part creation, features, assemblies, and configurations.
 
-    [**45 tools available** :octicons-arrow-right-24:](#modeling-tools)
+    [**47 tools available** :octicons-arrow-right-24:](#modeling-tools)
 
 - :material-pencil:{ .lg .middle } **Sketching Tools**
 
@@ -157,7 +157,7 @@ The SolidWorks MCP Server provides 357 specialized tools for CAD automation. Thi
 
 | Category | Tool Count | Complexity Level | Primary Use Case |
 |----------|------------|------------------|------------------|
-| **Modeling** | 45 | High | Part/assembly creation and modification, mates listed, edited and deleted, exploded views (several per configuration), component patterns and mirrors |
+| **Modeling** | 47 | High | Part/assembly creation and modification, mates listed, edited and deleted, exploded views (several per configuration), component patterns and mirrors |
 | **Sketching** | 27 | Medium | 2D geometry and constraint management |
 | **Drawing** | 38 | Medium | Technical documentation creation |
 | **Drawing Analysis** | 8 | Medium | Quality assurance and compliance |
@@ -175,7 +175,7 @@ The SolidWorks MCP Server provides 357 specialized tools for CAD automation. Thi
 | **Configurations** | 17 | Medium | Variants of a part, dimension values per configuration, design tables, and equations, read back |
 | **Simulation** | 42 | High | Static, frequency, buckling, steady and transient thermal, fatigue and motion studies on parts and assemblies, internal flow, frames, contacts, bolts and pins, and changing a setup |
 
-**Total: 363 Tools**
+**Total: 365 Tools**
 
 ## Tool Design Principles
 
@@ -297,7 +297,7 @@ result = await batch_process_files(
 
 #### Development (All Tools)
 
-Full access to all 109 tools for local development.
+Full access to all 362 tools for local development.
 
 #### Restricted (74 Tools)
 
@@ -636,4 +636,4 @@ await export_stl(
     Ready to explore? Jump to any tool category above or check out the [Quick Start Guide](../getting-started/quickstart.md) for hands-on examples.
 
 !!! info "Development Status"
-    All 109 tools are implemented and ready for use. Documentation and examples are continuously being expanded.
+    Check the support level of each of the 362 tools before use. Documentation and examples are continuously being expanded.

@@ -307,6 +307,8 @@ SUPPORT_LEVELS: dict[str, Support] = {
     "set_exploded": _STABLE,
     "auto_explode": _STABLE,
     "add_exploded_view": _STABLE,
+    "measure_clearance": _UNCHECKED,
+    "sweep_mate": _UNCHECKED,
     "list_mates": _STABLE,
     "edit_mate": _STABLE,
     "delete_mate": _STABLE,

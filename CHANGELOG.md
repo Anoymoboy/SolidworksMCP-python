@@ -37,6 +37,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `clear_selection` verifies that nothing remains selected before export.
   `list_unsaved_documents` finds changed and never-saved files.
   `get_solidworks_health` reports memory, response time, document counts and modal dialogs.
+- `measure_clearance` finds the nearest assembly component and reports the
+  gap and closest points in mm. `sweep_mate` samples a distance or angle
+  mate, checks collisions and optional gaps, then restores the mate.
+  Both tools await live verification.
 
 - **Reference axis anywhere.** `create_axis` takes `through_mm` with a
   `reference`, `direction` or `to_mm`, builds the axis along a line in a
