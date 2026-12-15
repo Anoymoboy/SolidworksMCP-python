@@ -1,6 +1,6 @@
 # Tools Overview
 
-The SolidWorks MCP Server provides 366 specialized tools for CAD automation. This page is a navigation map, not a tutorial.
+The SolidWorks MCP Server provides 357 specialized tools for CAD automation. This page is a navigation map, not a tutorial.
 
 ## Read this first
 
@@ -21,7 +21,7 @@ The SolidWorks MCP Server provides 366 specialized tools for CAD automation. Thi
 
     Core 3D modeling operations including part creation, features, assemblies, and configurations.
 
-    [**46 tools available** :octicons-arrow-right-24:](#modeling-tools)
+    [**45 tools available** :octicons-arrow-right-24:](#modeling-tools)
 
 - :material-pencil:{ .lg .middle } **Sketching Tools**
 
@@ -99,7 +99,7 @@ The SolidWorks MCP Server provides 366 specialized tools for CAD automation. Thi
 
     ---
 
-    Check session health, find unsaved work and clear selections before export. Manage files, custom properties and references.
+    Check session health, find unsaved work and clear selections. Manage files, custom properties and references.
 
     [**26 tools available** :octicons-arrow-right-24:](tool-catalog/file-management.md)
 
@@ -157,8 +157,8 @@ The SolidWorks MCP Server provides 366 specialized tools for CAD automation. Thi
 
 | Category | Tool Count | Complexity Level | Primary Use Case |
 |----------|------------|------------------|------------------|
-| **Modeling** | 46 | High | Part/assembly creation and modification, mates listed, edited and deleted, exploded views (several per configuration), component patterns and mirrors |
-| **Sketching** | 27 | Medium | 2D geometry and constraint management |
+| **Modeling** | 48 | High | Part/assembly creation and modification, mates listed, edited and deleted, exploded views (several per configuration), component patterns and mirrors |
+| **Sketching** | 28 | Medium | 2D geometry and constraint management |
 | **Drawing** | 38 | Medium | Technical documentation creation |
 | **Drawing Analysis** | 8 | Medium | Quality assurance and compliance |
 | **Drawing Automation** | 7 | Medium | Model dimensions without overlaps, BOMs, sheet scale, A3 drawing packages, GD&T frames and datum tags |
@@ -175,7 +175,7 @@ The SolidWorks MCP Server provides 366 specialized tools for CAD automation. Thi
 | **Configurations** | 17 | Medium | Variants of a part, dimension values per configuration, design tables, and equations, read back |
 | **Simulation** | 42 | High | Static, frequency, buckling, steady and transient thermal, fatigue and motion studies on parts and assemblies, internal flow, frames, contacts, bolts and pins, and changing a setup |
 
-**Total: 366 Tools**
+**Total: 369 Tools**
 
 ## Tool Design Principles
 

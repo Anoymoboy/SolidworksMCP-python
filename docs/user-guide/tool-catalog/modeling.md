@@ -4,7 +4,7 @@ Create and manipulate SolidWorks parts, assemblies, and drawings. These are the 
 
 > **Prerequisite:** An active SolidWorks session. Most feature tools require an open Part document.
 
-**Total tools in this category: 46**
+**Total tools in this category: 48**
 
 ## Measured change
 
@@ -206,6 +206,48 @@ only, no entities or faces.
  "entity_b": "Right Plane", "mate_type": "angle", "angle": 30,
  "min_angle": 0, "max_angle": 120}
 ```
+
+---
+
+### `measure_clearance`
+
+In an active assembly, give `component_a` and either one instance name or
+a list in `component_b`. Use names from `list_components`. The result gives
+the nearest pair in `components`, the gap in `clearance_mm` and the two
+assembly XYZ positions in `point_a_mm` and `point_b_mm`.
+
+A zero gap sets `touching_or_overlapping`. Use `check_interference` to
+inspect overlap. When solids overlap there is no unique surface pair, so
+both points are null.
+
+```json
+{"component_a":"link-1","component_b":["base-1","cover-1"]}
+```
+
+---
+
+### `sweep_mate`
+
+Choose a distance or angle mate by `name` from `list_mates`. Give `start`
+and `end` in mm or degrees and `steps` from 2 to 100, including both ends.
+Angles must be above zero and at most 180 degrees. A negative distance
+temporarily flips the mate across all configurations. The dimension changes
+in the active configuration. The tool rebuilds after each edit, restores
+the original value and flip even on failure and checks the readback.
+
+```json
+{"name":"Distance1","start":30,"end":-10,"steps":5,
+ "components":["link-1","base-1"],"clearance_pairs":[["link-1","base-1"]]}
+```
+
+Omit `components` to check the whole assembly. Otherwise both members of a
+collision must be in the list. Optional `clearance_pairs` are measured
+independently. Each row in `steps` reports the value, interference count,
+pairs and clearances. Contact counts toward `first_collision`, which is
+null if no sample collides. `worst` gives the smallest requested gap, pair,
+value and one-based step, or null without measurements. Check `restored`
+and `restored_value`. A clear set of samples cannot rule out contact between
+poses. Mock mode uses axis-aligned 40 x 30 x 20 mm blocks.
 
 ---
 

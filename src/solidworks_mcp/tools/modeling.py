@@ -1130,6 +1130,43 @@ class SetExplodedInput(CompatInput):
     )
 
 
+class MeasureClearanceInput(CompatInput):
+    """Two component names or one against several."""
+
+    component_a: str = Field(min_length=1, description="Reference component instance")
+    component_b: str | list[str] = Field(
+        min_length=1, description="One or more other component instances"
+    )
+
+
+class SweepMateInput(CompatInput):
+    """Sample the active configuration, including both endpoints."""
+
+    name: str = Field(
+        min_length=1, description="Distance or angle mate from list_mates"
+    )
+    start: float = Field(
+        allow_inf_nan=False, description="First distance in mm or angle in degrees"
+    )
+    end: float = Field(
+        allow_inf_nan=False, description="Last distance in mm or angle in degrees"
+    )
+    steps: int = Field(
+        strict=True,
+        ge=2,
+        le=100,
+        description="Number of poses including both endpoints",
+    )
+    components: list[str] | None = Field(
+        default=None,
+        min_length=2,
+        description="Only count collisions within this group",
+    )
+    clearance_pairs: list[tuple[str, str]] | None = Field(
+        default=None, description="Component pairs to measure at every pose"
+    )
+
+
 class EditMateInput(CompatInput):
     """Input schema for changing a mate.
 
@@ -2546,6 +2583,65 @@ async def register_modeling_tools(
             "status": "success",
             "message": message,
             "mate": data,
+            "execution_time": result.execution_time,
+        }
+
+    @mcp.tool()
+    async def measure_clearance(input_data: MeasureClearanceInput) -> dict[str, Any]:
+        """Find the smallest gap from component_a to one or more component_b instances.
+
+        Read-only. Needs an active assembly. Returns the nearest pair and both closest
+        points in assembly mm. At zero use check_interference to check overlap.
+
+        Args:
+            input_data: Reference component and one or more other instances.
+        """
+        request = normalize_input(input_data, MeasureClearanceInput)
+        require_capability(
+            adapter,
+            "measure_clearance",
+            "The active adapter does not support measure_clearance.",
+        )
+        result = await adapter.measure_clearance(
+            request.component_a, request.component_b
+        )
+        require_success(result, context="Failed to measure clearance")
+        return {
+            "status": "success",
+            "message": f"Minimum clearance {(result.data or {}).get('clearance_mm')} mm",
+            "data": result.data,
+            "execution_time": result.execution_time,
+        }
+
+    @mcp.tool()
+    async def sweep_mate(input_data: SweepMateInput) -> dict[str, Any]:
+        """Sample a distance or angle mate in an assembly and restore it.
+
+        Changes: temporarily edits the mate and rebuilds at each step. Negative
+        distances temporarily flip the mate across configurations. Contact
+        counts as collision. Only sampled poses are checked. Returns steps,
+        worst measured gap, first_collision and restoration readback.
+
+        Args:
+            input_data: Mate name, endpoints in mm or degrees, 2 to 100 steps and optional component names and pairs.
+        """
+        request = normalize_input(input_data, SweepMateInput)
+        require_capability(
+            adapter, "sweep_mate", "The active adapter does not support sweep_mate."
+        )
+        result = await adapter.sweep_mate(
+            request.name,
+            request.start,
+            request.end,
+            request.steps,
+            request.components,
+            request.clearance_pairs,
+        )
+        require_success(result, context="Failed to sweep mate")
+        return {
+            "status": "success",
+            "message": f"Checked {request.steps} poses and restored {request.name}",
+            "data": result.data,
             "execution_time": result.execution_time,
         }
 

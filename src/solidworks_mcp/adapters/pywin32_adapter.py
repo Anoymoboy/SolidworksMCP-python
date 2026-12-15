@@ -2911,6 +2911,7 @@ class PyWin32Adapter(
         file_path: str,
         format_type: str,
         *,
+        selected_only: bool = False,
         stl_options: dict[str, Any] | None = None,
     ) -> AdapterResult[dict[str, float] | None]:
         """Export the current model to a file.
@@ -2918,6 +2919,7 @@ class PyWin32Adapter(
         Args:
             file_path (str): Path to the target file.
             format_type (str): The format type value.
+            selected_only: Keep and require a nonempty selection.
             stl_options: Validated STL settings for export and readback.
 
         Returns:
@@ -2931,6 +2933,11 @@ class PyWin32Adapter(
             return AdapterResult(
                 status=AdapterResultStatus.ERROR, error="No active model"
             )
+
+        from .solidworks.file_conversion import EMPTY_SELECTION, MODEL_FORMATS
+        from .solidworks.session_tools import clear_model_selection, selection_count
+
+        selection: dict[str, int] = {}
 
         def _export_operation() -> dict[str, float] | None:
             """Build internal export operation.
@@ -2966,15 +2973,25 @@ class PyWin32Adapter(
             resolved_path = os.path.abspath(file_path)
             os.makedirs(os.path.dirname(resolved_path), exist_ok=True)
 
-            if stl_options is None and os.path.exists(resolved_path):
-                self._attempt(lambda: os.remove(resolved_path))
-
             # Prefer swApp.ActiveDoc — more reliably typed than the late-bound
             # IDispatch reference stored in self.currentModel after OpenDoc6.
             # Use getattr so tests can pass a SimpleNamespace without ActiveDoc.
             target_doc = (
                 getattr(self.swApp, "ActiveDoc", None) if self.swApp else None
             ) or self.currentModel
+
+            if format_lower in MODEL_FORMATS:
+                count = selection_count(target_doc)
+                if selected_only:
+                    if not count:
+                        raise ValueError(EMPTY_SELECTION)
+                    selection["selection_count"] = count
+                else:
+                    clear_model_selection(target_doc)
+                    selection["selection_cleared"] = count
+
+            if stl_options is None and os.path.exists(resolved_path):
+                self._attempt(lambda: os.remove(resolved_path))
 
             # ----------------------------------------------------------------
             # STL export: use Extension.SaveAs2 + ISTLExportData
@@ -3038,7 +3055,10 @@ class PyWin32Adapter(
 
             return None
 
-        return self._handle_com_operation("export_file", _export_operation)
+        result = self._handle_com_operation("export_file", _export_operation)
+        if selection:
+            result.metadata = {**(result.metadata or {}), "export_selection": selection}
+        return result
 
     def _get_document_type(self) -> str:
         """Helper method to get document type.

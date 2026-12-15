@@ -308,6 +308,8 @@ SUPPORT_LEVELS: dict[str, Support] = {
     "set_exploded": _STABLE,
     "auto_explode": _STABLE,
     "add_exploded_view": _STABLE,
+    "measure_clearance": _STABLE,
+    "sweep_mate": _STABLE,
     "list_mates": _STABLE,
     "edit_mate": _STABLE,
     "delete_mate": _STABLE,
@@ -417,6 +419,7 @@ SUPPORT_LEVELS: dict[str, Support] = {
     "add_sketch_constraint": _STABLE,
     "add_sketch_dimension": _STABLE,
     "add_spline": _STABLE,
+    "fully_define_sketch": _STABLE,
     "check_sketch_fully_defined": _STABLE,
     "create_sketch": _beta(
         "echoes a `sketch_name` you pass instead of SolidWorks' own name."

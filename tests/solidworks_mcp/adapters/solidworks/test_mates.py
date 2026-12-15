@@ -625,3 +625,34 @@ def test_local_add_reads_new_feature(wrist: Any) -> None:
     assert result["readback"]["distance_mm"] == 15
     assert result["name"] == "Distance1"
     assert asm.currentModel is top
+
+
+@pytest.mark.asyncio
+async def test_sweep_rebuilds_and_restores_active_only(asm: _Mixin) -> None:
+    from unittest.mock import AsyncMock
+
+    doc = asm.currentModel
+    doc.distance.dim.by_config["PoseB"] = 0.08
+    asm.list_components = AsyncMock(
+        return_value=AdapterResult(
+            status=AdapterResultStatus.SUCCESS, data=["block-1", "block-2"]
+        )
+    )
+    observed = []
+
+    async def inspect(options: dict[str, Any]) -> AdapterResult:
+        assert options["coincident"]
+        observed.append((doc.position, doc.distance.Flipped))
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data={"interference_count": 0, "interferences": []},
+        )
+
+    asm.check_interference = inspect
+    result = await asm.sweep_mate("Distance1", 30, -10, 3)
+    assert result.is_success, result.error
+    assert observed == [(20, False), (0, False), (0, True)]
+    assert result.data["restored_value"] == 15
+    assert not doc.distance.Flipped
+    assert doc.distance.dim.by_config == {"Default": 0.015, "PoseB": 0.08}
+    assert doc.position == 5

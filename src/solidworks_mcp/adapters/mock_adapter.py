@@ -238,6 +238,7 @@ class MockSolidWorksAdapter(
         # component name. See ``_flatten_assembly_components`` for shape.
         # Empty means "use the canned default fixture" (see list_features).
         self._assembly_components: dict[str, dict[str, Any]] = {}
+        self._sketch_pending: dict[str, tuple[int, int]] = {}
         self._sketches: dict[str, str] = {}
         self._current_sketch: str | None = None
         # Sheet metal state per document key (see create_base_flange).
@@ -399,6 +400,7 @@ class MockSolidWorksAdapter(
         self._models.clear()
         self._modified_paths.clear()
         self._features.clear()
+        self._sketch_pending.clear()
         self._sketches.clear()
         self._current_sketch = None
         self._selection.clear()
@@ -3308,9 +3310,13 @@ class MockSolidWorksAdapter(
         defaulted = entry["mesh"] is None
         if defaulted:
             await self.mesh_study(study=entry["name"])
-        e, _nu, yld = self._MOCK_MATERIAL_PROPERTIES.get(
-            material or "", (200000.0, 0.3, 250.0)
-        )
+        props = None
+        e, yld = 200000.0, 250.0
+        if material and not self._mock_is_assembly():
+            assigned = await self.get_material_properties()
+            props = (assigned.data or {}).get("properties", {})
+            e = props.get("elastic_modulus_mpa") or e
+            yld = props.get("yield_strength_mpa")
         force = sum(load["force_n"] for load in entry["loads"])
         stress = force / 100.0
         stretch = force * 10.0 / (e * 100.0)
@@ -3324,6 +3330,7 @@ class MockSolidWorksAdapter(
             total = [sum(load["vector"][k] for load in remote) for k in range(3)]
             reactions = [1.0, *(-c for c in total), 0.0, 0.0, 0.0, 0.0, 0.0]
         entry["results"] = {
+            "properties": props,
             "reactions": reactions,
             "ux": (1, -stretch, 2, 0.0),
             "uy": (3, -stretch * 0.01, 4, stretch * 0.01),
@@ -3441,7 +3448,7 @@ class MockSolidWorksAdapter(
         self, study: str | None = None, reactions: bool = True
     ) -> AdapterResult[dict[str, Any]]:
         """Mock results of a solved study."""
-        from .solidworks.simulation import results_payload
+        from .solidworks.simulation import add_material_factors, results_payload
         from .solidworks.simulation_modes import buckling_payload, frequency_payload
 
         failure = self._mock_study_doc_check("get_study_results")
@@ -3559,6 +3566,7 @@ class MockSolidWorksAdapter(
                 )
                 for i, name in enumerate(self._components)
             ]
+        add_material_factors(payload, raw["properties"])
         return AdapterResult(
             status=AdapterResultStatus.SUCCESS,
             data={"study": entry["name"], "study_type": "static", **payload},
@@ -4600,6 +4608,13 @@ class MockSolidWorksAdapter(
             execution_time=0.02,
         )
 
+    def _record_geometry(self, dimensions: int, relations: int = 0) -> None:
+        """Approximate missing dimensions and candidate relations per sketch."""
+        name = self._current_sketch
+        assert name is not None
+        dims, rels = self._sketch_pending.get(name, (0, 0))
+        self._sketch_pending[name] = (dims + dimensions, rels + relations)
+
     async def add_line(
         self, x1: float, y1: float, x2: float, y2: float
     ) -> AdapterResult[str]:
@@ -4624,6 +4639,7 @@ class MockSolidWorksAdapter(
 
         line_id = f"Line{random.randint(1000, 9999)}"
         self._sketch_entity_ids.add(line_id)
+        self._record_geometry(4)
         self._mark_modified()
         self._mock_lines[line_id] = [float(x1), float(y1), float(x2), float(y2)]
 
@@ -4657,6 +4673,7 @@ class MockSolidWorksAdapter(
 
         centerline_id = f"Centerline_{random.randint(1000, 9999)}"
         self._sketch_entity_ids.add(centerline_id)
+        self._record_geometry(4)
         self._mark_modified()
 
         return AdapterResult(
@@ -4712,6 +4729,7 @@ class MockSolidWorksAdapter(
 
         spline_id = f"Spline_{random.randint(1000, 9999)}"
         self._sketch_entity_ids.add(spline_id)
+        self._record_geometry(4)
         self._mark_modified()
 
         return AdapterResult(
@@ -4743,6 +4761,7 @@ class MockSolidWorksAdapter(
 
         circle_id = f"Circle{random.randint(1000, 9999)}"
         self._sketch_entity_ids.add(circle_id)
+        self._record_geometry(3)
         self._mark_modified()
 
         return AdapterResult(
@@ -4790,6 +4809,7 @@ class MockSolidWorksAdapter(
 
         arc_id = f"Arc_{random.randint(1000, 9999)}"
         self._sketch_entity_ids.add(arc_id)
+        self._record_geometry(5)
         self._mark_modified()
 
         return AdapterResult(
@@ -4822,6 +4842,7 @@ class MockSolidWorksAdapter(
 
         rect_id = f"Rectangle{random.randint(1000, 9999)}"
         self._sketch_entity_ids.add(rect_id)
+        self._record_geometry(4, 4)
         self._mark_modified()
 
         return AdapterResult(
@@ -4860,6 +4881,7 @@ class MockSolidWorksAdapter(
 
         ellipse_id = f"Ellipse_{random.randint(1000, 9999)}"
         self._sketch_entity_ids.add(ellipse_id)
+        self._record_geometry(5)
         self._mark_modified()
 
         return AdapterResult(
@@ -4898,6 +4920,7 @@ class MockSolidWorksAdapter(
         # sketch_circular_pattern / sketch_mirror / sketch_offset calls.
         polygon_id = f"Polygon_{len(self._sketch_entity_ids) + 1}"
         self._sketch_entity_ids.add(polygon_id)
+        self._record_geometry(4)
         self._mark_modified()
         _ = sides  # informational only; the sides count is no longer part of the ID
 
@@ -5252,6 +5275,52 @@ class MockSolidWorksAdapter(
             execution_time=self._delays["sketch_operation"] / 2,
         )
 
+    async def fully_define_sketch(
+        self,
+        sketch_name: str | None = None,
+        relations: bool = True,
+        dimensions: bool = True,
+        datum: str = "origin",
+    ) -> AdapterResult[dict[str, Any]]:
+        """Add constraints and report the change in sketch definition."""
+        if not self._current_model:
+            return AdapterResult(
+                status=AdapterResultStatus.ERROR, error="No active model"
+            )
+        name = sketch_name or self._current_sketch
+        if not name:
+            return AdapterResult(
+                status=AdapterResultStatus.ERROR, error="No active sketch"
+            )
+        if name not in self._sketches:
+            return AdapterResult(
+                status=AdapterResultStatus.ERROR, error=f"Sketch not found: {name}"
+            )
+        if self._current_sketch and self._current_sketch != name:
+            return AdapterResult(
+                status=AdapterResultStatus.ERROR, error="A different sketch is open"
+            )
+        if datum != "origin":
+            return AdapterResult(
+                status=AdapterResultStatus.ERROR, error="Sketch datum must be origin"
+            )
+        self._current_sketch = name
+        pending, inferred = self._sketch_pending.get(name, (0, 0))
+        added = pending if dimensions else 0
+        self._sketch_pending[name] = (
+            pending - added,
+            0 if relations or dimensions else inferred,
+        )
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data={
+                "state_before": "under_defined" if pending else "fully_defined",
+                "state_after": "under_defined" if pending - added else "fully_defined",
+                "relations_added": inferred if relations else 0,
+                "dimensions_added": added,
+            },
+        )
+
     async def check_sketch_fully_defined(
         self, sketch_name: str | None = None
     ) -> AdapterResult[dict[str, Any]]:
@@ -5272,7 +5341,12 @@ class MockSolidWorksAdapter(
         await asyncio.sleep(self._delays["sketch_operation"] / 3)
         self._operation_count += 1
 
-        resolved_name = sketch_name or self._current_sketch or "Sketch1"
+        resolved_name = (
+            sketch_name
+            or self._current_sketch
+            or next(reversed(self._sketches), "Sketch1")
+        )
+        defined = self._sketch_pending.get(resolved_name, (0, 0))[0] == 0
         if sketch_name and sketch_name not in self._sketches:
             return AdapterResult(
                 status=AdapterResultStatus.ERROR,
@@ -5283,10 +5357,10 @@ class MockSolidWorksAdapter(
             status=AdapterResultStatus.SUCCESS,
             data={
                 "sketch_name": resolved_name,
-                "is_fully_defined": True,
-                "definition_state": "fully_defined",
+                "is_fully_defined": defined,
+                "definition_state": "fully_defined" if defined else "under_defined",
                 "source": "mock",
-                "raw_status": True,
+                "raw_status": defined,
             },
             execution_time=self._delays["sketch_operation"] / 3,
         )
@@ -5471,6 +5545,7 @@ class MockSolidWorksAdapter(
         file_path: str,
         format_type: str,
         *,
+        selected_only: bool = False,
         stl_options: dict[str, Any] | None = None,
     ) -> AdapterResult[dict[str, float] | None]:
         """Mock exporting a file.
@@ -5478,6 +5553,7 @@ class MockSolidWorksAdapter(
         Args:
             file_path (str): Path to the target file.
             format_type (str): The format type value.
+            selected_only: Keep and require a nonempty selection.
             stl_options: Validated STL settings for export and readback.
 
         Returns:
@@ -5487,6 +5563,24 @@ class MockSolidWorksAdapter(
             return AdapterResult(
                 status=AdapterResultStatus.ERROR, error="No active model"
             )
+
+        from .solidworks.file_conversion import EMPTY_SELECTION, MODEL_FORMATS
+
+        metadata: dict[str, Any] = {
+            "exported_format": format_type,
+            "file_path": file_path,
+        }
+        if format_type.lower() in MODEL_FORMATS:
+            count = len(self._selection)
+            if selected_only:
+                if not count:
+                    return AdapterResult(
+                        status=AdapterResultStatus.ERROR, error=EMPTY_SELECTION
+                    )
+                metadata["export_selection"] = {"selection_count": count}
+            else:
+                await self.clear_selection()
+                metadata["export_selection"] = {"selection_cleared": count}
 
         # Simulate export time based on format
         export_times = {
@@ -5538,7 +5632,7 @@ class MockSolidWorksAdapter(
             status=AdapterResultStatus.SUCCESS,
             data=measurements,
             execution_time=delay,
-            metadata={"exported_format": format_type, "file_path": file_path},
+            metadata=metadata,
         )
 
     def _written_size(self, path: str) -> int | None:
@@ -10010,6 +10104,11 @@ class MockSolidWorksAdapter(
         await asyncio.sleep(self._delays["model_operation"])
         options = params if isinstance(params, dict) else {}
 
+        if len(self._components) >= 2 and self._mates and options.get("coincident"):
+            from .solidworks.clearance import mock_interference
+
+            return mock_interference(self, options)
+
         if len(self._components) < 2:
             return AdapterResult(
                 status=AdapterResultStatus.ERROR,
@@ -10969,6 +11068,28 @@ class MockSolidWorksAdapter(
                 error=_mt.unknown_mate(name, [m["name"] for m in mates]),
             )
         return found
+
+    async def measure_clearance(
+        self, component_a: str, component_b: str | list[str]
+    ) -> AdapterResult[dict[str, Any]]:
+        """Find the nearest component and the two closest points in mm."""
+        from .solidworks.clearance import mock_measure
+
+        return await mock_measure(self, component_a, component_b)
+
+    async def sweep_mate(
+        self,
+        name: str,
+        start: float,
+        end: float,
+        steps: int,
+        components: list[str] | None = None,
+        clearance_pairs: list[tuple[str, str]] | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Sample a mate in mm or degrees, then restore its value."""
+        from .solidworks.clearance import sweep
+
+        return await sweep(self, name, start, end, steps, components, clearance_pairs)
 
     async def list_mates(
         self, subassembly: str | None = None

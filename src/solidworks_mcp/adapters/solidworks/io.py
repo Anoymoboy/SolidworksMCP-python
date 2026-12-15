@@ -13,7 +13,7 @@ from .. import sw_type_info as _sw_type_info
 from ..base import AdapterResult, AdapterResultStatus, MassProperties, SolidWorksModel
 from .dialog_watch import solidworks_dialogs
 from .face_selection import mate_entity_label
-from .session_tools import process_memory
+from .session_tools import clear_model_selection, process_memory
 
 try:
     import pythoncom
@@ -2310,14 +2310,8 @@ class SolidWorksIOMixin:
             model = _sw_type_info.flagged(adapter.swApp.ActiveDoc, "IModelDoc2")
             if model is None:
                 raise RuntimeError("No active document")
-            model.ClearSelection2(True)
-            manager = _sw_type_info.flagged(model.SelectionManager, "ISelectionMgr")
-            count = manager.GetSelectedObjectCount2(-1)
-            if count != 0:
-                raise RuntimeError(
-                    f"Selection did not clear (remaining count: {count})"
-                )
-            return {"selection_count": count}
+            clear_model_selection(model)
+            return {"selection_count": 0}
 
         return cast(
             AdapterResult[dict[str, Any]],

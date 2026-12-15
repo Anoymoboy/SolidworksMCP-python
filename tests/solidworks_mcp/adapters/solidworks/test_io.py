@@ -1835,6 +1835,10 @@ class TestPyWin32AdapterBranches:
 
         model = SimpleNamespace(
             Save=Mock(),
+            ClearSelection2=Mock(),
+            SelectionManager=SimpleNamespace(
+                GetSelectedObjectCount2=Mock(return_value=0)
+            ),
             Save3=Mock(return_value=False),
             SaveAs3=Mock(return_value=False),
             Parameter=Mock(return_value=None),
@@ -2675,6 +2679,10 @@ class TestPyWin32AdapterBranches:
         out_file = tmp_path / "missing_ext.stl"
 
         target_doc = SimpleNamespace(
+            ClearSelection2=Mock(),
+            SelectionManager=SimpleNamespace(
+                GetSelectedObjectCount2=Mock(return_value=0)
+            ),
             ResolveAllLightweightComponents=Mock(),
             Extension=None,
         )
@@ -2695,6 +2703,10 @@ class TestPyWin32AdapterBranches:
 
         extension = SimpleNamespace(SaveAs2=Mock())
         target_doc = SimpleNamespace(
+            ClearSelection2=Mock(),
+            SelectionManager=SimpleNamespace(
+                GetSelectedObjectCount2=Mock(return_value=0)
+            ),
             ResolveAllLightweightComponents=Mock(),
             Extension=extension,
             SaveAs3=Mock(),
@@ -2729,6 +2741,10 @@ class TestPyWin32AdapterBranches:
 
         extension = SimpleNamespace(SaveAs2=Mock())
         target_doc = SimpleNamespace(
+            ClearSelection2=Mock(),
+            SelectionManager=SimpleNamespace(
+                GetSelectedObjectCount2=Mock(return_value=0)
+            ),
             ResolveAllLightweightComponents=Mock(),
             Extension=extension,
             SaveAs3=Mock(),
@@ -2766,7 +2782,13 @@ class TestPyWin32AdapterBranches:
             out_file.write_text("ok", encoding="utf-8")
             return False
 
-        target_doc = SimpleNamespace(SaveAs3=Mock(side_effect=_saveas3))
+        target_doc = SimpleNamespace(
+            ClearSelection2=Mock(),
+            SelectionManager=SimpleNamespace(
+                GetSelectedObjectCount2=Mock(return_value=0)
+            ),
+            SaveAs3=Mock(side_effect=_saveas3),
+        )
         adapter.currentModel = target_doc
         adapter.swApp = SimpleNamespace(ActiveDoc=target_doc)
 
@@ -4524,3 +4546,50 @@ async def test_add_mate_runs_on_child_only(monkeypatch: pytest.MonkeyPatch) -> N
     child.AddMate5.assert_called_once()
     child.Save3.assert_called_once()
     top.EditRebuild3.assert_called_once()
+
+
+@pytest.mark.parametrize(
+    "fmt",
+    ["step", "iges", "parasolid", "sat", "amf", "3mf", "ifc", "vda", "glb", "gltf"],
+)
+async def test_model_export_selection(monkeypatch, tmp_path, fmt):
+    adapter = _build_adapter(monkeypatch)
+    path = tmp_path / f"model.{fmt}"
+    path.write_bytes(b"existing")
+    selected = ["body", "component"]
+    count = Mock(side_effect=lambda mark: len(selected))
+    doc = SimpleNamespace(
+        SelectionManager=SimpleNamespace(GetSelectedObjectCount2=count),
+        ClearSelection2=Mock(),
+        SaveAs3=Mock(return_value=True),
+    )
+    adapter.currentModel = object()
+    adapter.swApp = SimpleNamespace(ActiveDoc=doc)
+
+    failed = await adapter.export_file(str(path), fmt)
+    assert failed.is_error and "Selection did not clear" in failed.error
+    assert path.read_bytes() == b"existing"
+    doc.SaveAs3.assert_not_called()
+    doc.ClearSelection2.assert_called_once_with(True)
+    doc.ClearSelection2.reset_mock()
+    kept = await adapter.export_file(str(path), fmt, selected_only=True)
+    assert kept.is_success, kept.error
+    assert kept.metadata["export_selection"] == {"selection_count": 2}
+    doc.ClearSelection2.assert_not_called()
+
+    doc.ClearSelection2.side_effect = lambda all_marks: selected.clear()
+
+    def save(*args):
+        assert not selected
+        path.write_bytes(b"whole")
+        return True
+
+    doc.SaveAs3.side_effect = save
+    whole = await adapter.export_file(str(path), fmt)
+    assert whole.is_success, whole.error
+    assert whole.metadata["export_selection"] == {"selection_cleared": 2}
+    empty = await adapter.export_file(str(path), fmt, selected_only=True)
+    assert empty.is_error and "selected_only requires" in empty.error
+    assert path.read_bytes() == b"whole"
+    assert doc.SaveAs3.call_count == 2
+    assert all(call.args == (-1,) for call in count.call_args_list)

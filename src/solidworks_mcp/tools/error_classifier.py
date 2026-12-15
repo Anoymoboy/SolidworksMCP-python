@@ -90,6 +90,11 @@ DEFAULT_RULES: tuple[ErrorRule, ...] = (
         ),
         patterns=(r"solidworks opened a dialog during",),
     ),
+    ErrorRule(
+        error_type=INVALID_INPUT,
+        hint="Omit strength_mpa or choose a static study with solid bodies.",
+        patterns=(r"strength_mpa requires a static study",),
+    ),
     # Before not_supported: its "not available" pattern would also match.
     ErrorRule(
         error_type="flow_simulation_unavailable",
@@ -168,6 +173,21 @@ DEFAULT_RULES: tuple[ErrorRule, ...] = (
         patterns=(
             r"(requires|needs) an? (active )?(part|assembly|drawing)"
             r"( or (part|assembly|drawing))? document",
+        ),
+    ),
+    ErrorRule(
+        error_type="sketch_over_defined",
+        hint="Remove conflicting relations or dimensions before trying again.",
+        patterns=(r"sketch .* is over-defined",),
+    ),
+    ErrorRule(
+        error_type="sketch_definition_failed",
+        hint="Check the sketch name, close any other sketch and use the origin as datum.",
+        patterns=(
+            r"FullyDefineSketch",
+            r"Sketch not found:",
+            r"A different sketch is open",
+            r"Sketch datum must be origin",
         ),
     ),
     ErrorRule(
@@ -1663,6 +1683,20 @@ DEFAULT_RULES: tuple[ErrorRule, ...] = (
         ),
     ),
     ErrorRule(
+        error_type=INVALID_INPUT,
+        hint="Use distinct names from list_components and a distance or angle from list_mates. Give 2 to 100 steps.",
+        patterns=(r"Invalid clearance or sweep",),
+    ),
+    ErrorRule(
+        error_type=OPERATION_FAILED,
+        hint="Check the mate value and flip with list_mates before moving anything else. Resolve components and rebuild the assembly.",
+        patterns=(
+            r"Clearance unavailable",
+            r"Mate sweep failed",
+            r"Mate restoration failed",
+        ),
+    ),
+    ErrorRule(
         error_type="not_found",
         hint="Use a mate name list_mates reports, e.g. 'Distance1'.",
         patterns=(r"No mate named .* in the assembly",),
@@ -2286,6 +2320,11 @@ DEFAULT_RULES: tuple[ErrorRule, ...] = (
         error_type="stl_export_failed",
         hint="Check the STL export preferences and the output file before retrying.",
         patterns=(r"STL preference", r"STL readback failed"),
+    ),
+    ErrorRule(
+        error_type=INVALID_INPUT,
+        hint="Select an entity or omit selected_only to export the whole model.",
+        patterns=(r"selected_only requires at least one selected entity",),
     ),
     ErrorRule(
         error_type="selection_not_cleared",
