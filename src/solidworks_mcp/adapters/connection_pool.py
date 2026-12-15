@@ -3274,6 +3274,32 @@ class ConnectionPoolAdapter(SolidWorksAdapter):
             "add_exploded_view", lambda adapter: adapter.add_exploded_view()
         )
 
+    async def measure_clearance(
+        self, component_a: str, component_b: str | list[str]
+    ) -> AdapterResult[dict[str, Any]]:
+        """Find the nearest component and the two closest points in mm."""
+        return await self._execute_with_pool(
+            "measure_clearance",
+            lambda adapter: adapter.measure_clearance(component_a, component_b),
+        )
+
+    async def sweep_mate(
+        self,
+        name: str,
+        start: float,
+        end: float,
+        steps: int,
+        components: list[str] | None = None,
+        clearance_pairs: list[tuple[str, str]] | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Sample a mate in mm or degrees, then restore its value."""
+        return await self._execute_with_pool(
+            "sweep_mate",
+            lambda adapter: adapter.sweep_mate(
+                name, start, end, steps, components, clearance_pairs
+            ),
+        )
+
     async def list_mates(self) -> AdapterResult[dict[str, Any]]:
         """list_mates using pool."""
         return await self._execute_with_pool(
