@@ -2533,11 +2533,11 @@
  "com": {
   "type_library": "83A33D31-27C5-11CE-BFD4-00400513BB57x0x34x0",
   "core": {
-   "covered": 401,
+   "covered": 407,
    "total": 2838
   },
   "api": {
-   "covered": 537,
+   "covered": 540,
    "total": 5985
   },
   "interfaces": [
@@ -2559,6 +2559,8 @@
      "GetMathUtility",
      "GetModeler",
      "GetOpenDocumentByName",
+     "GetUserPreferenceDoubleValue",
+     "GetUserPreferenceIntegerValue",
      "GetUserPreferenceStringValue",
      "GetUserPreferenceToggle",
      "LoadAddIn",
@@ -2571,6 +2573,7 @@
      "ReplaceReferencedDocument",
      "RevisionNumber",
      "RunMacro2",
+     "SetUserPreferenceDoubleValue",
      "SetUserPreferenceIntegerValue",
      "SetUserPreferenceToggle"
     ],
@@ -2631,6 +2634,8 @@
      "GetSaveFlag",
      "GetTitle",
      "GetType",
+     "GetUserPreferenceDoubleValue",
+     "GetUserPreferenceIntegerValue",
      "GetUserPreferenceStringValue",
      "GetUserPreferenceToggle",
      "GraphicsRedraw2",
@@ -2693,6 +2698,7 @@
      "SetDisplayWhenAdded",
      "SetSaveFlag",
      "SetTitle2",
+     "SetUserPreferenceDoubleValue",
      "SetUserPreferenceIntegerValue",
      "SetUserPreferenceToggle",
      "ShowConfiguration2",
