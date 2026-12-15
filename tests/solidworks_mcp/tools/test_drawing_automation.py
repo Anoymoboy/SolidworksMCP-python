@@ -363,3 +363,17 @@ async def test_docstrings_follow_the_tool_standard(
     doc = (await _tool(mcp_server, tool)).__doc__ or ""
     for section in ("Args:", "Returns:"):
         assert section in doc, (tool, section)
+
+
+@pytest.mark.asyncio
+async def test_import_by_owner_and_mark(
+    mcp_server, mock_adapter, mock_config, tmp_path
+):
+    await register_drawing_automation_tools(mcp_server, mock_adapter, mock_config)
+    await _drawing_with_views(mock_adapter, tmp_path)
+    insert = await _tool(mcp_server, "insert_model_dimensions")
+    result = await insert({"features": ["Sketch1"], "marked_only": True})
+    data = result["data"]
+    assert len(data["inserted_names"]) == len(data["views"]) == data["removed_count"]
+    assert all(n.endswith("@Sketch1") for n in data["inserted_names"])
+    assert (await insert({"features": []}))["error_type"] == "invalid_input"

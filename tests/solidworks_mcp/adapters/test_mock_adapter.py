@@ -2241,6 +2241,31 @@ async def test_mock_member_cut_list_and_current_drawing_sheet() -> None:
     assert (await adapter.list_sheets()).data["current"] == "Rail"
 
 
+async def test_document_commands_require_a_connection():
+    adapter = MockSolidWorksAdapter({})
+    for command in (
+        adapter.create_assembly,
+        adapter.create_drawing,
+        adapter.list_open_documents,
+    ):
+        assert (await command()).error == "Not connected to SolidWorks"
+
+
+@pytest.mark.asyncio
+async def test_model_commands_before_opening_a_document():
+    adapter = MockSolidWorksAdapter({})
+    await adapter.connect()
+    assert (
+        await adapter.create_extrusion(ExtrusionParameters(depth=10))
+    ).error == "No active model"
+    assert (await adapter.add_centerline(0, 0, 10, 10)).error == "No active sketch"
+    assert (await adapter.check_sketch_fully_defined()).error == "No active model"
+    assert (await adapter.export_image({})).error == "No active model"
+    assert (await adapter.get_flow_results()).error == "No active model"
+    assert (await adapter.get_flow_field()).error == "No active model"
+    assert not (await adapter.auto_explode()).is_success
+
+
 @pytest.mark.asyncio
 async def test_mock_restart_reopens_saved_documents() -> None:
     adapter = MockSolidWorksAdapter({})

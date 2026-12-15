@@ -178,7 +178,7 @@ def rows(adapter: Any) -> list[dict[str, Any]]:
     return found
 
 
-def position_mm(adapter: Any, ann: Any) -> list[float] | None:
+def read_position_mm(adapter: Any, ann: Any) -> list[float] | None:
     """Where an annotation sits on the sheet, mm."""
     point = adapter._attempt(lambda: list(ann.GetPosition()), default=None)
     if not point or len(point) < 2:
@@ -203,7 +203,7 @@ def read_back(adapter: Any, row: dict[str, Any]) -> dict[str, Any]:
         "view": row["view"],
         "name": row["name"],
         "type": row["type"],
-        "position_mm": position_mm(adapter, ann),
+        "position_mm": read_position_mm(adapter, ann),
     }
     if row["kind"] == NOTE:
         note = _specific(adapter, ann, "INote")
@@ -249,6 +249,11 @@ class SolidWorksDrawingAnnotationsMixin:
         def _edit() -> dict[str, Any]:
             row = find(rows(self), request["name"], request["view"])
             ann = row["handle"]
+            old = (
+                read_position_mm(self, ann)
+                if request["position_mm"] is not None
+                else None
+            )
             if request["text"] is not None:
                 if row["kind"] != NOTE:
                     raise ValueError(
@@ -276,6 +281,8 @@ class SolidWorksDrawingAnnotationsMixin:
                 if not self._attempt(lambda: ann.SetPosition2(x, y, 0.0), False):
                     raise RuntimeError(f"SOLIDWORKS did not move {row['name']}.")
             reply = read_back(self, row)
+            if request["position_mm"] is not None:
+                reply.update(old_position_mm=old, new_position_mm=reply["position_mm"])
             mismatched = [
                 part
                 for part, value in request["dimension_text"].items()

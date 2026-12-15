@@ -1906,16 +1906,20 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
         kind: str,
         points_mm: list[list[float]],
         offset_mm: float = 10.0,
+        arc_condition: str | list[str] | None = None,
     ) -> AdapterResult[dict[str, Any]]:
         """add_dimension through circuit breaker."""
         return await self._execute_with_circuit_breaker(
             "add_dimension",
-            lambda: self.adapter.add_dimension(view, kind, points_mm, offset_mm),
+            lambda: self.adapter.add_dimension(
+                view, kind, points_mm, offset_mm, arc_condition
+            ),
             input_dict={
                 "view": view,
                 "kind": kind,
                 "points_mm": points_mm,
                 "offset_mm": offset_mm,
+                "arc_condition": arc_condition,
             },
             error_results_are_failures=False,
         )
@@ -6105,16 +6109,20 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
         self,
         view_name: str | None = None,
         include_hole_wizard: bool = True,
+        features: list[str] | None = None,
+        marked_only: bool | None = None,
     ) -> AdapterResult[dict[str, Any]]:
         """Bring model dimensions into drawing views through circuit breaker."""
         return await self._execute_with_circuit_breaker(
             "insert_model_dimensions",
             lambda: self.adapter.insert_model_dimensions(
-                view_name, include_hole_wizard
+                view_name, include_hole_wizard, features, marked_only
             ),
             input_dict={
                 "view_name": view_name,
                 "include_hole_wizard": include_hole_wizard,
+                "features": features,
+                "marked_only": marked_only,
             },
         )
 

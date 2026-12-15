@@ -322,6 +322,8 @@ async def test_insert_shows_each_dimension_once() -> None:
             },
         ],
         "dimensions_added": 3,
+        "inserted_names": ["D1@Sketch1", "D2@Sketch1", "D1@Boss-Extrude1"],
+        "removed_count": 1,
         "unique_dimensions": 3,
         "skipped_pictorial_views": ["Iso"],
         "method": "insert_model_annotations",
@@ -601,3 +603,47 @@ def test_apply_moves_skips_zero_and_fixed_moves() -> None:
     )
 
     assert moved == 0
+
+
+@pytest.mark.asyncio
+async def test_only_new_dimensions_filtered():
+    drawing = _three_views(imports={"Front": ["D1@Sketch1", "D1@Sketch10"]})
+    drawing.views["Front"].add("D1@Old")
+    result = await _Harness(drawing).insert_model_dimensions(
+        "Front", False, [" sketch1 "]
+    )
+    assert drawing.import_types == [32768 | 524288]
+    assert result.data["inserted_names"] == ["D1@Sketch1"]
+    assert result.data["removed_count"] == 1
+    assert [a.name for a in drawing.views["Front"].dims] == ["D1@Old", "D1@Sketch1"]
+
+
+@pytest.mark.asyncio
+async def test_marked_only_never_falls_back():
+    drawing = _three_views(autodim={"Front": ["RD1"]})
+    result = await _Harness(drawing).insert_model_dimensions("Front", marked_only=True)
+    assert drawing.import_types == [32768]
+    assert result.data["inserted_names"] == [] and result.data["dimensions_added"] == 0
+
+
+@pytest.mark.asyncio
+async def test_import_verification_failures():
+    drawing = _three_views(imports={"Front": ["D1@Other"]})
+    view = drawing.views["Front"]
+    adapter = _Harness(drawing)
+
+    async def filtered():
+        return await adapter.insert_model_dimensions("Front", features=["Sketch1"])
+
+    view.add(None)
+    assert "Cannot verify existing" in (await filtered()).error
+    view.items.clear()
+    view.GetDisplayDimensionCount = lambda: 0
+    assert "Cannot verify imported" in (await filtered()).error
+    del view.GetDisplayDimensionCount
+    view.items.clear()
+    drawing.Extension.DeleteSelection2 = lambda _: False
+    assert "Cannot remove" in (await filtered()).error
+    view.items.clear()
+    drawing.Extension.DeleteSelection2 = lambda _: True
+    assert "Cannot verify imported" in (await filtered()).error

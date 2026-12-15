@@ -109,3 +109,20 @@ async def test_dimensions_need_a_drawing() -> None:
     ]
 
     assert all("needs an active drawing document" in (r.error or "") for r in results)
+
+
+@pytest.mark.asyncio
+async def test_arc_targets():
+    adapter = await _drawing()
+    for setting, value in [(None, 30), ("min", 25), (["center", "max"], 35)]:
+        result = await adapter.add_dimension(
+            "Drawing View1",
+            "horizontal",
+            [[0, 20, 10], [30, 25, 10]],
+            arc_condition=setting,
+        )
+        assert result.data["value"] == value
+    invalid = await adapter.add_dimension(
+        "Drawing View1", "horizontal", [[0, 20, 10], [60, 20, 10]], arc_condition="max"
+    )
+    assert "arc endpoint" in invalid.error
