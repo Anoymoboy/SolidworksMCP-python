@@ -162,8 +162,26 @@ class SolidWorksFeaturesMixin:
             self, reference, offset, angle, flip, axis, face_point
         )
 
-    async def create_axis(self, reference: str) -> AdapterResult[dict[str, Any]]:
-        return _create_axis_impl(self, reference)
+    async def create_axis(
+        self,
+        reference: str | None = None,
+        through_mm: list[float] | None = None,
+        direction: list[float] | None = None,
+        to_mm: list[float] | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """An axis through the origin (``reference`` alone) or anywhere."""
+        from .reference_axis import axis_request, create_axis_through
+
+        try:
+            line = axis_request(reference, through_mm, direction, to_mm)
+        except ValueError as exc:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
+        if line is None:
+            return _create_axis_impl(self, str(reference))
+        return cast(
+            AdapterResult[dict[str, Any]],
+            await create_axis_through(self, *line),
+        )
 
     async def create_reference_point(
         self,

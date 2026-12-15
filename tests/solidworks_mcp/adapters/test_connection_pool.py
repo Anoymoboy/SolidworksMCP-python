@@ -796,7 +796,9 @@ class TestConnectionPoolAdapterExtras:
             ):
                 return _ok("plane")
 
-            async def create_axis(self, reference):
+            async def create_axis(
+                self, reference=None, through_mm=None, direction=None, to_mm=None
+            ):
                 return _ok("axis")
 
             async def create_reference_point(

@@ -500,7 +500,7 @@ Extends `IModelDoc2` for drawings: sheets, views, annotations, BOM tables, revis
 |---|---|---|
 | Select named plane for sketch | Implemented | `create_sketch` resolves "Top/Front/Right" |
 | `InsertRefPlane` (reference plane) | Implemented | `create_reference_plane` — offset from a plane/face |
-| `InsertAxis2` (reference axis) | Implemented | `create_axis` — from two principal planes |
+| `InsertAxis2` (reference axis) | Implemented | `create_axis` — from two principal planes, or along a line in a hidden 3D sketch (through a point along a direction, or two points); `IRefAxis.GetRefAxisParams` reads it back |
 | `InsertReferencePoint` | Implemented | `create_reference_point` — along an edge (distance / %) or at a face centre |
 | Mate references | **Missing** (Low) | Persistent mate references on a model |
 | Mate references | **Missing** (Low) | Persistent mate references on a model |

@@ -811,7 +811,7 @@
     "family": "modeling",
     "level": "stable",
     "reason": "",
-    "summary": "Add a reference axis along the model's x, y or z direction, through the origin."
+    "summary": "Add a reference axis: along x, y or z through the origin, or through any point along a direction or to a second point."
    },
    {
     "name": "create_base_flange",

@@ -2639,12 +2639,23 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
             },
         )
 
-    async def create_axis(self, reference: str) -> AdapterResult[dict[str, Any]]:
+    async def create_axis(
+        self,
+        reference: str | None = None,
+        through_mm: list[float] | None = None,
+        direction: list[float] | None = None,
+        to_mm: list[float] | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
         """Create reference axis through circuit breaker."""
         return await self._execute_with_circuit_breaker(
             "create_axis",
-            lambda: self.adapter.create_axis(reference),
-            input_dict={"reference": reference},
+            lambda: self.adapter.create_axis(reference, through_mm, direction, to_mm),
+            input_dict={
+                "reference": reference,
+                "through_mm": through_mm,
+                "direction": direction,
+                "to_mm": to_mm,
+            },
         )
 
     async def create_reference_point(

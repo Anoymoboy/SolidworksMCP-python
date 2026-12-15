@@ -36,6 +36,11 @@ a plane 10 mm up; its name (e.g. "Plane1") goes into `create_sketch`.
 - On or off a face, sloped or not: `face_point`, a point on the face in mm,
   with `offset` (0 puts the plane on the face).
 
+An axis anywhere (a hinge or joint off the origin): `create_axis` with
+`through_mm` and one of `reference` ("z"), `direction` ([1, 1, 0]) or
+`to_mm` (a second point). The reply reads the axis back; its name goes into
+`pattern_circular` or `create_reference_plane`'s `axis`.
+
 ## A bent plate or other wall from an open outline
 
 Draw the outline as an open chain of `add_line` (the plate's centreline or

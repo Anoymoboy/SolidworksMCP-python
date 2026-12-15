@@ -471,6 +471,29 @@ DEFAULT_RULES: tuple[ErrorRule, ...] = (
         ),
     ),
     ErrorRule(
+        error_type=INVALID_INPUT,
+        hint="Give reference alone, or through_mm with one of reference, "
+        "direction or to_mm.",
+        patterns=(
+            r"need through_mm: the point the axis passes",
+            r"With through_mm give exactly one of reference",
+            r"Give reference \('x', 'y' or 'z'\) for an axis",
+            r"(through_mm|to_mm|direction) must be \[x, y, z\]",
+            r"must not be zero length",
+        ),
+    ),
+    ErrorRule(
+        error_type=OPERATION_FAILED,
+        hint="Check the part is open and not in a sketch, then create the axis "
+        "again; list_features shows what was made.",
+        patterns=(
+            r"SOLIDWORKS did not select \S+ for the axis",
+            r"SOLIDWORKS made no axis from the sketch line",
+            r"SOLIDWORKS put the axis through ",
+            r"SOLIDWORKS made the axis but its position can't be read",
+        ),
+    ),
+    ErrorRule(
         error_type=OPERATION_FAILED,
         hint=(
             "Check each quoted name with list_equations (global variables) and "

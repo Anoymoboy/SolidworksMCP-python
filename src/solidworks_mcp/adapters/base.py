@@ -2925,11 +2925,22 @@ class SolidWorksAdapter(ABC):
             error="create_reference_plane is not implemented by this adapter",
         )
 
-    async def create_axis(self, reference: str) -> AdapterResult[dict[str, Any]]:
-        """Create a reference axis along a principal direction.
+    async def create_axis(
+        self,
+        reference: str | None = None,
+        through_mm: list[float] | None = None,
+        direction: list[float] | None = None,
+        to_mm: list[float] | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Create a reference axis: through the origin, or anywhere.
 
         Args:
-            reference (str): "x", "y" or "z" (case-insensitive, leading +/- stripped).
+            reference (str | None): "x", "y" or "z" (case-insensitive, leading
+                +/- stripped); alone, the axis goes through the origin.
+            through_mm (list[float] | None): A point the axis passes through;
+                with one of ``reference``, ``direction`` or ``to_mm``.
+            direction (list[float] | None): The axis direction, a vector.
+            to_mm (list[float] | None): A second point on the axis.
 
         Returns:
             AdapterResult[dict[str, Any]]: The plane pair used and feature counts, or error.
