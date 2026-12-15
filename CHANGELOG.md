@@ -14,6 +14,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **add_3d_arc checks the arc it made.** Each arc's length and radius are
+  read back and compared with the circle through its three points; an arc
+  that differs (a robot-arm run reported arcs much longer than asked) is
+  undone and the error says what SOLIDWORKS made.
 - **check_interference tells overlaps apart.** Each one now has its box and
   centre in assembly space, whether it is inside one multibody part, and the
   fastener flag; `min_volume_mm3` leaves out tiny overlaps (counted in
