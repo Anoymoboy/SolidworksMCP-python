@@ -26,6 +26,11 @@ def test_inputs_validate() -> None:
     for model, kwargs in (
         (EditDrawingAnnotationInput, {"name": "RD1"}),
         (EditDrawingAnnotationInput, {"name": "N", "position_mm": [1]}),
+        (EditDrawingAnnotationInput, {"name": "N", "x_mm": 10}),
+        (
+            EditDrawingAnnotationInput,
+            {"name": "N", "position_mm": [1, 2], "x_mm": 1, "y_mm": 2},
+        ),
         (DeleteDrawingAnnotationInput, {"name": " "}),
     ):
         with pytest.raises(ValueError):
@@ -51,8 +56,13 @@ async def test_the_tools(mcp_server, mock_adapter, mock_config) -> None:  # noqa
         {"name": "RD1", "suffix": " TYP", "prefix": "2X "}
     )
     moved = await tools["edit_drawing_annotation"](
-        {"name": "RD1", "position_mm": [50, 60], "suffix": ""}
+        {"name": "RD1", "x_mm": 50, "y_mm": 60, "suffix": ""}
     )
+    again = await tools["edit_drawing_annotation"](
+        {"name": "RD1", "x_mm": 0, "y_mm": 30}
+    )
+    assert again["data"]["old_position_mm"] == [50, 60]
+    assert again["data"]["new_position_mm"] == [0, 30]
     wrong = await tools["edit_drawing_annotation"]({"name": "RD1", "text": "60"})
     gone = await tools["delete_drawing_annotation"]({"name": "DetailItem1"})
     missing = await tools["delete_drawing_annotation"]({"name": "DetailItem1"})
@@ -60,7 +70,11 @@ async def test_the_tools(mcp_server, mock_adapter, mock_config) -> None:  # noqa
     back = await tools["set_drawing_view_exploded"]({"view": view, "exploded": False})
 
     assert note["message"] == "DetailItem1 in Sheet1: text 'NEW', at [30.0, 40.0] mm"
-    assert dim["message"] == f"RD1 in {view}: prefix '2X ', suffix ' TYP', at None mm"
+    assert (
+        dim["message"]
+        == f"RD1 in {view}: prefix '2X ', suffix ' TYP', at [100.0, 180.0] mm"
+    )
+    assert moved["data"]["old_position_mm"] == [100, 180]
     assert moved["message"] == f"RD1 in {view}: prefix '2X ', at [50.0, 60.0] mm"
     assert wrong["status"] == "error" and wrong["error_type"] == "invalid_input"
     assert (

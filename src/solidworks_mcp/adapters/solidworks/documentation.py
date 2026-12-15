@@ -44,6 +44,7 @@ _SW_SOLID_BODY = 0
 # swInsertAnnotation_e
 _SW_INSERT_DIMENSIONS = 8
 _SW_INSERT_DIMENSIONS_MARKED_FOR_DRAWING = 32768
+_SW_INSERT_DIMENSIONS_NOT_MARKED_FOR_DRAWING = 524288
 _SW_INSERT_HOLE_WIZARD_LOCATION_DIMS = 131072
 # swImportModelItemsSource_e
 _SW_IMPORT_FROM_ENTIRE_MODEL = 0
@@ -373,6 +374,19 @@ def _read_material(part: Any, configuration: str | None) -> tuple[str, str]:
         library = ""
     stored = getattr(database, "value", "")
     return name, library or (stored if isinstance(stored, str) else "")
+
+
+def feature_names(features: list[str] | None) -> set[str]:
+    """Case-insensitive owner names for a model dimension import."""
+    if features is None:
+        return set()
+    if (
+        not isinstance(features, list)
+        or not features
+        or any(not isinstance(f, str) or not f.strip() for f in features)
+    ):
+        raise ValueError("features must be a nonempty list of feature or sketch names.")
+    return {f.strip().casefold() for f in features}
 
 
 def _strip_document_suffix(full_name: Any) -> str | None:
@@ -1249,12 +1263,16 @@ class SolidWorksDocumentationMixin:
         view_name: str | None = None,
         include_hole_wizard: bool = True,
         only_views: list[str] | None = None,
+        features: list[str] | None = None,
+        marked_only: bool | None = None,
     ) -> dict[str, Any]:
         """Import model dimensions into views; the body of insert_model_dimensions.
 
         Args:
             view_name: One view; every orthographic view when ``None``.
             include_hole_wizard: Also import Hole Wizard location dimensions.
+            features: Keep dimensions owned by these features or sketches.
+            marked_only: True restricts import to marked dimensions.
             only_views: Exactly these views (the standard drawing's layout).
 
         Returns:
@@ -1288,15 +1306,27 @@ class SolidWorksDocumentationMixin:
             )
         before = {n: self._view_dimension_count(views[n]) for n in names}
 
+        owners = feature_names(features)
+        filtered = features is not None or marked_only is not None
         types = _SW_INSERT_DIMENSIONS_MARKED_FOR_DRAWING
-        if include_hole_wizard:
+        if filtered and not marked_only:
+            types |= _SW_INSERT_DIMENSIONS_NOT_MARKED_FOR_DRAWING
+        if include_hole_wizard and not marked_only:
             types |= _SW_INSERT_HOLE_WIZARD_LOCATION_DIMS
         # Dimensions already on the sheet (any view) count as shown.
         shown: set[str] = set()
+        existing = {}
         for name in all_names:
-            if name in names:
-                continue
-            shown.update(n for _, n in self._dimension_annotations(views[name]) if n)
+            prior = self._dimension_annotations(views[name])
+            existing[name] = {n for _, n in prior}
+            if (
+                filtered
+                and name in names
+                and (len(prior) != before[name] or None in existing[name])
+            ):
+                raise RuntimeError(f"Cannot verify existing dimensions in {name}.")
+            shown.update(n for _, n in prior if n)
+        filtered_out = 0
         removed: dict[str, int] = {}
         method = "insert_model_annotations"
         imported: dict[str, list[tuple[Any, str | None]]] = {}
@@ -1309,14 +1339,19 @@ class SolidWorksDocumentationMixin:
                 ),
                 default=None,
             )
-            self._attempt(
-                lambda: drawing.InsertModelAnnotations3(
-                    _SW_IMPORT_FROM_ENTIRE_MODEL, types, False, False, False, False
-                ),
-                default=None,
+            # The return value can be None on success. Let COM failures reach
+            # the operation boundary so a failed import never looks like zero matches.
+            drawing.InsertModelAnnotations3(
+                _SW_IMPORT_FROM_ENTIRE_MODEL, types, False, False, False, False
             )
             self._attempt(lambda: model.ClearSelection2(True), default=None)
-            imported[name] = self._dimension_annotations(views[name])
+            current = self._dimension_annotations(views[name])
+            if filtered and (
+                len(current) != self._view_dimension_count(views[name])
+                or not existing[name].issubset(n for _, n in current)
+            ):
+                raise RuntimeError(f"Cannot verify imported dimensions in {name}.")
+            imported[name] = [(an, n) for an, n in current if n not in existing[name]]
         # Each dimension stays in the view that took the most dimensions: the
         # one that shows the sketch's true shape (a sketch on the Top plane is
         # dimensioned in the plan, not projected edge-on into the front view,
@@ -1324,7 +1359,17 @@ class SolidWorksDocumentationMixin:
         for name in sorted(names, key=lambda n: -len(imported[n])):
             removed[name] = 0
             for an, dim_name in imported[name]:
-                if dim_name and dim_name in shown:
+                if owners and (
+                    not dim_name
+                    or "@" not in dim_name
+                    or dim_name.split("@")[1].casefold() not in owners
+                ):
+                    if not self._delete_display_dimension(model, an):
+                        raise RuntimeError(
+                            f"Cannot remove imported dimension {dim_name!r} in {name}."
+                        )
+                    filtered_out += 1
+                elif dim_name and dim_name in shown:
                     if self._delete_display_dimension(model, an):
                         removed[name] += 1
                 elif dim_name:
@@ -1333,7 +1378,11 @@ class SolidWorksDocumentationMixin:
         self._attempt(lambda: model.EditRebuild3(), default=None)
 
         autodim_status: Any = None
-        if not shown and all(self._view_dimension_count(views[n]) == 0 for n in names):
+        if (
+            not filtered
+            and not shown
+            and all(self._view_dimension_count(views[n]) == 0 for n in names)
+        ):
             method = "auto_dimension"
             for name in names:
                 self._attempt(lambda: model.ClearSelection2(True), default=None)
@@ -1365,8 +1414,21 @@ class SolidWorksDocumentationMixin:
             self._attempt(lambda: model.EditRebuild3(), default=None)
 
         per_view = []
+        inserted_names = []
         for name in names:
             after = self._view_dimension_count(views[name])
+            final = self._dimension_annotations(views[name])
+            new_names = [n for _, n in final if n and n not in existing[name]]
+            if filtered and (
+                len(new_names) != after - before[name]
+                or any(
+                    owners
+                    and n.partition("@")[2].partition("@")[0].casefold() not in owners
+                    for n in new_names
+                )
+            ):
+                raise RuntimeError(f"Cannot verify imported dimensions in {name}.")
+            inserted_names.extend(new_names)
             per_view.append(
                 {
                     "view": name,
@@ -1378,7 +1440,7 @@ class SolidWorksDocumentationMixin:
             )
         total = sum(v["dimensions_added"] for v in per_view)
         on_sheet = sum(v["dimensions_after"] for v in per_view)
-        if on_sheet == 0:
+        if on_sheet == 0 and not filtered:
             raise Exception(
                 "No dimensions were added to any view: InsertModelAnnotations3 "
                 f"imported nothing and AutoDimension returned {autodim_status!r} "
@@ -1386,6 +1448,8 @@ class SolidWorksDocumentationMixin:
             )
         return {
             "views": per_view,
+            "inserted_names": inserted_names,
+            "removed_count": filtered_out + sum(removed.values()),
             "dimensions_added": total,
             "unique_dimensions": len(shown),
             "skipped_pictorial_views": skipped,
@@ -1394,11 +1458,15 @@ class SolidWorksDocumentationMixin:
         }
 
     async def insert_model_dimensions(
-        self, view_name: str | None = None, include_hole_wizard: bool = True
+        self,
+        view_name: str | None = None,
+        include_hole_wizard: bool = True,
+        features: list[str] | None = None,
+        marked_only: bool | None = None,
     ) -> AdapterResult[dict[str, Any]]:
         """Bring model dimensions into drawing views, each dimension shown once.
 
-        Imports the model's "marked for drawing" dimensions view by view with
+        Imports model dimensions view by view with
         ``IDrawingDoc::InsertModelAnnotations3`` (``UsePlacementInSketch`` off,
         so SolidWorks places them rather than copying sketch positions).
         Drafting rules applied:
@@ -1408,13 +1476,15 @@ class SolidWorksDocumentationMixin:
         * a model dimension already shown in an earlier view is deleted from
           later views, so each dimension appears exactly once on the sheet.
 
-        Falls back to ``IDrawingDoc::AutoDimension`` only when nothing at all
-        could be imported. Placement is then made overlap-free by
+        Only an unfiltered call that imports nothing falls back to
+        ``IDrawingDoc::AutoDimension``. Placement is then made overlap-free by
         :meth:`arrange_dimensions`.
 
         Args:
             view_name: One view to dimension; every orthographic view when omitted.
-            include_hole_wizard: Also import Hole Wizard location dimensions.
+            include_hole_wizard: Include Hole Wizard locations unless marked_only is true.
+            features: Import dimensions owned by these sketches or features.
+            marked_only: True imports only marked dimensions. False includes unmarked ones.
 
         Returns:
             AdapterResult[dict[str, Any]]: Per-view counts, duplicates removed,
@@ -1425,7 +1495,12 @@ class SolidWorksDocumentationMixin:
             return cast("AdapterResult[dict[str, Any]]", guard)
 
         def _insert() -> dict[str, Any]:
-            return self._import_dimensions(view_name, include_hole_wizard)
+            return self._import_dimensions(
+                view_name,
+                include_hole_wizard,
+                features=features,
+                marked_only=marked_only,
+            )
 
         return cast(
             "AdapterResult[dict[str, Any]]",

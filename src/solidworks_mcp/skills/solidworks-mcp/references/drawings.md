@@ -42,6 +42,10 @@ its parent, clear of the views already there.
    `add_dimension` for what is missing: `horizontal`, `vertical` or
    `aligned` between two points on edges, `diameter` or `radius` with one
    point on the circle or arc, `angle` with one point on each edge.
+   Filter model dimensions with `features` (owning sketches or features)
+   or `marked_only` (true for marked dimensions only). Filters disable
+   automatic fallback. For a distance, set `arc_condition` to center, min
+   or max, once for all arcs or in a pair in endpoint order.
    `add_hole_callout` with a point on a hole's edge. Each value is read back;
    `analyze_drawing_dimensions` lists them all.
 5. Tidy the sheet: `move_drawing_view` (projections follow their
@@ -78,8 +82,8 @@ its parent, clear of the views already there.
    block with `update_title_block` (`revision`).
 10. Fixes: `analyze_drawing_annotations` names each annotation;
     `edit_drawing_annotation` changes a note's `text`, a dimension's
-    `prefix`/`suffix`/callouts, or moves either (`position_mm` on the
-    sheet); `delete_drawing_annotation` removes one. A dimension's value
+    `prefix`/`suffix`/callouts, or moves one annotation with `x_mm` and `y_mm`
+    from the lower left of the sheet; `delete_drawing_annotation` removes one. A dimension's value
     follows the model (`set_dimension`). `set_drawing_view_exploded` shows an
     assembly view exploded (the assembly needs an exploded view, saved).
 11. `save_file` with a `.slddrw` path, `export_pdf`; `print_document` sends

@@ -279,6 +279,7 @@ class MockSolidWorksAdapter(
         # Each view's details (type, parent, scale, outline) by name.
         self._drawing_view_info: dict[str, dict[str, Any]] = {}
         # Dimensions added to each view (add_dimension and friends).
+        self._imported_dimensions: dict[str, set[str]] = {}
         self._drawing_dims: dict[str, list[dict[str, Any]]] = {}
         self._mock_annotation_edits: dict[tuple[str, str], dict[str, Any]] = {}
         self._mock_exploded_views: set[str] = set()
@@ -7722,6 +7723,14 @@ class MockSolidWorksAdapter(
 
         self._operation_count += 1
         self._drawing_notes.append(str(text))
+        self._mock_annotation_edits[
+            ("Sheet1", f"DetailItem{len(self._drawing_notes)}")
+        ] = {
+            "position_mm": [
+                float(data.get("position_x", 100.0)),
+                float(data.get("position_y", 100.0)),
+            ]
+        }
         font_points = float(data.get("font_size") or 0.0)
         return AdapterResult(
             status=AdapterResultStatus.SUCCESS,
@@ -8354,6 +8363,7 @@ class MockSolidWorksAdapter(
         kind: str,
         points_mm: list[list[float]],
         offset_mm: float = 10.0,
+        arc_condition: str | list[str] | None = None,
     ) -> AdapterResult[dict[str, Any]]:
         """Mock a dimension of the canned plate: distances from the points, the hole's size."""
         import math
@@ -8365,7 +8375,8 @@ class MockSolidWorksAdapter(
             name = _dv.view_name(view)
             asked = _dv.choice(kind, _dd.KINDS, "kind")
             points = _dd.points_for(asked, points_mm)
-            _dd.offset_value(offset_mm)
+            offset = _dd.offset_value(offset_mm)
+            settings = _dd.arc_settings(asked, arc_condition)
         except ValueError as exc:
             return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
         raw = self._mock_dim_view("add_dimension", name)
@@ -8387,10 +8398,32 @@ class MockSolidWorksAdapter(
         elif asked == "angle":
             made = self._mock_record_dim(raw["name"], "angle", 90.0)
         else:
-            second = points[1]
+            arcs = [
+                abs(math.hypot(x - 30, y - 20) - 5) <= _dd.EDGE_TOLERANCE_MM
+                for x, y, _ in points
+            ]
+            try:
+                ends = _dd.arc_targets(settings, arcs, arc_condition)
+            except ValueError as exc:
+                return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
+            first, second = [
+                (30, 20) if arc else p[:2] for p, arc in zip(points, arcs, strict=True)
+            ]
             dx, dy = abs(second[0] - first[0]), abs(second[1] - first[1])
             value = {"horizontal": dx, "vertical": dy}.get(asked, math.hypot(dx, dy))
+            value += sum({"min": -5, "max": 5}.get(end, 0) for end in ends)
             made = self._mock_record_dim(raw["name"], "linear", value)
+            if any(ends):
+                made["arc_condition"] = ends
+        position = _dd.text_position(
+            asked,
+            [self._mock_to_sheet(raw, p) for p in points],
+            _dv.shrink(raw["outline_mm"]),
+            offset,
+        )
+        self._mock_annotation_edits[(raw["name"], made["name"].split("@")[0])] = {
+            "position_mm": position
+        }
         return AdapterResult(
             status=AdapterResultStatus.SUCCESS,
             data={**made, "selected": ["edge"] * len(points), "note": None},
@@ -9212,13 +9245,15 @@ class MockSolidWorksAdapter(
         state = self._mock_annotation_edits.setdefault((row["view"], row["name"]), {})
         if request["text"] is not None:
             self._drawing_notes[int(row["name"][10:]) - 1] = request["text"]
+        old = state.get("position_mm")
         if request["position_mm"] is not None:
             state["position_mm"] = request["position_mm"]
         state.update(request["dimension_text"])
         self._operation_count += 1
-        return AdapterResult(
-            status=AdapterResultStatus.SUCCESS, data=self._mock_annotation_reply(row)
-        )
+        reply = self._mock_annotation_reply(row)
+        if request["position_mm"] is not None:
+            reply.update(old_position_mm=old, new_position_mm=reply["position_mm"])
+        return AdapterResult(status=AdapterResultStatus.SUCCESS, data=reply)
 
     async def delete_drawing_annotation(
         self, name: str, view: str | None = None
@@ -13152,7 +13187,11 @@ class MockSolidWorksAdapter(
         )
 
     async def insert_model_dimensions(
-        self, view_name: str | None = None, include_hole_wizard: bool = True
+        self,
+        view_name: str | None = None,
+        include_hole_wizard: bool = True,
+        features: list[str] | None = None,
+        marked_only: bool | None = None,
     ) -> AdapterResult[dict[str, Any]]:
         """Mock importing model dimensions: three per view, never twice.
 
@@ -13177,12 +13216,33 @@ class MockSolidWorksAdapter(
                     "create_technical_drawing or create_drawing_view"
                 ),
             )
+        from .solidworks.documentation import feature_names
+
+        try:
+            owners = feature_names(features)
+        except ValueError as exc:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
+        inserted_names = []
+        removed_count = 0
         if not hasattr(self, "_view_dimensions"):
             self._view_dimensions: dict[str, int] = {}
         per_view = []
         for name in names:
             before = self._view_dimensions.get(name, 0)
-            after = before or 3
+            existing = self._imported_dimensions.setdefault(name, set())
+            number = 3 * self._drawing_views.index(name) + 1
+            candidates = [f"D{number}@Sketch1", f"D{number}@Boss-Extrude1"]
+            if not marked_only:
+                candidates.append(f"D{number + 1}@Sketch1")
+            for candidate in candidates:
+                if candidate in existing:
+                    continue
+                if owners and candidate.split("@")[1].casefold() not in owners:
+                    removed_count += 1
+                    continue
+                existing.add(candidate)
+                inserted_names.append(candidate)
+            after = len(existing)
             self._view_dimensions[name] = after
             per_view.append(
                 {
@@ -13199,6 +13259,8 @@ class MockSolidWorksAdapter(
             data={
                 "views": per_view,
                 "dimensions_added": sum(v["dimensions_added"] for v in per_view),
+                "inserted_names": inserted_names,
+                "removed_count": removed_count,
                 "unique_dimensions": sum(self._view_dimensions.values()),
                 "skipped_pictorial_views": [],
                 "method": "insert_model_annotations",

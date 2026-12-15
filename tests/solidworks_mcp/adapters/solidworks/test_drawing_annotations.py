@@ -244,6 +244,8 @@ async def test_edit_a_note_and_a_dimension() -> None:
         "name": "DetailItem2",
         "type": "note",
         "position_mm": [100.0, 120.0],
+        "old_position_mm": [50.0, 50.0],
+        "new_position_mm": [100.0, 120.0],
         "text": "DEBURR",
     }
     assert dim.data["dimension_text"] == {
@@ -258,6 +260,8 @@ async def test_edit_a_note_and_a_dimension() -> None:
         "name": "DetailItem1",
         "type": "center_mark",
         "position_mm": [10.0, 20.0],
+        "old_position_mm": [50.0, 50.0],
+        "new_position_mm": [10.0, 20.0],
     }
 
 

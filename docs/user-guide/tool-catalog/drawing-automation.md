@@ -14,10 +14,19 @@ Bring the model's dimensions into the active drawing's views, each dimension sho
 
 **Prerequisite:** SolidWorks running
 
+Give `features` as a list of owning feature or sketch names. A sketch's
+dimensions belong to that sketch even when a boss uses it. Set `marked_only`
+to true for marked dimensions only. This excludes the extra Hole Wizard
+location import. False or a feature list alone includes unmarked dimensions.
+Omitting both filters keeps the usual marked import, optional Hole Wizard
+locations and automatic fallback. Filtered calls can return zero matches.
+Existing dimensions stay in place. The reply lists `inserted_names` and
+`removed_count` (filtered dimensions and duplicates).
+
 **Sample call:**
 
 ```json
-{}
+{"features":["Sketch1"],"marked_only":true}
 ```
 
 ---

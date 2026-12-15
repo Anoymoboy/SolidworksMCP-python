@@ -10,7 +10,13 @@ from solidworks_mcp.adapters.base import AdapterResult, AdapterResultStatus
 from solidworks_mcp.adapters.connection_pool import ConnectionPoolAdapter
 
 _CALLS: dict[str, tuple[Any, ...]] = {
-    "add_dimension": ("Drawing View1", "horizontal", [[0, 20, 10], [60, 20, 10]], 12.0),
+    "add_dimension": (
+        "Drawing View1",
+        "horizontal",
+        [[0, 20, 10], [35, 20, 10]],
+        12.0,
+        ["center", "max"],
+    ),
     "auto_dimension_view": ("Drawing View1", "chain"),
     "add_hole_callout": ("Drawing View1", [35, 20, 10], 8.0),
     "analyze_drawing_dimensions": (),

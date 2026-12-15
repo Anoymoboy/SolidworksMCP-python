@@ -50,6 +50,7 @@ views; a detail view's edges can't be picked, so dimension in its parent.
 | `view` | `str` | ✅ | — | The view, e.g. `Drawing View1` |
 | `kind` | `str` | ✅ | — | `horizontal`, `vertical`, `aligned`, `diameter`, `radius` or `angle` |
 | `points_mm` | `List[List[float]]` | ✅ | — | Model points `[x, y, z]` on the edges or vertices |
+| `arc_condition` | string or pair | No | center | For distances, use center, min (near side) or max (far side). A single setting applies to every arc. A pair follows endpoint order. Use center for a straight end. |
 | `offset_mm` | `float` | — | `10` | How far the text sits from the geometry (sheet mm) |
 
 ```json
@@ -373,7 +374,10 @@ name. `edit_drawing_annotation` changes:
 - a note's `text`;
 - a dimension's `prefix`, `suffix`, `callout_above` or `callout_below`
   (`""` clears one);
-- `position_mm`, [x, y] mm from the sheet's lower-left corner, for either.
+- Move a dimension, note, balloon or other movable annotation with `x_mm`
+  and `y_mm` from the sheet's lower-left corner. You can also give
+  `position_mm` as [x, y]. Choose one form. The reply includes
+  `old_position_mm` and `new_position_mm` from the drawing.
 
 It reads everything back. A dimension's value follows the model, so change
 it there with `set_dimension`. The sheet format's own items (title block)

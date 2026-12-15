@@ -1212,3 +1212,9 @@ async def test_base_defaults_report_missing_capability_drawing(capability: str) 
     assert capability in (result.error or ""), (
         f"the default for {capability} does not name the missing capability"
     )
+
+
+@pytest.mark.asyncio
+async def test_sketch_dimension_requires_an_implementation():
+    result = await _Adapter({}).add_sketch_dimension("Line1", None, "linear", 30.0)
+    assert result.error == "add_sketch_dimension is not implemented by this adapter"

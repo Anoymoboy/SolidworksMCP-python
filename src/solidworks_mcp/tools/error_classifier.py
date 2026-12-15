@@ -878,6 +878,23 @@ DEFAULT_RULES: tuple[ErrorRule, ...] = (
         patterns=(r"No annotation named .*; the model has",),
     ),
     ErrorRule(
+        error_type=INVALID_INPUT,
+        hint="Use feature or sketch names. For linear dimensions use center, min or max on arc ends.",
+        patterns=(
+            r"features must be a nonempty list of feature",
+            r"arc_condition needs",
+        ),
+    ),
+    ErrorRule(
+        error_type=OPERATION_FAILED,
+        hint="Inspect the drawing before retrying. The operation may have added dimensions.",
+        patterns=(
+            r"Arc condition failed",
+            r"Cannot verify (existing|imported) dimensions",
+            r"Cannot remove imported dimension",
+        ),
+    ),
+    ErrorRule(
         error_type="not_found",
         hint="analyze_drawing_annotations lists each annotation's name and view.",
         patterns=(r"No annotation named .*; the drawing has",),
@@ -892,6 +909,7 @@ DEFAULT_RULES: tuple[ErrorRule, ...] = (
             "needs an exploded view in the assembly (add_explode_step, saved)."
         ),
         patterns=(
+            r"Give x_mm and y_mm together",
             r"name must name it, as analyze_drawing_annotations lists it",
             r"view must name it, as analyze_drawing_annotations lists it",
             r"text must be the note's new words",

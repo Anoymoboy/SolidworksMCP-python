@@ -27,6 +27,8 @@ async def test_insert_reports_the_live_fields_and_never_duplicates(drawing) -> N
 
     assert set(first.data) == {
         "views",
+        "inserted_names",
+        "removed_count",
         "dimensions_added",
         "unique_dimensions",
         "skipped_pictorial_views",
@@ -79,3 +81,16 @@ async def test_both_need_a_drawing(method) -> None:
     result = await getattr(adapter, method)()
 
     assert "needs an active drawing document" in (result.error or "")
+
+
+@pytest.mark.asyncio
+async def test_filter_then_expand(drawing):
+    view = drawing._drawing_views[0]
+    first = await drawing.insert_model_dimensions(
+        view, features=["Sketch1"], marked_only=True
+    )
+    assert first.data["inserted_names"] == ["D1@Sketch1"]
+    assert first.data["removed_count"] == 1
+    rest = await drawing.insert_model_dimensions(view, marked_only=False)
+    assert rest.data["inserted_names"] == ["D1@Boss-Extrude1", "D2@Sketch1"]
+    assert not (await drawing.insert_model_dimensions(features=[" "])).is_success

@@ -14,6 +14,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Move one drawing annotation by sheet coordinates and read both positions.
+  Filter model dimensions by owner or drawing mark. Set each arc end of a
+  linear drawing dimension to the center, nearest point or farthest point.
+
 - `validate_export` checks STEP, IGES and Parasolid body counts and volume.
   It checks STL volume directly from the triangles.
 - `import_model` reports solid and surface counts, volume and load problems.
