@@ -173,7 +173,7 @@ An agent can do more than draw what it is told. Here it designs a wall bracket a
 
 </details>
 
-How it works, call by call: [the shelf bracket demo](docs/demos.md#shelf-bracket).
+How it works, call by call: [the shelf bracket demo](docs/demos.md#designed-by-simulation-a-shelf-bracket-shelf-bracket).
 
 ### More demos
 
