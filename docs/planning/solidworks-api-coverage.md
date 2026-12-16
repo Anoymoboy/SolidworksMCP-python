@@ -65,6 +65,7 @@
 | `add_spline` | Adds a spline through control points | ISketchManager::CreateSpline |
 | `add_centerline` | Adds a construction/centerline | ISketchManager::CreateLine (construction) |
 | `add_polygon` | Adds a regular N-sided polygon | ISketchManager::CreatePolygon |
+| `add_parabola` | Adds a parabolic arc and measures its length | ISketchManager::CreateParabola, ISketchSegment::GetLength |
 | `add_ellipse` | Adds an ellipse | ISketchManager::CreateEllipse |
 | `add_sketch_constraint` | Adds a geometric relation (parallel, tangent, etc.) | ISketchRelationManager::AddRelation |
 | `add_sketch_dimension` | Adds a dimensional constraint | IModelDocExtension::AddSmartDimension2 |
@@ -352,6 +353,7 @@ Extends `IModelDoc2` for drawings: sheets, views, annotations, BOM tables, revis
 | `CreateCornerRectangle` | Implemented | `add_rectangle` |
 | `CreateArc` (center-point) | Implemented | `add_arc` |
 | `CreateSpline` | Implemented | `add_spline` |
+| `CreateParabola` | Implemented | `add_parabola` |
 | `CreateEllipse` | Implemented | `add_ellipse` |
 | `CreatePolygon` | Implemented | `add_polygon` |
 | `SketchMirror` | Implemented | `sketch_mirror` |

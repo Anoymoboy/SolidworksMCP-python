@@ -2300,3 +2300,22 @@ async def test_study_requests_require_the_right_document_and_study(mock_adapter)
     assert (await mock_adapter.create_motion_study("Second", 2)).is_success
     run = await mock_adapter.run_motion_study("First")
     assert run.data["study"] == "First" and run.data["duration_s"] == 1
+
+
+@pytest.mark.asyncio
+async def test_parabola_length_and_registry():
+    adapter = MockSolidWorksAdapter({})
+    await adapter.connect()
+    await adapter.create_part()
+    points = (0, 10, 0, 0, -20, 10, 20, 10)
+    assert (await adapter.add_parabola(*points)).error == "No active sketch"
+    await adapter.create_sketch("Front")
+    assert (await adapter.add_parabola(0, 0, 0, 0, -20, 10, 20, 10)).is_error
+    result = await adapter.add_parabola(*points)
+    assert result.is_success
+    assert result.data["id"].startswith("Parabola_")
+    assert result.data["id"] in adapter._sketch_entity_ids
+    assert result.data["length_mm"] == pytest.approx(45.912, abs=0.001)
+    # Rotate, translate and take only the half from an endpoint to the apex.
+    half = await adapter.add_parabola(13, 4, 3, 4, 13, 24, 3, 4)
+    assert half.data["length_mm"] == pytest.approx(22.956, abs=0.001)

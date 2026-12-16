@@ -1201,3 +1201,40 @@ async def test_arc_direction_and_ellipse_angle_reach_the_adapter(
     stub.add_ellipse.assert_awaited_once_with(-100, 0.0, 15, 10, 90)
     assert arc["arc"]["direction"] == "clockwise"
     assert ellipse["ellipse"]["angle_deg"] == 90
+
+
+@pytest.mark.asyncio
+async def test_add_parabola(mcp_server, mock_config):
+    points = {
+        "focus_x": 0,
+        "focus_y": 10,
+        "apex_x": 0,
+        "apex_y": 0,
+        "start_x": -20,
+        "start_y": 10,
+        "end_x": 20,
+        "end_y": 10,
+    }
+    data = {"id": "Parabola_1", "length_mm": 45.912}
+    adapter = _error_result_adapter(
+        "add_parabola", "CreateParabola returned no sketch segment"
+    )
+    await register_sketching_tools(mcp_server, adapter, mock_config)
+    add = await _tool(mcp_server, "add_parabola")
+    for change in (
+        {"focus_y": 0},
+        {"end_x": -20},
+        {"start_y": float("inf")},
+        {"apex_x": float("nan")},
+        {"end_y": -float("inf")},
+    ):
+        bad = await add(input_data=points | change)
+        assert bad["error_type"] == "invalid_input"
+    adapter.add_parabola.assert_not_awaited()
+    failure = await add(input_data=points)
+    assert failure["error_type"] == "parabola_creation_failed"
+    adapter.add_parabola.return_value = _ok(data)
+    result = await add(input_data=points)
+    assert result["status"] == "success"
+    assert result["parabola"] == points | data
+    adapter.add_parabola.assert_awaited_with(**points)

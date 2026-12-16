@@ -130,6 +130,9 @@ async def test_base_default_sketch_helpers_return_error() -> None:
     result = await adapter.add_polygon(0.0, 0.0, 1.0, 5)
     assert result.status == AdapterResultStatus.ERROR
 
+    result = await adapter.add_parabola(0, 10, 0, 0, -20, 10, 20, 10)
+    assert result.is_error and "add_parabola" in result.error
+
     result = await adapter.add_ellipse(0.0, 0.0, 2.0, 1.0)
     assert result.status == AdapterResultStatus.ERROR
 

@@ -5023,6 +5023,51 @@ class MockSolidWorksAdapter(
             execution_time=self._delays["sketch_operation"],
         )
 
+    async def add_parabola(
+        self,
+        focus_x: float,
+        focus_y: float,
+        apex_x: float,
+        apex_y: float,
+        start_x: float,
+        start_y: float,
+        end_x: float,
+        end_y: float,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Measure the arc in the parabola's local coordinate system."""
+        if not self._current_sketch:
+            return AdapterResult(
+                status=AdapterResultStatus.ERROR, error="No active sketch"
+            )
+
+        dx, dy = focus_x - apex_x, focus_y - apex_y
+        focal = math.hypot(dx, dy)
+        if not focal:
+            return AdapterResult(
+                status=AdapterResultStatus.ERROR, error="Focus and apex must differ"
+            )
+
+        def arc_length_from_apex(x: float, y: float) -> float:
+            # Project onto the tangent at the apex. Integrate sqrt(1 + (u / 2f)^2).
+            u = ((x - apex_x) * dy - (y - apex_y) * dx) / focal
+            slope = u / (2 * focal)
+            return 0.5 * u * math.hypot(1, slope) + focal * math.asinh(slope)
+
+        length = abs(
+            arc_length_from_apex(end_x, end_y) - arc_length_from_apex(start_x, start_y)
+        )
+        await asyncio.sleep(self._delays["sketch_operation"] / 2)
+        self._operation_count += 1
+        entity_id = f"Parabola_{random.randint(1000, 9999)}"
+        self._sketch_entity_ids.add(entity_id)
+        self._record_geometry(6)
+        self._mark_modified()
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data={"id": entity_id, "length_mm": length},
+            execution_time=self._delays["sketch_operation"] / 2,
+        )
+
     async def add_ellipse(
         self,
         center_x: float,

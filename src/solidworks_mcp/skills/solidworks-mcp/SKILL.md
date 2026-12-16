@@ -57,6 +57,9 @@ A solid feature always comes from a closed sketch:
 3. Draw: `add_rectangle`, `add_circle`, `add_line`, `add_arc`, `add_polygon`,
    and so on. For a revolve, add the axis with `add_centerline` in this
    sketch.
+   For a parabolic arc, call `add_parabola` with `focus_x`, `focus_y`,
+   `apex_x`, `apex_y`, `start_x`, `start_y`, `end_x` and `end_y` in sketch mm.
+   Use distinct endpoints and keep the focus separate from the apex.
 4. `exit_sketch`.
 5. The feature: `create_extrusion` (add material), `create_cut_extrude`
    (remove it), `create_revolve`, `create_sweep`, `create_loft`.

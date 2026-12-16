@@ -490,6 +490,7 @@ PREREQUISITES: dict[str, str] = {
     "add_spline": "Active sketch edit mode",
     "add_centerline": "Active sketch edit mode",
     "add_polygon": "Active sketch edit mode",
+    "add_parabola": "Active sketch edit mode",
     "add_ellipse": "Active sketch edit mode",
     "add_sketch_constraint": "Active sketch edit mode with named entities",
     "add_sketch_dimension": "Active sketch edit mode",

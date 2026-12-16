@@ -747,6 +747,23 @@ class SolidWorksAdapter(ABC):
             error="add_polygon is not implemented by this adapter",
         )
 
+    async def add_parabola(
+        self,
+        focus_x: float,
+        focus_y: float,
+        apex_x: float,
+        apex_y: float,
+        start_x: float,
+        start_y: float,
+        end_x: float,
+        end_y: float,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Add a parabolic arc in sketch mm and return its ID and length in mm."""
+        return AdapterResult(
+            status=AdapterResultStatus.ERROR,
+            error="add_parabola is not implemented by this adapter",
+        )
+
     async def add_ellipse(
         self,
         center_x: float,
