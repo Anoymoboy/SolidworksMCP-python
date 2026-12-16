@@ -2666,11 +2666,11 @@
  "com": {
   "type_library": "83A33D31-27C5-11CE-BFD4-00400513BB57x0x34x0",
   "core": {
-   "covered": 427,
+   "covered": 428,
    "total": 2838
   },
   "api": {
-   "covered": 563,
+   "covered": 564,
    "total": 5985
   },
   "interfaces": [
@@ -3093,7 +3093,8 @@
      "CreateSelectData",
      "GetSelectedObject6",
      "GetSelectedObjectCount2",
-     "GetSelectedObjectType3"
+     "GetSelectedObjectType3",
+     "GetSelectedObjectsComponent4"
     ],
     "total": 61
    },

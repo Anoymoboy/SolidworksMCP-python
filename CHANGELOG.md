@@ -14,6 +14,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `get_selected_entities` names the component each selected entity sits on
+  in an assembly (`component`).
+
 - `create_mold_cavity` cuts assembly cores into a mold part with optional
   uniform scaling. It reports the feature name and the change in volume.
 
