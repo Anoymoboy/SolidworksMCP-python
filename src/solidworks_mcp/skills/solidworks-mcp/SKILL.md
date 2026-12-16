@@ -301,19 +301,17 @@ arc, a line, a spline). Name sketches and curves as the tree shows them.
   centerline), `create_planar_surface` (a closed flat sketch, or a loop of
   edges picked by points), `create_swept_surface` (profile + path; guide
   curves or model edges as guides, and `orientation`),
-  `create_lofted_surface` (profiles in order), `create_boundary_surface`
-  (curves in direction 1, optional crossing curves in direction 2; a curve
-  is a sketch name or a model edge by a point), `create_ruled_surface`
-  (a band from model edges; tapered to a vector, with a plane and an angle,
-  makes a draft flange, `flip` sends it the other way).
-- Boundary-surface end conditions (tangency or curvature to a face, a draft
-  from a plane, tangent lengths) cannot be set through the API. When a task
-  needs them, build the surface with none, then say the condition has to be
-  set in SOLIDWORKS; do not report the unconditioned area as the answer.
-- Every surface tool returns the new surface body with its area (mm²) and
-  open-edge count. Check the area against a hand calculation (an arc of
-  radius r extruded d has area π·r·d). `list_surface_bodies` lists them all;
-  a body with no open edges is closed.
+  `create_lofted_surface` (ordered profiles), and `create_ruled_surface` (a band from edges).
+  For a draft flange, taper to a vector with a plane and angle. Use `flip` to reverse it.
+- Use `create_boundary_surface` for a sheet, `create_boundary_boss` to add material,
+  or `create_boundary_cut` to remove it from a solid. Check that cuts reduce volume.
+  Supply ordered curves in `direction1` and optional crossing curves in `direction2`.
+  Give at least two curves total, as sketch or curve names or points on model edges.
+- Set boundary surface tangency, curvature, draft and tangent lengths in SOLIDWORKS
+  after building. Report the area only after applying the required conditions.
+- Check new surface areas in mm² against a hand calculation (a semicircle of radius r
+  extruded d has area π·r·d). Use `list_surface_bodies` to check areas and open edges.
+  A body with no open edges is closed.
 - **Edit surfaces:** `knit_surfaces` (with `create_solid` when they close a
   volume), `create_filled_surface` (patch a loop of edges with contact;
   tangent or curvature control and optimize surface cannot be set through

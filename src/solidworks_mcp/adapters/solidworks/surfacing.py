@@ -105,8 +105,14 @@ BOUNDARY_END_CONDITIONS = (
 )
 
 
+def _solid_volume(bodies: list[dict[str, Any]]) -> float:
+    if any(body["volume_mm3"] is None for body in bodies):
+        raise RuntimeError("Could not measure boundary feature solid volume")
+    return math.fsum(body["volume_mm3"] for body in bodies)
+
+
 def check_boundary(direction1: Any, direction2: Any, end_conditions: Any) -> str | None:
-    """A problem with ``create_boundary_surface``'s curves or end conditions."""
+    """A problem with boundary curves or surface end conditions."""
     curves = []
     for what, given in (("direction1", direction1), ("direction2", direction2 or [])):
         if what == "direction1" and not given:
@@ -119,7 +125,7 @@ def check_boundary(direction1: Any, direction2: Any, end_conditions: Any) -> str
                 return f"{what} curves are names or [x, y, z] edge points in mm"
             curves.append(curve)
     if len(curves) < 2:
-        return "A boundary surface needs at least two curves in all"
+        return "A boundary feature needs at least two curves in all"
     for condition in end_conditions or []:
         if condition not in BOUNDARY_END_CONDITIONS:
             return f"end_conditions must be among {list(BOUNDARY_END_CONDITIONS)}"
@@ -435,11 +441,14 @@ class SurfaceCoreMixin:
         operation: str,
         kind: str,
         act: Callable[[Any], str],
+        *,
+        volume_change: bool = False,
     ) -> AdapterResult[dict[str, Any]]:
         """Run ``act`` (select, then call SOLIDWORKS) and report what appeared.
 
         ``act`` returns a short description of what it selected, used in the
-        error when nothing was built.
+        error when nothing was built. For a solid boundary feature,
+        measure the total volume before selection and after the build.
         """
         guard = self._sf_require_part(operation)
         if guard is not None:
@@ -448,6 +457,11 @@ class SurfaceCoreMixin:
         def _run() -> dict[str, Any]:
             model = _flag(self.currentModel, "ClearSelection2", "EditRebuild3")  # type: ignore[attr-defined]
             self._sf_no_open_sketch(model)
+            if volume_change:
+                solids = self._sf_solid_bodies(model)
+                if not solids and kind == "boundary cut":
+                    raise ValueError("A boundary cut needs an existing solid body")
+                initial = _solid_volume(solids)
             before = {name for name, _ in self._sf_tree(model)}
             sheets_before = {b["name"] for b in self._sf_surface_bodies(model)}
             model.ClearSelection2(True)
@@ -461,13 +475,22 @@ class SurfaceCoreMixin:
             name, feature_type = new[-1]
             sheets = self._sf_surface_bodies(model)
             made = [b for b in sheets if b["name"] not in sheets_before]
-            return {
+            data: dict[str, Any] = {
                 "feature": name,
                 "feature_type": feature_type,
                 "new_surface_bodies": made,
                 "surface_bodies": sheets,
                 "solid_bodies": self._sf_solid_bodies(model),
             }
+
+            if volume_change:
+                delta = round(_solid_volume(data["solid_bodies"]) - initial, 4)
+                if delta == 0:
+                    raise RuntimeError(
+                        f"SOLIDWORKS built no {kind}: solid volume unchanged"
+                    )
+                data["volume_change_mm3"] = delta
+            return data
 
         return cast("AdapterResult[dict[str, Any]]", run_clean(self, operation, _run))
 
@@ -651,6 +674,22 @@ class SolidWorksSurfacingMixin(SurfaceCoreMixin):
 
         return self._sf_build("create_lofted_surface", "lofted surface", _act)
 
+    async def create_boundary_boss(
+        self,
+        direction1: list[str | list[float]],
+        direction2: list[str | list[float]] | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Build a boundary boss between curves."""
+        return self._sf_boundary("boss", direction1, direction2)
+
+    async def create_boundary_cut(
+        self,
+        direction1: list[str | list[float]],
+        direction2: list[str | list[float]] | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Build a boundary cut between curves."""
+        return self._sf_boundary("cut", direction1, direction2)
+
     async def create_boundary_surface(
         self,
         direction1: list[str | list[float]],
@@ -658,6 +697,15 @@ class SolidWorksSurfacingMixin(SurfaceCoreMixin):
         end_conditions: list[str] | None = None,
     ) -> AdapterResult[dict[str, Any]]:
         """Build a boundary surface between curves in one or two directions; see base."""
+        return self._sf_boundary("surface", direction1, direction2, end_conditions)
+
+    def _sf_boundary(
+        self,
+        kind: str,
+        direction1: list[str | list[float]],
+        direction2: list[str | list[float]] | None,
+        end_conditions: list[str] | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
         problem = check_boundary(direction1, direction2, end_conditions)
         if problem:
             return _error(problem)
@@ -685,13 +733,15 @@ class SolidWorksSurfacingMixin(SurfaceCoreMixin):
                 for index in range(len(curves)):
                     manager.SetNetBlendCurveData(direction, index, 0, 0.0, 1.0, True)
                 manager.SetNetBlendDirectionData(direction, 32, 0, False, False)
+            # InsertNetBlend returns null even when the feature is built, so
+            # _sf_build judges success from the new feature and volume change.
             manager.InsertNetBlend(
-                2,  # Type: surface
+                {"boss": 1, "surface": 2, "cut": 3}[kind],
                 len(direction1),
                 len(direction2 or []),
                 False,  # HasCenterline
                 0.0001,  # TessTolFactor
-                False,  # WantsSolid
+                kind != "surface",  # WantsSolid
                 True,  # MergeBody
                 True,  # FeatureScope
                 True,  # AutoSelect
@@ -711,7 +761,12 @@ class SolidWorksSurfacingMixin(SurfaceCoreMixin):
                 f", direction 2 {direction2}" if direction2 else ""
             )
 
-        return self._sf_build("create_boundary_surface", "boundary surface", _act)
+        return self._sf_build(
+            f"create_boundary_{kind}",
+            f"boundary {kind}",
+            _act,
+            volume_change=kind != "surface",
+        )
 
     # -- 3D curves ------------------------------------------------------
 

@@ -79,7 +79,7 @@ class MockSurfacingMixin:
         return name in self._sketches or name in features  # type: ignore[attr-defined]
 
     def _sf_mock_solids(self) -> list[dict[str, Any]]:
-        """The active part's mock solid bodies made by surfacing tools."""
+        """The active part's nominal extrusion and surfacing solids."""
         store = self.__dict__.setdefault("_sf_mock_solid_bodies", {})
         return store.setdefault(self._mock_doc_key(), [])  # type: ignore[attr-defined]
 
@@ -151,7 +151,14 @@ class MockSurfacingMixin:
 
     def _sf_mock_feature(self, prefix: str, kind: str) -> str:
         features = self._features  # type: ignore[attr-defined]
-        count = sum(1 for f in features.values() if f.name.startswith(prefix)) + 1
+        count = (
+            sum(
+                1
+                for f in features.values()
+                if f.name.startswith(prefix) and f.name.removeprefix(prefix).isdigit()
+            )
+            + 1
+        )
         name = f"{prefix}{count}"
         features[f"sf_{uuid.uuid4().hex[:8]}"] = SolidWorksFeature(
             name=name,
@@ -169,6 +176,8 @@ class MockSurfacingMixin:
         prefix: str,
         kind: str,
         area_mm2: float | None,
+        *,
+        solid_action: str | None = None,
     ) -> AdapterResult[dict[str, Any]]:
         """Check the part and names, add the feature (and body), report."""
         guard = self._mock_doc_error({"Part"}, operation)  # type: ignore[attr-defined]
@@ -176,10 +185,25 @@ class MockSurfacingMixin:
             return guard
         if self._current_sketch:  # type: ignore[attr-defined]
             return _error("A sketch is open; close it with exit_sketch first")
+        solids = self._sf_mock_solids()
+        if solid_action == "cut" and not solids:
+            return _error("A boundary cut needs an existing solid body")
         for name in names:
             if not self._sf_mock_known(name):
                 return _error(f"No feature named {name!r} in the part")
         feature = self._sf_mock_feature(prefix, kind)
+        extra = {}
+        if solid_action:
+            # Nominal geometry: add 1000 mm³ or remove half of each body.
+            before = sum(b["volume_mm3"] for b in solids)
+            if solid_action == "cut":
+                for body in solids:
+                    body["volume_mm3"] /= 2
+            elif solids:
+                solids[0]["volume_mm3"] += 1000.0
+            else:
+                solids.append({"name": feature, "volume_mm3": 1000.0})
+            extra["volume_change_mm3"] = sum(b["volume_mm3"] for b in solids) - before
         new: list[dict[str, Any]] = []
         if area_mm2 is not None:
             body = {
@@ -199,6 +223,7 @@ class MockSurfacingMixin:
                 "feature": feature,
                 "feature_type": kind,
                 "new_surface_bodies": new,
+                **extra,
                 "surface_bodies": [dict(b) for b in self._sf_mock()],
                 "solid_bodies": [dict(b) for b in self._sf_mock_solids()],
             },
@@ -314,6 +339,22 @@ class MockSurfacingMixin:
             MOCK_SURFACE_MM2,
         )
 
+    async def create_boundary_boss(
+        self,
+        direction1: list[str | list[float]],
+        direction2: list[str | list[float]] | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Build a boundary boss between curves."""
+        return self._sf_boundary("boss", direction1, direction2)
+
+    async def create_boundary_cut(
+        self,
+        direction1: list[str | list[float]],
+        direction2: list[str | list[float]] | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Build a boundary cut between curves."""
+        return self._sf_boundary("cut", direction1, direction2)
+
     async def create_boundary_surface(
         self,
         direction1: list[str | list[float]],
@@ -321,10 +362,28 @@ class MockSurfacingMixin:
         end_conditions: list[str] | None = None,
     ) -> AdapterResult[dict[str, Any]]:
         """Mock: a boundary surface between curves (edge points are not checked)."""
+        return self._sf_boundary("surface", direction1, direction2, end_conditions)
+
+    def _sf_boundary(
+        self,
+        kind: str,
+        direction1: list[str | list[float]],
+        direction2: list[str | list[float]] | None,
+        end_conditions: list[str] | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
         problem = check_boundary(direction1, direction2, end_conditions)
         if problem:
             return _error(problem)
         names = [c for c in [*direction1, *(direction2 or [])] if isinstance(c, str)]
+        if kind != "surface":
+            return self._sf_mock_build(
+                f"create_boundary_{kind}",
+                names,
+                "Boundary" if kind == "boss" else "Boundary-Cut",
+                "NetBlend",
+                None,
+                solid_action=kind,
+            )
         return self._sf_mock_build(
             "create_boundary_surface",
             names,

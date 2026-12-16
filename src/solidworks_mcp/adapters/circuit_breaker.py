@@ -5508,6 +5508,36 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
             },
         )
 
+    async def create_boundary_boss(
+        self,
+        direction1: list[str | list[float]],
+        direction2: list[str | list[float]] | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Run create_boundary_boss through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "create_boundary_boss",
+            lambda: self.adapter.create_boundary_boss(direction1, direction2),
+            input_dict={
+                "direction1": direction1,
+                "direction2": direction2,
+            },
+        )
+
+    async def create_boundary_cut(
+        self,
+        direction1: list[str | list[float]],
+        direction2: list[str | list[float]] | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Run create_boundary_cut through circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "create_boundary_cut",
+            lambda: self.adapter.create_boundary_cut(direction1, direction2),
+            input_dict={
+                "direction1": direction1,
+                "direction2": direction2,
+            },
+        )
+
     async def create_boundary_surface(
         self,
         direction1: list[str | list[float]],

@@ -35,10 +35,10 @@ def test_inputs_validate() -> None:
 
 
 @pytest.mark.asyncio
-async def test_registers_twenty_nine_tools(
+async def test_registers_thirty_one_tools(
     mcp_server, mock_adapter, mock_config
 ) -> None:  # noqa: ANN001
-    assert await register_surfacing_tools(mcp_server, mock_adapter, mock_config) == 29
+    assert await register_surfacing_tools(mcp_server, mock_adapter, mock_config) == 31
 
 
 @pytest.mark.asyncio
@@ -297,3 +297,25 @@ async def test_fill_options_and_boundary_refusal_through_the_tools(
     )
     assert refused["status"] == "error"
     assert "cannot be set through the SOLIDWORKS API" in refused["message"]
+
+
+@pytest.mark.asyncio
+async def test_boundary_solids(mcp_server, mock_adapter, mock_config) -> None:  # noqa: ANN001
+    await register_surfacing_tools(mcp_server, mock_adapter, mock_config)
+    tools = await _tools(mcp_server)
+    await mock_adapter.create_part()
+    await mock_adapter.create_sketch("Top")
+    await mock_adapter.exit_sketch()
+    args = {"direction1": ["Sketch1"], "direction2": [[0, 0, 0]]}
+    refused = await tools["create_boundary_cut"](args)
+    assert refused["error_type"] == "invalid_input"
+    assert "existing solid body" in refused["message"]
+    boss = await tools["create_boundary_boss"](args)
+    assert boss["data"]["volume_change_mm3"] == 1000
+    assert boss["data"]["feature"] == "Boundary1"
+    assert boss["data"]["new_surface_bodies"] == []
+    cut = await tools["create_boundary_cut"](args)
+    assert cut["data"]["volume_change_mm3"] == -500
+    assert cut["data"]["feature"] == "Boundary-Cut1"
+    assert cut["data"]["solid_bodies"][0]["volume_mm3"] == 500
+    assert boss["data"]["solid_bodies"][0]["volume_mm3"] == 1000

@@ -385,3 +385,21 @@ async def test_full_benchmark_mock_reads_need_a_part() -> None:
     await adapter.connect()
     assert not (await adapter.get_sketch_geometry("Sketch1")).is_success
     assert not (await adapter.measure_cavity_volume(10)).is_success
+
+
+@pytest.mark.asyncio
+async def test_boundary_cut_on_extrusion_and_merged_boss() -> None:
+    adapter = await _part()
+    curves = ["Sketch1", "Sketch2"]
+    assert "two curves" in (await adapter.create_boundary_cut(["Sketch1"])).error
+    assert (
+        "No feature"
+        in (await adapter.create_boundary_boss(["Sketch1", "Missing"])).error
+    )
+    assert (await adapter.create_extrusion("Sketch1", depth=60)).is_success
+    cut = await adapter.create_boundary_cut(curves)
+    assert cut.data["volume_change_mm3"] == -30000
+    boss = await adapter.create_boundary_boss(curves)
+    assert len(boss.data["solid_bodies"]) == 1
+    assert boss.data["feature"] == "Boundary1"
+    assert boss.data["solid_bodies"][0]["volume_mm3"] == 31000

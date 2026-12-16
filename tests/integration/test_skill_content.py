@@ -236,6 +236,8 @@ def test_the_surfacing_section_names_its_tools() -> None:
     text = (SKILL_DIR / "SKILL.md").read_text(encoding="utf-8")
     assert "## Surfacing" in text
     for tool in (
+        "create_boundary_boss",
+        "create_boundary_cut",
         "create_boundary_surface",
         "create_extruded_surface",
         "create_curve_through_points",

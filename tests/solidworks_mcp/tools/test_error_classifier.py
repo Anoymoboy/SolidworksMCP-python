@@ -30,6 +30,16 @@ def classifier() -> ErrorClassifier:
 @pytest.mark.parametrize(
     ("message", "expected"),
     [
+        ("A boundary cut needs an existing solid body", "invalid_input"),
+        (
+            "SOLIDWORKS built no boundary cut: solid volume unchanged",
+            "feature_not_built",
+        ),
+        (
+            "SOLIDWORKS built no boundary boss from direction 1 ['Sketch1']",
+            "feature_not_built",
+        ),
+        ("Could not measure boundary feature solid volume", "operation_failed"),
         ("arc_condition needs an arc endpoint.", "invalid_input"),
         ("Give x_mm and y_mm together or use position_mm alone.", "invalid_input"),
         (

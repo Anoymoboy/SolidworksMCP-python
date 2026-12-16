@@ -589,6 +589,85 @@ async def test_boundary_curves_and_directions() -> None:
     ]
     (blend,) = _calls(model, "InsertNetBlend")
     assert blend[:3] == (2, 2, 1)
+    assert blend[5] is False
+    assert "volume_change_mm3" not in result.data
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("kind", "change"), [(1, 80), (3, -80)])
+async def test_boundary_solid_volume_and_selection(kind: int, change: int) -> None:
+    model = _Model()
+    model.solids = [_Body("A", [], [], 120), _Body("B", [], [], 200)]
+    harness = _Harness(model)
+
+    def insert(*args):
+        model.build("InsertNetBlend", args, "Blend", "NetBlend")
+        model.solids[1].volume += change
+        model.solids.reverse()
+        return model.tree[-1]
+
+    model.FeatureManager.InsertNetBlend = insert
+    build = harness.create_boundary_boss if kind == 1 else harness.create_boundary_cut
+    result = await build(["Sketch1", "Sketch2"], ["3DSketch1"])
+    assert result.is_success, result.error
+    assert result.data["feature"] == "Blend"
+    assert result.data["feature_type"] == "NetBlend"
+    assert result.data["solid_bodies"] == [
+        {"name": "B", "volume_mm3": 200 + change},
+        {"name": "A", "volume_mm3": 120},
+    ]
+    assert result.data["volume_change_mm3"] == change
+    assert model.selected == [
+        ("Sketch1", 1, False),
+        ("Sketch2", 1, True),
+        ("3DSketch1", 2, True),
+    ]
+    assert _calls(model, "SetNetBlendDirectionData") == [
+        (d, 32, 0, False, False) for d in (0, 1)
+    ]
+    assert _calls(model, "InsertNetBlend") == [
+        (
+            kind,
+            2,
+            1,
+            False,
+            0.0001,
+            True,
+            True,
+            True,
+            True,
+            False,
+            -1,
+            -1,
+            False,
+            -1,
+            False,
+            False,
+            -1,
+            False,
+            -1,
+            True,
+        )
+    ]
+
+
+@pytest.mark.asyncio
+async def test_boundary_solid_failures() -> None:
+    model = _Model()
+    harness = _Harness(model)
+    curves = ["Sketch1", "Sketch2"]
+    assert "two curves" in (await harness.create_boundary_boss(["Sketch1"])).error
+    assert "existing solid" in (await harness.create_boundary_cut(curves)).error
+    assert not model.selected and not model.calls
+
+    def unchanged(*args):
+        model.add("Boundary1", "NetBlend")
+        return model.tree[-1]
+
+    model.FeatureManager.InsertNetBlend = unchanged
+    assert "volume unchanged" in (await harness.create_boundary_boss(curves)).error
+    model.solids.append(_Body("Unknown", [], []))
+    assert "Could not measure" in (await harness.create_boundary_cut(curves)).error
 
 
 # ---- curves ------------------------------------------------------------------------

@@ -14,6 +14,8 @@ SURFACING_CALLS: dict[str, tuple] = {
         "keep_normal_constant",
     ),
     "create_lofted_surface": (["Sketch1", "Sketch2"], ["Sketch3"], False),
+    "create_boundary_boss": (["Sketch1", [1, 2, 3]], ["Sketch2"]),
+    "create_boundary_cut": (["Sketch1", [1, 2, 3]], ["Sketch2"]),
     "create_boundary_surface": (["3DSketch1", [1, 2, 3]], ["3DSketch3"], ["none"]),
     "create_curve_through_points": ([[0, 0, 0], [1, 2, 3]], False),
     "create_projected_curve": ("Sketch1", "Sketch2", None, False),
