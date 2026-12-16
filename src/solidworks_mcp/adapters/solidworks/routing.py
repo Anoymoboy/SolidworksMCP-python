@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Any
 
 from .com_utils import flag, run_clean
+from .features import _null_callout
 
 UNSAVED = "To create a route, save the assembly first."
 UNAVAILABLE = "SOLIDWORKS Routing is not running. In Tools > Add-Ins, tick SOLIDWORKS Routing and Start Up, then restart SolidWorks."
@@ -79,23 +80,47 @@ def _assembly(adapter):
     return doc
 
 
-def _stub_end(adapter):
+def _sketch_lines(adapter):
+    """Snapshot endpoints in metres. COM can return fresh wrappers on each read."""
     doc = adapter.swApp.ActiveDoc
     flag(adapter, doc, "GetActiveSketch2")
     sketch = doc.GetActiveSketch2()
     flag(adapter, sketch, "GetSketchSegments")
-    lines = sketch.GetSketchSegments() if sketch is not None else None
-    for line in lines or ():
+    segments = sketch.GetSketchSegments() if sketch is not None else None
+    for line in segments or ():
         flag(adapter, line, "GetType")
         if line.GetType() == 0:
             flag(adapter, line, "GetStartPoint2", "GetEndPoint2")
-            ends = [
-                [p.X, p.Y, p.Z] for p in (line.GetStartPoint2(), line.GetEndPoint2())
-            ]
-            return max(ends, key=lambda p: math.hypot(*p))
-    raise RuntimeError(
-        "Cable routing could not find the connector stub line in the active sketch."
-    )
+            start, end = line.GetStartPoint2(), line.GetEndPoint2()
+            yield (start.X, start.Y, start.Z), (end.X, end.Y, end.Z)
+
+
+def _stub_end(adapter):
+    line = next(_sketch_lines(adapter), None)
+    if line is None:
+        raise RuntimeError(
+            "Cable routing could not find the connector stub line in the active sketch."
+        )
+    return max(line, key=lambda p: math.hypot(*p))
+
+
+def _add_connector(adapter, assembly, manager, name):
+    before = set(_sketch_lines(adapter))
+    flag(adapter, assembly, "GetTitle")
+    title = assembly.GetTitle()
+    if title.lower().endswith(".sldasm"):
+        title = Path(title).stem
+    if not assembly.Extension.SelectByID2(
+        f"{name}@{title}", "COMPONENT", 0, 0, 0, False, 0, _null_callout(), 0
+    ):
+        raise RuntimeError(f"Cable routing could not select end component {name!r}.")
+    if not manager.AddToRoute():
+        raise RuntimeError(f"Cable routing failed to add {name!r} with AddToRoute.")
+    # Another RunCommand(-2) here would end route editing.
+    for line in _sketch_lines(adapter):
+        if line not in before:
+            return [v * 1000 for v in line[1]]
+    raise RuntimeError(f"Cable routing could not find a new stub line for {name!r}.")
 
 
 def _segment(adapter, lib, electrical, segment_id):
@@ -213,6 +238,7 @@ class SolidWorksRoutingMixin:
         points_mm: list[list[float]],
         configuration: str = "",
         relative_to_stub: bool = True,
+        end_component: str | None = None,
     ) -> Any:
         """Create connected legs and measure the new harness after leaving route edit."""
 
@@ -223,6 +249,8 @@ class SolidWorksRoutingMixin:
             validate_route(connector_path, points_mm)
             _, manager = _manager(self, assembly)
             before = {c.Name2 for c in assembly.GetComponents(True) or ()}
+            if end_component is not None and end_component not in before:
+                raise ValueError(f"Unknown top-level end_component: {end_component!r}.")
             if not manager.StartRoute(connector_path, configuration):
                 raise RuntimeError(
                     "Cable routing failed to start the route with this connector."
@@ -235,7 +263,12 @@ class SolidWorksRoutingMixin:
                 previous = _stub_end(self)
                 stub = [v * 1000 for v in previous]
                 points = route_points(stub, points_mm, relative_to_stub)
-                for point in points:
+                targets = points.copy()
+                end_stub = None
+                if end_component is not None:
+                    end_stub = _add_connector(self, assembly, manager, end_component)
+                    targets.append(end_stub)
+                for point in targets:
                     end = [v / 1000 for v in point]
                     if manager.CreateRouteLine(*previous, *end) is False:
                         raise RuntimeError(
@@ -266,6 +299,8 @@ class SolidWorksRoutingMixin:
                 "component": route["component"],
                 "connector_path": connector_path,
                 "stub_end_mm": _mm(stub),
+                "end_component": end_component,
+                "end_stub_mm": _mm(end_stub) if end_stub is not None else None,
                 "points_mm": [_mm(p) for p in points],
                 "segment_count": len(route["segments"]),
                 "length_mm": route["length_mm"],

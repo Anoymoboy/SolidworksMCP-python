@@ -25,7 +25,13 @@ from solidworks_mcp.tools.modeling import CreateRouteInput, register_modeling_to
             [[1, "2", 3]],
         )
     ]
-    + [{"connector_path": "a.txt"}, {"relative_to_stub": 1}, {"extra": 1}],
+    + [
+        {"connector_path": "a.txt"},
+        {"relative_to_stub": 1},
+        {"extra": 1},
+        {"end_component": 1},
+        {"end_component": ""},
+    ],
 )
 def test_strict(bad):
     with pytest.raises(ValidationError):
@@ -56,6 +62,13 @@ async def test_tools(tmp_path):
     made = await create(request)
     assert made["data"]["points_mm"] == [[1, 2, 3]]
     assert (await read())["data"]["routes"][0]["component"] == made["data"]["component"]
+    missing = await create({**request, "end_component": "absent-1"})
+    assert missing["error_type"] == "invalid_input"
+    assert "absent-1" in missing["message"]
+    assert "list_components" in missing["hint"]
+    inserted = await adapter.insert_component(str(path), 200, 50, 0, anchor="origin")
+    connected = await create({**request, "end_component": inserted.data["component"]})
+    assert connected["data"]["end_stub_mm"] == [200, 50, -33.71]
     adapter.create_route = AsyncMock(
         return_value=AdapterResult(status=AdapterResultStatus.ERROR, error=UNAVAILABLE)
     )

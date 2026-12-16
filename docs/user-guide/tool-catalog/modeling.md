@@ -191,6 +191,13 @@ in `points_mm`. For example, [[100, 0, 0], [100, 50, 0]] runs 100 mm
 along X and then 50 mm along Y. Each point is measured from the same stub
 end. Set `relative_to_stub` to false for absolute assembly coordinates.
 
+To finish at a second connector, place it in the top assembly first.
+Set `end_component` to its exact instance name from `insert_component` or
+`list_components`, such as "db9 male-1". The tool adds a leg from the last
+waypoint to that connector's free stub end. The result gives its name in
+`end_component` and its absolute coordinates in `end_stub_mm`. Omit the
+name to stop at the last waypoint. Both fields then return null.
+
 The result includes the harness component, connector path, stub end,
 absolute points, segment count and measured length in mm. Bends can
 shorten the path. The mock estimates length with a 10 mm stub and 5 mm bends.

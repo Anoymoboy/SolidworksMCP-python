@@ -154,6 +154,11 @@ class CreateRouteInput(BaseModel, extra="forbid", strict=True, allow_inf_nan=Fal
     relative_to_stub: bool = Field(
         default=True, description="Measure all waypoints from the connector stub end"
     )
+    end_component: str | None = Field(
+        default=None,
+        min_length=1,
+        description="Existing top-level connector name from list_components or insert_component",
+    )
 
 
 class OpenModelInput(BaseModel):
@@ -3119,7 +3124,8 @@ async def register_modeling_tools(
 
         Needs: a saved active assembly and SOLIDWORKS Routing loaded at startup.
         Changes: places the connector at the origin and adds a harness.
-        Returns: the component, connector, stub end, absolute waypoints,
+        Set end_component to finish at an existing top-level connector after the last waypoint.
+        Returns: the component, connector, stub ends, absolute waypoints,
         segment count and measured length in mm.
 
         Args:
@@ -3138,6 +3144,7 @@ async def register_modeling_tools(
             request.points_mm,
             request.configuration,
             request.relative_to_stub,
+            request.end_component,
         )
         require_success(result, context="Failed to create a cable route")
         return {

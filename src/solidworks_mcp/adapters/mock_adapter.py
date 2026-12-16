@@ -2092,11 +2092,13 @@ class MockSolidWorksAdapter(
         points_mm: list[list[float]],
         configuration: str = "",
         relative_to_stub: bool = True,
+        end_component: str | None = None,
     ) -> AdapterResult[dict[str, Any]]:
         """Model the sample connector with a 10 mm stub and 5 mm fillets."""
         from itertools import pairwise
 
-        from .solidworks.routing import UNSAVED, route_points, validate_route
+        from .solidworks.component_transform import apply
+        from .solidworks.routing import UNSAVED, _mm, route_points, validate_route
 
         failure = self._mock_assembly_check("create_route")
         if failure:
@@ -2110,7 +2112,20 @@ class MockSolidWorksAdapter(
             return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
         stub = [0.0, 0.0, -33.71]
         points = route_points(stub, points_mm, relative_to_stub)
-        path = [[0, 0, -23.71], stub, *points]
+        face = [0, 0, -23.71]
+        path = [face, stub, *points]
+        end_stub = None
+        if end_component is not None:
+            if end_component not in self._components:
+                return AdapterResult(
+                    status=AdapterResultStatus.ERROR,
+                    error=f"Unknown top-level end_component: {end_component!r}.",
+                )
+            _, (matrix, origin) = self._mock_component(end_component)
+            end_stub, end_face = route_points(
+                origin, [apply(matrix, p) for p in (stub, face)], True
+            )
+            path.extend([end_stub, end_face])
         legs = [
             [y - x for x, y in zip(start, end, strict=True)]
             for start, end in pairwise(path)
@@ -2156,6 +2171,8 @@ class MockSolidWorksAdapter(
                 "component": name,
                 "connector_path": connector_path,
                 "stub_end_mm": stub,
+                "end_component": end_component,
+                "end_stub_mm": _mm(end_stub) if end_stub is not None else None,
                 "points_mm": points,
                 "segment_count": 1,
                 "length_mm": length,
