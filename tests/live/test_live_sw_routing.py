@@ -10,6 +10,37 @@ from tests.live.test_live_sw_static_simulation import _tools
 _CONNECTOR = Path(
     r"C:\ProgramData\SOLIDWORKS\SOLIDWORKS 2025\design library\routing\electrical\db9 male.sldprt"
 )
+_FLANGE = Path(
+    r"C:\ProgramData\SOLIDWORKS\SOLIDWORKS 2025\design library\routing\piping\flanges\slip on weld flange.sldprt"
+)
+
+
+def _close_new(scratch, tmp_path, library_parts):
+    """Close the parent first, then any harness or library windows opened here."""
+    adapter = scratch.adapter
+    before = scratch._baseline
+
+    def close_new():
+        from solidworks_mcp.adapters.solidworks.com_utils import flag
+
+        owned = []
+        for doc in scratch._open_docs():
+            flag(adapter, doc, "GetTitle", "GetPathName")
+            title = doc.GetTitle()
+            if not title or title in before:
+                continue
+            saved_path = doc.GetPathName()
+            if (
+                not saved_path
+                or Path(saved_path).is_relative_to(tmp_path)
+                or Path(saved_path) in library_parts
+            ):
+                owned.append(title)
+        for title in sorted(owned, key=lambda t: not t.lower().startswith("routing")):
+            adapter.swApp.CloseDoc(title)
+
+    closed = adapter._handle_com_operation("close_routing_documents", close_new)
+    assert closed.is_success, closed.error
 
 
 @pytest.mark.asyncio
@@ -19,7 +50,6 @@ async def test_db9_harness(scratch, tmp_path):
     adapter = scratch.adapter
     tools = await _tools(adapter)
     path = str(tmp_path / "routing.SLDASM")
-    before = scratch._baseline
     try:
         assert (await adapter.create_assembly()).is_success
         saved = await adapter.save_file(path)
@@ -49,7 +79,7 @@ async def test_db9_harness(scratch, tmp_path):
         assert segment["route_type"] == 0
         assert route["wires"] == []
     finally:
-        _close_new(scratch, tmp_path, before)
+        _close_new(scratch, tmp_path, {_CONNECTOR})
 
 
 @pytest.mark.asyncio
@@ -59,7 +89,6 @@ async def test_db9_between_connectors(scratch, tmp_path):
     adapter = scratch.adapter
     tools = await _tools(adapter)
     path = str(tmp_path / "routing_pair.SLDASM")
-    before = scratch._baseline
     try:
         assert (await adapter.create_assembly()).is_success
         saved = await adapter.save_file(path)
@@ -85,7 +114,8 @@ async def test_db9_between_connectors(scratch, tmp_path):
         data = made["data"]
         assert data["segment_count"] == 1
         assert data["end_component"] == name
-        assert data["end_stub_mm"] == pytest.approx([200, 50, -33.71], abs=0.01)
+        # x and y are where the connector was placed; z depends on its insert anchor.
+        assert data["end_stub_mm"][:2] == pytest.approx([200, 50], abs=0.01)
         assert 255 <= data["length_mm"] <= 268
         read = await tools["list_routes"]()
         evidence("DB9 pair segments and wires", read)
@@ -98,31 +128,34 @@ async def test_db9_between_connectors(scratch, tmp_path):
         assert segment["route_type"] == 0
         assert route["wires"] == []
     finally:
-        _close_new(scratch, tmp_path, before)
+        _close_new(scratch, tmp_path, {_CONNECTOR})
 
 
-def _close_new(scratch, tmp_path, before):
+@pytest.mark.asyncio
+async def test_pipe_route_is_refused_and_listed(scratch, tmp_path):
+    if not _FLANGE.is_file():
+        pytest.skip(f"Routing design library flange missing: {_FLANGE}")
     adapter = scratch.adapter
-
-    # Close the parent first, then any harness or library windows opened here.
-    def close_new():
-        from solidworks_mcp.adapters.solidworks.com_utils import flag
-
-        owned = []
-        for doc in scratch._open_docs():
-            flag(adapter, doc, "GetTitle", "GetPathName")
-            title = doc.GetTitle()
-            if not title or title in before:
-                continue
-            saved_path = doc.GetPathName()
-            if (
-                not saved_path
-                or Path(saved_path).is_relative_to(tmp_path)
-                or Path(saved_path) == _CONNECTOR
-            ):
-                owned.append(title)
-        for title in sorted(owned, key=lambda t: not t.lower().startswith("routing")):
-            adapter.swApp.CloseDoc(title)
-
-    closed = adapter._handle_com_operation("close_routing_documents", close_new)
-    assert closed.is_success, closed.error
+    tools = await _tools(adapter)
+    path = str(tmp_path / "routing_pipe.SLDASM")
+    try:
+        assert (await adapter.create_assembly()).is_success
+        saved = await adapter.save_file(path)
+        assert saved.is_success, saved.error
+        scratch.written_files.append(path)
+        made = await tools["create_route"](
+            {"connector_path": str(_FLANGE), "points_mm": [[0, 0, -200]]}
+        )
+        evidence("pipe route refused", made)
+        if made.get("error_type") == "routing_unavailable":
+            pytest.skip(made["hint"])
+        assert made["status"] == "error", made
+        assert made["error_type"] == "routing_not_electrical", made
+        read = await tools["list_routes"]()
+        evidence("pipe route listed", read)
+        (route,) = read["data"]["routes"]
+        assert route["electrical"] is False
+        assert route["wires"] == []
+        assert route["length_mm"] > 100
+    finally:
+        _close_new(scratch, tmp_path, {_FLANGE})

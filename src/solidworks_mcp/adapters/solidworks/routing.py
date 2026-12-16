@@ -172,15 +172,28 @@ def _routes(adapter, assembly, exclude=()):
         if not sub.IsRouteAssembly():
             continue
         lib, manager = _manager(adapter, sub)
-        electrical = _cast(manager.GetElectricalRoute(), lib.IElectricalRoute)
-        segments = [
-            _segment(adapter, lib, electrical, i)
-            for i in manager.GetAllRouteSegmentIDs() or ()
-        ]
+        ids = manager.GetAllRouteSegmentIDs() or ()
+        raw = manager.GetElectricalRoute()
+        if raw is None:
+            # Piping and tubing routes have no electrical route object.
+            routes.append(
+                {
+                    "component": name,
+                    "path": sub.GetPathName(),
+                    "electrical": False,
+                    "segments": [{"id": i} for i in ids],
+                    "length_mm": _sketch_length(adapter, sub) * 1000,
+                    "wires": [],
+                }
+            )
+            continue
+        electrical = _cast(raw, lib.IElectricalRoute)
+        segments = [_segment(adapter, lib, electrical, i) for i in ids]
         routes.append(
             {
                 "component": name,
                 "path": sub.GetPathName(),
+                "electrical": True,
                 "segments": segments,
                 "length_mm": sum(seg["length_mm"] for seg in segments),
                 "wires": [
@@ -189,6 +202,25 @@ def _routes(adapter, assembly, exclude=()):
             }
         )
     return routes
+
+
+def _sketch_length(adapter, sub):
+    """Length of the route's 3D sketch, the route centreline, in metres."""
+    flag(adapter, sub, "FirstFeature")
+    feature = sub.FirstFeature()
+    while feature is not None:
+        flag(adapter, feature, "GetTypeName2", "GetSpecificFeature2", "GetNextFeature")
+        if feature.GetTypeName2() == "3DProfileFeature":
+            sketch = feature.GetSpecificFeature2()
+            flag(adapter, sketch, "GetSketchSegments")
+            total = 0.0
+            for segment in sketch.GetSketchSegments() or ():
+                flag(adapter, segment, "GetLength")
+                if not segment.ConstructionGeometry:
+                    total += segment.GetLength()
+            return total
+        feature = feature.GetNextFeature()
+    return 0.0
 
 
 class SolidWorksRoutingMixin:
@@ -256,6 +288,13 @@ class SolidWorksRoutingMixin:
                     "Cable routing could not verify a new harness with route segments."
                 )
             route = new[0]
+            if not route["electrical"]:
+                raise RuntimeError(
+                    f"create_route builds electrical harnesses only: {connector_path} "
+                    "started a piping or tubing route, and SolidWorks does not build "
+                    "pipe along the added lines. Delete the new route sub-assembly "
+                    f"{route['component']}."
+                )
             return {
                 "component": route["component"],
                 "connector_path": connector_path,
