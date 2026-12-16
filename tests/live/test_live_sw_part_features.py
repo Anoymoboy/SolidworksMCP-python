@@ -446,3 +446,34 @@ async def test_split_a_block(scratch):
     volumes = sorted(b["volume_mm3"] for b in split["data"]["bodies_after"])
     evidence("split vs hand", {"volumes_mm3": volumes, "hand_mm3": [8000.0, 8000.0]})
     assert volumes == pytest.approx([8000.0, 8000.0], rel=0.005)
+
+
+@pytest.mark.asyncio
+async def test_holes_on_both_faces_of_an_l_brackets_arm(scratch):
+    """Holes on an L bracket's arm land where asked, from its top or underside.
+
+    The face used to be re-picked by ``SelectByID2`` at the first centre, which
+    picks along the view: on the top face it found nothing, and on the
+    underside it took the arm's end face and drilled the hole down the arm.
+    """
+    adapter = scratch.adapter
+    tools = await _tools(adapter)
+    assert (await adapter.create_part(template=_part_template())).is_success
+    await _block(adapter, "Front", (0, 0, 5, 150), 40)  # the wall leg
+    await _block(adapter, "Front", (5, 145, 200, 150), 40)  # the shelf arm
+
+    one_hole = math.pi * 2.5**2 * 5
+    for label, y in (("top face", 150.0), ("underside", 145.0)):
+        x = 165.0 if y == 150.0 else 120.0
+        points = [[x, y, 12.0], [x, y, 32.0]]
+        hole = await _call(
+            tools["add_hole"],
+            {"points": points, "hole_type": "simple", "diameter_mm": 5},
+            f"add_hole 2 x 5 mm, arm {label}",
+        )
+        assert hole["status"] == "success", hole
+        delta = hole["data"]["change"]["volume_delta_mm3"]
+        evidence(f"{label} vs hand", {"delta_mm3": delta, "hand_mm3": -2 * one_hole})
+        assert delta == pytest.approx(-2 * one_hole, rel=0.005)
+        for got, want in zip(hole["data"]["centres_mm"], points, strict=True):
+            assert got == pytest.approx(want, abs=1e-3)

@@ -897,22 +897,27 @@ class _Extension:
 
 @pytest.mark.asyncio
 async def test_add_hole(_part: dict[str, Any], monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(pf, "faces_of_points", lambda adapter, points: "face")
+    face = SimpleNamespace(handle="top face")
+    monkeypatch.setattr(pf, "faces_of_points", lambda adapter, points: face)
     monkeypatch.setattr(
         pf, "read_hole", lambda adapter, f, cosmetic: {"cosmetic_thread": cosmetic}
     )
     monkeypatch.setattr(pf, "place_hole_points", lambda adapter, f, points: points)
     adapter = _Mixin()
-    manager, extension = _HoleManager(), _Extension()
+    manager = _HoleManager()
     adapter.currentModel.FeatureManager = manager
-    adapter.currentModel.Extension = extension
+    adapter.currentModel.Extension = _Extension()
 
     tapped = await adapter.add_hole(
         [[-15, 20, 0], [15, 20, 0]], "tapped", "M6", None, "blind", 12
     )
     adapter.currentModel.FeatureManager = _HoleManager(makes=False)
     none = await adapter.add_hole([[0, 20, 0]], "simple", None, 10)
-    adapter.currentModel.Extension = _Extension(ok=False)
+
+    def refuse(*args: Any) -> None:
+        raise RuntimeError("Entity 1 of 1 could not be selected.")
+
+    monkeypatch.setattr(pf, "select_entities", refuse)
     unpicked = await adapter.add_hole([[0, 20, 0]], "simple", None, 10)
     bad = await adapter.add_hole([[0, 20, 0]], "slot", None, 10)
 
@@ -923,7 +928,9 @@ async def test_add_hole(_part: dict[str, Any], monkeypatch: pytest.MonkeyPatch) 
         "depth_mm": 12.0,
         "thread_depth_mm": 10.0,
     }
-    assert extension.calls[0][:7] == ("", "FACE", -0.015, 0.02, 0.0, False, 0)
+    # The face found by geometry is selected, never one picked by SelectByID2.
+    assert _part["selected"][0] == (["top face"], 0, False)
+    assert adapter.currentModel.Extension.calls == []
     hole = manager.calls[0][1]
     assert hole[:8] == (4, 8, 147, "M6x1.0", 0, 0.005, 0.012, -1.0)
     assert hole[8] == 0.01 and hole[13] == pytest.approx(2.0594885)
