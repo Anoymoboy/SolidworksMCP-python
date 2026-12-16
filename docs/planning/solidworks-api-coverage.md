@@ -274,7 +274,7 @@ Extends `IModelDoc2` for assemblies: component insertion, mating, explode views,
 | `AddComponent5` — insert component | Implemented | `insert_component` (`rotation`, `anchor`) |
 | `IComponent2.Transform2` — read and set placement | Implemented | `get_component_transform`, `set_component_transform` |
 | Component configuration (`AddComponent4` config name, `IComponent2.ReferencedConfiguration`) | Implemented | `insert_component` (`configuration`), `set_component_configuration` |
-| `IRouteManager.StartRoute`, `CreateRouteLine`, `ExitRoute` | Implemented | `create_route` builds an electrical harness in a saved assembly |
+| `IRouteManager.StartRoute`, `AddToRoute`, `CreateRouteLine`, `ExitRoute` | Implemented | `create_route` builds an electrical harness in a saved assembly and can finish at an existing connector with `end_component` |
 | `IsRouteAssembly`, `GetAllRouteSegmentIDs`, `IElectricalRoute.GetSketchSegments`, `GetRouteProperty`, `GetWires` | Implemented | `list_routes` reads segment lengths, bend radii and wires |
 | `GetComponents` — list components | Implemented | `list_components` |
 | `GetComponentByName` | Implemented | `list_components` names them; component tools take those names |

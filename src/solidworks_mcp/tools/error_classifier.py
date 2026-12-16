@@ -69,6 +69,11 @@ DEFAULT_RULES: tuple[ErrorRule, ...] = (
     ),
     ErrorRule(
         error_type=INVALID_INPUT,
+        patterns=("Unknown top-level end_component",),
+        hint="Use list_components to find the exact connector name in the active top assembly.",
+    ),
+    ErrorRule(
+        error_type=INVALID_INPUT,
         patterns=(
             "connector_path (must|does not exist)",
             "points_mm must contain at least one finite",

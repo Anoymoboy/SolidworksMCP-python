@@ -1414,6 +1414,7 @@ class SolidWorksAdapter(ABC):
         points_mm: list[list[float]],
         configuration: str = "",
         relative_to_stub: bool = True,
+        end_component: str | None = None,
     ) -> AdapterResult[dict[str, Any]]:
         """Create a harness in a saved assembly and return its measured length in mm."""
         return self._not_implemented("create_route")

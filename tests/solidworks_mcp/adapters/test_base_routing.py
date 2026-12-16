@@ -10,7 +10,7 @@ from solidworks_mcp.adapters.base import SolidWorksAdapter
 from solidworks_mcp.adapters.mock_adapter import MockSolidWorksAdapter
 
 _CALLS: dict[str, tuple[Any, ...]] = {
-    "create_route": ("plug.sldprt", [[1, 2, 3]], "A", False),
+    "create_route": ("plug.sldprt", [[1, 2, 3]], "A", False, "plug-1"),
     "list_routes": (),
 }
 

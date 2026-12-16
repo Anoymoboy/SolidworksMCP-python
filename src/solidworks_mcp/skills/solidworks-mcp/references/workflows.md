@@ -152,7 +152,9 @@ Enable SOLIDWORKS Routing and Start Up in Tools > Add-Ins. Restart SolidWorks.
 Save the assembly. Call `create_route` with `connector_path`, an optional
 `configuration` and `points_mm` such as [[100, 0, 0], [100, 50, 0]].
 Each point is relative to the connector stub end. Set `relative_to_stub`
-to false for absolute coordinates. Use `list_routes` to check lengths,
+to false for absolute coordinates. To continue from the last point to a
+second connector, set `end_component` to its top-level instance name
+from `insert_component` or `list_components`. Use `list_routes` to check lengths,
 bends and wire endpoints.
 
 ## A drawing

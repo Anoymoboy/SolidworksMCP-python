@@ -33,3 +33,24 @@ async def test_mock_routes(tmp_path):
     assert second["length_mm"] == pytest.approx(36.29)
     await adapter.create_assembly()
     assert (await adapter.list_routes()).data == {"routes": []}
+
+
+@pytest.mark.asyncio
+async def test_mock_two_connectors(tmp_path):
+    adapter = MockSolidWorksAdapter({})
+    await adapter.connect()
+    await adapter.create_assembly()
+    await adapter.save_file(str(tmp_path / "main.sldasm"))
+    path = tmp_path / "db9.sldprt"
+    path.touch()
+    inserted = await adapter.insert_component(str(path), 200, 50, 0, anchor="origin")
+    name = inserted.data["component"]
+    made = await adapter.create_route(
+        str(path), [[100, 0, 0], [100, 50, 0]], end_component=name
+    )
+    assert made.data["end_component"] == name
+    assert made.data["end_stub_mm"] == [200, 50, -33.71]
+    assert made.data["length_mm"] == pytest.approx(261.42, abs=0.01)
+    (route,) = (await adapter.list_routes()).data["routes"]
+    (segment,) = route["segments"]
+    assert segment["sketch_segment_count"] == 9

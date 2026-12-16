@@ -10,7 +10,7 @@ from solidworks_mcp.adapters.base import AdapterResult, AdapterResultStatus
 from solidworks_mcp.adapters.connection_pool import ConnectionPoolAdapter
 
 _CALLS: dict[str, tuple[Any, ...]] = {
-    "create_route": ("plug.sldprt", [[1, 2, 3]], "A", False),
+    "create_route": ("plug.sldprt", [[1, 2, 3]], "A", False, "plug-1"),
     "list_routes": (),
 }
 

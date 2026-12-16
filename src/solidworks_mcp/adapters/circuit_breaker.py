@@ -1028,12 +1028,17 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
         points_mm: list[list[float]],
         configuration: str = "",
         relative_to_stub: bool = True,
+        end_component: str | None = None,
     ) -> AdapterResult[dict[str, Any]]:
         """Create a harness in a saved assembly and return its measured length in mm."""
         return await self._execute_with_circuit_breaker(
             "create_route",
             lambda: self.adapter.create_route(
-                connector_path, points_mm, configuration, relative_to_stub
+                connector_path,
+                points_mm,
+                configuration,
+                relative_to_stub,
+                end_component,
             ),
         )
 
