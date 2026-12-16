@@ -1,8 +1,8 @@
 {
  "tools": {
-  "total": 375,
+  "total": 377,
   "by_level": {
-   "stable": 335,
+   "stable": 337,
    "beta": 22,
    "experimental": 8,
    "planned": 10
@@ -1031,6 +1031,13 @@
     "summary": "Revolve a sketch about its centerline as a surface (Insert > Surface > Revolve)."
    },
    {
+    "name": "create_route",
+    "family": "modeling",
+    "level": "stable",
+    "reason": "",
+    "summary": "Create a cable route from a connector through waypoints in mm."
+   },
+   {
     "name": "create_ruled_surface",
     "family": "surfacing",
     "level": "stable",
@@ -1843,6 +1850,13 @@
     "summary": "List the revision table of the active drawing's current sheet."
    },
    {
+    "name": "list_routes",
+    "family": "modeling",
+    "level": "stable",
+    "reason": "",
+    "summary": "List cable routes, segment lengths, bend radii and wires in the active assembly."
+   },
+   {
     "name": "list_sheets",
     "family": "drawing",
     "level": "stable",
@@ -2638,11 +2652,11 @@
  "com": {
   "type_library": "83A33D31-27C5-11CE-BFD4-00400513BB57x0x34x0",
   "core": {
-   "covered": 419,
+   "covered": 424,
    "total": 2838
   },
   "api": {
-   "covered": 556,
+   "covered": 560,
    "total": 5985
   },
   "interfaces": [
@@ -2679,6 +2693,7 @@
      "OpenDoc6",
      "ReplaceReferencedDocument",
      "RevisionNumber",
+     "RunCommand",
      "RunMacro2",
      "SetUserPreferenceDoubleValue",
      "SetUserPreferenceIntegerValue",
@@ -2862,6 +2877,7 @@
      "RayIntersections",
      "Rebuild",
      "RemoveMaterialProperty",
+     "RunCommand",
      "SaveAs",
      "SaveAs2",
      "SaveAs3",
@@ -2905,6 +2921,7 @@
      "AutoExplode",
      "CompConfigProperties5",
      "CreateExplodedView",
+     "EditAssembly",
      "FeatureByName",
      "FixComponent",
      "GetBox",
@@ -2912,6 +2929,8 @@
      "GetComponentCount",
      "GetComponents",
      "GetExplodedViewNames2",
+     "GetRouteManager",
+     "IsRouteAssembly",
      "MirrorComponents3",
      "ShowExploded",
      "ShowExploded2",

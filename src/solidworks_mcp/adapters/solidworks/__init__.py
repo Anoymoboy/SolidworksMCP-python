@@ -51,6 +51,7 @@ from .part_features import SolidWorksPartFeaturesMixin
 from .poses import SolidWorksPosesMixin
 from .printing import SolidWorksPrintingMixin
 from .ray_casting import SolidWorksRayCastingMixin
+from .routing import SolidWorksRoutingMixin
 from .selection import SolidWorksSelectionMixin
 from .session_restart import SolidWorksSessionRestartMixin
 from .sheet_metal import SolidWorksSheetMetalMixin
@@ -123,6 +124,7 @@ __all__ = [
     "SolidWorksSimulationTransientMixin",
     "SolidWorksSimulationFatigueMixin",
     "SolidWorksMotionStudyMixin",
+    "SolidWorksRoutingMixin",
     "SolidWorksDrawingBreaksMixin",
     "SolidWorksDrawingSymbolsMixin",
     "SolidWorksDxfImportMixin",

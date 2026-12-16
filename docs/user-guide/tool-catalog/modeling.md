@@ -4,7 +4,7 @@ Create and manipulate SolidWorks parts, assemblies, and drawings. These are the 
 
 > **Prerequisite:** An active SolidWorks session. Most feature tools require an open Part document.
 
-**Total tools in this category: 48**
+**Total tools in this category: 53**
 
 ## Measured change
 
@@ -178,6 +178,33 @@ false`.
 ```
 
 ---
+
+### `create_route`
+
+Save the active assembly first. In Tools > Add-Ins, tick SOLIDWORKS Routing
+and Start Up, then restart SolidWorks. The tool places the connector at the
+origin and builds a harness from the end of its stub.
+
+Give `connector_path` for an existing .sldprt or .sldasm connector. Leave
+`configuration` empty for the default. Give at least one [x, y, z] point
+in `points_mm`. For example, [[100, 0, 0], [100, 50, 0]] runs 100 mm
+along X and then 50 mm along Y. Each point is measured from the same stub
+end. Set `relative_to_stub` to false for absolute assembly coordinates.
+
+The result includes the harness component, connector path, stub end,
+absolute points, segment count and measured length in mm. Bends can
+shorten the path. The mock estimates length with a 10 mm stub and 5 mm bends.
+
+### `list_routes`
+
+Inspect the top-level harnesses in the active assembly. Each entry gives
+the component name, subassembly path, total length and segments. Each
+segment includes its ID, sketch segment count, length, raw route type,
+type name and bend radius. Wires include names, cutting lengths and both
+component and pin references. All lengths are in mm. An empty assembly
+returns an empty list. A piping or tubing route has `electrical: false`,
+segment IDs only, and the length of its route sketch; `create_route`
+builds electrical harnesses only.
 
 ### `add_mate`: limit and lock mates
 

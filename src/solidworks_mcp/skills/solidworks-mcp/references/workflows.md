@@ -146,6 +146,15 @@ to edit nested assemblies too. Close same-named open files and run
 `list_references` again if they hide the stored paths. Earlier changes
 remain on disk if a write fails.
 
+## Cable routing
+
+Enable SOLIDWORKS Routing and Start Up in Tools > Add-Ins. Restart SolidWorks.
+Save the assembly. Call `create_route` with `connector_path`, an optional
+`configuration` and `points_mm` such as [[100, 0, 0], [100, 50, 0]].
+Each point is relative to the connector stub end. Set `relative_to_stub`
+to false for absolute coordinates. Use `list_routes` to check lengths,
+bends and wire endpoints.
+
 ## A drawing
 
 The whole drawing in one call: `generate_drawing_package` with the saved

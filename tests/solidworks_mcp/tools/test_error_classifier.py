@@ -36,6 +36,10 @@ def classifier() -> ErrorClassifier:
             "features must be a nonempty list of feature or sketch names.",
             "invalid_input",
         ),
+        (
+            "create_route builds electrical harnesses only: x.sldprt started a piping route",
+            "routing_not_electrical",
+        ),
         ("Cannot remove imported dimension D1@Boss in Front.", "operation_failed"),
         ("Arc condition failed at endpoint 1.", "operation_failed"),
         (

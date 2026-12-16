@@ -3437,3 +3437,34 @@ Found 2026-09-05 wiring `execute_macro` end-to-end against live SW 2026 (issue #
 | Does a method return IFeature? | Check return type: `(9, 0)` = VT_DISPATCH (object); `(24, 0)` = VT_I4 (integer) |
 | Full COM threading rules | See "COM threading architecture" in [CLAUDE.md](https://github.com/andrewbartels1/SolidworksMCP-python/blob/main/CLAUDE.md) |
 | Runbook for live debugging | See "Troubleshooting Runbook" section in [CLAUDE.md](https://github.com/andrewbartels1/SolidworksMCP-python/blob/main/CLAUDE.md) |
+
+## 127. Load SOLIDWORKS Routing at startup
+
+On SolidWorks 2025, `LoadAddIn` during a session can leave Routing partly
+loaded. If `GetRouteManager()` returns None, tick SOLIDWORKS Routing and
+Start Up in Tools > Add-Ins and restart SolidWorks.
+
+## 128. Bind the Routing interfaces early
+
+Late binding can miscall Routing methods. Load `SWRoutingLib.tlb` beside
+SLDWORKS.exe with `LoadTypeLib` and cache `EnsureModule`. Query each
+Routing interface by CLSID with IID_IDispatch. Keep the application and
+document objects late-bound.
+
+## 129. StartRoute opens two PropertyManagers
+
+After `StartRoute`, call `RunCommand(-2, "")` to accept Route Properties.
+Wait a second, repeat for Auto Route and wait again before reading the sketch.
+
+## 130. Start each route line at the previous endpoint
+
+The first `CreateRouteLine` must start at the connector stub endpoint
+farther from the origin. Use metres and reuse the previous endpoint
+exactly for each following leg. Detached lines do not join the route.
+
+## 131. Routing counts behave like write-only properties
+
+`GetAllRouteSegmentCount`, `GetWiresCount` and `GetCablesCount` raise
+"Unable to read write-only property". Enumerate `GetAllRouteSegmentIDs`
+and `GetWires` instead. Either can return None. Sum sketch segment
+`GetLength()` values because `GetFixedLength` raises "member not found".

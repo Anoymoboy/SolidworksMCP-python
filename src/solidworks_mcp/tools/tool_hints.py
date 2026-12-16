@@ -344,6 +344,8 @@ TOOL_HINTS: dict[str, ToolHints] = {
     "edit_mate": _discards("Edit Mate"),
     "delete_mate": _discards("Delete Mate"),
     "set_component_state": _sets("Set Component State"),
+    "create_route": _adds("Create Route"),
+    "list_routes": _reads("List Routes"),
     "list_components": _reads("List Components"),
     "delete_feature": _discards("Delete Feature"),
     "suppress_feature": _sets("Suppress or Unsuppress Feature"),

@@ -1408,6 +1408,20 @@ class SolidWorksAdapter(ABC):
         """
         return self._not_implemented("add_fatigue_event")
 
+    async def create_route(
+        self,
+        connector_path: str,
+        points_mm: list[list[float]],
+        configuration: str = "",
+        relative_to_stub: bool = True,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Create a harness in a saved assembly and return its measured length in mm."""
+        return self._not_implemented("create_route")
+
+    async def list_routes(self) -> AdapterResult[dict[str, Any]]:
+        """Read top-level electrical routes, their segments and wires."""
+        return self._not_implemented("list_routes")
+
     async def create_motion_study(
         self, name: str, duration_s: float, gravity: str | None = "-y"
     ) -> AdapterResult[dict[str, Any]]:
