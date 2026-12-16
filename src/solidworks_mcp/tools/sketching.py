@@ -7,7 +7,7 @@ lines, circles, rectangles, arcs, and constraints.
 from typing import Any, Literal, TypeVar
 
 from fastmcp import FastMCP
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, FiniteFloat, model_validator
 
 from ..adapters.base import AdapterResult, SolidWorksAdapter
 from ..adapters.solidworks import part_features as _pf
@@ -184,6 +184,28 @@ class AddRectangleInput(CompatInput):
             and self.y1 == self.y2
         ):
             raise ValueError("rectangle corners must differ")
+
+
+class AddParabolaInput(BaseModel):
+    """Four sketch points in millimetres."""
+
+    focus_x: FiniteFloat = Field(description="Focus X coordinate in sketch mm")
+    focus_y: FiniteFloat = Field(description="Focus Y coordinate in sketch mm")
+    apex_x: FiniteFloat = Field(description="Apex X coordinate in sketch mm")
+    apex_y: FiniteFloat = Field(description="Apex Y coordinate in sketch mm")
+    start_x: FiniteFloat = Field(description="Start X coordinate in sketch mm")
+    start_y: FiniteFloat = Field(description="Start Y coordinate in sketch mm")
+    end_x: FiniteFloat = Field(description="End X coordinate in sketch mm")
+    end_y: FiniteFloat = Field(description="End Y coordinate in sketch mm")
+
+    @model_validator(mode="after")
+    def distinct_points(self) -> "AddParabolaInput":
+        """Reject coincident defining points or a zero span."""
+        if (self.focus_x, self.focus_y) == (self.apex_x, self.apex_y):
+            raise ValueError("Focus and apex must differ")
+        if (self.start_x, self.start_y) == (self.end_x, self.end_y):
+            raise ValueError("Start and end points must differ")
+        return self
 
 
 class AddArcInput(BaseModel):
@@ -1008,6 +1030,31 @@ async def register_sketching_tools(
                 "radius": radius,
                 "sides": sides,
             },
+            "execution_time": result.execution_time,
+        }
+
+    @mcp.tool()
+    async def add_parabola(input_data: AddParabolaInput) -> dict[str, Any]:
+        """Draw a parabolic arc from its focus, apex and endpoints in the open sketch.
+
+        Use it for a parabolic profile. Needs: an open 2D sketch (`create_sketch`).
+        Changes: adds one arc. Returns: `parabola` with its `id`, the eight
+        coordinates and `length_mm`.
+
+        Args:
+            input_data: Four points in active 2D sketch coordinates, in mm.
+                The focus and apex must differ, as must the endpoints.
+
+        Returns:
+            dict[str, Any]: The parabola ID, input coordinates and length in mm.
+        """
+        points = normalize_input(input_data, AddParabolaInput).model_dump()
+        result = await adapter.add_parabola(**points)
+        require_success(result, context="Failed to add parabola")
+        return {
+            "status": "success",
+            "message": "Added parabola",
+            "parabola": {**points, **(result.data or {})},
             "execution_time": result.execution_time,
         }
 

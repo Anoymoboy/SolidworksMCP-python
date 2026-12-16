@@ -55,8 +55,8 @@ A solid feature always comes from a closed sketch:
    `create_reference_plane`. Don't pass `sketch_name`; the reply gives
    SolidWorks' own name for the sketch.
 3. Draw: `add_rectangle`, `add_circle`, `add_line`, `add_arc`, `add_polygon`,
-   and so on. For a revolve, add the axis with `add_centerline` in this
-   sketch.
+   `add_parabola`, and so on. For a revolve, add the axis with
+   `add_centerline` in this sketch.
 4. `exit_sketch`.
 5. The feature: `create_extrusion` (add material), `create_cut_extrude`
    (remove it), `create_revolve`, `create_sweep`, `create_loft`.

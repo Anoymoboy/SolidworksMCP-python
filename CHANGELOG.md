@@ -14,6 +14,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `add_parabola` draws a parabolic arc in a 2D sketch from its focus, apex
+  and endpoints. It returns the segment ID, coordinates and length in mm.
+
 - `create_route` builds a cable harness from a connector and waypoints in
   a saved assembly. Set `end_component` to finish at a second connector
   already in the assembly. `list_routes` reads lengths, bend radii and wire

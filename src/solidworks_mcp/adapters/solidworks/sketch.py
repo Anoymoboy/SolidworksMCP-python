@@ -148,6 +148,22 @@ class SolidWorksSketchMixin:
     ) -> AdapterResult[str]:
         return _add_polygon_impl(self, center_x, center_y, radius, sides)
 
+    async def add_parabola(
+        self,
+        focus_x: float,
+        focus_y: float,
+        apex_x: float,
+        apex_y: float,
+        start_x: float,
+        start_y: float,
+        end_x: float,
+        end_y: float,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Draw a parabola in the active sketch."""
+        return _add_parabola_impl(
+            self, focus_x, focus_y, apex_x, apex_y, start_x, start_y, end_x, end_y
+        )
+
     async def add_ellipse(
         self,
         center_x: float,
@@ -937,6 +953,50 @@ def _add_polygon_impl(
     return cast(
         AdapterResult[str],
         adapter._handle_com_operation("add_polygon", _polygon_operation),
+    )
+
+
+def _add_parabola_impl(
+    adapter: Any,
+    focus_x: float,
+    focus_y: float,
+    apex_x: float,
+    apex_y: float,
+    start_x: float,
+    start_y: float,
+    end_x: float,
+    end_y: float,
+) -> AdapterResult[dict[str, Any]]:
+    """Create and register a segment, converting sketch mm to COM metres."""
+    if not adapter.currentSketchManager:
+        return AdapterResult(status=AdapterResultStatus.ERROR, error="No active sketch")
+
+    def _parabola_operation() -> dict[str, Any]:
+        segment = adapter.currentSketchManager.CreateParabola(
+            focus_x / 1000,
+            focus_y / 1000,
+            0.0,
+            apex_x / 1000,
+            apex_y / 1000,
+            0.0,
+            start_x / 1000,
+            start_y / 1000,
+            0.0,
+            end_x / 1000,
+            end_y / 1000,
+            0.0,
+        )
+        if segment is None:
+            raise RuntimeError("CreateParabola returned no sketch segment")
+        _sw_type_info.flag_methods(segment, "ISketchSegment")
+        return {
+            "id": adapter._register_sketch_entity("Parabola", segment),
+            "length_mm": segment.GetLength() * 1000,
+        }
+
+    return cast(
+        AdapterResult[dict[str, Any]],
+        adapter._handle_com_operation("add_parabola", _parabola_operation),
     )
 
 

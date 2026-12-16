@@ -4,7 +4,7 @@ Build 2-D sketch geometry (lines, circles, arcs, splines, polygons) and apply ge
 
 > **Prerequisite:** An active part document with an active sketch edit session.
 
-**Total tools in this category: 28**
+**Total tools in this category: 29**
 
 ---
 
@@ -268,6 +268,29 @@ Draw a regular polygon (e.g. a hexagon) in the open sketch from its centre, radi
 ```json
 {}
 ```
+
+---
+
+### `add_parabola`
+
+Draw a parabolic arc in the active 2D sketch. The axis runs from the apex through the focus.
+
+**Prerequisite:** Active sketch edit mode
+
+**Parameters:** Supply all four points in sketch coordinates in mm. Use finite numbers. The focus and apex must differ. The start and end must differ.
+
+**Sample call:**
+
+```json
+{
+  "focus_x": 0, "focus_y": 10,
+  "apex_x": 0, "apex_y": 0,
+  "start_x": -20, "start_y": 10,
+  "end_x": 20, "end_y": 10
+}
+```
+
+The `parabola` result includes the eight coordinates, the segment `id` and `length_mm`. This arc is about 45.912 mm long.
 
 ---
 

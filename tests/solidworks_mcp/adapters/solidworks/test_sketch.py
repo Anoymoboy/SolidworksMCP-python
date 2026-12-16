@@ -2595,3 +2595,34 @@ def test_ellipse_angle_rotates_both_axis_points() -> None:
 
 def test_ellipse_axis_points_at_zero_degrees() -> None:
     assert sketch.ellipse_axis_points(1, 2, 20, 10, 0) == ((11, 2), (1, 7))
+
+
+@pytest.mark.asyncio
+async def test_parabola_com_points_length_and_failures(monkeypatch):
+    adapter = _FakeSketchAdapter()
+    adapter.currentSketchManager = None
+    add = sketch.SolidWorksSketchMixin.add_parabola
+    points = (1, 2, 3, 4, 5, 6, 7, 8)
+    assert (await add(adapter, *points)).error == "No active sketch"
+    adapter.currentSketchManager = SimpleNamespace(CreateParabola=lambda *args: None)
+    assert (
+        "CreateParabola returned no sketch segment"
+        in (await add(adapter, *points)).error
+    )
+    calls = []
+    flags = []
+    monkeypatch.setattr(
+        sketch._sw_type_info, "flag_methods", lambda *args: flags.append(args)
+    )
+    segment = SimpleNamespace(GetLength=lambda: 0.045912)
+    adapter.currentSketchManager.CreateParabola = lambda *args: (
+        calls.append(args) or segment
+    )
+    result = await add(adapter, *points)
+    assert result.is_success
+    assert calls == [
+        (0.001, 0.002, 0, 0.003, 0.004, 0, 0.005, 0.006, 0, 0.007, 0.008, 0)
+    ]
+    assert flags == [(segment, "ISketchSegment")]
+    assert result.data["length_mm"] == pytest.approx(45.912)
+    assert adapter._sketch_entities[result.data["id"]] is segment

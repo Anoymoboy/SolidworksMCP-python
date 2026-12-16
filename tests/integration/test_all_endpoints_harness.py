@@ -355,6 +355,16 @@ _SMOKE_PAYLOADS: dict[str, dict[str, Any]] = {
     },
     "add_centerline": {"x1": -20.0, "y1": 0.0, "x2": 20.0, "y2": 0.0},
     "add_polygon": {"center_x": 0.0, "center_y": 0.0, "sides": 6, "circumradius": 10.0},
+    "add_parabola": {
+        "focus_x": 0,
+        "focus_y": 10,
+        "apex_x": 0,
+        "apex_y": 0,
+        "start_x": -20,
+        "start_y": 10,
+        "end_x": 20,
+        "end_y": 10,
+    },
     "add_ellipse": {
         "center_x": 0.0,
         "center_y": 0.0,

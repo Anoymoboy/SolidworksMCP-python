@@ -232,6 +232,16 @@ DEFAULT_RULES: tuple[ErrorRule, ...] = (
         ),
     ),
     ErrorRule(
+        error_type=INVALID_INPUT,
+        hint="Use distinct focus and apex points and two different endpoints.",
+        patterns=(r"Focus and apex must differ", r"Start and end points must differ"),
+    ),
+    ErrorRule(
+        error_type="parabola_creation_failed",
+        hint="Check that both endpoints lie on the parabola in the active 2D sketch.",
+        patterns=(r"CreateParabola returned no sketch segment",),
+    ),
+    ErrorRule(
         error_type="no_active_sketch",
         hint="Create or open a sketch first (create_sketch), then retry.",
         patterns=(r"no active sketch",),
