@@ -43,6 +43,9 @@ ROW_PITCH = 0.007
 COLUMN_PITCH = 0.009
 #: Gap used when a text box is bigger than the standard pitch allows.
 STACK_GAP = 0.0035
+#: Room for an arrowhead between a narrow dimension's arrows and its text,
+#: when the text sits beside them (3 mm; SolidWorks keeps about 3.1 mm).
+ARROW_ROOM = 0.003
 #: Outward steps tried per side before giving up on that side.
 MAX_STEPS = 12
 #: A leader's text is tried every 4 mm outward from its feature.
@@ -438,12 +441,14 @@ def _projected_segments(
     origins = extension_origins(dim)
     if orient == "h":
         y = (box[1] + box[3]) / 2.0
-        return [(ends[0], y, ends[1], y)] + [
+        reach = (min(ends[0], box[0]), max(ends[1], box[2]))
+        return [(reach[0], y, reach[1], y)] + [
             (s[0], o, s[0], y) for s, o in zip(dim.lines, origins, strict=False)
         ]
     if orient == "v":
         x = (box[0] + box[2]) / 2.0
-        return [(x, ends[0], x, ends[1])] + [
+        reach = (min(ends[0], box[1]), max(ends[1], box[3]))
+        return [(x, reach[0], x, reach[1])] + [
             (o, s[1], x, s[1]) for s, o in zip(dim.lines, origins, strict=False)
         ]
     anchor = leader_anchor(dim)
@@ -539,6 +544,56 @@ def find_overlaps(
     return problems
 
 
+def _beside_arrows(
+    dim: DimensionGeometry, low: float, high: float, size: float
+) -> list[float]:
+    """Slides of a linear dimension's text along its line: 0, then beside the arrows.
+
+    A text too long to fit between its arrows (a 3 mm gap) is drawn beside
+    them, and SolidWorks keeps it on whichever side it is put. Trying both
+    sides lets a narrow dimension share a row with a wider one whose
+    extension line would cross the text on the other side.
+    """
+    _orient, span, ends = classify(dim.lines)
+    if span >= size + 2 * ARROW_ROOM:
+        return [0.0]
+    return [0.0, ends[1] + ARROW_ROOM - low, ends[0] - ARROW_ROOM - high]
+
+
+def extension_stubs(dim: DimensionGeometry, outline: Box) -> list[Segment]:
+    """The parts of a linear dimension's extension lines that cannot move.
+
+    Wherever its row ends up, each extension line runs from the part out to
+    at least the first row, at the same place. Text planned across one of
+    these is crossed whatever row the dimension later takes.
+    """
+    orient, _span, _ends = classify(dim.lines)
+    if orient is None:
+        return []
+    out: list[Segment] = []
+    centre = (
+        (outline[1] + outline[3]) / 2.0
+        if orient == "h"
+        else ((outline[0] + outline[2]) / 2.0)
+    )
+    for line, origin in zip(dim.lines, extension_origins(dim), strict=False):
+        if orient == "h":
+            reach = (
+                outline[3] + FIRST_OFFSET
+                if origin >= centre
+                else outline[1] - FIRST_OFFSET
+            )
+            out.append((line[0], origin, line[0], reach))
+        else:
+            reach = (
+                outline[2] + FIRST_OFFSET
+                if origin >= centre
+                else outline[0] - FIRST_OFFSET
+            )
+            out.append((origin, line[1], reach, line[1]))
+    return out
+
+
 def _candidates(dim: DimensionGeometry, outline: Box) -> list[tuple[str, float, float]]:
     """Ordered (side, dx, dy) moves to try for one dimension.
 
@@ -556,19 +611,21 @@ def _candidates(dim: DimensionGeometry, outline: Box) -> list[tuple[str, float, 
     if dim.orientation == "h":
         sides = list(dict.fromkeys("above" if o >= oy else "below" for o in origins))
         pitch = max(ROW_PITCH, h + STACK_GAP)
+        slides = _beside_arrows(dim, tb[0], tb[2], w)
         for side in sides:
             for step in range(MAX_STEPS):
                 off = FIRST_OFFSET + step * pitch
                 target = outline[3] + off if side == "above" else outline[1] - off
-                out.append((side, 0.0, target - cy))
+                out.extend((side, slide, target - cy) for slide in slides)
     elif dim.orientation == "v":
         sides = list(dict.fromkeys("right" if o >= ox else "left" for o in origins))
         pitch = max(COLUMN_PITCH, w + STACK_GAP)
+        slides = _beside_arrows(dim, tb[1], tb[3], h)
         for side in sides:
             for step in range(MAX_STEPS):
                 off = FIRST_OFFSET + step * pitch
                 target = outline[2] + off if side == "right" else outline[0] - off
-                out.append((side, target - cx, 0.0))
+                out.extend((side, target - cx, slide) for slide in slides)
     else:
         # A leader: step the text outward from the feature it points at,
         # along each of eight directions, away from the view's centre first.
@@ -628,9 +685,14 @@ def plan_layout(
         (d for d in dims if d.key not in keep),
         key=lambda d: (d.view, d.orientation or "z", d.span),
     )
+    stubs = {
+        d.key: extension_stubs(d, outlines[d.view]) for d in order if d.view in outlines
+    }
     moves: dict[str, tuple[float, float]] = {}
     unplaced: list[str] = []
     for dim in order:
+        stubs.pop(dim.key, None)
+        waiting = [s for segs in stubs.values() for s in segs]
         outline = outlines.get(dim.view)
         if outline is None:
             unplaced.append(dim.key)
@@ -658,7 +720,7 @@ def plan_layout(
                 continue
             if any(box_overlap(box, p, TEXT_PADDING) for p in placed_boxes):
                 continue
-            if any(segment_hits_box(s, box) for s in placed_lines):
+            if any(segment_hits_box(s, box) for s in placed_lines + waiting):
                 continue
             segs = _projected_segments(dim, dx, dy, outline)
             if crosses_other_view(segs, dim.view, outlines) is not None:

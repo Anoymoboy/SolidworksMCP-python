@@ -4593,3 +4593,17 @@ async def test_model_export_selection(monkeypatch, tmp_path, fmt):
     assert path.read_bytes() == b"whole"
     assert doc.SaveAs3.call_count == 2
     assert all(call.args == (-1,) for call in count.call_args_list)
+
+
+async def test_a_drawing_has_no_model_export(monkeypatch, tmp_path):
+    """SaveAs3 reports success for a drawing saved as STEP and writes nothing."""
+    adapter = _build_adapter(monkeypatch)
+    doc = SimpleNamespace(GetType=lambda: 3, SaveAs3=Mock(return_value=True))
+    adapter.currentModel = object()
+    adapter.swApp = SimpleNamespace(ActiveDoc=doc)
+
+    refused = await adapter.export_file(str(tmp_path / "part.step"), "step")
+
+    assert refused.is_error
+    assert "The active document is a drawing, which has no STEP export" in refused.error
+    doc.SaveAs3.assert_not_called()

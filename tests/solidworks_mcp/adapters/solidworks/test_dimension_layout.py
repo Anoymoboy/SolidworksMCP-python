@@ -546,3 +546,115 @@ class TestTextBox:
         # The live top view's "30.00": corner on the dimension line at x 22.9 mm.
         box = lay.text_box(0.0229, 0.1656, 0.0142, 0.0035, math.pi / 2)
         assert box == pytest.approx((0.0194, 0.1656, 0.0229, 0.1798))
+
+
+def _mm(*values: float) -> tuple[float, ...]:
+    return tuple(v / 1000.0 for v in values)
+
+
+class TestNarrowDimensions:
+    """A 3 mm gusset inside a 40 mm width, as read from a live side view.
+
+    SolidWorks draws the "3" beside its arrows; read on the left, its text
+    sits on the "40"'s left extension line, so neither row nor any re-plan
+    of both cleared it. The plan now puts the "3" beside its other arrow on
+    the first row and the "40" one row out.
+    """
+
+    SIDE = _mm(311.6, 101.6, 343.4, 188.4)
+
+    def _dims(self) -> list[lay.DimensionGeometry]:
+        width = lay.DimensionGeometry(
+            key="width",
+            view="Side",
+            text_box=_mm(324.0, 196.0, 331.0, 199.2),
+            position=_mm(327.5, 197.6),
+            lines=[
+                _mm(337.5, 183.8, 337.5, 201.7),
+                _mm(317.5, 183.8, 317.5, 201.7),
+                _mm(337.5, 198.5, 331.0, 198.5),
+                _mm(317.5, 198.5, 324.0, 198.5),
+            ],
+        )
+        gusset = lay.DimensionGeometry(
+            key="gusset",
+            view="Side",
+            text_box=_mm(317.3, 194.9, 322.0, 198.0),
+            position=_mm(319.6, 196.4),
+            lines=[
+                _mm(328.2, 152.5, 328.2, 200.5),
+                _mm(326.7, 152.5, 326.7, 200.5),
+                _mm(328.2, 197.4, 334.6, 197.4),
+                _mm(326.7, 197.4, 322.0, 197.4),
+            ],
+        )
+        return [width, gusset]
+
+    def _moved(self, dims, moves):
+        return [
+            lay.DimensionGeometry(
+                key=d.key,
+                view=d.view,
+                text_box=lay.shift_box(d.text_box, *moves.get(d.key, (0.0, 0.0))),
+                position=d.position,
+                lines=lay._projected_segments(
+                    d, *moves.get(d.key, (0.0, 0.0)), self.SIDE
+                ),
+            )
+            for d in dims
+        ]
+
+    def test_as_read_they_collide(self) -> None:
+        kinds = {
+            p["kind"] for p in lay.find_overlaps(self._dims(), {"Side": self.SIDE})
+        }
+        assert "line_through_text" in kinds
+
+    def test_the_narrow_text_goes_beside_its_other_arrow(self) -> None:
+        dims = self._dims()
+        moves, unplaced = lay.plan_layout(dims, {"Side": self.SIDE})
+        assert unplaced == []
+        moved = {d.key: d for d in self._moved(dims, moves)}
+        assert lay.find_overlaps(list(moved.values()), {"Side": self.SIDE}) == []
+        gusset, width = moved["gusset"].text_box, moved["width"].text_box
+        assert gusset[0] > 0.3282  # right of its right arrow
+        assert width[1] > gusset[3]  # the wider dimension is a row further out
+
+    def test_slides_only_for_text_wider_than_the_gap(self) -> None:
+        width, gusset = self._dims()
+        assert lay._beside_arrows(
+            width, width.text_box[0], width.text_box[2], 0.007
+        ) == [0.0]
+        slides = lay._beside_arrows(
+            gusset, gusset.text_box[0], gusset.text_box[2], 0.0047
+        )
+        assert slides[0] == 0.0
+        assert slides[1] == pytest.approx(0.3282 + lay.ARROW_ROOM - 0.3173)
+        assert slides[2] == pytest.approx(0.3267 - lay.ARROW_ROOM - 0.3220)
+
+    def test_extension_stubs(self) -> None:
+        width, _ = self._dims()
+        stubs = lay.extension_stubs(width, self.SIDE)
+        top = self.SIDE[3] + lay.FIRST_OFFSET
+        flat = [c for stub in stubs for c in stub]
+        assert flat == pytest.approx(
+            [0.3375, 0.1838, 0.3375, top, 0.3175, 0.1838, 0.3175, top]
+        )
+        vertical = _vdim("v", "View1", 0.10, 0.17, 0.04, 0.05)
+        left = lay.extension_stubs(vertical, OUTLINE)
+        assert left[0][2] == pytest.approx(OUTLINE[0] - lay.FIRST_OFFSET)
+        right = _vdim("r", "View1", 0.10, 0.17, 0.19, 0.17)
+        assert lay.extension_stubs(right, OUTLINE)[0][2] == pytest.approx(
+            OUTLINE[2] + lay.FIRST_OFFSET
+        )
+        below = _hdim("b", "View1", 0.05, 0.09, 0.09, 0.10)
+        assert lay.extension_stubs(below, OUTLINE)[0][3] == pytest.approx(
+            OUTLINE[1] - lay.FIRST_OFFSET
+        )
+        assert lay.extension_stubs(_radial("r", "View1", 0.1, 0.1), OUTLINE) == []
+
+    def test_a_narrow_vertical_dimension_slides_along_its_column(self) -> None:
+        narrow = _vdim("n", "View1", 0.130, 0.1315, 0.04, 0.05)
+        narrow.orientation = lay.classify(narrow.lines)[0]  # as plan_layout sets it
+        candidates = lay._candidates(narrow, OUTLINE)
+        assert len({c[2] for c in candidates[:3]}) == 3  # 0, above, below its arrows

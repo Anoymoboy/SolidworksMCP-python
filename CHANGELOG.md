@@ -14,6 +14,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- A shelf bracket demo: an agent models a wall bracket, runs a static study,
+  adds a gusset when the first design fails, thins it to save weight and
+  draws the design it keeps (`scripts/demo_shelf_bracket.py`, recorded on
+  the Demos page and in the README).
+
 - `create_boundary_boss` adds material between profiles and `create_boundary_cut`
   removes it. Both report each solid body’s volume and the signed change in total volume.
 
@@ -57,6 +62,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Choose part bodies by name or index to keep only those bodies.
 
 ### Fixed
+
+- `run_study` meshes the study again when the part has changed since its
+  mesh was made (a new feature, `set_dimension`) and says so
+  (`remeshed_for_new_geometry`). SOLIDWORKS could still call the old mesh
+  current, so a thinned part was reported with the thicker part's stress.
+
+- `save_part` and `save_as` no longer close the document they are saving.
+  A new part named `Bracket` saved as `Bracket.SLDPRT` was closed first, as
+  if it were another document open at that path, and the save then failed.
+
+- `export_step` and the other 3D exports refuse a drawing and say to
+  activate the part or assembly. They used to report success with no file
+  written.
+
+- `generate_drawing_package` and `arrange_dimensions` place a narrow
+  dimension, whose text sits beside its arrows, clear of a wider dimension
+  around it: the text moves beside its other arrow and the wider dimension
+  goes a row further out. A 3 mm rib inside a 40 mm width used to leave an
+  overlap that failed the package.
+
+- Simulation's "Mesh information is not current" notice, shown on each
+  rebuild of a part whose study has an older mesh, is acknowledged after a
+  second instead of holding the call for the full dialog timeout.
 
 - `add_hole` drills on the face its centres lie on. It used to re-pick the
   face at the first centre along the view, so a hole on the top of an L

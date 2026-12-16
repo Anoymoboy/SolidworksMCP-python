@@ -75,6 +75,7 @@ _RESPONSE_KEYS = {
     # setup controls: mesh_study, remove_study_item, assembly results
     "component_stress",
     "mesh_controls",
+    "remeshed_for_new_geometry",
     "results_stale",
     # drawings: the view outline, the title block reply, the completeness findings
     "outline_mm",

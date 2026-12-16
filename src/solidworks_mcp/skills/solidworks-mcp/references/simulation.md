@@ -68,6 +68,10 @@ Simulation under Tools > Add-ins.
    what "use default size, high quality elements" means.
 7. `list_studies`: material set, `fixture_count` and `load_count` as expected.
 8. `run_study`. It refuses a study without a material, fixture or load.
+   To compare designs, change the part (`add_rib`, `set_dimension`, ...) and
+   call `run_study` again on the same study: it meshes again for the new
+   shape (`remeshed_for_new_geometry`), and the fixtures and loads stay on
+   their faces. Judge each result against the limits before the next change.
 9. `get_study_results`: `displacement_mm.max_resultant.value` (mm),
    `von_mises_mpa.max.value` (MPa, nodal), `factor_of_safety.min`;
    `reaction_force_n` (summed reactions) and `mesh` (final node and element
@@ -328,7 +332,8 @@ bond" message, or no results), run the study again: the same setup solves.
   edges) with an `element_size_mm` below the study's global size and a
   `ratio` (1.1 to 3, default 1.5). Remesh with `mesh_study` before
   `run_study` on a study already meshed (`run_study` meshes only a study with
-  no mesh); `mesh_study` lists the `mesh_controls` used. Live: a 0.5 mm
+  no mesh, or one whose part has changed); `mesh_study` lists the
+  `mesh_controls` used. Live: a 0.5 mm
   control on an 8 mm hole doubled the elements and moved the peak stress
   from 10 % low to 1.3 % of Kt x the net-section stress.
 - **Values at points.** `probe_study_results` with up to 50 points (mm; on
