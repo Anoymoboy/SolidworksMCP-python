@@ -4,7 +4,7 @@ Provides tools for creating and manipulating SolidWorks models, including parts,
 assemblies, drawings, and features like extrusions, revolves, etc.
 """
 
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 from fastmcp import FastMCP
 from pydantic import BaseModel, Field
@@ -136,6 +136,24 @@ def _attach_measured_change(
             "the direction and the depth."
         )
     return reply
+
+
+class CreateRouteInput(BaseModel, extra="forbid", strict=True, allow_inf_nan=False):
+    """A connector and the ordered waypoints of an electrical harness."""
+
+    connector_path: str = Field(
+        pattern=r"\.[sS][lL][dD]([pP][rR][tT]|[aA][sS][mM])$",
+        description="Existing Routing connector part or assembly",
+    )
+    points_mm: list[Annotated[list[float], Field(min_length=3, max_length=3)]] = Field(
+        min_length=1, description="Ordered [x, y, z] waypoints in mm"
+    )
+    configuration: str = Field(
+        default="", description="Connector configuration, empty for the default"
+    )
+    relative_to_stub: bool = Field(
+        default=True, description="Measure all waypoints from the connector stub end"
+    )
 
 
 class OpenModelInput(BaseModel):
@@ -3092,6 +3110,62 @@ async def register_modeling_tools(
             "status": "success",
             "message": f"{input_data.component} is now {' and '.join(words)}",
             "state": data,
+            "execution_time": result.execution_time,
+        }
+
+    @mcp.tool()
+    async def create_route(input_data: CreateRouteInput) -> dict[str, Any]:
+        """Create a cable route from a connector through waypoints in mm.
+
+        Needs: a saved active assembly and SOLIDWORKS Routing loaded at startup.
+        Changes: places the connector at the origin and adds a harness.
+        Returns: the component, connector, stub end, absolute waypoints,
+        segment count and measured length in mm.
+
+        Args:
+            input_data: Connector path, configuration and points in mm. Each
+                point is relative to the stub end unless relative_to_stub is false.
+
+        Returns:
+            dict[str, Any]: The new harness and its measured length.
+        """
+        request = normalize_input(input_data, CreateRouteInput)
+        require_capability(
+            adapter, "create_route", "The active adapter does not support create_route."
+        )
+        result = await adapter.create_route(
+            request.connector_path,
+            request.points_mm,
+            request.configuration,
+            request.relative_to_stub,
+        )
+        require_success(result, context="Failed to create a cable route")
+        return {
+            "status": "success",
+            "message": "Created a cable route.",
+            "data": result.data,
+            "execution_time": result.execution_time,
+        }
+
+    @mcp.tool()
+    async def list_routes() -> dict[str, Any]:
+        """List cable routes, segment lengths, bend radii and wires in the active assembly.
+
+        Needs: an active assembly and SOLIDWORKS Routing to inspect harnesses.
+        Read-only. Returns: top-level routes with lengths in mm.
+        """
+        require_capability(
+            adapter, "list_routes", "The active adapter does not support list_routes."
+        )
+        result = await adapter.list_routes()
+        require_success(result, context="Failed to list cable routes")
+        routes = (result.data or {}).get("routes", [])
+        return {
+            "status": "success",
+            "message": f"Found {len(routes)} cable route(s)."
+            if routes
+            else "No cable routes in the active assembly.",
+            "data": result.data,
             "execution_time": result.execution_time,
         }
 

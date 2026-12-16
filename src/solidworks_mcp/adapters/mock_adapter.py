@@ -2086,9 +2086,101 @@ class MockSolidWorksAdapter(
         reply["events"] = len(events)
         return AdapterResult(status=AdapterResultStatus.SUCCESS, data=reply)
 
+    async def create_route(
+        self,
+        connector_path: str,
+        points_mm: list[list[float]],
+        configuration: str = "",
+        relative_to_stub: bool = True,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Model the sample connector with a 10 mm stub and 5 mm fillets."""
+        from itertools import pairwise
+
+        from .solidworks.routing import UNSAVED, route_points, validate_route
+
+        failure = self._mock_assembly_check("create_route")
+        if failure:
+            return failure
+        model = self._current_model
+        if not model.path or model.path.startswith("Mock://"):
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=UNSAVED)
+        try:
+            validate_route(connector_path, points_mm)
+        except ValueError as exc:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
+        stub = [0.0, 0.0, -33.71]
+        points = route_points(stub, points_mm, relative_to_stub)
+        path = [[0, 0, -23.71], stub, *points]
+        legs = [
+            [y - x for x, y in zip(start, end, strict=True)]
+            for start, end in pairwise(path)
+        ]
+        lengths = [math.hypot(*leg) for leg in legs]
+        length = sum(lengths)
+        bends = 0
+        for i, (first, second) in enumerate(pairwise(legs)):
+            product = lengths[i] * lengths[i + 1]
+            if product:
+                angle = math.acos(
+                    max(-1, min(1, math.sumprod(first, second) / product))
+                )
+                setback = 5 * math.tan(angle / 2)
+                if 1e-6 < setback <= min(lengths[i], lengths[i + 1]) / 2 + 1e-9:
+                    length += 5 * angle - 2 * setback
+                    bends += 1
+        model.properties = model.properties or {}
+        routes = model.properties.setdefault("routes", [])
+        name = f"Harness{len(routes) + 1}-1"
+        segment = {
+            "id": 1,
+            "sketch_segment_count": len(legs) + bends,
+            "length_mm": length,
+            "route_type": 0,
+            "route_type_name": "electrical",
+            "bend_radius_mm": 5.0,
+        }
+        routes.append(
+            {
+                "component": name,
+                "path": os.path.join(os.path.dirname(model.path), name + ".sldasm"),
+                "segments": [segment],
+                "length_mm": length,
+                "wires": [],
+            }
+        )
+        self._components.append(name)
+        self._mark_modified()
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data={
+                "component": name,
+                "connector_path": connector_path,
+                "stub_end_mm": stub,
+                "points_mm": points,
+                "segment_count": 1,
+                "length_mm": length,
+            },
+        )
+
+    async def list_routes(self) -> AdapterResult[dict[str, Any]]:
+        """Return this assembly's recorded electrical harnesses."""
+        from copy import deepcopy
+
+        failure = self._mock_assembly_check("list_routes")
+        if failure:
+            return failure
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data={
+                "routes": deepcopy(
+                    (self._current_model.properties or {}).get("routes", [])
+                )
+            },
+        )
+
     # ---- motion studies --------------------------------------------------------
 
-    def _mock_motion_check(
+    def _mock_assembly_check(
         self, operation: str
     ) -> AdapterResult[dict[str, Any]] | None:
         if not self._current_model:
@@ -2132,7 +2224,7 @@ class MockSolidWorksAdapter(
             request = motion_request(name, duration_s, gravity)
         except ValueError as exc:
             return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
-        failure = self._mock_motion_check("create_motion_study")
+        failure = self._mock_assembly_check("create_motion_study")
         if failure:
             return failure
         studies = self.__dict__.setdefault("_motion_studies", {})
@@ -2169,7 +2261,7 @@ class MockSolidWorksAdapter(
             request = motor_request(component_name, face_point_mm, speed_rpm, profile)
         except ValueError as exc:
             return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
-        failure = self._mock_motion_check("add_motion_motor")
+        failure = self._mock_assembly_check("add_motion_motor")
         if failure:
             return failure
         entry, problem = self._mock_motion_study(study)
@@ -2237,7 +2329,7 @@ class MockSolidWorksAdapter(
             )
         except ValueError as exc:
             return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
-        failure = self._mock_motion_check("add_motion_spring")
+        failure = self._mock_assembly_check("add_motion_spring")
         if failure:
             return failure
         entry, problem = self._mock_motion_study(study)
@@ -2278,7 +2370,7 @@ class MockSolidWorksAdapter(
             request = force_request(component_name, face_point_mm, force_n)
         except ValueError as exc:
             return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
-        failure = self._mock_motion_check("add_motion_force")
+        failure = self._mock_assembly_check("add_motion_force")
         if failure:
             return failure
         entry, problem = self._mock_motion_study(study)
@@ -2385,7 +2477,7 @@ class MockSolidWorksAdapter(
     def _mock_motion_entry(
         self, operation: str, study: str | None
     ) -> tuple[dict[str, Any] | None, AdapterResult[dict[str, Any]] | None]:
-        failure = self._mock_motion_check(operation)
+        failure = self._mock_assembly_check(operation)
         if failure:
             return None, failure
         return self._mock_motion_study(study)
@@ -2396,7 +2488,7 @@ class MockSolidWorksAdapter(
         """Mock calculating a motion study."""
         from .solidworks.motion_study import FPS
 
-        failure = self._mock_motion_check("run_motion_study")
+        failure = self._mock_assembly_check("run_motion_study")
         if failure:
             return failure
         entry, problem = self._mock_motion_study(study)
@@ -2485,7 +2577,7 @@ class MockSolidWorksAdapter(
             track,
         )
 
-        failure = self._mock_motion_check(
+        failure = self._mock_assembly_check(
             "get_motion_results" if point is None else "trace_motion_point"
         )
         if failure:

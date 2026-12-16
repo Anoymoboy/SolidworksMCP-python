@@ -896,6 +896,27 @@ class ConnectionPoolAdapter(SolidWorksAdapter):
             ),
         )
 
+    async def create_route(
+        self,
+        connector_path: str,
+        points_mm: list[list[float]],
+        configuration: str = "",
+        relative_to_stub: bool = True,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Create a harness in a saved assembly and return its measured length in mm."""
+        return await self._execute_with_pool(
+            "create_route",
+            lambda adapter: adapter.create_route(
+                connector_path, points_mm, configuration, relative_to_stub
+            ),
+        )
+
+    async def list_routes(self) -> AdapterResult[dict[str, Any]]:
+        """Read top-level electrical routes, their segments and wires."""
+        return await self._execute_with_pool(
+            "list_routes", lambda adapter: adapter.list_routes()
+        )
+
     async def create_motion_study(
         self, name: str, duration_s: float, gravity: str | None = "-y"
     ) -> AdapterResult[dict[str, Any]]:

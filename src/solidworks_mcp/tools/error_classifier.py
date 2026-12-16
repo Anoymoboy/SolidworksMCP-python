@@ -63,6 +63,27 @@ class ErrorRule:
 
 DEFAULT_RULES: tuple[ErrorRule, ...] = (
     ErrorRule(
+        error_type="routing_unavailable",
+        patterns=("SOLIDWORKS Routing is not running",),
+        hint="In Tools > Add-Ins, tick SOLIDWORKS Routing and Start Up, then restart SolidWorks.",
+    ),
+    ErrorRule(
+        error_type=INVALID_INPUT,
+        patterns=(
+            "connector_path (must|does not exist)",
+            "points_mm must contain at least one finite",
+        ),
+        hint="Use an existing connector part or assembly and one or more [x, y, z] points in mm.",
+    ),
+    ErrorRule(
+        error_type="routing_failed",
+        patterns=(
+            "Cable routing (requires|could not|failed)",
+            "To create a route, save the assembly first",
+        ),
+        hint="Activate a saved assembly. Check the connector configuration and route sketch before retrying.",
+    ),
+    ErrorRule(
         "option_failed",
         "Read get_solidworks_options before retrying. Earlier changes remain set.",
         patterns=(r"SolidWorks option \w+ (?:failed|returned)",),

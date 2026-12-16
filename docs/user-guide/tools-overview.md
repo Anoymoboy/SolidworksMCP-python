@@ -1,6 +1,6 @@
 # Tools Overview
 
-The SolidWorks MCP Server provides 357 specialized tools for CAD automation. This page is a navigation map, not a tutorial.
+The SolidWorks MCP Server provides 377 specialized tools for CAD automation. This page is a navigation map, not a tutorial.
 
 ## Read this first
 
@@ -21,7 +21,7 @@ The SolidWorks MCP Server provides 357 specialized tools for CAD automation. Thi
 
     Core 3D modeling operations including part creation, features, assemblies, and configurations.
 
-    [**45 tools available** :octicons-arrow-right-24:](#modeling-tools)
+    [**53 tools available** :octicons-arrow-right-24:](#modeling-tools)
 
 - :material-pencil:{ .lg .middle } **Sketching Tools**
 
@@ -157,7 +157,7 @@ The SolidWorks MCP Server provides 357 specialized tools for CAD automation. Thi
 
 | Category | Tool Count | Complexity Level | Primary Use Case |
 |----------|------------|------------------|------------------|
-| **Modeling** | 48 | High | Part/assembly creation and modification, mates listed, edited and deleted, exploded views (several per configuration), component patterns and mirrors |
+| **Modeling** | 53 | High | Part/assembly creation and modification, mates listed, edited and deleted, exploded views (several per configuration), component patterns, mirrors and cable routing |
 | **Sketching** | 28 | Medium | 2D geometry and constraint management |
 | **Drawing** | 38 | Medium | Technical documentation creation |
 | **Drawing Analysis** | 8 | Medium | Quality assurance and compliance |
@@ -175,7 +175,7 @@ The SolidWorks MCP Server provides 357 specialized tools for CAD automation. Thi
 | **Configurations** | 17 | Medium | Variants of a part, dimension values per configuration, design tables, and equations, read back |
 | **Simulation** | 43 | High | Static, frequency, buckling, steady and transient thermal, fatigue and motion studies on parts and assemblies, internal flow, frames, contacts, bolts and pins, and changing a setup |
 
-**Total: 375 Tools**
+**Total: 377 Tools**
 
 ## Tool Design Principles
 
@@ -297,7 +297,7 @@ result = await batch_process_files(
 
 #### Development (All Tools)
 
-The development profile includes all 361 registered tools.
+The development profile includes all 377 registered tools.
 
 #### Restricted (74 Tools)
 
@@ -353,7 +353,7 @@ Minimal analysis tools for public interfaces:
 
 ## Modeling Tools {#modeling-tools}
 
-:material-cube-outline: **14 Tools** | 3D modeling and part creation
+:material-cube-outline: **53 Tools** | 3D modeling and part creation
 
 ### Core Tools
 

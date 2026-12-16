@@ -14,6 +14,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `create_route` builds a cable harness from a connector and waypoints in
+  a saved assembly. `list_routes` reads lengths, bend radii and wire endpoints.
+
 - `trace_motion_point` follows a component point through a solved motion
   study. It reports the assembly path, length, bounds and optional maximum
   distance from a reference point.
