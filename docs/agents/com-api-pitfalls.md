@@ -3468,3 +3468,30 @@ exactly for each following leg. Detached lines do not join the route.
 "Unable to read write-only property". Enumerate `GetAllRouteSegmentIDs`
 and `GetWires` instead. Either can return None. Sum sketch segment
 `GetLength()` values because `GetFixedLength` raises "member not found".
+
+## 132. A study's mesh can read "current" after the part changed
+
+After a dimension is changed through the API, `ICWMesh.MeshState` can still
+be 1 (exists and current) and `RunAnalysis` then solves the old shape: a
+plate thinned from 5 mm to 3 mm came back with the 5 mm stress. Before a
+solve, call `ForceRebuild3(False)`, compare the part's volume, body count
+and bounding box with those noted when the mesh was made, and call
+`CreateMesh` again if they differ. `run_study` does this.
+
+## 133. Simulation's "Mesh information is not current" box
+
+Each rebuild of a part whose study has an older mesh opens an OK-only box
+with that text. It asks nothing, so the dialog watch acknowledges it after
+a second (`NOTICES` in `dialog_watch.py`) instead of the full timeout.
+
+## 134. `SaveAs3` to STEP on a drawing returns True and writes nothing
+
+With a drawing active, `SaveAs3("part.step", 0, 2)` reports success and no
+file appears. Check `GetType()` first and refuse a drawing for 3D formats.
+
+## 135. `CloseDoc(file name)` can close the unsaved document being saved
+
+`create_part` titles a new document `Bracket`. `CloseDoc("Bracket.SLDPRT")`
+before saving to that path matches it and closes it. Use
+`GetOpenDocumentByName(full path)` and close only a different document
+whose path is that file.
