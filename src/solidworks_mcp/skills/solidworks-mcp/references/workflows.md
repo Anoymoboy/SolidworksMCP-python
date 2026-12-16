@@ -81,6 +81,12 @@ To turn a feature off without deleting it, `suppress_feature`. After
 
 ## An assembly
 
+To cut a mold, position the cores so they intersect the mold part. Use
+`list_components` for the top-level instance names. Call `create_mold_cavity`
+with `mold_component` and `core_components`. For a shrinkage allowance, set
+`scale_percent` and `scale_about`. Check the removed volume before saving
+the modified mold part.
+
 For repeated parts, use `insert_components` with 1 to 100 entries in
 `items`. Give `file_path`, `x_mm`, `y_mm` and `z_mm` for each origin.
 Add `configuration` and `fixed` as needed. Check the retained names before

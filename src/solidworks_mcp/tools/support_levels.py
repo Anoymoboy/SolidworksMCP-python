@@ -459,6 +459,7 @@ SUPPORT_LEVELS: dict[str, Support] = {
     "list_model_annotations": _STABLE,
     "delete_model_annotation": _STABLE,
     "sketch_intersection_curve": _STABLE,
+    "create_mold_cavity": _STABLE,
     "pattern_components_linear": _STABLE,
     "pattern_components_circular": _STABLE,
     "mirror_components": _STABLE,

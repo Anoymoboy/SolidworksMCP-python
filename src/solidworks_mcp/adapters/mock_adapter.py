@@ -291,6 +291,7 @@ class MockSolidWorksAdapter(
         # Assembly components inserted via insert_component, keyed by
         # insertion order. See insert_component/list_components/add_mate.
         self._components: list[str] = []
+        self._mold_state: dict[str, tuple[int, float]] = {}
         # Each component's (rotation matrix, origin mm), for the transform tools.
         self._component_placements: dict[str, tuple[Any, list[float]]] = {}
         self._linked_equation_files: dict[str, str] = {}
@@ -4419,6 +4420,7 @@ class MockSolidWorksAdapter(
 
         self._mates = []
         self._components = []
+        self._mold_state.clear()
         self._component_states.clear()
         self._component_paths.clear()
         self._component_configs.clear()
@@ -10962,6 +10964,52 @@ class MockSolidWorksAdapter(
                 "seed": seed,
                 "added": dict.fromkeys(added),
                 "components": dict.fromkeys(self._components),
+            },
+        )
+
+    async def create_mold_cavity(
+        self,
+        mold_component: str,
+        core_components: list[str],
+        scale_percent: float = 0,
+        scale_about: str = "centroid",
+    ) -> AdapterResult[dict[str, Any]]:
+        """Cut the cores into the mold part and report the feature and volumes in mm^3."""
+        from .solidworks.component_patterns import pick
+        from .solidworks.mold_cavity import cavity_request
+
+        guard = self._mock_doc_error({"Assembly"}, "create_mold_cavity")
+        if guard is not None:
+            return guard
+        try:
+            mold, cores = cavity_request(
+                mold_component, core_components, scale_percent, scale_about
+            )
+            mold, *cores = pick(self._components, [mold, *cores])
+        except (ValueError, LookupError) as exc:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
+        # Synthetic volumes assume disjoint, fully enclosed 1000 mm^3 cores.
+        count, before = self._mold_state.get(mold, (0, 24000.0))
+        factor = 1 + scale_percent / 100
+        core_volume = 1000.0 * len(cores)
+        if factor >= (before / core_volume) ** (1 / 3):
+            return AdapterResult(
+                status=AdapterResultStatus.ERROR,
+                error="No new Cavity feature appeared in the mock mold.",
+            )
+        removed = core_volume * factor**3
+        after = before - removed
+        self._mold_state[mold] = (count + 1, after)
+        self._mark_modified()
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data={
+                "feature": f"Cavity{count + 1}",
+                "mold_component": mold,
+                "core_components": cores,
+                "volume_before_mm3": before,
+                "volume_after_mm3": after,
+                "removed_mm3": removed,
             },
         )
 

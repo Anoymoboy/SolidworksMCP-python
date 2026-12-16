@@ -3920,6 +3920,26 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
             error_results_are_failures=False,
         )
 
+    async def create_mold_cavity(
+        self,
+        mold_component: str,
+        core_components: list[str],
+        scale_percent: float = 0,
+        scale_about: str = "centroid",
+    ) -> AdapterResult[dict[str, Any]]:
+        """Cut the cores into the mold part and report the feature and volumes in mm^3."""
+        return await self._execute_with_circuit_breaker(
+            "create_mold_cavity",
+            lambda: self.adapter.create_mold_cavity(
+                mold_component, core_components, scale_percent, scale_about
+            ),
+            input_dict={
+                "mold_component": mold_component,
+                "core_components": core_components,
+            },
+            error_results_are_failures=False,
+        )
+
     async def pattern_components_linear(
         self,
         components: list[str],

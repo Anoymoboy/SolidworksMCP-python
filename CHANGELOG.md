@@ -14,6 +14,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `create_mold_cavity` cuts assembly cores into a mold part with optional
+  uniform scaling. It reports the feature name and the change in volume.
+
 - `create_route` builds a cable harness from a connector and waypoints in
   a saved assembly. Set `end_component` to finish at a second connector
   already in the assembly. `list_routes` reads lengths, bend radii and wire
