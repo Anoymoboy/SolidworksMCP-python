@@ -58,6 +58,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `add_hole` drills on the face its centres lie on. It used to re-pick the
+  face at the first centre along the view, so a hole on the top of an L
+  bracket's arm failed and one on its underside ran down the arm instead.
+
 - **Connecting no longer starts a second SolidWorks.** While SolidWorks was
   still loading, connect started a hidden copy that then took the
   automation registration; it now waits for the running one.

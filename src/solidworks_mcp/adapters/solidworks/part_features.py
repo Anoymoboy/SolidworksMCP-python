@@ -1151,10 +1151,9 @@ class SolidWorksPartFeaturesMixin:
 
         def _hole() -> dict[str, Any]:
             from .com_utils import flag
-            from .features import _null_callout
             from .io import _sw_type_info
 
-            faces_of_points(self, req["points"])
+            face = faces_of_points(self, req["points"])
             manager = _sw_type_info.flagged(
                 self.currentModel.FeatureManager, "IFeatureManager"
             )
@@ -1164,15 +1163,16 @@ class SolidWorksPartFeaturesMixin:
             made: dict[str, Any] = {}
 
             def build(_before: dict[str, Any]) -> None:
-                x, y, z = (c / 1000.0 for c in req["points"][0])
+                # Select the face found by geometry. SelectByID2 at the centre
+                # picks along the view and can land on another face (an arm's
+                # end face, so the hole ran down the arm).
                 self._attempt(lambda: model.ClearSelection2(True))
-                ext = model.Extension
-                if not ext.SelectByID2(
-                    "", "FACE", x, y, z, False, 0, _null_callout(), 0
-                ):
+                try:
+                    select_entities(self, [face.handle], 0, False)
+                except RuntimeError:
                     raise RuntimeError(
                         "The face under the first hole centre could not be selected."
-                    )
+                    ) from None
                 feature = manager.HoleWizard5(
                     wiz["type"], ISO_STANDARD, wiz["fastener"], wiz["size"],
                     wiz["end"], wiz["diameter_m"], wiz["depth_m"], -1.0,
