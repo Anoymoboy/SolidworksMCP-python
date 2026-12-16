@@ -46,6 +46,7 @@ from .model_import import SolidWorksModelImportMixin
 from .model_notes import SolidWorksModelNotesMixin
 from .model_section import SolidWorksModelSectionMixin
 from .model_view import SolidWorksModelViewMixin
+from .mold_cavity import SolidWorksMoldCavityMixin
 from .motion_study import SolidWorksMotionStudyMixin
 from .part_features import SolidWorksPartFeaturesMixin
 from .poses import SolidWorksPosesMixin
@@ -103,6 +104,7 @@ __all__ = [
     "SolidWorksMatesMixin",
     "SolidWorksComponentMassMixin",
     "SolidWorksComponentPatternsMixin",
+    "SolidWorksMoldCavityMixin",
     "SolidWorksComponentTransformMixin",
     "SolidWorksComponentConfigurationMixin",
     "SolidWorksPosesMixin",

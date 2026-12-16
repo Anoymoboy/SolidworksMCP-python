@@ -4,7 +4,7 @@ Create and manipulate SolidWorks parts, assemblies, and drawings. These are the 
 
 > **Prerequisite:** An active SolidWorks session. Most feature tools require an open Part document.
 
-**Total tools in this category: 53**
+**Total tools in this category: 54**
 
 ## Measured change
 
@@ -335,6 +335,23 @@ This saves any other changes in the same file and rebuilds the parent.
 ```
 
 ---
+
+### `create_mold_cavity`
+
+Cut the intersecting shapes of one or more cores into a mold part. Open
+the assembly and use `list_components` to get top-level instance names.
+The tool edits the mold part in context and returns to assembly mode.
+
+- `mold_component` names the resolved part to cut.
+- `core_components` lists one or more other components.
+- `scale_percent` changes each core's linear dimensions uniformly. Use 0
+  for the original size or 10 for a 10% increase. Use a finite value above -100.
+- `scale_about` is `centroid` (default), `component_origin`, `mold_origin`
+  or `coordinate_system`.
+
+The reply includes both component inputs, the Cavity feature name in
+`feature`, and `volume_before_mm3`, `volume_after_mm3` and `removed_mm3`.
+Check the mold part before retrying if the readback fails.
 
 ### `pattern_components_linear` / `pattern_components_circular` / `mirror_components`
 
