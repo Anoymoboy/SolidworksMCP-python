@@ -307,8 +307,9 @@ arc, a line, a spline). Name sketches and curves as the tree shows them.
   or `create_boundary_cut` to remove it from a solid. Check that cuts reduce volume.
   Supply ordered curves in `direction1` and optional crossing curves in `direction2`.
   Give at least two curves total, as sketch or curve names or points on model edges.
-- Set boundary surface tangency, curvature, draft and tangent lengths in SOLIDWORKS
-  after building. Report the area only after applying the required conditions.
+- Boundary end conditions (tangency, curvature, draft, tangent lengths) cannot be
+  set through the API: build with none, say the condition must be set in
+  SOLIDWORKS, and do not report the unconditioned area as the answer.
 - Check new surface areas in mm² against a hand calculation (a semicircle of radius r
   extruded d has area π·r·d). Use `list_surface_bodies` to check areas and open edges.
   A body with no open edges is closed.

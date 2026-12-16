@@ -674,7 +674,7 @@ Describe the faces, edges and vertices selected in the SolidWorks window right n
 | Field | Type | Description |
 |-------|------|-------------|
 | `status` | `str` | `"success"` or `"error"` |
-| `entities` | `list[dict]` | One descriptor per selected entity — `type` (`FACE`/`EDGE`/`VERTEX`) plus type-specific fields (`bounding_box_mm`/`center_mm`/`area_mm2`/`normal` for faces, `start_mm`/`end_mm`/`length_mm` for edges, `point_mm` for vertices) |
+| `entities` | `list[dict]` | One descriptor per selected entity — `type` (`FACE`/`EDGE`/`VERTEX`) plus type-specific fields (`bounding_box_mm`/`center_mm`/`area_mm2`/`normal` for faces, `start_mm`/`end_mm`/`length_mm` for edges, `point_mm` for vertices). In an assembly, an entity on a component also has `component`, the component's name (`block-1`) |
 | `count` | `int` | Number of selected entities |
 
 ---

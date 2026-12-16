@@ -302,7 +302,9 @@ class SolidWorksSelectionMixin:
             ``area_mm2`` and ``normal`` (when planar). Edges carry
             ``start_mm``/``end_mm`` and a straight-line ``length_mm``
             (the true length of a curved edge will be longer). Vertices
-            carry ``point_mm``. Any field that fails to resolve is simply
+            carry ``point_mm``. In an assembly, an entity on a component also
+            carries ``component`` (its name, e.g. ``"block-1"``). Any field
+            that fails to resolve is simply
             omitted rather than failing the whole call -- a partial
             description is more useful than none.
         """
@@ -376,6 +378,19 @@ class SolidWorksSelectionMixin:
                     point = self._attempt(lambda o=obj: o.GetPoint(), default=None)
                     if point:
                         entry["point_mm"] = [c * 1000 for c in point]
+
+                # In an assembly, name the component the entity belongs to.
+                component = self._attempt(
+                    lambda i=i: sel_mgr.GetSelectedObjectsComponent4(i, -1),
+                    default=None,
+                )
+                name = (
+                    self._attempt(lambda c=component: c.Name2, default=None)
+                    if component is not None
+                    else None
+                )
+                if name:
+                    entry["component"] = str(name)
 
                 results.append(entry)
             return results
