@@ -3001,6 +3001,13 @@ class PyWin32Adapter(
             ) or self.currentModel
 
             if format_lower in MODEL_FORMATS:
+                if self._get_attr_or_call(target_doc, "GetType") == 3:
+                    # SaveAs3 reports success for a drawing and writes nothing.
+                    raise ValueError(
+                        f"The active document is a drawing, which has no "
+                        f"{format_type.upper()} export: activate the part or "
+                        "assembly first (activate_document)."
+                    )
                 count = selection_count(target_doc)
                 if selected_only:
                     if not count:

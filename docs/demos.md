@@ -140,6 +140,90 @@ powershell -ExecutionPolicy Bypass -File tests\scripts\live_demo.ps1 `
     -CaptureDir docs/assets/demos/ujoint -Record -PromptSeconds 12
 ```
 
+## Designed by simulation: a shelf bracket {#shelf-bracket}
+
+![The prompt, then a wall bracket modelled in SolidWorks through the MCP tools, loaded in a static study, given a gusset when it fails, thinned to save weight, checked again and drawn on an A3 sheet](assets/demos/shelf-bracket/test_shelf_bracket_designed_by_simulation-motion.gif)
+
+The agent does what an engineer does: models a first design, tests it
+against the requirement, changes it when it fails, then takes weight out and
+tests again. The recording replays its 38 tool calls, each captioned with
+its result (sped up five times). It ends on the drawing of the design it
+kept.
+
+**Prompt.** An example of what you would type to get these calls:
+
+> I need a wall bracket for a shelf 200 mm deep, in 6061-T6 aluminium. Each bracket carries 250 N on its arm. Start with a plain L from 5 mm plate, 40 mm wide and 130 mm down the wall, with two M6 clearance holes for the wall and two 5 mm holes for the shelf, and test it. It must keep a safety factor of at least 2 against yield, and the tip of the arm may sag 1 mm at most. If it fails, fix the design. Then make it as light as you can while it still passes. Give me the part, a STEP file and a dimensioned drawing.
+
+**What it shows.** One study, solved three times on a part that changes
+between solves. The numbers are SOLIDWORKS Simulation's, read back with
+`get_study_results`; the agent judges each design against the two limits.
+
+| Design | Peak stress | Safety factor (2 or more) | Tip sag (1 mm at most) | Mass | Verdict |
+| --- | --- | --- | --- | --- | --- |
+| **A.** Plain L, 5 mm plate | 143.0 MPa | 1.92 | 7.59 mm | 175 g | Fails both |
+| **B.** A plus a 5 mm gusset | 18.5 MPa | 14.87 | 0.10 mm | 268 g | Passes, heavy |
+| **C.** B thinned to 3 mm | 49.4 MPa | 5.56 | 0.29 mm | **165 g** | **Passes, kept** |
+
+- **A fails.** By hand, the arm is a cantilever: 250 N spread along 200 mm
+  puts 25 N·m on the corner, and a 40 x 5 mm section has Z = 167 mm³, so
+  about 150 MPa. SolidWorks reads 143 MPa. That is under 6061-T6's 275 MPa
+  yield, but not by a factor of 2, and the tip drops 7.6 mm.
+- **B fixes it.** A gusset across the inside corner holds the arm up 150 mm
+  along, so little of it is left to bend: the stress falls to an eighth and
+  the sag to 0.1 mm. It also weighs 93 g more than the plain L, with far
+  more strength than the job asks for.
+- **C is the answer.** The plate and the gusset go from 5 mm to 3 mm with
+  two `set_dimension` calls. `run_study` sees that the part has changed and
+  meshes it again before solving. The bracket still has a safety factor of
+  5.56 and sags 0.29 mm, and at 165 g it is lighter than the plain L that
+  failed.
+
+The design kept is checked with `verify_model`, saved, exported as STEP and
+drawn by `generate_drawing_package`: three views and an isometric on A3,
+dimensions laid out with no overlaps, the material and weight in the title
+block and the load rating in the notes.
+
+![The A3 drawing of the bracket: front, top, side and isometric views, the 200, 130, 40 and 3 mm dimensions and the R5 fillet, notes with the load rating, and a title block reading SHELF BRACKET, SB-001, 6061-T6](assets/demos/shelf-bracket/sb-001-drawing.jpg)
+
+**The tool calls**
+
+1. **The L**: `create_part`; `create_sketch` Front, two `add_line` (down
+   the wall, along the arm), `add_sketch_dimension` 130 and 200,
+   `exit_sketch`; `create_extrusion` as a thin wall, 5 mm, 40 mm wide about
+   the plane.
+2. **Details**: `add_fillet` R5 inside the corner; `add_hole` twice (two
+   6.6 mm holes for the wall, two 5 mm holes for the shelf);
+   `set_material`; `verify_model`.
+3. **The study**: `create_study`, `set_study_material`, `add_fixture` on
+   the wall face, `add_load` 250 N down on the arm.
+4. **Design A**: `run_study`, `get_study_results`, `get_mass_properties`.
+5. **Design B**: `create_sketch`, `add_line`, `exit_sketch`, `add_rib`;
+   then the same three calls.
+6. **Design C**: `list_model_dimensions` for the plate and the rib,
+   `set_dimension` twice; then the same three calls.
+7. **Ship it**: `verify_model`, `save_part`, `export_step`,
+   `generate_drawing_package`.
+
+**Rebuild it.** The script makes the same calls, prints each design's
+verdict and writes the part, STEP, drawing and PDF to a folder:
+
+```powershell
+.\.venv\Scripts\python.exe scripts\demo_shelf_bracket.py --out-dir "C:\path\to\folder"
+```
+
+To record the demo again:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File tests\scripts\live_demo.ps1 `
+    -Test tests/live/test_live_sw_shelf_bracket_demo.py `
+    -CaptureDir docs/assets/demos/shelf-bracket -Record -PromptSeconds 12
+```
+
+**Source:** [`tests/live/test_live_sw_shelf_bracket_demo.py`](https://github.com/Anoymoboy/SolidworksMCP-python/blob/main/tests/live/test_live_sw_shelf_bracket_demo.py),
+which runs the build in
+[`scripts/demo_shelf_bracket.py`](https://github.com/Anoymoboy/SolidworksMCP-python/blob/main/scripts/demo_shelf_bracket.py).
+It needs SOLIDWORKS Simulation.
+
 ## From a prompt to a printable monitor stand {#monitor-stand}
 
 ![The user's prompt, then an arched monitor stand built in SolidWorks through the MCP tools: a block, two cuts leaving four legs, arches at the front and sides, a pocket for the monitor's base, checked, saved and exported as an STL, ending in an isometric view](assets/demos/monitor-stand/test_monitor_stand_from_prompt_to_part-motion.gif)

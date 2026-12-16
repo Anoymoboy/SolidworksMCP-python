@@ -192,3 +192,39 @@ def test_exit_without_a_thread_is_harmless(hwnds) -> None:
     watch = DialogWatch(1, finder=lambda: [Dialog(hwnd=h, title="") for h in hwnds])
     watch.__exit__(None, None, None)
     assert watch.closed == []
+
+
+def test_a_known_notice_is_acknowledged_at_once() -> None:
+    """Simulation's OK-only "mesh is not current" notice does not wait the timeout."""
+    now = [0.0]
+    notice = Dialog(
+        hwnd=7,
+        title="Simulation",
+        buttons=["OK"],
+        texts=[
+            "Mesh information is not current.\nMesh element size might have changed."
+        ],
+    )
+    question = Dialog(
+        hwnd=8, title="Simulation", buttons=["OK", "Cancel"], texts=notice.texts
+    )
+    assert notice.is_notice and not question.is_notice
+    assert not Dialog(hwnd=9, title="x", buttons=["OK"], texts=["Saved."]).is_notice
+    closed: list[int] = []
+    watch = DialogWatch(
+        15,
+        finder=lambda: [notice, question],
+        closer=lambda dialog, attempt: closed.append(dialog.hwnd),
+        clock=lambda: now[0],
+    )
+    watch.check()
+    now[0] = dialog_watch.NOTICE_SECONDS
+    watch.check()
+
+    assert closed == [7]
+    assert watch.report("add_rib").startswith(
+        "SolidWorks showed a notice during add_rib: 'Simulation' (Mesh information"
+    )
+    assert watch.report("add_rib").endswith(
+        "The server acknowledged it; the step went ahead."
+    )

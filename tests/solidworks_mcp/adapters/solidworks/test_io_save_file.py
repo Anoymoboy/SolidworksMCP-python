@@ -43,11 +43,34 @@ class _FakeModel:
         return True
 
 
+class _OpenDoc:
+    """Another open document: its path and title."""
+
+    def __init__(self, path: str, title: str) -> None:
+        self._path, self._title = path, title
+
+    def GetPathName(self) -> str:
+        """Return where the document is saved."""
+        return self._path
+
+    def GetTitle(self) -> str:
+        """Return the document's title."""
+        return self._title
+
+
 class _FakeApp:
     """Stands in for ISldWorks, recording CloseDoc arguments."""
 
-    def __init__(self) -> None:
+    def __init__(self, *open_docs: Any) -> None:
         self.closed: list[str] = []
+        self.open_docs = list(open_docs)
+
+    def GetOpenDocumentByName(self, name: str) -> Any:
+        """The open document at path ``name``, or None."""
+        for doc in self.open_docs:
+            if os.path.normcase(doc.GetPathName()) == os.path.normcase(name):
+                return doc
+        return None
 
     def CloseDoc(self, name: str) -> None:
         """Record the document SolidWorks was asked to close."""
@@ -151,9 +174,8 @@ async def test_saving_to_a_new_path_still_uses_save_as(tmp_path: Path) -> None:
     assert target.exists()
     assert model.save_as3_calls == [str(target)]
     assert model.save3_calls == 0
-    # The source document is left alone; only the name occupying the target
-    # path is closed.
-    assert app.closed == [target.name]
+    # Nothing holds the target path open, so nothing is closed.
+    assert app.closed == []
     assert part.read_bytes() == b"original geometry"
 
 
@@ -179,3 +201,58 @@ async def test_failed_save_as_leaves_the_existing_target_intact(
     assert not result.is_success
     # The old file survives, because nothing is deleted up front.
     assert target.read_bytes() == b"valuable existing file"
+
+
+@pytest.mark.asyncio
+async def test_save_as_closes_only_the_document_open_at_the_target(
+    tmp_path: Path,
+) -> None:
+    """Another document saved at the target path is closed, by its title."""
+    target = tmp_path / "copy.sldprt"
+    holder = _OpenDoc(str(target), "copy.sldprt")
+    model = _FakeModel("")
+    app = _FakeApp(holder)
+    result = await _mixin_for(_FakeAdapter(model, app)).save_file(str(target))
+
+    assert result.is_success, result.error
+    assert app.closed == ["copy.sldprt"]
+    assert model.save_as3_calls == [str(target)]
+
+
+@pytest.mark.asyncio
+async def test_save_as_never_closes_the_unsaved_document_being_saved(
+    tmp_path: Path,
+) -> None:
+    """The regression: an unsaved part titled like its target is not closed.
+
+    create_part titles a new part with its name, so closing "by file name"
+    closed the part being saved, and SaveAs3 then failed on a dead document.
+    """
+    target = tmp_path / "ShelfBracket.SLDPRT"
+    model = _FakeModel("")
+    app = _FakeApp()
+    app.GetOpenDocumentByName = lambda name: model  # SolidWorks matches the title
+    result = await _mixin_for(_FakeAdapter(model, app)).save_file(str(target))
+
+    assert result.is_success, result.error
+    assert app.closed == []
+    assert model.save_as3_calls == [str(target)]
+
+
+def test_close_other_document_at_skips_what_it_cannot_confirm(
+    tmp_path: Path,
+) -> None:
+    """No app, a document elsewhere, an unsaved one, or no title: nothing closed."""
+    target = str(tmp_path / "part.sldprt")
+    model = _FakeModel("")
+    io_mod._close_other_document_at(_FakeAdapter(model, None), target)
+
+    for doc in (
+        _OpenDoc(str(tmp_path / "other.sldprt"), "other.sldprt"),
+        _OpenDoc("", "Part3"),
+        _OpenDoc(target, ""),
+    ):
+        app = _FakeApp()
+        app.GetOpenDocumentByName = lambda name, doc=doc: doc
+        io_mod._close_other_document_at(_FakeAdapter(model, app), target)
+        assert app.closed == []

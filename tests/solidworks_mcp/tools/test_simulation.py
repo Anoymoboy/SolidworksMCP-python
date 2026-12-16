@@ -664,3 +664,31 @@ async def test_connectors_through_the_tools(
         )
     with pytest.raises(ValueError, match="needs point_mm"):
         AddPinConnectorInput(faces_a=[{"component": "x"}], faces_b=[b])
+
+
+@pytest.mark.asyncio
+async def test_run_study_says_when_it_meshed_again(
+    mcp_server, mock_adapter, mock_config, monkeypatch
+) -> None:  # noqa: ANN001
+    from solidworks_mcp.adapters.base import AdapterResult, AdapterResultStatus
+
+    async def run_study(study=None):  # noqa: ANN001, ANN202
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data={
+                "study": "S",
+                "solve_seconds": 2.5,
+                "meshed_with_defaults": True,
+                "remeshed_for_new_geometry": True,
+            },
+        )
+
+    monkeypatch.setattr(mock_adapter, "run_study", run_study)
+    await register_simulation_tools(mcp_server, mock_adapter, mock_config)
+    tools = await _tools(mcp_server)
+
+    run = await tools["run_study"]({"study": "S"})
+
+    assert run["message"] == (
+        "Solved 'S' in 2.5 s (meshed again first: the part had changed)"
+    )

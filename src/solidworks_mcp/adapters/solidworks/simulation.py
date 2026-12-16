@@ -869,6 +869,32 @@ class SimulationSession:
             self._adapter._sim_adaptive = memo
         memo[self._adaptive_key(study)] = kind
 
+    def geometry_mark(self) -> str | None:
+        """The part's solid volume, body count and size; None when unreadable."""
+        from .part_features import snapshot
+
+        return self._try(lambda: repr(sorted(snapshot(self._adapter).items())))
+
+    def remember_mesh(self, study: Any) -> None:
+        """Note the geometry ``study``'s mesh was made for."""
+        memo = getattr(self._adapter, "_sim_mesh_geometry", None)
+        if memo is None:
+            memo = self._adapter._sim_mesh_geometry = {}
+        memo[self._adaptive_key(study)] = self.geometry_mark()
+
+    def mesh_is_stale(self, study: Any) -> bool:
+        """True when the part changed since ``study`` was meshed.
+
+        Live (SOLIDWORKS 2025): after ``set_dimension`` the study's
+        ``MeshState`` can still read "current", and ``RunAnalysis`` then
+        solves the old shape: a thinner bracket reported the thicker one's
+        stress. So the geometry is compared as well.
+        """
+        memo = getattr(self._adapter, "_sim_mesh_geometry", None) or {}
+        before = memo.get(self._adaptive_key(study))
+        now = self.geometry_mark()
+        return before is not None and now is not None and before != now
+
     def adaptive(self, study: Any) -> str | None:
         """The study's adaptive method (``none``/``h``/``p``), or None.
 
@@ -1090,6 +1116,7 @@ def _mesh(
     code = target.CreateMesh(_MESH_MM, size, tol)
     if code not in (0, None):
         raise RuntimeError(f"Meshing failed: {error_name(MESH_ERRORS, code)}.")
+    sess.remember_mesh(target)
     names = {v: k for k, v in MESHERS.items()}
     used = sess._try(lambda: names.get(int(mesh.MesherType)))
     return {
@@ -1586,7 +1613,12 @@ class SolidWorksSimulationMixin:
             # its static options or meshing it is not needed.
             fatigue = kind == "fatigue"
             state = None if fatigue else sess._try(lambda: target.Mesh.MeshState)
-            defaulted = not fatigue and state != _MESH_CURRENT
+            # A dimension changed while a study is open can wait for a rebuild;
+            # without one the solver (and the check below) see the old shape.
+            model = self.currentModel
+            sess._try(lambda: model.ForceRebuild3(False))
+            stale = not fatigue and sess.mesh_is_stale(target)
+            defaulted = not fatigue and (state != _MESH_CURRENT or stale)
             if defaulted:
                 # Joints before the mesh: recalculating them discards it, and
                 # an unconnected beam opens a modal solver box (pitfall #54).
@@ -1622,10 +1654,13 @@ class SolidWorksSimulationMixin:
                     "message in SOLIDWORKS stopped it. Read that message, fix the "
                     "setup and run the study again."
                 )
+            if not fatigue:
+                sess.remember_mesh(target)
             return {
                 "study": target.Name,
                 "solve_seconds": round(elapsed, 2),
                 "meshed_with_defaults": defaulted,
+                "remeshed_for_new_geometry": stale,
                 "adaptive": adaptive,
             }
 

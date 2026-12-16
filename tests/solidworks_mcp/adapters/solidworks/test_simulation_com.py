@@ -1603,3 +1603,40 @@ async def test_assembly_results_add_component_stress(
     results = (await adapter.get_study_results()).data
 
     assert results["component_stress"] == rows
+
+
+@pytest.mark.asyncio
+async def test_run_study_meshes_again_when_the_part_changed(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A mesh SOLIDWORKS still calls current is remade for a changed part.
+
+    Live: after set_dimension the study's MeshState read "current" and the
+    solve returned the thicker design's stress for the thinner one.
+    """
+    from solidworks_mcp.adapters.solidworks import part_features
+
+    shape = {"volume_mm3": 1000.0}
+    monkeypatch.setattr(part_features, "snapshot", lambda adapter: dict(shape))
+    adapter = _Adapter()
+    await _ready(adapter)
+
+    first = await adapter.run_study()
+    assert first.data["meshed_with_defaults"] is True
+    assert first.data["remeshed_for_new_geometry"] is False
+    same = await adapter.run_study()
+    assert same.data["meshed_with_defaults"] is False
+
+    shape["volume_mm3"] = 600.0  # set_dimension thinned the part
+    changed = await adapter.run_study()
+    assert changed.data["remeshed_for_new_geometry"] is True
+    assert changed.data["meshed_with_defaults"] is True
+    settled = await adapter.run_study()
+    assert settled.data["remeshed_for_new_geometry"] is False
+
+    def unreadable(adapter: Any) -> dict[str, Any]:
+        raise RuntimeError("an assembly has no part bodies")
+
+    monkeypatch.setattr(part_features, "snapshot", unreadable)
+    unknown = await adapter.run_study()
+    assert unknown.data["remeshed_for_new_geometry"] is False

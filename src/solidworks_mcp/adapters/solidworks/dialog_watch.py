@@ -31,6 +31,11 @@ from loguru import logger
 #: Seconds a dialog may stay up before the watch closes it.
 DEFAULT_TIMEOUT_SECONDS = 15.0
 _TIMEOUT_VARIABLE = "SOLIDWORKS_MCP_DIALOG_TIMEOUT_SECONDS"
+#: Notices: OK-only messages that report something and ask nothing. They are
+#: acknowledged after ``NOTICE_SECONDS`` instead of the full timeout. Simulation
+#: shows the first on every rebuild of a part whose study has an older mesh.
+NOTICES = ("mesh information is not current",)
+NOTICE_SECONDS = 1.0
 #: Button captions tried, in order, when ``WM_CLOSE`` did not close a dialog.
 _ANSWERS = ("cancel", "no", "close", "ok")
 _WM_CLOSE = 0x0010
@@ -47,6 +52,14 @@ class Dialog:
     buttons: list[str] = field(default_factory=list)
     texts: list[str] = field(default_factory=list)
     pid: int | None = None
+
+    @property
+    def is_notice(self) -> bool:
+        """Whether this is a known OK-only notice (see ``NOTICES``)."""
+        text = " ".join(self.texts).lower()
+        return [b.lower() for b in self.buttons] == ["ok"] and any(
+            phrase in text for phrase in NOTICES
+        )
 
     def describe(self) -> str:
         """``'Title' ("text") (buttons: Yes, No)`` for an error message."""
@@ -224,7 +237,10 @@ class DialogWatch:
             if dialog.hwnd in self._before:
                 continue
             first = self._seen.setdefault(dialog.hwnd, now)
-            if now - first < self.timeout:
+            wait = (
+                min(self.timeout, NOTICE_SECONDS) if dialog.is_notice else self.timeout
+            )
+            if now - first < wait:
                 continue
             attempt, last = self._tries.get(dialog.hwnd, (0, 0.0))
             if attempt and now - last < self.retry:
@@ -248,6 +264,11 @@ class DialogWatch:
             return ""
         shown = "; ".join(d.describe() for d, _ in self.closed)
         waited = max(seconds for _, seconds in self.closed)
+        if all(d.is_notice for d, _ in self.closed):
+            return (
+                f"SolidWorks showed a notice during {operation_name}: {shown}. "
+                "The server acknowledged it; the step went ahead."
+            )
         return (
             f"SolidWorks opened a dialog during {operation_name} and waited for "
             f"an answer: {shown}. The server closed it after {waited:.0f} s "

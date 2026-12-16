@@ -86,6 +86,31 @@ def view_orientation(data: dict[str, Any]) -> str:
 _POINTS_TO_MM = 25.4 / 72.0
 
 
+def _close_other_document_at(adapter: Any, path: str) -> None:
+    """Close the open document saved at ``path``, unless it is the active one.
+
+    SaveAs3 cannot write over a file another open document holds. That
+    document is found by its full path (``GetOpenDocumentByName``), never by
+    file name alone: an unsaved document can carry the same title.
+    """
+    app = adapter.swApp
+    if not app:
+        return
+    other = adapter._attempt(lambda: app.GetOpenDocumentByName(path))
+    if other is None or other is adapter.currentModel:
+        return
+    other_path = adapter._attempt(
+        lambda: adapter._get_attr_or_call(other, "GetPathName"), default=""
+    )
+    if not other_path or os.path.normcase(
+        os.path.abspath(str(other_path))
+    ) != os.path.normcase(path):
+        return
+    title = adapter._attempt(lambda: adapter._get_attr_or_call(other, "GetTitle"))
+    if title:
+        adapter._attempt(lambda: app.CloseDoc(str(title)))
+
+
 def _payload(data: Any) -> dict[str, Any]:
     """Coerce a tool payload into a plain dict.
 
@@ -2122,11 +2147,11 @@ class SolidWorksIOMixin:
                     return
 
                 # A *different* document may be holding the target path open.
-                # Close that one by name only - never the document being saved.
-                if adapter.swApp:
-                    adapter._attempt(
-                        lambda: adapter.swApp.CloseDoc(os.path.basename(resolved_path))
-                    )
+                # Close that one only - never the document being saved. It is
+                # found by its path: closing by file name also matched an
+                # unsaved document titled the same (create_part's `name`),
+                # which closed the document being saved.
+                _close_other_document_at(adapter, resolved_path)
 
                 # Deliberately no os.remove here: SaveAs3 overwrites, and
                 # deleting first meant a failed save destroyed the old file too.
