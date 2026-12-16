@@ -14,6 +14,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `get_selected_entities` names the component each selected entity sits on
+  in an assembly (`component`).
+
 - `add_parabola` draws a parabolic arc in a 2D sketch from its focus, apex
   and endpoints. It returns the segment ID, coordinates and length in mm.
 

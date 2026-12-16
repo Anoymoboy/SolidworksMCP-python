@@ -139,6 +139,9 @@ class _FakeSelectionManager:
     def GetSelectedObject6(self, index, _mark):
         return self._objects[index - 1][1]
 
+    def GetSelectedObjectsComponent4(self, index, _mark):
+        return getattr(self, "components", {}).get(index)
+
 
 @pytest.mark.asyncio
 async def test_get_selected_entities_requires_active_model() -> None:
@@ -1004,3 +1007,22 @@ class TestPyWin32AdapterAdditionalCoverage:
         )
         assert com_result.is_error
         assert "COM error in forced_com_error" in (com_result.error or "")
+
+
+@pytest.mark.asyncio
+async def test_get_selected_entities_names_the_assembly_component() -> None:
+    """In an assembly each entity carries the component it sits on, when named."""
+    sel_mgr = _FakeSelectionManager([(2, _FakeFace()), (1, _FakeEdge())])
+    sel_mgr.components = {
+        1: SimpleNamespace(Name2="block-1"),
+        2: SimpleNamespace(Name2=""),
+    }
+    harness = _SelectionHarness(has_model=True)
+    harness.swApp = SimpleNamespace(ActiveDoc=SimpleNamespace(SelectionManager=sel_mgr))
+
+    result = await harness.get_selected_entities()
+
+    assert result.is_success
+    face, edge = result.data
+    assert face["component"] == "block-1"
+    assert "component" not in edge

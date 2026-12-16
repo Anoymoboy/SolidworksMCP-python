@@ -339,7 +339,7 @@ Extends `IModelDoc2` for drawings: sheets, views, annotations, BOM tables, revis
 | Note | Implemented | `add_note` |
 | Layer management | **Covered** | `add_drawing_layer`, `list_drawing_layers` (colour, visibility, current) |
 | Print/plot drawing (`PrintOut4`) | Implemented | `print_document` |
-| `IDrawingDoc::RebuildAndSave` | **Missing** (Low) | Rebuild drawing views |
+| `IDrawingDoc::RebuildAndSave` | No API route | Not in the SOLIDWORKS 2025 type library; use `rebuild_model` then `save_file` |
 
 ---
 
@@ -372,10 +372,10 @@ Extends `IModelDoc2` for drawings: sheets, views, annotations, BOM tables, revis
 | `ISketchManager::FullyDefineSketch` | Implemented | `fully_define_sketch` |
 | Sketch fillet and chamfer (`CreateFillet`, `CreateChamfer`) | Implemented | `sketch_fillet`, `sketch_chamfer` |
 | `SketchChamfer` | Implemented | `sketch_chamfer` |
-| Dynamic mirror (live symmetry) | **Missing** (Low) | `ISketchManager::InsertSketchMirror` |
+| Dynamic mirror (live symmetry) | No API route | `InsertSketchMirror` is not in the SOLIDWORKS 2025 type library; `sketch_mirror` mirrors once |
 | Sketch picture / texture | **Missing** (Low) | Import image as sketch reference |
 | 3-point arc (`Create3PointArc`) | Implemented | `add_arc_3_point` |
-| Parabolic / conic arc | **Missing** (Low) | Conic sections |
+| Parabolic / conic arc | Implemented | `add_parabola` (`CreateParabola`); `CreateConic` builds the same parabola-type entity, so there is no separate conic tool |
 
 ---
 
@@ -415,7 +415,7 @@ Extends `IModelDoc2` for drawings: sheets, views, annotations, BOM tables, revis
 | Surface mirror and reads | Implemented | `mirror_surface` (`InsertMirrorFeature2` on surface bodies, knit), `list_edges` (`CurveParamData`, `ICurve.GetLength3` / `GetTessPts`), `trace_sketch_picture` (`ISketchPicture.GetPixelmap` / `GetPointOnSketchFromPixel`) |
 | Ruled surface, delete hole, cavity volume | Implemented | `create_ruled_surface` (`InsertRuledSurfaceFromEdge2`, edges mark 4, plane mark 1, then `IRuledSurfaceFeatureData` by `ModifyDefinition`), `delete_hole` (`IModelDoc2.InsertDeleteHole`), `measure_cavity_volume` (Shell suppressed, `IModeler.CreateBodyFromBox3` + `IBody2.Operations2` intersect), `get_sketch_geometry` (`ISketch.GetSketchSegments`, spline `GetPoints2`, ellipse axis points) |
 | Reference curves | Implemented | `create_curve_through_points` (`InsertCurveFileBegin` / `Point` / `End`), `create_projected_curve` (`InsertProjectedSketch2`), `create_composite_curve` (`InsertCompositeCurve`), `create_helix` (`InsertHelix`) |
-| `InsertDeformSurface` | **Missing** (Low) | Deform surface |
+| `InsertDeformSurface` | No API route | No deform call in the SOLIDWORKS 2025 type library |
 | `InsertFreeform` | **Missing** (Low) | Freeform surface push/pull |
 | `InsertMoldCavity` | **Missing** (Low) | Mold cavity |
 
@@ -435,7 +435,7 @@ Extends `IModelDoc2` for drawings: sheets, views, annotations, BOM tables, revis
 | `IConfiguration.Comment` | Implemented | `add_configuration` with `comment` (read back) |
 | Design table (`IDesignTable`, the embedded worksheet) | Implemented | `create_design_table`, `read_design_table`, `edit_design_table`, `delete_design_table` |
 | `GetDesignTable` | Implemented | `read_design_table` |
-| `InsertFamilyTableMate` | **Missing** (Low) | Mate config in family table |
+| `InsertFamilyTableMate` | No API route | Not in the SOLIDWORKS 2025 type library; `edit_mate` sets a mate per configuration |
 | Exploded views per configuration (`GetExplodedViewNames2(config)`, `CreateExplodedView`) | Implemented | `add_exploded_view`; `set_exploded` with `view` (activates its configuration); `views_by_configuration` in every explode reply; configurations of assemblies |
 | Display states | Implemented | `list_display_states`, `add_display_state`, `rename_display_state`, `apply_display_state` |
 | Derived configurations | Implemented | `add_configuration` with `derived` (parent read back) |
@@ -455,7 +455,7 @@ Extends `IModelDoc2` for drawings: sheets, views, annotations, BOM tables, revis
 | `ForceRebuild3` (pre-selection rebuild) | Implemented | Internal |
 | `GetSelectedObjectCount2` | Implemented | `get_selected_entities`; `selection_count` in `select_feature` / `select_face_edges` |
 | `GetSelectedObject6` | Implemented | `get_selected_entities` |
-| `ISelectionMgr::GetSelectedObjectsComponent3` | **Missing** (Low) | Assembly component from selection |
+| `ISelectionMgr::GetSelectedObjectsComponent4` | Implemented | `get_selected_entities` names each entity's `component` in an assembly |
 | Selection filters | **Missing** (Low) | Filter selection to faces/edges/vertices |
 
 ---
