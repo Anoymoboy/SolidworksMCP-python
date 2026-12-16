@@ -453,6 +453,7 @@ TOOL_HINTS: dict[str, ToolHints] = {
     "list_model_annotations": _reads("List Model Annotations"),
     "delete_model_annotation": _discards("Delete Model Annotation"),
     "sketch_intersection_curve": _adds("Intersection Curve"),
+    "create_mold_cavity": _adds("Mold Cavity"),
     "pattern_components_linear": _adds("Linear Component Pattern"),
     "pattern_components_circular": _adds("Circular Component Pattern"),
     "mirror_components": _adds("Mirror Components"),

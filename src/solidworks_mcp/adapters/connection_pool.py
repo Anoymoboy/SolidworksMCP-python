@@ -3265,6 +3265,21 @@ class ConnectionPoolAdapter(SolidWorksAdapter):
             lambda adapter: adapter.import_model(file_path, save_as, bodies),
         )
 
+    async def create_mold_cavity(
+        self,
+        mold_component: str,
+        core_components: list[str],
+        scale_percent: float = 0,
+        scale_about: str = "centroid",
+    ) -> AdapterResult[dict[str, Any]]:
+        """Cut the cores into the mold part and report the feature and volumes in mm^3."""
+        return await self._execute_with_pool(
+            "create_mold_cavity",
+            lambda adapter: adapter.create_mold_cavity(
+                mold_component, core_components, scale_percent, scale_about
+            ),
+        )
+
     async def pattern_components_linear(
         self,
         components: list[str],

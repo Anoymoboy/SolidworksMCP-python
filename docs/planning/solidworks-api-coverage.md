@@ -417,7 +417,7 @@ Extends `IModelDoc2` for drawings: sheets, views, annotations, BOM tables, revis
 | Reference curves | Implemented | `create_curve_through_points` (`InsertCurveFileBegin` / `Point` / `End`), `create_projected_curve` (`InsertProjectedSketch2`), `create_composite_curve` (`InsertCompositeCurve`), `create_helix` (`InsertHelix`) |
 | `InsertDeformSurface` | No API route | No deform call in the SOLIDWORKS 2025 type library |
 | `InsertFreeform` | **Missing** (Low) | Freeform surface push/pull |
-| `InsertMoldCavity` | **Missing** (Low) | Mold cavity |
+| `InsertMoldCavity` | Implemented | `create_mold_cavity` via `IAssemblyDoc.InsertCavity4` |
 
 ---
 

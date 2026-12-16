@@ -905,6 +905,26 @@ DEFAULT_RULES: tuple[ErrorRule, ...] = (
     ),
     ErrorRule(
         error_type=INVALID_INPUT,
+        hint="Use distinct mold and core names from list_components in an active assembly. Scale must exceed -100 percent.",
+        patterns=(
+            r"mold_component (must|cannot)",
+            r"Mold component .* must be a resolved part",
+            r"scale_percent must be finite",
+            r"scale_about must be centroid",
+        ),
+    ),
+    ErrorRule(
+        error_type=OPERATION_FAILED,
+        hint="Check the mold part for changes and confirm that the cores intersect it.",
+        patterns=(
+            r"Cannot edit mold component",
+            r"No new Cavity feature appeared",
+            r"Cannot measure the mold part volume",
+            r"Cavity .* did not reduce the mold volume",
+        ),
+    ),
+    ErrorRule(
+        error_type=INVALID_INPUT,
         hint=(
             "Component patterns: components as list_components names them; a "
             "point on a component edge (assembly mm); count 2+; spacing and angle "

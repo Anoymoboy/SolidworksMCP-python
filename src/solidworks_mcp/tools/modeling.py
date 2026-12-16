@@ -22,6 +22,7 @@ from ..adapters.solidworks import exploded_views as _ev
 from ..adapters.solidworks import mates as _mt
 from ..adapters.solidworks import reference_axis as _ra
 from ..adapters.solidworks.configurations import config_name, normalize_scope
+from ..adapters.solidworks.mold_cavity import cavity_request
 from .input_compat import CompatInput
 from .tool_boundary import (
     normalize_input,
@@ -1019,6 +1020,35 @@ class UndoInput(CompatInput):
     """
 
     count: int = Field(default=1, ge=1, description="Number of operations to undo")
+
+
+class CreateMoldCavityInput(CompatInput):
+    """Cut one or more core shapes from a mold part."""
+
+    mold_component: str = Field(
+        min_length=1, description="Top-level mold part instance from list_components"
+    )
+    core_components: list[str] = Field(
+        min_length=1, description="Top-level core instances that intersect the mold"
+    )
+    scale_percent: float = Field(
+        default=0,
+        gt=-100,
+        allow_inf_nan=False,
+        strict=True,
+        description="Uniform linear change in percent, e.g. 1 for 1% larger",
+    )
+    scale_about: Literal[
+        "centroid", "component_origin", "mold_origin", "coordinate_system"
+    ] = Field(default="centroid", description="Reference for scaling each core")
+
+    def model_post_init(self, __context: Any) -> None:
+        self.mold_component, self.core_components = cavity_request(
+            self.mold_component,
+            self.core_components,
+            self.scale_percent,
+            self.scale_about,
+        )
 
 
 class PatternComponentsLinearInput(CompatInput):
@@ -2828,6 +2858,40 @@ async def register_modeling_tools(
             "status": "success",
             "message": f"{what} {', '.join(data.get('seed') or [])}: {where}",
             "data": data,
+            "execution_time": result.execution_time,
+        }
+
+    @mcp.tool()
+    async def create_mold_cavity(input_data: CreateMoldCavityInput) -> dict[str, Any]:
+        """Cut the shapes of assembly cores into a mold part.
+
+        Needs: an active assembly with intersecting top-level components.
+        Changes: adds a Cavity feature to the mold part in context.
+        Returns: the component names, feature name and mold volumes in mm^3.
+
+        Args:
+            input_data: Mold and core instance names, optional scale percent and reference.
+
+        Returns:
+            dict[str, Any]: The feature, volumes before and after, and removed volume.
+        """
+        input_data = normalize_input(input_data, CreateMoldCavityInput)
+        require_capability(
+            adapter,
+            "create_mold_cavity",
+            "The active adapter does not support create_mold_cavity.",
+        )
+        result = await adapter.create_mold_cavity(
+            input_data.mold_component,
+            input_data.core_components,
+            input_data.scale_percent,
+            input_data.scale_about,
+        )
+        require_success(result, context="Failed to create the mold cavity")
+        return {
+            "status": "success",
+            "message": f"Created a cavity in {input_data.mold_component}.",
+            "data": result.data,
             "execution_time": result.execution_time,
         }
 

@@ -3353,6 +3353,16 @@ class SolidWorksAdapter(ABC):
         """
         return self._not_implemented("import_dxf")
 
+    async def create_mold_cavity(
+        self,
+        mold_component: str,
+        core_components: list[str],
+        scale_percent: float = 0,
+        scale_about: str = "centroid",
+    ) -> AdapterResult[dict[str, Any]]:
+        """Cut the cores into the mold part and report the feature and volumes in mm^3."""
+        return self._not_implemented("create_mold_cavity")
+
     async def pattern_components_linear(
         self,
         components: list[str],

@@ -1,8 +1,8 @@
 {
  "tools": {
-  "total": 378,
+  "total": 379,
   "by_level": {
-   "stable": 338,
+   "stable": 339,
    "beta": 22,
    "experimental": 8,
    "planned": 10
@@ -973,6 +973,13 @@
     "level": "stable",
     "reason": "",
     "summary": "Create a custom material (density, strength, thermal values) and assign it."
+   },
+   {
+    "name": "create_mold_cavity",
+    "family": "modeling",
+    "level": "stable",
+    "reason": "",
+    "summary": "Cut the shapes of assembly cores into a mold part."
    },
    {
     "name": "create_motion_study",
@@ -2659,11 +2666,11 @@
  "com": {
   "type_library": "83A33D31-27C5-11CE-BFD4-00400513BB57x0x34x0",
   "core": {
-   "covered": 425,
+   "covered": 428,
    "total": 2838
   },
   "api": {
-   "covered": 561,
+   "covered": 564,
    "total": 5985
   },
   "interfaces": [
@@ -2929,6 +2936,7 @@
      "CompConfigProperties5",
      "CreateExplodedView",
      "EditAssembly",
+     "EditPart2",
      "FeatureByName",
      "FixComponent",
      "GetBox",
@@ -2937,6 +2945,7 @@
      "GetComponents",
      "GetExplodedViewNames2",
      "GetRouteManager",
+     "InsertCavity4",
      "IsRouteAssembly",
      "MirrorComponents3",
      "ShowExploded",
@@ -3084,7 +3093,8 @@
      "CreateSelectData",
      "GetSelectedObject6",
      "GetSelectedObjectCount2",
-     "GetSelectedObjectType3"
+     "GetSelectedObjectType3",
+     "GetSelectedObjectsComponent4"
     ],
     "total": 61
    },
