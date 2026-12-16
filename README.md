@@ -5,8 +5,8 @@
 **Let Claude, ChatGPT and other AI agents drive SolidWorks: parts, assemblies, drawings and simulation, from a plain-English description.**
 
 [![CI](https://github.com/Anoymoboy/SolidworksMCP-python/actions/workflows/ci.yml/badge.svg)](https://github.com/Anoymoboy/SolidworksMCP-python/actions/workflows/ci.yml)
-[![Tools](https://img.shields.io/badge/MCP%20tools-378-brightgreen)](docs/progress.md)
-[![Proven live](https://img.shields.io/badge/proven%20on%20real%20SolidWorks-337-success)](docs/progress.md)
+[![Tools](https://img.shields.io/badge/MCP%20tools-379-brightgreen)](docs/progress.md)
+[![Proven live](https://img.shields.io/badge/proven%20on%20real%20SolidWorks-339-success)](docs/progress.md)
 [![Python 3.13+](https://img.shields.io/badge/python-3.13+-blue.svg)](https://www.python.org/downloads/)
 [![SolidWorks 2026](https://img.shields.io/badge/tested%20on-SolidWorks%202026-red)](https://www.solidworks.com/)
 [![Windows](https://img.shields.io/badge/Windows-10%2F11-blue?logo=windows)](https://www.microsoft.com/windows)
@@ -49,8 +49,8 @@ await adapter.create_extrusion(ExtrusionParameters(depth=10))
 
 ## Why this one
 
-- **The broadest tool set we know of.** 378 tools across modeling, surfacing, sheet metal, weldments, assemblies, drawings, simulation, flow, motion and file exchange. The other open-source SolidWorks MCP servers we surveyed expose between about 20 and 200.
-- **Proven on real SolidWorks, not just mocked.** 337 tools are marked *stable*, and every stable tool has a live test that drives SolidWorks 2026 and reads the result back: a volume, a count, a measured distance.
+- **The broadest tool set we know of.** 379 tools across modeling, surfacing, sheet metal, weldments, assemblies, drawings, simulation, flow, motion and file exchange. The other open-source SolidWorks MCP servers we surveyed expose between about 20 and 200.
+- **Proven on real SolidWorks, not just mocked.** 339 tools are marked *stable*, and every stable tool has a live test that drives SolidWorks 2026 and reads the result back: a volume, a count, a measured distance.
 - **Honest about what works.** Each tool carries a support level (stable, beta, experimental, planned) and the reason it isn't stable yet. A tool that can't do something says so; it never returns made-up success. The [progress page](docs/progress.md) lists all of them.
 - **The agent checks its own work.** `verify_model` compares a part or assembly with the size, volume, mass, feature and mate counts you expect and names what is wrong. Features report the volume they added or removed.
 - **Errors an agent can act on.** Every failure comes back with an `error_type` and a `hint` saying what to try next, so the agent recovers instead of guessing.

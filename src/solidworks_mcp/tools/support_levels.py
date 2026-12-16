@@ -419,6 +419,7 @@ SUPPORT_LEVELS: dict[str, Support] = {
     "add_arc": _STABLE,
     "add_centerline": _STABLE,
     "add_circle": _STABLE,
+    "add_parabola": _STABLE,
     "add_ellipse": _STABLE,
     "add_line": _STABLE,
     "add_polygon": _STABLE,

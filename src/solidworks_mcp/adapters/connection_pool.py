@@ -2416,6 +2416,25 @@ class ConnectionPoolAdapter(SolidWorksAdapter):
             lambda adapter: adapter.add_polygon(center_x, center_y, radius, sides),
         )
 
+    async def add_parabola(
+        self,
+        focus_x: float,
+        focus_y: float,
+        apex_x: float,
+        apex_y: float,
+        start_x: float,
+        start_y: float,
+        end_x: float,
+        end_y: float,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Add a parabola using the pool."""
+        return await self._execute_with_pool(
+            "add_parabola",
+            lambda adapter: adapter.add_parabola(
+                focus_x, focus_y, apex_x, apex_y, start_x, start_y, end_x, end_y
+            ),
+        )
+
     async def add_ellipse(
         self,
         center_x: float,

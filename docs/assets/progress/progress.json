@@ -1,8 +1,8 @@
 {
  "tools": {
-  "total": 378,
+  "total": 379,
   "by_level": {
-   "stable": 338,
+   "stable": 339,
    "beta": 22,
    "experimental": 8,
    "planned": 10
@@ -427,6 +427,13 @@
     "level": "stable",
     "reason": "",
     "summary": "Place a text note on the active drawing sheet at a position in millimetres."
+   },
+   {
+    "name": "add_parabola",
+    "family": "sketching",
+    "level": "stable",
+    "reason": "",
+    "summary": "Draw a parabolic arc from its focus, apex and endpoints in the open sketch."
    },
    {
     "name": "add_pin_connector",
@@ -2659,11 +2666,11 @@
  "com": {
   "type_library": "83A33D31-27C5-11CE-BFD4-00400513BB57x0x34x0",
   "core": {
-   "covered": 426,
+   "covered": 427,
    "total": 2838
   },
   "api": {
-   "covered": 562,
+   "covered": 563,
    "total": 5985
   },
   "interfaces": [
@@ -3065,6 +3072,7 @@
      "CreateFillet",
      "CreateLine",
      "CreateLinearSketchStepAndRepeat",
+     "CreateParabola",
      "CreatePoint",
      "CreatePolygon",
      "CreateSpline2",

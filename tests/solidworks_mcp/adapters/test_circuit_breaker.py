@@ -1152,3 +1152,16 @@ class TestReset:
         result = await breaker.reset_circuit_breakers()
 
         assert result.is_success and result.data == {"reset": ["a"]}
+
+
+@pytest.mark.asyncio
+async def test_circuit_breaker_add_parabola(cb_with_mock):
+    cb, inner = cb_with_mock
+    expected = AdapterResult(
+        status=AdapterResultStatus.SUCCESS,
+        data={"id": "Parabola_1", "length_mm": 45.912},
+    )
+    inner.add_parabola = AsyncMock(return_value=expected)
+    points = (1, 2, 3, 4, 5, 6, 7, 8)
+    assert await cb.add_parabola(*points) == expected
+    inner.add_parabola.assert_awaited_once_with(*points)

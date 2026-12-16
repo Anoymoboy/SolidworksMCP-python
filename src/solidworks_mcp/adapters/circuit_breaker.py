@@ -2992,6 +2992,35 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
             },
         )
 
+    async def add_parabola(
+        self,
+        focus_x: float,
+        focus_y: float,
+        apex_x: float,
+        apex_y: float,
+        start_x: float,
+        start_y: float,
+        end_x: float,
+        end_y: float,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Add a parabola through the circuit breaker."""
+        return await self._execute_with_circuit_breaker(
+            "add_parabola",
+            lambda: self.adapter.add_parabola(
+                focus_x, focus_y, apex_x, apex_y, start_x, start_y, end_x, end_y
+            ),
+            input_dict={
+                "focus_x": focus_x,
+                "focus_y": focus_y,
+                "apex_x": apex_x,
+                "apex_y": apex_y,
+                "start_x": start_x,
+                "start_y": start_y,
+                "end_x": end_x,
+                "end_y": end_y,
+            },
+        )
+
     async def add_ellipse(
         self,
         center_x: float,

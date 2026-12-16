@@ -1,6 +1,6 @@
 # Tools Overview
 
-The SolidWorks MCP Server provides 378 specialized tools for CAD automation. This page is a navigation map, not a tutorial.
+The SolidWorks MCP Server provides 379 specialized tools for CAD automation. This page is a navigation map, not a tutorial.
 
 ## Read this first
 
@@ -21,7 +21,7 @@ The SolidWorks MCP Server provides 378 specialized tools for CAD automation. Thi
 
     Core 3D modeling operations including part creation, features, assemblies, and configurations.
 
-    [**54 tools available** :octicons-arrow-right-24:](#modeling-tools)
+    [**53 tools available** :octicons-arrow-right-24:](#modeling-tools)
 
 - :material-pencil:{ .lg .middle } **Sketching Tools**
 
@@ -29,7 +29,7 @@ The SolidWorks MCP Server provides 378 specialized tools for CAD automation. Thi
 
     Complete 2D sketching toolkit with geometry creation, constraints, and dimensions.
 
-    [**32 tools available** :octicons-arrow-right-24:](#sketching-tools)
+    [**29 tools available** :octicons-arrow-right-24:](#sketching-tools)
 
 - :material-technical-draw:{ .lg .middle } **Drawing Tools**
 
@@ -158,7 +158,7 @@ The SolidWorks MCP Server provides 378 specialized tools for CAD automation. Thi
 | Category | Tool Count | Complexity Level | Primary Use Case |
 |----------|------------|------------------|------------------|
 | **Modeling** | 54 | High | Part/assembly creation and modification, mates listed, edited and deleted, exploded views (several per configuration), component patterns, mirrors and cable routing |
-| **Sketching** | 28 | Medium | 2D geometry and constraint management |
+| **Sketching** | 29 | Medium | 2D geometry and constraint management |
 | **Drawing** | 38 | Medium | Technical documentation creation |
 | **Drawing Analysis** | 8 | Medium | Quality assurance and compliance |
 | **Drawing Automation** | 7 | Medium | Model dimensions without overlaps, BOMs, sheet scale, A3 drawing packages, GD&T frames and datum tags |
@@ -175,7 +175,7 @@ The SolidWorks MCP Server provides 378 specialized tools for CAD automation. Thi
 | **Configurations** | 17 | Medium | Variants of a part, dimension values per configuration, design tables, and equations, read back |
 | **Simulation** | 43 | High | Static, frequency, buckling, steady and transient thermal, fatigue and motion studies on parts and assemblies, internal flow, frames, contacts, bolts and pins, and changing a setup |
 
-**Total: 378 Tools**
+**Total: 379 Tools**
 
 ## Tool Design Principles
 
@@ -297,7 +297,7 @@ result = await batch_process_files(
 
 #### Development (All Tools)
 
-The development profile includes all 378 registered tools.
+The development profile includes all 379 registered tools.
 
 #### Restricted (74 Tools)
 
@@ -353,7 +353,7 @@ Minimal analysis tools for public interfaces:
 
 ## Modeling Tools {#modeling-tools}
 
-:material-cube-outline: **54 Tools** | 3D modeling and part creation
+:material-cube-outline: **53 Tools** | 3D modeling and part creation
 
 ### Core Tools
 
@@ -394,7 +394,7 @@ extrude = await create_extrude(
 
 ## Sketching Tools {#sketching-tools}
 
-:material-pencil: **19 Tools** | 2D geometry and constraints
+:material-pencil: **29 Tools** | 2D geometry and constraints
 
 ### Geometry Creation
 
@@ -405,6 +405,7 @@ extrude = await create_extrude(
 | `sketch_rectangle` | Draw rectangles | Low | Rectangular profiles |
 | `sketch_circle` | Draw circles | Low | Circular features |
 | `sketch_arc` | Draw arcs | Medium | Curved geometry |
+| `add_parabola` | Draw a parabolic arc and measure its length | Medium | Reflector profiles |
 | `sketch_spline` | Draw splines | Medium | Complex curves |
 | `sketch_polygon` | Draw polygons | Low | Multi-sided shapes |
 
