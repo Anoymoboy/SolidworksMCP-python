@@ -202,7 +202,9 @@ the component name, subassembly path, total length and segments. Each
 segment includes its ID, sketch segment count, length, raw route type,
 type name and bend radius. Wires include names, cutting lengths and both
 component and pin references. All lengths are in mm. An empty assembly
-returns an empty list.
+returns an empty list. A piping or tubing route has `electrical: false`,
+segment IDs only, and the length of its route sketch; `create_route`
+builds electrical harnesses only.
 
 ### `add_mate`: limit and lock mates
 

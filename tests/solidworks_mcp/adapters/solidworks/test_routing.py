@@ -245,3 +245,54 @@ async def test_cleanup(rig, error):
     assert error in result.error
     r.rm.ExitRoute.assert_called_once()
     r.app.ActiveDoc.EditAssembly.assert_called_once()
+
+
+def _features(*items):
+    """A FirstFeature/GetNextFeature chain of (type name, sketch) pairs."""
+    nodes = [None]
+    for kind, sketch in reversed(items):
+        nxt = nodes[0]
+        nodes.insert(
+            0,
+            NS(
+                GetTypeName2=lambda k=kind: k,
+                GetSpecificFeature2=lambda s=sketch: s,
+                GetNextFeature=lambda n=nxt: n,
+            ),
+        )
+    return lambda: nodes[0]
+
+
+@pytest.mark.asyncio
+async def test_pipe_route_reads_the_route_sketch(rig):
+    r = rig
+    r.components.append(r.harness)
+    r.rm.GetElectricalRoute.return_value = None
+    sub = r.harness.GetModelDoc2()
+    sketch = NS(
+        GetSketchSegments=lambda: (
+            NS(ConstructionGeometry=False, GetLength=lambda: 0.4),
+            NS(ConstructionGeometry=True, GetLength=lambda: 9.0),
+            NS(ConstructionGeometry=False, GetLength=lambda: 0.1),
+        )
+    )
+    sub.FirstFeature = _features(("RefPlane", None), ("3DProfileFeature", sketch))
+    route = (await r.adapter.list_routes()).data["routes"][0]
+    assert route["electrical"] is False
+    assert route["segments"] == [{"id": 7}]
+    assert route["length_mm"] == pytest.approx(500)
+    assert route["wires"] == []
+    sub.FirstFeature = _features(("RefPlane", None))
+    route = (await r.adapter.list_routes()).data["routes"][0]
+    assert route["length_mm"] == 0
+
+
+@pytest.mark.asyncio
+async def test_create_route_refuses_a_pipe_route(rig):
+    r = rig
+    r.rm.GetElectricalRoute.return_value = None
+    r.harness.GetModelDoc2().FirstFeature = _features()
+    result = await r.adapter.create_route(r.path, [[1, 2, 3]])
+    assert "electrical harnesses only" in result.error
+    assert "H-1" in result.error
+    r.rm.ExitRoute.assert_called_once()

@@ -76,6 +76,11 @@ DEFAULT_RULES: tuple[ErrorRule, ...] = (
         hint="Use an existing connector part or assembly and one or more [x, y, z] points in mm.",
     ),
     ErrorRule(
+        error_type="routing_not_electrical",
+        patterns=("create_route builds electrical harnesses only",),
+        hint="Use an electrical connector, such as one from design library/routing/electrical. Delete the route sub-assembly the call created.",
+    ),
+    ErrorRule(
         error_type="routing_failed",
         patterns=(
             "Cable routing (requires|could not|failed)",
