@@ -5413,6 +5413,46 @@ class SolidWorksAdapter(ABC):
             error="create_lofted_surface is not implemented by this adapter",
         )
 
+    async def create_boundary_boss(
+        self,
+        direction1: list[str | list[float]],
+        direction2: list[str | list[float]] | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Build a boundary boss between curves in one or two directions.
+
+        Args:
+            direction1 (list[str | list[float]]): see the ``create_boundary_boss`` tool.
+            direction2 (list[str | list[float]] | None): see the ``create_boundary_boss`` tool.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``feature``, ``feature_type``,
+            ``new_surface_bodies``, ``surface_bodies``, ``solid_bodies`` and ``volume_change_mm3``.
+        """
+        return AdapterResult(
+            status=AdapterResultStatus.ERROR,
+            error="create_boundary_boss is not implemented by this adapter",
+        )
+
+    async def create_boundary_cut(
+        self,
+        direction1: list[str | list[float]],
+        direction2: list[str | list[float]] | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Build a boundary cut between curves in one or two directions.
+
+        Args:
+            direction1 (list[str | list[float]]): see the ``create_boundary_cut`` tool.
+            direction2 (list[str | list[float]] | None): see the ``create_boundary_cut`` tool.
+
+        Returns:
+            AdapterResult[dict[str, Any]]: ``feature``, ``feature_type``,
+            ``new_surface_bodies``, ``surface_bodies``, ``solid_bodies`` and ``volume_change_mm3``.
+        """
+        return AdapterResult(
+            status=AdapterResultStatus.ERROR,
+            error="create_boundary_cut is not implemented by this adapter",
+        )
+
     async def create_boundary_surface(
         self,
         direction1: list[str | list[float]],

@@ -14,6 +14,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `create_boundary_boss` adds material between profiles and `create_boundary_cut`
+  removes it. Both report each solid body’s volume and the signed change in total volume.
+
 - `get_selected_entities` names the component each selected entity sits on
   in an assembly (`component`).
 

@@ -4542,6 +4542,10 @@ class MockSolidWorksAdapter(
 
         feature_key = feature.id or feature.name
         self._features[feature_key] = feature
+        # Give surfacing cuts a nominal solid with a 1000 mm² cross section.
+        self._sf_mock_solids().append(
+            {"name": feature.name, "volume_mm3": 1000.0 * params.depth}
+        )
         self._mark_modified()
 
         return AdapterResult(

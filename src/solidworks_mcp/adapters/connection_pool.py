@@ -4378,6 +4378,28 @@ class ConnectionPoolAdapter(SolidWorksAdapter):
             ),
         )
 
+    async def create_boundary_boss(
+        self,
+        direction1: list[str | list[float]],
+        direction2: list[str | list[float]] | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Run create_boundary_boss using pool."""
+        return await self._execute_with_pool(
+            "create_boundary_boss",
+            lambda adapter: adapter.create_boundary_boss(direction1, direction2),
+        )
+
+    async def create_boundary_cut(
+        self,
+        direction1: list[str | list[float]],
+        direction2: list[str | list[float]] | None = None,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Run create_boundary_cut using pool."""
+        return await self._execute_with_pool(
+            "create_boundary_cut",
+            lambda adapter: adapter.create_boundary_cut(direction1, direction2),
+        )
+
     async def create_boundary_surface(
         self,
         direction1: list[str | list[float]],

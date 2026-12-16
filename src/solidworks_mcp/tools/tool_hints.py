@@ -236,6 +236,8 @@ TOOL_HINTS: dict[str, ToolHints] = {
     "create_planar_surface": _adds("Create Planar Surface"),
     "create_swept_surface": _adds("Create Swept Surface"),
     "create_lofted_surface": _adds("Create Lofted Surface"),
+    "create_boundary_boss": _adds("Create Boundary Boss"),
+    "create_boundary_cut": _adds("Create Boundary Cut"),
     "create_boundary_surface": _adds("Create Boundary Surface"),
     "create_curve_through_points": _adds("Create Curve Through XYZ Points"),
     "create_projected_curve": _adds("Create Projected Curve"),

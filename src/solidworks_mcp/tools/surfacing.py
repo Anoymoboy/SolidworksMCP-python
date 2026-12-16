@@ -121,8 +121,8 @@ class CreateLoftedSurfaceInput(CompatInput):
     )
 
 
-class CreateBoundarySurfaceInput(CompatInput):
-    """Input schema for a boundary surface."""
+class BoundaryCurvesInput(CompatInput):
+    """Curves shared by boundary surfaces, bosses and cuts."""
 
     direction1: list[str | list[float]] = Field(
         min_length=1,
@@ -135,6 +135,11 @@ class CreateBoundarySurfaceInput(CompatInput):
         default=None,
         description="Curves in direction 2 that cross direction 1, in order.",
     )
+
+
+class CreateBoundarySurfaceInput(BoundaryCurvesInput):
+    """Boundary curves with optional surface end conditions."""
+
     end_conditions: (
         list[
             Literal[
@@ -747,6 +752,54 @@ async def register_surfacing_tools(
         return _success(result, _built(result))
 
     @mcp.tool()
+    async def create_boundary_boss(
+        input_data: BoundaryCurvesInput,
+    ) -> dict[str, Any]:
+        """Add solid material between boundary curves.
+
+        Use closed profiles in order and optional crossing guides.
+        Needs: an active part and closed sketches.
+        Changes: adds a boundary boss feature.
+        Returns: `data` with `feature`, `feature_type`, `solid_bodies` (each
+        with `name` and `volume_mm3`) and positive `volume_change_mm3`.
+
+        Args:
+            input_data: Give at least one curve in `direction1` and two in
+                total. Optional `direction2` crosses the first direction.
+        """
+        input_data = normalize_input(input_data, BoundaryCurvesInput)
+        _supports("create_boundary_boss")
+        result = await adapter.create_boundary_boss(
+            input_data.direction1, input_data.direction2
+        )
+        require_success(result, context="Failed to build the boundary boss")
+        return _success(result, _built(result))
+
+    @mcp.tool()
+    async def create_boundary_cut(
+        input_data: BoundaryCurvesInput,
+    ) -> dict[str, Any]:
+        """Remove solid material between boundary curves.
+
+        Use closed profiles in order and optional crossing guides.
+        Needs: an active part with a solid body and closed sketches.
+        Changes: adds a boundary cut feature.
+        Returns: `data` with `feature`, `feature_type`, `solid_bodies` (each
+        with `name` and `volume_mm3`) and negative `volume_change_mm3`.
+
+        Args:
+            input_data: Give at least one curve in `direction1` and two in
+                total. Optional `direction2` crosses the first direction.
+        """
+        input_data = normalize_input(input_data, BoundaryCurvesInput)
+        _supports("create_boundary_cut")
+        result = await adapter.create_boundary_cut(
+            input_data.direction1, input_data.direction2
+        )
+        require_success(result, context="Failed to build the boundary cut")
+        return _success(result, _built(result))
+
+    @mcp.tool()
     async def create_boundary_surface(
         input_data: CreateBoundarySurfaceInput,
     ) -> dict[str, Any]:
@@ -1355,4 +1408,4 @@ async def register_surfacing_tools(
             f"{data.get('above_mm3')} mm³ above",
         )
 
-    return 29
+    return 31

@@ -216,6 +216,8 @@ SUPPORT_LEVELS: dict[str, Support] = {
     "create_planar_surface": _STABLE,
     "create_swept_surface": _STABLE,
     "create_lofted_surface": _STABLE,
+    "create_boundary_boss": _STABLE,
+    "create_boundary_cut": _STABLE,
     "create_boundary_surface": _STABLE,
     "create_curve_through_points": _STABLE,
     "create_projected_curve": _STABLE,

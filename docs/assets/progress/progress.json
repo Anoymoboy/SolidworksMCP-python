@@ -1,8 +1,8 @@
 {
  "tools": {
-  "total": 379,
+  "total": 381,
   "by_level": {
-   "stable": 339,
+   "stable": 341,
    "beta": 22,
    "experimental": 8,
    "planned": 10
@@ -833,6 +833,20 @@
     "level": "stable",
     "reason": "",
     "summary": "Turn a sketch into a sheet metal part: the first feature of every sheet metal part."
+   },
+   {
+    "name": "create_boundary_boss",
+    "family": "surfacing",
+    "level": "stable",
+    "reason": "",
+    "summary": "Add solid material between boundary curves."
+   },
+   {
+    "name": "create_boundary_cut",
+    "family": "surfacing",
+    "level": "stable",
+    "reason": "",
+    "summary": "Remove solid material between boundary curves."
    },
    {
     "name": "create_boundary_surface",

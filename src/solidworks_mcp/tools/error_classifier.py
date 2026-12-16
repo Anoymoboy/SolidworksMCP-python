@@ -255,6 +255,25 @@ DEFAULT_RULES: tuple[ErrorRule, ...] = (
         patterns=(r"no active (model|document)",),
     ),
     ErrorRule(
+        error_type=INVALID_INPUT,
+        hint="Give at least two boundary curves. Build a solid first for a cut.",
+        patterns=(
+            r"boundary cut needs an existing solid body",
+            r"boundary feature needs at least two curves",
+            r"direction[12] (needs at least one curve|has an empty curve name|curves are names)",
+        ),
+    ),
+    ErrorRule(
+        error_type="feature_not_built",
+        hint="Check for closed profiles in order. A cut must intersect the solid.",
+        patterns=(r"built no boundary (boss|cut)",),
+    ),
+    ErrorRule(
+        error_type=OPERATION_FAILED,
+        hint="Check the part and its mass properties before retrying.",
+        patterns=(r"could not measure boundary feature solid volume",),
+    ),
+    ErrorRule(
         error_type="feature_not_built",
         hint=(
             "SolidWorks accepted the call but the geometry gave it nothing to "

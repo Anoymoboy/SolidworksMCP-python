@@ -1,10 +1,10 @@
 # Surfacing Tools
 
-Build surface bodies and the curves they hang on: splines and 3D curves in space, then extruded, revolved, planar, swept, lofted and boundary surfaces; knit, fill, trim, untrim, extend and offset them, and thicken or knit them into solids; move, delete and fillet faces, cut solids with a surface, and mirror surface bodies. `list_edges` reads every edge's ends and length, and `trace_sketch_picture` turns a sketch picture's outline into points. Each tool reports the feature it built and the new surface body's area, measured after the build, and `list_surface_bodies` shows every surface body's area and open edges.
+Build surface bodies and the curves they hang on: splines and 3D curves in space, then extruded, revolved, planar, swept, lofted and boundary surfaces; knit, fill, trim, untrim, extend and offset them, and thicken or knit them into solids; move, delete and fillet faces, cut solids with a surface, and mirror surface bodies. `list_edges` reads every edge's ends and length, and `trace_sketch_picture` turns a sketch picture's outline into points. Boundary bosses and cuts report the change in solid volume. Surface builders report new surface areas, and `list_surface_bodies` shows every surface body's area and open edges.
 
 > **Prerequisite:** An active Part document. Inputs are in millimetres and degrees.
 
-**Total tools in this category: 29**
+**Total tools in this category: 31**
 
 A typical order: `create_sketch` or `create_3d_sketch` → `add_spline` / `add_line` / `add_arc` → `exit_sketch` → a surface tool → `list_surface_bodies`.
 
@@ -80,6 +80,25 @@ Loft a surface through profiles in order.
 | `profiles` | list of strings | ✅ | | Two or more profiles, in order |
 | `guide_curves` | list of strings | | | Guide curves |
 | `closed` | bool | | false | Close back to the first profile |
+
+---
+
+### `create_boundary_boss`
+
+Add solid material between ordered profiles. For a cylinder, draw equal circles on parallel planes and pass their sketch names in `direction1`.
+
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| `direction1` | list of names or `[x, y, z]` | Yes | At least one curve in order |
+| `direction2` | list of names or `[x, y, z]` | No | Crossing curves in order |
+
+Supply at least two curves in total. Use sketch or curve names, or points on model edges in mm. The result includes `feature`, `feature_type`, `solid_bodies` with each body's name and `volume_mm3`, and `volume_change_mm3` (total after minus total before).
+
+---
+
+### `create_boundary_cut`
+
+Remove material between profiles that intersect an existing solid. Use the same `direction1` and optional `direction2` inputs as [the boss](#create_boundary_boss). The result has the same fields. A cut reports a negative `volume_change_mm3`. Both tools report an error if the total solid volume stays the same.
 
 ---
 
