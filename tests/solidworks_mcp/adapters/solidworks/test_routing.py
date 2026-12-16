@@ -80,6 +80,7 @@ def rig(monkeypatch, tmp_path):
     harness = NS(Name2="H-1", GetModelDoc2=lambda: sub)
     top = Mock()
     top.GetType.return_value = 2
+    top.GetTitle.return_value = "parent.1.SLDASM"
     top.GetPathName.return_value = "parent.sldasm"
     top.GetRouteManager.return_value = rm
     components = [
@@ -143,6 +144,8 @@ async def test_route(rig):
     ]
     assert made.data == {
         "component": "H-1",
+        "end_component": None,
+        "end_stub_mm": None,
         "connector_path": r.path,
         "stub_end_mm": [0, 0, pytest.approx(-33.71)],
         "points_mm": [
@@ -245,6 +248,67 @@ async def test_cleanup(rig, error):
     assert error in result.error
     r.rm.ExitRoute.assert_called_once()
     r.app.ActiveDoc.EditAssembly.assert_called_once()
+
+
+@pytest.mark.asyncio
+async def test_end_connector(rig, monkeypatch):
+    r = rig
+    callout = object()
+    monkeypatch.setattr(rt, "_null_callout", lambda: callout)
+    sketch = r.edit.GetActiveSketch2.return_value
+    original = sketch.GetSketchSegments()
+    # The free end is closer to the origin than the face.
+    new = NS(
+        GetType=lambda: 0,
+        GetStartPoint2=lambda: NS(X=0.21, Y=0.05, Z=0),
+        GetEndPoint2=lambda: NS(X=0.2, Y=0.05, Z=1e-18),
+    )
+
+    def add_connector():
+        sketch.GetSketchSegments = lambda: (new, *original)
+        return True
+
+    r.rm.AddToRoute.side_effect = add_connector
+    result = await r.adapter.create_route(
+        r.path, [[100, 50, 0]], relative_to_stub=False, end_component="part"
+    )
+    assert result.is_success, result.error
+    r.top.Extension.SelectByID2.assert_called_once_with(
+        "part@parent.1", "COMPONENT", 0, 0, 0, False, 0, callout, 0
+    )
+    r.rm.AddToRoute.assert_called_once_with()
+    assert r.app.RunCommand.call_args_list == [call(-2, "")] * 2
+    assert r.rm.CreateRouteLine.call_args_list == [
+        call(0, 0, -0.03371, 0.1, 0.05, 0),
+        call(0.1, 0.05, 0, 0.2, 0.05, pytest.approx(1e-18)),
+    ]
+    assert result.data["end_component"] == "part"
+    assert result.data["end_stub_mm"] == [200, 50, 0]
+    assert result.data["points_mm"] == [[100, 50, 0]]
+
+
+@pytest.mark.asyncio
+async def test_missing_connector(rig):
+    result = await rig.adapter.create_route(
+        rig.path, [[1, 2, 3]], end_component="absent-1"
+    )
+    assert "absent-1" in result.error
+    rig.rm.StartRoute.assert_not_called()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "error", ["select end component", "AddToRoute", "new stub line"]
+)
+async def test_end_connector_cleanup(rig, error):
+    rig.top.GetTitle.return_value = "parent"
+    rig.top.Extension.SelectByID2.return_value = error != "select end component"
+    rig.rm.AddToRoute.return_value = error != "AddToRoute"
+    result = await rig.adapter.create_route(rig.path, [[1, 2, 3]], end_component="part")
+    assert error in result.error
+    rig.rm.CreateRouteLine.assert_not_called()
+    rig.rm.ExitRoute.assert_called_once()
+    rig.top.EditAssembly.assert_called_once()
 
 
 def _features(*items):

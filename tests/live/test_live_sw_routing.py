@@ -83,6 +83,55 @@ async def test_db9_harness(scratch, tmp_path):
 
 
 @pytest.mark.asyncio
+async def test_db9_between_connectors(scratch, tmp_path):
+    if not _CONNECTOR.is_file():
+        pytest.skip(f"Routing design library connector missing: {_CONNECTOR}")
+    adapter = scratch.adapter
+    tools = await _tools(adapter)
+    path = str(tmp_path / "routing_pair.SLDASM")
+    try:
+        assert (await adapter.create_assembly()).is_success
+        saved = await adapter.save_file(path)
+        assert saved.is_success, saved.error
+        scratch.written_files.append(path)
+        inserted = await adapter.insert_component(
+            str(_CONNECTOR), 200, 50, 0, anchor="origin"
+        )
+        assert inserted.is_success, inserted.error
+        name = inserted.data["component"]
+        evidence("DB9 end connector", inserted.data)
+        made = await tools["create_route"](
+            {
+                "end_component": name,
+                "connector_path": str(_CONNECTOR),
+                "points_mm": [[100, 0, 0], [100, 50, 0]],
+            }
+        )
+        evidence("DB9 pair route", made)
+        if made.get("error_type") == "routing_unavailable":
+            pytest.skip(made["hint"])
+        assert made["status"] == "success", made
+        data = made["data"]
+        assert data["segment_count"] == 1
+        assert data["end_component"] == name
+        # x and y are where the connector was placed; z depends on its insert anchor.
+        assert data["end_stub_mm"][:2] == pytest.approx([200, 50], abs=0.01)
+        assert 255 <= data["length_mm"] <= 268
+        read = await tools["list_routes"]()
+        evidence("DB9 pair segments and wires", read)
+        assert read["status"] == "success", read
+        (route,) = read["data"]["routes"]
+        assert route["component"] == data["component"]
+        assert route["length_mm"] == pytest.approx(data["length_mm"])
+        (segment,) = route["segments"]
+        assert segment["sketch_segment_count"] == 9
+        assert segment["route_type"] == 0
+        assert route["wires"] == []
+    finally:
+        _close_new(scratch, tmp_path, {_CONNECTOR})
+
+
+@pytest.mark.asyncio
 async def test_pipe_route_is_refused_and_listed(scratch, tmp_path):
     if not _FLANGE.is_file():
         pytest.skip(f"Routing design library flange missing: {_FLANGE}")
