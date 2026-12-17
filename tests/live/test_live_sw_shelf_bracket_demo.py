@@ -9,12 +9,14 @@ each call a captioned frame:
 - a plain aluminium L bracket is modelled and loaded in a static study, and
   fails both limits;
 - a gusset is added and the study is run again: it passes with room to spare;
-- the plate and gusset are thinned and the study is run a third time: it
-  still passes, and is the lightest of the three;
-- that design is checked, saved, exported as STEP and drawn on an A3 sheet.
+- the plate and gusset are stepped down through the stock gauges, the study
+  run again for each, until one fails; the last gauge that passed is kept;
+- that design is solved in a buckling study as well;
+- it is checked, saved, exported as STEP and drawn on an A3 sheet.
 
 The numbers are SOLIDWORKS Simulation's, read back with ``get_study_results``;
-the test only requires the story they tell (fail, pass, pass and lighter).
+the test only requires the story they tell (fail, pass, lighter until a gauge
+fails, the lightest pass kept and stable).
 
 Record it with::
 
@@ -48,8 +50,9 @@ PROMPT = (
     "wide and 130 mm down the wall, with two M6 clearance holes for the wall and "
     "two 5 mm holes for the shelf, and test it. It must keep a safety factor of at "
     "least 2 against yield, and the tip of the arm may sag 1 mm at most. If it "
-    "fails, fix the design. Then make it as light as you can while it still "
-    "passes. Give me the part, a STEP file and a dimensioned drawing."
+    "fails, fix the design. Then make it as light as stock plate allows (4, 3, 2 "
+    "or 1.5 mm) while it still passes, and check the one you keep for buckling. "
+    "Give me the part, a STEP file and a dimensioned drawing."
 )
 _PROMPT_MAX_LINES = 14
 _PROMPT_WRAP_CHARS = 70
@@ -94,6 +97,8 @@ def _brief(result: dict[str, Any]) -> dict[str, Any]:
         shown["max_von_mises_mpa"] = data["von_mises_mpa"]["max"]["value"]
         shown["factor_of_safety_min"] = data["factor_of_safety"]["min"]
         shown["displacement_mm"] = data["displacement_mm"]["max_resultant"]["value"]
+    if isinstance(data, dict) and "critical_load_factor" in data:
+        shown["buckling_load_factor"] = data["critical_load_factor"]
     return shown
 
 
@@ -114,7 +119,9 @@ class _Session:
 
     def _local(self, text: str) -> str:
         """``text`` without the test folder, as plain or JSON-escaped text."""
-        return text.replace(json.dumps(self.prefix)[1:-1], "").replace(self.prefix, "")
+        for prefix, shown in ((self.prefix, ""), (self.prefix.rstrip(os.sep), ".")):
+            text = text.replace(json.dumps(prefix)[1:-1], shown).replace(prefix, shown)
+        return text
 
     async def __call__(
         self, name: str, args: dict[str, Any] | None = None
@@ -145,7 +152,7 @@ class _Session:
 async def test_shelf_bracket_designed_by_simulation(
     scratch: Any, tmp_path: Path
 ) -> None:
-    """A bracket that fails its load case is fixed, lightened, drawn and exported."""
+    """A bracket that fails its load case is fixed, lightened to the limit and drawn."""
     script = _load_script()
     bracket = script.Bracket()
     adapter = scratch.adapter
@@ -163,12 +170,17 @@ async def test_shelf_bracket_designed_by_simulation(
 
     for name in names:
         assert (tmp_path / name).is_file(), name
-    plain, gusset, light = built["designs"]
+    plain, gusset, *lighter = built["designs"]
+    kept = built["kept"]
     assert not plain["passes"], plain
-    assert gusset["passes"] and light["passes"], built
-    assert light["mass_g"] < gusset["mass_g"]
-    assert light["factor_of_safety"] >= bracket.min_safety_factor
-    assert light["tip_sag_mm"] <= bracket.max_sag
+    assert gusset["passes"], gusset
+    # The search went on until a gauge failed, then kept the lightest pass.
+    assert any(not d["passes"] for d in lighter), built
+    assert kept["passes"] and kept["mass_g"] < gusset["mass_g"], built
+    assert kept["mass_g"] == min(d["mass_g"] for d in built["designs"] if d["passes"])
+    assert kept["factor_of_safety"] >= bracket.min_safety_factor
+    assert kept["tip_sag_mm"] <= bracket.max_sag
+    assert kept["buckling_load_factor"] >= bracket.min_buckling_factor
     assert call.results["verify_model"]["verdict"] == "pass"
 
     evidence(
@@ -187,6 +199,7 @@ async def test_shelf_bracket_designed_by_simulation(
                 }
                 for d in built["designs"]
             ],
+            "kept": {k: kept[k] for k in ("design", "buckling_load_factor")},
             "saved": list(names),
         },
     )

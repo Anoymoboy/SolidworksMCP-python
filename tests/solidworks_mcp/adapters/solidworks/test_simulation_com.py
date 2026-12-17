@@ -1640,3 +1640,39 @@ async def test_run_study_meshes_again_when_the_part_changed(
     monkeypatch.setattr(part_features, "snapshot", unreadable)
     unknown = await adapter.run_study()
     assert unknown.data["remeshed_for_new_geometry"] is False
+
+
+@pytest.mark.asyncio
+async def test_a_changed_part_is_meshed_again_with_the_settings_it_had(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Live: a 2 mm draft mesh came back as the default one after set_dimension."""
+    from solidworks_mcp.adapters.solidworks import part_features
+
+    shape = {"volume_mm3": 1000.0}
+    monkeypatch.setattr(part_features, "snapshot", lambda adapter: dict(shape))
+    adapter = _Adapter()
+    study = await _ready(adapter)
+    meshed = await adapter.mesh_study("draft", 2.0, mesher="curvature")
+    assert meshed.is_success, meshed.error
+
+    unchanged = await adapter.run_study()
+    assert unchanged.data["meshed_with_defaults"] is False
+    assert unchanged.data["mesh_settings_kept"] is False
+    assert len(study.mesh_calls) == 1
+
+    shape["volume_mm3"] = 600.0
+    study.Mesh.Quality, study.Mesh.MesherType = 1, 2  # as if reset meanwhile
+    changed = await adapter.run_study()
+
+    assert changed.data["remeshed_for_new_geometry"] is True
+    assert changed.data["mesh_settings_kept"] is True
+    assert changed.data["meshed_with_defaults"] is False
+    assert study.mesh_calls[-1][1:] == (2.0, 2.0 * 0.05)
+    assert (study.Mesh.Quality, study.Mesh.MesherType) == (0, 1)
+
+    study.Mesh.MeshState = 0  # SOLIDWORKS dropped the mesh itself
+    again = await adapter.run_study()
+    assert again.data["mesh_settings_kept"] is True
+    assert again.data["remeshed_for_new_geometry"] is False
+    assert study.mesh_calls[-1][1] == 2.0

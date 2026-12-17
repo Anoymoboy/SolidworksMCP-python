@@ -3495,3 +3495,32 @@ file appears. Check `GetType()` first and refuse a drawing for 3D formats.
 before saving to that path matches it and closes it. Use
 `GetOpenDocumentByName(full path)` and close only a different document
 whose path is that file.
+
+## 136. A mesh made again must be given its settings again
+
+`CreateMesh` takes the element size and tolerance as arguments, and
+`ICWMesh.Quality` and `MesherType` are set before it. Meshing a study again
+for a changed part with the default size silently replaces a coarse or
+draft mesh the caller asked for (a 2 mm draft mesh of 4,692 nodes came back
+as a default high-quality one of 14,482). Keep the settings of the last
+`mesh_study` and pass them again. `run_study` does this.
+
+## 137. The `a3 - iso` format's DATE column is 10 mm wide
+
+The DRAWN date (`$PRP:"DrawnDate"`) is centred in a column from x = 274.5 mm
+to 284.7 mm at 1.5 mm text. `16 Dec 2026` is 11.6 mm wide there and crosses
+both rules. An ISO date fits once shrunk a little: fit the note between the
+column's rules as the DWG NO. and TITLE are fitted to their boxes.
+
+## 138. `RunAnalysis` can stop on a "sharing violation" box, then crash
+
+Seen three times in about sixty solves on SOLIDWORKS 2025 SP5: `RunAnalysis`
+opens a modal "A sharing violation occurred while accessing an unnamed
+file" box (see also #111). When the box is closed SOLIDWORKS ends with a
+heap corruption (0xc0000374 in ntdll). It happened on a first solve and on
+a sixth, with the part saved and unsaved, and twice in three runs while a
+screen recorder was writing frames to disk, against once in the rest. The
+cause is not known; something else holding a file the solver has just
+written (a virus scanner under load) fits. The server reconnects after the
+crash, but the document is gone: save the part before a study, so only the
+results are lost.

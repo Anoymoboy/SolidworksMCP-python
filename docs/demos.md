@@ -142,48 +142,59 @@ powershell -ExecutionPolicy Bypass -File tests\scripts\live_demo.ps1 `
 
 ## Designed by simulation: a shelf bracket {#shelf-bracket}
 
-![The prompt, then a wall bracket modelled in SolidWorks through the MCP tools, loaded in a static study, given a gusset when it fails, thinned to save weight, checked again and drawn on an A3 sheet](assets/demos/shelf-bracket/test_shelf_bracket_designed_by_simulation-motion.gif)
+![The prompt, then a wall bracket modelled in SolidWorks through the MCP tools, loaded in a static study, given a gusset when it fails, thinned gauge by gauge until it fails again, checked for buckling and drawn on an A3 sheet](assets/demos/shelf-bracket/test_shelf_bracket_designed_by_simulation-motion.gif)
 
 The agent does what an engineer does: models a first design, tests it
-against the requirement, changes it when it fails, then takes weight out and
-tests again. The recording replays its 38 tool calls, each captioned with
-its result (sped up five times). It ends on the drawing of the design it
-kept.
+against the requirement, changes it when it fails, then takes weight out
+until the design fails again and steps back to the last one that passed.
+The recording replays its 65 tool calls, each captioned with its result
+(sped up). It ends on the drawing of the design it kept.
 
 **Prompt.** An example of what you would type to get these calls:
 
-> I need a wall bracket for a shelf 200 mm deep, in 6061-T6 aluminium. Each bracket carries 250 N on its arm. Start with a plain L from 5 mm plate, 40 mm wide and 130 mm down the wall, with two M6 clearance holes for the wall and two 5 mm holes for the shelf, and test it. It must keep a safety factor of at least 2 against yield, and the tip of the arm may sag 1 mm at most. If it fails, fix the design. Then make it as light as you can while it still passes. Give me the part, a STEP file and a dimensioned drawing.
+> I need a wall bracket for a shelf 200 mm deep, in 6061-T6 aluminium. Each bracket carries 250 N on its arm. Start with a plain L from 5 mm plate, 40 mm wide and 130 mm down the wall, with two M6 clearance holes for the wall and two 5 mm holes for the shelf, and test it. It must keep a safety factor of at least 2 against yield, and the tip of the arm may sag 1 mm at most. If it fails, fix the design. Then make it as light as stock plate allows (4, 3, 2 or 1.5 mm) while it still passes, and check the one you keep for buckling. Give me the part, a STEP file and a dimensioned drawing.
 
-**What it shows.** One study, solved three times on a part that changes
-between solves. The numbers are SOLIDWORKS Simulation's, read back with
-`get_study_results`; the agent judges each design against the two limits.
+**What it shows.** One static study, solved seven times on a part that
+changes between solves, then a buckling study on the design kept. The
+numbers are SOLIDWORKS Simulation's, read back with `get_study_results`; the
+agent judges each design against the limits.
 
 | Design | Peak stress | Safety factor (2 or more) | Tip sag (1 mm at most) | Mass | Verdict |
 | --- | --- | --- | --- | --- | --- |
-| **A.** Plain L, 5 mm plate | 143.0 MPa | 1.92 | 7.59 mm | 175 g | Fails both |
-| **B.** A plus a 5 mm gusset | 18.5 MPa | 14.87 | 0.10 mm | 268 g | Passes, heavy |
-| **C.** B thinned to 3 mm | 49.4 MPa | 5.56 | 0.29 mm | **165 g** | **Passes, kept** |
+| Plain L, 5 mm plate | 143.0 MPa | 1.92 | 7.59 mm | 175 g | Fails both |
+| Gusset added, 5 mm | 18.5 MPa | 14.87 | 0.10 mm | 268 g | Passes, heavy |
+| Gusset, 4 mm | 28.1 MPa | 9.78 | 0.16 mm | 217 g | Passes |
+| Gusset, 3 mm | 49.4 MPa | 5.56 | 0.29 mm | 165 g | Passes |
+| **Gusset, 2 mm** | 111.0 MPa | 2.48 | 0.72 mm | **112 g** | **Passes, kept** |
+| Gusset, 1.5 mm | 196.0 MPa | 1.40 | 1.45 mm | 85 g | Fails both |
 
-- **A fails.** By hand, the arm is a cantilever: 250 N spread along 200 mm
-  puts 25 N·m on the corner, and a 40 x 5 mm section has Z = 167 mm³, so
-  about 150 MPa. SolidWorks reads 143 MPa. That is under 6061-T6's 275 MPa
-  yield, but not by a factor of 2, and the tip drops 7.6 mm.
-- **B fixes it.** A gusset across the inside corner holds the arm up 150 mm
-  along, so little of it is left to bend: the stress falls to an eighth and
-  the sag to 0.1 mm. It also weighs 93 g more than the plain L, with far
-  more strength than the job asks for.
-- **C is the answer.** The plate and the gusset go from 5 mm to 3 mm with
-  two `set_dimension` calls. `run_study` sees that the part has changed and
-  meshes it again before solving. The bracket still has a safety factor of
-  5.56 and sags 0.29 mm, and at 165 g it is lighter than the plain L that
-  failed.
+- **The plain L fails.** By hand, the arm is a cantilever: 250 N spread
+  along 200 mm puts 25 N·m on the corner, and a 40 x 5 mm section has
+  Z = 167 mm³, so about 150 MPa. SolidWorks reads 143 MPa. That is under
+  6061-T6's 275 MPa yield, but not by a factor of 2, and the tip drops
+  7.6 mm.
+- **A gusset fixes it.** A gusset across the inside corner holds the arm up
+  150 mm along, so little of it is left to bend: the stress falls to an
+  eighth and the sag to 0.1 mm. It also weighs 93 g more than the plain L,
+  with far more strength than the job asks for.
+- **The search finds the limit.** The plate and the gusset go down one stock
+  gauge at a time, two `set_dimension` calls each. `run_study` sees that the
+  part has changed and meshes it again before solving. 4, 3 and 2 mm pass;
+  1.5 mm breaks both limits, so the agent sets 2 mm again and solves it once
+  more to leave the study on the design it keeps. At 112 g that design
+  weighs a third less than the plain L that failed.
+- **It will not buckle.** A thin gusset is loaded along its edge, and a
+  static study does not show buckling. A second study (`create_study` with
+  `study_type: "buckling"`, the same fixture and load) gives a load factor of
+  14.4: the bracket would buckle at about 3.6 kN, far above the 250 N it
+  carries. Under a factor of 3 the agent would have gone back up a gauge.
 
 The design kept is checked with `verify_model`, saved, exported as STEP and
 drawn by `generate_drawing_package`: three views and an isometric on A3,
 dimensions laid out with no overlaps, the material and weight in the title
 block and the load rating in the notes.
 
-![The A3 drawing of the bracket: front, top, side and isometric views, the 200, 130, 40 and 3 mm dimensions and the R5 fillet, notes with the load rating, and a title block reading SHELF BRACKET, SB-001, 6061-T6](assets/demos/shelf-bracket/sb-001-drawing.jpg)
+![The A3 drawing of the bracket: front, top, side and isometric views, the 200, 130, 40 and 2 mm dimensions and the R5 fillet, notes with the load rating and buckling factor, and a title block reading SHELF BRACKET, SB-001, 6061-T6](assets/demos/shelf-bracket/sb-001-drawing.jpg)
 
 **The tool calls**
 
@@ -193,15 +204,20 @@ block and the load rating in the notes.
    the plane.
 2. **Details**: `add_fillet` R5 inside the corner; `add_hole` twice (two
    6.6 mm holes for the wall, two 5 mm holes for the shelf);
-   `set_material`; `verify_model`.
+   `set_material`; `verify_model`; `save_part`, so the study's results
+   stay beside the part.
 3. **The study**: `create_study`, `set_study_material`, `add_fixture` on
    the wall face, `add_load` 250 N down on the arm.
-4. **Design A**: `run_study`, `get_study_results`, `get_mass_properties`.
-5. **Design B**: `create_sketch`, `add_line`, `exit_sketch`, `add_rib`;
+4. **The plain L**: `run_study`, `get_study_results`,
+   `get_mass_properties`.
+5. **The gusset**: `create_sketch`, `add_line`, `exit_sketch`, `add_rib`;
    then the same three calls.
-6. **Design C**: `list_model_dimensions` for the plate and the rib,
-   `set_dimension` twice; then the same three calls.
-7. **Ship it**: `verify_model`, `save_part`, `export_step`,
+6. **The gauge search**: `list_model_dimensions` for the plate and the rib;
+   then for 4, 3, 2 and 1.5 mm, `set_dimension` twice and the same three
+   calls; then 2 mm once more.
+7. **Buckling**: `create_study` (buckling), `set_study_material`,
+   `add_fixture`, `add_load`, `run_study`, `get_study_results`.
+8. **Ship it**: `verify_model`, `save_part`, `export_step`,
    `generate_drawing_package`.
 
 **Rebuild it.** The script makes the same calls, prints each design's

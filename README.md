@@ -152,19 +152,22 @@ SolidWorks' U-Joint sample, written up as a plain-English prompt: eight parts, a
 
 ### Design it, test it, fix it, ship it
 
-An agent can do more than draw what it is told. Here it designs a wall bracket against a load: it models a first design, runs a stress study, sees it fail, adds a gusset, then thins the plate to save weight and checks again. It keeps the lightest design that passes and hands back the part, a STEP file and a dimensioned drawing. 38 tool calls, no hand edits.
+An agent can do more than draw what it is told. Here it designs a wall bracket against a load: it models a first design, runs a stress study and sees it fail, adds a gusset, then steps the plate down through the stock gauges, solving each one, until a gauge fails. It keeps the lightest design that passed, checks it for buckling, and hands back the part, a STEP file and a dimensioned drawing. 65 tool calls, no hand edits.
 
-> *"I need a wall bracket for a shelf 200 mm deep, in 6061-T6 aluminium. Each bracket carries 250 N on its arm. Start with a plain L from 5 mm plate, 40 mm wide and 130 mm down the wall, with two M6 clearance holes for the wall and two 5 mm holes for the shelf, and test it. It must keep a safety factor of at least 2 against yield, and the tip of the arm may sag 1 mm at most. If it fails, fix the design. Then make it as light as you can while it still passes. Give me the part, a STEP file and a dimensioned drawing."*
+> *"I need a wall bracket for a shelf 200 mm deep, in 6061-T6 aluminium. Each bracket carries 250 N on its arm. Start with a plain L from 5 mm plate, 40 mm wide and 130 mm down the wall, with two M6 clearance holes for the wall and two 5 mm holes for the shelf, and test it. It must keep a safety factor of at least 2 against yield, and the tip of the arm may sag 1 mm at most. If it fails, fix the design. Then make it as light as stock plate allows (4, 3, 2 or 1.5 mm) while it still passes, and check the one you keep for buckling. Give me the part, a STEP file and a dimensioned drawing."*
 
-![A wall bracket modelled in SolidWorks through the MCP tools, loaded in a static study, given a gusset when it fails, thinned to save weight, checked again and drawn on an A3 sheet](docs/assets/demos/shelf-bracket/test_shelf_bracket_designed_by_simulation-motion.gif)
+![A wall bracket modelled in SolidWorks through the MCP tools, loaded in a static study, given a gusset when it fails, thinned gauge by gauge until it fails again, checked for buckling and drawn on an A3 sheet](docs/assets/demos/shelf-bracket/test_shelf_bracket_designed_by_simulation-motion.gif)
 
 | Design | Peak stress | Safety factor (2 or more) | Tip sag (1 mm at most) | Mass | Verdict |
 | --- | --- | --- | --- | --- | --- |
-| **A.** Plain L, 5 mm plate | 143.0 MPa | 1.92 | 7.59 mm | 175 g | Fails both |
-| **B.** A plus a 5 mm gusset | 18.5 MPa | 14.87 | 0.10 mm | 268 g | Passes, heavy |
-| **C.** B thinned to 3 mm | 49.4 MPa | 5.56 | 0.29 mm | **165 g** | **Passes, kept** |
+| Plain L, 5 mm plate | 143.0 MPa | 1.92 | 7.59 mm | 175 g | Fails both |
+| Gusset added, 5 mm | 18.5 MPa | 14.87 | 0.10 mm | 268 g | Passes, heavy |
+| Gusset, 4 mm | 28.1 MPa | 9.78 | 0.16 mm | 217 g | Passes |
+| Gusset, 3 mm | 49.4 MPa | 5.56 | 0.29 mm | 165 g | Passes |
+| **Gusset, 2 mm** | 111.0 MPa | 2.48 | 0.72 mm | **112 g** | **Passes, kept** |
+| Gusset, 1.5 mm | 196.0 MPa | 1.40 | 1.45 mm | 85 g | Fails both |
 
-<sub>The numbers are SOLIDWORKS Simulation's, read back by the agent after each solve. By hand, design A's arm is a cantilever with about 150 MPa at the corner; SolidWorks reads 143 MPa. The design kept is lighter than the plain bracket that failed.</sub>
+<sub>The numbers are SOLIDWORKS Simulation's, read back by the agent after each solve. By hand, the plain L's arm is a cantilever with about 150 MPa at the corner; SolidWorks reads 143 MPa. The design kept weighs a third less than the plain bracket that failed, and a buckling study puts its buckling load at 14.4 times the shelf load.</sub>
 
 <details>
 <summary><b>The drawing it handed back</b></summary>

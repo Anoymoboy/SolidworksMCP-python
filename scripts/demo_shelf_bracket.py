@@ -12,20 +12,26 @@ The requirement
 - 50 kg on the shelf, shared by two brackets: 250 N on each bracket's arm.
 - Factor of safety against yield at least 2, and the arm's tip may sag at
   most 1 mm (L/200).
-- As light as it can be.
+- As light as stock plate allows (5, 4, 3, 2 or 1.5 mm), and not close to
+  buckling: a buckling load factor of at least 3.
 
 The design loop
 ---------------
-A. A plain L, 5 mm plate: strong enough (stress about M/Z), far too
-   flexible: the arm is a 200 mm cantilever.
-B. The same L with a 5 mm gusset across the inside corner: the arm is now
+1. A plain L, 5 mm plate: the arm is a 200 mm cantilever, so the stress at
+   the corner (about M/Z) is just over the limit and the tip sags far too
+   much.
+2. The same L with a 5 mm gusset across the inside corner: the arm is now
    held up near its end, so it is stiff, with strength to spare.
-C. The plate thinned to 3 mm, gusset kept: lighter, and checked again.
+3. The plate and gusset stepped down one stock gauge at a time, solved each
+   time, until a gauge breaks a limit. The last gauge that passed is kept.
+4. A thin gusset in compression can buckle, which a static study does not
+   show, so the design kept is solved in a buckling study too; if it were
+   too close, the next gauge up would be tried.
 
-Each design is solved by the same study; its results are read back with
-``get_study_results`` and judged against the two limits. The lightest design
-that passes is kept, checked with ``verify_model``, saved, drawn with
-``generate_drawing_package`` (A3, PDF) and exported as STEP.
+Each design is solved by the same static study; its results are read back
+with ``get_study_results`` and judged against the limits. The design kept is
+checked with ``verify_model``, saved, exported as STEP and drawn with
+``generate_drawing_package`` (A3, PDF), its rating in the drawing's notes.
 
 Model axes: X along the arm (away from the wall), Y up, Z across the
 bracket's width. The wall is the plane X = 0. The L is a thin extrusion of
@@ -54,6 +60,8 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO_ROOT / "src"))
 
 MATERIAL = "6061-T6 (SS)"
+STUDY = "Shelf load"
+BUCKLING = "Shelf buckling"
 
 
 @dataclass(frozen=True)
@@ -64,7 +72,7 @@ class Bracket:
     arm: float = 200.0  # shelf arm, from the wall
     width: float = 40.0  # across the bracket (Z)
     plate: float = 5.0  # plate thickness of design A and B
-    thin_plate: float = 3.0  # plate thickness tried in design C
+    gauges: tuple[float, ...] = (4.0, 3.0, 2.0, 1.5)  # thinner stock sheet
     corner_radius: float = 5.0  # fillet in the L's inside corner
     gusset: float = 5.0  # gusset thickness
     gusset_foot: float = 30.0  # gusset meets the wall leg this high (Y)
@@ -77,6 +85,7 @@ class Bracket:
     load: float = 250.0  # 50 kg on two brackets
     min_safety_factor: float = 2.0
     max_sag: float = 1.0  # L/200
+    min_buckling_factor: float = 3.0
 
     def l_volume(self, plate: float) -> float:
         """Volume of the L before holes, fillet and gusset (mm3)."""
@@ -162,8 +171,8 @@ async def _tools(adapter: Any) -> dict[str, Any]:
 
 async def _solve(call: Any, bracket: Bracket, design: str) -> dict[str, Any]:
     """Solve the study for the current geometry and judge the result."""
-    await call("run_study", {"study": "Shelf load"})
-    results = await call("get_study_results", {"study": "Shelf load"})
+    await call("run_study", {"study": STUDY})
+    results = await call("get_study_results", {"study": STUDY})
     mass = await call("get_mass_properties")
     grams = round(float(mass["mass_properties"]["mass"]["value"]) * 1000)
     verdict = {"design": design, **bracket.judge(results), "mass_g": grams}
@@ -171,13 +180,31 @@ async def _solve(call: Any, bracket: Bracket, design: str) -> dict[str, Any]:
     return verdict
 
 
+async def _buckling(call: Any, bracket: Bracket) -> dict[str, Any]:
+    """Solve the buckling study for the current geometry and judge it."""
+    await call("run_study", {"study": BUCKLING})
+    results = await call("get_study_results", {"study": BUCKLING})
+    factor = results["data"]["critical_load_factor"]
+    verdict = {
+        "buckling_load_factor": None if factor is None else round(factor, 1),
+        "stable_enough": factor is None or factor >= bracket.min_buckling_factor,
+    }
+    call.note("buckling", verdict)
+    return verdict
+
+
 async def build(bracket: Bracket, out_dir: Path, call: Any) -> dict[str, Any]:
-    """Run the build's tool calls in order; return the designs tried."""
+    """Run the build's tool calls in order.
+
+    Returns:
+        dict[str, Any]: ``designs`` (every design solved, in order), ``kept``
+        (the last one, with its ``buckling_load_factor``) and ``part``.
+    """
     b = bracket
     part = out_dir / "ShelfBracket.SLDPRT"
     await call("create_part", {"name": part.stem, "units": "mm"})
 
-    # Design A: the L, a thin wall grown inside an open chain (wall leg, arm).
+    # The plain L: a thin wall grown inside an open chain (wall leg, arm).
     await call("create_sketch", {"plane": "Front"})
     leg = await call("add_line", {"x1": 0, "y1": 0, "x2": 0, "y2": b.height})
     arm = await call("add_line", {"x1": 0, "y1": b.height, "x2": b.arm, "y2": b.height})
@@ -237,23 +264,26 @@ async def build(bracket: Bracket, out_dir: Path, call: Any) -> dict[str, Any]:
         },
     )
 
-    # The study: the back face screwed to the wall, the load on the arm.
-    await call("create_study", {"name": "Shelf load"})
-    await call("set_study_material", {"material_name": MATERIAL})
-    await call("add_fixture", {"faces": [[0, b.height - 30, 0]]})
-    await call(
-        "add_load",
-        {
-            "load_type": "force",
-            "value": b.load,
-            "faces": [[b.arm / 2, b.height, 0]],
-            "direction": "Top Plane",
-            "reverse": True,
-        },
-    )
-    designs = [await _solve(call, b, "A: plain L, 5 mm")]
+    # Saved before it is simulated: the results then stay beside the part,
+    # and the save at the end does not stop to ask whether to copy them.
+    await call("save_part", {"file_path": str(part), "overwrite": True})
 
-    # Design B: a gusset across the inside corner.
+    # The study: the back face screwed to the wall, the load on the arm.
+    await call("create_study", {"name": STUDY})
+    await call("set_study_material", {"material_name": MATERIAL})
+    wall = [0, b.height - 30, 0]
+    shelf_load = {
+        "load_type": "force",
+        "value": b.load,
+        "faces": [[b.arm / 2, b.height, 0]],
+        "direction": "Top Plane",
+        "reverse": True,
+    }
+    await call("add_fixture", {"faces": [wall]})
+    await call("add_load", shelf_load)
+    designs = [await _solve(call, b, f"plain L, {b.plate:g} mm")]
+
+    # The fix: a gusset across the inside corner.
     await call("create_sketch", {"plane": "Front"})
     await call(
         "add_line",
@@ -268,10 +298,12 @@ async def build(bracket: Bracket, out_dir: Path, call: Any) -> dict[str, Any]:
     )
     await call("exit_sketch")
     await call("add_rib", {"thickness_mm": b.gusset})
-    designs.append(await _solve(call, b, "B: gusset, 5 mm"))
+    designs.append(await _solve(call, b, f"gusset, {b.gusset:g} mm"))
 
-    # Design C: B has strength and stiffness to spare, so thin the plate and
-    # the gusset to save weight, and check again.
+    # Lighten it. B has strength and stiffness to spare, so step the plate
+    # and the gusset down through the stock sheet gauges, solving each, until
+    # one breaks a limit. A thin gusset in compression can also buckle, which
+    # a static study does not show, so the candidate is checked for that too.
     async def dimension(feature: str, value: float) -> str:
         listed = await call("list_model_dimensions", {"feature_name": feature})
         return next(
@@ -282,16 +314,33 @@ async def build(bracket: Bracket, out_dir: Path, call: Any) -> dict[str, Any]:
 
     plate = await dimension("Extrude-Thin1", b.plate)
     gusset = await dimension("Rib1", b.gusset)
-    await call("set_dimension", {"name": plate, "value": b.thin_plate})
-    await call("set_dimension", {"name": gusset, "value": b.thin_plate})
-    thin = f"C: gusset, {b.thin_plate:g} mm"
-    designs.append(await _solve(call, b, thin))
-    if not designs[-1]["passes"]:
-        await call("set_dimension", {"name": plate, "value": b.plate})
-        await call("set_dimension", {"name": gusset, "value": b.gusset})
-        designs.append(await _solve(call, b, "B again"))
 
-    call.note("kept", {k: designs[-1][k] for k in ("design", "mass_g")})
+    async def gauge(thickness: float) -> dict[str, Any]:
+        await call("set_dimension", {"name": plate, "value": thickness})
+        await call("set_dimension", {"name": gusset, "value": thickness})
+        return await _solve(call, b, f"gusset, {thickness:g} mm")
+
+    kept = b.plate
+    for thickness in b.gauges:
+        designs.append(await gauge(thickness))
+        if not designs[-1]["passes"]:
+            break
+        kept = thickness
+    if not designs[-1]["passes"]:
+        designs.append(await gauge(kept))  # back to the last gauge that passed
+
+    await call("create_study", {"name": BUCKLING, "study_type": "buckling"})
+    await call("set_study_material", {"material_name": MATERIAL, "study": BUCKLING})
+    await call("add_fixture", {"faces": [wall], "study": BUCKLING})
+    await call("add_load", {**shelf_load, "study": BUCKLING})
+    buckling = await _buckling(call, b)
+    while not buckling["stable_enough"] and kept < b.plate:
+        kept = min(t for t in (b.plate, *b.gauges) if t > kept)
+        designs.append(await gauge(kept))
+        buckling = await _buckling(call, b)
+
+    final = designs[-1] | {"buckling_load_factor": buckling["buckling_load_factor"]}
+    call.note("kept", {k: final[k] for k in ("design", "mass_g")})
     await call(
         "verify_model",
         {"solid_body_count": 1, "bounding_box_mm": [b.arm, b.height, b.width]},
@@ -309,12 +358,13 @@ async def build(bracket: Bracket, out_dir: Path, call: Any) -> dict[str, Any]:
             "title": "SHELF BRACKET",
             "drawing_number": "SB-001",
             "notes": [
-                f"RATED {b.load:g} N ON THE ARM, SAFETY FACTOR "
-                f"{designs[-1]['factor_of_safety']:g} (STATIC STUDY).",
+                f"RATED {b.load:g} N ON THE ARM: SAFETY FACTOR "
+                f"{final['factor_of_safety']:g}, BUCKLING LOAD FACTOR "
+                f"{final['buckling_load_factor']:g} (FEA).",
             ],
         },
     )
-    return {"designs": designs, "part": str(part)}
+    return {"designs": designs, "kept": final, "part": str(part)}
 
 
 def _parse(argv: list[str] | None) -> argparse.Namespace:
@@ -358,6 +408,7 @@ def main(argv: list[str] | None = None) -> int:
     print(f"\nDone: {len(calls)} tool calls.")
     for design in made["designs"]:
         print(f"  {design}")
+    print(f"Kept: {made['kept']}")
     return 0
 
 

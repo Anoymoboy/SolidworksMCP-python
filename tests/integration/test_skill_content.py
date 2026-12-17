@@ -76,6 +76,7 @@ _RESPONSE_KEYS = {
     "component_stress",
     "mesh_controls",
     "remeshed_for_new_geometry",
+    "mesh_settings_kept",
     "results_stale",
     # drawings: the view outline, the title block reply, the completeness findings
     "outline_mm",

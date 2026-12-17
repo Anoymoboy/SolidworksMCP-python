@@ -1800,7 +1800,8 @@ class SolidWorksAdapter(ABC):
 
         Returns:
             AdapterResult[dict[str, Any]]: ``study``, ``solve_seconds``,
-            ``meshed_with_defaults`` and ``adaptive``.
+            ``meshed_with_defaults``, ``adaptive`` and, from SolidWorks,
+            ``remeshed_for_new_geometry`` and ``mesh_settings_kept``.
         """
         return self._not_implemented("run_study")
 

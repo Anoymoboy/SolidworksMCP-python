@@ -68,10 +68,17 @@ Simulation under Tools > Add-ins.
    what "use default size, high quality elements" means.
 7. `list_studies`: material set, `fixture_count` and `load_count` as expected.
 8. `run_study`. It refuses a study without a material, fixture or load.
+   Save the part before the first solve (`save_part`): the results then
+   stay beside the part, and a later save does not stop to ask whether to
+   copy them.
    To compare designs, change the part (`add_rib`, `set_dimension`, ...) and
    call `run_study` again on the same study: it meshes again for the new
-   shape (`remeshed_for_new_geometry`), and the fixtures and loads stay on
-   their faces. Judge each result against the limits before the next change.
+   shape (`remeshed_for_new_geometry`) with the quality, size and mesher
+   `mesh_study` last set (`mesh_settings_kept`), and the fixtures and loads
+   stay on their faces. Judge each result against the limits before the next
+   change. When thinning a part to save weight, stop at the first size that
+   fails and go back one; a thin web or gusset in compression also needs a
+   buckling study, which a static study does not replace.
 9. `get_study_results`: `displacement_mm.max_resultant.value` (mm),
    `von_mises_mpa.max.value` (MPa, nodal), `factor_of_safety.min`;
    `reaction_force_n` (summed reactions) and `mesh` (final node and element
