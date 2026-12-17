@@ -329,8 +329,17 @@ MAX_NOTE_LINES = 7
 #: default drawing number ran across the size box at the format's height).
 TITLE_BLOCK_FIELDS = {"SW-File Name": "drawing number", "Description": "title"}
 
+#: Title-block fields centred in a column of the ``a3 - iso`` format: linked
+#: property -> (field name, the column's left and right rule). The DRAWN date
+#: sits in the 10 mm DATE column, where "16 Dec 2026" at the format's 1.5 mm
+#: ran over both rules (measured live on SW 2025).
+COLUMN_FIELDS = {"DrawnDate": ("date", (0.2745, 0.2847))}
+
 #: A fitted field's text is never made smaller than this.
 MIN_FIELD_HEIGHT = 0.002
+
+#: A column field starts at the format's 1.5 mm, so it may go a little lower.
+MIN_COLUMN_HEIGHT = 0.001
 
 #: Clearance kept between a fitted field and the next field in its row.
 FIELD_GAP = 0.002
@@ -341,7 +350,7 @@ FIELD_FILL = 0.9
 #: What to tell a caller whose title-block field does not fit.
 FIELD_HINT = (
     "pass title_block_text_height_mm (e.g. 3) for smaller title-block text, "
-    "or a shorter drawing_number or title"
+    "or a shorter drawing_number, title or drawn_date"
 )
 
 #: swTextFormat: the note uses its own format, not the document's.
@@ -1587,7 +1596,12 @@ class SolidWorksDrawingStandardMixin:
         return found
 
     def _fit_field(
-        self, note: Any, right: float, cap: float | None = None
+        self,
+        note: Any,
+        right: float,
+        cap: float | None = None,
+        left: float | None = None,
+        floor: float = MIN_FIELD_HEIGHT,
     ) -> dict[str, Any]:
         """Shrink one note's text until it fills at most 90% of its room.
 
@@ -1595,6 +1609,9 @@ class SolidWorksDrawingStandardMixin:
             note: The field's ``INote``.
             right: The x its text must end before.
             cap: The caller's largest text height in metres, applied first.
+            left: The x its text must start after, for a field centred in a
+                column; None for a field that starts where its text does.
+            floor: The smallest text height tried, in metres.
 
         Returns:
             dict[str, Any]: ``fits``, the text height before and after (mm)
@@ -1620,17 +1637,17 @@ class SolidWorksDrawingStandardMixin:
             height = max(MIN_FIELD_HEIGHT, cap)
             box = apply(height)
         for _ in range(4):
-            if box is None or height <= MIN_FIELD_HEIGHT:
+            if box is None or height <= floor:
                 break
-            room = max(right - box[0], 0.0)
+            room = max(right - (box[0] if left is None else left), 0.0)
             if box[2] - box[0] <= room * FIELD_FILL:
                 break
-            height = max(
-                MIN_FIELD_HEIGHT, height * room * FIELD_FILL / (box[2] - box[0])
-            )
+            height = max(floor, height * room * FIELD_FILL / (box[2] - box[0]))
             box = apply(height)
         return {
-            "fits": box is not None and box[2] <= right + 1e-6,
+            "fits": box is not None
+            and box[2] <= right + 1e-6
+            and (left is None or box[0] >= left - 1e-6),
             "height_mm_before": round(before * 1000, 2),
             "height_mm": round(height * 1000, 2),
             "box_mm": [round(c * 1000, 1) for c in box] if box else None,
@@ -1638,7 +1655,7 @@ class SolidWorksDrawingStandardMixin:
         }
 
     def _fit_title_block(self, s: _Sheet) -> dict[str, dict[str, Any]]:
-        """Fit the DWG NO. and TITLE fields of the sheet format to their boxes.
+        """Fit the DWG NO., TITLE and DRAWN date of the sheet format to their boxes.
 
         Edits the sheet format (``EditTemplate``), always returning to the
         sheet (``EditSheet``). Run after the drawing is saved: the DWG NO.
@@ -1662,6 +1679,17 @@ class SolidWorksDrawingStandardMixin:
                 s.title_block[name] = {
                     "found": True,
                     **self._fit_field(match[0], right, s.field_height),
+                }
+            for prop, (name, (left, right)) in COLUMN_FIELDS.items():
+                match = next((n for n in notes if f'"{prop}"' in n[1]), None)
+                # An empty field has no width: nothing to fit.
+                if match is None or match[2] is None or match[2][2] <= match[2][0]:
+                    continue
+                s.title_block[name] = {
+                    "found": True,
+                    **self._fit_field(
+                        match[0], right, left=left, floor=MIN_COLUMN_HEIGHT
+                    ),
                 }
         finally:
             self._attempt(lambda: drawing.EditSheet(), default=None)
@@ -1795,7 +1823,7 @@ class SolidWorksDrawingStandardMixin:
             author: DRAWN name.
             revision: Revision letter.
             company: Company name field.
-            drawn_date: DRAWN date; today (e.g. "17 Oct 2026") by default.
+            drawn_date: DRAWN date; today (e.g. "2026-10-17") by default.
             notes: Extra note lines (at most seven lines in total are shown).
             include_isometric: Add the isometric view in its cell.
             write_model_properties: Write Description/Material/Weight custom
@@ -1864,7 +1892,7 @@ class SolidWorksDrawingStandardMixin:
             title=title or stem,
             subtitle=subtitle,
             author=author,
-            drawn_date=drawn_date or _date.today().strftime("%d %b %Y"),
+            drawn_date=drawn_date or _date.today().isoformat(),
             revision=rev,
             company=company,
         )

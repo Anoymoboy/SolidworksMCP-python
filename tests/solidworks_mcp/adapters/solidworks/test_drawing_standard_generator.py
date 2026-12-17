@@ -1124,3 +1124,76 @@ def test_an_unreadable_prompt_toggle_is_left_alone(files) -> None:
     app.prompt = "unchanged"
     adapter._restore_dialog(None)
     assert app.prompt == "unchanged"
+
+
+class _CentredNote(_FormatNote):
+    """A format note centred on ``x``, as the DRAWN date is in its column."""
+
+    def GetExtent(self):  # noqa: N802
+        height = self.format.CharHeight
+        half = 0.35 * height * len(self.text)
+        return (self.x - half, self.y, 0.0, self.x + half, self.y + height, 0.0)
+
+
+def _dated(text: str) -> list[_FormatNote]:
+    date = _CentredNote(text, '$PRP:"DrawnDate"', 0.2796, 0.0408, 0.0015)
+    return [*_title_block(), date]
+
+
+@pytest.mark.asyncio
+async def test_the_drawn_date_is_shrunk_into_its_column(files) -> None:
+    """Live: "16 Dec 2026" ran over both rules of the 10 mm DATE column."""
+    drawing = _Drawing(format_notes=_dated("16 Dec 2026"))
+
+    result = await _adapter(files, drawing).create_standard_drawing(files.part)
+
+    assert result.is_success, result.error
+    date = result.data["title_block"]["date"]
+    left, right = std.COLUMN_FIELDS["DrawnDate"][1]
+    assert date["found"] is True and date["fits"] is True
+    assert date["height_mm_before"] == 1.5
+    assert std.MIN_COLUMN_HEIGHT * 1000 <= date["height_mm"] < 1.5
+    assert left * 1000 <= date["box_mm"][0] and date["box_mm"][2] <= right * 1000
+
+
+@pytest.mark.asyncio
+async def test_a_date_too_long_for_its_column_is_an_overlap(files) -> None:
+    drawing = _Drawing(format_notes=_dated("THE SEVENTEENTH OF OCTOBER 2026"))
+
+    result = await _adapter(files, drawing).create_standard_drawing(files.part)
+
+    date = result.data["title_block"]["date"]
+    assert date["fits"] is False
+    assert date["height_mm"] == std.MIN_COLUMN_HEIGHT * 1000
+    assert "drawn_date" in std.FIELD_HINT
+
+
+@pytest.mark.asyncio
+async def test_an_empty_date_field_is_left_alone(files) -> None:
+    drawing = _Drawing(format_notes=_dated(""))
+
+    result = await _adapter(files, drawing).create_standard_drawing(files.part)
+
+    assert result.is_success, result.error
+    assert "date" not in result.data["title_block"]
+
+
+@pytest.mark.asyncio
+async def test_the_drawn_date_defaults_to_today_in_iso_form(files) -> None:
+    from datetime import date
+
+    adapter = _adapter(files, _Drawing())
+    seen: dict[str, str] = {}
+    original = std.title_block_properties
+
+    def spy(**kwargs):  # noqa: ANN003, ANN202
+        seen["date"] = kwargs["drawn_date"]
+        return original(**kwargs)
+
+    std.title_block_properties = spy
+    try:
+        await adapter.create_standard_drawing(files.part)
+    finally:
+        std.title_block_properties = original
+
+    assert seen["date"] == date.today().isoformat()

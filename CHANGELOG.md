@@ -15,9 +15,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - A shelf bracket demo: an agent models a wall bracket, runs a static study,
-  adds a gusset when the first design fails, thins it to save weight and
-  draws the design it keeps (`scripts/demo_shelf_bracket.py`, recorded on
-  the Demos page and in the README).
+  adds a gusset when the first design fails, steps the plate down through
+  the stock gauges until one fails, checks the lightest pass for buckling and
+  draws it (`scripts/demo_shelf_bracket.py`, recorded on the Demos page and
+  in the README).
 
 - `create_boundary_boss` adds material between profiles and `create_boundary_cut`
   removes it. Both report each solid body’s volume and the signed change in total volume.
@@ -67,6 +68,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   mesh was made (a new feature, `set_dimension`) and says so
   (`remeshed_for_new_geometry`). SOLIDWORKS could still call the old mesh
   current, so a thinned part was reported with the thicker part's stress.
+  The new mesh keeps the quality, element size and mesher `mesh_study` last
+  set (`mesh_settings_kept`).
+
+- `generate_drawing_package` fits the DRAWN date into its title-block column
+  and writes today's date as `2026-12-16`. The longer `16 Dec 2026` ran over
+  the column's rules on both sides.
 
 - `save_part` and `save_as` no longer close the document they are saving.
   A new part named `Bracket` saved as `Bracket.SLDPRT` was closed first, as

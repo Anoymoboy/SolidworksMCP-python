@@ -778,7 +778,9 @@ Solve the study. It refuses a study without a material or a fixture, and a
 static or buckling study without a load (a frequency study needs none). It meshes with the defaults first when there is no mesh
 (`meshed_with_defaults: true`), and again when the part has changed since
 the mesh was made (`remeshed_for_new_geometry: true`), so a study can be
-run again after each design change. The reply also has `adaptive`.
+run again after each design change. A mesh made again keeps the quality,
+size and mesher `mesh_study` last set (`mesh_settings_kept: true`). The
+reply also has `adaptive`.
 
 | Parameter | Type | Required | Default | Description |
 |-----------|------|----------|---------|-------------|

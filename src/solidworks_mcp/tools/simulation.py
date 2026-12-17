@@ -2297,11 +2297,12 @@ async def register_simulation_tools(
 
         Refuses a study without a material, a fixture or a load, naming what is
         missing. If the part changed since the mesh was made (a new feature,
-        `set_dimension`), it is meshed again, so a study can be re-run after
-        each design change. Then read the answer with `get_study_results`.
+        `set_dimension`), it is meshed again, with the quality, size and mesher
+        `mesh_study` last set (`mesh_settings_kept`), so a study can be re-run
+        after each design change. Then read the answer with `get_study_results`.
         Needs: an open part with a set-up study. Changes: the study's results.
         Returns: `data` with `study`, `solve_seconds`, `meshed_with_defaults`,
-        `remeshed_for_new_geometry` and `adaptive`.
+        `remeshed_for_new_geometry`, `mesh_settings_kept` and `adaptive`.
 
         Args:
             input_data: Optional: `study` (the active one).
@@ -2314,11 +2315,14 @@ async def register_simulation_tools(
         result = await adapter.run_study(input_data.study)
         require_success(result, context="Failed to run the study")
         data = result.data or {}
+        how = " with its mesh settings" if data.get("mesh_settings_kept") else ""
         mesh = (
-            " (meshed again first: the part had changed)"
+            f" (meshed again{how} first: the part had changed)"
             if data.get("remeshed_for_new_geometry")
             else " (meshed with the defaults first)"
             if data.get("meshed_with_defaults")
+            else f" (meshed{how} first)"
+            if how
             else ""
         )
         return _success(
