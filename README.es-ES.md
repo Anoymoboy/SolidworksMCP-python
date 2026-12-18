@@ -34,7 +34,7 @@ Incluye:
 ## Soporte Actual
 
 - Automatización COM de Windows + SolidWorks para el ciclo principal de CAD.
-- Probado en SolidWorks 2026. Las versiones anteriores pueden funcionar, pero no se han probado.
+- Probado en SolidWorks 2025 SP5 y 2026. Otras versiones pueden funcionar, pero no se han probado.
 - Herramientas de modelado, bocetos, planos, análisis, exportación, automatización, plantillas y macros.
 - Sincronización de la vista previa de la interfaz Prefab desde la ventana de visualización activa como PNG.
 

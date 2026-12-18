@@ -8,7 +8,7 @@
 [![Tools](https://img.shields.io/badge/MCP%20tools-381-brightgreen)](docs/progress.md)
 [![Proven live](https://img.shields.io/badge/proven%20on%20real%20SolidWorks-341-success)](docs/progress.md)
 [![Python 3.13+](https://img.shields.io/badge/python-3.13+-blue.svg)](https://www.python.org/downloads/)
-[![SolidWorks 2026](https://img.shields.io/badge/tested%20on-SolidWorks%202026-red)](https://www.solidworks.com/)
+[![SolidWorks 2025 and 2026](https://img.shields.io/badge/tested%20on-SolidWorks%202025%20%7C%202026-red)](https://www.solidworks.com/)
 [![Windows](https://img.shields.io/badge/Windows-10%2F11-blue?logo=windows)](https://www.microsoft.com/windows)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
@@ -50,7 +50,7 @@ await adapter.create_extrusion(ExtrusionParameters(depth=10))
 ## Why this one
 
 - **The broadest tool set we know of.** 381 tools across modeling, surfacing, sheet metal, weldments, assemblies, drawings, simulation, flow, motion and file exchange. The other open-source SolidWorks MCP servers we surveyed expose between about 20 and 200.
-- **Proven on real SolidWorks, not just mocked.** 341 tools are marked *stable*, and every stable tool has a live test that drives SolidWorks 2026 and reads the result back: a volume, a count, a measured distance.
+- **Proven on real SolidWorks, not just mocked.** 341 tools are marked *stable*, and every stable tool has a live test that drives SolidWorks and reads the result back: a volume, a count, a measured distance.
 - **Honest about what works.** Each tool carries a support level (stable, beta, experimental, planned) and the reason it isn't stable yet. A tool that can't do something says so; it never returns made-up success. The [progress page](docs/progress.md) lists all of them.
 - **The agent checks its own work.** `verify_model` compares a part or assembly with the size, volume, mass, feature and mate counts you expect and names what is wrong. Features report the volume they added or removed.
 - **Errors an agent can act on.** Every failure comes back with an `error_type` and a `hint` saying what to try next, so the agent recovers instead of guessing.
@@ -214,7 +214,7 @@ How it works, call by call: [the shelf bracket demo](docs/demos.md#designed-by-s
 
 ### More demos
 
-Each one is a live test driving SolidWorks 2026 through the same tools an MCP client calls.
+Each one is a live test driving a real SolidWorks session through the same tools an MCP client calls.
 
 <table>
 <tr>
@@ -243,7 +243,7 @@ Each one is a live test driving SolidWorks 2026 through the same tools an MCP cl
 
 ## Quick start
 
-**You need:** Windows 10 or 11, SolidWorks (tested on 2026, opened at least once), [Python 3.13+](https://www.python.org/downloads/) and an MCP client such as [Claude Desktop](https://claude.ai/download), [Claude Code](https://claude.com/claude-code), the [ChatGPT desktop app or Codex](https://developers.openai.com/codex).
+**You need:** Windows 10 or 11, SolidWorks (tested on 2025 and 2026, opened at least once), [Python 3.13+](https://www.python.org/downloads/) and an MCP client such as [Claude Desktop](https://claude.ai/download), [Claude Code](https://claude.com/claude-code), the [ChatGPT desktop app or Codex](https://developers.openai.com/codex).
 
 ```powershell
 git clone https://github.com/Anoymoboy/SolidworksMCP-python.git
@@ -388,7 +388,7 @@ The tools never touch COM directly; everything goes through the adapter, so the 
 ## Status and limits
 
 - **Windows only for real SolidWorks.** Linux and WSL work for mock mode, the tests and the docs.
-- **Tested on SolidWorks 2026.** Earlier releases may work but are untested; please [open an issue](https://github.com/Anoymoboy/SolidworksMCP-python/issues/new/choose) with what you find.
+- **Tested on SolidWorks 2025 SP5 and 2026.** The tools and demos this project started from were tested on 2026; everything added since, and the bench vise and shelf bracket above, on 2025 SP5. Other releases may work but are untested; please [open an issue](https://github.com/Anoymoboy/SolidworksMCP-python/issues/new/choose) with what you find.
 - **Simulation and Flow need their add-ins and licences** (SolidWorks Simulation, Flow Simulation, Motion).
 - **Some SolidWorks features have no API route** (for example macro recording and some surface options); those are listed as such rather than faked.
 - **ChatGPT on the web can't reach it.** The web app only calls MCP servers on the internet; this one runs on your PC, next to SolidWorks. Use the ChatGPT desktop app or Codex.

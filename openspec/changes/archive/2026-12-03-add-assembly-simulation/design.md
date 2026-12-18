@@ -11,7 +11,7 @@ part.
 Assemblies already have face handling elsewhere: `add_mate` names a face by
 the component instance name and a point in that part's coordinates, and
 `FaceEdgeSelector.component_faces(component)` returns the component's faces
-in the assembly's context (measured on SOLIDWORKS 2026: geometry in the
+in the assembly's context (measured on SOLIDWORKS 2025: geometry in the
 part's own coordinates; `IEntity::GetComponent` returns the component).
 
 The Simulation type library (`cosworks.tlb`, read 2026-12-02):

@@ -25,7 +25,7 @@ calls:
 
 The mate tools already name an assembly face by its component instance name
 and a point in that part's own coordinates (`FaceEdgeSelector.
-component_faces`, measured on SOLIDWORKS 2026); the simulation tools use
+component_faces`, measured on SOLIDWORKS 2025); the simulation tools use
 the same convention.
 
 No GitHub issue; this is phase 5 of the simulation roadmap in this fork,
