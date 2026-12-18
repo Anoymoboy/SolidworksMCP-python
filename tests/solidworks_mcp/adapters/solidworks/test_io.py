@@ -3911,6 +3911,7 @@ class TestAssemblyAndDrawingSuccessPaths:
         adapter = _build_adapter(monkeypatch)
         adapter.currentModel = MagicMock()
         adapter.currentModel.GetType.return_value = doc_type
+        adapter.currentModel.FirstFeature.return_value = None  # an empty tree
         return adapter
 
     @pytest.mark.asyncio
@@ -3958,9 +3959,14 @@ class TestAssemblyAndDrawingSuccessPaths:
             _io_module, "_component_transforms", lambda _a, _asm: next(transforms)
         )
 
+        from solidworks_mcp.adapters.solidworks import mates
+
+        monkeypatch.setattr(mates, "newest_mate_name", lambda _a: "Coincident3")
+
         result = await adapter.add_mate("part-1", "part-2")
 
         assert result.is_success, result.error
+        assert result.data["name"] == "Coincident3"  # what edit_mate takes
         assert result.data["mate_type"] == "coincident"
         assert result.data["moved_components"] == ["part-2"]
         assert result.data["geometry_moved"] is True

@@ -112,7 +112,8 @@ rebuilds the parent.
    hole: `concentric`, a point on the pin's round face and one on the hole's
    wall. A joint with a range of travel: a `distance` or `angle` mate with
    `min_distance`/`max_distance` or `min_angle`/`max_angle`. `lock` holds two
-   components together as they stand (no entities).
+   components together as they stand (no entities). The reply's `mate.name`
+   is what `edit_mate`, `sweep_mate` and `delete_mate` take.
    The first part inserted is fixed. To let mates move it, or to hold a part
    still, use `set_component_state` (`fixed`); to let a sub-assembly's own
    mates move in the main assembly (a crank that turns), `flexible: true`.
@@ -124,7 +125,9 @@ rebuilds the parent.
    Use `sweep_mate` with `name`, `start`, `end`, `steps` and optional
    `clearance_pairs` to sample a joint in mm or degrees. Negative distances
    temporarily flip the mate across configurations. Verify restoration.
-   Only the sampled poses were checked.
+   Only the sampled poses were checked. Contact counts as a collision; for
+   parts that touch while they move (a slide on its way, a screw in its
+   nut) give `count_contact: false`, and only overlaps count.
    Poses (an arm folded, extended): `add_configuration` for each, then, with
    it active, `edit_mate` with `configurations: "this"` (a value in every
    configuration gives them all the same pose) or `set_component_transform`
@@ -205,3 +208,26 @@ result. To show the inside, cut the view first with `set_model_section`
 `set_view` turns the model on screen to a standard view, zooms to fit and
 sets the display mode (wireframe, hidden lines, shaded); `get_view` reads
 it.
+
+## A thread that is really cut
+
+`add_cosmetic_thread` is enough for a drawing. For a thread that shows in
+the model, in a section and in the mass:
+
+1. Model the shaft at the thread's major diameter.
+2. Sketch a circle of about the pitch diameter on the plane at the thread's
+   start, `exit_sketch`, then `create_helix` with `defined_by:
+   "height_and_pitch"`, `height_mm`, `pitch_mm` and `start_angle_deg` so the
+   helix starts where the section will be drawn (90 starts it on +Y for a
+   circle on the Right plane).
+3. Sketch the groove's closed section on a plane through the axis, at the
+   helix's start: for a trapezoidal thread, a trapezoid from the root to
+   just outside the shaft.
+4. `create_cut_sweep` with `path` the helix's name (`data.feature`, e.g.
+   "Helix/Spiral1") and `profile` the section.
+
+Check it: the volume removed is the section's area times 2 pi times the
+radius of its centroid times the number of turns. A 4 mm pitch thread 161 mm
+long on a 16 mm shaft removed 7171.0 mm3 against 7172 by hand (measured
+live). Give the thread a relief groove at its start, so the cut begins in
+air, and keep it to what the model needs: every turn adds faces.

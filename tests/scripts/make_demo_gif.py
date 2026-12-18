@@ -117,6 +117,7 @@ def build_recording(
     min_caption: float = 0.6,
     prompt_seconds: float = 4.0,
     end_seconds: float = 5.0,
+    min_frame: float = 0.0,
 ) -> Path | None:
     """One recording as a GIF; ``None`` when it holds no frames.
 
@@ -124,6 +125,11 @@ def build_recording(
     seconds, so a tool call can be read however fast the rest plays; the
     first caption, the prompt, for at least ``prompt_seconds``; and the last
     frame, the result, for at least ``end_seconds`` before the GIF loops.
+
+    A long build played fast has more frames than it can show: with
+    ``min_frame``, a frame that would follow the one before it by less than
+    that many seconds of playback is left out, unless it brings a new
+    caption. The GIF gets smaller and its timing stays the same.
     """
     frames, captions, end = _timeline(folder)
     if not frames:
@@ -131,6 +137,7 @@ def build_recording(
     events = sorted(
         {ms for ms, _ in frames} | {ms for ms, _ in captions if ms >= frames[0][0]}
     )
+    events = _thinned(events, captions, speed, min_frame)
 
     def scaled(path: Path) -> Image.Image:
         image = Image.open(path).convert("RGB")
@@ -182,6 +189,22 @@ def build_recording(
     return out
 
 
+def _thinned(events: list[int], captions: list, speed: float, min_frame: float) -> list:
+    """``events`` without those too close, in playback time, to the one kept before.
+
+    The first and last events and every event with a new caption stay.
+    """
+    if min_frame <= 0:
+        return events
+    kept = events[:1]
+    for i, ms in enumerate(events[1:], start=1):
+        new_caption = _latest(captions, ms) != _latest(captions, events[i - 1])
+        spaced = (ms - kept[-1]) / 1000.0 / speed >= min_frame
+        if new_caption or spaced or i == len(events) - 1:
+            kept.append(ms)
+    return kept
+
+
 def _shared_palette(paths: list[Path], scaled: Any) -> Image.Image:
     """One 256-colour palette for every frame of a recording.
 
@@ -208,6 +231,7 @@ def build_recordings(
     min_caption: float = 0.6,
     prompt_seconds: float = 4.0,
     end_seconds: float = 5.0,
+    min_frame: float = 0.0,
 ) -> list[Path]:
     """``<test>-motion.gif`` for every recording under ``directory/recording``."""
     root = directory / "recording"
@@ -224,6 +248,7 @@ def build_recordings(
             min_caption,
             prompt_seconds,
             end_seconds,
+            min_frame,
         )
         if gif is not None:
             written.append(gif)
@@ -263,6 +288,12 @@ def main() -> None:
         default=5.0,
         help="how long the last motion frame, the result, shows (s)",
     )
+    parser.add_argument(
+        "--min-frame",
+        type=float,
+        default=0.0,
+        help="leave out motion frames closer than this in playback (s); 0 keeps all",
+    )
     args = parser.parse_args()
     paths = build_gifs(args.directory, args.width, args.seconds, args.prompt_seconds)
     if args.recording:
@@ -274,6 +305,7 @@ def main() -> None:
             args.min_caption,
             args.prompt_seconds,
             args.end_seconds,
+            args.min_frame,
         )
     for path in paths:
         print(f"{path} ({path.stat().st_size // 1024} KB)")

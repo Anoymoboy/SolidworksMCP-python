@@ -54,6 +54,10 @@ def test_loft_profiles_and_missing() -> None:
     assert cf.missing(["A", "C"], [], "lofted cut") == (
         "No sketch 'A', 'C' for the lofted cut (sketches: none)."
     )
+    assert cf.no_path("P", ["Sketch1"], []) == (
+        "No sketch or curve 'P' for the swept cut's path "
+        "(sketches: Sketch1; curves: none)."
+    )
 
 
 # ---- fake COM ----------------------------------------------------------------------
@@ -80,6 +84,7 @@ class _Part:
     def __init__(self) -> None:
         self.calls: list[Any] = []
         self.sketches = ["Sketch1", "Sketch2", "Sketch3"]
+        self.curves = ["Helix/Spiral1"]
         self.selectable = True
         self.FeatureManager = _Manager(self)
 
@@ -116,6 +121,13 @@ def part(monkeypatch: pytest.MonkeyPatch) -> _Mixin:
         features,
         "_profile_feature_names",
         lambda adapter: adapter.currentModel.sketches,
+    )
+    monkeypatch.setattr(
+        features,
+        "_feature_names_of",
+        lambda adapter, types: (
+            adapter.currentModel.curves if types == cf.PATH_CURVE_TYPES else []
+        ),
     )
 
     def select(adapter: Any, name: str, mark: int, append: bool) -> bool:
@@ -200,16 +212,36 @@ async def test_sweep_cut(part: _Mixin) -> None:
 
 
 @pytest.mark.asyncio
+async def test_sweep_cut_along_a_curve(part: _Mixin) -> None:
+    """A helix is a path: a thread is its section swept along it."""
+    doc = part.currentModel
+
+    thread = await part.create_cut_sweep("Helix/Spiral1", "Sketch3")
+    default = await part.create_cut_sweep("Helix/Spiral1")
+
+    assert thread.data["path"] == "Helix/Spiral1"
+    assert thread.data["profile"] == "Sketch3"
+    assert ("select", "Sketch3", 1, False) in doc.calls
+    assert ("select", "Helix/Spiral1", 4, True) in doc.calls
+    assert default.data["profile"] == "Sketch3"  # the sketch closed last
+
+
+@pytest.mark.asyncio
 async def test_sweep_refusals(part: _Mixin) -> None:
     doc = part.currentModel
 
     both = await part.create_cut_sweep("Sketch1", "Sketch2", 6)
     unknown = await part.create_cut_sweep("Sketch9", "Sketch2")
+    no_such_profile = await part.create_cut_sweep("Helix/Spiral1", "Sketch9")
     doc.sketches = ["Sketch1"]
     no_profile = await part.create_cut_sweep("Sketch1")
 
     assert "not both" in (both.error or "")
-    assert "No sketch 'Sketch9' for the swept cut" in (unknown.error or "")
+    assert (
+        "No sketch or curve 'Sketch9' for the swept cut's path (sketches: "
+        "Sketch1, Sketch2, Sketch3; curves: Helix/Spiral1)" in (unknown.error or "")
+    )
+    assert "No sketch 'Sketch9' for the swept cut" in (no_such_profile.error or "")
     assert cf.NO_SWEEP_PROFILE in (no_profile.error or "")
 
 

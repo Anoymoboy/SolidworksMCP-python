@@ -9,6 +9,8 @@ removes against a hand value:
 - a 6 mm circle swept along the bottom front edge of a 60 x 40 x 20 mm
   block, from a profile sketch and again as a circular profile: a quarter
   cylinder, pi 3^2 60 / 4 = 424.12 mm^3;
+- a thread cut into a 16 mm shaft by sweeping a trapezoid along a helix
+  (a curve as the path): 4 mm2 x 2 pi x 7.089 mm x 7 turns = 1247 mm^3;
 - a lofted pocket from a 20 mm square on the block's face to a 10 mm square
   10 mm in: the frustum 10/3 (400 + 100 + 200) = 2333.33 mm^3; a lofted cut
   that misses the part is refused and nothing is kept.
@@ -135,6 +137,59 @@ async def test_a_channel_along_an_edge(scratch):
     assert circle["status"] == "success", circle
     evidence("second cut removed (hand: 329.87 mm^3)", _removed(circle))
     assert _removed(circle) == pytest.approx(ring, abs=0.5)
+
+
+@pytest.mark.asyncio
+async def test_a_thread_cut_along_a_helix(scratch):
+    """A swept cut follows a curve: a 4 mm pitch thread on a 16 mm shaft."""
+    from solidworks_mcp.adapters.base import RevolveParameters
+
+    adapter = scratch.adapter
+    tools = await _tools(adapter)
+    assert (await adapter.create_part(template=_part_template())).is_success
+    await _sketch(
+        adapter,
+        "Front",
+        ("add_rectangle", (-5, 0, 40, 8)),
+        ("add_centerline", (-10, 0, 45, 0)),
+    )
+    assert (await adapter.create_revolve(RevolveParameters(angle=360))).is_success
+    circle = await _sketch(adapter, "Right", ("add_circle", (0, 0, 7)))
+    helix = await adapter.create_helix(
+        circle, "height_and_pitch", height_mm=28, pitch_mm=4, start_angle_deg=90
+    )
+    assert helix.is_success, helix.error
+    evidence("create_helix", helix.data)
+    # The groove's section where the helix starts: 2 mm wide at the pitch
+    # radius, flanks at 15 degrees, from the core out past the crest.
+    slope = math.tan(math.radians(15))
+    low, high = 1 - slope, 1 + 1.3 * slope
+    section = await _sketch(
+        adapter,
+        "Front",
+        ("add_line", (-low, 6, low, 6)),
+        ("add_line", (low, 6, high, 8.3)),
+        ("add_line", (high, 8.3, -high, 8.3)),
+        ("add_line", (-high, 8.3, -low, 6)),
+    )
+
+    thread = await _call(
+        tools["create_cut_sweep"],
+        {"path": helix.data["feature"], "profile": section},
+        "create_cut_sweep along the helix",
+    )
+    unknown = await tools["create_cut_sweep"](
+        {"path": "Helix/Spiral9", "profile": section}
+    )
+
+    assert thread["status"] == "success", thread
+    assert thread["data"]["path"] == helix.data["feature"]
+    # Inside the shaft the groove is 4 mm2, its centroid 7.089 mm out.
+    hand = 4 * 2 * math.pi * (7 + slope / 3) * 7
+    evidence(f"volume removed (hand: {hand:.0f} mm^3)", _removed(thread))
+    assert _removed(thread) == pytest.approx(hand, rel=0.03)
+    assert unknown["status"] == "error", unknown
+    assert "curves: " + helix.data["feature"] in unknown["message"]
 
 
 @pytest.mark.asyncio

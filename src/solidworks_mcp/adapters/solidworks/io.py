@@ -3147,7 +3147,7 @@ class SolidWorksIOMixin:
                     f"Use one of: {', '.join(sorted(_MATE_TYPES))}."
                 ),
             )
-        from .mates import limit_request, limits_of, scoped_mate
+        from .mates import limit_request, limits_of, newest_mate_name, scoped_mate
 
         try:
             bounds = limit_request(mate_key, distance, angle, limits)
@@ -3291,6 +3291,7 @@ class SolidWorksIOMixin:
                     adapter._attempt(lambda: read_mate.MaximumVariation, default=None),
                 )
             return {
+                "name": newest_mate_name(adapter),
                 "mate_type": mate_key,
                 "alignment": align_key,
                 "components": [component_a, component_b],

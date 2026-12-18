@@ -231,10 +231,11 @@ pi (10² − 8²) × 10 gives (measured live).
 
 ### `create_cut_sweep`
 
-Sweep a closed profile sketch along a path sketch to remove material (a
-channel or slot that follows a curve). The profile sits at the path's start;
-it defaults to the sketch closed last that is not the path. Or give
-`circular_diameter_mm` and no profile to sweep a circle.
+Sweep a closed profile sketch along a path to remove material (a channel
+or slot that follows a curve, or a thread). The path is a sketch, a 3D
+sketch or a curve such as a helix, named as the tree names it. The profile
+sits at the path's start; it defaults to the sketch closed last that is not
+the path. Or give `circular_diameter_mm` and no profile to sweep a circle.
 
 ```json
 {"path": "Sketch2", "circular_diameter_mm": 6}
@@ -242,6 +243,18 @@ it defaults to the sketch closed last that is not the path. Or give
 
 A 6 mm circle along a block's edge removed a quarter cylinder, 424.12 mm³
 (measured live).
+
+A thread: `create_helix` on a circle at the thread's start, the groove's
+section on a plane through the axis, then the helix as the path.
+
+```json
+{"path": "Helix/Spiral1", "profile": "Sketch3"}
+```
+
+Seven turns of a 4 mm pitch trapezoid on a 16 mm shaft removed 1246.86 mm³,
+against 1247 from the section's area times the length of its path
+(measured live). A path that is neither a sketch nor a curve is refused,
+and the message lists both.
 
 ---
 

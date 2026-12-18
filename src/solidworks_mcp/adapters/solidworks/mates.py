@@ -313,6 +313,13 @@ def mate_features(adapter: Any) -> list[Any]:
     return []
 
 
+def newest_mate_name(adapter: Any) -> str | None:
+    """The name of the mate added last: the last one in the mate group."""
+    features = mate_features(adapter)
+    name = adapter._attempt(lambda: features[-1].Name, default=None)
+    return str(name) if name else None
+
+
 def _mate(adapter: Any, feature: Any) -> Any:
     from .com_utils import flag
     from .io import _sw_type_info
@@ -515,11 +522,14 @@ class SolidWorksMatesMixin:
         steps: int,
         components: list[str] | None = None,
         clearance_pairs: list[tuple[str, str]] | None = None,
+        count_contact: bool = True,
     ) -> Any:
         """Sample a mate in mm or degrees, then restore its value."""
         from .clearance import sweep
 
-        return await sweep(self, name, start, end, steps, components, clearance_pairs)
+        return await sweep(
+            self, name, start, end, steps, components, clearance_pairs, count_contact
+        )
 
     async def list_mates(self, subassembly: str | None = None) -> Any:
         """See ``SolidWorksAdapter.list_mates``."""

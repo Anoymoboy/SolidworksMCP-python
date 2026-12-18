@@ -42,9 +42,14 @@ def _gap(a: str, b: str, d: float, p: Any, q: Any) -> dict[str, Any]:
 
 
 async def _contacts(adapter: Any, coincident: bool) -> list[list[str]]:
+    """The component pairs that overlap, and with ``coincident`` those that touch.
+
+    ``mock_blocks`` asks the mock adapter to answer from its block geometry;
+    SOLIDWORKS ignores it.
+    """
     data = _data(
         await adapter.check_interference(
-            {"coincident": coincident, "include_multibody": False}
+            {"coincident": coincident, "include_multibody": False, "mock_blocks": True}
         )
     )
     pairs = [item["components"] for item in data["interferences"]]
@@ -138,13 +143,26 @@ async def mock_measure(adapter: Any, a: str, b: str | list[str]) -> Any:
     )
 
 
+def _box_overlap(centers: dict[str, list[float]], a: str, b: str) -> bool:
+    """Two mock blocks share volume (touching faces do not count)."""
+    return all(
+        abs(x - y) < 2 * r - 1e-7
+        for x, y, r in zip(centers[a], centers[b], (20, 15, 10), strict=True)
+    )
+
+
 def mock_interference(adapter: Any, options: dict[str, Any]) -> Any:
-    """Contact counts during a sweep, including coincident faces."""
+    """The mock blocks that overlap and, with ``coincident``, those that touch."""
     centers = _boxes(adapter)
+    contact = bool(options.get("coincident"))
     hits = [
         {"components": [a, b]}
         for a, b in combinations(centers, 2)
-        if _box_gap(centers, a, b)["touching_or_overlapping"]
+        if (
+            _box_gap(centers, a, b)["touching_or_overlapping"]
+            if contact
+            else _box_overlap(centers, a, b)
+        )
     ]
     wanted = set(options.get("components") or [])
     hits = [hit for hit in hits if not wanted or wanted.intersection(hit["components"])]
@@ -154,7 +172,7 @@ def mock_interference(adapter: Any, options: dict[str, Any]) -> Any:
             "interferences": hits,
             "interference_count": len(hits),
             "interference_found": bool(hits),
-            "coincident_treated_as_interference": True,
+            "coincident_treated_as_interference": contact,
             "scope": sorted(wanted) if wanted else "whole assembly",
             "tolerance_applied": None,
             "mock_geometry": "40 x 30 x 20 mm blocks",
@@ -201,8 +219,13 @@ async def sweep(
     steps: int,
     components: list[str] | None,
     clearance_pairs: list[tuple[str, str]] | None,
+    count_contact: bool = True,
 ) -> Any:
-    """Drive the same edit, rebuild and inspection paths on both adapters."""
+    """Drive the same edit, rebuild and inspection paths on both adapters.
+
+    With ``count_contact`` a collision is any contact; without it only an
+    overlap is, so parts that slide on each other can be swept.
+    """
     if (
         type(steps) is not int
         or not 2 <= steps <= 100
@@ -250,7 +273,7 @@ async def sweep(
             await _set(adapter, original, key, value)
             hits = [
                 pair
-                for pair in await _contacts(adapter, True)
+                for pair in await _contacts(adapter, count_contact)
                 if components is None or set(pair) <= scope
             ]
             gaps = [_data(await adapter.measure_clearance(a, b)) for a, b in pairs]
@@ -259,7 +282,8 @@ async def sweep(
                     worst = {**gap, "value": value, "step": i + 1}
             if first is None and (
                 hits
-                or any(
+                or count_contact
+                and any(
                     g["touching_or_overlapping"] and set(g["components"]) <= scope
                     for g in gaps
                 )
@@ -291,5 +315,6 @@ async def sweep(
             "restored": True,
             "restored_value": restored[key],
             "unit": "mm" if key == "distance_mm" else "deg",
+            "contact_counted": count_contact,
         },
     )

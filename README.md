@@ -12,9 +12,9 @@
 [![Windows](https://img.shields.io/badge/Windows-10%2F11-blue?logo=windows)](https://www.microsoft.com/windows)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-![An agent built SolidWorks' U-Joint sample from a written description: the original beside the agent's build](docs/assets/demos/ujoint/ujoint_original_vs_agent.jpg)
+![A bench vise designed in SolidWorks by an agent through this server's tools: the assembled vise, its exploded view, a cut-away showing the cut thread, and the assembly drawing](docs/assets/demos/bench-vise/bench-vise-hero.jpg)
 
-<sub>Left: SolidWorks' own U-Joint sample. Right: what Claude built from a plain-English description of it, through this server's tools.</sub>
+<sub>A working bench vise, built in SolidWorks from one paragraph: eight parts, sixteen mates, a stress check, a motion check and two drawings, in 259 tool calls. <a href="#see-it-work">Watch it being built.</a></sub>
 
 [Quick start](#quick-start) · [What it can do](#what-it-can-do) · [See it work](#see-it-work) · [Why this one](#why-this-one) · [Docs](#docs)
 
@@ -81,7 +81,41 @@ Every tool, with its level and a one-line summary, is in the [tool catalog](docs
 
 ## See it work
 
+### A working machine from one paragraph
+
+A bench vise, designed, checked and documented without a hand on the mouse. The agent models eight parts (a cast body with Hole Wizard holes, a sliding jaw, serrated jaw plates, a lead screw whose thread is cut along a helix, a handle, a knob, a pin and a countersunk screw), loads the body with the clamping force in a static study, assembles twelve components with sixteen mates, drives the jaw over its whole travel looking for collisions, saves open and closed poses, then makes an exploded view, a cut-away, a STEP file and two drawings. 259 tool calls, 64 different tools.
+
+> *"Design a bench vise with 100 mm jaws that opens 100 mm. A cast-iron body with the fixed jaw, a guide way and four M10 mounting holes. A sliding jaw driven by a 16 mm screw with a real 4 mm pitch thread and a T-handle, and a pin that pulls the jaw back. Serrated steel jaw plates on countersunk M5 screws. Check that the body takes a 10 kN clamping force with a safety factor of at least 4 and that the fixed jaw moves less than 0.05 mm. Prove the jaw slides over its whole travel without a collision and keep open and closed poses. Then give me an exploded view, a cut-away, an assembly drawing with a BOM, a body drawing with a section, and a STEP file."*
+
+![Eight parts modelled in SolidWorks through the MCP tools: the body sketched, cut, drilled and loaded in a static study, a lead screw with its thread cut along a helix, then the vise assembled, its jaw moved over its travel, exploded, cut open and drawn](docs/assets/demos/bench-vise/test_bench_vise_from_brief_to_drawings-motion.gif)
+
+| What the agent checked | SolidWorks says | Target |
+| --- | --- | --- |
+| Metal removed by the thread cut (40 turns) | 7 171 mm³ | 7 172 mm³ by hand |
+| Body under 10 kN: safety factor | 12.7 | 4 or more |
+| Body under 10 kN: the fixed jaw moves | 0.0187 mm | 0.05 mm at most |
+| Interference between the 12 components | none | none |
+| Collisions as the jaw travels, 8 poses | none | none |
+| Opening between the jaw plates | 2 to 100 mm | 2 to 100 mm |
+
+<sub>Every number is read back from SolidWorks by a tool, and the agent stops if one misses. One hand on the handle clamps with about 4.8 kN, so the body is tested at twice that.</sub>
+
+<details>
+<summary><b>The drawings it handed back</b></summary>
+
+![The assembly drawing: an exploded isometric view with balloons, a parts list and the title block BENCH VISE, BV-100](docs/assets/demos/bench-vise/bv-100-assembly.jpg)
+
+![The body drawing: top, front and side views with dimensions, a section along the screw, a hole callout, notes with the load rating and the title block VISE BODY, BV-101](docs/assets/demos/bench-vise/bv-101-body.jpg)
+
+</details>
+
+How it works, call by call: [the bench vise demo](docs/demos.md#a-working-bench-vise-from-a-paragraph-bench-vise).
+
 ### A whole mechanism from a description
+
+![An agent built SolidWorks' U-Joint sample from a written description: the original beside the agent's build](docs/assets/demos/ujoint/ujoint_original_vs_agent.jpg)
+
+<sub>Left: SolidWorks' own U-Joint sample. Right: what Claude built from a plain-English description of it, through this server's tools.</sub>
 
 SolidWorks' U-Joint sample, written up as a plain-English prompt: eight parts, a crank sub-assembly and a main assembly that has to move like a real joint. Claude Code built it from that prompt alone. Six of the eight parts match the sample's volume within 0.2 %, all eight within 1 %, and the mates leave the mechanism free to turn.
 

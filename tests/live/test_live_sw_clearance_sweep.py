@@ -1,4 +1,9 @@
-"""Measure two facing block surfaces through MCP and sweep through contact."""
+"""Measure two facing block surfaces through MCP and sweep through contact.
+
+A second test slides one block along the top of another: the two touch at
+every pose, so the sweep reports a collision from the first step unless it
+is told that contact is expected (`count_contact: false`).
+"""
 
 from __future__ import annotations
 
@@ -33,7 +38,7 @@ async def test_clearance_sweep(scratch, tmp_path):
     a, b = names
     tools = await _tools(adapter)
     pair = {"component_a": a, "component_b": b}
-    await _ok(
+    added = await _ok(
         tools["add_mate"],
         {
             **pair,
@@ -46,6 +51,7 @@ async def test_clearance_sweep(scratch, tmp_path):
         "mate the facing surfaces",
     )
     before = (await _ok(tools["list_mates"], None, "original mate"))["data"]["mates"][0]
+    assert added["mate"]["name"] == before["name"]  # the name later tools take
     gap = (await _ok(tools["measure_clearance"], pair, "initial gap"))["data"]
     assert gap["clearance_mm"] == pytest.approx(30, abs=0.01)
     assert math.dist(gap["point_a_mm"], gap["point_b_mm"]) == pytest.approx(
@@ -83,3 +89,73 @@ async def test_clearance_sweep(scratch, tmp_path):
     assert after == before
     final = await _ok(tools["measure_clearance"], pair, "restored gap")
     assert final["data"]["clearance_mm"] == pytest.approx(30, abs=0.01)
+
+
+@pytest.mark.asyncio
+async def test_sweep_of_a_block_sliding_on_another(scratch, tmp_path):
+    """Sliding parts touch all the way: only overlaps count when told so."""
+    from solidworks_mcp.adapters.base import ExtrusionParameters
+
+    adapter = scratch.adapter
+    path = str(tmp_path / "sliding_block.SLDPRT")
+    assert (await adapter.create_part(template=_part_template())).is_success
+    assert (await adapter.create_sketch("Front")).is_success
+    assert (await adapter.add_rectangle(0, 0, 40, 30)).is_success
+    assert (await adapter.exit_sketch()).is_success
+    assert (await adapter.create_extrusion(ExtrusionParameters(depth=20))).is_success
+    assert (await adapter.save_file(path)).is_success
+    scratch.written_files.append(path)
+    assert (await adapter.create_assembly()).is_success
+    names = []
+    for y in (0, 30):  # the second block sits on the first
+        inserted = await adapter.insert_component(path, 0, y, 0)
+        assert inserted.is_success, inserted.error
+        names.append(inserted.data["component"])
+    a, b = names
+    tools = await _tools(adapter)
+    pair = {"component_a": a, "component_b": b}
+    await _ok(
+        tools["add_mate"],
+        {
+            **pair,
+            "mate_type": "coincident",
+            "alignment": "anti_aligned",
+            "face_a": [10, 30, 10],
+            "face_b": [10, 0, 10],
+        },
+        "rest the block on the other",
+    )
+    await _ok(
+        tools["add_mate"],
+        {**pair, "entity_a": "Front Plane", "entity_b": "Front Plane"},
+        "keep it in line",
+    )
+    slide = await _ok(
+        tools["add_mate"],
+        {
+            **pair,
+            "mate_type": "distance",
+            "distance": 5,
+            "entity_a": "Right Plane",
+            "entity_b": "Right Plane",
+        },
+        "the sliding distance",
+    )
+    request = {"name": slide["mate"]["name"], "start": 5, "end": 35, "steps": 4}
+
+    strict = (await _ok(tools["sweep_mate"], request, "contact counted"))["data"]
+    assert strict["contact_counted"] is True
+    assert strict["first_collision"] == pytest.approx(5, abs=0.01)
+    assert all(step["interference_count"] >= 1 for step in strict["steps"])
+
+    sliding = (
+        await _ok(
+            tools["sweep_mate"],
+            {**request, "count_contact": False},
+            "contact expected",
+        )
+    )["data"]
+    assert sliding["contact_counted"] is False
+    assert sliding["first_collision"] is None
+    assert [step["interference_count"] for step in sliding["steps"]] == [0, 0, 0, 0]
+    assert sliding["restored"]

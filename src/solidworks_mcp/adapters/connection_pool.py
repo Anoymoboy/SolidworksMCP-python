@@ -3405,12 +3405,17 @@ class ConnectionPoolAdapter(SolidWorksAdapter):
         steps: int,
         components: list[str] | None = None,
         clearance_pairs: list[tuple[str, str]] | None = None,
+        count_contact: bool = True,
     ) -> AdapterResult[dict[str, Any]]:
-        """Sample a mate in mm or degrees, then restore its value."""
+        """Sample a mate in mm or degrees, then restore its value.
+
+        With ``count_contact`` false only overlaps are collisions, so parts
+        that slide on each other can be swept.
+        """
         return await self._execute_with_pool(
             "sweep_mate",
             lambda adapter: adapter.sweep_mate(
-                name, start, end, steps, components, clearance_pairs
+                name, start, end, steps, components, clearance_pairs, count_contact
             ),
         )
 

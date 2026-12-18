@@ -91,6 +91,17 @@ async def test_sweep_and_restore() -> None:
     assert data["first_collision"] == 0 and data["worst"]["step"] == 4
     assert data["steps"][-1]["pairs"] == [[a, b]]
     assert data["restored"] and data["restored_value"] == 30
+    assert data["contact_counted"] is True
+    # Parts that slide on each other touch all the time: with contact left
+    # out, the touching pose (0) is no collision and the overlap (-10) is one.
+    sliding = (
+        await adapter.sweep_mate(
+            "Distance1", 30, -10, 5, [a, b], [(a, b)], count_contact=False
+        )
+    ).data
+    assert [s["interference_count"] for s in sliding["steps"]] == [0, 0, 0, 0, 1]
+    assert sliding["first_collision"] == -10 and sliding["contact_counted"] is False
+    assert sliding["steps"][3]["clearances"][0]["touching_or_overlapping"] is True
     assert (await adapter.measure_clearance(a, b)).data == gap
     filtered = (await adapter.sweep_mate("Distance1", 10, 0, 2, [a, c], [(a, b)])).data
     assert filtered["first_collision"] is None

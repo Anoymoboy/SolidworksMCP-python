@@ -28,7 +28,11 @@ hand value:
 - two 20 mm cubes overlapping 10 mm, kept as separate bodies: `add` leaves
   one body of 12 000 mm³, `subtract` 4 000 mm³, `common` 4 000 mm³ (0.5 %);
   a 40 x 20 x 20 mm block across the Right Plane splits into two bodies of
-  8 000 mm³; a plane that cuts nothing is refused (`feature_not_built`).
+  8 000 mm³; a plane that cuts nothing is refused (`feature_not_built`);
+- a 40 x 40 x 30 mm block standing 20 mm above the origin: two M5 tapped
+  holes in its side face, the face a vise jaw's plate screws go into, are
+  made at their centres (the Hole Wizard made none there until the face was
+  picked at the first centre).
 
 Run one with::
 
@@ -477,3 +481,28 @@ async def test_holes_on_both_faces_of_an_l_brackets_arm(scratch):
         assert delta == pytest.approx(-2 * one_hole, rel=0.005)
         for got, want in zip(hole["data"]["centres_mm"], points, strict=True):
             assert got == pytest.approx(want, abs=1e-3)
+
+
+@pytest.mark.asyncio
+async def test_tapped_holes_in_a_side_face_away_from_the_origin(scratch):
+    """Holes go into a face the origin does not project onto (COM pitfall #139).
+
+    The face was selected from its handle, with no pick point, and the Hole
+    Wizard then started at the origin's shadow on the face's plane: off this
+    face, so it made nothing.
+    """
+    adapter = scratch.adapter
+    tools = await _tools(adapter)
+    assert (await adapter.create_part(template=_part_template())).is_success
+    await _block(adapter, "Front", (10, 20, 50, 60), 30)
+
+    points = [[10.0, 40.0, 8.0], [10.0, 40.0, 22.0]]
+    hole = await _call(
+        tools["add_hole"],
+        {"points": points, "hole_type": "tapped", "size": "M5", "depth_mm": 12},
+        "add_hole 2 x M5 tapped, side face",
+    )
+    assert hole["status"] == "success", hole
+    for got, want in zip(hole["data"]["centres_mm"], points, strict=True):
+        assert got == pytest.approx(want, abs=1e-3)
+    assert hole["data"]["change"]["volume_delta_mm3"] < -2 * math.pi * 2.1**2 * 10

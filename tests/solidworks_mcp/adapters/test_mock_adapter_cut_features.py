@@ -27,6 +27,8 @@ async def test_cuts() -> None:
     sweep = await adapter.create_cut_sweep("Sketch1")
     circle = await adapter.create_cut_sweep("Sketch1", circular_diameter_mm=6)
     loft = await adapter.create_cut_loft(["Sketch2", "Sketch3"])
+    helix = await adapter.create_helix("Sketch1", revolutions=5, pitch_mm=4)
+    thread = await adapter.create_cut_sweep(helix.data["feature"], "Sketch2")
 
     assert (
         revolve.data["name"] == "Cut-Revolve1" and revolve.data["sketch"] == "Sketch3"
@@ -35,6 +37,9 @@ async def test_cuts() -> None:
     assert named.data["name"] == "Cut-Revolve2" and named.data["reverse"] is True
     assert sweep.data["profile"] == "Sketch3" and sweep.data["name"] == "Cut-Sweep1"
     assert circle.data["profile"] is None and circle.data["circular_diameter_mm"] == 6.0
+    assert thread.data["path"] == "Helix/Spiral1" and thread.data["profile"] == (
+        "Sketch2"
+    )
     assert loft.data == {
         "name": "Cut-Loft1",
         "profiles": ["Sketch2", "Sketch3"],
@@ -61,6 +66,8 @@ async def test_cut_refusals() -> None:
         await adapter.create_cut_loft(["Sketch1"]),
         await adapter.create_cut_loft(["Sketch1", "Sketch8"]),
         await drawing.create_cut_loft(["Sketch1", "Sketch2"]),
+        await drawing.create_cut_sweep("Sketch1", circular_diameter_mm=6),
+        await adapter.create_cut_sweep("Sketch1", "Sketch9"),
     ]
 
     assert "angle_deg must be more than 0" in (results[0].error or "")
@@ -68,7 +75,12 @@ async def test_cut_refusals() -> None:
     assert results[2].error == cf.NO_REVOLVE_SKETCH
     assert "not both" in (results[3].error or "")
     assert results[4].error == cf.NO_SWEEP_PROFILE
-    assert "No sketch 'Sketch9' for the swept cut" in (results[5].error or "")
+    assert results[5].error == (
+        "No sketch or curve 'Sketch9' for the swept cut's path "
+        "(sketches: Sketch1, Sketch2, Sketch3; curves: none)."
+    )
     assert "two or more" in (results[6].error or "")
     assert "No sketch 'Sketch8' for the lofted cut" in (results[7].error or "")
     assert "needs an active" in (results[8].error or "")
+    assert "needs an active" in (results[9].error or "")
+    assert "No sketch 'Sketch9' for the swept cut" in (results[10].error or "")

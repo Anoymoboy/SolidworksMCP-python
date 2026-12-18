@@ -796,6 +796,32 @@ def test_profile_feature_names_without_a_model_is_empty() -> None:
     assert features._profile_feature_names(SimpleNamespace()) == []
 
 
+def test_feature_names_of_collects_the_types_asked_for() -> None:
+    """Sketches for a profile; a helix and a 3D sketch for a sweep's path."""
+    tree: object = None
+    for kind, name in reversed(
+        [
+            ("ProfileFeature", "Sketch1"),
+            ("Helix", "Helix/Spiral1"),
+            ("Extrusion", "Boss-Extrude1"),
+            ("3DProfileFeature", "3DSketch1"),
+        ]
+    ):
+        tree = SimpleNamespace(
+            GetTypeName2=lambda kind=kind: kind,
+            Name=name,
+            GetNextFeature=lambda after=tree: after,
+        )
+    adapter = _FakeFeatureAdapter()
+    adapter.currentModel = SimpleNamespace(FirstFeature=lambda: tree)
+
+    assert features._profile_feature_names(adapter) == ["Sketch1"]
+    assert features._feature_names_of(adapter, ("Helix", "3DProfileFeature")) == [
+        "Helix/Spiral1",
+        "3DSketch1",
+    ]
+
+
 def test_parse_edge_spec_treats_non_numeric_triplets_as_names() -> None:
     assert features._parse_edge_spec("a,b,c") == ("a,b,c", 0.0, 0.0, 0.0, "EDGE")
 
@@ -837,7 +863,7 @@ def _versioned_adapter(revision: str) -> _FilletAdapterSW2026:
     return adapter
 
 
-@pytest.mark.parametrize("revision", ["33.4.0", "34.4.0"])
+@pytest.mark.parametrize("revision", ["33.4.0", "34.4.0", "unknown"])
 def test_revolve_angles_use_exact_radians(revision: str) -> None:
     import math
 
@@ -2116,6 +2142,11 @@ class TestPyWin32AdapterBranches:
             SimpleNamespace(path="Sketch2", guide_edge_points_mm=[[1.0, 2.0, 3.0]])
         )
         assert "No model edge at [1.0, 2.0, 3.0]" in missing.error
+        adapter.currentModel.FeatureByName = self._feature_by_name([], fail=("Gone",))
+        no_guide = await adapter.create_sweep(
+            SimpleNamespace(path="Sketch2", guide_curves=["Gone"])
+        )
+        assert "Failed to select guide curve: Gone" in no_guide.error
 
     @pytest.mark.asyncio
     async def test_create_sweep_no_profile_distinct_from_path(

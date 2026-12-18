@@ -407,12 +407,15 @@ class CreateCutSweepInput(CompatInput):
     """Input schema for a swept cut.
 
     Attributes:
-        path (str): The path sketch.
+        path (str): The path: a sketch or a curve.
         profile (str | None): The closed profile sketch.
         circular_diameter_mm (float | None): A circle swept instead of a profile.
     """
 
-    path: str = Field(description="The path sketch, e.g. 'Sketch2'")
+    path: str = Field(
+        description="The path: a sketch, a 3D sketch or a curve, as the tree "
+        "names it, e.g. 'Sketch2' or 'Helix/Spiral1'"
+    )
     profile: str | None = Field(
         default=None,
         description="The closed profile sketch at the path's start; the sketch "
@@ -926,10 +929,12 @@ async def register_part_feature_tools(
 
     @mcp.tool()
     async def create_cut_sweep(input_data: CreateCutSweepInput) -> dict[str, Any]:
-        """Cut the active part by sweeping a closed profile, or a circle, along a path sketch (a channel or slot).
+        """Cut the active part by sweeping a closed profile, or a circle, along a path sketch or curve (a channel, a slot, a thread).
 
         Draw the path as one sketch and the closed profile at its start as
-        another, or give `circular_diameter_mm` and no profile. Needs: an
+        another, or give `circular_diameter_mm` and no profile. The path may
+        also be a 3D sketch or a curve: a thread is a `create_helix` on the
+        shaft and the groove's section where the helix starts. Needs: an
         active part and the sketches. Changes: adds a Cut-Sweep feature.
         Returns: `data` with `name`, `path`, `profile`,
         `circular_diameter_mm` and `change`, plus `measured_change`.

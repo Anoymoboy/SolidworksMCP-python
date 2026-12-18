@@ -215,6 +215,9 @@ builds electrical harnesses only.
 
 ### `add_mate`: limit and lock mates
 
+The reply's `mate.name` is the name SOLIDWORKS gave the mate ("Distance1"):
+pass it to `edit_mate`, `sweep_mate` or `delete_mate`.
+
 For a mate inside a saved sub-assembly, give its top-level instance name
 from `list_components`. Use local names for its parts.
 
@@ -278,7 +281,11 @@ Omit `components` to check the whole assembly. Otherwise both members of a
 collision must be in the list. Optional `clearance_pairs` are measured
 independently. Each row in `steps` reports the value, interference count,
 pairs and clearances. Contact counts toward `first_collision`, which is
-null if no sample collides. `worst` gives the smallest requested gap, pair,
+null if no sample collides. Parts that slide on each other touch at every
+pose: give `count_contact: false` and only overlaps count (the reply's
+`contact_counted` says which was used). A vise jaw swept over 98 mm of
+travel on its way showed no collision in eight poses that way, and twelve
+touching pairs at each pose without it (measured live). `worst` gives the smallest requested gap, pair,
 value and one-based step, or null without measurements. Check `restored`
 and `restored_value`. A clear set of samples cannot rule out contact between
 poses. Mock mode uses axis-aligned 40 x 30 x 20 mm blocks.

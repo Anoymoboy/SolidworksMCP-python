@@ -7068,11 +7068,26 @@ class MockSolidWorksAdapter(
                     status=AdapterResultStatus.ERROR, error=_cf.NO_SWEEP_PROFILE
                 )
             chosen = others[-1]
+        sketches = list(self._sketches)
+        if path_name not in sketches:
+            curves = [
+                f.name
+                for f in self._features.values()
+                if f.type in _cf.PATH_CURVE_TYPES
+            ]
+            if path_name not in curves:
+                guard = self._mock_doc_error({"Part"}, "create_cut_sweep")
+                if guard is not None:
+                    return guard
+                return AdapterResult(
+                    status=AdapterResultStatus.ERROR,
+                    error=_cf.no_path(path_name, sketches, curves),
+                )
         built = self._mock_cut(
             "create_cut_sweep",
             "Cut-Sweep",
             {"path": path_name},
-            [path_name] + ([chosen] if chosen else []),
+            [chosen] if chosen else [],
         )
         if isinstance(built, AdapterResult):
             return built
@@ -10459,7 +10474,11 @@ class MockSolidWorksAdapter(
         await asyncio.sleep(self._delays["model_operation"])
         options = params if isinstance(params, dict) else {}
 
-        if len(self._components) >= 2 and self._mates and options.get("coincident"):
+        if (
+            len(self._components) >= 2
+            and self._mates
+            and (options.get("coincident") or options.get("mock_blocks"))
+        ):
             from .solidworks.clearance import mock_interference
 
             return mock_interference(self, options)
@@ -11486,11 +11505,18 @@ class MockSolidWorksAdapter(
         steps: int,
         components: list[str] | None = None,
         clearance_pairs: list[tuple[str, str]] | None = None,
+        count_contact: bool = True,
     ) -> AdapterResult[dict[str, Any]]:
-        """Sample a mate in mm or degrees, then restore its value."""
+        """Sample a mate in mm or degrees, then restore its value.
+
+        With ``count_contact`` false only overlaps are collisions, so parts
+        that slide on each other can be swept.
+        """
         from .solidworks.clearance import sweep
 
-        return await sweep(self, name, start, end, steps, components, clearance_pairs)
+        return await sweep(
+            self, name, start, end, steps, components, clearance_pairs, count_contact
+        )
 
     async def list_mates(
         self, subassembly: str | None = None
@@ -11739,6 +11765,7 @@ class MockSolidWorksAdapter(
         return AdapterResult(
             status=AdapterResultStatus.SUCCESS,
             data={
+                "name": mates[-1]["name"],
                 **details,
                 "mate_type": mate_type,
                 "alignment": alignment,

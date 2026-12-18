@@ -268,6 +268,8 @@ async def test_clearance_and_sweep_tools(
     swept = await tools["sweep_mate"](args)
     assert swept["data"]["first_collision"] == 0
     assert swept["data"]["restored_value"] == 30
+    sliding = await tools["sweep_mate"]({**args, "count_contact": False})
+    assert sliding["data"]["first_collision"] == -10  # touching is not a collision
     for steps in (1, 101, True, 2.5):
         error = await tools["sweep_mate"]({**args, "steps": steps})
         assert error["error_type"] == "invalid_input"

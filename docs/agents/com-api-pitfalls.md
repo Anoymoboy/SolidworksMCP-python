@@ -3524,3 +3524,15 @@ cause is not known; something else holding a file the solver has just
 written (a virus scanner under load) fits. The server reconnects after the
 crash, but the document is gone: save the part before a study, so only the
 results are lost.
+
+## 139. `HoleWizard5` starts the hole where the face was picked
+
+Select the face from its handle (`IEntity.Select4`) and the selection has no
+pick point: the wizard then starts the hole at the model origin's shadow on
+the face's plane. Often that still works, and the hole is moved to its
+centre afterwards. On a face that shadow misses it can fail: on the side of
+a block standing 20 mm above the origin, and on a vise jaw's front face,
+`HoleWizard5` returned null and made nothing, for simple and tapped holes
+alike, while the same call on the block's top and back faces worked. Put
+the first centre in the selection data before selecting (`ISelectData.X`,
+`Y` and `Z`, in metres); `add_hole` does.

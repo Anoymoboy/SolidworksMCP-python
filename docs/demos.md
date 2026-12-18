@@ -1,9 +1,10 @@
 # Demos
 
-Every demo on this page drove a real SolidWorks 2026 session through the same
-MCP tools an MCP client calls, and checked what SolidWorks reported back.
-Each GIF was captured from that run, with the tool call and its result
-captioned beneath the SolidWorks window.
+Every demo on this page drove a real SolidWorks session (2026, or 2025 for
+the bench vise and the shelf bracket) through the same MCP tools an MCP
+client calls, and checked what SolidWorks reported back. Each GIF was
+captured from that run, with the tool call and its result captioned beneath
+the SolidWorks window.
 
 Each entry has:
 
@@ -14,6 +15,163 @@ Each entry has:
 - **the tool calls**, in order;
 - **the source**: the test that made the GIF. Run any of them yourself (see
   [Run a demo yourself](#run-a-demo-yourself)).
+
+## A working bench vise, from a paragraph {#bench-vise}
+
+![The prompt, then eight parts modelled in SolidWorks through the MCP tools: the body sketched, cut, drilled and loaded in a static study, a lead screw with its thread cut along a helix, then the vise assembled, its jaw moved over its travel, exploded, cut open and drawn](assets/demos/bench-vise/test_bench_vise_from_brief_to_drawings-motion.gif)
+
+A complete small machine: eight parts, twelve components, sixteen mates,
+a load check, a motion check, two saved poses and two drawings. The
+recording replays the build's 259 tool calls, each captioned with its
+result (sped up). They use 64 different tools, from `add_line` to
+`sweep_mate`.
+
+![The finished vise: a blue cast body with a fixed jaw, a sliding jaw on its way, dark serrated jaw plates, a threaded lead screw and a handle with brass ends; beside it the exploded view, a cut-away along the screw and the assembly drawing](assets/demos/bench-vise/bench-vise-hero.jpg)
+
+**Prompt.** An example of what you would type to get these calls:
+
+> Design a bench vise with 100 mm jaws that opens 100 mm. A cast-iron body with the fixed jaw, a guide way and four M10 mounting holes. A sliding jaw driven by a 16 mm screw with a real 4 mm pitch thread and a T-handle, and a pin that pulls the jaw back. Serrated steel jaw plates on countersunk M5 screws. Check that the body takes a 10 kN clamping force with a safety factor of at least 4 and that the fixed jaw moves less than 0.05 mm. Prove the jaw slides over its whole travel without a collision and keep open and closed poses. Then give me an exploded view, a cut-away, an assembly drawing with a BOM, a body drawing with a section, and a STEP file.
+
+**What it shows.** Each stage ends on a number SolidWorks reports, checked
+against one worked out by hand.
+
+| Check | SolidWorks | By hand or limit |
+| --- | --- | --- |
+| Sliding jaw volume | 267 587 mm³ | 267 587 mm³ |
+| Metal the thread cut removes (40 turns) | 7 171 mm³ | 7 172 mm³ |
+| Body under 10 kN: safety factor | 12.7 | 4 or more |
+| Body under 10 kN: fixed jaw moves | 0.0187 mm | 0.05 mm at most |
+| Interference, 12 components | 0 | 0 |
+| Collisions over the travel, 8 poses | 0 | 0 |
+| Gap between the jaw plates | 2 to 100 mm | 2 to 100 mm |
+| Mass | 12.43 kg | |
+
+- **The body is a real casting.** A side profile extruded 100 mm wide, two
+  mounting lugs, a guide way cut along the bed, a root fillet under the
+  fixed jaw, rounded lugs and a chamfer. The four M10 counterbores and the
+  two M5 tapped holes for the jaw plate come from the Hole Wizard
+  (`add_hole`), so the drawing can call them out.
+- **It is checked before anything is built on it.** One hand pulling 150 N
+  on the 150 mm handle clamps with about 4.8 kN (the thread's lead and
+  friction at 0.15, worked out in the script), and the thread holds when the
+  hand lets go. The body is tested at 10 kN: fixed underneath, the force on
+  the fixed jaw's seat and its reaction on the nut. SOLIDWORKS Simulation
+  reads 43.5 MPa at the worst point, a safety factor of 12.7 on ductile
+  iron, and `probe_study_results` puts the top of the fixed jaw 0.0187 mm
+  from where it started.
+- **The thread is cut, not drawn.** `create_helix` winds a 4 mm pitch helix
+  along 161 mm of the screw; `create_cut_sweep` takes the helix as its path
+  and sweeps the thread's trapezoid along it. The cut removes the section's
+  area times the length of its path, within 1 mm³ of the hand value. The
+  cut-away shows the flanks.
+- **The serrations are one groove.** A triangular groove across the jaw
+  plate, then `pattern_linear` makes 25 of them.
+- **The assembly moves like a vise.** Coincident mates seat the jaw on the
+  way and between the guide's sides; one distance mate sets the opening. The
+  screw, handle, knob and pin are locked to the jaw, the plates and screws
+  to their seats. `sweep_mate` drives that one distance through eight
+  values and checks every pose. The jaw slides on the way all the time, so
+  the sweep is told that contact is expected (`count_contact: false`) and
+  counts only overlaps: none. Its `clearance_pairs` measure the gap between
+  the two jaw plates at each pose: 2 mm to 100 mm.
+- **Two poses are kept.** `add_configuration` and `edit_mate` make "Open"
+  and "Closed"; `verify_configuration_poses` confirms each configuration
+  holds its own opening.
+- **Then the paperwork.** Nine explode steps, a picture exploded and
+  collapsed, a section through the screw's axis, a STEP file, and two
+  drawings.
+
+<details>
+<summary><b>The two drawings</b></summary>
+
+![The assembly drawing: an exploded isometric view with balloons 1 to 8, a parts list with a description and quantity for each part, a note with the jaw width, opening, thread and mass, and the title block BENCH VISE, BV-100](assets/demos/bench-vise/bv-100-assembly.jpg)
+
+![The body drawing: top, front and side views with dimensions, section A-A along the screw's axis, a callout on the counterbored mounting holes, notes with the load rating, and the title block VISE BODY, BV-101, Ductile Iron](assets/demos/bench-vise/bv-101-body.jpg)
+
+</details>
+
+The assembly drawing is built view by view (`create_drawing_view`,
+`set_drawing_view_exploded`, `insert_bom_table`, `add_balloons`); the body's
+comes from `generate_drawing_package`, with a section added along the screw
+(`create_section_view`) and a callout on the mounting holes
+(`add_hole_callout`).
+
+**Three tool changes came out of building it.** `create_cut_sweep` now takes
+a helix as its path; `add_hole` makes holes on faces away from the part's
+origin (it made none on the jaw's front face before); and `sweep_mate` can
+leave touching faces out of its collision count, for parts that slide on
+each other.
+
+**The tool calls**
+
+1. **Body**: `create_part`; the side profile as eleven `add_line`,
+   `create_extrusion` about the plane; lugs (`add_rectangle`,
+   `create_extrusion`); the way (`create_reference_plane`,
+   `create_cut_extrude`); four `add_hole` calls (two counterbores on each
+   lug, two tapped holes, the nut bore); `add_fillet` twice, `add_chamfer`;
+   `set_material`, `set_appearance` (the casting, then the machined ways),
+   `verify_model`, `get_mass_properties`, `save_part`.
+2. **Load check**: `create_study`, `add_fixture`, `add_load` twice,
+   `run_study`, `get_study_results`, `probe_study_results`.
+3. **Sliding jaw**: profile and `create_extrusion`, the tongue, the socket
+   (`create_cut_extrude`), `verify_model`, two `add_hole` calls, `add_fillet`.
+4. **Jaw plate**: `create_extrusion`, countersunk `add_hole`, one groove
+   (`create_cut_extrude`), `pattern_linear`, `verify_model`.
+5. **Lead screw**: `create_revolve` from a twelve-line profile,
+   `verify_model`, the handle's cross hole, `add_chamfer`, `create_helix`,
+   the thread's section, `create_cut_sweep`.
+6. **Handle, knob, pin, screw**: `create_revolve` or `create_extrusion`,
+   each with `verify_model`, `set_material`, `set_appearance`,
+   `set_custom_property` (the description the parts list shows) and
+   `save_part`.
+7. **Assembly**: `create_assembly`, `insert_components`, eight
+   `insert_component`, `list_components`, sixteen `add_mate`,
+   `check_interference`, `verify_model`, `get_mass_properties`,
+   `save_assembly`.
+8. **Motion and poses**: `sweep_mate`; `add_configuration` and `edit_mate`
+   twice; `activate_configuration`; `verify_configuration_poses`.
+9. **Views and files**: nine `add_explode_step`, `export_image`,
+   `set_exploded`, `export_image`, `set_model_section`, `export_image`,
+   `clear_model_section`, `save_assembly`, `export_step`.
+10. **Assembly drawing**: `create_drawing`, `update_sheet_format`,
+    `create_drawing_view`, `set_drawing_view_exploded`, `set_sheet_scale`,
+    `move_drawing_view`, `insert_bom_table`, `add_balloons`,
+    `update_title_block`, `add_note`, `save_file`, `export_pdf`.
+11. **Body drawing**: `generate_drawing_package`, `analyze_drawing_views`,
+    `create_section_view`, `move_drawing_view`, `add_hole_callout`,
+    `save_file`, `export_pdf`.
+
+**Rebuild it.** The script makes the same calls and writes the parts, the
+assembly, the pictures, the STEP file and both drawings to a folder. Every
+size is a field of its `Vise` dataclass:
+
+```powershell
+.\.venv\Scripts\python.exe scripts\demo_bench_vise.py --out-dir "C:\path\to\folder"
+```
+
+To record the demo again (about 18 minutes; four frames a second is plenty
+for a build this long):
+
+```powershell
+$env:SW_DEMO_RECORD_FPS = "4"
+powershell -ExecutionPolicy Bypass -File tests\scripts\live_demo.ps1 `
+    -Test tests/live/test_live_sw_bench_vise_demo.py `
+    -CaptureDir docs/assets/demos/bench-vise -Record -Speed 40 -PromptSeconds 7
+```
+
+The GIF on this page was then rebuilt smaller: 40 times the speed, and
+frames closer than 0.16 s of playback dropped (`--min-frame`):
+
+```powershell
+.\.venv\Scripts\python.exe tests\scripts\make_demo_gif.py docs/assets/demos/bench-vise `
+    --recording --width 860 --speed 40 --max-hold 0.8 --min-caption 0.12 `
+    --prompt-seconds 7 --min-frame 0.16
+```
+
+**Source:** [`tests/live/test_live_sw_bench_vise_demo.py`](https://github.com/Anoymoboy/SolidworksMCP-python/blob/main/tests/live/test_live_sw_bench_vise_demo.py),
+which runs the build in
+[`scripts/demo_bench_vise.py`](https://github.com/Anoymoboy/SolidworksMCP-python/blob/main/scripts/demo_bench_vise.py).
+It needs SOLIDWORKS Simulation.
 
 ## A whole mechanism from a description: the U-joint {#ujoint}
 
@@ -1005,6 +1163,7 @@ the test harness:
 | [`scripts/demo_sweep_loft.py`](https://github.com/andrewbartels1/SolidworksMCP-python/blob/main/scripts/demo_sweep_loft.py) | A lofted cone and a swept coil spring in one multibody part |
 | [`scripts/demo_analysis.py`](https://github.com/andrewbartels1/SolidworksMCP-python/blob/main/scripts/demo_analysis.py) | Model info, features, configurations and mass properties read back, and a dimension read and changed |
 | [`scripts/demo_export.py`](https://github.com/andrewbartels1/SolidworksMCP-python/blob/main/scripts/demo_export.py) | One part exported to STEP, STL, IGES and PNG |
+| [`scripts/demo_bench_vise.py`](https://github.com/Anoymoboy/SolidworksMCP-python/blob/main/scripts/demo_bench_vise.py) | The [bench vise](#bench-vise): eight parts, the assembly, its poses, pictures, STEP file and drawings, through the MCP tools |
 | [`scripts/demo_monitor_stand.py`](https://github.com/andrewbartels1/SolidworksMCP-python/blob/main/scripts/demo_monitor_stand.py) | The [arched monitor stand](#monitor-stand), as finished or at any size, through the MCP tools |
 | [`scripts/demo_save_validation.py`](https://github.com/andrewbartels1/SolidworksMCP-python/blob/main/scripts/demo_save_validation.py) | Saving refuses a missing folder and an existing file unless overwrite is set |
 | [`demo_recording_heat_insert.py`](https://github.com/andrewbartels1/SolidworksMCP-python/blob/main/docs/getting-started/tutorial-parts/demo_recording_heat_insert.py) | A recording-friendly build that prints the prompt and its own source first |
