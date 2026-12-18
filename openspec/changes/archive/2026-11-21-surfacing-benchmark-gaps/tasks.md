@@ -17,5 +17,5 @@
 ## 3. Docs and live
 
 - [x] 3.1 Tool catalog, skill surfacing section, API coverage, progress files
-- [x] 3.2 Live tests for each new option; the benchmark replay (skipped without the benchmark files); verified by `tests/live/test_live_sw_surfacing_benchmark_gaps.py`, 6 passed on SW 2026
+- [x] 3.2 Live tests for each new option; the benchmark replay (skipped without the benchmark files); verified by `tests/live/test_live_sw_surfacing_benchmark_gaps.py`, 6 passed on SW 2025
 - [x] 3.3 Merge (approved by the user without GIF demos; the live tests and benchmark replay stand as evidence); archive this change and add-surfacing, sync specs

@@ -90,6 +90,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The README says which SolidWorks release the project was tested on:
+  2025 SP5 for everything added in this repository, 2026 for the tools and
+  demos it started from. It said 2026 for all of it.
+
 - `add_hole` makes its holes on a flat face wherever it is. On some faces
   away from the part's origin (the side of a block standing above it) it
   made none, and said so (COM pitfall #139).
