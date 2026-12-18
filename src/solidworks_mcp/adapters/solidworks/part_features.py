@@ -565,8 +565,18 @@ def resolve_faces(adapter: Any, items: list[Any]) -> list[Any]:
     return handles
 
 
-def select_entities(adapter: Any, handles: list[Any], mark: int, append: bool) -> None:
-    """Select faces (or edges) under ``mark``.
+def select_entities(
+    adapter: Any,
+    handles: list[Any],
+    mark: int,
+    append: bool,
+    at_mm: list[float] | None = None,
+) -> None:
+    """Select faces (or edges) under ``mark``, picked at ``at_mm`` when given.
+
+    A selection made from a handle has no pick point, and a feature that
+    starts where the entity was picked (a Hole Wizard hole) then starts at
+    the model origin's shadow on the face.
 
     Raises:
         RuntimeError: When one does not select.
@@ -579,6 +589,8 @@ def select_entities(adapter: Any, handles: list[Any], mark: int, append: bool) -
     flag(adapter, manager, "CreateSelectData")
     data = manager.CreateSelectData()
     data.Mark = mark
+    if at_mm is not None:
+        data.X, data.Y, data.Z = (c / 1000.0 for c in at_mm)
     for i, handle in enumerate(handles):
         flag(adapter, handle, "Select4")
         if not adapter._attempt(
@@ -1165,10 +1177,15 @@ class SolidWorksPartFeaturesMixin:
             def build(_before: dict[str, Any]) -> None:
                 # Select the face found by geometry. SelectByID2 at the centre
                 # picks along the view and can land on another face (an arm's
-                # end face, so the hole ran down the arm).
+                # end face, so the hole ran down the arm). The pick point is
+                # where the wizard starts the hole: without one it starts at
+                # the origin's shadow on the face's plane, and can make nothing
+                # when that is off the face (COM pitfall #139).
                 self._attempt(lambda: model.ClearSelection2(True))
                 try:
-                    select_entities(self, [face.handle], 0, False)
+                    select_entities(
+                        self, [face.handle], 0, False, at_mm=req["points"][0]
+                    )
                 except RuntimeError:
                     raise RuntimeError(
                         "The face under the first hole centre could not be selected."

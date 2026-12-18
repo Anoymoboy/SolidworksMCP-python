@@ -14,6 +14,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- A bench vise demo: an agent builds eight parts (a cast body, a sliding
+  jaw, serrated jaw plates, a lead screw with a cut thread, a handle, its
+  knob, a pin and a screw), checks the body under the clamping force,
+  assembles them with sixteen mates, sweeps the jaw over its travel, saves
+  open and closed poses, and makes an exploded view, a cut-away, a STEP file
+  and two drawings (`scripts/demo_bench_vise.py`, recorded at the top of the
+  README and on the Demos page).
+
+- `create_cut_sweep` takes a curve as its path as well as a sketch: a helix,
+  a 3D sketch, a composite or projected curve. A profile swept along a helix
+  cuts a real thread.
+
+- `sweep_mate` takes `count_contact`. Set it false for parts that touch
+  while they move (a slide on its way, a screw in its nut): only overlaps
+  count as collisions. The reply says which was used (`contact_counted`).
+
+- `add_mate` returns the new mate's name (`mate.name`), the name
+  `edit_mate`, `sweep_mate` and `delete_mate` take.
+
+- Demo recordings: `make_demo_gif.py --min-frame` leaves out frames closer
+  together than a given playback time, so a long build makes a GIF of a
+  reasonable size. The recorder skips a grab while another program's window
+  lies over SolidWorks, so a recording never shows what else was on the
+  screen, and it takes its first frame at the right scale on a scaled
+  display.
+
 - A shelf bracket demo: an agent models a wall bracket, runs a static study,
   adds a gusset when the first design fails, steps the plate down through
   the stock gauges until one fails, checks the lightest pass for buckling and
@@ -63,6 +89,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Choose part bodies by name or index to keep only those bodies.
 
 ### Fixed
+
+- `add_hole` makes its holes on a flat face wherever it is. On some faces
+  away from the part's origin (the side of a block standing above it) it
+  made none, and said so (COM pitfall #139).
 
 - `run_study` meshes the study again when the part has changed since its
   mesh was made (a new feature, `set_dimension`) and says so

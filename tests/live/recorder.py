@@ -13,7 +13,9 @@ The recorder never calls SolidWorks. ``ImageGrab`` copies what is on the
 screen, so SolidWorks must be in front and unobscured while recording (the
 stills use ``PrintWindow``, which works when covered but sends the window a
 message every time - too much at 12 a second for SolidWorks 2026, COM pitfall
-#26).
+#26). A grab taken while another program's window lies over SolidWorks would
+show that program, so those frames are skipped and counted: the recording
+then holds the last clear frame, and never shows what else was on the screen.
 
 Files, under ``<SW_DEMO_CAPTURE_DIR>/recording/<test>/`` (or
 ``tests/.generated/recordings/<test>/`` without a capture directory):
@@ -48,6 +50,7 @@ class Recorder:
         self.directory = directory
         self.interval = 1.0 / max(fps, 0.5)
         self.frames = 0
+        self.skipped = 0
         self.error: str | None = None
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
@@ -61,6 +64,7 @@ class Recorder:
 
     def start(self) -> None:
         """Clear the folder and start grabbing."""
+        _use_screen_pixels()
         shutil.rmtree(self.directory, ignore_errors=True)
         self.directory.mkdir(parents=True, exist_ok=True)
         self._started = time.monotonic()
@@ -97,7 +101,10 @@ class Recorder:
             hwnd = solidworks_window()
             while not self._stop.is_set():
                 began = time.monotonic()
-                self._keep_if_changed(self._grab(hwnd))
+                if covered(hwnd):
+                    self.skipped += 1
+                else:
+                    self._keep_if_changed(self._grab(hwnd))
                 self._stop.wait(max(0.0, self.interval - (time.monotonic() - began)))
         except Exception as exc:  # noqa: BLE001 - a recording never fails a test
             self.error = f"{type(exc).__name__}: {exc}"
@@ -125,6 +132,55 @@ class Recorder:
         self._width = image.width
         image.save(self.directory / f"frame-{self._ms():08d}.png", compress_level=1)
         self.frames += 1
+
+
+def _use_screen_pixels() -> None:
+    """Make this process per-monitor DPI aware.
+
+    Without it ``GetWindowRect`` reports scaled-down pixels on a scaled
+    display, and a grab holds the window's top-left part only. The stills do
+    the same before each ``PrintWindow``; the recorder's first frame comes
+    before the first still, so it was grabbed at the wrong scale.
+    """
+    import ctypes
+
+    try:
+        ctypes.windll.user32.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4))
+    except (AttributeError, OSError):  # older Windows
+        pass
+
+
+def covered(hwnd: int) -> bool:
+    """Whether another program's window lies over any part of window ``hwnd``.
+
+    Walks the windows above ``hwnd`` in z-order. The owning program's own
+    windows (tooltips, dialogs) do not count, nor do hidden, minimised or
+    cloaked ones.
+    """
+    import ctypes
+
+    import win32gui
+    import win32process
+
+    left, top, right, bottom = win32gui.GetWindowRect(hwnd)
+    owner = win32process.GetWindowThreadProcessId(hwnd)[1]
+    above = win32gui.GetTopWindow(None)
+    while above and above != hwnd:
+        if win32gui.IsWindowVisible(above) and not win32gui.IsIconic(above):
+            a_left, a_top, a_right, a_bottom = win32gui.GetWindowRect(above)
+            overlaps = (
+                min(right, a_right) - max(left, a_left) > 0
+                and min(bottom, a_bottom) - max(top, a_top) > 0
+            )
+            if overlaps and win32process.GetWindowThreadProcessId(above)[1] != owner:
+                cloaked = ctypes.c_int(0)
+                ctypes.windll.dwmapi.DwmGetWindowAttribute(
+                    above, 14, ctypes.byref(cloaked), ctypes.sizeof(cloaked)
+                )
+                if not cloaked.value:
+                    return True
+        above = win32gui.GetWindow(above, 2)  # GW_HWNDNEXT
+    return False
 
 
 def _directory(test: str) -> Path:
@@ -160,6 +216,12 @@ def stop(recorder: Recorder) -> None:
     if _ACTIVE is recorder:
         _ACTIVE = None
     print(f"[recorder] {recorder.frames} frames in {recorder.directory}", flush=True)
+    if recorder.skipped:
+        print(
+            f"[recorder] skipped {recorder.skipped} grabs: another window was "
+            "over SolidWorks",
+            flush=True,
+        )
 
 
 def note_caption(

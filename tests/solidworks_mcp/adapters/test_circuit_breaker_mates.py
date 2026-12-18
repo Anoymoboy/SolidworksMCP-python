@@ -11,7 +11,7 @@ from solidworks_mcp.adapters.circuit_breaker import CircuitBreakerAdapter
 
 _CALLS: dict[str, tuple[Any, ...]] = {
     "measure_clearance": ("a", ["b", "c"]),
-    "sweep_mate": ("Distance1", 30, -10, 5, ["a", "b"], [("a", "b")]),
+    "sweep_mate": ("Distance1", 30, -10, 5, ["a", "b"], [("a", "b")], False),
     "insert_components": (
         [{"file_path": "block.sldprt", "x_mm": 1, "y_mm": 2, "z_mm": 3}],
     ),

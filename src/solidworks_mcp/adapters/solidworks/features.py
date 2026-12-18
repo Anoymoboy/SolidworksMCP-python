@@ -975,19 +975,33 @@ def _read_member(obj: Any, name: str) -> Any:
 def _profile_feature_names(adapter: Any) -> list[str]:
     """Return sketch (``ProfileFeature``) names in feature-tree order.
 
-    Walks ``FirstFeature`` -> ``GetNextFeature`` reading ``GetTypeName2`` and
-    collecting features whose type is ``"ProfileFeature"`` (a 2D/3D sketch).
-    Mirrors the tree walk used by :func:`_create_cut_extrude_impl`, but flags
-    each feature for ``IFeature`` and reads members through
-    :func:`_read_member` so it is robust to pywin32's method-vs-property
-    late-binding ambiguity.
-
     Args:
         adapter: A connected adapter with a valid ``currentModel``.
 
     Returns:
         list[str]: Bare sketch names, earliest first.  Empty when the walk
         finds no sketches or the tree is inaccessible.
+    """
+    return _feature_names_of(adapter, ("ProfileFeature",))
+
+
+def _feature_names_of(adapter: Any, types: tuple[str, ...]) -> list[str]:
+    """Return the names of the features of some types, in feature-tree order.
+
+    Walks ``FirstFeature`` -> ``GetNextFeature`` reading ``GetTypeName2`` and
+    collecting features whose type is one of ``types`` (``"ProfileFeature"``
+    is a 2D sketch, ``"Helix"`` a helix).  Mirrors the tree walk used by
+    :func:`_create_cut_extrude_impl`, but flags each feature for ``IFeature``
+    and reads members through :func:`_read_member` so it is robust to
+    pywin32's method-vs-property late-binding ambiguity.
+
+    Args:
+        adapter: A connected adapter with a valid ``currentModel``.
+        types: ``GetTypeName2`` values to collect.
+
+    Returns:
+        list[str]: Bare feature names, earliest first.  Empty when the walk
+        finds none or the tree is inaccessible.
     """
     names: list[str] = []
     try:
@@ -999,7 +1013,7 @@ def _profile_feature_names(adapter: Any) -> list[str]:
                 break
             _flag_feature_members(feat, *_TREE_WALK_MEMBERS)
             try:
-                if _read_member(feat, "GetTypeName2") == "ProfileFeature":
+                if _read_member(feat, "GetTypeName2") in types:
                     names.append(str(_read_member(feat, "Name")))
             except Exception:
                 pass

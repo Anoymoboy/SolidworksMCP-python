@@ -86,7 +86,7 @@ class _Model:
     def __init__(self) -> None:
         self.calls: list[Any] = []
         self.SelectionManager = SimpleNamespace(
-            CreateSelectData=lambda: SimpleNamespace(Mark=-1)
+            CreateSelectData=lambda: SimpleNamespace(Mark=-1, X=None, Y=None, Z=None)
         )
         self.tree: list[Any] = []
 
@@ -178,9 +178,11 @@ class _Face:
     def __init__(self, ok: bool = True) -> None:
         self.ok = ok
         self.calls: list[tuple[bool, int]] = []
+        self.picked: list[tuple[Any, Any, Any]] = []
 
     def Select4(self, append: bool, data: Any) -> bool:  # noqa: N802
         self.calls.append((append, data.Mark))
+        self.picked.append((data.X, data.Y, data.Z))
         return self.ok
 
 
@@ -189,6 +191,11 @@ def test_select_entities() -> None:
     faces = [_Face(), _Face()]
     pf.select_entities(adapter, faces, 2, False)
     assert faces[0].calls == [(False, 2)] and faces[1].calls == [(True, 2)]
+    assert faces[0].picked == [(None, None, None)]  # no pick point unless asked
+    # A pick point goes to SOLIDWORKS in metres: where a hole starts.
+    at = _Face()
+    pf.select_entities(adapter, [at], 0, False, at_mm=[-45.0, 37.5, 30.0])
+    assert at.picked == [(-0.045, 0.0375, 0.03)]
     with pytest.raises(RuntimeError, match="Entity 2 of 2 could not be selected"):
         pf.select_entities(adapter, [_Face(), _Face(ok=False)], 0, True)
     assert adapter.currentModel.calls == ["clear"]
@@ -350,13 +357,14 @@ def _part(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
 
     monkeypatch.setattr(simulation, "_part_problem", problem)
     monkeypatch.setattr(pf, "resolve_faces", lambda adapter, items: list(items))
-    monkeypatch.setattr(
-        pf,
-        "select_entities",
-        lambda adapter, handles, mark, append: state["selected"].append(
-            (list(handles), mark, append)
-        ),
-    )
+
+    def select(
+        adapter: Any, handles: Any, mark: int, append: bool, at_mm: Any = None
+    ) -> None:
+        state["selected"].append((list(handles), mark, append))
+        state.setdefault("picked_at", []).append(at_mm)
+
+    monkeypatch.setattr(pf, "select_entities", select)
     monkeypatch.setattr(
         pf,
         "_select_plane",
@@ -914,7 +922,7 @@ async def test_add_hole(_part: dict[str, Any], monkeypatch: pytest.MonkeyPatch) 
     adapter.currentModel.FeatureManager = _HoleManager(makes=False)
     none = await adapter.add_hole([[0, 20, 0]], "simple", None, 10)
 
-    def refuse(*args: Any) -> None:
+    def refuse(*args: Any, **kwargs: Any) -> None:
         raise RuntimeError("Entity 1 of 1 could not be selected.")
 
     monkeypatch.setattr(pf, "select_entities", refuse)
@@ -930,6 +938,8 @@ async def test_add_hole(_part: dict[str, Any], monkeypatch: pytest.MonkeyPatch) 
     }
     # The face found by geometry is selected, never one picked by SelectByID2.
     assert _part["selected"][0] == (["top face"], 0, False)
+    # ... picked at the first centre, where the wizard starts the hole.
+    assert _part["picked_at"][0] == [-15.0, 20.0, 0.0]
     assert adapter.currentModel.Extension.calls == []
     hole = manager.calls[0][1]
     assert hole[:8] == (4, 8, 147, "M6x1.0", 0, 0.005, 0.012, -1.0)

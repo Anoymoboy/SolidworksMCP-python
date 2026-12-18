@@ -103,6 +103,26 @@ def loft_profiles(value: Any) -> list[str]:
     return names
 
 
+#: What a swept cut can follow besides a 2D sketch (``GetTypeName2``): a 3D
+#: sketch and the reference curves, e.g. a helix for a thread.
+PATH_CURVE_TYPES = (
+    "3DProfileFeature",
+    "Helix",
+    "CompositeCurve",
+    "RefCurve",
+    "CurveInFile",
+)
+
+
+def no_path(path: str, sketches: list[str], curves: list[str]) -> str:
+    """The message for a swept cut's path that is not in the part."""
+    return (
+        f"No sketch or curve {path!r} for the swept cut's path "
+        f"(sketches: {', '.join(sketches) or 'none'}; "
+        f"curves: {', '.join(curves) or 'none'})."
+    )
+
+
 def missing(wanted: list[str], names: list[str], what: str) -> str | None:
     """The message for sketches that are not in the part, or None."""
     absent = [w for w in wanted if w not in names]
@@ -154,6 +174,12 @@ class SolidWorksCutFeaturesMixin:
         from .features import _profile_feature_names
 
         return list(_profile_feature_names(self))
+
+    def _cut_curves(self) -> list[str]:
+        """3D sketches and reference curves: what else a swept cut can follow."""
+        from .features import _feature_names_of
+
+        return list(_feature_names_of(self, PATH_CURVE_TYPES))
 
     async def create_cut_revolve(
         self,
@@ -242,9 +268,11 @@ class SolidWorksCutFeaturesMixin:
                 chosen = others[-1] if others else None
                 if chosen is None:
                     raise LookupError(NO_SWEEP_PROFILE)
-            absent = missing(
-                [path_name] + ([chosen] if chosen else []), names, "swept cut"
-            )
+            if path_name not in names:
+                curves = self._cut_curves()
+                if path_name not in curves:
+                    raise LookupError(no_path(path_name, names, curves))
+            absent = missing([chosen] if chosen else [], names, "swept cut")
             if absent:
                 raise LookupError(absent)
 

@@ -292,6 +292,13 @@ def asm(monkeypatch: pytest.MonkeyPatch) -> _Mixin:
     return _Mixin()
 
 
+def test_newest_mate_name(asm: _Mixin) -> None:
+    """add_mate names the mate it made: the last one in the mate group."""
+    assert mt.newest_mate_name(asm) == "Angle1"
+    asm.currentModel.group.subs.clear()
+    assert mt.newest_mate_name(asm) is None
+
+
 @pytest.mark.asyncio
 async def test_list_mates(asm: _Mixin) -> None:
     result = await asm.list_mates()

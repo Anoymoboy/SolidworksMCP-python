@@ -902,7 +902,7 @@
     "family": "part_features",
     "level": "stable",
     "reason": "",
-    "summary": "Cut the active part by sweeping a closed profile, or a circle, along a path sketch (a channel or slot)."
+    "summary": "Cut the active part by sweeping a closed profile, or a circle, along a path sketch or curve (a channel, a slot, a thread)."
    },
    {
     "name": "create_design_table",

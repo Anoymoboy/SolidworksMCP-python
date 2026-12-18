@@ -104,7 +104,7 @@ feature SolidWorks builds that changes nothing is deleted and reported as
   (emboss, deboss or scribe) and `thickness_mm`.
 - **Groove, channel or tapered pocket**: `create_cut_revolve` (a closed
   profile and a centreline in one sketch), `create_cut_sweep` (a `path`
-  sketch and a profile at its start, or `circular_diameter_mm`),
+  sketch or curve and a profile at its start, or `circular_diameter_mm`),
   `create_cut_loft` (two or more `profiles` on their own planes, in order).
 - **Rows and grids**: `pattern_linear` with the seed feature's name, a
   direction (a point on a straight edge, or an axis or plane name), `count`
@@ -116,7 +116,7 @@ feature SolidWorks builds that changes nothing is deleted and reported as
   (`size`, blind; it carries a cosmetic thread). A tapped hole is cut at
   the thread diameter to the thread depth.
 - **Thread on a shaft**: `add_cosmetic_thread` on its end edge, `size`
-  and `length_mm` (no volume change).
+  and `length_mm` (no volume change). A cut one: `references/workflows.md`.
 - **Several bodies**: build them with `create_extrusion` and
   `merge_result: false`, then `combine_bodies` (`add`, `subtract` with
   `main_body`, `common`), each body by a point on its face; or

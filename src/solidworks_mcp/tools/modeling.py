@@ -1218,6 +1218,13 @@ class SweepMateInput(CompatInput):
     clearance_pairs: list[tuple[str, str]] | None = Field(
         default=None, description="Component pairs to measure at every pose"
     )
+    count_contact: bool = Field(
+        default=True,
+        description=(
+            "Count touching faces as a collision. Set false for parts that "
+            "slide on each other (a jaw on its way): only overlaps count"
+        ),
+    )
 
 
 class EditMateInput(CompatInput):
@@ -2593,8 +2600,9 @@ async def register_modeling_tools(
         `lock` holds the two components together and takes no entities or faces. Get
         instance names from `list_components`. Needs: an open assembly with both
         components. Changes: adds a mate and may move components. Returns: `mate` with
-        `mate_type`, `components`, `entities`, `limits` (read back), `geometry_moved`
-        and `moved_components`.
+        `name` (what `edit_mate`, `sweep_mate` and `delete_mate` take), `mate_type`,
+        `components`, `entities`, `limits` (read back), `geometry_moved` and
+        `moved_components`.
 
         Args:
             input_data: The mate. `component_a` and `component_b` are required;
@@ -2672,8 +2680,10 @@ async def register_modeling_tools(
 
         Changes: temporarily edits the mate and rebuilds at each step. Negative
         distances temporarily flip the mate across configurations. Contact
-        counts as collision. Only sampled poses are checked. Returns steps,
-        worst measured gap, first_collision and restoration readback.
+        counts as collision unless `count_contact` is false (give that for a
+        slide, a hinge or anything else whose parts touch while they move;
+        then only overlaps count). Only sampled poses are checked. Returns
+        steps, worst measured gap, first_collision and restoration readback.
 
         Args:
             input_data: Mate name, endpoints in mm or degrees, 2 to 100 steps and optional component names and pairs.
@@ -2689,6 +2699,7 @@ async def register_modeling_tools(
             request.steps,
             request.components,
             request.clearance_pairs,
+            request.count_contact,
         )
         require_success(result, context="Failed to sweep mate")
         return {

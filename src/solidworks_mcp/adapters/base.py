@@ -2057,8 +2057,9 @@ class SolidWorksAdapter(ABC):
         profile: str | None = None,
         circular_diameter_mm: float | None = None,
     ) -> AdapterResult[dict[str, Any]]:
-        """Sweep a closed profile (or a circle) along a path sketch to cut the part.
+        """Sweep a closed profile (or a circle) along a path to cut the part.
 
+        ``path`` is a sketch, a 3D sketch or a curve (a helix cuts a thread).
         ``profile`` defaults to the sketch closed last that is not the path;
         ``circular_diameter_mm`` sweeps a circle instead (not with a profile).
 
@@ -3516,8 +3517,13 @@ class SolidWorksAdapter(ABC):
         steps: int,
         components: list[str] | None = None,
         clearance_pairs: list[tuple[str, str]] | None = None,
+        count_contact: bool = True,
     ) -> AdapterResult[dict[str, Any]]:
-        """Sample a mate in mm or degrees, then restore its value."""
+        """Sample a mate in mm or degrees, then restore its value.
+
+        With ``count_contact`` false only overlaps are collisions, so parts
+        that slide on each other can be swept.
+        """
         return self._not_implemented("sweep_mate")
 
     async def list_mates(
