@@ -80,7 +80,9 @@ def _leg_face_point(key: str, along: float = 350.0) -> list[float]:
     return [start[i] + along * t[i] + 45.0 * v[i] for i in range(3)]
 
 
-async def _save_benchmark_profile(adapter: Any, tools: dict[str, Any]) -> dict[str, Any]:
+async def _save_benchmark_profile(
+    adapter: Any, tools: dict[str, Any]
+) -> dict[str, Any]:
     """Q1's profile: 60 × 90 with R5 outer corners and a 10 mm wall."""
     assert (await adapter.create_part()).is_success
     sketch = await adapter.create_sketch("Front")
@@ -116,7 +118,9 @@ async def _grams(adapter: Any) -> float:
 
 
 @pytest.mark.asyncio
-@pytest.mark.timeout(1200)  # five benchmark questions, paced, run past the 300 s default
+@pytest.mark.timeout(
+    1200
+)  # five benchmark questions, paced, run past the 300 s default
 async def test_weldment_sample_benchmark(scratch):
     adapter = scratch.adapter
     tools = await _tools(adapter)
