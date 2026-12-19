@@ -7,7 +7,7 @@ The weldment tools were built in `add-weldments` and extended in
 Weldment benchmark on 2026-11-14 found the gaps listed in the proposal. Every
 benchmark answer is known and was confirmed in SOLIDWORKS 2025, so each fix has a
 measured target. The working files are in
-`C:\Users\user\Documents\SolidWorks\weldment benchmark` (B_Q11, C_frame, D3_Q17 to
+`C:\SolidWorks\weldment benchmark` (B_Q11, C_frame, D3_Q17 to
 D3_Q19, E_Q21, E_Q22, F_Q24 to F_Q26).
 
 Constraints from CLAUDE.md: COM stays behind the adapter and on the connect

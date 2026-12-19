@@ -15,7 +15,7 @@ import asyncio
 
 from solidworks_mcp.adapters.pywin32_adapter import PyWin32Adapter
 
-BENCHMARK = r"C:\Users\user\Documents\SolidWorks\weldment benchmark"
+BENCHMARK = r"C:\SolidWorks\weldment benchmark"
 
 
 async def both(adapter: PyWin32Adapter, path: str) -> None:

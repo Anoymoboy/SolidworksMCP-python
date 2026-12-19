@@ -1,11 +1,11 @@
 site_name: SolidWorks MCP Server
-site_url: https://andrewbartels1.github.io/SolidworksMCP-python
+site_url: https://anoymoboy.github.io/SolidworksMCP-python
 site_description: Python MCP server for SolidWorks automation with 235 tools
 strict: true
 
 # Repository
 repo_name: SolidworksMCP-python
-repo_url: https://github.com/andrewbartels1/SolidworksMCP-python
+repo_url: https://github.com/Anoymoboy/SolidworksMCP-python
 edit_uri: edit/main/docs/
 
 # Validation
