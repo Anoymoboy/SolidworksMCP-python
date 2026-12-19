@@ -4,11 +4,15 @@
 
 # Asistente CAD de SolidWorks y Servidor MCP
 
+> **Nota:** esta traducción describe una versión anterior del proyecto. La versión
+> actual, con más herramientas y la instalación desde un clon de este repositorio,
+> está en el [README en inglés](README.md). `uvx solidworks-mcp-python` instala la
+> versión publicada del proyecto original ([andrewbartels1/SolidworksMCP-python](https://github.com/andrewbartels1/SolidworksMCP-python)).
+
 [![Python 3.13+](https://img.shields.io/badge/python-3.13+-blue.svg)](https://www.python.org/downloads/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![Windows](https://img.shields.io/badge/Windows-10%2F11-blue?logo=windows)](https://www.microsoft.com/windows)
-[![SolidWorks](https://img.shields.io/badge/tested%20on-SolidWorks%202026-red)](https://www.solidworks.com/)
-[![Coverage](https://codecov.io/gh/andrewbartels1/SolidworksMCP-python/branch/main/graph/badge.svg)](https://codecov.io/gh/andrewbartels1/SolidworksMCP-python)
+[![SolidWorks](https://img.shields.io/badge/tested%20on-SolidWorks%202025%20%7C%202026-red)](https://www.solidworks.com/)
 
 Servidor MCP de Python para la automatización de SolidWorks con 151 herramientas, más una capa opcional de agente/pruebas de prompts para flujos de trabajo asistidos por IA.
 

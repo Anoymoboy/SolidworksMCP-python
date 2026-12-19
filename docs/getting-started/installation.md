@@ -1,5 +1,10 @@
 # Installation Guide
 
+> **Installing this repository's version.** `uvx solidworks-mcp-python` fetches the
+> original project's release from PyPI ([andrewbartels1/SolidworksMCP-python](https://github.com/andrewbartels1/SolidworksMCP-python)),
+> which has fewer tools than this repository. For the tools documented here,
+> [install from a clone](#install-from-source); `install.ps1` runs the same setup described below.
+
 Real SolidWorks automation needs Windows 10 or 11 with SolidWorks installed and opened at least once. Linux and WSL work for the docs, the tests and mock mode.
 
 ## 1. Install uv
@@ -58,7 +63,7 @@ Nothing in the install or setup signs in to anything. The only download is the P
 Open SolidWorks, restart your client as setup told you, and ask *"What model is open in SolidWorks?"*. The server's log (VS Code shows it under the server's output; Claude Desktop writes `%LOCALAPPDATA%\Claude\Logs\mcp-server-solidworks.log`) includes:
 
 - `SolidWorks COM interface is available`
-- `Registered 155 SolidWorks tools` (the count grows as tools are added)
+- `Registered 381 SolidWorks tools` (the count grows as tools are added)
 - `Connected to SolidWorks`
 
 VS Code labels every line the server writes to stderr as `[warning]`. That is where its normal log goes, since stdout carries the MCP messages, so those labels aren't problems.
@@ -68,7 +73,7 @@ VS Code labels every line the server writes to stderr as `[warning]`. That is wh
 To work on the server itself, install it from a clone. You need [Python 3.13+](https://www.python.org/downloads/windows/), installed with **Add python.exe to PATH** ticked, and Git.
 
 ```powershell
-git clone https://github.com/andrewbartels1/SolidworksMCP-python.git
+git clone https://github.com/Anoymoboy/SolidworksMCP-python.git
 cd SolidworksMCP-python
 .\install.ps1
 ```
@@ -118,7 +123,7 @@ SolidWorks wasn't running when the client started the server. Open SolidWorks, t
 - Open SolidWorks before the client starts the server.
 - Run on Windows, not WSL.
 - Check COM: `.\.venv\Scripts\python.exe -c "import win32com.client; print('win32com OK')"`.
-- The [troubleshooting runbook](https://github.com/andrewbartels1/SolidworksMCP-python/blob/main/CLAUDE.md#troubleshooting-runbook) covers COM errors in detail.
+- The [troubleshooting runbook](https://github.com/Anoymoboy/SolidworksMCP-python/blob/main/CLAUDE.md#troubleshooting-runbook) covers COM errors in detail.
 
 ### Tool calls fail with `invalid_union` or "expected object, received string"
 

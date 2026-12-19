@@ -94,6 +94,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   2025 SP5 for everything added in this repository, 2026 for the tools and
   demos it started from. It said 2026 for all of it.
 
+- The docs point at this repository: clone addresses, the issue links, the
+  badges on the docs home page and the site settings named the original
+  project. The install pages now say that `uvx solidworks-mcp-python`
+  fetches the original project's release, and that this version installs
+  from a clone.
+
 - `add_hole` makes its holes on a flat face wherever it is. On some faces
   away from the part's origin (the side of a block standing above it) it
   made none, and said so (COM pitfall #139).

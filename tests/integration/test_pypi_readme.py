@@ -66,4 +66,3 @@ def test_absolute_urls_and_anchors_are_untouched(description: str) -> None:
     assert "](https://modelcontextprotocol.io/)" in description
     assert "](#quick-start)" in description
     assert f"{BLOB}https" not in description
-

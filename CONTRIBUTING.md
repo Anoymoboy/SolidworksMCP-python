@@ -107,7 +107,7 @@ Current docs structure:
 
 Open issues at:
 
-- <https://github.com/andrewbartels1/SolidworksMCP-python/issues>
+- <https://github.com/Anoymoboy/SolidworksMCP-python/issues>
 
 Helpful bug reports include:
 

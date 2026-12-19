@@ -18,7 +18,7 @@ import asyncio
 
 from solidworks_mcp.adapters.pywin32_adapter import PyWin32Adapter
 
-B = r"C:\Users\user\Documents\SolidWorks\weldment benchmark\B.SLDPRT"
+B = r"C:\SolidWorks\weldment benchmark\B.SLDPRT"
 FRAME = [
     {"segments": ["Line1", "Line2", "Line3", "Line4"], "corner_treatment": "miter",
      "gap_within_group_mm": 3},

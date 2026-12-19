@@ -1,15 +1,14 @@
 # SolidWorks MCP Server
 
-> **Tried it?** Tell us what worked and what didn't in a [feedback issue](https://github.com/andrewbartels1/SolidworksMCP-python/issues/new?template=feedback.yml). Reports from real setups decide what gets fixed next.
+> **Tried it?** Tell us what worked and what didn't in a [feedback issue](https://github.com/Anoymoboy/SolidworksMCP-python/issues/new?template=feedback.yml). Reports from real setups decide what gets fixed next.
 
 [![Python 3.13+](https://img.shields.io/badge/python-3.13+-blue.svg)](https://www.python.org/downloads/)
 [![MCP Compatible](https://img.shields.io/badge/MCP-Compatible-green?logo=anthropic)](https://modelcontextprotocol.io)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![Windows](https://img.shields.io/badge/Windows-10%2F11-blue?logo=windows)](https://www.microsoft.com/windows)
-[![SolidWorks](https://img.shields.io/badge/SolidWorks-2019--2025-red)](https://www.solidworks.com/)
-[![Docs](https://img.shields.io/badge/docs-GitHub%20Pages-0A66C2)](https://andrewbartels1.github.io/SolidworksMCP-python/)
-[![Tests](https://github.com/andrewbartels1/SolidworksMCP-python/actions/workflows/ci.yml/badge.svg)](https://github.com/andrewbartels1/SolidworksMCP-python/actions/workflows/ci.yml)
-[![Coverage](https://codecov.io/gh/andrewbartels1/SolidworksMCP-python/branch/main/graph/badge.svg)](https://codecov.io/gh/andrewbartels1/SolidworksMCP-python)
+[![SolidWorks 2025 and 2026](https://img.shields.io/badge/tested%20on-SolidWorks%202025%20%7C%202026-red)](https://www.solidworks.com/)
+[![Docs](https://img.shields.io/badge/docs-GitHub-0A66C2)](https://github.com/Anoymoboy/SolidworksMCP-python/tree/main/docs)
+[![Tests](https://github.com/Anoymoboy/SolidworksMCP-python/actions/workflows/ci.yml/badge.svg)](https://github.com/Anoymoboy/SolidworksMCP-python/actions/workflows/ci.yml)
 
 **AI-Assisted SolidWorks Automation with MCP**
 
@@ -101,7 +100,7 @@ Use this when SolidWorks and the MCP server run on the same Windows machine.
 This is the verified setup path.
 
 ```powershell
-git clone https://github.com/andrewbartels1/SolidworksMCP-python.git
+git clone https://github.com/Anoymoboy/SolidworksMCP-python.git
 cd SolidworksMCP-python
 .\install.ps1
 ```
@@ -119,7 +118,7 @@ Open SolidWorks, restart your client, and ask *"What model is open in SolidWorks
 Use this for mock-mode development, tests, and documentation work.
 
 ```bash
-git clone https://github.com/andrewbartels1/SolidworksMCP-python.git
+git clone https://github.com/Anoymoboy/SolidworksMCP-python.git
 cd SolidworksMCP-python
 make install
 make test

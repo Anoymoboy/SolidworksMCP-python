@@ -9,6 +9,11 @@ Get running quickly with the verified Windows setup.
 
 ## 1. Install and connect your client
 
+> **Installing this repository's version.** `uvx solidworks-mcp-python` fetches the
+> original project's release from PyPI ([andrewbartels1/SolidworksMCP-python](https://github.com/andrewbartels1/SolidworksMCP-python)),
+> which has fewer tools than this repository. For the tools documented here,
+> [install from a clone](installation.md#install-from-source); `install.ps1` runs the same setup described below.
+
 Install [uv](https://docs.astral.sh/uv/), open a new PowerShell window, and run setup:
 
 ```powershell
@@ -30,7 +35,7 @@ Run `uvx solidworks-mcp-python setup` again any time to add a client. To work on
 Open SolidWorks, restart your client as setup told you, and ask *"What model is open in SolidWorks?"*. The server's log includes:
 
 - `SolidWorks COM interface is available`
-- `Registered 155 SolidWorks tools` (the count grows as tools are added)
+- `Registered 381 SolidWorks tools` (the count grows as tools are added)
 - `Connected to SolidWorks`
 
 If it says `Could not connect to SolidWorks`, SolidWorks wasn't open when the server started. Open it and restart the server from your client.

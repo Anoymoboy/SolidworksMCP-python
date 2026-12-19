@@ -187,7 +187,7 @@ async def run_analysis_demo(out_dir: Path) -> None:
                 print(f"  --  set_dimension: {r_set.error}")
         else:
             print(f"  --  get_dimension('{dim_name}'): {r_get.error}")
-            print(f"       (dimension name varies by SW version; covered by unit tests)")
+            print("       (dimension name varies by SW version; covered by unit tests)")
 
         # ------------------------------------------------------------------
         # Simulated tools — noted but not exercised

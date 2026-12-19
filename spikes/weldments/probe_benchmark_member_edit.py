@@ -25,7 +25,7 @@ from solidworks_mcp.adapters.solidworks import sheet_metal as sm
 from solidworks_mcp.adapters.solidworks.io import _sw_type_info as sti
 
 NULL = w32.VARIANT(pythoncom.VT_DISPATCH, None)
-D3 = r"C:\Users\user\Documents\SolidWorks\weldment benchmark\D3.SLDPRT"
+D3 = r"C:\SolidWorks\weldment benchmark\D3.SLDPRT"
 
 
 async def legs(adapter) -> dict:

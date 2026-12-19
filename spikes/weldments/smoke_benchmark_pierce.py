@@ -16,7 +16,7 @@ import asyncio
 
 from solidworks_mcp.adapters.pywin32_adapter import PyWin32Adapter
 
-D3 = r"C:\Users\user\Documents\SolidWorks\weldment benchmark\D3.SLDPRT"
+D3 = r"C:\SolidWorks\weldment benchmark\D3.SLDPRT"
 
 
 async def legs(adapter) -> list:

@@ -132,12 +132,10 @@ async def run_validation() -> int:
         no_write = OUT_DIR / "readonly_dir"
         no_write.mkdir(parents=True, exist_ok=True)
         original_mode = no_write.stat().st_mode
-        made_readonly = False
         try:
             # Remove write bits; on Windows this sets the read-only attribute.
             no_write.chmod(stat.S_IREAD | stat.S_IRGRP | stat.S_IROTH)
             if not os.access(no_write, os.W_OK):
-                made_readonly = True
                 r = await save_part_tool(
                     input_data={"file_path": str(no_write / "part.sldprt"), "overwrite": True}
                 )

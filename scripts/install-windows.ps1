@@ -205,7 +205,7 @@ try {
 Step "[2/6] Checking repository..."
 if (-not (Test-Path "pyproject.toml")) {
     Write-Host "Repository not found in current folder. Cloning..." -ForegroundColor Yellow
-    git clone https://github.com/andrewbartels1/SolidworksMCP-python.git
+    git clone https://github.com/Anoymoboy/SolidworksMCP-python.git
     Set-Location SolidworksMCP-python
 }
 Write-Host "Repository ready at $(Get-Location)" -ForegroundColor Green
