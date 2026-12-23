@@ -30,8 +30,8 @@ jobs:
   # NOTE: trivy-action had a supply chain incident 2026-03-19 where 76/77
   # version tags were force-pushed to credential-stealing malware. v0.36.0
   # (released 2026-04-22, after the incident was remediated) is the current
-  # clean release. For maximum protection, pin this to the full commit SHA:
-  #   gh api repos/aquasecurity/trivy-action/git/ref/tags/v0.36.0 --jq .object.sha
+  # clean release, pinned here (like every third-party action) to its commit;
+  # Dependabot moves the pins.
   trivy-scan:
     name: Trivy — filesystem, secrets & misconfig
     runs-on: ubuntu-latest
@@ -39,7 +39,7 @@ jobs:
       - uses: actions/checkout@v7
 
       - name: Run Trivy (SARIF report)
-        uses: aquasecurity/trivy-action@v0.36.0
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           scan-type: 'fs'
           scan-ref: '.'
@@ -76,7 +76,7 @@ jobs:
           category: 'trivy'
 
       - name: Fail on CRITICAL/HIGH findings
-        uses: aquasecurity/trivy-action@v0.36.0
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           scan-type: 'fs'
           scan-ref: '.'
@@ -100,12 +100,13 @@ jobs:
         run: |
           pip install --upgrade pip
           pip install pip-audit
-          pip install -e ".[dev,docs]" --ignore-requires-python 2>/dev/null || \
-            pip install -e "." --ignore-requires-python 2>/dev/null || true
+          pip install -e ".[dev,docs]"
 
+      # shell: bash turns on pipefail. Without it the step reports tee's exit
+      # code, so a failing audit looked green.
       - name: Audit Python dependencies
-        run: pip-audit --desc --output-format markdown 2>&1 | tee pip-audit-results.md
-        continue-on-error: false
+        shell: bash
+        run: pip-audit --desc --skip-editable --format markdown | tee pip-audit-results.md
 
   # ── 3. Bandit — Python SAST ─────────────────────────────────────────────────
   bandit:
