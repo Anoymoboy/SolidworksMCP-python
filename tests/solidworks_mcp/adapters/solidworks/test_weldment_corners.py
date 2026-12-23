@@ -852,9 +852,12 @@ async def test_every_body_and_the_total() -> None:
 
 @pytest.mark.asyncio
 async def test_one_body_by_a_point() -> None:
-    result = await _CornerHarness(_legs_part()).get_body_mass_properties([[30, 300, 0]])
+    model = _legs_part()
+    result = await _CornerHarness(model).get_body_mass_properties([[30, 300, 0]])
     assert [r["name"] for r in result.data["bodies"]] == ["leg"]
     assert result.data["total"]["mass_g"] == pytest.approx(1.35)
+    # SOLIDWORKS keeps the last selection for later mass readings: every body.
+    assert [b.Name for b in model.masses[-1].SelectedItems] == ["rail", "leg"]
 
 
 @pytest.mark.asyncio

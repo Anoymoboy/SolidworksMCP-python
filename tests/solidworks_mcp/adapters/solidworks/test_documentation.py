@@ -259,6 +259,7 @@ async def test_list_model_dimensions_walks_every_feature() -> None:
             "feature": "Sketch1",
             "value": 40.0,
             "system_value": 0.04,
+            "type": "length",
             "read_only": False,
         },
         {
@@ -266,6 +267,7 @@ async def test_list_model_dimensions_walks_every_feature() -> None:
             "feature": "Boss-Extrude1",
             "value": 10.0,
             "system_value": 0.01,
+            "type": "length",
             "read_only": False,
         },
     ]
@@ -274,18 +276,17 @@ async def test_list_model_dimensions_walks_every_feature() -> None:
 @pytest.mark.asyncio
 async def test_list_model_dimensions_lists_a_sketch_dimension_once() -> None:
     # A revolve repeats its sketch's dimensions; each is listed once.
-    revolve = _Feature(
-        "Revolve1",
-        [_dim("D1@Sketch1@Part1.Part", 40.0), _dim("D1@Revolve1@Part1.Part", 360.0)],
-    )
+    angle = _dim("D1@Revolve1@Part1.Part", 360.0)
+    angle.GetType = lambda: 1
+    revolve = _Feature("Revolve1", [_dim("D1@Sketch1@Part1.Part", 40.0), angle])
     sketch = _Feature("Sketch1", [_dim("D1@Sketch1@Part1.Part", 40.0)], revolve)
     model = SimpleNamespace(GetType=lambda: 1, FirstFeature=lambda: sketch)
 
     result = await _Harness(model).list_model_dimensions()
 
-    assert [(d["full_name"], d["feature"]) for d in result.data] == [
-        ("D1@Sketch1", "Sketch1"),
-        ("D1@Revolve1", "Revolve1"),
+    assert [(d["full_name"], d["feature"], d["type"]) for d in result.data] == [
+        ("D1@Sketch1", "Sketch1", "length"),
+        ("D1@Revolve1", "Revolve1", "angle"),
     ]
 
 
@@ -507,6 +508,23 @@ async def test_set_material_reports_a_name_that_did_not_apply() -> None:
     assert "Material 'Unobtainium' not found in 'Custom'" in result.error
     assert "still reports no material" in result.error
     assert "list_available_materials" in result.error
+
+
+@pytest.mark.asyncio
+async def test_set_material_reports_the_same_name_from_another_library() -> None:
+    """SolidWorks ignored the call and the part kept the material it had."""
+    had = ("AISI 1020", "SOLIDWORKS Materials", "byref")
+    part = _part(had)
+    part.SetMaterialPropertyName2 = lambda *_: None
+
+    wrong = await _Harness(part).set_material("AISI 1020", "MyShop.sldmat")
+    right = await _Harness(part).set_material(
+        "AISI 1020", "C:\\lib\\solidworks materials.sldmat"
+    )
+
+    assert "not found in 'MyShop.sldmat'" in wrong.error
+    assert "the one from 'SOLIDWORKS Materials'" in wrong.error
+    assert right.data["database"] == "SOLIDWORKS Materials"
 
 
 @pytest.mark.asyncio

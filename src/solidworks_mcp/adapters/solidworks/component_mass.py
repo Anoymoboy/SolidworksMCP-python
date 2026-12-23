@@ -16,6 +16,7 @@ late binding does not pass, so components are measured whole.
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from typing import Any
 
 # ---- pure helpers ------------------------------------------------------------------
@@ -55,6 +56,14 @@ def pick(available: list[str], wanted: list[str] | None) -> list[str]:
             f"assembly has: {', '.join(available) or 'no components'}."
         )
     return [folded[w.casefold()] for w in wanted]
+
+
+def within(name: str, owners: Iterable[str]) -> bool:
+    """Whether component ``name`` is one of ``owners`` or a part inside one.
+
+    SOLIDWORKS names a part in a sub-assembly by its path (``Arm-1/Pin-1``).
+    """
+    return any(name == owner or name.startswith(f"{owner}/") for owner in owners)
 
 
 def row(
@@ -187,21 +196,26 @@ class SolidWorksComponentMassMixin:
             whole = measure(self, ext, comps)
             total = self._attempt(lambda: whole.Mass, default=0.0)
             rows = []
-            for name in chosen:
-                comp = _sw_type_info.flagged(by_name[name], "IComponent2")
-                flag(self, comp, "GetModelDoc2", "GetPathName")
-                props = measure(self, ext, [comp])
-                rows.append(
-                    row(
-                        name,
-                        self._attempt(lambda c=comp: c.GetPathName(), default=None),
-                        material_of(self, comp),
-                        self._attempt(lambda p=props: p.Mass, default=0.0),
-                        self._attempt(lambda p=props: p.Volume, default=0.0),
-                        self._attempt(lambda p=props: p.Density, default=None),
-                        self._attempt(lambda p=props: p.CenterOfMass, default=None),
+            try:
+                for name in chosen:
+                    comp = _sw_type_info.flagged(by_name[name], "IComponent2")
+                    flag(self, comp, "GetModelDoc2", "GetPathName")
+                    props = measure(self, ext, [comp])
+                    rows.append(
+                        row(
+                            name,
+                            self._attempt(lambda c=comp: c.GetPathName(), default=None),
+                            material_of(self, comp),
+                            self._attempt(lambda p=props: p.Mass, default=0.0),
+                            self._attempt(lambda p=props: p.Volume, default=0.0),
+                            self._attempt(lambda p=props: p.Density, default=None),
+                            self._attempt(lambda p=props: p.CenterOfMass, default=None),
+                        )
                     )
-                )
+            finally:
+                # Leave the kept selection on the whole assembly, or the next
+                # tool that reads the mass would read the last component's.
+                self._attempt(lambda: measure(self, ext, comps))
             return summarise(rows, total)
 
         return run_clean(self, "get_component_mass_properties", _measure)

@@ -199,3 +199,38 @@ async def test_refusals(assembly: _Mixin, monkeypatch: pytest.MonkeyPatch) -> No
     assert "no components to measure" in (empty.error or "")
     assert "needs an active assembly" in (part.error or "")
     assert nothing.error == "No active model"
+
+
+def test_within() -> None:
+    assert cm.within("Arm-1", ["Arm-1"]) and cm.within("Arm-1/Pin-1", ["B-1", "Arm-1"])
+    assert not cm.within("Arm-10/Pin-1", ["Arm-1"])
+    assert not cm.within("Arm-1", ["Arm-1/Pin-1"])
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("breaks", [False, True])
+async def test_the_kept_selection_ends_on_the_whole_assembly(
+    assembly: _Mixin, monkeypatch: pytest.MonkeyPatch, breaks: bool
+) -> None:
+    """SOLIDWORKS keeps the last ``SelectedItems``: a later mass reading (an
+    override, an STL check) measured only the component listed last."""
+    asked: list[list[str]] = []
+    recalculate = _Props.Recalculate
+
+    def recording(props: _Props) -> bool:
+        asked.append([c.name for c in props.SelectedItems])
+        return recalculate(props)
+
+    def material(*_: Any) -> str:
+        if breaks:
+            raise RuntimeError("lost the part")
+        return "Steel"
+
+    monkeypatch.setattr(_Props, "Recalculate", recording)
+    monkeypatch.setattr(cm, "material_of", material)
+    assembly.currentModel.pairs = assembly.currentModel.pairs[:2]
+
+    result = await assembly.get_component_mass_properties(["block-1"])
+
+    assert result.is_success is not breaks
+    assert ["block-1"] in asked and asked[-1] == ["plate-1", "block-1"]

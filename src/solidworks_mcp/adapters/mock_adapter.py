@@ -5630,12 +5630,12 @@ class MockSolidWorksAdapter(
                 random.uniform(-100, 100),
             ],
             moments_of_inertia={
-                "Ixx": random.uniform(1e6, 1e9),
-                "Iyy": random.uniform(1e6, 1e9),
-                "Izz": random.uniform(1e6, 1e9),
-                "Ixy": random.uniform(-1e8, 1e8),
-                "Ixz": random.uniform(-1e8, 1e8),
-                "Iyz": random.uniform(-1e8, 1e8),
+                "Ixx": random.uniform(1, 1e3),  # kg·m²
+                "Iyy": random.uniform(1, 1e3),
+                "Izz": random.uniform(1, 1e3),
+                "Ixy": random.uniform(-100, 100),
+                "Ixz": random.uniform(-100, 100),
+                "Iyz": random.uniform(-100, 100),
             },
         )
 
@@ -5908,7 +5908,9 @@ class MockSolidWorksAdapter(
                 status=AdapterResultStatus.ERROR, error=f"Dimension '{name}' not found"
             )
 
-    async def set_dimension(self, name: str, value: float) -> AdapterResult[None]:
+    async def set_dimension(
+        self, name: str, value: float
+    ) -> AdapterResult[dict[str, Any]]:
         """Mock setting a dimension value.
 
         Args:
@@ -5916,10 +5918,11 @@ class MockSolidWorksAdapter(
             value (float): The value value.
 
         Returns:
-            AdapterResult[None]: The result produced by the operation.
+            AdapterResult[dict[str, Any]]: ``old_value``, ``new_value``, ``units``.
         """
         await asyncio.sleep(0.1)  # Fast operation
         self._operation_count += 1
+        old = self._mock_active_values().get(name)
 
         if self._current_model and self._current_model.properties is not None:
             self._current_model.properties["modified"] = True
@@ -5931,7 +5934,9 @@ class MockSolidWorksAdapter(
         self._mark_modified()
 
         return AdapterResult(
-            status=AdapterResultStatus.SUCCESS, data=None, execution_time=0.1
+            status=AdapterResultStatus.SUCCESS,
+            data={"old_value": old, "new_value": value, "units": "mm"},
+            execution_time=0.1,
         )
 
     async def set_units(self, unit_system: str) -> AdapterResult[dict[str, Any]]:
@@ -7653,6 +7658,7 @@ class MockSolidWorksAdapter(
             data={
                 "name": name,
                 "value": float(value),
+                "units": "mm",
                 "scope": scope,
                 "old_value": old,
                 "values": {
@@ -10492,6 +10498,14 @@ class MockSolidWorksAdapter(
                 ),
             )
 
+        from .solidworks.component_mass import pick
+
+        wanted = options.get("components") or []
+        try:
+            scope = pick(list(self._components), wanted)
+        except LookupError as exc:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
+
         self._operation_count += 1
         return AdapterResult(
             status=AdapterResultStatus.SUCCESS,
@@ -10510,7 +10524,7 @@ class MockSolidWorksAdapter(
                 "coincident_treated_as_interference": bool(
                     options.get("coincident", False)
                 ),
-                "scope": "whole assembly",
+                "scope": sorted(scope) if wanted else "whole assembly",
                 "tolerance_applied": None,
             },
             execution_time=self._delays["model_operation"],
@@ -12270,6 +12284,7 @@ class MockSolidWorksAdapter(
                     "feature": feature,
                     "value": value,
                     "system_value": value / 1000.0,
+                    "type": "length",
                     "read_only": False,
                 }
             )

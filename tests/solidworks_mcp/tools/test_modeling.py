@@ -2260,3 +2260,120 @@ async def test_the_mock_refuses_an_empty_state_change(mock_adapter) -> None:
     result = await mock_adapter.set_component_state("crank-1")
 
     assert result.is_error
+
+
+class TestDimensionUnits:
+    """get_dimension and set_dimension report the unit the dimension really has."""
+
+    @staticmethod
+    async def _tools(mcp_server, mock_adapter, mock_config) -> dict[str, Any]:
+        await register_modeling_tools(mcp_server, mock_adapter, mock_config)
+        return {tool.name: tool.fn for tool in await mcp_server.list_tools()}
+
+    @pytest.mark.asyncio
+    async def test_set_reports_the_old_and_new_value(
+        self, mcp_server, mock_adapter, mock_config
+    ):
+        tools = await self._tools(mcp_server, mock_adapter, mock_config)
+
+        reply = await tools["set_dimension"]({"name": "D1@Sketch1", "value": 12})
+
+        assert reply["dimension_update"] == {
+            "name": "D1@Sketch1",
+            "old_value": 10.0,
+            "new_value": 12.0,
+            "units": "mm",
+        }
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("configurations", [None, "this"])
+    async def test_other_units_are_refused_and_nothing_is_set(
+        self, mcp_server, mock_adapter, mock_config, configurations
+    ):
+        """2 with units "in" set 2 mm and answered new_value 2.0, units "in"."""
+        tools = await self._tools(mcp_server, mock_adapter, mock_config)
+
+        for units in ("in", "deg"):  # not a unit the tool takes; not this one's
+            reply = await tools["set_dimension"](
+                {
+                    "name": "D1@Sketch1",
+                    "value": 2,
+                    "units": units,
+                    "configurations": configurations,
+                }
+            )
+            assert reply["status"] == "error"
+            assert reply["error_type"] == "invalid_input"
+            assert "leave units out" in reply["message"].lower()
+
+        assert (await mock_adapter.get_dimension("D1@Sketch1")).data == 10.0
+        named = await tools["set_dimension"](
+            {"name": "D1@Sketch1", "value": 2, "units": "Millimeters"}
+        )
+        assert named["dimension_update"]["units"] == "mm"
+
+    @pytest.mark.asyncio
+    async def test_an_angle_is_reported_in_degrees(
+        self, mcp_server, mock_adapter, mock_config
+    ):
+        tools = await self._tools(mcp_server, mock_adapter, mock_config)
+        mock_adapter.get_dimension = AsyncMock(
+            return_value=AdapterResult(
+                status=AdapterResultStatus.SUCCESS,
+                data=360.0,
+                metadata={"units": "deg"},
+            )
+        )
+        mock_adapter.set_dimension = AsyncMock(
+            return_value=AdapterResult(
+                status=AdapterResultStatus.SUCCESS,
+                data={"old_value": 360.0, "new_value": 180.0, "units": "deg"},
+            )
+        )
+        mock_adapter.set_dimension_in_configurations = AsyncMock(
+            return_value=AdapterResult(
+                status=AdapterResultStatus.SUCCESS,
+                data={"value": 180.0, "units": "deg", "values": {"Half": 180.0}},
+            )
+        )
+        name = "D1@Revolve1"
+
+        read = await tools["get_dimension"]({"name": name})
+        done = await tools["set_dimension"](
+            {"name": name, "value": 180, "units": "degrees"}
+        )
+        half = await tools["set_dimension"](
+            {"name": name, "value": 180, "configurations": ["Half"]}
+        )
+
+        assert read["message"] == f"Dimension {name} = 360.0 deg"
+        assert read["dimension"]["units"] == "deg"
+        assert done["message"] == f"Set dimension {name} = 180.0 deg"
+        assert done["dimension_update"]["units"] == "deg"
+        assert half["message"] == f"Set dimension {name} = 180.0 deg in Half"
+        assert half["dimension_update"]["units"] == "deg"
+
+    @pytest.mark.asyncio
+    async def test_an_angle_in_a_configuration_is_reported_in_degrees(
+        self, mcp_server, mock_adapter, mock_config
+    ):
+        tools = await self._tools(mcp_server, mock_adapter, mock_config)
+        mock_adapter.get_dimension_in_configuration = AsyncMock(
+            return_value=AdapterResult(
+                status=AdapterResultStatus.SUCCESS,
+                data={
+                    "value": 180.0,
+                    "units": "deg",
+                    "configuration": "Half",
+                    "active": "Full",
+                },
+            )
+        )
+
+        read = await tools["get_dimension"](
+            {"name": "D1@Revolve1", "configuration": "Half"}
+        )
+
+        assert read["message"] == (
+            "Dimension D1@Revolve1 = 180.0 deg in Half (active: Full)"
+        )

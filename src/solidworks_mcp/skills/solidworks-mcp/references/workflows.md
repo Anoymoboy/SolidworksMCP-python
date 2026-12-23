@@ -72,7 +72,7 @@ volume grows.
 
 1. `open_model`, then `list_features` and `list_model_dimensions`.
 2. `set_dimension` with the full name (e.g. "D1@Boss-Extrude1") and the new
-   value in mm.
+   value in mm (degrees for an angle).
 3. `rebuild_model`: an error names each failing feature and how to fix it.
 4. `verify_model` with the new expected size.
 

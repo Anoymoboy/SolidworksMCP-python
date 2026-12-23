@@ -2769,7 +2769,9 @@ class ConnectionPoolAdapter(SolidWorksAdapter):
             "get_dimension", lambda adapter: adapter.get_dimension(name)
         )
 
-    async def set_dimension(self, name: str, value: float) -> AdapterResult[None]:
+    async def set_dimension(
+        self, name: str, value: float
+    ) -> AdapterResult[dict[str, Any]]:
         """Set dimension using pool.
 
         Args:
@@ -2777,7 +2779,7 @@ class ConnectionPoolAdapter(SolidWorksAdapter):
             value (float): The value value.
 
         Returns:
-            AdapterResult[None]: The result produced by the operation.
+            AdapterResult[dict[str, Any]]: The result produced by the operation.
         """
         return await self._execute_with_pool(
             "set_dimension", lambda adapter: adapter.set_dimension(name, value)

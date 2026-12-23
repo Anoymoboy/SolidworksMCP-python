@@ -138,7 +138,8 @@ feature SolidWorks builds that changes nothing is deleted and reported as
   `list_model_dimensions`; names in double quotes, mm). Change the design
   with `edit_equation` on the variable; `list_equations` reads every value
   back. Equations apply to every configuration. A dimension an equation
-  drives can't be set with `set_dimension`: edit the equation.
+  drives can't be set with `set_dimension` (an error that names the
+  equation): edit the equation.
 
 Check each variant's size and volume, not just the reply:
 [references/configurations.md](references/configurations.md).

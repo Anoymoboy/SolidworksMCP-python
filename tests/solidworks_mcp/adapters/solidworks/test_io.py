@@ -1576,6 +1576,7 @@ class TestCheckInterferenceMoreErrors:
         )
         manager.GetInterferences.return_value = [item]
         adapter.currentModel.InterferenceDetectionManager = manager
+        adapter.currentModel.GetComponents.return_value = item.Components
 
         result = await adapter.check_interference({"components": ["part-1"]})
 
@@ -4613,3 +4614,304 @@ async def test_a_drawing_has_no_model_export(monkeypatch, tmp_path):
     assert refused.is_error
     assert "The active document is a drawing, which has no STEP export" in refused.error
     doc.SaveAs3.assert_not_called()
+
+
+# ---- get_dimension / set_dimension: units and read-back -----------------------
+
+
+class _FakeDimension:
+    """An ``IDimension``: ``SystemValue`` in metres, radians or a plain count."""
+
+    def __init__(self, system_value: float, kind: Any = 0, on_set: str = "take"):
+        self._value, self._kind, self._on_set = system_value, kind, on_set
+
+    def GetType(self) -> Any:  # noqa: N802
+        return self._kind
+
+    @property
+    def SystemValue(self) -> float:  # noqa: N802
+        return self._value
+
+    @SystemValue.setter
+    def SystemValue(self, value: float) -> None:  # noqa: N802
+        if self._on_set == "raise":
+            raise RuntimeError("driven dimension")
+        if self._on_set == "take":
+            self._value = value
+
+
+def _dimension_adapter(monkeypatch, dimension, **model: Any) -> PyWin32Adapter:
+    adapter = _build_adapter(monkeypatch)
+    adapter.currentModel = SimpleNamespace(
+        Parameter=lambda name: dimension, EditRebuild3=lambda: True, **model
+    )
+    return adapter
+
+
+@pytest.mark.asyncio
+async def test_set_dimension_gives_the_old_and_the_read_back_value(monkeypatch) -> None:
+    adapter = _dimension_adapter(monkeypatch, _FakeDimension(0.010))
+
+    result = await adapter.set_dimension("D1@Sketch1", 25.5)
+
+    assert result.data == {"old_value": 10.0, "new_value": 25.5, "units": "mm"}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("on_set", ["raise", "ignore"])
+async def test_set_dimension_that_does_not_take_is_an_error(
+    monkeypatch, on_set
+) -> None:
+    """A driven dimension kept its value and the tool said it was set."""
+    dimension = _FakeDimension(0.010, on_set=on_set)
+    adapter = _dimension_adapter(monkeypatch, dimension)
+
+    result = await adapter.set_dimension("D1@Sketch1", 25)
+
+    assert result.is_error
+    assert "D1@Sketch1 was set to 25 mm but reads back 10.0 mm" in result.error
+    assert "list_equations" in result.error
+    assert ("driven dimension" in result.error) is (on_set == "raise")
+
+
+@pytest.mark.asyncio
+async def test_set_dimension_names_the_equation_that_drives_it(monkeypatch) -> None:
+    text = '"D1@Sketch1" = "Width" / 2'
+    adapter = _dimension_adapter(
+        monkeypatch,
+        _FakeDimension(0.010, on_set="ignore"),
+        GetEquationMgr=lambda: SimpleNamespace(
+            GetCount=lambda: 1,
+            Equation=lambda i: text,
+            Value=lambda i: 10.0,
+            GlobalVariable=lambda i: False,
+        ),
+    )
+
+    result = await adapter.set_dimension("d1@sketch1", 25)
+
+    assert f"equation 0 drives it: {text}" in result.error
+    assert "edit_equation" in result.error
+
+
+@pytest.mark.asyncio
+async def test_an_angle_is_read_and_set_in_degrees(monkeypatch) -> None:
+    """``SystemValue`` is radians: 360 degrees read 6283 mm, and 180 set 10.3."""
+    dimension = _FakeDimension(2 * math.pi, kind=1)
+    adapter = _dimension_adapter(monkeypatch, dimension)
+
+    before = await adapter.get_dimension("D1@Revolve1")
+    done = await adapter.set_dimension("D1@Revolve1", 180)
+
+    assert before.data == 360.0 and before.metadata["units"] == "deg"
+    assert done.data == {"old_value": 360.0, "new_value": 180.0, "units": "deg"}
+    assert dimension.SystemValue == pytest.approx(math.pi)
+
+
+@pytest.mark.asyncio
+async def test_a_count_is_read_and_set_as_it_is(monkeypatch) -> None:
+    dimension = _FakeDimension(4, kind=2)
+    adapter = _dimension_adapter(monkeypatch, dimension)
+
+    before = await adapter.get_dimension("D1@LPattern1")
+    half = await adapter.set_dimension("D1@LPattern1", 4.5)
+    six = await adapter.set_dimension("D1@LPattern1", 6)
+
+    assert before.data == 4.0 and before.metadata["units"] == "count"
+    assert "whole number" in half.error
+    assert six.data == {"old_value": 4.0, "new_value": 6.0, "units": "count"}
+
+
+# ---- mass properties: inertia -------------------------------------------------
+
+#: ``GetMassProperties``: centre, volume, area, mass, XX, YY, ZZ, XY, ZX, YZ.
+_MASS_ARRAY = [0.0, 0.0, 0.0, 1e-6, 1e-3, 0.5, 11.0, 22.0, 33.0, 12.0, 31.0, 23.0]
+_INERTIA = {
+    "Ixx": 11.0,
+    "Iyy": 22.0,
+    "Izz": 33.0,
+    "Ixy": 12.0,
+    "Ixz": 31.0,
+    "Iyz": 23.0,
+}
+
+
+def _mass_props(tensor: Any) -> SimpleNamespace:
+    return SimpleNamespace(
+        Volume=1e-6,
+        SurfaceArea=1e-3,
+        Mass=0.5,
+        CenterOfMass=(0.0, 0.0, 0.0),
+        GetMomentOfInertia=lambda about: tensor,
+    )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("props", "array", "expected"),
+    [
+        # The tensor, row by row.
+        (_mass_props([11, 12, 31, 12, 22, 23, 31, 23, 33]), None, _INERTIA),
+        # No tensor: the array, whose order is XY, ZX, YZ.
+        (_mass_props(None), _MASS_ARRAY, _INERTIA),
+        # No IMassProperty at all: the array again.
+        (None, _MASS_ARRAY, _INERTIA),
+        # Neither: nothing, never zeros.
+        (_mass_props(None), None, {}),
+    ],
+)
+async def test_inertia_products_keep_their_axes(
+    monkeypatch, props, array, expected
+) -> None:
+    adapter = _build_adapter(monkeypatch)
+    adapter.currentModel = SimpleNamespace(
+        ForceRebuild3=lambda top: True,
+        Extension=SimpleNamespace(CreateMassProperty=lambda: props),
+        GetMassProperties=array,
+    )
+
+    result = await adapter.get_mass_properties()
+
+    assert result.data.moments_of_inertia == expected
+
+
+class _NeedsFlag:
+    """A late-bound object: a method not flagged first is "Member not found"."""
+
+    def __init__(self, **methods: Any) -> None:
+        self.flags: set[str] = set()
+        self._methods = methods
+
+    def __getattr__(self, name: str) -> Any:
+        if name in self.__dict__.get("_methods", {}) and name in self.flags:
+            return self._methods[name]
+        raise AttributeError(f"{name}: Member not found")
+
+
+@pytest.mark.asyncio
+async def test_the_mass_property_methods_are_flagged(monkeypatch) -> None:
+    """Unflagged, the call failed and an assembly's volume was never read."""
+    from solidworks_mcp.adapters.solidworks import com_utils
+    from solidworks_mcp.adapters.solidworks.io import _model_volume_mm3
+
+    monkeypatch.setattr(
+        com_utils._sw_type_info,
+        "flag_members",
+        lambda obj, *names: obj.flags.update(names),
+    )
+    props = _NeedsFlag(GetMomentOfInertia=lambda about: [1, 2, 3, 2, 4, 5, 3, 5, 6])
+    props.Volume, props.SurfaceArea, props.Mass = 1e-6, 1e-3, 0.5
+    props.CenterOfMass = (0.0, 0.0, 0.0)
+    adapter = _build_adapter(monkeypatch)
+    adapter.currentModel = SimpleNamespace(
+        ForceRebuild3=lambda top: True,
+        Extension=_NeedsFlag(CreateMassProperty=lambda: props),
+    )
+
+    assert _model_volume_mm3(adapter, adapter.currentModel) == 1000.0
+    result = await adapter.get_mass_properties()
+    assert result.data.moments_of_inertia["Iyz"] == 5
+
+
+# ---- check_interference: component names --------------------------------------
+
+
+def _clash_adapter(monkeypatch, count: int, pairs: Any) -> PyWin32Adapter:
+    """Sub-1 (holding Pin-1 and Pin-2), Bolt-1 and Sub-10; ``pairs`` clash."""
+    monkeypatch.setattr(_io_module, "_dynamic", SimpleNamespace(Dispatch=lambda o: o))
+
+    def named(names: list[str]) -> list[SimpleNamespace]:
+        return [SimpleNamespace(Name2=n) for n in names]
+
+    top = ["Sub-1", "Bolt-1", "Sub-10"]
+    inside = ["Sub-1/Pin-1", "Sub-1/Pin-2", "Sub-10/Pin-1"]
+    manager = SimpleNamespace(
+        GetInterferenceCount=lambda: count,
+        GetInterferences=lambda: (
+            None
+            if pairs is None
+            else [
+                SimpleNamespace(
+                    Volume=volume,
+                    GetComponentCount=lambda: 2,
+                    Components=named(names),
+                )
+                for names, volume in pairs
+            ]
+        ),
+        Done=lambda: None,
+    )
+    adapter = _build_adapter(monkeypatch)
+    adapter.currentModel = SimpleNamespace(
+        GetType=lambda: 2,
+        InterferenceDetectionManager=manager,
+        GetComponents=lambda top_only: named(top if top_only else top + inside),
+    )
+    return adapter
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("asked", "scope", "found"),
+    [
+        ("Sub-1", "Sub-1", 1),  # a sub-assembly covers the parts inside it
+        ("bolt-1", "Bolt-1", 1),  # case ignored
+        ("Sub-1/Pin-1", "Sub-1/Pin-1", 1),
+        ("Sub-1/Pin-2", "Sub-1/Pin-2", 0),
+        ("Sub-10", "Sub-10", 0),  # not a part of Sub-1
+    ],
+)
+async def test_interference_filter_finds_the_component(
+    monkeypatch, asked, scope, found
+) -> None:
+    adapter = _clash_adapter(monkeypatch, 1, [(["Sub-1/Pin-1", "Bolt-1"], 1e-9)])
+
+    result = await adapter.check_interference({"components": [asked]})
+
+    assert result.is_success, result.error
+    assert result.data["interference_count"] == found
+    assert result.data["interference_found"] is bool(found)
+    assert result.data["scope"] == [scope]
+
+
+@pytest.mark.asyncio
+async def test_interference_filter_refuses_an_unknown_name(monkeypatch) -> None:
+    """A misspelt name filtered every clash out and read as a clean assembly."""
+    adapter = _clash_adapter(monkeypatch, 1, [(["Sub-1/Pin-1", "Bolt-1"], 1e-9)])
+
+    result = await adapter.check_interference({"components": ["Bolt-1", "Arm"]})
+
+    assert result.is_error
+    assert "No component named 'Arm'; the assembly has: Sub-1, Bolt-1" in result.error
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("pairs", "options"),
+    [
+        (None, {"components": ["Bolt-1"]}),
+        (None, {"min_volume_mm3": 0.1}),
+        ([(["", "Bolt-1"], 1e-9)], {"components": ["Sub-1"]}),
+    ],
+)
+async def test_interference_filter_refuses_clashes_it_cannot_describe(
+    monkeypatch, pairs, options
+) -> None:
+    """A counted clash whose details can't be read is never filtered to none."""
+    adapter = _clash_adapter(monkeypatch, 1, pairs)
+
+    filtered = await adapter.check_interference(options)
+    whole = await adapter.check_interference({})
+
+    assert filtered.is_error and "cannot be filtered" in filtered.error
+    assert whole.data["interference_found"] is True
+
+
+@pytest.mark.asyncio
+async def test_an_overlap_of_unknown_size_is_not_called_small(monkeypatch) -> None:
+    adapter = _clash_adapter(monkeypatch, 1, [(["Sub-1/Pin-1", "Bolt-1"], None)])
+
+    result = await adapter.check_interference({"min_volume_mm3": 0.1})
+
+    assert result.data["interference_count"] == 1
+    assert result.data["below_min_volume"] == 0

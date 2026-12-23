@@ -4053,20 +4053,24 @@ class SolidWorksAdapter(ABC):
             name (str): The name value.
 
         Returns:
-            AdapterResult[float]: The result produced by the operation.
+            AdapterResult[float]: The value in the unit ``metadata["units"]``
+            names: ``mm`` (when absent), ``deg`` or ``count``.
         """
         pass
 
     @abstractmethod
-    async def set_dimension(self, name: str, value: float) -> AdapterResult[None]:
+    async def set_dimension(
+        self, name: str, value: float
+    ) -> AdapterResult[dict[str, Any]]:
         """Set the value of a dimension.
 
         Args:
             name (str): The name value.
-            value (float): The value value.
+            value (float): mm for a length, degrees for an angle.
 
         Returns:
-            AdapterResult[None]: The result produced by the operation.
+            AdapterResult[dict[str, Any]]: ``old_value``, ``new_value`` and
+            ``units``; a value that did not take is an error.
         """
         pass
 

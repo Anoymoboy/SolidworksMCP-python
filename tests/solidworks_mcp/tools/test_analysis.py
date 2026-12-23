@@ -260,6 +260,14 @@ class TestAnalysisTools:
         fallback = await calculate_tool(input_data=MassPropertiesInput())
         assert fallback["status"] == "success"
         assert fallback["mass_properties"]["volume"]["value"] == 42.0
+        # The adapters give SolidWorks' SI values: the label once said kg·mm².
+        inertia = fallback["mass_properties"]["moments_of_inertia"]
+        assert inertia["units"] == "kg·m²" and inertia["Ixz"] == 0.2
+
+        # A value SolidWorks did not give is null, not an error or a zero.
+        mock_adapter.get_mass_properties.return_value.data.moments_of_inertia = {}
+        unread = await calculate_tool(input_data=MassPropertiesInput())
+        assert unread["mass_properties"]["moments_of_inertia"]["Ixx"] is None
 
         alias_none = await alias_tool()
         assert alias_none["status"] == "success"

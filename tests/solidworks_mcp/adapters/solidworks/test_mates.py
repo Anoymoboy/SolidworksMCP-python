@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import math
 import re
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -91,6 +92,8 @@ class _Dim:
         self.by_config: dict[str, float] = {}
         self.calls: list[Any] = []
         self.ignore_named = False
+        self.status = 0
+        self.takes: Any = lambda value: value
 
     @property
     def SystemValue(self) -> float:  # noqa: N802
@@ -102,8 +105,10 @@ class _Dim:
 
     def SetSystemValue3(self, value: float, where: int, configs: Any) -> int:  # noqa: N802
         self.calls.append((round(value, 6), where))
+        if self.status:
+            return self.status
         if where == 2:
-            self.base, self.by_config = value, {}
+            self.base, self.by_config = self.takes(value), {}
         elif where == 1:
             self.by_config[_ACTIVE[0]] = value
         elif not self.ignore_named:
@@ -663,3 +668,51 @@ async def test_sweep_rebuilds_and_restores_active_only(asm: _Mixin) -> None:
     assert not doc.distance.Flipped
     assert doc.distance.dim.by_config == {"Default": 0.015, "PoseB": 0.08}
     assert doc.position == 5
+
+
+@pytest.mark.asyncio
+async def test_a_refused_value_is_an_error_and_keeps_every_pose(asm: _Mixin) -> None:
+    """In the default scope a refused value was reported as "Set Distance1"."""
+    doc = asm.currentModel
+    dim = doc.distance.dim
+    dim.by_config["PoseB"] = 0.08
+    dim.status = 3
+    doc.GetEquationMgr = lambda: SimpleNamespace(
+        GetCount=lambda: 1,
+        Equation=lambda i: '"D1@Distance1" = "Gap"',
+        Value=lambda i: 15.0,
+        GlobalVariable=lambda i: False,
+    )
+
+    driven = await asm.edit_mate("Distance1", distance_mm=40, flip=True)
+    same = await asm.edit_mate("Distance1", distance_mm=15)
+
+    assert "D1@Distance1 was set to 40.0 mm but reads back 15.0 mm" in driven.error
+    assert 'equation 0 drives it: "D1@Distance1" = "Gap"' in driven.error
+    assert "status 3" in driven.error and "status 3" in same.error
+    assert not doc.distance.Flipped  # the flip was put back
+    # Nothing was put back over the other configuration's value.
+    assert dim.by_config == {"PoseB": 0.08}
+    assert dim.calls == [(0.04, 2), (0.015, 2)]
+
+
+@pytest.mark.asyncio
+async def test_a_value_that_does_not_stay_is_an_error(asm: _Mixin) -> None:
+    dim = asm.currentModel.distance.dim
+    dim.takes = lambda value: dim.base  # an equation puts its value back
+    kept = await asm.edit_mate("Distance1", distance_mm=40)
+    kept_calls = list(dim.calls)
+    dim.takes = lambda value: 0.02 if value == 0.04 else value
+    moved = await asm.edit_mate("Distance1", distance_mm=40)
+
+    assert (
+        "reads back 15.0 mm" in kept.error and "an equation may drive it" in kept.error
+    )
+    assert kept_calls == [(0.04, 2)]
+    assert "reads back 20.0 mm" in moved.error
+    assert dim.SystemValue == 0.015  # put back
+
+    angle = asm.currentModel.angle.dim
+    angle.status = 2
+    turned = await asm.edit_mate("Angle1", angle_deg=60)
+    assert "was set to 60.0 deg but reads back 30.0 deg" in turned.error
