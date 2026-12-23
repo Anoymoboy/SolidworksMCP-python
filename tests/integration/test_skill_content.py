@@ -6,11 +6,16 @@ response keys listed below. A tool renamed or removed therefore fails here,
 naming the file. A tool that can't run yet (its description starts "Not
 available yet") may be named only in ``references/errors-and-limits.md``,
 which lists them as such; nowhere else may the skill send an agent to one.
+
+The README and the pages in ``docs/user-guide`` and ``docs/getting-started``
+are held to the same rule for names that look like tools: ones that start with
+the first word of a registered tool (``create_``, ``sketch_``, ...).
 """
 
 from __future__ import annotations
 
 import re
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -25,6 +30,7 @@ from solidworks_mcp.tools.error_classifier import (
     NOT_SUPPORTED,
     OPERATION_FAILED,
 )
+from solidworks_mcp.tools.support_levels import SUPPORT_LEVELS, SupportLevel
 
 _LIMITS_FILE = "references/errors-and-limits.md"
 _NAME = re.compile(r"`([a-z][a-z0-9]*(?:_[a-z0-9]+)+)`")
@@ -104,6 +110,46 @@ _RESPONSE_KEYS = {
     "vba_code",
 }
 
+_REPO = Path(__file__).resolve().parents[2]
+_READER_PAGES = sorted(
+    p.relative_to(_REPO).as_posix()
+    for p in (
+        _REPO / "README.md",
+        *(_REPO / "docs" / "user-guide").rglob("*.md"),
+        *(_REPO / "docs" / "getting-started").rglob("*.md"),
+    )
+)
+#: A name in backticks, alone or as a call, and a call in a code example.
+_NAMED_OR_CALLED = re.compile(
+    r"`([a-z][a-z0-9]*(?:_[a-z0-9]+)+)(?:\([^`]*\))?`"
+    r"|await (?:adapter\.)?([a-z][a-z0-9]*(?:_[a-z0-9]+)+)\("
+)
+#: Names on those pages that start like a tool but aren't one.
+_NOT_TOOLS = {
+    # response keys and values
+    "delete_and_fill",
+    "delete_and_patch",
+    "fully_defined",
+    "fully_reversed",
+    "load_code",
+    "mesh_control",
+    "move_mm",
+    "open_butt",
+    "open_count",
+    "open_edge_count",
+    "read_back",
+    "read_without_excel",
+    "scale_decimal",
+    "sketch_mm",
+    "split_line",
+    # Python functions in the scripting examples
+    "create_adapter",
+    "export_session",
+    "generate_script",
+    "get_soc_checkpoint",
+    "list_soc_checkpoints",
+}
+
 _SKILL_FILES = sorted(
     p.relative_to(SKILL_DIR).as_posix() for p in SKILL_DIR.rglob("*.md")
 )
@@ -155,6 +201,62 @@ def known_names(tools_by_name: dict[str, Any]) -> set[str]:
 
 def _unknown(text: str, known: set[str]) -> list[str]:
     return sorted({n for n in _NAME.findall(text) if n not in known})
+
+
+def _not_a_tool(text: str, tools: set[str], known: set[str]) -> list[str]:
+    first_words = {name.split("_")[0] for name in tools}
+    named = {a or b for a, b in _NAMED_OR_CALLED.findall(text)}
+    return sorted(
+        n for n in named - known - _NOT_TOOLS if n.split("_")[0] in first_words
+    )
+
+
+@pytest.mark.parametrize("page", _READER_PAGES)
+def test_every_tool_named_in_the_reader_docs_is_real(
+    page: str, tools_by_name: dict[str, Any], known_names: set[str]
+) -> None:
+    text = (_REPO / page).read_text(encoding="utf-8")
+
+    assert _not_a_tool(text, set(tools_by_name), known_names) == [], page
+
+
+def test_the_reader_docs_check_reports_a_missing_tool() -> None:
+    text = "`create_part`, `create_extrude(depth=5)`, `body_count`\nawait add_hole2_x("
+
+    assert _not_a_tool(text, {"create_part", "add_hole"}, {"create_part"}) == [
+        "add_hole2_x",
+        "create_extrude",
+    ]
+
+
+def test_the_skill_counts_the_planned_tools() -> None:
+    planned = sum(s.level is SupportLevel.PLANNED for s in SUPPORT_LEVELS.values())
+
+    assert f"- {planned} tools are planned" in (SKILL_DIR / "SKILL.md").read_text(
+        encoding="utf-8"
+    )
+    assert f"\n{planned} tools are registered but nothing implements them" in (
+        SKILL_DIR / _LIMITS_FILE
+    ).read_text(encoding="utf-8")
+
+
+def test_the_skill_does_not_contradict_its_own_tools() -> None:
+    """Advice the tools outgrew: shells, face mates, patterned cuts, flow and heat."""
+
+    def text(name: str) -> str:
+        page = (SKILL_DIR / name).read_text(encoding="utf-8")
+        return " ".join(page.split())
+
+    vba = text("references/vba-fallback.md")
+    assert "generate_vba_part_modeling" not in vba  # add_shell, add_fillet
+    assert "generate_vba_assembly_mates" not in vba  # add_mate
+    assert "Don't use `pattern_circular` on a cut" not in text(
+        "references/workflows.md"
+    )
+    simulation = text("references/simulation.md")
+    assert "no external flow, heat transfer" not in simulation
+    assert "steady-state thermal studies only" not in simulation
+    assert "on this machine" not in simulation
 
 
 def test_the_skill_files_are_found() -> None:

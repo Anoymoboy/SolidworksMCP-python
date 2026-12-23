@@ -22,27 +22,12 @@ if (-not $NoBuild) {
 }
 
 Write-Host "Running local CI test command (make test)..." -ForegroundColor Cyan
-$ghToken = if ($env:GH_TOKEN) {
-    $env:GH_TOKEN
-} elseif ($env:GITHUB_API_KEY) {
-    $env:GITHUB_API_KEY
-} else {
-    "local-ci-placeholder-token"
-}
-
-$githubApiKey = if ($env:GITHUB_API_KEY) {
-    $env:GITHUB_API_KEY
-} else {
-    $ghToken
-}
-
-if (-not $env:GH_TOKEN -and -not $env:GITHUB_API_KEY) {
-    Write-Host "GH_TOKEN/GITHUB_API_KEY not set; using placeholder values for local CI-only test paths." -ForegroundColor Yellow
-}
+# These tests call no LLM, so they need no real token; never pass one of yours in.
+$placeholder = "local-ci-placeholder-token"
 
 docker run --rm -t `
-    -e "GH_TOKEN=$ghToken" `
-    -e "GITHUB_API_KEY=$githubApiKey" `
+    -e "GH_TOKEN=$placeholder" `
+    -e "GITHUB_API_KEY=$placeholder" `
     $imageName
 if ($LASTEXITCODE -ne 0) {
     Write-Error "Local CI container run failed."

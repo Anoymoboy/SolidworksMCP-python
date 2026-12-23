@@ -266,7 +266,7 @@ Metals\Aluminum), `add_flow_heat_source` (W or W/m^2 on faces), then a
 rise is P / (m cp) (water cp about 4180 J/kg.K).
 Flow around a part: `create_flow_project` with an external template (made
 once in the Flow Simulation wizard and saved with Project > Create
-Template; external_air on this machine), `set_flow_ambient` with the
+Template; `template` is the name you saved it under), `set_flow_ambient` with the
 free-stream `velocity_mps`, force goals (force_x for drag) on the part's
 faces, `run_flow_project`. `set_flow_mesh` sets the global mesh level
 (1-7, default 3). `export_flow_plot` writes a colour map of a quantity on
@@ -354,7 +354,7 @@ bond" message, or no results), run the study again: the same setup solves.
 
 ## Limits
 
-- Parts and assemblies; static, frequency, buckling and steady-state thermal studies only (thermal: temperature, heat power, heat flux and convection, steady or transient on a part; fatigue: constant amplitude, library S-N curves only; no radiation; frequency needs a
+- Parts and assemblies; static, frequency, buckling, thermal and fatigue studies only (thermal: temperature, heat power, heat flux and convection, steady or transient on a part; fatigue: constant amplitude, library S-N curves only; no radiation; frequency needs a
   fixture: no free-free modes or soft springs; modes by count only); fixed, immovable, roller,
   hinge and symmetry fixtures; force, pressure, torque, remote force and
   gravity loads, uniform (no bearing loads). Beams: no joint picks or end
@@ -369,9 +369,8 @@ bond" message, or no results), run the study again: the same setup solves.
   template's fluid and analysis type (no API to
   change them; make templates in the wizard);
   heat by surface sources only (no volume sources, wall coefficients or
-  radiation);
-  no external flow, heat transfer, fans, rotating regions, porous media,
-  volume goals or plots.
+  radiation); no volume goals; the only plot is a cut plane's colour map
+  (`export_flow_plot`).
 - Items are removed and added, not edited in place.
 - `set_study_material` changes the part's material too (as SOLIDWORKS' Apply
   Material does); Simulation cannot report a study's own material name.

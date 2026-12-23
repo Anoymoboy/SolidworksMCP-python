@@ -2,7 +2,6 @@
 
 __version__ = "1.5.0"
 __author__ = "Andrew Bartels"
-__email__ = "andrewbartels1@gmail.com"
 __description__ = "SolidWorks MCP Server with FastMCP and PydanticAI"
 __original_author__ = "Vinnie Esposito"
 __license__ = "MIT"

@@ -56,16 +56,16 @@ claude --version
 
 Use this when Claude Code, the MCP server, and SolidWorks all run on the same Windows machine.
 
-With [uv](https://docs.astral.sh/uv/) installed:
+From your clone of this repository, already installed with `install.ps1` ([Installation Guide](installation.md)):
 
 ```powershell
-uvx solidworks-mcp-python setup --client claude-code
+.\.venv\Scripts\solidworks-mcp.exe setup --client claude-code
 ```
 
-Setup runs `claude mcp add --scope user solidworks`, with `uvx` by its full path. If `claude` isn't on your PATH, it prints that command for you to run. By hand, it is:
+Setup runs `claude mcp add --scope user solidworks`, with this `.venv`'s `solidworks-mcp.exe` by its full path. If `claude` isn't on your PATH, it prints that command for you to run. By hand, it is (with your SolidWorks year):
 
 ```powershell
-claude mcp add --scope user solidworks -- uvx solidworks-mcp-python
+claude mcp add --scope user solidworks -- C:\path\to\SolidworksMCP-python\.venv\Scripts\solidworks-mcp.exe --year 2026
 ```
 
 Open SolidWorks before starting a Claude Code session, then run `/mcp` to check that `solidworks` is connected.
@@ -184,10 +184,9 @@ Claude Code is not installed correctly or is not on your `PATH` yet.
 
 ### Tools return blank images or simulated data
 
-The server is running in **mock mode** — `--real` is missing from the args.
-Remove and re-add the server with the corrected command from Option A above,
-or edit `.mcp.json` directly to add `"--real", "--year", "2026"` after the
-`.ps1` path, then restart Claude Code.
+The server is running in **mock mode**: `--mock` is in its args.
+Run the setup command from Option A above again without `--mock`, or take
+`--mock` out of the entry's args, then restart Claude Code.
 
 ### The MCP server was added, but it does not start
 
@@ -195,7 +194,7 @@ Common causes:
 
 - The `.venv` environment is missing or incomplete.
 - The project dependencies are not installed.
-- SolidWorks is not open (required when `--real` is set).
+- SolidWorks is not open (only mock mode works without it).
 - `make` is not installed on Linux / WSL.
 - The Windows host server is not actually running for the HTTP setup.
 
@@ -216,7 +215,7 @@ Use:
 claude mcp remove solidworks
 ```
 
-Or let setup do it: `uvx solidworks-mcp-python setup --client claude-code --remove`. Then re-run the correct `claude mcp add ...` command, or setup.
+Or let setup do it: `.\.venv\Scripts\solidworks-mcp.exe setup --client claude-code --remove`. Then re-run the correct `claude mcp add ...` command, or setup.
 
 ## Optional: What the Project `.mcp.json` File Looks Like
 

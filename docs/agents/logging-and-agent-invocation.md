@@ -20,9 +20,8 @@ The logging system has **two layers**:
 ### Step 1 — Set Environment Variables
 
 ```powershell
-$env:SOLIDWORKS_MCP_ENABLE_DB_LOGGING = "true"
-$env:SOLIDWORKS_MCP_CONVERSATION_ID = "my-design-session-001"
-$env:SOLIDWORKS_MCP_RUN_ID_PREFIX = "bracket-rebuild"
+$env:SOLIDWORKS_MCP_DB_LOGGING = "true"
+$env:SOLIDWORKS_MCP_CONVERSATION_ID = "bracket-rebuild-001"
 ```
 
 ### Step 2 — Start the Server
@@ -31,7 +30,7 @@ $env:SOLIDWORKS_MCP_RUN_ID_PREFIX = "bracket-rebuild"
 .\dev-commands.ps1 dev-run
 ```
 
-The server uses the variables above for every tool call.
+The server reads the variables once, when it starts, and uses them for every tool call. It records each call with the value of `SOLIDWORKS_MCP_CONVERSATION_ID` as the `run_id`; restart it to start a new run.
 
 ### Step 3 — Use the Agent
 
@@ -42,12 +41,12 @@ Work with Claude Code or VS Code Copilot as normal. Every tool call is logged.
 ```python
 from src.solidworks_mcp.agents import find_run_timeline, find_conversation_events
 
-# See all events in one run
+# See every tool call the server logged (run_id = SOLIDWORKS_MCP_CONVERSATION_ID)
 timeline = find_run_timeline("bracket-rebuild-001")
 print(timeline)
 
-# See all conversation events linked to that session
-events = find_conversation_events("my-design-session-001")
+# See the conversation events you logged for that session
+events = find_conversation_events("bracket-rebuild-001")
 for event in events:
     print(f"[{event['created_at']}] {event['role']}: {event['content_snippet']}")
 ```
@@ -60,18 +59,16 @@ for event in events:
 
 | Variable | Values | Effect | Default |
 |---|---|---|---|
-| `SOLIDWORKS_MCP_ENABLE_DB_LOGGING` | `"true"` / `"false"` | Enable/disable all DB logging | `"false"` |
-| `SOLIDWORKS_MCP_CONVERSATION_ID` | any string | Conversation context ID (e.g., "baseball-bat-rebuild") | auto-generated |
-| `SOLIDWORKS_MCP_RUN_ID_PREFIX` | any string | Prefix for per-tool-batch run IDs (e.g., "sketch-pass-1") | `"run"` |
+| `SOLIDWORKS_MCP_DB_LOGGING` | `"true"` / `"false"` | Enable/disable logging of the server's tool calls | `"false"` |
+| `SOLIDWORKS_MCP_CONVERSATION_ID` | any string | The `run_id` of every tool call the server logs (e.g., "baseball-bat-rebuild") | a new UUID each start |
 | `SOLIDWORKS_MCP_DB_PATH` | file path | Override default DB location | `.solidworks_mcp/agent_memory.sqlite3` |
 
 ### Example Full Setup
 
 ```powershell
 # Long-running design session — log everything
-$env:SOLIDWORKS_MCP_ENABLE_DB_LOGGING = "true"
+$env:SOLIDWORKS_MCP_DB_LOGGING = "true"
 $env:SOLIDWORKS_MCP_CONVERSATION_ID = "u-joint-yoke-design-session"
-$env:SOLIDWORKS_MCP_RUN_ID_PREFIX = "yoke-feature-pass"
 $env:SOLIDWORKS_MCP_DB_PATH = "c:\temp\design_telemetry.sqlite3"
 
 # Run server and agent
@@ -84,13 +81,13 @@ $env:SOLIDWORKS_MCP_DB_PATH = "c:\temp\design_telemetry.sqlite3"
 
 ### Automatic Logging on Tool Wrapper
 
-Every call to an MCP tool is wrapped with logging. You get this for free once `SOLIDWORKS_MCP_ENABLE_DB_LOGGING=true`.
+Every call to an MCP tool is wrapped with logging. You get this for free once `SOLIDWORKS_MCP_DB_LOGGING=true`.
 
 #### What is captured
 
 ```json
 {
-  "run_id": "yoke-feature-pass-001",
+  "run_id": "u-joint-yoke-design-session",
   "tool_name": "create_sketch",
   "phase": "pre",
   "payload_json": {"plane": "Front"},
@@ -139,7 +136,7 @@ from src.solidworks_mcp.agents import insert_conversation_event
 import os
 
 conversation_id = os.getenv("SOLIDWORKS_MCP_CONVERSATION_ID", "default-session")
-run_id = os.getenv("SOLIDWORKS_MCP_RUN_ID_PREFIX", "run") + "-001"
+run_id = conversation_id  # the id the server logs its tool calls under
 
 # Log the user's request
 insert_conversation_event(
@@ -193,10 +190,10 @@ import json
 run_id = "bracket-rebuild-001"
 timeline = find_run_timeline(run_id)
 
-print(f"Run: {timeline['run_info']['agent_name']}")
-print(f"Status: {timeline['run_info']['status']}")
-print(f"Model: {timeline['run_info']['model_name']}")
-print(f"\nEvents ({len(timeline['events'])} total):")
+# run_info is filled in for runs of the agent harness; it is None for the server's own calls
+if timeline["run_info"]:
+    print(f"Run: {timeline['run_info']['agent_name']}")
+print(f"Events ({len(timeline['events'])} total):")
 
 for evt in timeline['events']:
     print(f"  [{evt['timestamp']}] {evt['event_type']}: {evt.get('tool_name') or evt.get('role')}")
@@ -205,10 +202,6 @@ for evt in timeline['events']:
 **Output:**
 
 ```
-Run: solidworks-print-architect.agent.md
-Status: success
-Model: github:openai/gpt-4.1
-
 Events (47 total):
   [2026-04-04T23:52:10.000+00:00] message: user
   [2026-04-04T23:52:11.000+00:00] tool: create_part
@@ -222,7 +215,7 @@ Events (47 total):
 ```python
 from src.solidworks_mcp.agents import find_conversation_events
 
-conversation_id = "my-design-session-001"
+conversation_id = "bracket-rebuild-001"
 events = find_conversation_events(conversation_id)
 
 for evt in events:
@@ -273,13 +266,12 @@ from src.solidworks_mcp.agents import (
     find_run_timeline,
 )
 
-# Setup logging context
-conversation_id = "baseball-bat-rebuild-session"
-run_id = "bat-initial-build"
-
-os.environ["SOLIDWORKS_MCP_ENABLE_DB_LOGGING"] = "true"
-os.environ["SOLIDWORKS_MCP_CONVERSATION_ID"] = conversation_id
-os.environ["SOLIDWORKS_MCP_RUN_ID_PREFIX"] = run_id
+# The id the MCP server was started with. The server reads its environment
+# when it starts, so set SOLIDWORKS_MCP_DB_LOGGING=true and
+# SOLIDWORKS_MCP_CONVERSATION_ID there (its client's config or its terminal);
+# setting them in this script doesn't reach a running server.
+conversation_id = os.environ["SOLIDWORKS_MCP_CONVERSATION_ID"]
+run_id = conversation_id
 
 # Log your intent
 insert_conversation_event(
@@ -291,7 +283,7 @@ insert_conversation_event(
 )
 
 # Now invoke the agent (or have the user interact via Claude Code)
-# Tool calls are automatically logged thanks to the env vars above
+# The server logs its tool calls under the same run_id
 
 # Later, reconstruct what happened
 print("\n=== Build Timeline ===")
@@ -314,14 +306,11 @@ from src.solidworks_mcp.agents import (
     find_conversation_events,
 )
 
-session_id = "u-joint-interactive"
-os.environ["SOLIDWORKS_MCP_ENABLE_DB_LOGGING"] = "true"
-os.environ["SOLIDWORKS_MCP_CONVERSATION_ID"] = session_id
+# The value the server was started with; its tool calls carry it as run_id
+session_id = os.environ["SOLIDWORKS_MCP_CONVERSATION_ID"]
+run_id = session_id
 
 for iteration in range(1, 4):
-    run_id = f"u-joint-iteration-{iteration}"
-    os.environ["SOLIDWORKS_MCP_RUN_ID_PREFIX"] = run_id
-
     # Phase 1: Inspect
     insert_conversation_event(
         conversation_id=session_id,
@@ -348,7 +337,7 @@ for iteration in range(1, 4):
 
     # Phase 3: Show summary
     timeline = find_run_timeline(run_id)
-    print(f"\n  Iteration {iteration}: {len(timeline['events'])} events logged")
+    print(f"\n  After iteration {iteration}: {len(timeline['events'])} events logged")
 
 # Final: Export the full session log
 print("\n=== Full Session Log ===")
@@ -366,7 +355,7 @@ When using Claude Code or VS Code Copilot, logging is automatic if you set env v
 
 ```powershell
 # Terminal where you'll run the MCP server
-$env:SOLIDWORKS_MCP_ENABLE_DB_LOGGING = "true"
+$env:SOLIDWORKS_MCP_DB_LOGGING = "true"
 $env:SOLIDWORKS_MCP_CONVERSATION_ID = "copilot-session-1"
 
 # Start MCP server
@@ -385,17 +374,16 @@ $env:SOLIDWORKS_MCP_CONVERSATION_ID = "copilot-session-1"
 
 All tool calls are automatically logged to the database with:
 
-- `conversation_id = "copilot-session-1"`
-- `run_id = auto-generated`
+- `run_id = "copilot-session-1"` (the value of `SOLIDWORKS_MCP_CONVERSATION_ID`)
 - `phase = pre/post/error`
 
 **Later, query:**
 
 ```python
-from src.solidworks_mcp.agents import find_conversation_events
+from src.solidworks_mcp.agents import find_run_timeline
 
-events = find_conversation_events("copilot-session-1")
-print(f"Copilot session captured {len(events)} events.")
+timeline = find_run_timeline("copilot-session-1")
+print(f"Copilot session captured {len(timeline['events'])} events.")
 ```
 
 ---
@@ -412,17 +400,7 @@ $env:SOLIDWORKS_MCP_CONVERSATION_ID = "u-joint-assembly-design"
 # (don't set it at all)
 ```
 
-### 2. Use Meaningful RUN_ID_PREFIX
-
-```powershell
-# ✅ Good — each phase is traceable
-$env:SOLIDWORKS_MCP_RUN_ID_PREFIX = "ujoint-yoke-features"
-
-# ❌ Bad — generic, no context
-$env:SOLIDWORKS_MCP_RUN_ID_PREFIX = "run"
-```
-
-### 3. Log Conversation Events at Boundaries
+### 2. Log Conversation Events at Boundaries
 
 ```python
 # ✅ Good — mark decision points
@@ -436,18 +414,17 @@ insert_conversation_event(
 # (log at every line of reasoning)
 ```
 
-### 4. Query Incrementally During Long Sessions
+### 3. Query Incrementally During Long Sessions
 
 ```python
 # ✅ Good — check progress frequently
-for i in range(1, 10):
-    timeline = find_run_timeline(f"my-run-{i:02d}")
-    print(f"Pass {i}: {len(timeline['events'])} events")
+timeline = find_run_timeline("my-session")
+print(f"So far: {len(timeline['events'])} events")
 
 # ❌ Bad — wait until the end to query (harder to debug)
 ```
 
-### 5. Export Logs After Each Major Workflow
+### 4. Export Logs After Each Major Workflow
 
 ```python
 # ✅ Good — build an audit trail
@@ -469,7 +446,7 @@ Path("session_log.json").write_text(json.dumps(events, indent=2))
 **Check:**
 
 ```powershell
-$env:SOLIDWORKS_MCP_ENABLE_DB_LOGGING
+$env:SOLIDWORKS_MCP_DB_LOGGING
 $env:SOLIDWORKS_MCP_CONVERSATION_ID
 
 # Should both be set

@@ -65,8 +65,8 @@ plane; the reply's `end_condition` says `MidPlane`.
    centre is always the sketch origin.
 3. `exit_sketch`, then one `create_cut_extrude`.
 
-Don't use `pattern_circular` on a cut: it reports an error unless the
-volume grows.
+An existing cut can also be patterned: `create_axis`, then
+`pattern_circular`.
 
 ## Changing an existing model
 

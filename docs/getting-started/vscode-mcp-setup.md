@@ -2,10 +2,10 @@
 
 ## Connect with setup
 
-With [uv](https://docs.astral.sh/uv/) installed:
+From your clone of this repository, already installed with `install.ps1` ([Installation guide](installation.md)):
 
 ```powershell
-uvx solidworks-mcp-python setup --client vscode
+.\.venv\Scripts\solidworks-mcp.exe setup --client vscode
 ```
 
 Setup adds a `solidworks` server to your user `%APPDATA%\Code\User\mcp.json`, leaving your other servers alone. It also offers to remove older entries for this server, such as one that runs `run-mcp.ps1` through PowerShell.
@@ -19,14 +19,14 @@ Run **MCP: Open User Configuration** from the Command Palette (`Ctrl+Shift+P`) a
   "servers": {
     "solidworks": {
       "type": "stdio",
-      "command": "uvx",
-      "args": ["solidworks-mcp-python"]
+      "command": "C:\\path\\to\\SolidworksMCP-python\\.venv\\Scripts\\solidworks-mcp.exe",
+      "args": ["--year", "2026"]
     }
   }
 }
 ```
 
-If VS Code can't find `uvx`, use its full path, from `(Get-Command uvx).Source`. For mock mode, which needs no SolidWorks, use `"args": ["solidworks-mcp-python", "--mock"]`.
+Use your clone's path and your SolidWorks year. For mock mode, which needs no SolidWorks, use `"args": ["--mock"]`.
 
 <details>
 <summary><b>Linux/WSL: mock mode only</b></summary>
@@ -65,7 +65,7 @@ Open SolidWorks, then run **MCP: List Servers** and start (or restart) `solidwor
 
 - `SolidWorks COM interface is available`
 - `Connected to SolidWorks`
-- `Discovered 155 tools` (the count grows as tools are added)
+- `Registered 381 SolidWorks tools` (the count grows as tools are added)
 
 VS Code labels every line the server writes to stderr as `[warning]`. That is the server's normal log, so those labels aren't problems.
 

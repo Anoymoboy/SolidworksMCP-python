@@ -5,9 +5,9 @@
 # Asistente CAD de SolidWorks y Servidor MCP
 
 > **Nota:** esta traducción describe una versión anterior del proyecto. La versión
-> actual, con más herramientas y la instalación desde un clon de este repositorio,
-> está en el [README en inglés](README.md). `uvx solidworks-mcp-python` instala la
-> versión publicada del proyecto original ([andrewbartels1/SolidworksMCP-python](https://github.com/andrewbartels1/SolidworksMCP-python)).
+> actual, con más herramientas, está en el [README en inglés](README.md). Este
+> repositorio se instala desde un clon: el paquete `solidworks-mcp-python` de PyPI es
+> la versión publicada del proyecto original ([andrewbartels1/SolidworksMCP-python](https://github.com/andrewbartels1/SolidworksMCP-python)).
 
 [![Python 3.13+](https://img.shields.io/badge/python-3.13+-blue.svg)](https://www.python.org/downloads/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
@@ -50,14 +50,15 @@ Incluye:
 
 ## Instalación
 
-Necesitas Windows 10 u 11 y SolidWorks (abierto al menos una vez). En PowerShell, instala [uv](https://docs.astral.sh/uv/), abre una ventana nueva de PowerShell y ejecuta la configuración guiada:
+Necesitas Windows 10 u 11, SolidWorks (abierto al menos una vez), [Python 3.13+](https://www.python.org/downloads/) y Git. En PowerShell:
 
 ```powershell
-powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
-uvx solidworks-mcp-python setup
+git clone https://github.com/Anoymoboy/SolidworksMCP-python.git
+cd SolidworksMCP-python
+powershell -ExecutionPolicy Bypass -File .\install.ps1
 ```
 
-uv descarga Python 3.13 y el servidor desde PyPI por sí solo; no hace falta clonar nada. La configuración guiada:
+`install.ps1` crea un `.venv`, instala el servidor en él y ejecuta la configuración guiada, que:
 
 1. encuentra tu versión de SolidWorks y los clientes MCP de tu PC: Claude Desktop, Claude Code, VS Code, Cursor y LM Studio;
 2. te deja elegir qué clientes conectar;
@@ -68,11 +69,11 @@ Solo cambia la entrada `solidworks` de cada configuración, hace antes una copia
 
 **Para comprobarlo:** abre SolidWorks, reinicia tu cliente y pregunta *"¿Qué modelo está abierto en SolidWorks?"*
 
-El paquete se llama `solidworks-mcp-python`. `uvx solidworks-mcp` instala otro proyecto distinto. Para trabajar en el propio servidor, [instala desde un clon](https://andrewbartels1.github.io/SolidworksMCP-python/getting-started/installation/#install-from-source).
+Para añadir un cliente más tarde: `.\.venv\Scripts\solidworks-mcp.exe setup`. Más detalles en la [guía de instalación](docs/getting-started/installation.md).
 
 ## Conectar un cliente a mano
 
-Cada cliente ejecuta `uvx solidworks-mcp-python`. Si un cliente no encuentra `uvx`, usa su ruta completa, de `(Get-Command uvx).Source`.
+Cada cliente ejecuta `<repo>\.venv\Scripts\solidworks-mcp.exe --year 2026` (con el año de tu SolidWorks).
 
 Claude Desktop (`claude_desktop_config.json`) y LM Studio (`%USERPROFILE%\.lmstudio\mcp.json`):
 
@@ -80,8 +81,8 @@ Claude Desktop (`claude_desktop_config.json`) y LM Studio (`%USERPROFILE%\.lmstu
 {
   "mcpServers": {
     "solidworks": {
-      "command": "uvx",
-      "args": ["solidworks-mcp-python"]
+      "command": "C:\\path\\to\\SolidworksMCP-python\\.venv\\Scripts\\solidworks-mcp.exe",
+      "args": ["--year", "2026"]
     }
   }
 }
@@ -94,8 +95,8 @@ VS Code (`%APPDATA%\Code\User\mcp.json`):
   "servers": {
     "solidworks": {
       "type": "stdio",
-      "command": "uvx",
-      "args": ["solidworks-mcp-python"]
+      "command": "C:\\path\\to\\SolidworksMCP-python\\.venv\\Scripts\\solidworks-mcp.exe",
+      "args": ["--year", "2026"]
     }
   }
 }
@@ -104,10 +105,10 @@ VS Code (`%APPDATA%\Code\User\mcp.json`):
 Claude Code:
 
 ```powershell
-claude mcp add --scope user solidworks -- uvx solidworks-mcp-python
+claude mcp add --scope user solidworks -- C:\path\to\SolidworksMCP-python\.venv\Scripts\solidworks-mcp.exe --year 2026
 ```
 
-Para el modo simulado, que no necesita SolidWorks, usa `"args": ["solidworks-mcp-python", "--mock"]`. Linux/WSL sirve para documentación, pruebas y modo simulado, pero no para automatización COM.
+Para el modo simulado, que no necesita SolidWorks, usa `"args": ["--mock"]`. Linux/WSL sirve para documentación, pruebas y modo simulado, pero no para automatización COM.
 
 ## Comandos de Desarrollo
 
@@ -144,7 +145,7 @@ La primera ejecución compila la imagen. Vuelve a ejecutar sin recompilar cuando
 
 ## Soluciones Comunes en Windows
 
-Si `uvx` no se encuentra después de instalar uv, abre una ventana nueva de PowerShell. Más soluciones en [Troubleshooting](https://andrewbartels1.github.io/SolidworksMCP-python/getting-started/installation/#troubleshooting).
+Consulta [Troubleshooting](docs/getting-started/installation.md#troubleshooting) en la guía de instalación.
 
 ## Documentación
 

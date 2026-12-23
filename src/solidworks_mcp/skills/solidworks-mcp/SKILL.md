@@ -485,7 +485,7 @@ Details, units and limits: [references/simulation.md](references/simulation.md).
   description opens with "Beta: ..." or "Experimental: ...", and a successful
   result carries the same sentence as `warning`. Read it, and check the
   result (`verify_model`, `list_features`) before building on it.
-- 29 tools are planned: registered but unimplemented ("Not available yet",
+- 10 tools are planned: registered but unimplemented ("Not available yet",
   `not_supported`). Use the tool their description names instead.
 - Some tools ignore some of their inputs, and a few behave in ways you must
   work around. The list, with the workaround for each:

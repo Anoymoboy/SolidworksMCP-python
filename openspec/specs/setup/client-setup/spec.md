@@ -22,10 +22,11 @@ configure. With `--yes` it SHALL configure every client it found, and
 ### Requirement: The entry launches the installed server
 
 The `solidworks` entry SHALL start the launcher that the command itself was
-installed with, by absolute path. When the command runs from a temporary
-`uvx` environment, the entry SHALL instead start `uvx` by absolute path
-with the argument `solidworks-mcp-python`, so it keeps working after uv's
-cache is cleaned. When no SolidWorks install is found, the command SHALL
+installed with, by absolute path. When the command runs from uv's cache (a
+temporary `uvx` environment), it SHALL change no config, point to
+`install.ps1` and exit with an error: a path in the cache stops working when
+the cache is cleaned, and the PyPI package of that name is another project's
+release. `--remove` SHALL still work there. When no SolidWorks install is found, the command SHALL
 offer a mock-mode entry instead. A real (not mock) entry SHALL pass
 `--year <year>`: the year given to `setup --year`, else the newest
 installed SolidWorks year. A mock entry SHALL NOT pass a year.
@@ -37,11 +38,10 @@ installed SolidWorks year. A mock entry SHALL NOT pass a year.
 
 #### Scenario: Setup run through uvx
 
-- **WHEN** a user runs `uvx solidworks-mcp-python setup`
-- **THEN** each configured client starts `uvx` by its absolute path, with
-  the arguments `solidworks-mcp-python` and then `--year <year>`, or
-  `--mock` for a mock entry
-- **AND** no entry names a path inside uv's cache
+- **WHEN** a user runs this project's `setup` through `uvx`
+- **THEN** no config changes, and the message says to clone the repository
+  and run `install.ps1`
+- **AND** the exit code is 1
 
 #### Scenario: The entry ran a different copy
 
