@@ -30,10 +30,13 @@ classifiers = [
 ]
 
 dependencies = [
-    "fastmcp>=3.2.2",
-    "mcp>=1.28.1",
+    # <4 and <2: the next major versions move modules this server imports
+    # (fastmcp.tools.tool is gone in fastmcp 4), so it fails at start. uv
+    # picks them when allowed; pip backs off to fastmcp 3 (2026-12-22).
+    "fastmcp>=3.2.2,<4",
+    "mcp>=1.28.1,<2",
     "pydantic>=2.5.0",
-    "pydantic-ai-slim[openai,anthropic,mcp]>=1.107.4,<2",
+    "pydantic-ai-slim[openai,anthropic,mcp]>=1.107.7,<2",
     "sqlmodel>=0.0.22",
     "chardet<6",
     "pywin32>=306; platform_system=='Windows'",
@@ -78,7 +81,6 @@ dev = [
     
     # Documentation validation
     "pydocstyle>=6.3.0",  # Google style docstring validation
-    "doc8>=1.1.0",  # Documentation linting
     "sphinx>=7.0.0",  # API documentation generation
     "sphinx-autodoc-typehints>=1.24.0",
     
@@ -163,6 +165,12 @@ solidworks-mcp-python = "solidworks_mcp.server:cli_main"
 # - CVE-2026-107295 (pydantic-ai/-slim < 1.107.4) - held on 1.x; 2.x is a
 #   separate migration
 # - CVE-2026-102266..102273 (pyjwt < 2.14.0)
+# - PYSEC-2026-4284, -4286, -4290, -4291 (pydantic-ai-slim < 1.107.7)
+# - CVE-2026-144963, -144966 (docutils < 0.23.1). doc8 pinned the old
+#   docutils and nothing used it, so it is no longer a dev dependency.
+# - CVE-2026-145808 (transformers < 5.25.0)
+# - CVE-2026-144334..144405 (filelock < 4.3.0)
+# - CVE-2026-132276, CVE-2026-141598 (wcmatch < 13.0.0)
 # - CVE-2026-97687, CVE-2026-97689 (urllib3 < 2.8.0)
 # - CVE-2026-102925, -102930, -102937, -113722, -113725 (virtualenv < 21.14.9).
 #   Needs packaging>=26.3, which is why the project depends on
@@ -173,11 +181,15 @@ constraint-dependencies = [
     "httpcore2>=2.12.0",
     "anyio>=4.14.2",
     "fsspec>=2026.6.0",
-    "pydantic-ai>=1.107.4,<2",
-    "pydantic-ai-slim>=1.107.4,<2",
+    "pydantic-ai>=1.107.7,<2",
+    "pydantic-ai-slim>=1.107.7,<2",
     "pyjwt>=2.14.0",
     "urllib3>=2.8.0",
     "virtualenv>=21.14.9",
+    "docutils>=0.23.1",
+    "transformers>=5.25.0",
+    "filelock>=4.3.0",
+    "wcmatch>=13.0.0",
 ]
 
 [tool.hatch.build.targets.wheel]

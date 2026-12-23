@@ -9,7 +9,6 @@ on:
       - '**'
 permissions:
   contents: read
-  id-token: write
 
 jobs:
   test:
@@ -19,7 +18,7 @@ jobs:
       - uses: actions/checkout@v7
 
       - name: Setup Miniconda
-        uses: conda-incubator/setup-miniconda@v4
+        uses: conda-incubator/setup-miniconda@be893c923ea9cf1cf7cd510fbdde27c7e18cbdcb # v4.1.0
         with:
           auto-activate-base: false
           activate-environment: solidworks_mcp
@@ -34,9 +33,33 @@ jobs:
         run: make test
 
       - name: Upload coverage to Codecov
-        uses: codecov/codecov-action@v7
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
         with:
           files: ./coverage.xml
           fail_ci_if_error: false
           token: ${{ secrets.CODECOV_TOKEN }}
           verbose: true
+
+  # The other job installs with pip into conda. This one runs the installer the
+  # README gives, with uv, and starts the server: a new major version of a
+  # dependency once broke only this route.
+  fresh-install:
+    name: Fresh install with install.ps1
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+
+      - name: Install uv
+        run: pip install uv
+
+      - name: Run the installer
+        shell: pwsh
+        run: .\install.ps1 --dry-run --yes --client claude-desktop
+
+      - name: Start the server
+        shell: pwsh
+        run: .\.venv\Scripts\solidworks-mcp.exe --help

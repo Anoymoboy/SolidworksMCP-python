@@ -90,6 +90,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A fresh install with `uv` (what `install.ps1` uses when it is on the PATH)
+  gave a server that stopped at start with `No module named
+  'fastmcp.tools.tool'`: nothing kept fastmcp below 4 or mcp below 2. Both are
+  capped now, and CI runs the installer and starts the server.
+
+- The CI job that checks dependencies for known vulnerabilities never ran its
+  check: a wrong option made pip-audit stop, and the pipe after it hid that. It
+  checks now and can fail. The vulnerable packages it and Trivy name are
+  updated (docutils, transformers, filelock, wcmatch, pydantic-ai-slim).
+  Unused `doc8`, which held docutils back, is gone from the dev extra.
+
+- CI jobs hold only the permissions they use, third-party actions are pinned
+  to commits, and the nightly self-hosted workflow left from the Node.js
+  version (it could never run) is removed.
+
 - The README says which SolidWorks release the project was tested on:
   2025 SP5 for everything added in this repository, 2026 for the tools and
   demos it started from. It said 2026 for all of it.
