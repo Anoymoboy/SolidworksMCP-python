@@ -72,3 +72,31 @@ async def test_the_dxf_tool(
     assert missing["status"] == "error" and missing["error_type"] == "not_found"
     with pytest.raises(ValueError):
         ImportDxfInput(file_path="a.dxf", unit="yd")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("tool", "name"), [("import_model", "b.step"), ("import_dxf", "b.dxf")]
+)
+async def test_save_as_does_not_replace_a_part_unasked(
+    mcp_server: Any,
+    mock_adapter: Any,
+    mock_config: Any,
+    tmp_path: Any,
+    tool: str,
+    name: str,
+) -> None:
+    await register_file_management_tools(mcp_server, mock_adapter, mock_config)
+    tools: dict[str, Any] = {t.name: t.fn for t in await mcp_server.list_tools()}
+    source, mine = tmp_path / name, tmp_path / "mine.sldprt"
+    source.write_text("data")
+    mine.write_bytes(b"mine")
+    args = {"file_path": str(source), "save_as": str(mine)}
+
+    refused = await tools[tool](args)
+    nothing_open = not (await mock_adapter.get_model_info()).is_success
+    allowed = await tools[tool]({**args, "overwrite": True})
+
+    assert refused["error_type"] == "invalid_input" and nothing_open
+    assert "overwrite=False" in refused["message"]
+    assert allowed["status"] == "success"

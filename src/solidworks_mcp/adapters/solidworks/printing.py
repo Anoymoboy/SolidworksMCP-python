@@ -20,12 +20,17 @@ import ntpath
 import os
 import re
 import time
+from contextlib import nullcontext
 from typing import Any
+
+from .output_files import checked_extension, replacing
 
 #: How long to wait (s) for a file printer to write its file.
 WAIT_SECONDS = 60.0
 #: Ports that make a printer ask for a file name.
 _FILE_PORTS = ("PORTPROMPT:", "FILE:")
+#: What file printers write; anything else would replace a file of another kind.
+_OUTPUT_EXTENSIONS = (".pdf", ".xps", ".oxps", ".prn", ".ps")
 
 # ---- pure helpers ------------------------------------------------------------------
 
@@ -80,6 +85,7 @@ def print_request(
             raise ValueError(
                 f"output_file's folder {os.path.dirname(out)} does not exist."
             )
+        checked_extension(out, _OUTPUT_EXTENSIONS, "output_file")
     return {
         "printer": name,
         "sheets": sheets_request(sheets),
@@ -235,24 +241,25 @@ class SolidWorksPrintingMixin:
                 self._attempt(lambda: spec.ResetPrintRange())
                 self._attempt(lambda: spec.AddPrintRange(first, last))
             self._attempt(lambda: setattr(spec, "NumberOfCopies", request["copies"]))
-            if out is not None and os.path.exists(out):
-                os.remove(out)
-            ext.PrintOut4(name, out or "", spec)
             result: dict[str, Any] = {
                 "printer": name,
                 "sheets": [first, last] if drawing else None,
                 "copies": request["copies"],
                 "output_file": out,
             }
-            if out is not None:
-                size = wait_for(out, WAIT_SECONDS)
-                if size is None:
-                    raise RuntimeError(
-                        f"{name!r} did not write {out}; check the printer prints to "
-                        "a file (Microsoft Print to PDF does)."
-                    )
-                result["file_size_bytes"] = size
-                result["pages"] = pdf_pages(out)
+            with nullcontext(False) if out is None else replacing(out) as replaced:
+                ext.PrintOut4(name, out or "", spec)
+                if out is not None:
+                    size = wait_for(out, WAIT_SECONDS)
+                    if size is None:
+                        raise RuntimeError(
+                            f"{name!r} did not write {out}; check the printer prints "
+                            "to a file (Microsoft Print to PDF does)."
+                        )
+                    result["file_size_bytes"] = size
+                    result["pages"] = pdf_pages(out)
+            if replaced:
+                result["replaced_existing"] = True
             return result
 
         return run_clean(self, "print_document", _print)

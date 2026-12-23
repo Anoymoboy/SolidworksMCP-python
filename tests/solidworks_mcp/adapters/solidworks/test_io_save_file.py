@@ -256,3 +256,206 @@ def test_close_other_document_at_skips_what_it_cannot_confirm(
         app.GetOpenDocumentByName = lambda name, doc=doc: doc
         io_mod._close_other_document_at(_FakeAdapter(model, app), target)
         assert app.closed == []
+
+
+# ---- a save is judged by SolidWorks' answer, not by the file being there -----------
+
+
+class _Dirty(_FakeModel):
+    """A document with unsaved changes whose saves do what ``answer`` says."""
+
+    def __init__(
+        self, path: str, answer: Any = False, code: int = 0, dirty: bool = True
+    ) -> None:
+        super().__init__(path)
+        self.answer, self.code, self.dirty = answer, code, dirty
+        self.writes = b""
+
+    def GetSaveFlag(self) -> bool:
+        """Whether the document has unsaved changes."""
+        return self.dirty
+
+    def GetTitle(self) -> str:
+        """The document's title."""
+        return "bracket"
+
+    def Save3(self, options: int, errors: Any, warnings: Any) -> Any:
+        """Answer as told, setting the error bits like SolidWorks does."""
+        self.save3_calls += 1
+        errors.value = self.code
+        if self.writes:
+            Path(self._path).write_bytes(self.writes)
+        return self.answer
+
+
+def _part(tmp_path: Path, name: str = "bracket.sldprt") -> Path:
+    part = tmp_path / name
+    part.write_bytes(b"OLD")
+    return part
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("own_path", [False, True])
+@pytest.mark.parametrize(
+    ("answer", "code", "reason"),
+    [
+        (False, 2, r"Save3 error 2: the file is read-only"),
+        (True, 16, r"Save3 error 16: the file is locked"),
+        (False, 0, r"Save3 returned False"),
+    ],
+)
+async def test_a_refused_save_is_an_error(
+    tmp_path: Path, own_path: bool, answer: Any, code: int, reason: str
+) -> None:
+    """The file from an earlier save is no proof of this one."""
+    part = _part(tmp_path)
+    model = _Dirty(str(part), answer, code)
+
+    result = await _mixin_for(_FakeAdapter(model, _FakeApp())).save_file(
+        str(part) if own_path else None
+    )
+
+    assert not result.is_success
+    assert "Failed to save file" in result.error and reason in result.error
+    assert part.read_bytes() == b"OLD"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("answer", [False, None, 0])
+async def test_a_good_save_with_an_odd_answer_is_not_a_failure(
+    tmp_path: Path, answer: Any
+) -> None:
+    """Nothing left to save, or a file that changed, proves the save."""
+    part = _part(tmp_path)
+    clean = _Dirty(str(part), answer, dirty=False)
+    written = _Dirty(str(part), answer)
+    written.writes = b"NEW GEOMETRY"
+
+    for model in (clean, written):
+        result = await _mixin_for(_FakeAdapter(model, _FakeApp())).save_file()
+        assert result.is_success, result.error
+    assert part.read_bytes() == b"NEW GEOMETRY"
+
+
+@pytest.mark.asyncio
+async def test_a_document_never_saved_has_nowhere_to_go(tmp_path: Path) -> None:
+    model = _Dirty("", True)
+
+    result = await _mixin_for(_FakeAdapter(model, _FakeApp())).save_file()
+
+    assert not result.is_success
+    assert "has never been saved" in result.error and "save_as" in result.error
+    assert model.save3_calls == 0
+
+
+@pytest.mark.asyncio
+async def test_a_save_that_leaves_no_file_is_an_error(tmp_path: Path) -> None:
+    model = _Dirty(str(tmp_path / "gone.sldprt"), True)
+
+    result = await _mixin_for(_FakeAdapter(model, _FakeApp())).save_file()
+
+    assert not result.is_success and "File not written after save" in result.error
+
+
+@pytest.mark.asyncio
+async def test_save_as_needs_more_than_an_old_file_at_the_target(
+    tmp_path: Path,
+) -> None:
+    """A success code with the earlier file untouched and the document unmoved."""
+    part, target = _part(tmp_path), _part(tmp_path, "other.sldprt")
+
+    class _SaysYes(_FakeModel):
+        def SaveAs3(self, path: str, version: int, options: int) -> int:
+            """Report success (0) and write nothing."""
+            return 0
+
+    result = await _mixin_for(_FakeAdapter(_SaysYes(str(part)), _FakeApp())).save_file(
+        str(target)
+    )
+
+    assert not result.is_success and "still holds the earlier file" in result.error
+
+
+@pytest.mark.asyncio
+async def test_save_as_that_moved_the_document_is_a_success(tmp_path: Path) -> None:
+    """A failure code is overruled only by a written file the document lives in."""
+    part, target = _part(tmp_path), tmp_path / "copy.sldprt"
+
+    class _Odd(_FakeModel):
+        moves = True
+
+        def SaveAs3(self, path: str, version: int, options: int) -> int:
+            """Write the file, answer with a code."""
+            Path(path).write_bytes(b"saved-as geometry")
+            if self.moves:
+                self._path = path
+            return 1
+
+    moved = await _mixin_for(_FakeAdapter(_Odd(str(part)), _FakeApp())).save_file(
+        str(target)
+    )
+    unmoved = _Odd(str(part))
+    unmoved.moves = False
+    refused = await _mixin_for(_FakeAdapter(unmoved, _FakeApp())).save_file(
+        str(tmp_path / "third.sldprt")
+    )
+
+    assert moved.is_success, moved.error
+    assert not refused.is_success
+    assert "SaveAs3 error 1: general save error" in refused.error
+
+
+@pytest.mark.asyncio
+async def test_save_as_refuses_a_target_open_with_unsaved_changes(
+    tmp_path: Path,
+) -> None:
+    """Closing that document would lose its edits."""
+    part, target = _part(tmp_path), _part(tmp_path, "b.sldprt")
+    holder = _OpenDoc(str(target), "b.sldprt")
+    holder.GetSaveFlag = lambda: True  # type: ignore[attr-defined]
+    model, app = _FakeModel(str(part)), _FakeApp(holder)
+
+    refused = await _mixin_for(_FakeAdapter(model, app)).save_file(str(target))
+
+    assert not refused.is_success and "with unsaved changes" in refused.error
+    assert app.closed == [] and model.save_as3_calls == []
+    assert target.read_bytes() == b"OLD"
+
+    holder.GetSaveFlag = lambda: False  # type: ignore[attr-defined]
+    saved = await _mixin_for(_FakeAdapter(model, app)).save_file(str(target))
+    assert saved.is_success, saved.error
+    assert app.closed == ["b.sldprt"]
+
+
+# ---- close_model(save=True) --------------------------------------------------------
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("saved_before", [True, False])
+async def test_close_model_keeps_a_document_it_could_not_save(
+    tmp_path: Path, saved_before: bool
+) -> None:
+    path = str(_part(tmp_path)) if saved_before else ""
+    model, app = _Dirty(path, False, 2), _FakeApp()
+    adapter = _FakeAdapter(model, app)
+
+    result = await _mixin_for(adapter).close_model(save=True)
+
+    assert not result.is_success
+    assert app.closed == [] and adapter.currentModel is model
+
+
+@pytest.mark.asyncio
+async def test_close_model_saves_then_closes(tmp_path: Path) -> None:
+    order: list[str] = []
+    model, app = _Dirty(str(_part(tmp_path)), True), _FakeApp()
+    real_save, real_close = model.Save3, app.CloseDoc
+    model.Save3 = lambda *a: order.append("save") or real_save(*a)  # type: ignore[method-assign]
+    app.CloseDoc = lambda name: order.append("close") or real_close(name)  # type: ignore[method-assign]
+    adapter = _FakeAdapter(model, app)
+
+    result = await _mixin_for(adapter).close_model(save=True)
+
+    assert result.is_success, result.error
+    assert order == ["save", "close"] and adapter.currentModel is None
+    assert app.closed == ["bracket"]

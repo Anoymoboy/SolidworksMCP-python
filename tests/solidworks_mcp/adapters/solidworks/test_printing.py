@@ -235,3 +235,28 @@ async def test_refusals(drawing: _Mixin, tmp_path: Path) -> None:
     assert "did not write" in (silent.error or "")
     assert "gave no print specification" in (no_spec.error or "")
     assert nothing.error == "No active model"
+
+
+def test_print_request_only_writes_print_files(tmp_path: Path) -> None:
+    notes = tmp_path / "notes.txt"
+    with pytest.raises(ValueError, match=r"output_file must end in \.pdf or \.xps"):
+        pr.print_request(None, "all", 1, str(notes))
+    assert pr.print_request(None, "all", 1, str(tmp_path / "a.XPS"))["output_file"]
+
+
+@pytest.mark.asyncio
+async def test_an_earlier_print_survives_a_failed_one(
+    drawing: _Mixin, tmp_path: Path
+) -> None:
+    out = tmp_path / "plate.pdf"
+    out.write_bytes(b"last good")
+    drawing.currentModel.silent = True
+
+    failed = await drawing.print_document("PDF", "all", 1, str(out))
+    kept = out.read_bytes()
+    drawing.currentModel.silent = False
+    printed = await drawing.print_document("PDF", "all", 1, str(out))
+
+    assert "did not write" in (failed.error or "") and kept == b"last good"
+    assert printed.data["replaced_existing"] is True and printed.data["pages"] == 3
+    assert [p.name for p in tmp_path.iterdir()] == ["plate.pdf"]

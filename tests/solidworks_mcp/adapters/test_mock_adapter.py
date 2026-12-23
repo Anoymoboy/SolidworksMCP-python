@@ -2319,3 +2319,26 @@ async def test_parabola_length_and_registry():
     # Rotate, translate and take only the half from an endpoint to the apex.
     half = await adapter.add_parabola(13, 4, 3, 4, 13, 24, 3, 4)
     assert half.data["length_mm"] == pytest.approx(22.956, abs=0.001)
+
+
+@pytest.mark.asyncio
+async def test_the_mock_refuses_the_same_export_targets(tmp_path) -> None:
+    """A wrong extension or view fails on the mock as it does on SolidWorks."""
+    adapter = MockSolidWorksAdapter({})
+    await adapter.connect()
+    await adapter.create_part("arm")
+    out = str(tmp_path / "a.png")
+
+    wrong_file = await adapter.export_file(str(tmp_path / "a.sldprt"), "step")
+    wrong_image = await adapter.export_image({"file_path": str(tmp_path / "a.docx")})
+    wrong_view = await adapter.export_image(
+        {"file_path": out, "view_orientation": "sideways"}
+    )
+    await adapter.export_image({"file_path": out})
+    again = await adapter.export_image({"file_path": out})
+
+    assert "must end in .step or .stp" in wrong_file.error
+    assert "must end in .png" in wrong_image.error
+    assert "view_orientation must be one of" in wrong_view.error
+    assert again.data["replaced_existing"] is True
+    assert [p.name for p in tmp_path.iterdir()] == ["a.png"]

@@ -341,3 +341,25 @@ async def test_retain_and_diagnostics(adapter, step):
     result = await adapter.import_model(step, bodies=["Sheet"])
     assert result.data["body_names"] == ["Sheet"] and result.data["volume_mm3"] == 0
     doc.FeatureManager.InsertDeleteBody2.assert_called_with(False)
+
+
+@pytest.mark.asyncio
+async def test_a_failed_save_keeps_the_part_already_there(
+    adapter: _Mixin, step: str, tmp_path: Any
+) -> None:
+    target = tmp_path / "mine.sldprt"
+    target.write_bytes(b"mine")
+
+    def broken_save(path: str) -> bool:
+        target.write_bytes(b"half")
+        return False
+
+    adapter.swApp.doc.SaveAs = broken_save
+
+    failed = await adapter.import_model(step, str(target))
+    kept = target.read_bytes()
+    adapter.swApp.doc.SaveAs = lambda path: target.write_bytes(b"import") > 0
+    saved = await adapter.import_model(step, str(target))
+
+    assert "did not save the import" in (failed.error or "") and kept == b"mine"
+    assert saved.data["saved_as"] == str(target) and target.read_bytes() == b"import"

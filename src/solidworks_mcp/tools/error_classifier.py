@@ -94,6 +94,35 @@ DEFAULT_RULES: tuple[ErrorRule, ...] = (
         hint="Activate a saved assembly. Check the connector configuration and route sketch before retrying.",
     ),
     ErrorRule(
+        INVALID_INPUT,
+        "The file at that path was left as it was. Give a path with the right "
+        "extension that no other program has open.",
+        patterns=(
+            r"must end in \..*nothing was written",
+            r"was not replaced: (close it|give another path)",
+        ),
+    ),
+    ErrorRule(
+        INVALID_INPUT,
+        "The active document is the one pictured or copied; check it with "
+        "get_model_info, then open or activate the one you mean.",
+        patterns=(r"model_path .* is not the active document",),
+    ),
+    ErrorRule(
+        error_type="save_failed",
+        hint=(
+            "Nothing was written and the document is still open with its changes. "
+            "For a read-only, locked or never-saved file give save_as a new path; "
+            "for a document open with unsaved changes at that path, save or close "
+            "it first."
+        ),
+        patterns=(
+            r"SolidWorks did not write .* \(Save3 ",
+            r"has never been saved, so it has no file",
+            r"is open in SolidWorks with unsaved changes",
+        ),
+    ),
+    ErrorRule(
         "option_failed",
         "Read get_solidworks_options before retrying. Earlier changes remain set.",
         patterns=(r"SolidWorks option \w+ (?:failed|returned)",),

@@ -171,3 +171,11 @@ def test_image_size_reads_headers(tmp_path, content, expected) -> None:
 def test_image_size_of_bmp_and_missing_file(tmp_path) -> None:
     assert bitmap.image_size(_bmp(tmp_path / "in.bmp", top_down=True)) == (2, 2)
     assert bitmap.image_size(tmp_path / "missing.png") is None
+
+
+def test_checked_view() -> None:
+    assert bitmap.checked_view(None) == "current"
+    assert bitmap.checked_view(" ISO ") == "isometric"
+    assert bitmap.checked_view("Front") == "front"
+    with pytest.raises(ValueError, match="view_orientation must be one of: front"):
+        bitmap.checked_view("sideways")

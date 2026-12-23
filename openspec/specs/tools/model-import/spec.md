@@ -7,13 +7,14 @@ Parasolid) as SOLIDWORKS documents with real geometry, read back.
 ## Requirements
 ### Requirement: Neutral files are imported
 The server SHALL register `import_model` (`file_path`, optional
-`save_as`). It SHALL open the file as a part or assembly with real
+`save_as` and `overwrite`). It SHALL open the file as a part or assembly with real
 geometry, make it active, and reply with its `document_type`,
 `solid_body_count`, `volume_mm3` and `bounding_box_mm`, and the
 SOLIDWORKS file written when `save_as` is given. A missing file, an
 unsupported extension, a `save_as` of the wrong kind, and an import that
-yields no geometry SHALL be errors; the user's 3D Interconnect setting
-SHALL be left as it was.
+yields no geometry SHALL be errors; so SHALL a `save_as` that exists
+without `overwrite`, before anything is opened. The user's 3D
+Interconnect setting SHALL be left as it was.
 
 #### Scenario: A STEP file round trip
 - **WHEN** a 60 x 40 x 10 mm block is exported with `export_step`, closed,
@@ -32,11 +33,12 @@ names and errors.
 
 ### Requirement: DXF and DWG files import as a part sketch
 The server SHALL register `import_dxf` (`file_path` .dxf or .dwg, `unit` mm,
-cm, m, in or ft, optional `save_as` .sldprt). It SHALL make a new part with
+cm, m, in or ft, optional `save_as` .sldprt and `overwrite`). It SHALL make a new part with
 the file's geometry in a sketch, read back as segment counts by kind and
 the sketch's width and height in mm, and leave the sketch selected so
 `create_extrusion` uses it. Another extension, an unknown unit, a missing
-file and an import with no sketch SHALL be errors. Every adapter layer
+file, an import with no sketch and a `save_as` that exists without
+`overwrite` SHALL be errors. Every adapter layer
 SHALL expose it.
 
 #### Scenario: A plate profile

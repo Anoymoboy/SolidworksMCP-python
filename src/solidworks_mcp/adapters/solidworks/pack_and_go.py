@@ -62,23 +62,19 @@ def outside(refs: list[tuple[str, str]], out_dir: str) -> list[str]:
 # ---- COM side ---------------------------------------------------------------------
 
 
-def _refs(adapter: Any, app: Any, path: str) -> list[tuple[str, str]]:
-    raw = adapter._attempt(
-        lambda: app.GetDocumentDependencies2(path, False, False, False), default=None
-    )
-    return pairs(raw)
+def _refs(app: Any, path: str) -> list[tuple[str, str]]:
+    """A file's direct references. A failed call raises: it is not "none"."""
+    return pairs(app.GetDocumentDependencies2(path, False, False, False))
 
 
-def _walk(
-    adapter: Any, app: Any, source: str
-) -> tuple[list[str], dict[str, list[str]]]:
+def _walk(app: Any, source: str) -> tuple[list[str], dict[str, list[str]]]:
     """Every file the source uses, in order, and each parent's direct references."""
     files, refs_of, queue = [source], {}, [source]
     while queue:
         doc = queue.pop(0)
         if os.path.splitext(doc)[1].casefold() not in _PARENTS:
             continue
-        refs_of[doc] = [p for _, p in _refs(adapter, app, doc)]
+        refs_of[doc] = [p for _, p in _refs(app, doc)]
         for path in refs_of[doc]:
             if not any(same(path, f) for f in files):
                 files.append(path)
@@ -106,11 +102,18 @@ def pack(adapter: Any, source: str, out_dir: str) -> dict[str, Any]:
     """Copy ``source`` and its files into ``out_dir`` and repoint the copies.
 
     Raises:
-        RuntimeError: For missing or unsaved files, a reference SOLIDWORKS
-            did not repoint, or a copy that still points outside the folder.
+        RuntimeError: For missing or unsaved files, an assembly SOLIDWORKS
+            lists no references for, a target that is one of the originals, a
+            reference it did not repoint, or a copy that still points outside
+            the folder.
     """
     app = _app(adapter)
-    files, refs_of = _walk(adapter, app, source)
+    files, refs_of = _walk(app, source)
+    if not refs_of.get(source):
+        raise RuntimeError(
+            f"SOLIDWORKS listed no files that {source} uses, so nothing was copied: "
+            "the copy would open without its parts. Check it with list_references."
+        )
     missing = [p for p in files if not os.path.exists(p)]
     if missing:
         raise RuntimeError(
@@ -124,6 +127,12 @@ def pack(adapter: Any, source: str, out_dir: str) -> dict[str, Any]:
             "Save these first; Pack and Go copies files as saved: " + ", ".join(unsaved)
         )
     plan = target_names(files, out_dir)
+    own = [copy for copy in plan.values() if any(same(copy, f) for f in files)]
+    if own:
+        raise RuntimeError(
+            "target_dir holds files this assembly uses, which the copy would "
+            f"replace; choose another folder: {', '.join(own)}."
+        )
     os.makedirs(out_dir, exist_ok=True)
     for path, copy in plan.items():
         shutil.copy2(path, copy)
@@ -144,7 +153,12 @@ def pack(adapter: Any, source: str, out_dir: str) -> dict[str, Any]:
             relinked += 1
     checked, masked = 0, []
     for doc in refs_of:
-        refs = _refs(adapter, app, plan[doc])
+        refs = _refs(app, plan[doc])
+        if refs_of[doc] and not refs:
+            raise RuntimeError(
+                f"The copy {plan[doc]} lists no references, but {doc} does; the "
+                "copy could not be checked."
+            )
         stray = []
         for path in outside(refs, out_dir):
             if any(same(path, o) for o in opened):

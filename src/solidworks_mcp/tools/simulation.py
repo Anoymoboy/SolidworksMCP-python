@@ -2615,7 +2615,8 @@ async def register_simulation_tools(
         saves it and makes it the active document. Then `create_study` on the copy
         (`body_treatment` 'solid'). Face ids from `list_faces` on the original do
         not carry over: list the faces again. Needs: an open part. Changes: writes
-        the .x_t and .sldprt and opens the copy. Returns: `data` with `path`,
+        the .x_t and .sldprt, replacing earlier ones of those names, and opens the
+        copy. Returns: `data` with `path`,
         `parasolid_path`, `material` and `volume_mm3` (`original`, `copy`; they
         must match).
 
