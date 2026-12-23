@@ -558,3 +558,26 @@ def test_compute_readiness_with_credentials(monkeypatch, tmp_path) -> None:
     )
     assert result["readiness_provider_configured"] is True
     assert result["readiness_db_ready"] is True
+
+
+def test_short_texts_do_not_lock_a_session(monkeypatch, tmp_path) -> None:
+    """Text is stored before the state is built, so the state must accept it."""
+    monkeypatch.setattr(session_service, "ensure_preview_dir", lambda: tmp_path)
+    db_path = tmp_path / "db.sqlite3"
+
+    session_service.update_ui_preferences(
+        "s1",
+        assumptions_text="PLA",
+        model_provider="openai",
+        model_name="a:",
+        local_endpoint="x",
+        db_path=db_path,
+    )
+    session_service.approve_design_brief("s1", "cup", db_path=db_path)
+    state = session_service.build_dashboard_state("s1", db_path=db_path)
+
+    assert state["assumptions_text"] == "PLA"
+    assert state["model_name"] == "a:"
+    assert state["local_endpoint"] == "x"
+    assert state["user_goal"] == "cup"
+    assert state["normalized_brief"] == "cup"

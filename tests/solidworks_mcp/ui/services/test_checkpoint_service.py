@@ -822,3 +822,12 @@ async def test_check_interference_requires_an_object_payload() -> None:
             "check_interference",
         )
     adapter.check_interference.assert_not_called()
+
+
+def test_checkpoint_scripts_stay_in_their_folder() -> None:
+    script = service._checkpoint_script_path("s1", 1)
+    assert script.parent == Path(".solidworks_mcp") / "checkpoint_scripts" / "s1"
+
+    for session_id in ("../../../elsewhere", str(Path.cwd())):
+        with pytest.raises(ValueError, match="letters, digits, dashes"):
+            service._checkpoint_script_path(session_id, 1)

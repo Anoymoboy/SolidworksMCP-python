@@ -152,6 +152,9 @@ class LocalLLMConfig(BaseModel):
     service_model: str = Field(default="local:gemma4:e4b")
     api_key: str = Field(
         default="local",
+        # The config is echoed in API responses and may be logged; the key is not.
+        exclude=True,
+        repr=False,
         description="API key sent to Ollama (ignored by Ollama but required by OpenAI client)",
     )
 

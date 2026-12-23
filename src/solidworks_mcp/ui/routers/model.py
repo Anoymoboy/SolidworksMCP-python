@@ -7,6 +7,7 @@ from typing import Any
 from fastapi import APIRouter
 from pydantic import BaseModel, field_validator
 
+from ..schemas import SafeIdentifier
 from ..services import (
     DEFAULT_SESSION_ID,
     connect_target_model,
@@ -28,7 +29,7 @@ class UploadedFilePayload(BaseModel):
 class ConnectTargetModelRequest(BaseModel):
     """Request payload for attaching an active SolidWorks target model."""
 
-    session_id: str = DEFAULT_SESSION_ID
+    session_id: SafeIdentifier = DEFAULT_SESSION_ID
     model_path: str | None = None
     uploaded_files: list[UploadedFilePayload] | None = None
     feature_target_text: str | None = None
@@ -45,7 +46,7 @@ class ConnectTargetModelRequest(BaseModel):
 class OpenTargetModelRequest(BaseModel):
     """Request payload for opening a target model by file path."""
 
-    session_id: str = DEFAULT_SESSION_ID
+    session_id: SafeIdentifier = DEFAULT_SESSION_ID
     model_path: str | None = None
     feature_target_text: str | None = None
 

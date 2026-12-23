@@ -90,3 +90,39 @@ def test_setup_logging_file_and_audit(tmp_path: Path):
     audit.info("audit event", audit_type="security")
 
     assert (tmp_path / "logs").exists()
+
+
+def test_tracebacks_do_not_print_variable_values(
+    tmp_path: Path, monkeypatch, capsys
+) -> None:
+    """No sink prints the value of a variable, such as a key, in a traceback."""
+    from functools import partial
+
+    from solidworks_mcp.utils import logging as logging_mod
+
+    logger = logging_mod.logger
+    # An earlier test may have replaced add() on the shared logger.
+    monkeypatch.setattr(logger, "add", partial(type(logger).add, logger))
+    log_file = tmp_path / "app.log"
+    setup_logging(
+        SimpleNamespace(log_level="INFO", log_file=log_file, enable_audit_logging=True)
+    )
+
+    def call(api_key: str) -> None:
+        raise RuntimeError(f"failed for {len(api_key)}")
+
+    try:
+        call("-".join(["FAKE", "KEY", "PROBE"]))
+    except RuntimeError:
+        get_audit_logger().bind(audit_type="security").exception("call failed")
+    finally:
+        logger.remove()
+
+    outputs = {
+        "stderr": capsys.readouterr().err,
+        "file": log_file.read_text(encoding="utf-8"),
+        "audit": (tmp_path / "audit.log").read_text(encoding="utf-8"),
+    }
+    for name, output in outputs.items():
+        assert "RuntimeError" in output, name
+        assert "FAKE-KEY-PROBE" not in output, name

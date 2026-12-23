@@ -5,8 +5,9 @@ from __future__ import annotations
 from typing import Any
 
 from fastapi import APIRouter
-from pydantic import BaseModel
+from pydantic import BaseModel, field_validator
 
+from ..schemas import SafeIdentifier
 from ..services import DEFAULT_SESSION_ID, fetch_docs_context, ingest_reference_source
 
 router = APIRouter()
@@ -15,18 +16,26 @@ router = APIRouter()
 class DocsContextRequest(BaseModel):
     """Request payload for docs-context refresh."""
 
-    session_id: str = DEFAULT_SESSION_ID
+    session_id: SafeIdentifier = DEFAULT_SESSION_ID
     query: str = "SolidWorks MCP endpoints"
 
 
 class RagIngestRequest(BaseModel):
     """Request payload for BYO retrieval ingestion from a local path or URL."""
 
-    session_id: str = DEFAULT_SESSION_ID
+    session_id: SafeIdentifier = DEFAULT_SESSION_ID
     source_path: str
-    namespace: str = "engineering-reference"
+    namespace: SafeIdentifier = "engineering-reference"
     chunk_size: int = 1200
     overlap: int = 200
+
+    @field_validator("namespace", mode="before")
+    @classmethod
+    def _blank_namespace_is_the_default(cls, v: object) -> object:
+        """Treat a cleared namespace box as the default namespace."""
+        if isinstance(v, str) and not v.strip():
+            return "engineering-reference"
+        return v
 
 
 @router.post("/api/ui/docs/context")

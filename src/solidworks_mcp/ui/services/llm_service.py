@@ -357,9 +357,8 @@ def _build_agent_model(model_name: str, local_endpoint: str | None = None) -> An
         )
         provider = OpenAIProvider(
             base_url=resolved_endpoint,
-            api_key=os.getenv("LOCAL_OPENAI_API_KEY")
-            or os.getenv("OPENAI_API_KEY")
-            or "local",
+            # Never OPENAI_API_KEY: this endpoint is not OpenAI.
+            api_key=os.getenv("LOCAL_OPENAI_API_KEY") or "local",
         )
         return OpenAIChatModel(model_name.split(":", 1)[1], provider=provider)
 
