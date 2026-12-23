@@ -2106,8 +2106,8 @@ Measured on SOLIDWORKS 2025 with a 60 x 40 x 10 mm plate and a 10 mm hole
   arithmetic. It holds for model and projected views; a **detail view's
   transform (and its `Position`) has its own origin**, not the sheet's.
 - **A new drawing from the default template is 2:1 with no sheet format**
-  (`GetProperties2` `[0, 13, 2, 1, ...]`), and `create_drawing_view`'s
-  `scale` is not applied: set the sheet's scale.
+  (`GetProperties2` `[0, 13, 2, 1, ...]`), and a placed view follows the
+  sheet's scale until it is given its own (#74).
 - **`GetOutline` carries a margin** of about 4.3 mm on each side at 1:1 and
   2:1 but about 5.9 mm at 1:2 (it is not fixed), and a parent's outline
   grows once a section line is drawn in it: size a view from its model box
@@ -2135,8 +2135,9 @@ Measured on SOLIDWORKS 2025 with a 60 x 40 x 10 mm plate and a 10 mm hole
 - **Dimensions:** with the edges selected, `IModelDoc2.AddDimension2(x, y,
   0)` (sheet metres for the text): two parallel edges give their distance (`Type2` 2), a circle its
   diameter (`Type2` 6, prefix `<MOD-DIAM>`). `IModelDocExtension.AddDimension`
-  returned None. Read `GetDimension2(0).Value` (mm). A point off the part
-  selects nothing.
+  returned None. Read `GetDimension2(0).SystemValue` (metres, radians);
+  `Value` is in document units, so it is mm only in a mm document. A point
+  off the part selects nothing.
 - **`AutoDimension(1, 1, 1, 1, 1)`** with the view active returns 1 and adds
   baseline dimensions (30, 20, 40 on the plate).
 - **`AddHoleCallout2(x, y, 0)`** on a selected hole edge works on a plain cut
@@ -2148,6 +2149,10 @@ Measured on SOLIDWORKS 2025 with a 60 x 40 x 10 mm plate and a 10 mm hole
   loads the A-size format whatever the paper. Custom (12) needs a format
   file. Read back with `ISheet.GetProperties2()` (flagged as a method):
   `[size, format, s1, s2, first_angle, width_m, height_m, ...]`.
+- **Note text height:** `IAnnotation.GetTextFormat(0)`, set `CharHeight`
+  (metres) on it and hand it back with `SetTextFormat(0, False, format)`.
+  `INote.SetTextFormat` takes two arguments, the second the format object: a
+  height passed there fails.
 - **Title block (standard formats):** notes read the drawing's `$PRP:`
   `DrawnBy`, `DrawnDate`, `CheckedBy`, `CheckedDate`, `EngineeringApproval`,
   `EngAppDate`, `CompanyName`, `Revision` (and others), and the model's
@@ -2715,9 +2720,10 @@ Measured on SOLIDWORKS 2025 (`spikes/drawings/probe_break_crop.py`,
   (`IView.Position`), not absolute sheet or model coordinates. Then select
   the view and call `IDrawingDoc.BreakView`; `IsBroken` reads True and the
   outline shrinks by the removed sheet length less a 10 mm gap.
-- Crop: sketch a closed profile in the active view (sheet coordinates),
-  select it, `IView.Crop2(False, False, 0)`; `IsCropped` reads True. The
-  view's `GetOutline` does not change, so it cannot confirm the crop.
+- Crop: sketch a closed profile in the active view (the view's sketch
+  coordinates and model lengths, #110, not sheet coordinates), select it,
+  `IView.Crop2(False, False, 0)`; `IsCropped` reads True. The view's
+  `GetOutline` does not change, so neither says where the crop landed.
 - Centerlines: select the view, `IDrawingDoc.InsertCenterLine2`;
   `IView.GetCenterLineCount` counts them. `ICenterLine` has no coordinates.
 

@@ -14,6 +14,7 @@ from pydantic import Field, field_validator
 
 from ..adapters.base import SolidWorksAdapter
 from ..adapters.solidworks.documentation import feature_names
+from ..adapters.solidworks.drawing_standard import check_file_name
 from .input_compat import CompatInput
 from .tool_boundary import (
     normalize_input,
@@ -21,6 +22,17 @@ from .tool_boundary import (
     require_success,
     with_tool_boundary,
 )
+
+
+def _both_or_neither(**pair: Any) -> None:
+    """Refuse one half of a pair that is only used together.
+
+    Raises:
+        ValueError: Naming the missing half.
+    """
+    missing = [name for name, value in pair.items() if value in (None, "")]
+    if len(missing) == 1:
+        raise ValueError(f"Give {' and '.join(pair)} together; {missing[0]} is missing")
 
 
 class InsertModelDimensionsInput(CompatInput):
@@ -91,7 +103,12 @@ class InsertBomTableInput(CompatInput):
         default=None,
         description="Table X on the sheet (mm); the sheet's BOM anchor when omitted",
     )
-    y_mm: float | None = Field(default=None, description="Table Y on the sheet (mm)")
+    y_mm: float | None = Field(
+        default=None, description="Table Y on the sheet (mm); goes with x_mm"
+    )
+
+    def model_post_init(self, __context: Any) -> None:
+        _both_or_neither(x_mm=self.x_mm, y_mm=self.y_mm)
 
 
 class AddGtolInput(CompatInput):
@@ -151,6 +168,12 @@ class AddGtolInput(CompatInput):
         description="Model dimension to attach to, e.g. 'D3@Sketch1' (see "
         "list_model_dimensions); the frame sits under its text",
     )
+
+    def model_post_init(self, __context: Any) -> None:
+        _both_or_neither(attach_x_mm=self.attach_x_mm, attach_y_mm=self.attach_y_mm)
+        _both_or_neither(
+            dimension_view=self.dimension_view, dimension_name=self.dimension_name
+        )
 
     def attach_point(self) -> tuple[float, float] | None:
         """The leader's attach point, when both coordinates are given."""
@@ -264,6 +287,10 @@ class GenerateDrawingPackageInput(CompatInput):
                 "model_path must be a part (.SLDPRT) or assembly (.SLDASM)"
             )
         return value
+
+    def model_post_init(self, __context: Any) -> None:
+        # The files' name: the number, or one made from the revision.
+        check_file_name(self.drawing_number or f"Rev{self.revision}")
 
 
 async def register_drawing_automation_tools(
@@ -537,8 +564,10 @@ async def register_drawing_automation_tools(
         default writes Description, Material and Weight into the model and saves it
         (turn off with `write_model_properties`). Returns: `data` with `scale`, `views`,
         `dimensions`, `overlap_check`, `title_block`, `drawing_path`, `pdf_path` and
-        `steps`. A remaining overlap makes the call an error carrying that data; for
-        long title-block text pass `title_block_text_height_mm` (e.g. 3).
+        `steps`. A remaining overlap, or a model or drawing that could not be saved,
+        makes the call an error carrying that data; any other step that failed is named
+        in the message and `failed_steps`. For long title-block text pass
+        `title_block_text_height_mm` (e.g. 3).
 
         Args:
             input_data: The drawing. `model_path` (.sldprt or .sldasm) is
@@ -577,11 +606,13 @@ async def register_drawing_automation_tools(
             result, context="Failed to create the standard drawing", with_data=True
         )
         data = result.data or {}
+        failed = ", ".join(data.get("failed_steps") or [])
         return {
             "status": "success",
             "message": (
                 f"Created {data.get('drawing_path')} at {data.get('scale')} "
                 f"with PDF {data.get('pdf_path')}"
+                + (f"; these steps failed (see steps): {failed}" if failed else "")
             ),
             "data": data,
             "execution_time": result.execution_time,

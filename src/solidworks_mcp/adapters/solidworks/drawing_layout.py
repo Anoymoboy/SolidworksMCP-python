@@ -107,6 +107,45 @@ def state(adapter: Any, found: Any) -> dict[str, Any]:
     }
 
 
+def scale_view(
+    adapter: Any, name: str, ratio: tuple[float, float] | None
+) -> dict[str, Any]:
+    """Give the view ``name`` its own scale (``None``: the sheet's), read back.
+
+    Raises:
+        LookupError: When the sheet has no such view.
+        RuntimeError: When the view does not read back at that scale.
+    """
+    found = _found(adapter, name)
+    if ratio is None:
+        adapter._attempt(lambda: setattr(found, "UseSheetScale", True))
+    else:
+        adapter._attempt(lambda: setattr(found, "UseSheetScale", False))
+        put_array(adapter, found, "ScaleRatio", list(ratio))
+    after = view_scale(adapter, name)
+    if ratio is None and not after["uses_sheet_scale"]:
+        raise RuntimeError(
+            f"SOLIDWORKS did not put view {name!r} back on the sheet scale."
+        )
+    if ratio is not None and after["scale"] != _dv.scale_text(*ratio):
+        raise RuntimeError(
+            f"SOLIDWORKS did not set view {name!r} to "
+            f"{_dv.scale_text(*ratio)}; it reads {after['scale']}."
+        )
+    return after
+
+
+def view_scale(adapter: Any, name: str) -> dict[str, Any]:
+    """The view ``name`` read back, with whether it follows the sheet's scale."""
+    found = _found(adapter, name)
+    return {
+        **state(adapter, found),
+        "uses_sheet_scale": bool(
+            adapter._attempt(lambda: found.UseSheetScale, default=False)
+        ),
+    }
+
+
 def sheet_centres(adapter: Any) -> dict[str, list[float] | None]:
     """Every view's centre on the sheet (sheet mm)."""
     return {
@@ -226,26 +265,6 @@ class SolidWorksDrawingLayoutMixin:
         except ValueError as exc:
             return _invalid(str(exc))
 
-        def _scale() -> dict[str, Any]:
-            found = _found(self, name)
-            if ratio is None:
-                self._attempt(lambda: setattr(found, "UseSheetScale", True))
-            else:
-                self._attempt(lambda: setattr(found, "UseSheetScale", False))
-                put_array(self, found, "ScaleRatio", list(ratio))
-            after = state(self, found)
-            sheet = bool(self._attempt(lambda: found.UseSheetScale, default=False))
-            if ratio is None and not sheet:
-                raise RuntimeError(
-                    f"SOLIDWORKS did not put view {name!r} back on the sheet scale."
-                )
-            if ratio is not None and after["scale"] != _dv.scale_text(*ratio):
-                raise RuntimeError(
-                    f"SOLIDWORKS did not set view {name!r} to "
-                    f"{_dv.scale_text(*ratio)}; it reads {after['scale']}."
-                )
-            return {**after, "uses_sheet_scale": sheet}
-
         return _dv.SolidWorksDrawingViewsMixin._drawing_op(
-            self, "set_view_scale", _scale
+            self, "set_view_scale", lambda: scale_view(self, name, ratio)
         )

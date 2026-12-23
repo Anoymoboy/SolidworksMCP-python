@@ -23,6 +23,7 @@ COM, unit-tested directly) and the COM side (the mixin).
 
 from __future__ import annotations
 
+import ntpath
 import os
 from typing import Any
 
@@ -179,7 +180,7 @@ def setup_arguments(
     width, height = float(current[5]), float(current[6])
     if "format_file" in request:
         fmt, file = FORMAT_FILE, request["format_file"]
-    elif paper == PAPER_SIZES["custom"]:
+    elif request.get("paper") == PAPER_SIZES["custom"]:
         fmt, file = NO_FORMAT, ""
         if "size_mm" in request:
             width, height = (v / 1000.0 for v in request["size_mm"])
@@ -279,9 +280,23 @@ def describe_sheet(props: list[float], template_name: Any) -> dict[str, Any]:
     }
 
 
-def sheet_mismatches(request: dict[str, Any], sheet: dict[str, Any]) -> list[str]:
-    """What the sheet does not read back as asked (empty when it does)."""
+def sheet_mismatches(
+    request: dict[str, Any], sheet: dict[str, Any], format_file: str = ""
+) -> list[str]:
+    """What the sheet does not read back as asked (empty when it does).
+
+    ``format_file`` is the format file the sheet was set up with, asked for or
+    kept: only its file name is compared, SOLIDWORKS may spell the folder its
+    own way.
+    """
     wrong = []
+    got_file = sheet["format_file"] or ""
+    if (
+        format_file
+        and ntpath.basename(got_file).casefold()
+        != ntpath.basename(format_file).casefold()
+    ):
+        wrong.append(f"format_file reads {got_file or 'none'}")
     if "paper" in request and "format_file" not in request:
         if (
             PAPER_SIZES.get(sheet["paper_size"].casefold().replace(" ", "-"))
@@ -634,7 +649,7 @@ class SolidWorksDrawingSheetMixin:
                 default=False,
             )
             after = read_sheet(self)["sheet"]
-            wrong = sheet_mismatches(request, after)
+            wrong = sheet_mismatches(request, after, args["format_file"])
             if not done or wrong:
                 raise RuntimeError(
                     "SOLIDWORKS did not set the sheet as asked"

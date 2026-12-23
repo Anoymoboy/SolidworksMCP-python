@@ -8088,15 +8088,24 @@ class MockSolidWorksAdapter(
                     f"{', '.join(sorted(_MOCK_NAMED_VIEWS))}."
                 ),
             )
+        from .solidworks import drawing_layout as _dl
+        from .solidworks import drawing_views as _dv
+
+        scale = data.get("scale")
+        try:
+            ratio = None if scale is None else _dl.scale_request(scale)
+        except ValueError as exc:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
 
         before = len(self._drawing_views)
         self._drawing_views.append(f"Drawing View{before + 1}")
         self._mock_view_sheet[self._drawing_views[-1]] = self._mock_current_sheet
-        self._mock_record_view(
+        raw = self._mock_record_view(
             self._drawing_views[-1],
             float(data.get("position_x", 100.0)),
             float(data.get("position_y", 150.0)),
             orientation=f"*{orientation.strip().title()}",
+            scale=ratio or (1.0, 1.0),
             model=str(model_path),
         )
         self._operation_count += 1
@@ -8111,6 +8120,10 @@ class MockSolidWorksAdapter(
                     "x": float(data.get("position_x", 100.0)),
                     "y": float(data.get("position_y", 150.0)),
                 },
+                "scale": raw["scale_decimal"],
+                "scale_ratio": _dv.scale_text(*raw["scale_ratio"]),
+                "uses_sheet_scale": ratio is None,
+                "scale_applied": None if scale is None else True,
                 "views_before": before,
                 "views_after": len(self._drawing_views),
             },
@@ -14062,6 +14075,12 @@ class MockSolidWorksAdapter(
             )
         stem = os.path.splitext(os.path.basename(model_path))[0]
         number = drawing_number or f"{stem.upper().replace(' ', '-')}-Rev{revision}-01"
+        from .solidworks.drawing_standard import check_file_name
+
+        try:
+            check_file_name(number)
+        except ValueError as exc:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
         out_dir = output_dir or os.path.dirname(model_path)
         views = {
             "Drawing View1": {"role": "front", "caption": "FRONT VIEW"},

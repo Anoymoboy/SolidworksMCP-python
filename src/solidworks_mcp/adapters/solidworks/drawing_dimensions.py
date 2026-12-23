@@ -11,7 +11,9 @@ Measured live on SOLIDWORKS 2025 (``spikes/drawings/probe_drawing_details.py``;
   dimensions go in its parent view.
 * ``IModelDoc2.AddDimension2(x, y, 0)`` dimensions what is selected: two
   parallel edges give their distance (``Type2`` 2), a circle its diameter (6).
-  The value is ``GetDimension2(0).Value`` in model units.
+  ``GetDimension2(0).Value`` is in document units, so the value reported in
+  mm or degrees comes from ``SystemValue`` (metres, radians) and ``Value`` is
+  only what the text shows.
 * ``IDrawingDoc.AutoDimension(entities, h_scheme, h_place, v_scheme, v_place)``
   with the view active adds baseline (or chain, ordinate) dimensions.
 * ``AddHoleCallout2(x, y, 0)`` on a selected hole edge works on a plain cut and
@@ -23,6 +25,7 @@ unit-tested directly) and the COM side (the mixin).
 
 from __future__ import annotations
 
+import math
 from typing import Any
 
 from . import drawing_views as _dv
@@ -192,8 +195,26 @@ def short_name(full: Any) -> str | None:
     return "@".join(str(full).split("@")[:2])
 
 
+def in_mm_or_degrees(kind: Any, system_value: Any) -> float | None:
+    """A dimension's ``SystemValue`` (metres, radians) in mm, or degrees for an angle.
+
+    Args:
+        kind: Its ``swDimensionType_e``.
+        system_value: The value, or None when SOLIDWORKS gave none.
+    """
+    if system_value is None:
+        return None
+    if DIMENSION_KINDS.get(kind) == "angle":
+        return round(math.degrees(system_value), 6)
+    return round(system_value * 1000.0, 6)
+
+
 def describe(view: str, raw: dict[str, Any]) -> dict[str, Any]:
-    """A dimension as the tools report it."""
+    """A dimension as the tools report it: ``value`` in mm or degrees.
+
+    ``raw["shown"]`` is the number the text shows, in document units; the value
+    when it is left out.
+    """
     kind = DIMENSION_KINDS.get(raw.get("type"), "other")
     value = raw.get("value")
     return {
@@ -202,7 +223,9 @@ def describe(view: str, raw: dict[str, Any]) -> dict[str, Any]:
         "kind": kind,
         "value": None if value is None else round(float(value), 6),
         "units": "deg" if kind == "angle" else "mm",
-        "text": dimension_text(raw.get("prefix"), value, raw.get("suffix")),
+        "text": dimension_text(
+            raw.get("prefix"), raw.get("shown", value), raw.get("suffix")
+        ),
         "driven": raw.get("driven") == 1,
     }
 
@@ -273,8 +296,6 @@ def nearest_edge(
     adapter: Any, found: Any, point: list[float]
 ) -> tuple[Any, float | None]:
     """The view's visible edge nearest a model point, and its distance (mm)."""
-    import math
-
     from .com_utils import flag
     from .io import _sw_type_info
 
@@ -299,7 +320,7 @@ def nearest_edge(
 
 
 def read_dimension(adapter: Any, display: Any) -> dict[str, Any]:
-    """What a display dimension shows, raw."""
+    """A display dimension, raw: ``value`` in mm or degrees, ``shown`` as drawn."""
     from .com_utils import flag
     from .io import _sw_type_info
 
@@ -307,9 +328,11 @@ def read_dimension(adapter: Any, display: Any) -> dict[str, Any]:
     flag(adapter, dd, "GetDimension2", "GetText")
     attempt = adapter._attempt
     dim = attempt(lambda: _sw_type_info.flagged(dd.GetDimension2(0), "IDimension"))
+    kind = attempt(lambda: int(dd.Type2))
     return {
-        "type": attempt(lambda: int(dd.Type2)),
-        "value": attempt(lambda: float(dim.Value)),
+        "type": kind,
+        "value": in_mm_or_degrees(kind, attempt(lambda: float(dim.SystemValue))),
+        "shown": attempt(lambda: float(dim.Value)),
         "full_name": attempt(lambda: str(dim.FullName)),
         "driven": attempt(lambda: int(dim.DrivenState)),
         "prefix": attempt(lambda: dd.GetText(1)),

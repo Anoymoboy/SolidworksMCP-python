@@ -2021,6 +2021,26 @@ async def test_mock_view_placement_accumulates_and_lists() -> None:
 
 
 @pytest.mark.asyncio
+async def test_mock_view_placement_applies_the_scale() -> None:
+    """A placed view reads back the scale asked for, or the sheet's 1:1."""
+    adapter = MockSolidWorksAdapter({})
+    await adapter.connect()
+    await adapter.create_drawing()
+    part = {"model_path": "C:/parts/a.sldprt", "orientation": "front"}
+
+    half = await adapter.create_drawing_view({**part, "scale": "1:2"})
+    plain = await adapter.create_drawing_view(part)
+    bad = await adapter.create_drawing_view({**part, "scale": "big"})
+    views = (await adapter.analyze_drawing_views()).data["views"]
+
+    assert (half.data["scale"], half.data["scale_ratio"]) == (0.5, "1:2")
+    assert half.data["scale_applied"] and not half.data["uses_sheet_scale"]
+    assert (plain.data["scale"], plain.data["uses_sheet_scale"]) == (1.0, True)
+    assert "scale must be a ratio" in (bad.error or "")
+    assert [v["scale"] for v in views] == ["1:2", "1:1"]
+
+
+@pytest.mark.asyncio
 async def test_mock_technical_drawing_adds_three_views() -> None:
     """create_technical_drawing lays out front, top and side."""
     adapter = MockSolidWorksAdapter({})
