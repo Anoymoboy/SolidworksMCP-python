@@ -103,6 +103,11 @@ def _coord(inp: dict[str, Any], *keys: str, default: float = 0.0) -> float:
     return default
 
 
+def _construction_arg(inp: dict[str, Any]) -> str:
+    """The extra argument for a construction entity; empty for any other."""
+    return ", construction=True" if inp.get("construction") else ""
+
+
 def _entity_id_from_output(output: dict[str, Any]) -> str | None:
     """Extract entity_id from an AdapterResult output dict."""
     data = output.get("data")
@@ -200,6 +205,7 @@ class _CodeGen:
         eid = _entity_id_from_output(out)
         var = self._var_for(eid, "line")
         args = f"{_fmt_num(x1)}, {_fmt_num(y1)}, {_fmt_num(x2)}, {_fmt_num(y2)}"
+        args += _construction_arg(inp)
         self._emit(f'{var} = require(await adapter.add_line({args}), "add_line")')
 
     def emit_add_centerline(self, inp: dict[str, Any], out: dict[str, Any]) -> None:
@@ -221,6 +227,7 @@ class _CodeGen:
         eid = _entity_id_from_output(out)
         var = self._var_for(eid, "circle")
         args = f"{_fmt_num(cx)}, {_fmt_num(cy)}, {_fmt_num(r)}"
+        args += _construction_arg(inp)
         self._emit(f'{var} = require(await adapter.add_circle({args}), "add_circle")')
 
     def emit_add_arc(self, inp: dict[str, Any], out: dict[str, Any]) -> None:
@@ -246,7 +253,8 @@ class _CodeGen:
         var = self._var_for(eid, "rect")
         args = f"{_fmt_num(x1)}, {_fmt_num(y1)}, {_fmt_num(x2)}, {_fmt_num(y2)}"
         self._emit(
-            f'{var} = require(await adapter.add_rectangle({args}), "add_rectangle")'
+            f"{var} = require(await adapter.add_rectangle({args}"
+            f'{_construction_arg(inp)}), "add_rectangle")'
         )
 
     def emit_add_spline(self, inp: dict[str, Any], out: dict[str, Any]) -> None:

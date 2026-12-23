@@ -1646,6 +1646,28 @@ class TestModelingInputValidation:
         with pytest.raises(Exception, match="depth must be positive"):
             CreateCutExtrudeInput(depth=0.0)
 
+    @pytest.mark.parametrize("thickness", [None, 0.0, -1.0])
+    def test_a_thin_revolve_needs_a_thickness(self, thickness) -> None:
+        """Without one it was built solid and still reported as thin."""
+        with pytest.raises(
+            ValueError, match="thin_feature needs a positive thin_thickness"
+        ):
+            CreateRevolveInput(
+                sketch_name="Sketch1",
+                axis_entity="Line1",
+                angle=360,
+                thin_feature=True,
+                thin_thickness=thickness,
+            )
+        thin = CreateRevolveInput(
+            sketch_name="Sketch1",
+            axis_entity="Line1",
+            angle=360,
+            thin_feature=True,
+            thin_thickness=2.0,
+        )
+        assert thin.thin_thickness == 2.0
+
     def test_fillet_negative_radius_raises(self) -> None:
         """AddFilletInput rejects radius <= 0 (lines 366-367)."""
         from solidworks_mcp.tools.modeling import AddFilletInput
@@ -1742,6 +1764,73 @@ class TestModelingToolSuccessPaths:
         assert result["cut_extrude"]["direction_flipped"] is True
         assert result["cut_extrude"]["sketch_name"] == "Sketch2"
         assert "cut the other way" in result["message"]
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("name", ["Fillet3", ""])
+    async def test_add_fillet_gives_the_real_name_or_none(
+        self, mcp_server, mock_adapter, mock_config, name
+    ) -> None:
+        from solidworks_mcp.adapters.base import SolidWorksFeature
+        from solidworks_mcp.tools.modeling import register_modeling_tools
+
+        mock_adapter.add_fillet = AsyncMock(
+            return_value=AdapterResult(
+                status=AdapterResultStatus.SUCCESS,
+                data=SolidWorksFeature(name=name, type="Fillet"),
+            )
+        )
+        await register_modeling_tools(mcp_server, mock_adapter, mock_config)
+        tools = {t.name: t.fn for t in await mcp_server.list_tools()}
+
+        result = await tools["add_fillet"](input_data={"radius": 2.0})
+
+        assert result["fillet"]["name"] == (name or None)
+        assert result["message"] == (
+            f"Created fillet: {name or 'its name could not be read'}"
+        )
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("draft", [0.0, 5.0])
+    async def test_a_draft_and_an_end_condition_are_reported_as_built(
+        self, mcp_server, mock_adapter, mock_config, draft
+    ) -> None:
+        from solidworks_mcp.adapters.base import SolidWorksFeature
+        from solidworks_mcp.tools.modeling import register_modeling_tools
+
+        built = AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data=SolidWorksFeature(
+                name="F1",
+                type="Extrusion",
+                parameters={
+                    "end_condition": "ThroughAllBoth",
+                    "draft_outward": False if draft else None,
+                },
+            ),
+        )
+        mock_adapter.create_cut_extrude = AsyncMock(return_value=built)
+        mock_adapter.create_extrusion = AsyncMock(return_value=built)
+        await register_modeling_tools(mcp_server, mock_adapter, mock_config)
+        tools = {t.name: t.fn for t in await mcp_server.list_tools()}
+
+        cut = await tools["create_cut_extrude"](
+            {
+                "depth": 5,
+                "end_condition": "ThroughAll",
+                "both_directions": True,
+                "draft_angle": draft,
+            }
+        )
+        boss = await tools["create_extrusion"](
+            {"sketch_name": "Sketch1", "depth": 5, "draft_angle": draft}
+        )
+
+        assert cut["cut_extrude"]["end_condition"] == "ThroughAllBoth"
+        for reply in (cut["cut_extrude"], boss["extrusion"]):
+            assert reply.get("draft_angle") == (5.0 if draft else None)
+            assert reply.get("draft_outward", "absent") == (
+                False if draft else "absent"
+            )
 
     @pytest.mark.asyncio
     async def test_add_fillet_success(

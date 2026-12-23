@@ -26,14 +26,15 @@ of inertia in kg·m², whatever their `units` label says.
 
 | Sketch plane | Extrudes along | `select_face_edges` side facing that way |
 | --- | --- | --- |
-| Front | z | front (+Z) / back (-Z) |
-| Top | y | top (+Y) / bottom (-Y) |
-| Right | x | right (+X) / left (-X) |
+| Front (XY) | z | front (+Z) / back (-Z) |
+| Top (XZ) | y | top (+Y) / bottom (-Y) |
+| Right (YZ) | x | right (+X) / left (-X) |
 
 `verify_model`'s `bounding_box_mm` is [x, y, z] in these axes, so a
 100 x 60 rectangle on the Top plane extruded 10 mm is [100, 10, 60].
 
-Any plane name `create_reference_plane` returned works in `create_sketch`.
+Any plane name `create_reference_plane` returned works in `create_sketch`. A
+name that matches no plane is an error that lists the document's planes.
 
 ## Picking faces and edges
 
@@ -95,7 +96,9 @@ as a `"face:x,y,z"` spec: that one is in metres.
 
 Each sketch tool returns an `id` (e.g. "Line_1"). `add_sketch_constraint`,
 `add_sketch_dimension`, `sketch_mirror`, `sketch_offset` and the sketch
-patterns take these ids. `check_sketch_fully_defined` says whether the
-sketch still has free geometry. Use `fully_define_sketch` before `exit_sketch`
+patterns take these ids. A rectangle also returns `sides`: give
+`add_sketch_constraint` and `add_sketch_dimension` one of those four ids
+(`bottom`, `right`, `top`, `left`), as they take a single line.
+`check_sketch_fully_defined` says whether the sketch still has free geometry. Use `fully_define_sketch` before `exit_sketch`
 to infer relations and add dimensions from the origin. Review the result for
 unintended constraints. Set `dimensions` to false to add only relations.

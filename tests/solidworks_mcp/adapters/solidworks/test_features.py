@@ -420,26 +420,38 @@ def _make_sw2026_adapter(fillet3_return=1, last_feature=None):
     return adapter
 
 
-def test_add_fillet_sw2026_success_returns_default_name() -> None:
-    """SW 2026 path: FeatureFillet3 returns non-zero; name defaults to 'Fillet'
-    because IModelDoc2.FeatureFillet3 returns an int, not an IFeature."""
+def test_add_fillet_sw2026_success_returns_the_name_in_the_tree() -> None:
+    """FeatureFillet3 returns an int, so the new feature is read from the tree."""
     adapter = _make_sw2026_adapter(fillet3_return=1)
+    counts = [7, 8]
+    adapter.currentModel.FeatureManager.GetFeatureCount = lambda _top: counts.pop(0)
+    adapter.currentModel.FeatureByPositionReverse = lambda _i: SimpleNamespace(
+        Name="Fillet3"
+    )
 
     result = features._add_fillet_impl(adapter, 3.0, ["Edge<1>"])
 
     assert result.is_success
     assert result.data.type == "Fillet"
-    assert result.data.name == "Fillet"
+    assert result.data.name == "Fillet3"
+    assert result.data.id == "Fillet3"
 
 
-def test_add_fillet_sw2026_success_last_feature_none_uses_default_name() -> None:
-    """SW 2026 path: GetLastModifiedFeature returns None — fall back to 'Fillet'."""
+@pytest.mark.parametrize("count", [None, 1])
+def test_add_fillet_sw2026_does_not_invent_a_name(count) -> None:
+    """No readable new feature: an empty name, not a "Fillet" nothing resolves."""
     adapter = _make_sw2026_adapter(fillet3_return=1, last_feature=None)
+    counts = [count, count and count + 1]
+    adapter.currentModel.FeatureManager.GetFeatureCount = lambda _top: counts.pop(0)
+    # With the count unreadable, the last feature may be anything.
+    adapter.currentModel.FeatureByPositionReverse = lambda _i: (
+        None if count else SimpleNamespace(Name="Boss-Extrude1")
+    )
 
     result = features._add_fillet_impl(adapter, 2.0, ["Edge<1>"])
 
     assert result.is_success
-    assert result.data.name == "Fillet"
+    assert result.data.name == ""
     assert result.data.id == ""
 
 
@@ -530,8 +542,7 @@ def test_add_chamfer_passes_angle_and_flip(
 
 
 def test_add_fillet_sw33_also_uses_new_path() -> None:
-    """major=33 (SW 2025) hits the >= 33 branch; name defaults to 'Fillet'
-    because IModelDoc2.FeatureFillet3 returns int, not IFeature."""
+    """major=33 (SW 2025) hits the >= 33 branch, IModelDoc2.FeatureFillet3."""
     adapter = _FilletAdapterSW2026()
     adapter.swApp = SimpleNamespace(RevisionNumber="33.2.1")
     adapter.currentModel = SimpleNamespace(
@@ -545,7 +556,7 @@ def test_add_fillet_sw33_also_uses_new_path() -> None:
     result = features._add_fillet_impl(adapter, 1.5, ["Edge<1>"])
 
     assert result.is_success
-    assert result.data.name == "Fillet"
+    assert result.data.type == "Fillet"
 
 
 # ---------------------------------------------------------------------------
@@ -671,8 +682,9 @@ def test_rename_reports_a_refused_and_a_silently_dropped_rename() -> None:
 
 
 def _point_adapter(
-    *, selected=True, manager=True, counts=(5, 6)
+    *, selected=True, manager=True, counts=(5, 6), offset=0.0
 ) -> _FakeFeatureAdapter:
+    """No readable body; a point pick lands ``offset`` metres off in z."""
     adapter = _FakeFeatureAdapter()
     remaining = list(counts)
     feature_manager = SimpleNamespace(
@@ -685,6 +697,11 @@ def _point_adapter(
         EditRebuild3=lambda: True,
         FeatureManager=feature_manager if manager else None,
         Extension=SimpleNamespace(SelectByID2=lambda *_a: selected),
+        SelectionManager=SimpleNamespace(
+            GetSelectedObject6=lambda _index, _mark: SimpleNamespace(
+                GetClosestPointOn=lambda x, y, z: (x, y, z + offset, 0.0, 0.0)
+            )
+        ),
     )
     return adapter
 
@@ -708,6 +725,8 @@ def test_reference_point_input_rules() -> None:
     ("kwargs", "fragment"),
     [
         ({"selected": False}, "No edge found at (1, 2, 3) mm"),
+        # The view pick took an edge 12 mm in front of the point.
+        ({"offset": 0.012}, "No edge found at (1, 2, 3) mm"),
         ({"manager": False}, "Part has no FeatureManager"),
         ({"counts": (None, None)}, "could not be read"),
         ({"counts": (5, 5)}, "added no feature"),
@@ -729,6 +748,26 @@ def test_reference_point_along_curve_by_distance_succeeds() -> None:
 
     assert result.is_success, result.error
     assert result.data["distance_mm"] == 10.0
+
+
+def test_reference_point_takes_the_hidden_edge_at_the_point() -> None:
+    """The back edge is behind the front one, where a view pick stops."""
+    edges = _plate_edges()
+    adapter = _picking_adapter(edges=edges)
+    counts = [5, 6]
+    adapter.currentModel.FeatureManager = SimpleNamespace(
+        GetFeatureCount=lambda _top: counts.pop(0),
+        InsertReferencePoint=lambda *_a: object(),
+    )
+    adapter.currentModel.EditRebuild3 = lambda: True
+
+    result = features._create_reference_point_impl(
+        adapter, "along_curve", 20, 0, -6, 10.0, None
+    )
+
+    assert result.is_success, result.error
+    assert [e.name for e in edges if e.selected_with] == ["back-bottom"]
+    adapter.currentModel.Extension.SelectByID2.assert_not_called()
 
 
 # ---- null callout -----------------------------------------------------------
@@ -889,19 +928,35 @@ def test_revolve_angles_use_exact_radians(revision: str) -> None:
     assert args[9] == pytest.approx(math.pi / 2)  # Dir2Angle
 
 
-def test_revolve_on_sw2025_accepts_a_none_return() -> None:
-    """SW 2025's FeatureRevolve2 returns nothing even when it succeeds."""
+def _silent_revolve(counts: list[int | None]) -> AdapterResult:
+    """A revolve on SW 2025, which returns nothing whether or not it built."""
     from solidworks_mcp.adapters.base import RevolveParameters
 
     adapter = _versioned_adapter("33.0")
     adapter.currentModel = SimpleNamespace(
-        FeatureManager=SimpleNamespace(FeatureRevolve2=lambda *_a: None)
+        FeatureManager=SimpleNamespace(
+            FeatureRevolve2=lambda *_a: None,
+            GetFeatureCount=lambda _top: counts.pop(0),
+        ),
+        FeatureByPositionReverse=lambda _i: SimpleNamespace(Name="Revolve2"),
     )
+    return features._create_revolve_impl(adapter, RevolveParameters(angle=360.0))
 
-    result = features._create_revolve_impl(adapter, RevolveParameters(angle=360.0))
 
-    assert result.is_success
-    assert result.data.name == "Revolve-Auto"
+def test_revolve_on_sw2025_is_read_from_the_tree() -> None:
+    result = _silent_revolve([10, 11])
+
+    assert result.is_success, result.error
+    assert (result.data.name, result.data.id) == ("Revolve2", "Revolve2")
+
+
+@pytest.mark.parametrize("counts", [[10, 10], [None, 11], [10, None]])
+def test_revolve_on_sw2025_that_built_nothing_is_an_error(counts) -> None:
+    """It used to answer success with the made-up name "Revolve-Auto"."""
+    result = _silent_revolve(counts)
+
+    assert result.is_error
+    assert "Failed to create revolve feature" in (result.error or "")
 
 
 def _tree(*names: str):
@@ -1002,6 +1057,99 @@ def test_cut_extrude_version_and_end_condition_paths(
     assert result.data.parameters["direction_flipped"] is False
     assert len(args) == 27
     assert args[26] is revision.startswith("33")  # OptimizeGeometry
+
+
+@pytest.mark.parametrize(
+    ("params", "fragment"),
+    [
+        (
+            {"end_condition": "MidPlane"},
+            "Unsupported cut end_condition 'MidPlane'; use one of: Blind, "
+            "ThroughAll, ThroughAllBoth",
+        ),
+        ({"end_condition": "UpToNext"}, "Unsupported cut end_condition 'UpToNext'"),
+        ({"both_directions": True}, "needs end_condition 'ThroughAll'"),
+    ],
+)
+def test_a_cut_the_tool_cannot_make_is_refused(params, fragment) -> None:
+    """Each of these used to be a one-way blind cut reported as success."""
+    adapter, log = _cut_adapter_recording(
+        cut4=lambda _args: SimpleNamespace(Name="Cut-Extrude1"),
+        cut3=lambda _args: None,
+    )
+
+    result = features._create_cut_extrude_impl(
+        adapter, ExtrusionParameters(depth=5.0, **params)
+    )
+
+    assert fragment in (result.error or "")
+    assert log == []
+
+
+@pytest.mark.parametrize(
+    ("given", "both", "used"),
+    [
+        ("Blind", False, "Blind"),
+        ("", False, "Blind"),
+        ("through all", False, "ThroughAll"),
+        ("through_all", True, "ThroughAllBoth"),
+        ("Through-All-Both", False, "ThroughAllBoth"),
+    ],
+)
+def test_a_cut_reports_the_end_condition_it_used(given, both, used) -> None:
+    adapter, _log = _cut_adapter_recording(
+        cut4=lambda _args: SimpleNamespace(Name="Cut-Extrude1"),
+        cut3=lambda _args: None,
+    )
+
+    result = features._create_cut_extrude_impl(
+        adapter,
+        ExtrusionParameters(depth=5.0, end_condition=given, both_directions=both),
+    )
+
+    assert result.is_success, result.error
+    assert result.data.parameters["end_condition"] == used
+
+
+def _drafted_feature(drafted: bool = True, outward: Any = False) -> SimpleNamespace:
+    """A new extrusion or cut whose definition can be read back."""
+    return SimpleNamespace(
+        Name="Boss1",
+        GetDefinition=lambda: SimpleNamespace(
+            GetDraftWhileExtruding=lambda _forward: drafted,
+            GetDraftOutward=lambda _forward: outward,
+        ),
+        Select2=lambda _append, _mark: True,
+    )
+
+
+@pytest.mark.parametrize("draft", [0.0, 5.0])
+@pytest.mark.parametrize(
+    ("end_condition", "both"), [("Blind", False), ("ThroughAll", True)]
+)
+def test_a_cut_drafts_every_side_it_cuts(draft, end_condition, both) -> None:
+    """The angle does nothing without its switch, which used to stay off."""
+    adapter, log = _cut_adapter_recording(
+        cut4=lambda _args: _drafted_feature(), cut3=lambda _args: None
+    )
+
+    result = features._create_cut_extrude_impl(
+        adapter,
+        ExtrusionParameters(
+            depth=5.0,
+            draft_angle=draft,
+            end_condition=end_condition,
+            both_directions=both,
+        ),
+    )
+
+    assert result.is_success, result.error
+    (args,) = [entry[1] for entry in log if entry[0] == "FeatureCut4"]
+    on = draft != 0.0
+    assert (args[7], args[8]) == (on, on and both)  # Dchk1, Dchk2
+    assert args[11] == pytest.approx(math.radians(draft), abs=1e-6)  # Dang1
+    assert args[12] == pytest.approx(math.radians(draft) if both else 0.0, abs=1e-6)
+    assert result.data.parameters["draft_outward"] is (False if on else None)
 
 
 def _cut_adapter_recording(cut4, cut3):
@@ -1171,7 +1319,7 @@ def test_fillet_with_unparseable_version_and_unreadable_feature_name() -> None:
     result = features._add_fillet_impl(adapter, 2.0, ["Edge<1>"])
 
     assert result.is_success, result.error
-    assert result.data.name == "Fillet"
+    assert result.data.name == ""
 
 
 @pytest.mark.parametrize("percent", [0.0, 100.0, 150.0])
@@ -3095,6 +3243,64 @@ def test_solid_extrusion_honours_mid_plane(params: ExtrusionParameters) -> None:
     assert calls[0][3] == 6  # T1 = swEndCondMidPlane
     assert calls[0][5] == pytest.approx(0.012)  # total depth, split by SW
     assert result.data.parameters["end_condition"] == "MidPlane"
+
+
+#: Which extrusion call each build falls back to, and where its draft switch is.
+_EXTRUSION_CALLS = [
+    ("FeatureExtrusion3", {}, 7),
+    ("FeatureExtrusion2", {}, 7),
+    ("FeatureExtrusionThin2", {"thin_feature": True, "thin_thickness": 1.0}, 7),
+    ("FeatureExtruThin2", {"thin_feature": True, "thin_thickness": 1.0}, 2),
+]
+
+
+@pytest.mark.parametrize(("api", "thin", "switch"), _EXTRUSION_CALLS)
+@pytest.mark.parametrize("draft", [0.0, 5.0])
+def test_an_extrusion_turns_its_draft_on(api, thin, switch, draft) -> None:
+    """SolidWorks ignores the angle while the switch before it is False."""
+    calls: list[tuple] = []
+    adapter = _extrusion_adapter(
+        **{api: lambda *a: calls.append(a) or _drafted_feature(outward=True)}
+    )
+
+    result = features._create_extrusion_impl(
+        adapter, ExtrusionParameters(depth=5.0, draft_angle=draft, **thin)
+    )
+
+    assert result.is_success, result.error
+    assert calls[0][switch] is (draft != 0.0)
+    assert result.data.parameters["draft_outward"] is (True if draft else None)
+
+
+def test_an_extrusion_without_its_draft_is_removed() -> None:
+    adapter = _extrusion_adapter(
+        FeatureExtrusion3=lambda *_a: _drafted_feature(drafted=False)
+    )
+    deleted = Mock()
+    adapter.currentModel.ClearSelection2 = lambda _all: True
+    adapter.currentModel.EditDelete = deleted
+    adapter.currentModel.EditRebuild3 = lambda: True
+
+    result = features._create_extrusion_impl(
+        adapter, ExtrusionParameters(depth=5.0, draft_angle=5.0)
+    )
+
+    assert "without its 5 degree draft" in (result.error or "")
+    assert "add_draft" in (result.error or "")
+    deleted.assert_called_once_with()
+
+
+def test_a_draft_that_cannot_be_read_back_is_not_claimed() -> None:
+    adapter = _extrusion_adapter(
+        FeatureExtrusion3=lambda *_a: SimpleNamespace(Name="Boss1")
+    )
+
+    result = features._create_extrusion_impl(
+        adapter, ExtrusionParameters(depth=5.0, draft_angle=5.0)
+    )
+
+    assert result.is_success, result.error
+    assert result.data.parameters["draft_outward"] is None
 
 
 def test_legacy_solid_extrusion_also_honours_mid_plane() -> None:

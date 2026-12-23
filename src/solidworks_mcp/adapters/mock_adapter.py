@@ -64,7 +64,7 @@ from .solidworks.sheet_metal_forming import (
 )
 from .solidworks.sheet_metal_gauge import check_gauge_inputs
 from .solidworks.sheet_metal_hems import check_hem_width_inputs
-from .solidworks.sketch import ARC_DIRECTIONS, RELATION_NAME_MAP
+from .solidworks.sketch import ARC_DIRECTIONS, RELATION_NAME_MAP, plane_candidates
 
 #: Documents whose configurations can be added, activated and deleted.
 _PART_OR_ASSEMBLY: frozenset[str] = frozenset({"Part", "Assembly"})
@@ -4705,6 +4705,16 @@ class MockSolidWorksAdapter(
             # Legacy tests start sketching immediately after connect.
             await self.create_part()
 
+        planes = [*sorted(self._BUILTIN_PLANES), *self._reference_planes]
+        if not set(plane_candidates(plane)) & set(planes):
+            return AdapterResult(
+                status=AdapterResultStatus.ERROR,
+                error=(
+                    f"Failed to select plane: {plane}. Planes in this document: "
+                    f"{', '.join(planes)}"
+                ),
+            )
+
         await asyncio.sleep(self._delays["sketch_operation"])
         self._operation_count += 1
 
@@ -4746,7 +4756,7 @@ class MockSolidWorksAdapter(
         Returns:
             AdapterResult[dict[str, Any]]: The result produced by the operation.
         """
-        result = await self.add_line(x1, y1, x2, y2)
+        result = await self.add_line(x1, y1, x2, y2, construction)
         if not result.is_success:
             return AdapterResult(
                 status=result.status,
@@ -4811,7 +4821,7 @@ class MockSolidWorksAdapter(
         self._sketch_pending[name] = (dims + dimensions, rels + relations)
 
     async def add_line(
-        self, x1: float, y1: float, x2: float, y2: float
+        self, x1: float, y1: float, x2: float, y2: float, construction: bool = False
     ) -> AdapterResult[str]:
         """Mock adding a line to sketch.
 
@@ -4820,6 +4830,7 @@ class MockSolidWorksAdapter(
             y1 (float): The y1 value.
             x2 (float): The x2 value.
             y2 (float): The y2 value.
+            construction (bool): Make it construction geometry. Defaults to False.
 
         Returns:
             AdapterResult[str]: The result produced by the operation.
@@ -4934,7 +4945,11 @@ class MockSolidWorksAdapter(
         )
 
     async def add_circle(
-        self, center_x: float, center_y: float, radius: float
+        self,
+        center_x: float,
+        center_y: float,
+        radius: float,
+        construction: bool = False,
     ) -> AdapterResult[str]:
         """Mock adding a circle to sketch.
 
@@ -4942,6 +4957,7 @@ class MockSolidWorksAdapter(
             center_x (float): The center x value.
             center_y (float): The center y value.
             radius (float): The radius value.
+            construction (bool): Make it construction geometry. Defaults to False.
 
         Returns:
             AdapterResult[str]: The result produced by the operation.
@@ -5014,7 +5030,7 @@ class MockSolidWorksAdapter(
         )
 
     async def add_rectangle(
-        self, x1: float, y1: float, x2: float, y2: float
+        self, x1: float, y1: float, x2: float, y2: float, construction: bool = False
     ) -> AdapterResult[str]:
         """Mock adding a rectangle to sketch.
 
@@ -5023,6 +5039,7 @@ class MockSolidWorksAdapter(
             y1 (float): The y1 value.
             x2 (float): The x2 value.
             y2 (float): The y2 value.
+            construction (bool): Make it construction geometry. Defaults to False.
 
         Returns:
             AdapterResult[str]: The result produced by the operation.
@@ -5036,7 +5053,8 @@ class MockSolidWorksAdapter(
         self._operation_count += 1
 
         rect_id = f"Rectangle{random.randint(1000, 9999)}"
-        self._sketch_entity_ids.add(rect_id)
+        sides = {s: f"{rect_id}_{s}" for s in ("bottom", "right", "top", "left")}
+        self._sketch_entity_ids.update((rect_id, *sides.values()))
         self._record_geometry(4, 4)
         self._mark_modified()
 
@@ -5044,6 +5062,7 @@ class MockSolidWorksAdapter(
             status=AdapterResultStatus.SUCCESS,
             data=rect_id,
             execution_time=self._delays["sketch_operation"],
+            metadata={"sides": sides},
         )
 
     async def add_parabola(

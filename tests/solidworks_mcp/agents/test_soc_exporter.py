@@ -223,6 +223,22 @@ def test_generate_script_add_rectangle():
     assert "adapter.add_rectangle(0, 0, 50, 25)" in script
 
 
+def test_generate_script_keeps_construction():
+    """Replayed as profile geometry, it would change the part."""
+    box = {"x1": 0.0, "y1": 0.0, "x2": 50.0, "y2": 25.0, "construction": True}
+    circle = {"center_x": 0.0, "center_y": 0.0, "radius": 5.0, "construction": True}
+    script = generate_script(
+        [
+            _rec("add_line", box, {"data": {"entity_id": "Line_1"}}),
+            _rec("add_circle", circle, {"data": {"entity_id": "Circle_1"}}),
+            _rec("add_rectangle", box, {"data": {"entity_id": "Rect_1"}}),
+        ]
+    )
+    assert "adapter.add_line(0, 0, 50, 25, construction=True)" in script
+    assert "adapter.add_circle(0, 0, 5, construction=True)" in script
+    assert "adapter.add_rectangle(0, 0, 50, 25, construction=True)" in script
+
+
 def test_generate_script_add_spline():
     inp = {"points": [[0, 0], [5, 10], [10, 0]]}
     out = {"data": {"entity_id": "Spline_1"}}

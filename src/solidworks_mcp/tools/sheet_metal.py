@@ -385,7 +385,7 @@ class AddSketchedBendInput(CompatInput):
         min_length=3,
         max_length=3,
         description="[x, y, z] in mm on the same face, on the side of the line "
-        "that stays put.",
+        "that stays put. The current view must show it (set_view turns the part).",
     )
     angle_deg: float = Field(default=90.0, gt=0, lt=180, description="Bend angle.")
     position: Literal[

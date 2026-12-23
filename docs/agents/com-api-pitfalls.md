@@ -181,7 +181,8 @@ if major >= 33:
     result_code = model.FeatureFillet3(radius_m, True, 0, False, 0, 0, None, False, False)
     if not result_code:
         raise Exception("FeatureFillet3 returned 0")
-    # Feature exists but IFeature reference is not available; name defaults to "Fillet"
+    # No IFeature comes back: once GetFeatureCount has grown, read the new
+    # feature (and its real name) with IModelDoc2.FeatureByPositionReverse(0)
 else:
     feature = model.FeatureManager.FeatureFillet3(radius_m, 0, 0, 0, 0, ...)
     if not feature:
@@ -2171,9 +2172,12 @@ Measured on SOLIDWORKS 2025 on a Top Plane sketch
 - **A piece with nothing to trim back to is deleted**, the whole entity.
 - **Corner (1):** both entities selected, the point between them: they are
   trimmed or extended to meet.
-- **Convert:** select a face by a model point (`SelectByID2("", "FACE",
-  ...)`), then `SketchUseEdge3(False, False)`. Converting an edge that lies on
-  an existing line adds an overlapping duplicate that breaks the profile.
+- **Convert:** select a face, then `SketchUseEdge3(False, False)`. The probe
+  selected it by a model point (`SelectByID2("", "FACE", ...)`), but that pick
+  takes whatever is in front of the point in the view (#34), so the tool finds
+  the face or edge by its geometry and selects it with `Select4`. Converting an
+  edge that lies on an existing line adds an overlapping duplicate that breaks
+  the profile.
 - Segments: `ISketch.GetSketchSegments`, `GetType` (0 line, 1 arc),
   `GetLength`, `GetStartPoint2` / `GetEndPoint2` (sketch metres). Converted
   segments are not in the adapter's entity registry until registered.
@@ -2204,7 +2208,10 @@ each against a hand volume:
 - **Revolved cut:** select the sketch (with its own centreline) under mark
   0, then `FeatureRevolve2(SingleDir, True, False, True, Reverse, False, 0,
   0, angle1_rad, angle2_rad, False, False, 0.0, 0.0, 0, 0.0, 0.0, True,
-  False, True)`. Unlike the boss revolve on 2025, it returns the feature.
+  False, True)`. Unlike the boss revolve on 2025, it returns the feature. The
+  boss revolve returns nothing whether or not it built, so `create_revolve`
+  compares `GetFeatureCount` before and after and reads the new feature with
+  `FeatureByPositionReverse(0)`.
 - **Swept cut:** profile under mark 1, path under mark 4 (appended), then
   `InsertCutSwept5` (22 arguments). For a circle with no profile sketch,
   select only the path and pass `CircularProfile` true with the diameter in
@@ -2985,8 +2992,14 @@ Measured on SOLIDWORKS 2025 (`spikes/geometry/probe_draft.py`):
   direction; flipping it by `FaceInSurfaceSense` the obvious way gave the
   inward normal on every face of the probe block. Prefer the tessellation
   normals.
-- `create_extrusion`'s `draft_angle` did not draft the probe extrusion; draft
-  it with `add_draft`.
+- `create_extrusion`'s `draft_angle` did not draft the probe extrusion: the call
+  passed the angle (`Dang1`) but left the draft switch before it (`Dchk1`) False,
+  and SolidWorks ignores the angle then. The switch is now set, for extrusions
+  and cuts, and the draft is read back from the feature
+  (`IExtrudeFeatureData2.GetDraftWhileExtruding`): a feature built without it is
+  removed and is an error. The API help contradicts itself on which way
+  `Ddir1` False leans the walls, so the reply's `draft_outward` gives what
+  `GetDraftOutward` reads. `add_draft` lets you choose the way.
 - A tessellation triangle's centroid lies on a chord: on a hole it sits in
   the void, so a ray cast from it "inside the material" starts in the hole
   and its first hit enters the far wall. Move the point onto the face with
