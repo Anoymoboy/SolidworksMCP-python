@@ -1,31 +1,19 @@
-"""Security module for SolidWorks MCP Server.
+"""Security for the HTTP transport (remote and hybrid mode).
 
-Provides authentication, authorization, and security features based on the configured
-security level.
+Local mode talks to the one client that started the server over stdio, so
+nothing is checked there. Over HTTP every request needs an API key.
 """
 
 from typing import Any
 
-from ..config import SolidWorksMCPConfig
+from ..config import DeploymentMode, SolidWorksMCPConfig
 from .auth import setup_authentication, validate_api_key
-from .cors import setup_cors
+from .cors import cors_middleware
 from .rate_limiting import setup_rate_limiting
-from .runtime import SecurityEnforcer
-
-_security_enforcer: SecurityEnforcer | None = None
-
-
-def get_security_enforcer() -> SecurityEnforcer | None:
-    """Return the active runtime security enforcer, if configured.
-
-    Returns:
-        SecurityEnforcer | None: The result produced by the operation.
-    """
-    return _security_enforcer
 
 
 async def setup_security(mcp: Any, config: SolidWorksMCPConfig) -> None:
-    """Configure security middleware based on selected security level.
+    """Require an API key, and limit the call rate, when serving HTTP.
 
     Args:
         mcp (Any): The mcp value.
@@ -33,36 +21,22 @@ async def setup_security(mcp: Any, config: SolidWorksMCPConfig) -> None:
 
     Returns:
         None: None.
-    """
-    from ..config import SecurityLevel
 
-    if config.security_level == SecurityLevel.MINIMAL:
-        # Local only, minimal security
-        global _security_enforcer
-        _security_enforcer = SecurityEnforcer(config)
+    Raises:
+        ConfigurationError: Remote or hybrid mode without a usable API key.
+    """
+    if config.deployment_mode == DeploymentMode.LOCAL:
         return
 
-    if config.security_level in [SecurityLevel.STANDARD, SecurityLevel.STRICT]:
-        # Setup API key authentication
-        if config.api_key:
-            setup_authentication(mcp, config)
-
-        # Setup CORS
-        if config.enable_cors:
-            setup_cors(mcp, config)
-
-        # Setup rate limiting
-        if config.enable_rate_limiting:
-            setup_rate_limiting(mcp, config)
-
-    _security_enforcer = SecurityEnforcer(config)
+    setup_authentication(mcp, config)
+    if config.enable_rate_limiting:
+        setup_rate_limiting(mcp, config)
 
 
 __all__ = [
     "setup_security",
     "setup_authentication",
     "validate_api_key",
-    "setup_cors",
+    "cors_middleware",
     "setup_rate_limiting",
-    "get_security_enforcer",
 ]

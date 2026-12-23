@@ -319,7 +319,8 @@ class AdapterFactory:
         return ConnectionPoolAdapter(
             adapter_factory=lambda: adapter,
             pool_size=config.connection_pool_size,
-            max_retries=3,
+            max_retries=config.max_retries,
+            timeout=config.timeout_seconds,
         )
 
 

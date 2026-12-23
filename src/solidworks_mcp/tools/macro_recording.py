@@ -20,7 +20,7 @@ from .tool_boundary import (
 
 # Input schemas for macro operations
 
-# ISldWorks::RunMacro2 runs only binary macros.
+# ISldWorks::RunMacro2 runs only binary macros; the adapter checks the content.
 _RUNNABLE_MACRO_SUFFIXES = frozenset({".swp", ".swb"})
 
 
@@ -36,6 +36,7 @@ class MacroPlaybackInput(CompatInput):
         parameters (dict[str, Any]): The parameters value.
         pause_between_runs (float): The pause between runs value.
         pause_on_error (bool): The pause on error value.
+        proc_name (str): The procedure to call.
         repeat_count (int): The repeat count value.
         target_file (str | None): The target file value.
     """
@@ -50,6 +51,7 @@ class MacroPlaybackInput(CompatInput):
     macro_file: str | None = Field(
         default=None, description="Alternative to macro_path (.swp or .swb)"
     )
+    proc_name: str = Field(default="main", description="Procedure to call")
     parameters: dict[str, Any] = Field(
         default_factory=dict, description="Macro parameters"
     )
@@ -108,7 +110,7 @@ async def register_macro_recording_tools(
 
     @mcp.tool()
     async def execute_macro(input_data: MacroPlaybackInput) -> dict[str, Any]:
-        """Run a binary SolidWorks macro (.swp, or legacy .swb) in the running SolidWorks, calling its `main` procedure once.
+        """Run a binary SolidWorks macro (.swp, or legacy .swb) in the running SolidWorks, calling its `main` procedure (or `proc_name`) once.
 
         Use it to run an existing macro file. VBA source (.bas, .vb, plain text, or what
         the `generate_vba_*` tools return) is refused as invalid input before SolidWorks

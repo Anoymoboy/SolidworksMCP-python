@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 from pathlib import Path
 
 import pytest
@@ -166,7 +167,7 @@ def test_from_env_non_string_value_passthrough(
         "dotenv_values",
         lambda _: {
             "SOLIDWORKS_MCP_DATA_DIR": str(tmp_path / "data"),
-            "SOLIDWORKS_MCP_STATE_FILE": Path(tmp_path / "state.json"),
+            "SOLIDWORKS_MCP_HOST": Path(tmp_path / "host"),
         },
     )
 
@@ -174,14 +175,138 @@ def test_from_env_non_string_value_passthrough(
         SolidWorksMCPConfig.from_env(str(env_file))
 
 
-def test_config_cache_and_log_path_passthrough(tmp_path) -> None:
-    """Explicit cache_dir/log_file should be preserved."""
-    # Provide explicit paths to cover the passthrough branch.
-    cache_dir = tmp_path / "cache"
+def test_config_log_path_passthrough(tmp_path) -> None:
+    """An explicit log_file should be preserved."""
     log_file = tmp_path / "logs" / "server.log"
-    config = SolidWorksMCPConfig(cache_dir=cache_dir, log_file=log_file)
-    assert config.cache_dir == cache_dir
+    config = SolidWorksMCPConfig(log_file=log_file)
     assert config.log_file == log_file
+
+
+_ALIASES = [
+    ("enable_circuit_breaker", "circuit_breaker_enabled", True, False),
+    ("enable_connection_pooling", "connection_pooling", False, True),
+    ("connection_pool_size", "max_connections", 5, 9),
+    ("enable_rate_limiting", "rate_limit_enabled", True, False),
+]
+
+
+@pytest.mark.parametrize(("name", "alias", "default", "other"), _ALIASES)
+def test_each_spelling_of_a_setting_counts(name, alias, default, other) -> None:
+    """The documented name was overwritten by its alias's default."""
+    config = SolidWorksMCPConfig()
+    assert (getattr(config, name), getattr(config, alias)) == (default, default)
+    for given in ({name: other}, {alias: other}, {name: other, alias: default}):
+        config = SolidWorksMCPConfig(**given)
+        assert (getattr(config, name), getattr(config, alias)) == (other, other), given
+
+
+def test_the_documented_setting_names_work_from_the_environment(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _clear_config_env(monkeypatch)
+    monkeypatch.setenv("SOLIDWORKS_MCP_ENABLE_CIRCUIT_BREAKER", "false")
+    monkeypatch.setenv("SOLIDWORKS_MCP_ENABLE_RATE_LIMITING", "false")
+    config = SolidWorksMCPConfig.from_env()
+    assert config.enable_circuit_breaker is False
+    assert config.enable_rate_limiting is False
+
+
+def test_list_settings_accept_comma_separated_values(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _clear_config_env(monkeypatch)
+    monkeypatch.setenv("SOLIDWORKS_MCP_ALLOWED_HOSTS", "cad-pc, cad-pc.lan ,")
+    monkeypatch.setenv("SOLIDWORKS_MCP_CORS_ORIGINS", "https://a.example")
+    config = SolidWorksMCPConfig.from_env()
+    assert config.allowed_hosts == ["cad-pc", "cad-pc.lan"]
+    assert config.cors_origins == ["https://a.example"]
+
+
+def test_the_environment_applies_on_top_of_a_json_config(
+    tmp_path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """So a key can stay out of the file."""
+    _clear_config_env(monkeypatch)
+    config_file = tmp_path / "config.json"
+    config_file.write_text(
+        json.dumps({"port": 9000, "log_level": "WARNING"}), encoding="utf-8"
+    )
+    monkeypatch.setenv("SOLIDWORKS_MCP_API_KEY", "from-the-environment")
+    monkeypatch.setenv("SOLIDWORKS_MCP_PORT", "9100")
+    config = load_config(str(config_file))
+    assert config.port == 9100
+    assert config.log_level == "WARNING"
+    assert config.api_key is not None
+    assert config.api_key.get_secret_value() == "from-the-environment"
+
+
+@pytest.mark.parametrize("value", ["true", "1", "YES"])
+def test_use_mock_solidworks_selects_the_mock_adapter(
+    value, tmp_path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The variable the docs name was ignored: such a run drove real SolidWorks."""
+    from solidworks_mcp.adapters.factory import AdapterFactory
+
+    _clear_config_env(monkeypatch)
+    json_file = tmp_path / "config.json"
+    json_file.write_text("{}", encoding="utf-8")
+    monkeypatch.setenv("USE_MOCK_SOLIDWORKS", value)
+    for config in (load_config(), load_config(str(json_file))):
+        assert config.mock_solidworks is True
+        chosen = AdapterFactory()._determine_adapter_type(config)
+        assert chosen == AdapterType.MOCK
+
+
+def test_use_mock_solidworks_from_a_file_and_off(
+    tmp_path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _clear_config_env(monkeypatch)
+    env_file = tmp_path / "mock.env"
+    env_file.write_text("USE_MOCK_SOLIDWORKS=true\n", encoding="utf-8")
+    monkeypatch.delenv("USE_MOCK_SOLIDWORKS", raising=False)
+    assert load_config(str(env_file)).mock_solidworks is True
+    assert load_config().mock_solidworks is False
+    monkeypatch.setenv("USE_MOCK_SOLIDWORKS", "false")
+    assert load_config(str(env_file)).mock_solidworks is False
+
+
+def test_settings_nothing_reads_are_named(
+    tmp_path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _clear_config_env(monkeypatch)
+    env_file = tmp_path / "server.env"
+    env_file.write_text("SOLIDWORKS_MCP_DB_LOGGING=true\n", encoding="utf-8")
+    monkeypatch.setenv("SOLIDWORKS_MCP_PROT", "9000")
+    monkeypatch.setenv("SOLIDWORKS_MCP_ENABLE_PDM", "true")
+    monkeypatch.setenv("SOLIDWORKS_MCP_HEADLESS", "1")
+    monkeypatch.setenv("SOLIDWORKS_MCP_LOG_LEVEL", "INFO")
+
+    notes = load_config(str(env_file)).unknown_settings()
+
+    assert len(notes) == 3
+    assert notes[0] == (
+        "Setting db_logging is not used from a config file. Set the environment "
+        "variable SOLIDWORKS_MCP_DB_LOGGING instead."
+    )
+    assert notes[1].startswith("Setting enable_pdm (SOLIDWORKS_MCP_ENABLE_PDM) is not")
+    assert notes[2] == (
+        "Setting prot (SOLIDWORKS_MCP_PROT) is not used. Did you mean port?"
+    )
+
+
+def test_every_variable_the_source_reads_is_a_known_setting() -> None:
+    """A new os.getenv("SOLIDWORKS_MCP_...") must not be reported as unused."""
+    source = Path(config_module.__file__).parent
+    read = {
+        name.lower()
+        for path in source.rglob("*.py")
+        for name in re.findall(
+            r"SOLIDWORKS_MCP_([A-Z][A-Z_]*[A-Z])", path.read_text(encoding="utf-8")
+        )
+    }
+    known = set(SolidWorksMCPConfig.model_fields) | config_module._ENVIRONMENT_ONLY
+    assert "headless" in read
+    assert sorted(read - known) == []
 
 
 def test_soc_and_docs_index_defaults() -> None:
@@ -215,12 +340,6 @@ def test_soc_logging_env_explicit_session_id(monkeypatch: pytest.MonkeyPatch) ->
 
 class TestConfigValidatorCoverage:
     """Test config validator coverage."""
-
-    def test_cache_dir_defaults_when_none(self):
-        """Lines 246-252 — cache_dir=None triggers set_cache_dir to derive path."""
-        cfg = SolidWorksMCPConfig(mock_solidworks=True, cache_dir=None)
-        assert cfg.cache_dir is not None
-        assert cfg.cache_dir.name == "cache"
 
     def test_log_file_defaults_when_none(self):
         """Lines 258-264 — log_file=None triggers set_log_file to derive path."""

@@ -162,7 +162,7 @@ class CreateRouteInput(BaseModel, extra="forbid", strict=True, allow_inf_nan=Fal
     )
 
 
-class OpenModelInput(BaseModel):
+class OpenModelInput(CompatInput):
     """Input schema for opening a SolidWorks model.
 
     Attributes:
@@ -340,7 +340,7 @@ class CreateRevolveInput(CompatInput):
             raise ValueError("angle must be positive")
 
 
-class CreateSweepInput(BaseModel):
+class CreateSweepInput(CompatInput):
     """Input schema for creating a sweep feature.
 
     Attributes:
@@ -380,7 +380,7 @@ class CreateSweepInput(BaseModel):
     )
 
 
-class CreateLoftInput(BaseModel):
+class CreateLoftInput(CompatInput):
     """Input schema for creating a loft feature.
 
     Attributes:
@@ -501,7 +501,7 @@ class SetUnitsInput(CompatInput):
             raise ValueError("unit_system is required")
 
 
-class CloseModelInput(BaseModel):
+class CloseModelInput(CompatInput):
     """Input schema for closing a model.
 
     Attributes:
@@ -518,6 +518,7 @@ class CreateCutExtrudeInput(CompatInput):
         depth (float): Cut depth in millimeters.
         draft_angle (float): Draft angle in degrees.
         end_condition (str): End condition type.
+        reverse (bool | None): Alias of ``reverse_direction``.
         reverse_direction (bool): Reverse cut direction.
         both_directions (bool): With ``"ThroughAll"``, cut both ways.
         sketch_name (str | None): Sketch to cut from.
@@ -525,6 +526,7 @@ class CreateCutExtrudeInput(CompatInput):
 
     depth: float = Field(description="Cut depth in millimeters")
     draft_angle: float = Field(default=0.0, description="Draft angle in degrees")
+    reverse: bool | None = Field(default=None, description="Reverse direction alias")
     reverse_direction: bool = Field(
         default=False,
         description=(
@@ -561,6 +563,8 @@ class CreateCutExtrudeInput(CompatInput):
     )
 
     def model_post_init(self, __context: Any) -> None:
+        if self.reverse is not None:
+            self.reverse_direction = self.reverse
         if self.depth <= 0:
             raise ValueError("depth must be positive")
 

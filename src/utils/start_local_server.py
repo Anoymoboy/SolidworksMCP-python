@@ -2,7 +2,7 @@
 """Local SolidWorks MCP Server startup script.
 
 This script provides easy local testing and development of the SolidWorks MCP server
-with configurable security, deployment modes, and comprehensive logging.
+with a choice of adapter and comprehensive logging.
 """
 
 import argparse
@@ -18,7 +18,6 @@ from pathlib import Path
 from solidworks_mcp.config import (
     AdapterType,
     DeploymentMode,
-    SecurityLevel,
     SolidWorksMCPConfig,
 )
 from solidworks_mcp.server import SolidWorksMCPServer
@@ -44,7 +43,6 @@ if sys.platform == "win32":
 
 def create_local_config(
     mock_mode: bool = True,
-    security_level: str = "minimal",
     port: int = 8000,
     log_level: str = "INFO",
     solidworks_year: int | None = None,
@@ -53,7 +51,6 @@ def create_local_config(
 
     Args:
         mock_mode (bool): The mock mode value. Defaults to True.
-        security_level (str): The security level value. Defaults to "minimal".
         port (int): The port value. Defaults to 8000.
         log_level (str): The log level value. Defaults to "INFO".
         solidworks_year (int | None): The solidworks year value. Defaults to None.
@@ -62,25 +59,15 @@ def create_local_config(
         SolidWorksMCPConfig: The result produced by the operation.
     """
 
-    # Convert string security level to enum
-    security_map = {
-        "minimal": SecurityLevel.MINIMAL,
-        "standard": SecurityLevel.STANDARD,
-        "strict": SecurityLevel.STRICT,
-    }
-
-    security_enum = security_map.get(security_level.lower(), SecurityLevel.MINIMAL)
     adapter_type = AdapterType.MOCK if mock_mode else AdapterType.PYWIN32
 
     config = SolidWorksMCPConfig(
         deployment_mode=DeploymentMode.LOCAL,
-        security_level=security_enum,
         adapter_type=adapter_type,
         mock_solidworks=mock_mode,
         log_level=log_level,
         host="127.0.0.1",
         port=port,
-        worker_processes=1,
         solidworks_path="mock://solidworks" if mock_mode else "",
         max_retries=3,
         timeout_seconds=30.0,
@@ -89,7 +76,6 @@ def create_local_config(
         connection_pooling=True,
         max_connections=5,
         enable_cors=True,
-        api_key_required=False,
         rate_limit_enabled=False,
         allowed_origins=["http://localhost:3000", "http://localhost:8080"],
         api_keys=[],
@@ -263,7 +249,6 @@ def print_startup_banner(config: SolidWorksMCPConfig) -> None:
     print("🚀 SOLIDWORKS MCP SERVER - LOCAL DEVELOPMENT")
     print("=" * 60)
     print(f"📡 Server URL: http://{config.host}:{config.port}")
-    print(f"🔒 Security Level: {config.security_level.value}")
     print(f"🎭 Adapter Mode: {'Mock' if config.mock_solidworks else 'Real SolidWorks'}")
     print(f"📊 Log Level: {config.log_level}")
     if getattr(config, "solidworks_year", None):
@@ -293,7 +278,6 @@ def print_connection_info(config: SolidWorksMCPConfig) -> None:
                     str(project_root / "src" / "utils" / "start_local_server.py"),
                     "--mock" if config.mock_solidworks else "--real",
                     f"--port={config.port}",
-                    f"--security={config.security_level.value}",
                 ],
             }
         }
@@ -343,9 +327,7 @@ async def main():
     )
     parser.add_argument(
         "--security",
-        choices=["minimal", "standard", "strict"],
-        default="minimal",
-        help="Security level (default: minimal)",
+        help=argparse.SUPPRESS,  # not used; older client entries still pass it
     )
     parser.add_argument(
         "--log-level",
@@ -368,7 +350,6 @@ async def main():
     # Create configuration
     config = create_local_config(
         mock_mode=mock_mode,
-        security_level=args.security,
         port=args.port,
         log_level=args.log_level,
         solidworks_year=args.year,

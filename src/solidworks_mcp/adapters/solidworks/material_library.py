@@ -304,6 +304,7 @@ class SolidWorksMaterialLibraryMixin:
     """Create and delete custom materials in a server-owned library."""
 
     swApp: Any
+    is_connected: Any
     _attempt: Any
     _handle_com_operation: Any
     _require_doc_type: Any
@@ -351,7 +352,7 @@ class SolidWorksMaterialLibraryMixin:
             guard = self._require_doc_type({1}, "create_material")
             if guard is not None:
                 return cast("AdapterResult[dict[str, Any]]", guard)
-        if getattr(self, "swApp", None) is None:
+        if not self.is_connected():
             return AdapterResult(
                 status=AdapterResultStatus.ERROR, error="Not connected to SolidWorks"
             )
@@ -456,7 +457,7 @@ class SolidWorksMaterialLibraryMixin:
             lib = library_name(library)
         except ValueError as exc:
             return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
-        if getattr(self, "swApp", None) is None:
+        if not self.is_connected():
             return AdapterResult(
                 status=AdapterResultStatus.ERROR, error="Not connected to SolidWorks"
             )

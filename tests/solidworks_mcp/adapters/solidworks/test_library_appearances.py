@@ -222,6 +222,9 @@ class _Mixin(la.SolidWorksLibraryAppearancesMixin):
             None if exe is None else SimpleNamespace(GetExecutablePath=lambda: exe)
         )
 
+    def is_connected(self) -> bool:
+        return self.swApp is not None
+
     def _attempt(self, fn: Any, default: Any = None) -> Any:
         try:
             return fn()

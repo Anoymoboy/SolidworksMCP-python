@@ -30,7 +30,7 @@ TInput = TypeVar("TInput", bound=BaseModel)
 # Input schemas using Python 3.14 built-in types
 
 
-class ExpectedGeometry(BaseModel):
+class ExpectedGeometry(CompatInput):
     """Reference measurements in millimetres."""
 
     volume_mm3: float = Field(

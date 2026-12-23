@@ -30,6 +30,11 @@ from unittest.mock import AsyncMock, MagicMock, Mock, patch
 import pytest  # noqa: E402
 
 from solidworks_mcp.adapters.pywin32_adapter import PyWin32Adapter  # noqa: E402
+from solidworks_mcp.adapters.solidworks.dialog_watch import (
+    NOTICES,
+    Dialog,
+    collect_closed_dialogs,
+)
 from solidworks_mcp.exceptions import SolidWorksMCPError
 
 
@@ -1118,6 +1123,84 @@ class TestStaleHandleRecovery:
         assert adapter._session_coordinator.reattach() is False
         assert adapter.swApp == "dead app"
 
+    async def _fail_to_connect(self, adapter, monkeypatch) -> None:
+        """What a server started before SolidWorks goes through."""
+        monkeypatch.setattr(
+            "solidworks_mcp.adapters.pywin32_adapter.pythoncom", Mock(), raising=False
+        )
+        monkeypatch.setattr(
+            adapter._session_coordinator,
+            "acquire_solidworks_application",
+            AsyncMock(side_effect=RuntimeError("still starting")),
+        )
+        with pytest.raises(SolidWorksMCPError, match="still starting"):
+            await adapter.connect()
+        assert adapter.swApp is None
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        ("name", "arguments"),
+        [
+            ("open_model", ["C:/parts/a.sldprt"]),
+            ("get_model_info", []),
+            ("list_open_documents", []),
+            ("create_part", ["Block"]),
+            ("list_available_materials", []),
+            ("find_appearances", ["red"]),
+        ],
+    )
+    async def test_the_first_call_after_a_failed_connect_attaches(
+        self, adapter, monkeypatch, name, arguments
+    ) -> None:
+        """Every call said "Not connected" until the server was restarted.
+
+        ``win32com`` here has no Dispatch, so an attempt to start SolidWorks
+        instead of attaching to it would raise.
+        """
+        await self._fail_to_connect(adapter, monkeypatch)
+        self._running(monkeypatch, None)
+        closed = await getattr(adapter, name)(*arguments)
+        assert closed.error in ("Not connected to SolidWorks", "No active model")
+        assert adapter.swApp is None
+
+        fresh = Mock(RevisionNumber="33.5.0")
+        self._running(monkeypatch, fresh)
+        result = await getattr(adapter, name)(*arguments)
+
+        assert adapter.swApp is fresh
+        assert result.error != "Not connected to SolidWorks"
+
+    @pytest.mark.asyncio
+    async def test_each_call_asks_for_solidworks_once(
+        self, adapter, monkeypatch
+    ) -> None:
+        await self._fail_to_connect(adapter, monkeypatch)
+        reattach = Mock(return_value=False)
+        monkeypatch.setattr(adapter._session_coordinator, "reattach", reattach)
+        ran = Mock()
+
+        result = adapter._handle_com_operation("add_line", ran)
+
+        assert result.error == "Not connected to SolidWorks"
+        reattach.assert_called_once_with()
+        ran.assert_not_called()
+
+    @pytest.mark.asyncio
+    async def test_no_reattach_after_a_disconnect_or_from_another_thread(
+        self, adapter, monkeypatch
+    ) -> None:
+        from concurrent.futures import ThreadPoolExecutor
+
+        await self._fail_to_connect(adapter, monkeypatch)
+        self._running(monkeypatch, Mock(RevisionNumber="33.5.0"))
+        with ThreadPoolExecutor(1) as pool:
+            assert pool.submit(adapter.is_connected).result() is False
+        assert adapter.swApp is None
+
+        await adapter.disconnect()
+        assert adapter.is_connected() is False
+        assert adapter.swApp is None
+
     def test_a_swallowed_crash_says_solidworks_stopped(
         self, adapter, monkeypatch
     ) -> None:
@@ -1265,6 +1348,8 @@ class TestDialogWatch:
         pass
 
     class _Watch:
+        dialog = Dialog(hwnd=2, title="SOLIDWORKS", buttons=["Yes", "No"])
+
         def __init__(self, timeout: float) -> None:
             self.timeout = timeout
             self.closed: list = []
@@ -1272,7 +1357,7 @@ class TestDialogWatch:
 
         def __enter__(self):
             self.entered = True
-            self.closed.append(("dialog", 15.0))
+            self.closed.append((self.dialog, 15.0))
             return self
 
         def __exit__(self, *_) -> None:
@@ -1319,6 +1404,31 @@ class TestDialogWatch:
             assert result.error.endswith(
                 "SolidWorks opened a dialog during import_dxf."
             )
+
+    def test_a_closed_question_is_kept_for_the_tools_reply(self, adapter) -> None:
+        """Tools pass on ``data`` only, so ``metadata`` alone reached nobody."""
+
+        def fail():
+            raise RuntimeError("returned nothing")
+
+        with collect_closed_dialogs() as notes:
+            adapter._handle_com_operation("import_dxf", lambda: "done")
+            adapter._handle_com_operation("save_file", fail)
+
+        assert notes == [
+            "SolidWorks opened a dialog during import_dxf.",
+            "SolidWorks opened a dialog during save_file.",
+        ]
+
+    def test_an_acknowledged_notice_is_no_warning(self, adapter, monkeypatch) -> None:
+        notice = Dialog(hwnd=2, title="SOLIDWORKS", buttons=["OK"], texts=[NOTICES[0]])
+        monkeypatch.setattr(self._Watch, "dialog", notice)
+
+        with collect_closed_dialogs() as notes:
+            result = adapter._handle_com_operation("save_file", lambda: "done")
+
+        assert notes == []
+        assert result.metadata is not None  # still in the adapter's result
 
     def test_a_nested_call_or_a_zero_timeout_does_not_watch(
         self, adapter, monkeypatch

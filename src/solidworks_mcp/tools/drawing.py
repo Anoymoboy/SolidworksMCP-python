@@ -7,7 +7,7 @@ technical drawings in SolidWorks.
 from typing import Any
 
 from fastmcp import FastMCP
-from pydantic import BaseModel, Field
+from pydantic import Field
 
 from ..adapters.base import AdapterResult, SolidWorksAdapter
 from ..adapters.solidworks import drawing_annotations as _da
@@ -33,7 +33,7 @@ from .tool_boundary import (
 # Input schemas using Python 3.14 built-in types
 
 
-class CreateDrawingViewInput(BaseModel):
+class CreateDrawingViewInput(CompatInput):
     """Input schema for creating drawing views.
 
     Attributes:
@@ -44,6 +44,8 @@ class CreateDrawingViewInput(BaseModel):
         scale (float): The scale value.
         view_type (str): The view type value.
     """
+
+    adapter_extras = frozenset({"position"})
 
     model_path: str = Field(description="Path to the SolidWorks model file")
     view_type: str = Field(
@@ -141,7 +143,7 @@ class AddHoleCalloutInput(CompatInput):
         self.point_mm = _dv.point_mm(self.point_mm, "point_mm")
 
 
-class AddNoteInput(BaseModel):
+class AddNoteInput(CompatInput):
     """Input schema for adding notes/annotations.
 
     Attributes:
@@ -151,6 +153,8 @@ class AddNoteInput(BaseModel):
         position_y (float): The position y value.
         text (str): The text value.
     """
+
+    adapter_extras = frozenset({"position"})
 
     text: str = Field(description="Note text content")
     position_x: float = Field(description="X position for note")
@@ -974,6 +978,8 @@ class DrawingCreationInput(CompatInput):
         title (str): The title value.
     """
 
+    adapter_extras = frozenset({"model_path", "path", "projection", "third_angle"})
+
     template: str | None = Field(default=None, description="Drawing template file path")
     model_file: str | None = Field(
         default=None, description="Model file to create drawing from"
@@ -1002,6 +1008,10 @@ class DrawingViewInput(CompatInput):
         view_name (str | None): The view name value.
         view_type (str | None): The view type value.
     """
+
+    adapter_extras = frozenset(
+        {"model_path", "path", "orientation", "position_x", "position_y", "x", "y"}
+    )
 
     drawing_path: str | None = Field(default=None, description="Path to drawing file")
     view_name: str | None = Field(default=None, description="Name of the drawing view")

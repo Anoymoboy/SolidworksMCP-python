@@ -1,27 +1,28 @@
 """CORS (Cross-Origin Resource Sharing) configuration for remote deployments."""
 
-from typing import Any
+from starlette.middleware import Middleware
+from starlette.middleware.cors import CORSMiddleware
 
 from ..config import SolidWorksMCPConfig
 
 
-def setup_cors(mcp: Any, config: SolidWorksMCPConfig) -> None:
-    """Configure CORS middleware for remote deployments.
+def cors_middleware(config: SolidWorksMCPConfig) -> list[Middleware]:
+    """The HTTP middleware that lets the configured web origins call the server.
 
     Args:
-        mcp (Any): The mcp value.
         config (SolidWorksMCPConfig): Configuration values for the operation.
 
     Returns:
-        None: None.
+        list[Middleware]: Empty unless CORS is on and has origins.
     """
-    cors_origins = getattr(config, "cors_origins", [])
-    allowed_origins = getattr(config, "allowed_origins", [])
-    enable_cors = bool(getattr(config, "enable_cors", False))
-    origins = cors_origins or allowed_origins
-    try:
-        mcp._security_cors_enabled = enable_cors
-        mcp._security_cors_origins = list(origins)
-    except (AttributeError, TypeError):
-        # Some tests intentionally pass plain object() instances without __dict__.
-        return
+    if not config.enable_cors or not config.cors_origins:
+        return []
+    return [
+        Middleware(
+            CORSMiddleware,
+            allow_origins=config.cors_origins,
+            allow_methods=["GET", "POST", "DELETE"],
+            allow_headers=["*"],
+            expose_headers=["mcp-session-id"],
+        )
+    ]

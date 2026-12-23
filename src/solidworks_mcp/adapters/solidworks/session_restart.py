@@ -13,6 +13,7 @@ from __future__ import annotations
 import asyncio
 import os
 import subprocess
+import threading
 import time
 from pathlib import PureWindowsPath
 from typing import Any
@@ -189,6 +190,7 @@ class SolidWorksSessionRestartMixin:
     currentSketchManager: Any
     _attempt: Any
     _handle_com_operation: Any
+    _reattach_thread_id: int | None
     _reset_sketch_entity_registry: Any
     _session_coordinator: Any
     is_connected: Any
@@ -255,6 +257,7 @@ class SolidWorksSessionRestartMixin:
         while process_alive(pid):
             now = time.monotonic()
             if now > deadline:
+                self._reattach_thread_id = threading.get_ident()
                 return self._restart_error(
                     f"SolidWorks (process {pid}) did not close within "
                     f"{timeout_seconds:.0f} s, even when ended. "
@@ -275,6 +278,7 @@ class SolidWorksSessionRestartMixin:
             launch(exe)
         while not self._session_coordinator.reattach():
             if time.monotonic() > deadline:
+                self._reattach_thread_id = threading.get_ident()
                 return self._restart_error(
                     f"SolidWorks closed but did not start again within "
                     f"{timeout_seconds:.0f} s ({exe}). Start it by hand; the "

@@ -11,7 +11,6 @@ from solidworks_mcp.adapters.mock_adapter import MockSolidWorksAdapter
 from solidworks_mcp.config import (
     AdapterType,
     DeploymentMode,
-    SecurityLevel,
     SolidWorksMCPConfig,
 )
 from solidworks_mcp.tools.drawing import (
@@ -1095,7 +1094,6 @@ def _make_config():
 
     return SolidWorksMCPConfig(
         deployment_mode=DeploymentMode.LOCAL,
-        security_level=SecurityLevel.MINIMAL,
         adapter_type=AdapterType.MOCK,
         mock_solidworks=True,
     )

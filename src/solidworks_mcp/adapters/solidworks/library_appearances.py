@@ -197,6 +197,7 @@ class SolidWorksLibraryAppearancesMixin:
 
     swApp: Any
     currentModel: Any
+    is_connected: Any
     _attempt: Any
     _handle_com_operation: Any
 
@@ -283,7 +284,7 @@ class SolidWorksLibraryAppearancesMixin:
         """See ``SolidWorksAdapter.find_appearances``."""
         from ..base import AdapterResult, AdapterResultStatus
 
-        if getattr(self, "swApp", None) is None:
+        if not self.is_connected():
             return AdapterResult(
                 status=AdapterResultStatus.ERROR, error="Not connected to SolidWorks"
             )

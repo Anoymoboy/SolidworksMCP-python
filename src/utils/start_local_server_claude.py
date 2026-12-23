@@ -19,7 +19,6 @@ from pathlib import Path
 from solidworks_mcp.config import (
     AdapterType,
     DeploymentMode,
-    SecurityLevel,
     SolidWorksMCPConfig,
 )
 from solidworks_mcp.server import SolidWorksMCPServer
@@ -38,22 +37,15 @@ def _build_config(args: argparse.Namespace) -> SolidWorksMCPConfig:
     Returns:
         SolidWorksMCPConfig: The resulting configuration.
     """
-    security_map = {
-        "minimal": SecurityLevel.MINIMAL,
-        "standard": SecurityLevel.STANDARD,
-        "strict": SecurityLevel.STRICT,
-    }
     mock_mode = not args.real
 
     return SolidWorksMCPConfig(
         deployment_mode=DeploymentMode.LOCAL,
-        security_level=security_map.get(args.security, SecurityLevel.MINIMAL),
         adapter_type=AdapterType.MOCK if mock_mode else AdapterType.PYWIN32,
         mock_solidworks=mock_mode,
         log_level=args.log_level,
         host="127.0.0.1",
         port=args.port,
-        worker_processes=1,
         solidworks_path="mock://solidworks" if mock_mode else "",
         max_retries=3,
         timeout_seconds=30.0,
@@ -62,7 +54,6 @@ def _build_config(args: argparse.Namespace) -> SolidWorksMCPConfig:
         connection_pooling=True,
         max_connections=5,
         enable_cors=True,
-        api_key_required=False,
         rate_limit_enabled=False,
         allowed_origins=["http://localhost:3000", "http://localhost:8080"],
         api_keys=[],
@@ -97,9 +88,7 @@ async def main() -> None:
     )
     parser.add_argument(
         "--security",
-        choices=["minimal", "standard", "strict"],
-        default="minimal",
-        help="Security level (default: minimal)",
+        help=argparse.SUPPRESS,  # not used; older client entries still pass it
     )
     parser.add_argument(
         "--log-level",

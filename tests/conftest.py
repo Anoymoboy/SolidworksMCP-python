@@ -17,13 +17,9 @@ from solidworks_mcp.adapters.mock_adapter import MockSolidWorksAdapter
 from solidworks_mcp.config import (
     AdapterType,
     DeploymentMode,
-    SecurityLevel,
     SolidWorksMCPConfig,
 )
 from solidworks_mcp.server import SolidWorksMCPServer
-
-# Test configuration
-os.environ["USE_MOCK_SOLIDWORKS"] = "true"
 
 _REAL_INTEGRATION = os.getenv(
     "SOLIDWORKS_MCP_RUN_REAL_INTEGRATION", ""
@@ -34,6 +30,8 @@ _REAL_INTEGRATION = os.getenv(
 # nothing to wait for (nor dialogs to close); live runs keep the defaults
 # unless overridden.
 if not _REAL_INTEGRATION:
+    # A config loaded from the environment then selects the mock adapter.
+    os.environ["USE_MOCK_SOLIDWORKS"] = "true"
     os.environ.setdefault("SOLIDWORKS_MCP_COM_SETTLE_SECONDS", "0")
     os.environ.setdefault("SOLIDWORKS_MCP_DOC_SETTLE_SECONDS", "0")
     os.environ.setdefault("SOLIDWORKS_MCP_DIALOG_TIMEOUT_SECONDS", "0")
@@ -210,13 +208,11 @@ def mock_config() -> SolidWorksMCPConfig:
     """Create mock configuration for testing."""
     return SolidWorksMCPConfig(
         deployment_mode=DeploymentMode.LOCAL,
-        security_level=SecurityLevel.MINIMAL,
         adapter_type=AdapterType.MOCK,
         mock_solidworks=True,
         log_level="DEBUG",
         host="127.0.0.1",
         port=8000,
-        worker_processes=1,
         solidworks_path="mock://solidworks",
         max_retries=3,
         timeout_seconds=30.0,
@@ -224,7 +220,6 @@ def mock_config() -> SolidWorksMCPConfig:
         connection_pooling=True,
         max_connections=5,
         enable_cors=False,
-        api_key_required=False,
         rate_limit_enabled=False,
         allowed_origins=[],
         api_keys=[],
@@ -236,13 +231,11 @@ def strict_config() -> SolidWorksMCPConfig:
     """Create strict security configuration for testing."""
     return SolidWorksMCPConfig(
         deployment_mode=DeploymentMode.REMOTE,
-        security_level=SecurityLevel.STRICT,
         adapter_type=AdapterType.MOCK,
         mock_solidworks=True,
         log_level="INFO",
         host="0.0.0.0",
         port=8080,
-        worker_processes=4,
         solidworks_path="mock://solidworks",
         max_retries=5,
         timeout_seconds=60.0,
@@ -250,10 +243,9 @@ def strict_config() -> SolidWorksMCPConfig:
         connection_pooling=True,
         max_connections=10,
         enable_cors=True,
-        api_key_required=True,
         rate_limit_enabled=True,
         allowed_origins=["http://localhost:3000"],
-        api_keys=["test-key-123"],
+        api_keys=["test-key-1234567890"],
     )
 
 

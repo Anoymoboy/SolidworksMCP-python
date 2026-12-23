@@ -130,6 +130,7 @@ make docs
 Use this when SolidWorks runs on Windows and your client or development workflow runs on Linux/WSL.
 
 ```powershell
+$env:SOLIDWORKS_MCP_API_KEY = "a key of 16 characters or more"
 .\.venv\Scripts\python.exe -m solidworks_mcp.server --mode remote --host 0.0.0.0 --port 8000
 ```
 
@@ -138,7 +139,7 @@ make install
 make test
 ```
 
-Then connect your client to `http://<windows-host-ip>:8000`.
+Then connect your client to `http://<windows-host-ip>:8000/mcp` with the header `Authorization: Bearer <key>`. [Platform and Connectivity](user-guide/platform-connectivity.md) has the details.
 
 ## Tool Categories
 

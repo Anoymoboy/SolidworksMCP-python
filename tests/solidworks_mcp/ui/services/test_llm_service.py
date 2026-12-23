@@ -196,10 +196,14 @@ async def test_run_structured_agent_toolset_fallback(monkeypatch) -> None:
 
     monkeypatch.setattr(llm_service, "Agent", FakeAgent)
 
-    class FakeToolset:
-        def __init__(self, *_a, **_kw):
-            return None
+    opened = []
 
+    class FakeToolset:
+        def __init__(self, url, **kwargs):
+            opened.append((url, kwargs.get("headers")))
+
+    monkeypatch.delenv("SOLIDWORKS_MCP_URL", raising=False)
+    monkeypatch.setenv("SOLIDWORKS_MCP_API_KEY", "a-key-for-the-server")
     monkeypatch.setattr(llm_service, "MCPServerStreamableHTTP", FakeToolset)
     monkeypatch.setattr(
         llm_service, "_ensure_provider_credentials", lambda *_a, **_kw: None
@@ -219,6 +223,13 @@ async def test_run_structured_agent_toolset_fallback(monkeypatch) -> None:
     )
     assert isinstance(result, DummyModel)
     assert result.value == "ok"
+    # The server answers at /mcp and only with its key.
+    assert opened == [
+        (
+            "http://127.0.0.1:8000/mcp",
+            {"Authorization": "Bearer a-key-for-the-server"},
+        )
+    ]
 
 
 @pytest.mark.asyncio

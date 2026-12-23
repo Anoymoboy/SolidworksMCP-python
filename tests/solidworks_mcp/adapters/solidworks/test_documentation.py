@@ -51,6 +51,9 @@ class _Harness(SolidWorksDocumentationMixin):
         self.currentModel = model
         self.swApp = app
 
+    def is_connected(self) -> bool:
+        return self.swApp is not None
+
     def _handle_com_operation(self, name, operation, *args):
         try:
             data = operation(*args)

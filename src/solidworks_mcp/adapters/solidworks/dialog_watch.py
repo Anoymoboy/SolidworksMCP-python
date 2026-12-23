@@ -22,7 +22,9 @@ from __future__ import annotations
 import os
 import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -41,6 +43,28 @@ _ANSWERS = ("cancel", "no", "close", "ok")
 _WM_CLOSE = 0x0010
 _BM_CLICK = 0x00F5
 _PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
+#: Reports of the dialogs closed during the running tool call; None outside one.
+_CLOSED_IN_CALL: ContextVar[list[str] | None] = ContextVar(
+    "solidworks_dialogs_closed", default=None
+)
+
+
+@contextmanager
+def collect_closed_dialogs() -> Iterator[list[str]]:
+    """Gather what ``note_closed_dialog`` is told while the block runs."""
+    notes: list[str] = []
+    token = _CLOSED_IN_CALL.set(notes)
+    try:
+        yield notes
+    finally:
+        _CLOSED_IN_CALL.reset(token)
+
+
+def note_closed_dialog(note: str) -> None:
+    """Keep ``note`` for the reply of the tool call that is running, if any."""
+    notes = _CLOSED_IN_CALL.get()
+    if notes is not None:
+        notes.append(note)
 
 
 @dataclass
