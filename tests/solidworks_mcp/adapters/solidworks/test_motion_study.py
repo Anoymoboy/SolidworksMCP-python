@@ -242,13 +242,20 @@ def test_track_unwraps_and_summarises() -> None:
 
 
 class _Feature:
-    def __init__(self, name: str) -> None:
-        self.Name = name
+    def __init__(self, name: str, data: Any = None) -> None:
+        self.Name, self.data = name, data
+
+    def GetTypeName2(self) -> str:  # noqa: N802
+        return "AEMGravity" if isinstance(self.data, _Gravity) else "AEMTorque"
+
+    def GetDefinition(self) -> Any:  # noqa: N802
+        return self.data
 
 
 class _Gravity:
     def __init__(self) -> None:
         self.Axis, self.ReverseDirection, self.Strength = 2, True, 9.80665
+        self.DirectionReference: Any = None
 
 
 class _Motor:
@@ -377,7 +384,9 @@ class _Study:
         if not self.owner.list_features:
             raise RuntimeError("not listed")
         # Newest first, as an unordered list would allow.
-        return [_Feature(f"Feature{i + 1}") for i in range(len(self.features))][::-1]
+        return [_Feature(f"Feature{i + 1}", f) for i, f in enumerate(self.features)][
+            ::-1
+        ]
 
     def SetDuration(self, t: float) -> bool:  # noqa: N802
         self.duration = t
@@ -504,7 +513,6 @@ async def test_a_wheel_turns_and_a_block_falls(faces: dict[str, Any]) -> None:
     adapter = _Adapter()
 
     made = await adapter.create_motion_study("Spin", 1.0, "-y")
-    again = await adapter.create_motion_study("Spin", 1.0, None)
     motor = await adapter.add_motion_motor("wheel-1", [20, 0, 5], 60)
     ran = await adapter.run_motion_study()
     read = await adapter.get_motion_results(["wheel-1", "block-1"], max_samples=6)
@@ -515,7 +523,6 @@ async def test_a_wheel_turns_and_a_block_falls(faces: dict[str, Any]) -> None:
         "duration_s": 1.0,
         "gravity": {"direction": "-y", "strength_m_s2": 9.80665, "feature": "Gravity"},
     }
-    assert again.data["gravity"] is None
     study = adapter.currentModel.study("Spin")
     assert study.StudyType == ms.MOTION_ANALYSIS
     gravity = study.features[0]
@@ -537,6 +544,65 @@ async def test_a_wheel_turns_and_a_block_falls(faces: dict[str, Any]) -> None:
     assert [r["time_s"] for r in wheel["frames"]] == [0.0, 0.2, 0.4, 0.6, 0.8, 1.0]
     block = read.data["components"]["block-1"]
     assert block["displacement_mm"][1] == pytest.approx(-4903.3, abs=1)  # SetTime nudge
+
+
+@pytest.mark.asyncio
+async def test_a_reused_study_keeps_its_gravity_or_is_refused(
+    faces: dict[str, Any],
+) -> None:
+    """Gravity cannot be removed, and a second one would add to the first."""
+    adapter = _Adapter()
+    model = adapter.currentModel
+    model.list_features = True
+    await adapter.create_motion_study("Spin", 1.0, "-y")
+    await adapter.add_motion_motor("wheel-1", [20, 0, 5], 60)
+    study = model.study("Spin")
+    gravity = study.features[0]
+
+    off = await adapter.create_motion_study("Spin", 2.0, None)
+    turned = await adapter.create_motion_study("Spin", 2.0, "+z")
+    refused_at = study.duration
+    same = await adapter.create_motion_study("Spin", 2.0, "-y")
+    gravity.DirectionReference = "an edge"  # Axis is then not its direction
+    unread = await adapter.create_motion_study("Spin", 3.0, "-y")
+    gravity.DirectionReference = None
+    study.features.append(_Gravity())
+    twice = await adapter.create_motion_study("Spin", 3.0, "-y")
+    model.list_features = False
+    unlisted = await adapter.create_motion_study("Spin", 3.0, "-y")
+
+    assert "'Spin' already has gravity -y (Feature1), and gravity null was" in (
+        off.error or ""
+    )
+    assert "and gravity +z was asked for" in (turned.error or "")
+    assert "Create a study with another name" in (turned.error or "")
+    assert refused_at == 1.0  # a refusal changes nothing
+    assert same.data["gravity"] == {
+        "direction": "-y",
+        "strength_m_s2": 9.80665,
+        "feature": "Feature1",
+    }
+    assert same.data["duration_s"] == 2.0
+    assert "in a direction that could not be read" in (unread.error or "")
+    assert "gravity -z (Feature3), gravity -y (Feature1)" in (twice.error or "")
+    assert "motion features that could not be read" in (unlisted.error or "")
+    assert study.duration == 2.0 and len(study.features) == 3
+
+
+@pytest.mark.asyncio
+async def test_a_reused_study_without_gravity_takes_one(faces: dict[str, Any]) -> None:
+    adapter = _Adapter()
+    adapter.currentModel.list_features = True
+    await adapter.create_motion_study("Spin", 1.0, None)
+    await adapter.add_motion_motor("wheel-1", [20, 0, 5], 60)
+
+    off = await adapter.create_motion_study("Spin", 1.0, None)
+    down = await adapter.create_motion_study("Spin", 1.0, "-y")
+
+    assert off.data["gravity"] is None
+    assert down.data["gravity"]["direction"] == "-y"
+    kinds = [type(f) for f in adapter.currentModel.study("Spin").features]
+    assert kinds == [_Motor, _Gravity]
 
 
 @pytest.mark.asyncio
@@ -577,6 +643,7 @@ async def test_motion_refusals(faces: dict[str, Any]) -> None:
     study.no_count = True
     uncounted = await adapter.add_motion_motor("wheel-1", [20, 0, 5], 60)
     study.no_count, study.no_feature = False, True
+    study.features.clear()  # with a gravity there, a second is never tried
     no_gravity = await adapter.create_motion_study("Spin", 1.0, "-y")
     study.no_feature, study.calc = False, False
     no_calc = await adapter.run_motion_study("Spin")

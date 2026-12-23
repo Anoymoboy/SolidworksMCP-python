@@ -51,6 +51,23 @@ async def test_members_are_beams_and_the_block_stays_solid() -> None:
 
 
 @pytest.mark.asyncio
+async def test_a_material_never_costs_a_study_its_trusses() -> None:
+    adapter = await _frame()
+    await adapter.set_study_beams()  # what a new study has anyway
+    assert (await adapter.set_study_material("AISI 1020")).is_success
+    await adapter.set_study_beams([f"{_MEMBER}[2]"], "truss")
+
+    refused = await adapter.set_study_material("ABS")
+    kept = await adapter.set_study_beams([f"{_MEMBER}[2]"], "truss")
+
+    assert "would remove its beam settings. Nothing was changed" in (
+        refused.error or ""
+    )
+    assert kept.data["changed"] == []  # still a truss
+    assert (await adapter.get_material()).data["material"] == "AISI 1020"
+
+
+@pytest.mark.asyncio
 async def test_truss_by_name_section_values_and_back_to_solid() -> None:
     adapter = await _frame()
     truss = await adapter.set_study_beams(
