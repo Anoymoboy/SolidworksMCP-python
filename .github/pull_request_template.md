@@ -4,7 +4,7 @@
 
 ## How it was tested
 
-- [ ] `pytest tests -m "not solidworks_only"` passes
+- [ ] `pytest tests -m "not solidworks_only and not smoke"` passes
 - [ ] Live SolidWorks run, if this touches COM behaviour (say which SolidWorks version)
 - [ ] `mkdocs build --strict` passes, if docs changed
 

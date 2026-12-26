@@ -20,6 +20,10 @@ fixes that touch SolidWorks were tried in SolidWorks 2025 SP5.
 - `list_references` no longer contacts other computers named inside a CAD
   file; such references are listed with `network_path`.
 
+- Running the tests no longer reads the developer's GitHub login. The smoke
+  tests that call a language model took it from `gh auth token` and sent it to
+  GitHub Models; they now run only with `GITHUB_API_KEY` or `GH_TOKEN` set.
+
 - Remote and hybrid mode need an API key, also on localhost. Set
   `SOLIDWORKS_MCP_API_KEY` (16 characters or more) and send it as
   `Authorization: Bearer <key>`; without one the server says how to set it and
@@ -109,6 +113,8 @@ fixes that touch SolidWorks were tried in SolidWorks 2025 SP5.
   a study. It used to wait forever. After 60 seconds without progress
   (`SOLIDWORKS_MCP_SOLVER_STALL_SECONDS`; 0 turns it off) the solver program is
   ended and the study started once more, with `solver_restarted` in the reply.
+  When SOLIDWORKS stops on a locked solver file and closes, the error says that
+  it is a known SOLIDWORKS fault and what to do next.
 
 - The server logs a warning for a `SOLIDWORKS_MCP_` variable it does not know.
   List settings accept comma-separated values.

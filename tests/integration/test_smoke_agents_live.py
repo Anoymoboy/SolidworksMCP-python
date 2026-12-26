@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import os
-import subprocess
 
 import pytest
 
@@ -58,24 +57,9 @@ async def _run_or_skip(**kwargs):
 # ---------------------------------------------------------------------------
 
 
-def _resolve_github_token() -> str | None:
-    """Test resolve github token."""
-
-    token = os.getenv("GITHUB_API_KEY") or os.getenv("GH_TOKEN")
-    if token:
-        return token
-    try:
-        result = subprocess.run(
-            ["gh", "auth", "token"], capture_output=True, text=True, timeout=5
-        )
-        if result.returncode == 0:
-            return result.stdout.strip()
-    except Exception:
-        pass
-    return None
-
-
-_GH_TOKEN = _resolve_github_token()
+# Only a key set on purpose counts. Asking `gh auth token` for one made every
+# ordinary test run send the developer's GitHub login to the model service.
+_GH_TOKEN = os.getenv("GITHUB_API_KEY") or os.getenv("GH_TOKEN")
 _ANTHROPIC_KEY = os.getenv("ANTHROPIC_API_KEY")
 
 _skip_no_credentials = pytest.mark.skipif(

@@ -189,7 +189,7 @@ The `.venv` the client starts isn't installed. Run `.\install.ps1` again, or ins
 ### GitHub CLI (`gh`) not installed or not authenticated
 
 !!! note "Install GitHub CLI and log in"
-    `dev-test-full` uses `gh auth token` to resolve a GitHub token for smoke tests that call the GitHub API. If `gh` is missing or you are not logged in, those tests will be skipped or fail.
+    `gh` is only needed to open pull requests and issues from the terminal. The tests never read your `gh` login: the smoke tests that call a language model run only when you set `GITHUB_API_KEY` or `GH_TOKEN` yourself, and are skipped otherwise.
 
     **Step 1 — Install GitHub CLI on Windows:**
 
@@ -230,5 +230,3 @@ The `.venv` the client starts isn't installed. Run `.\install.ps1` again, or ins
     ```powershell
     gh auth status
     ```
-
-    Once authenticated, `dev-test-full` will automatically pick up the token via `gh auth token`.

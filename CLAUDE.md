@@ -50,7 +50,7 @@ python -m venv .venv
 
 # Lint/tests/docs
 .\.venv\Scripts\python.exe -m ruff check src tests
-.\.venv\Scripts\python.exe -m pytest tests -m "not solidworks_only"
+.\.venv\Scripts\python.exe -m pytest tests -m "not solidworks_only and not smoke"
 .\.venv\Scripts\python.exe -m mkdocs build --clean
 ```
 
