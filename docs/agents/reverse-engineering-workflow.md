@@ -94,8 +94,8 @@ Rules:
 - All dimensions in millimetres
 - Follow dependency order: create_sketch → add geometry → exit_sketch → create feature
 - Use named arguments in every call
-- If any feature requires a VBA macro (loft, sweep, shell), say so explicitly and write
-  the generate_vba_part_modeling call instead
+- Use the direct tools for lofts, sweeps and shells (create_loft, create_sweep,
+  add_shell); a macro is not needed
 
 Output the plan as a numbered list of copy-pasteable function calls.
 ```
@@ -288,7 +288,7 @@ If the wing outline looks wrong, adjust the coordinates and regenerate — it's 
 
 ### Use the reconstructor agent for complex parts
 
-For parts whose feature tree shows sheet metal, lofts, sweeps, shells, multi-body dependencies, or assembly structure, paste the read-pass output into the `solidworks-part-reconstructor` agent and ask for a `ReconstructionPlan` — it will flag VBA boundaries automatically and generate the right `generate_vba_part_modeling` call structure.
+For parts whose feature tree shows sheet metal, lofts, sweeps, shells, multi-body dependencies, or assembly structure, paste the read-pass output into the `solidworks-part-reconstructor` agent and ask for a `ReconstructionPlan` — it orders the features and names the tool for each.
 
 ```
 solidworks-part-reconstructor, reconstruction:
@@ -339,7 +339,6 @@ To test just the agent CLI smoke tests:
 |---|---|---|
 | `Sketch is still active` | `exit_sketch()` was skipped | Always call `exit_sketch()` before creating a feature |
 | `Plane not found: "front"` | Wrong case | Use `"Front"`, `"Top"`, `"Right"` exactly |
-| `create_loft is not implemented` | Tool not yet available | Use `generate_vba_part_modeling` + `execute_macro` |
 | Extruded depth looks wrong | Units mismatch | Pass > 0.5 values as mm; server auto-normalises |
 | Assembly mates don't constrain | Wrong entity name | Check entity names via `list_features` on the part |
 

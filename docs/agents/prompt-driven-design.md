@@ -86,8 +86,8 @@ to build it from scratch. Rules:
 - All dimensions in millimetres
 - Dependency order: create_sketch → add geometry → exit_sketch → create feature
 - Named arguments on every call
-- If any step needs a VBA macro (loft, sweep, shell, sheet metal), say so and write
-  the generate_vba_part_modeling call instead of a direct tool call
+- Use the direct tools for lofts, sweeps, shells and sheet metal (create_loft,
+  create_sweep, add_shell, create_base_flange); a macro is not needed
 
 Show me the numbered list. Do not execute anything yet.
 ```
@@ -360,7 +360,6 @@ This returns a validated `ReconstructionPlan` JSON — a structured, typed plan 
 | `Sketch is still active` | `exit_sketch()` was not called | Always call `exit_sketch()` before any feature creation |
 | `Plane not found: "front"` | Wrong capitalisation | Must be `"Front"`, `"Top"`, or `"Right"` |
 | `Extrusion failed: sketch not closed` | Profile has a gap | Ask LLM to identify the gap and add the missing line |
-| `create_loft is not implemented` | Loft tool not yet in MCP | Use `generate_vba_part_modeling` + `execute_macro` |
 | Depth is 1000× too large | Units mismatch | Pass mm values > 0.5; server auto-normalises |
 | `RecoverableFailure` from agent CLI | Schema validation failed | Re-run with `--max-retries-on-recoverable 2` |
 

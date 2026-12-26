@@ -80,8 +80,7 @@ The server still provides multiple security/deployment modes for local developme
 - Mock adapter output is simulated and should not be treated as engineering truth.
 - Live 3D viewport streaming in a UI.
 - Checkpoint-level interference validation.
-- Simulation and fluid workflows.
-- Topology optimization (for example via SimulationXpress).
+- Topology optimization.
 
 ## What You Can Do Quickly
 

@@ -44,7 +44,7 @@ flowchart LR
 |------|-------------|-----------|
 | **1 – Simple** | Single sketch + one feature | `create_sketch`, `add_rectangle/circle`, `create_extrusion/revolve` |
 | **2 – Intermediate** | 2–4 sketches, multiple features, fillets | + `set_dimension`, `add_sketch_constraint`, `create_extrusion` (multi-step) |
-| **3 – Advanced** | Lofts, sweeps, multi-body, sheet metal | + `generate_vba_part_modeling`, `execute_macro` |
+| **3 – Advanced** | Lofts, sweeps, multi-body, sheet metal | + `create_loft`, `create_sweep`, `add_shell`, `create_base_flange` |
 | **4 – Assembly** | Multiple parts mated together | `create_assembly`, `load_part`, `generate_vba_assembly_insert` |
 
 ---
@@ -130,9 +130,9 @@ For an LLM, a 2-sketch loft is the practical path:
 7. exit_sketch
 ```
 
-!!! note "Loft not yet available"
-    `create_loft` is not yet implemented. Use VBA to perform a proper loft:
-    call `generate_vba_part_modeling` with `operations` describing the loft, then `execute_macro`.
+!!! note "A real loft"
+    For a true taper, draw one profile on each of two planes
+    (`create_reference_plane`) and call `create_loft` with both sketches.
 
 ---
 
@@ -145,7 +145,7 @@ For an LLM, a 2-sketch loft is the practical path:
 1. `create_sketch` on Front — blade profile (thin triangle)
 2. `add_line` to draw taper from tang to tip
 3. `create_extrusion` depth = 3 (blade thickness)
-4. Chamfer/fillet edges via `generate_vba_part_modeling`
+4. Round or chamfer the edges with `add_fillet` / `add_chamfer`
 
 ### Handle
 
@@ -181,21 +181,14 @@ This is a complex injection-molded shell with:
 
 ### Recommended MCP approach
 
-Use `generate_vba_part_modeling` to script the full feature tree, then `execute_macro` to run it. The granular step-by-step approach (individual MCP tool calls) is impractical for 20+ features.
+Build it with the direct tools, a few features at a time, and check each
+step with `verify_model` before the next:
 
-```python
-# Request VBA for multi-feature shell
-result = generate_vba_part_modeling(operations=[
-    {"type": "sketch", "plane": "Top", "entities": [
-        {"kind": "line", "points": [[0,0],[130,0],[130,65],[0,65]]},
-        {"kind": "arc", "center": [65,65], "start": [0,65], "end": [130,65]}
-    ]},
-    {"type": "extrude", "sketch": "Sketch1", "depth": 35},
-    {"type": "shell", "thickness": 2, "open_faces": ["top"]},
-    {"type": "boss_sketch", "plane": "Top", "features": "pcb_standoffs"},
-])
-execute_macro(macro_path="generated_mouse_bottom.swp")
-```
+1. `create_sketch` on Top, the outline, `exit_sketch`, `create_extrusion` (35 mm)
+2. `add_fillet` on the outer edges, then `add_shell` (2 mm, open at the top)
+3. One standoff (`create_sketch`, `add_circle`, `create_extrusion`), then
+   `pattern_linear` for the others
+4. The through-holes with `create_cut_extrude`
 
 ---
 
@@ -203,22 +196,21 @@ execute_macro(macro_path="generated_mouse_bottom.swp")
 
 **Files**: `Sheet Metal/Simple Sheet Metal Part.SLDPRT`, `Complex Sheet Metal Part.SLDPRT`
 
-!!! warning "Sheet metal tools"
-    The MCP server does not yet expose `SwSheetMetal` API methods directly. Use `generate_vba_part_modeling` with sheet metal operation dicts, or `execute_macro` with a hand-written SolidWorks macro.
+The sheet metal tools cover flanges, hems, jogs, bends, forming tools and
+flat patterns; the server's skill page on sheet metal has the full workflow.
 
 ### Simple sheet metal bracket prompt
 
 ```
 Create a simple sheet metal bracket:
 1. create_part "Sheet Metal Bracket"
-2. create_sketch on "Front" plane
-3. add_line (0,0)→(100,0)→(100,50)→(0,50)→(0,0) — base flange profile
+2. create_sketch on "Top" plane
+3. add_rectangle from (0,0) to (100,50) - the base
 4. exit_sketch
-5. create_extrusion sketch_name="Sketch1", depth=2 — base plate
-6. Then use generate_vba_part_modeling to add:
-   - Edge flange on right edge, 30mm up, outward
-   - Edge flange on left edge, 30mm up, outward
-   - K-factor 0.44, bend radius 1.5mm
+5. create_base_flange, 2 mm thick, bend radius 1.5 mm, K-factor 0.44
+6. add_edge_flange on the right edge, 30 mm up
+7. add_edge_flange on the left edge, 30 mm up
+8. check_flat_pattern, then export_flat_pattern
 ```
 
 ---

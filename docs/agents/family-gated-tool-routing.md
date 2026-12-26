@@ -21,8 +21,8 @@ Large toolsets degrade agent precision. Family-gated routing keeps planning focu
 | --- | --- | --- | --- | --- |
 | revolve | high/medium | `create_sketch`, `add_centerline`, `create_revolve` | `set_dimension`, `get_model_info` | if profile/axis ambiguous: inspect more + user confirmation |
 | extrude | high/medium | `create_sketch`, `add_line`/`add_circle`/`add_rectangle`, `create_extrusion` | `set_dimension`, `list_features` | if downstream order unclear: pause and request accepted first feature |
-| sheet_metal | any | inspect-only (`list_features`, `get_model_info`) | `get_mass_properties` | VBA-aware route (`generate_vba_part_modeling`) and preserve unfold/fold order |
-| advanced_solid | medium/high | inspect-first + limited direct features | export/check tools | VBA-aware route when loft/sweep/surface operations exceed direct MCP support |
+| sheet_metal | high/medium | `create_base_flange`, `add_edge_flange`, `add_miter_flange`, `add_hem`, `add_sketched_bend`, `add_jog` | `check_flat_pattern`, `export_flat_pattern`, `get_sheet_metal_parameters` | if the bend order is unclear: `list_features` first, and keep the unfold/fold order |
+| advanced_solid | medium/high | `create_loft`, `create_sweep`, `create_boundary_boss`, `add_shell`, the surface tools | `verify_model`, export tools | inspect more when the profiles or paths are unclear |
 | assembly | high/medium | `list_components`, `list_mates`, part-level tools per component | `get_model_info` | decompose into per-part plans before editing assembly constraints |
 | drawing | high/medium | drawing tools only | drawing analysis tools | do not run part modeling tools |
 | unknown | low | inspect-only tools | docs-discovery + retrieval | no build execution until family is accepted |
