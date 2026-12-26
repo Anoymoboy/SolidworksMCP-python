@@ -7,7 +7,7 @@ technical drawings in SolidWorks.
 from typing import Any
 
 from fastmcp import FastMCP
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from ..adapters.base import AdapterResult, SolidWorksAdapter
 from ..adapters.solidworks import drawing_annotations as _da
@@ -41,7 +41,7 @@ class CreateDrawingViewInput(BaseModel):
         orientation (str): The orientation value.
         position_x (float): The position x value.
         position_y (float): The position y value.
-        scale (float): The scale value.
+        scale (str | float | None): The view's own scale.
         view_type (str): The view type value.
     """
 
@@ -51,7 +51,10 @@ class CreateDrawingViewInput(BaseModel):
     )
     position_x: float = Field(default=100.0, description="X position in drawing (mm)")
     position_y: float = Field(default=200.0, description="Y position in drawing (mm)")
-    scale: float = Field(default=1.0, description="View scale factor")
+    scale: str | float | None = Field(
+        default=None,
+        description="The view's own scale, '1:2' or 0.5; the sheet's when omitted",
+    )
     orientation: str | None = Field(
         default=None,
         description="View orientation (front, top, right, isometric, ...); "
@@ -145,8 +148,7 @@ class AddNoteInput(BaseModel):
     """Input schema for adding notes/annotations.
 
     Attributes:
-        font_size (float): The font size value.
-        leader_attachment (str | None): The leader attachment value.
+        font_size (float | None): The font size value.
         position_x (float): The position x value.
         position_y (float): The position y value.
         text (str): The text value.
@@ -155,10 +157,23 @@ class AddNoteInput(BaseModel):
     text: str = Field(description="Note text content")
     position_x: float = Field(description="X position for note")
     position_y: float = Field(description="Y position for note")
-    font_size: float = Field(default=12.0, description="Font size in points")
-    leader_attachment: str | None = Field(
-        default=None, description="Entity to attach leader line to"
+    font_size: float | None = Field(
+        default=None,
+        gt=0,
+        description="Font size in points; the document's own when omitted",
     )
+
+    @model_validator(mode="before")
+    @classmethod
+    def _no_leader(cls, data: Any) -> Any:
+        """A leader was once accepted here and never drawn: refuse it."""
+        if isinstance(data, dict) and data.get("leader_attachment") is not None:
+            raise ValueError(
+                "add_note places a free note without a leader; leave out "
+                "leader_attachment. add_datum_tag, add_gtol, add_hole_callout and "
+                "add_surface_finish attach to an edge."
+            )
+        return data
 
 
 class CreateSectionViewInput(CompatInput):
@@ -998,7 +1013,7 @@ class DrawingViewInput(CompatInput):
         parameters (dict[str, Any]): The parameters value.
         parent_view (str | None): The parent view value.
         position (list[float] | None): The position value.
-        scale (str | None): The scale value.
+        scale (str | float | None): The view's own scale.
         view_name (str | None): The view name value.
         view_type (str | None): The view type value.
     """
@@ -1012,7 +1027,10 @@ class DrawingViewInput(CompatInput):
     view_type: str | None = Field(default=None, description="Type of view")
     parent_view: str | None = Field(default=None, description="Parent view alias")
     position: list[float] | None = Field(default=None, description="View position")
-    scale: str | None = Field(default=None, description="View scale")
+    scale: str | float | None = Field(
+        default=None,
+        description="The view's own scale, '1:2' or 0.5; the sheet's when omitted",
+    )
     parameters: dict[str, Any] = Field(default={}, description="View parameters")
 
 
@@ -1087,7 +1105,6 @@ class AnnotationInput(CompatInput):
         drawing_path (str | None): The drawing path value.
         drawn_by (str): The drawn by value.
         font_size (float): The font size value.
-        leader_attachment (str | None): The leader attachment value.
         position (list[float] | None): The position value.
         position_x (float | None): The position x value.
         position_y (float | None): The position y value.
@@ -1109,9 +1126,6 @@ class AnnotationInput(CompatInput):
         default=None, description="Annotation position"
     )
     font_size: float = Field(default=12.0, description="Font size in points")
-    leader_attachment: str | None = Field(
-        default=None, description="Entity to attach leader line to"
-    )
     drawn_by: str = Field(default="", description="Drawn by field")
     checked_by: str = Field(default="", description="Checked by field")
     approved_by: str = Field(default="", description="Approved by field")
@@ -1170,12 +1184,14 @@ async def register_drawing_tools(
         `generate_drawing_package`. `add_drawing_view` does the same as this tool.
         Needs: an open, active drawing and the model file on disk. Changes: adds a view
         to the sheet. Returns: `data` with the view's `name`, `orientation`, `position`,
-        `scale` and the view counts before and after.
+        `scale` (a decimal) and `scale_ratio` as read back, `uses_sheet_scale` and the
+        view counts before and after. If the scale does not take, the call is an error
+        and the view stays on the sheet: use `set_view_scale`.
 
         Args:
             input_data: The view. `model_path` and `view_type` (front, back, left, right, top, bottom, isometric (iso), trimetric, dimetric or current) are
-                required; `position_x`/`position_y` (mm on the sheet) and `scale`
-                have defaults.
+                required; `position_x`/`position_y` (mm on the sheet) have defaults,
+                and without `scale` ("1:2" or 0.5) the view follows the sheet's.
 
         Returns:
             dict[str, Any]: The placed view.
@@ -1287,12 +1303,13 @@ async def register_drawing_tools(
         Use it for general notes such as material or finish. For a title block, use
         `generate_drawing_package`, which fills one. Needs: an open, active drawing.
         Changes: adds a note to the sheet. Returns: `data` with `text`, `position`,
-        `positioned` (whether the position was applied) and `font_size_points`.
+        `positioned` (whether the position was applied) and `font_size_points` as read
+        back. The note has no leader.
 
         Args:
             input_data: The note. `text`, `position_x` and `position_y` (mm from
-                the sheet's lower-left corner) are required; `font_size` (points)
-                has a default.
+                the sheet's lower-left corner) are required; without `font_size`
+                (points) the note keeps the document's own size.
 
         Returns:
             dict[str, Any]: The note placed.
@@ -2459,11 +2476,12 @@ async def register_drawing_tools(
         existing callers. It only adds views: `operation` values to update or remove a
         view are not acted on. Needs: an open, active drawing and the model file on
         disk. Changes: adds a view to the sheet. Returns: `data` with the view's `name`,
-        `orientation`, `position`, `scale` and the view counts.
+        `orientation`, `position`, `scale` as read back and the view counts.
 
         Args:
             input_data: The view. Give `model_file` and `view_type` (front, back, left, right, top, bottom, isometric (iso), trimetric, dimetric or current);
-                `position` ([x, y] mm on the sheet) and `scale` have defaults.
+                `position` ([x, y] mm on the sheet) has a default, and without `scale`
+                ("1:2" or 0.5) the view follows the sheet's.
 
         Returns:
             dict[str, Any]: The placed view.

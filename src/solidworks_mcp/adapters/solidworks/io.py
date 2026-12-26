@@ -94,6 +94,44 @@ def view_orientation(data: dict[str, Any]) -> str:
 
 #: Points to millimetres. Note schemas express text height in points.
 _POINTS_TO_MM = 25.4 / 72.0
+# How far a text height may read back from the points asked for.
+_POINTS_TOLERANCE = 0.25
+
+
+def _text_format(adapter: Any, annotation: Any) -> Any:
+    """An annotation's ``ITextFormat``, or ``None``."""
+    raw = adapter._attempt(
+        lambda: _sw_type_info.flagged(annotation, "IAnnotation").GetTextFormat(0),
+        default=None,
+    )
+    return None if raw is None else _as_com(adapter, raw, "ITextFormat")
+
+
+def _text_points(adapter: Any, annotation: Any) -> float | None:
+    """An annotation's text height in points, or ``None`` when it can't be read."""
+    height = adapter._attempt(
+        lambda: float(_text_format(adapter, annotation).CharHeight), default=None
+    )
+    return None if height is None else round(height * 1000.0 / _POINTS_TO_MM, 2)
+
+
+def _set_text_points(adapter: Any, annotation: Any, points: float) -> None:
+    """Give an annotation its own text height; the caller reads it back.
+
+    ``IAnnotation.SetTextFormat`` takes a whole ``ITextFormat``, not a height,
+    so the current one is changed and handed back.
+    """
+    text_format = _text_format(adapter, annotation)
+    if text_format is None:
+        return
+    adapter._attempt(
+        lambda: setattr(text_format, "CharHeight", points * _POINTS_TO_MM / 1000.0)
+    )
+    adapter._attempt(
+        lambda: _sw_type_info.flagged(annotation, "IAnnotation").SetTextFormat(
+            0, False, text_format
+        )
+    )
 
 
 def _close_other_document_at(adapter: Any, path: str) -> None:
@@ -3607,11 +3645,17 @@ class SolidWorksIOMixin:
         Args:
             payload: Tool payload. Reads ``model_path``/``model_file``,
                 ``orientation``/``view_type``, ``position_x``/``position_y``
-                (or a two-element ``position``), and ``scale``.
+                (or a two-element ``position``), and ``scale``: a ratio
+                (``"1:2"``) or a number (0.5) for the view's own scale, the
+                sheet's when it is left out or ``"sheet"``.
 
         Returns:
-            AdapterResult[dict[str, Any]]: The new view's name and position.
+            AdapterResult[dict[str, Any]]: The new view's name, position and
+            the scale read back from it. ERROR when the scale did not take;
+            the view is then on the sheet and the message says so.
         """
+        from . import drawing_layout as _layout
+
         adapter = self._adapter(self)
         guard = self._require_drawing()
         if guard is not None:
@@ -3652,13 +3696,11 @@ class SolidWorksIOMixin:
                 ),
             )
 
+        scale = _first(data, "scale")
         try:
-            scale = float(_first(data, "scale", default=0.0) or 0.0)
-        except (TypeError, ValueError):
-            # The DrawingCreationInput schema types scale as a string ratio
-            # ("1:1"), which is not a view scale factor. Ignore it rather than
-            # failing the whole call over a display preference.
-            scale = 0.0
+            ratio = None if scale is None else _layout.scale_request(scale)
+        except ValueError as exc:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
 
         def _add() -> dict[str, Any]:
             drawing = _sw_type_info.flagged(adapter.currentModel, "IDrawingDoc")
@@ -3694,7 +3736,7 @@ class SolidWorksIOMixin:
                     default=None,
                 )
 
-            view = adapter._attempt(
+            adapter._attempt(
                 lambda: drawing.CreateDrawViewFromModelView3(
                     path, view_name, x / 1000.0, y / 1000.0, 0.0
                 ),
@@ -3712,25 +3754,29 @@ class SolidWorksIOMixin:
             added = [n for n in after if n not in before]
             new_view = added[-1] if added else after[-1]
 
-            scale_applied = False
-            if scale and view is not None:
-                wrapped = _as_com(adapter, view, "IView")
-                if wrapped is not None:
-                    scale_applied = (
-                        adapter._attempt(
-                            lambda: setattr(wrapped, "ScaleRatio", [scale, 1.0]),
-                            default=None,
-                        )
-                        is not None
-                    )
+            if scale is None:
+                placed = (
+                    adapter._attempt(lambda: _layout.view_scale(adapter, new_view))
+                    or {}
+                )
+            else:
+                try:
+                    placed = _layout.scale_view(adapter, new_view, ratio)
+                except (LookupError, RuntimeError) as exc:
+                    raise RuntimeError(
+                        f"{exc} The view is on the sheet: give {new_view!r} its "
+                        "scale with set_view_scale instead of placing it again."
+                    ) from exc
 
             return {
                 "name": new_view,
                 "model_path": path,
                 "orientation": view_name,
                 "position": {"x": x, "y": y},
-                "scale": scale or None,
-                "scale_applied": scale_applied if scale else None,
+                "scale": placed.get("scale_decimal"),
+                "scale_ratio": placed.get("scale"),
+                "uses_sheet_scale": placed.get("uses_sheet_scale"),
+                "scale_applied": None if scale is None else True,
                 "views_before": len(before),
                 "views_after": len(after),
             }
@@ -3868,10 +3914,13 @@ class SolidWorksIOMixin:
         Args:
             payload: Tool payload. Reads ``text``, ``position_x``/``position_y``
                 (or a two-element ``position``) in millimetres, and
-                ``font_size`` in **points**, matching the tool schema.
+                ``font_size`` in **points**, matching the tool schema. Without
+                a size the note keeps the document's own.
 
         Returns:
-            AdapterResult[dict[str, Any]]: The note text and where it landed.
+            AdapterResult[dict[str, Any]]: The note text, where it landed and
+            ``font_size_points`` as read back. ERROR when the size did not
+            take; the note is then on the sheet and the message says so.
 
         Example::
 
@@ -3902,7 +3951,6 @@ class SolidWorksIOMixin:
 
         # The schema expresses font size in points, not millimetres.
         font_points = float(_first(data, "font_size", default=0.0) or 0.0)
-        font_mm = font_points * _POINTS_TO_MM
 
         def _add_note() -> dict[str, Any]:
             model = adapter.currentModel
@@ -3929,20 +3977,26 @@ class SolidWorksIOMixin:
                     )
                 )
 
-            if font_mm:
-                adapter._attempt(
-                    lambda: _sw_type_info.flagged(note, "INote").SetTextFormat(
-                        0, False, font_mm / 1000.0
-                    ),
-                    default=None,
-                )
+            if font_points:
+                _set_text_points(adapter, annotation, font_points)
+            shown_points = _text_points(adapter, annotation)
 
             adapter._attempt(lambda: model.EditRebuild3(), default=None)
+            if font_points and (
+                shown_points is None
+                or abs(shown_points - font_points) > _POINTS_TOLERANCE
+            ):
+                raise RuntimeError(
+                    "The note was added but its font size reads "
+                    f"{'nothing' if shown_points is None else f'{shown_points:g} pt'}"
+                    f", not {font_points:g} pt. It is on the sheet: remove it with "
+                    "delete_drawing_annotation before adding it again."
+                )
             return {
                 "text": text,
                 "position": {"x": x, "y": y},
                 "positioned": positioned,
-                "font_size_points": font_points or None,
+                "font_size_points": shown_points,
             }
 
         return cast(

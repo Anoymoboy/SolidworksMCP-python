@@ -13,7 +13,8 @@ bar and an r 10 mm shaft, views at 1:1:
   With the view selected,
   ``IDrawingDoc.BreakView`` broke it: ``IsBroken`` True and the outline
   208.6 -> 118.6 mm wide (100 mm out, a 10 mm gap).
-* A circle sketched in the active view (sheet coordinates), selected, then
+* A circle sketched in the active view (the view's own sketch coordinates,
+  ``to_view_sketch``, and a model-length radius), selected, then
   ``IView.Crop2(False, False, 0)`` returned 1 and ``IsCropped`` True. The
   view's ``GetOutline`` does not change after a crop.
 * The view selected, ``IDrawingDoc.InsertCenterLine2`` added the shaft's
@@ -236,6 +237,7 @@ class SolidWorksDrawingBreaksMixin:
             _sketch_manager,
             read,
             to_sheet,
+            to_view_sketch,
             transform,
         )
         from .drawing_views import view as find_view
@@ -255,11 +257,13 @@ class SolidWorksDrawingBreaksMixin:
                 raise ValueError(f"View {info['name']!r} is already cropped.")
             scale = info["scale_decimal"] or 1.0
             centre = to_sheet(transform(self, found), request["center"])
-            radius = request["radius_mm"] * scale
+            # As for a detail circle: the view's sketch, a model-length radius.
+            x, y = to_view_sketch(_position_mm(self, found), scale, centre)
+            radius = request["radius_mm"]
             _activate(self, info["name"])
             circle = self._attempt(
                 lambda: _sketch_manager(self).CreateCircleByRadius(
-                    centre[0] / 1000.0, centre[1] / 1000.0, 0, radius / 1000.0
+                    x, y, 0, radius / 1000.0
                 )
             )
             if circle is None:
@@ -280,7 +284,7 @@ class SolidWorksDrawingBreaksMixin:
                 "view": info["name"],
                 "cropped": True,
                 "center_sheet_mm": [round(v, 3) for v in centre],
-                "radius_sheet_mm": round(radius, 3),
+                "radius_sheet_mm": round(radius * scale, 3),
             }
 
         return self._drawing_op("crop_view", _crop)

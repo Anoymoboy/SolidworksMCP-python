@@ -96,6 +96,18 @@ async def test_standard_drawing(tmp_path) -> None:
 
 
 @pytest.mark.asyncio
+async def test_standard_drawing_stays_in_its_folder(tmp_path) -> None:
+    model = tmp_path / "Plate.SLDPRT"
+    model.write_bytes(b"")
+
+    result = await MockSolidWorksAdapter({}).create_standard_drawing(
+        str(model), drawing_number="../Plate"
+    )
+
+    assert "can't name the drawing file" in (result.error or "")
+
+
+@pytest.mark.asyncio
 async def test_standard_drawing_missing_model(tmp_path) -> None:
     missing = str(tmp_path / "nope.SLDPRT")
     result = await MockSolidWorksAdapter({}).create_standard_drawing(missing)

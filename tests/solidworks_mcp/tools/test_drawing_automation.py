@@ -157,11 +157,13 @@ class TestGdtTools:
 
         assert on_dimension["data"]["attached"] == "D3@Sketch1"
         assert on_dimension["data"]["position_mm"] is None
-        assert view_only["data"]["attached"] is False  # a view alone is no dimension
+        assert view_only["error_type"] == "invalid_input"
+        assert "dimension_name is missing" in view_only["message"]
         assert frame["message"] == "Added a position frame (0.2 to A|B|C)"
         assert frame["data"]["attached"] is True
         assert flat["message"] == "Added a flatness frame (0.05)"
-        assert half["data"]["attached"] is False  # one coordinate is no point
+        assert half["error_type"] == "invalid_input"
+        assert "attach_y_mm is missing" in half["message"]
         assert tag["message"] == "Added datum A"
 
     @pytest.mark.asyncio
@@ -225,6 +227,68 @@ class TestDrawingPackageTools:
         assert result["status"] == "success"
         assert result["message"] == f"Created {drawing} at 1:1 with PDF {pdf}"
         assert result["data"]["overlap_check"]["overlaps_after"] == 0
+
+    @pytest.mark.asyncio
+    async def test_half_a_bom_position_is_refused(
+        self, mcp_server, mock_adapter, mock_config, tmp_path: Path
+    ) -> None:
+        await register_drawing_automation_tools(mcp_server, mock_adapter, mock_config)
+        await _drawing_with_views(mock_adapter, tmp_path)
+        tool = await _tool(mcp_server, "insert_bom_table")
+        view = mock_adapter._drawing_views[0]
+
+        half = await tool({"view_name": view, "x_mm": 0})
+        placed = await tool({"view_name": view, "x_mm": 0, "y_mm": 0})
+
+        assert half["error_type"] == "invalid_input"
+        assert "y_mm is missing" in half["message"]
+        assert placed["status"] == "success"
+
+    @pytest.mark.asyncio
+    async def test_the_drawing_number_cannot_leave_the_folder(
+        self, mcp_server, mock_adapter, mock_config, tmp_path: Path
+    ) -> None:
+        await register_drawing_automation_tools(mcp_server, mock_adapter, mock_config)
+        tool = await _tool(mcp_server, "generate_drawing_package")
+        model = tmp_path / "block.SLDPRT"
+        model.write_bytes(b"")
+
+        for names in ({"drawing_number": "..\\Released\\X"}, {"revision": "A/B"}):
+            result = await tool({"model_path": str(model), **names})
+            assert result["error_type"] == "invalid_input"
+            assert "output_dir" in result["message"]
+        # A revision that names no file may hold a slash.
+        kept = await tool(
+            {"model_path": str(model), "drawing_number": "X", "revision": "A/B"}
+        )
+        assert kept["status"] == "success"
+
+    @pytest.mark.asyncio
+    async def test_failed_steps_are_named_in_the_message(
+        self, mcp_server, mock_config
+    ) -> None:
+        async def create_standard_drawing(*_args):
+            return AdapterResult(
+                status=AdapterResultStatus.SUCCESS,
+                data={
+                    "drawing_path": "b.SLDDRW",
+                    "scale": "1:1",
+                    "pdf_path": "b.pdf",
+                    "failed_steps": ["drawing_units_mm", "fit_title_block"],
+                },
+            )
+
+        adapter = SimpleNamespace(create_standard_drawing=create_standard_drawing)
+        await register_drawing_automation_tools(mcp_server, adapter, mock_config)
+
+        result = await (await _tool(mcp_server, "generate_drawing_package"))(
+            {"model_path": "C:/parts/block.SLDPRT"}
+        )
+
+        assert result["message"] == (
+            "Created b.SLDDRW at 1:1 with PDF b.pdf; these steps failed (see "
+            "steps): drawing_units_mm, fit_title_block"
+        )
 
     @pytest.mark.asyncio
     async def test_remaining_overlaps_fail_the_package_with_data(

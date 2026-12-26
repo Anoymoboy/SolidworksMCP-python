@@ -209,14 +209,16 @@ async def test_a_break_with_no_outline_after(
 @pytest.mark.asyncio
 async def test_a_crop(drawing: _Mixin) -> None:
     doc = drawing.currentModel
-    made = await drawing.crop_view("Drawing View1", [30, 20, 10], 5)
-    again = await drawing.crop_view("Drawing View1", [30, 20, 10], 5)
+    made = await drawing.crop_view("Drawing View1", [40, 20, 10], 5)
+    again = await drawing.crop_view("Drawing View1", [40, 20, 10], 5)
 
-    assert ("circle", 150.0, 150.0, 10.0) in doc.calls
+    # The view sits at sheet (150, 150) at 2:1: the point shows at (170, 150),
+    # 20 mm of sheet or 10 mm of the view's sketch from its origin.
+    assert ("circle", 10.0, 0.0, 5.0) in doc.calls
     assert made.data == {
         "view": "Drawing View1",
         "cropped": True,
-        "center_sheet_mm": [150.0, 150.0],
+        "center_sheet_mm": [170.0, 150.0],
         "radius_sheet_mm": 10.0,
     }
     assert "already cropped" in (again.error or "")
@@ -229,9 +231,13 @@ async def test_crop_refusals(drawing: _Mixin) -> None:
     doc.no_sketch = True
     unsketched = await drawing.crop_view("Drawing View1", [30, 20, 10], 5)
     doc.no_sketch = False
+    placed, doc.front.Position = doc.front.Position, None
+    nowhere = await drawing.crop_view("Drawing View1", [30, 20, 10], 5)
+    doc.front.Position = placed
     doc.front.no_crop, doc.front.crop_code = True, 0
     uncropped = await drawing.crop_view("Drawing View1", [30, 20, 10], 5)
 
+    assert "gave no position for the view" in (nowhere.error or "")
     assert "radius_mm" in (bad.error or "")
     assert "did not sketch the crop circle" in (unsketched.error or "")
     assert "did not crop view 'Drawing View1' (code 0)" in (uncropped.error or "")

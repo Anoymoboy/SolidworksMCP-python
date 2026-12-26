@@ -1420,22 +1420,20 @@ class TestPlaceViewMoreErrors:
         assert "No active model" in (result.error or "")
 
     @pytest.mark.asyncio
-    async def test_scale_parse_failure_is_absorbed_not_raised(
+    async def test_a_bad_scale_is_refused_before_a_view_is_placed(
         self, monkeypatch
     ) -> None:
         adapter = _build_adapter(monkeypatch)
         adapter.currentModel = MagicMock()
         adapter.currentModel.GetType.return_value = 3
-        adapter.currentModel.GetViews.return_value = None
 
-        # "1:1" cannot convert via float() - if the except branch (1794-1798)
-        # did not absorb it, this would raise ValueError instead of
-        # returning a normal AdapterResult.
-        result = await adapter.create_drawing_view(
-            {"model_path": __file__, "scale": "1:1"}
-        )
+        for scale, message in (("big", "must be a ratio"), (0, "must be a ratio")):
+            result = await adapter.create_drawing_view(
+                {"model_path": __file__, "scale": scale}
+            )
+            assert message in (result.error or "")
 
-        assert result.is_error  # a normal error result, not an exception
+        adapter.currentModel.CreateDrawViewFromModelView3.assert_not_called()
 
     @pytest.mark.asyncio
     async def test_errors_when_view_count_unchanged(self, monkeypatch) -> None:
@@ -1451,8 +1449,11 @@ class TestPlaceViewMoreErrors:
         assert result.is_error
         assert "View was not created" in (result.error or "")
 
-    @pytest.mark.asyncio
-    async def test_applies_scale_when_view_is_created(self, monkeypatch) -> None:
+    @staticmethod
+    def _placing(monkeypatch, *, takes_scale: bool = True):
+        """An adapter on a 2:1 sheet that places one view, and that view."""
+        from solidworks_mcp.adapters.solidworks import drawing_layout, drawing_views
+
         adapter = _build_adapter(monkeypatch)
         adapter.currentModel = MagicMock()
         adapter.currentModel.GetType.return_value = 3
@@ -1467,16 +1468,66 @@ class TestPlaceViewMoreErrors:
             "solidworks_mcp.adapters.solidworks.io._view_names",
             lambda adapter, drawing: next(view_names_calls),
         )
-        adapter.currentModel.CreateDrawViewFromModelView3.return_value = (
-            SimpleNamespace()
+        view = SimpleNamespace(UseSheetScale=True, ScaleRatio=[2.0, 1.0])
+
+        def put_array(_adapter, found, name, values) -> None:
+            if takes_scale:
+                setattr(found, name, values)
+
+        monkeypatch.setattr(drawing_views, "find_view", lambda _a, _name: view)
+        monkeypatch.setattr(
+            drawing_views,
+            "read",
+            lambda _a, found: drawing_views.describe(
+                {
+                    "scale_ratio": found.ScaleRatio,
+                    "scale_decimal": found.ScaleRatio[0] / found.ScaleRatio[1],
+                }
+            ),
         )
+        monkeypatch.setattr(drawing_layout, "put_array", put_array)
+        return adapter, view
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("scale", ["1:2", 0.5, "0.5"])
+    async def test_the_scale_is_applied_and_read_back(self, monkeypatch, scale) -> None:
+        adapter, view = self._placing(monkeypatch)
 
         result = await adapter.create_drawing_view(
-            {"model_path": __file__, "scale": "2.0"}
+            {"model_path": __file__, "scale": scale}
         )
 
-        assert result.is_success
-        assert result.data["name"] == "Drawing View1"
+        assert result.is_success, result.error
+        assert (view.UseSheetScale, view.ScaleRatio) == (False, [1.0, 2.0])
+        data = result.data
+        assert (data["name"], data["scale"]) == ("Drawing View1", 0.5)
+        assert (data["scale_ratio"], data["uses_sheet_scale"]) == ("1:2", False)
+        assert data["scale_applied"] is True
+
+    @pytest.mark.asyncio
+    async def test_without_a_scale_the_sheets_is_reported(self, monkeypatch) -> None:
+        adapter, view = self._placing(monkeypatch)
+
+        result = await adapter.create_drawing_view({"model_path": __file__})
+
+        assert (view.UseSheetScale, view.ScaleRatio) == (True, [2.0, 1.0])
+        data = result.data
+        assert (data["scale"], data["scale_ratio"]) == (2.0, "2:1")
+        assert data["uses_sheet_scale"] is True and data["scale_applied"] is None
+
+    @pytest.mark.asyncio
+    async def test_a_scale_that_does_not_take_is_an_error(self, monkeypatch) -> None:
+        adapter, _view = self._placing(monkeypatch, takes_scale=False)
+
+        result = await adapter.create_drawing_view(
+            {"model_path": __file__, "scale": 0.5}
+        )
+
+        assert "did not set view 'Drawing View1' to 1:2; it reads 2:1" in (
+            result.error or ""
+        )
+        assert "The view is on the sheet" in (result.error or "")
+        assert "set_view_scale" in (result.error or "")
 
 
 class TestAddDrawingViewDelegates:
@@ -4219,13 +4270,56 @@ class TestAssemblyAndDrawingSuccessPaths:
         assert result.data["projection"] == "third_angle"
         assert (result.data["views_before"], result.data["views_after"]) == (0, 3)
 
-    @pytest.mark.asyncio
-    async def test_add_note_positions_and_sizes_the_note(self, monkeypatch) -> None:
+    def _noting(self, monkeypatch, *, keeps_size: bool = False):
+        """An adapter whose notes start at the document's 3.5 mm text height."""
         adapter = self._document(monkeypatch, 3)
+        monkeypatch.setattr(_io_module, "_as_com", lambda _a, obj, _i: obj)
         note = MagicMock()
         annotation = note.GetAnnotation.return_value
         annotation.SetPosition.return_value = True
+        annotation.height = 0.0035
+        annotation.GetTextFormat.side_effect = lambda _index: SimpleNamespace(
+            CharHeight=annotation.height
+        )
+
+        def set_text_format(_index, _use_document, text_format) -> bool:
+            if not keeps_size:
+                annotation.height = text_format.CharHeight
+            return True
+
+        annotation.SetTextFormat.side_effect = set_text_format
         adapter.currentModel.InsertNote.return_value = note
+        return adapter, annotation
+
+    @pytest.mark.asyncio
+    async def test_a_note_without_a_size_keeps_the_documents(self, monkeypatch) -> None:
+        adapter, annotation = self._noting(monkeypatch)
+
+        result = await adapter.add_note({"text": "DEBURR"})
+        annotation.GetTextFormat.side_effect = lambda _index: None
+        unread = await adapter.add_note({"text": "DEBURR"})
+
+        assert result.data["font_size_points"] == 9.92  # 3.5 mm
+        assert unread.data["font_size_points"] is None
+        annotation.SetTextFormat.assert_not_called()
+
+    @pytest.mark.asyncio
+    async def test_a_note_size_that_does_not_take_is_an_error(
+        self, monkeypatch
+    ) -> None:
+        adapter, annotation = self._noting(monkeypatch, keeps_size=True)
+
+        kept = await adapter.add_note({"text": "DEBURR", "font_size": 24})
+        annotation.GetTextFormat.side_effect = lambda _index: None
+        unread = await adapter.add_note({"text": "DEBURR", "font_size": 24})
+
+        assert "its font size reads 9.92 pt, not 24 pt" in (kept.error or "")
+        assert "delete_drawing_annotation" in (kept.error or "")
+        assert "its font size reads nothing, not 24 pt" in (unread.error or "")
+
+    @pytest.mark.asyncio
+    async def test_add_note_positions_and_sizes_the_note(self, monkeypatch) -> None:
+        adapter, annotation = self._noting(monkeypatch)
 
         result = await adapter.add_note(
             {"text": "MATERIAL: AISI 1018", "position": [120.0, 40.0], "font_size": 12}
@@ -4238,7 +4332,7 @@ class TestAssemblyAndDrawingSuccessPaths:
             "font_size_points": 12.0,
         }
         annotation.SetPosition.assert_called_once_with(0.12, 0.04, 0.0)
-        note.SetTextFormat.assert_called_once()
+        assert annotation.height == pytest.approx(12 * 25.4 / 72 / 1000)
 
     @pytest.mark.asyncio
     async def test_list_drawing_views_returns_the_view_names(self, monkeypatch) -> None:
