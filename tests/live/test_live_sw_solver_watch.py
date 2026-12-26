@@ -24,6 +24,11 @@ import time
 
 import pytest
 
+from solidworks_mcp.adapters.solidworks import solver_watch
+from solidworks_mcp.adapters.solidworks.dialog_watch import (
+    close_dialog,
+    solidworks_dialogs,
+)
 from solidworks_mcp.adapters.solidworks.solver_watch import solver_usage
 from tests.live.evidence import evidence
 from tests.live.test_live_sw_static_simulation import _AXIAL_MM, _bar, _ok, _tools
@@ -43,6 +48,60 @@ def _suspend_the_first_solver(before: set[int], suspended: list[int]) -> None:
             suspended.append(pid)
             return
         time.sleep(0.02)
+
+
+@pytest.mark.asyncio
+async def test_a_call_that_does_not_come_back_is_cancelled(scratch, monkeypatch):
+    """A message box holds a real call open, as when SOLIDWORKS lost a solve."""
+    import pythoncom
+
+    from solidworks_mcp.adapters.sw_type_info import flagged
+
+    monkeypatch.setattr(solver_watch, "RETURN_SECONDS", 1.0)
+    monkeypatch.setenv("SOLIDWORKS_MCP_SOLVER_STALL_SECONDS", "2")
+    app = flagged(scratch.adapter.swApp, "ISldWorks")
+    text = "Cancel test: this closes by itself."
+    errors: list[int] = []
+    # A pretend stuck solver in the first round, none in the second.
+    solvers = [{1: solver_watch.Usage(0.0, 0, 0)}, {}]
+
+    def call() -> str:
+        if errors:
+            return "answered"
+        try:
+            return app.SendMsgToUser2(text, 2, 2)
+        except pythoncom.com_error as exc:
+            errors.append(exc.hresult & 0xFFFFFFFF)
+            raise
+
+    def watch(seconds: float) -> solver_watch.SolverWatch:
+        # The first look, before the call, finds no solver.
+        looks, seen = iter([{}]), solvers.pop(0)
+        return solver_watch.SolverWatch(
+            seconds, reader=lambda: next(looks, seen), ender=lambda _pid: None
+        )
+
+    before = {box.hwnd for box in solidworks_dialogs()}
+    started = time.monotonic()
+    try:
+        outcome = solver_watch.run_watched(call, watch=watch)
+    finally:
+        # By window, not by text: SOLIDWORKS draws the text of this kind itself.
+        # A box left open under the next test makes meshing hang.
+        for attempt in range(10):
+            left = [b for b in solidworks_dialogs() if b.hwnd not in before]
+            if not left:
+                break
+            close_dialog(left[0], attempt)
+            time.sleep(1)
+    waited = time.monotonic() - started
+    evidence("cancelled call", {"seconds": round(waited, 1), "error": hex(errors[0])})
+
+    assert not left, "the message box is still open"
+    assert outcome == ("answered", True)
+    assert errors == [0x80010002]
+    assert 2 < waited < 15
+    assert str(app.RevisionNumber())
 
 
 @pytest.mark.asyncio

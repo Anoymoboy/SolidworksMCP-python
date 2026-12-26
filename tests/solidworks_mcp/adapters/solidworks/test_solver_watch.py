@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import sys
+import threading
 from types import SimpleNamespace
 from typing import Any
 
@@ -12,6 +13,8 @@ from solidworks_mcp.adapters.solidworks import solver_watch
 from solidworks_mcp.adapters.solidworks.solver_watch import (
     SolverWatch,
     Usage,
+    allow_cancel,
+    cancel_call,
     end_process,
     run_watched,
     solver_usage,
@@ -100,6 +103,51 @@ def test_a_solver_that_cannot_be_ended_is_tried_again() -> None:
         watch.check()
 
     assert tries == [7, 7] and watch.stopped == []
+
+
+@pytest.mark.parametrize("refusals", [0, 2])
+def test_a_call_that_does_not_return_after_that_is_cancelled(refusals: int) -> None:
+    """Live: the solver was ended, but SOLIDWORKS never answered the call."""
+    clock, cancelled, tries = _Clock(), [], []
+
+    def cancel(thread_id: int) -> None:
+        tries.append(thread_id)
+        if len(tries) <= refusals:
+            raise OSError("not now")
+        cancelled.append(thread_id)
+
+    watch = SolverWatch(
+        60.0,
+        reader=lambda: {7: Usage(0.0, 0, 0)},
+        ender=lambda _pid: None,
+        canceller=cancel,
+        clock=clock,
+    )
+    watch.check()
+    clock.now += 60
+    watch.check()
+    assert watch.stopped == [7]
+    clock.now += solver_watch.RETURN_SECONDS - 1
+    watch.check()
+    assert tries == [] and not watch.cancelled
+
+    clock.now += 1
+    for _ in range(5):
+        watch.check()
+
+    assert cancelled == [threading.get_native_id()] and watch.cancelled
+    assert len(tries) == refusals + 1
+
+
+def test_a_call_is_only_cancelled_after_its_solver_was_ended() -> None:
+    clock, tries = _Clock(), []
+    watch = SolverWatch(60.0, reader=dict, canceller=tries.append, clock=clock)
+
+    watch.check()
+    clock.now += 10_000
+    watch.check()
+
+    assert tries == [] and not watch.cancelled
 
 
 def test_the_helper_thread_watches_during_the_call() -> None:
@@ -215,6 +263,56 @@ def test_the_stall_time_comes_from_the_environment(
     for text, seconds in (("90", 90.0), ("-3", 0.0), ("soon", 60.0)):
         monkeypatch.setenv("SOLIDWORKS_MCP_SOLVER_STALL_SECONDS", text)
         assert stall_seconds() == seconds
+
+
+# --- cancelling a COM call --------------------------------------------------
+
+
+class _Ole32:
+    def __init__(self, answer: int = 0) -> None:
+        self.calls: list[tuple[Any, ...]] = []
+        self.answer = answer
+
+    def CoEnableCallCancellation(self, _reserved: None) -> None:
+        self.calls.append(("enable",))
+
+    def CoDisableCallCancellation(self, _reserved: None) -> None:
+        self.calls.append(("disable",))
+
+    def CoCancelCall(self, thread_id: int, timeout: int) -> int:
+        self.calls.append(("cancel", thread_id, timeout))
+        return self.answer
+
+
+def test_calls_can_be_cancelled_only_while_the_watch_runs(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    ole32 = _Ole32()
+    monkeypatch.setattr(
+        solver_watch.ctypes, "windll", SimpleNamespace(ole32=ole32), raising=False
+    )
+
+    with SolverWatch(60.0, reader=dict):
+        assert ole32.calls == [("enable",)]
+        cancel_call(5)
+
+    assert ole32.calls == [("enable",), ("cancel", 5, 0), ("disable",)]
+
+
+def test_a_refused_cancel_is_an_error(monkeypatch: pytest.MonkeyPatch) -> None:
+    windll = SimpleNamespace(ole32=_Ole32(answer=-2147417851))
+    monkeypatch.setattr(solver_watch.ctypes, "windll", windll, raising=False)
+
+    with pytest.raises(OSError, match="0x80010105"):
+        cancel_call(5)
+
+
+def test_off_windows_there_is_nothing_to_enable(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delattr(solver_watch.ctypes, "windll", raising=False)
+
+    allow_cancel(True)
 
 
 # --- reading and ending processes -------------------------------------------

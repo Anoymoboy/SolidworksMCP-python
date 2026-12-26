@@ -4,15 +4,17 @@
 it. Now and then the solver stops for good in the middle of a solve: it goes on
 trying to open one file and does nothing else (COM pitfall #144). The call then
 never returns, the server waits with it, and SOLIDWORKS can crash when the
-client gives up. Ending only the solver program lets ``RunAnalysis`` return and
-leaves SOLIDWORKS and the open documents as they were.
+client gives up. Ending only the solver program leaves SOLIDWORKS and the open
+documents as they were, and ``RunAnalysis`` mostly returns then. When it does
+not, SOLIDWORKS has lost the call, though it answers every other one: the watch
+then cancels the call (``CoCancelCall``), and the study can be run again.
 
 :class:`SolverWatch` runs beside the call. A helper thread reads what each
 solver started during the call has used (processor time, bytes read and written,
 page faults) and ends one that did next to nothing for ``timeout`` seconds. A
 long solve keeps at least one of the three busy, so it is left alone. The
-thread touches only process handles, never COM (the threading rule of
-CLAUDE.md).
+thread touches only process handles and that cancel request, never a SOLIDWORKS
+object (the threading rule of CLAUDE.md).
 """
 
 from __future__ import annotations
@@ -29,6 +31,9 @@ from loguru import logger
 #: Seconds without progress before the solver is ended.
 DEFAULT_STALL_SECONDS = 60.0
 _STALL_VARIABLE = "SOLIDWORKS_MCP_SOLVER_STALL_SECONDS"
+#: Seconds the call may take to return once its solver was ended (it took 1 to
+#: 3) before it is cancelled.
+RETURN_SECONDS = 15.0
 #: Less than this in the whole window is no progress. A stuck solver used 0.03 s
 #: of processor time a second and moved no data.
 _CPU_SHARE = 0.1
@@ -114,11 +119,31 @@ def end_process(pid: int, win32api: Any = None) -> None:
     win32api.TerminateProcess(win32api.OpenProcess(_PROCESS_TERMINATE, False, pid), 1)
 
 
+def allow_cancel(allow: bool) -> None:
+    """Let another thread cancel the COM calls of this one, or no longer."""
+    windll = getattr(ctypes, "windll", None)
+    if windll is None:
+        return  # not on Windows: nothing to cancel
+    ole32 = windll.ole32
+    change = (
+        ole32.CoEnableCallCancellation if allow else ole32.CoDisableCallCancellation
+    )
+    change(None)
+
+
+def cancel_call(thread_id: int) -> None:
+    """Give up on the COM call a thread waits in; it fails there as cancelled."""
+    code = ctypes.windll.ole32.CoCancelCall(thread_id, 0)
+    if code != 0:
+        raise OSError(f"CoCancelCall answered 0x{code & 0xFFFFFFFF:08X}")
+
+
 class SolverWatch:
     """End a solver that appears during a call and then stops making progress.
 
     Use it as a context manager around ``RunAnalysis``; ``stopped`` then lists
-    the process ids it ended.
+    the process ids it ended, and ``cancelled`` says whether the call had to be
+    cancelled after that.
     """
 
     def __init__(
@@ -128,23 +153,30 @@ class SolverWatch:
         poll: float = 2.0,
         reader: Callable[[], dict[int, Usage]] = solver_usage,
         ender: Callable[[int], None] = end_process,
+        canceller: Callable[[int], None] = cancel_call,
         clock: Callable[[], float] = time.monotonic,
     ) -> None:
-        """Set the stall time and the (replaceable) process helpers."""
+        """Set the stall time and the (replaceable) process and COM helpers."""
         self.timeout = timeout
         self.poll = min(poll, timeout / 4)
         self._reader = reader
         self._ender = ender
+        self._canceller = canceller
         self._clock = clock
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
         self._before: set[int] = set()
         self._marks: dict[int, tuple[float, Usage]] = {}
+        self._caller = threading.get_native_id()
+        self._ended_at = 0.0
         self.stopped: list[int] = []
+        self.cancelled = False
 
     def __enter__(self) -> SolverWatch:
         """Note the solvers already running (not this call's) and start watching."""
         self._before = set(self._safe_read())
+        self._caller = threading.get_native_id()
+        allow_cancel(True)
         self._thread = threading.Thread(
             target=self._run, name="solidworks-solver-watch", daemon=True
         )
@@ -156,6 +188,7 @@ class SolverWatch:
         self._stop.set()
         if self._thread is not None:
             self._thread.join(timeout=2.0)
+        allow_cancel(False)
 
     def _safe_read(self) -> dict[int, Usage]:
         try:
@@ -171,6 +204,8 @@ class SolverWatch:
     def check(self) -> None:
         """One look: end each solver without progress for ``timeout`` seconds."""
         now = self._clock()
+        if self.stopped and not self.cancelled:
+            self._cancel_if_lost(now)
         for pid, usage in self._safe_read().items():
             if pid in self._before or pid in self.stopped:
                 continue
@@ -195,6 +230,19 @@ class SolverWatch:
                 logger.warning("Ending the solver failed: {}", exc)
             else:
                 self.stopped.append(pid)
+                self._ended_at = now
+
+    def _cancel_if_lost(self, now: float) -> None:
+        """Cancel the call when it did not return after its solver was ended."""
+        if now - self._ended_at < RETURN_SECONDS:
+            return
+        logger.warning("SOLIDWORKS did not return from the solve; cancelling the call")
+        try:
+            self._canceller(self._caller)
+        except Exception as exc:
+            logger.warning("Cancelling the call failed: {}", exc)
+        else:
+            self.cancelled = True
 
 
 def run_watched(

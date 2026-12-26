@@ -2306,9 +2306,8 @@ async def register_simulation_tools(
         """Solve a simulation study, meshing it first with the defaults if it has no mesh.
 
         Refuses a study without a material, a fixture or a load, naming what is
-        missing. Save the part first (`save_part`): SOLIDWORKS can close during a
-        solve, most of all the second study of an unsaved part, and only what
-        is saved survives. If the model changed since the mesh was made (a new or moved
+        missing. Save the document first (`save_file`): now and then SOLIDWORKS
+        closes during a solve, and only what is saved survives. If the model changed since the mesh was made (a new or moved
         feature, `set_dimension`, a moved component), it is meshed again, with
         the quality, size and mesher `mesh_study` last set
         (`mesh_settings_kept`), so a study can be re-run after each design

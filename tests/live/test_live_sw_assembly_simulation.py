@@ -103,8 +103,8 @@ async def _bar(adapter: Any, path: str, length: float = _LENGTH) -> None:
 async def _save_assembly(scratch: Any, tmp_path: Any) -> None:
     """Save the new assembly, as ``run_study`` asks before a solve.
 
-    Unsaved, two runs in a row ended with a stuck solver or a crash (COM
-    pitfalls #138 and #144).
+    It does not prevent the solver's own faults (COM pitfalls #138 and #144);
+    it keeps the work when SOLIDWORKS closes on one.
     """
     path = str(tmp_path / "assembly.SLDASM")
     scratch.written_files.append(path)

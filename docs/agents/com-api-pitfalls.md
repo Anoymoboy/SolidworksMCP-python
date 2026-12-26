@@ -3553,18 +3553,26 @@ column's rules as the DWG NO. and TITLE are fitted to their boxes.
 
 ## 138. `RunAnalysis` can stop on a "sharing violation" box, then crash
 
-Seen four times in about a hundred solves on SOLIDWORKS 2025 SP5 (the fourth
-on the second study of an unsaved part, after four silent minutes):
-`RunAnalysis`
-opens a modal "A sharing violation occurred while accessing an unnamed
+Seen now and then on SOLIDWORKS 2025 SP5 (four times in about the first
+hundred solves, four more on 2026-12-26): `RunAnalysis` opens a modal "A sharing violation occurred while accessing an unnamed
 file" box (see also #111). When the box is closed SOLIDWORKS ends with a
 heap corruption (0xc0000374 in ntdll). It happened on a first solve and on
 a sixth, with the part saved and unsaved, and twice in three runs while a
-screen recorder was writing frames to disk, against once in the rest. The
-cause is not known; something else holding a file the solver has just
-written (a virus scanner under load) fits. The server reconnects after the
-crash, but the document is gone: save the part before a study, so only the
-results are lost.
+screen recorder was writing frames to disk, against once in the rest.
+
+The fault is inside SOLIDWORKS. With the box up, Windows' Restart Manager
+named SOLIDWORKS itself as the only program holding the study's files, the
+solver had not started yet, and `PerformanceLog.txt` in the results folder was
+empty (about 50 bytes after a good solve). Reopening 4,496 newly written files
+found none locked by another program, so a virus scanner is unlikely. Nothing
+tried prevents it: a saved assembly failed like an unsaved one, and a pause of
+1.5 s between meshing and solving did not help (a solver froze, #144, on the
+13th solve with the pause; the box came on the 14th without).
+
+While the box is up SOLIDWORKS still answers other calls; it ends when the box
+is closed. `run_study` says in its error that this is a known fault. Start
+SOLIDWORKS again and the server reconnects, but unsaved work is gone: save the
+document before a study, so only the results are lost.
 
 ## 139. `HoleWizard5` starts the hole where the face was picked
 
@@ -3627,7 +3635,12 @@ earlier the same day (#138 is probably the same fault, seen from its dialog).
 
 Ending only `STAR.exe` freed it: SOLIDWORKS responded within three seconds,
 with the documents still open, and showed a "study : Failed" box with an OK
-button. `run_study` watches for this
+button. Once `RunAnalysis` still did not return, for 14 minutes, though
+SOLIDWORKS answered every other call and solved the same study for a second
+client in 1.3 s. The call was lost, so the watch cancels it
+(`CoCancelCall`, after `CoEnableCallCancellation` on the calling thread; it
+fails there with 0x80010002) when it has not returned 15 s after the solver
+was ended. `run_study` watches for this
 (`adapters/solidworks/solver_watch.py`): a solver that uses under a tenth of
 one processor, moves under 1 MB and has few page faults for
 `SOLIDWORKS_MCP_SOLVER_STALL_SECONDS` (default 60; 0 turns it off) is ended

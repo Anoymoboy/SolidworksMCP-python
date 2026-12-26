@@ -670,6 +670,27 @@ async def test_a_solve_without_results_is_an_error() -> None:
     result = await adapter.run_study()
 
     assert "finished the solve without results" in (result.error or "")
+    assert "known fault" not in (result.error or "")
+
+
+@pytest.mark.asyncio
+async def test_the_locked_solver_file_fault_is_explained(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """COM pitfall #138: SOLIDWORKS trips over its own files and closes."""
+    adapter = _Adapter()
+    study = await _ready(adapter)
+
+    def crash() -> int:
+        raise RuntimeError("A sharing violation occurred while accessing a file.")
+
+    monkeypatch.setattr(study, "RunAnalysis", crash, raising=False)
+
+    result = await adapter.run_study()
+
+    assert result.is_error
+    assert "known fault in SOLIDWORKS Simulation" in (result.error or "")
+    assert "run the same study again" in (result.error or "")
 
 
 @pytest.mark.asyncio

@@ -1167,6 +1167,15 @@ def reference_plane(sess: SimulationSession, model: Any, name: str) -> Any:
 _DEFAULT_MESH: dict[str, Any] = {"quality": "high", "size": None, "mesher": None}
 
 
+#: Added to the error when a solve ended on COM pitfall #138.
+_SOLVER_FILES_LOCKED = (
+    "This is a known fault in SOLIDWORKS Simulation, not a mistake in the study: "
+    "now and then it finds one of its own solver files locked, and usually closes. "
+    "If it closed, start SOLIDWORKS by hand and open the saved document; then run "
+    "the same study again."
+)
+
+
 def _mesh(
     sess: SimulationSession,
     target: Any,
@@ -1764,7 +1773,10 @@ class SolidWorksSimulationMixin:
                 "adaptive": adaptive,
             }
 
-        return self._sim("run_study", _run)
+        result = self._sim("run_study", _run)
+        if result.is_error and "sharing violation" in (result.error or "").lower():
+            result.error = f"{result.error} {_SOLVER_FILES_LOCKED}"
+        return result
 
     async def get_study_results(
         self, study: str | None = None, reactions: bool = True
