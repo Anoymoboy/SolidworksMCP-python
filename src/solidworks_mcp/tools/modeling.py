@@ -25,6 +25,7 @@ from ..adapters.solidworks.configurations import config_name, normalize_scope
 from ..adapters.solidworks.mold_cavity import cavity_request
 from .input_compat import CompatInput
 from .tool_boundary import (
+    InvalidInputError,
     normalize_input,
     require_capability,
     require_success,
@@ -57,6 +58,14 @@ def _result_value(data: Any, *keys: str, default: Any = None) -> Any:
             if value is not None:
                 return value
     return default
+
+
+def _dimension_units(result: Any) -> str:
+    """The unit ``get_dimension`` read in: from its data or metadata, else mm."""
+    units = _result_value(result.data, "units")
+    if units is None and isinstance(result.metadata, dict):
+        units = result.metadata.get("units")
+    return str(units or "mm")
 
 
 async def _read_summary(adapter: Any) -> AdapterResult[dict[str, Any]] | None:
@@ -441,6 +450,15 @@ class GetDimensionInput(CompatInput):
             self.configuration = config_name(self.configuration, "configuration")
 
 
+#: The unit names ``set_dimension`` accepts, and what the adapter calls them.
+_DIMENSION_UNIT_NAMES = {
+    **dict.fromkeys(
+        ("mm", "millimeter", "millimeters", "millimetre", "millimetres"), "mm"
+    ),
+    **dict.fromkeys(("deg", "degree", "degrees", "°"), "deg"),
+}
+
+
 class SetDimensionInput(CompatInput):
     """Input schema for setting a dimension value.
 
@@ -456,8 +474,15 @@ class SetDimensionInput(CompatInput):
         description="Dimension name (e.g., 'D1@Sketch1', 'D1@Boss-Extrude1')",
     )
     dimension_name: str | None = Field(default=None, description="Dimension name alias")
-    value: float = Field(description="New dimension value in millimeters")
-    units: str | None = Field(default=None, description="Units alias")
+    value: float = Field(
+        description="New dimension value: millimetres for a length, degrees for an "
+        "angle, a whole number for a count of instances"
+    )
+    units: str | None = Field(
+        default=None,
+        description="Leave out: the dimension's own type sets the unit. 'mm' or "
+        "'deg' is checked against it; any other unit is refused",
+    )
     configurations: str | list[str] | None = Field(
         default=None,
         description="Where the value applies: 'this' (the active configuration, "
@@ -481,6 +506,15 @@ class SetDimensionInput(CompatInput):
             self.name = self.dimension_name
         if not self.name:
             raise ValueError("name is required")
+        if self.units is not None:
+            unit = _DIMENSION_UNIT_NAMES.get(self.units.strip().lower())
+            if unit is None:
+                raise ValueError(
+                    f"units {self.units!r} is not used: value is always millimetres "
+                    "for a length and degrees for an angle; convert it and leave "
+                    "units out"
+                )
+            self.units = unit
         if self.configurations is not None:
             scope, names = normalize_scope(self.configurations)
             self.configurations = names if scope == "named" else scope
@@ -1213,7 +1247,8 @@ class SweepMateInput(CompatInput):
     components: list[str] | None = Field(
         default=None,
         min_length=2,
-        description="Only count collisions within this group",
+        description="Only count collisions within this group (list_components); "
+        "a sub-assembly brings the parts inside it",
     )
     clearance_pairs: list[tuple[str, str]] | None = Field(
         default=None, description="Component pairs to measure at every pose"
@@ -2019,8 +2054,9 @@ async def register_modeling_tools(
         Find names with `list_model_dimensions`. Give `configuration` to read the
         value in another configuration of a part; the active one stays active.
         Needs: an open part or assembly. Read-only. Returns: `dimension` with
-        `name`, `value` and `units` (mm for a length), plus `configuration` when
-        one was given.
+        `name`, `value` and `units` (`mm` for a length, `deg` for an angle,
+        `count` for a number of instances), plus `configuration` when one was
+        given.
 
         Args:
             input_data: The dimension. Give `name` (or `dimension_name`), e.g.
@@ -2044,8 +2080,9 @@ async def register_modeling_tools(
             data = found.data or {}
             return {
                 "status": "success",
-                "message": f"Dimension {input_data.name} = {data.get('value')} mm "
-                f"in {data.get('configuration')} (active: {data.get('active')})",
+                "message": f"Dimension {input_data.name} = {data.get('value')} "
+                f"{data.get('units', 'mm')} in {data.get('configuration')} "
+                f"(active: {data.get('active')})",
                 "dimension": {
                     "name": input_data.name,
                     "value": data.get("value"),
@@ -2059,7 +2096,7 @@ async def register_modeling_tools(
         require_success(result, context="Failed to get dimension")
         value = result.data
         dimension_value = _result_value(value, "value", default=value)
-        dimension_units = _result_value(value, "units", default="mm")
+        dimension_units = _dimension_units(result)
         return {
             "status": "success",
             "message": f"Dimension {input_data.name} = {dimension_value} {dimension_units}",
@@ -2073,27 +2110,39 @@ async def register_modeling_tools(
 
     @mcp.tool()
     async def set_dimension(input_data: SetDimensionInput) -> dict[str, Any]:
-        """Change one length dimension of the active model, in mm, and rebuild.
+        """Change one dimension of the active model, rebuild and read it back.
 
         Use it to resize an existing model; find the full name with
         `list_model_dimensions` and check the result with `rebuild_model` or
-        `verify_model`. The value is always millimetres. In a part with several
-        configurations, `configurations` says where it applies: 'this' (the
-        active one, as by default), 'all', or a list of names; the value is then
-        read back in each. Needs: an open part or assembly. Changes: the
-        dimension and the geometry it drives. Returns: `dimension_update` with
-        `name`, `old_value` and `new_value`, plus `values` per configuration
-        when `configurations` was given.
+        `verify_model`. The value is millimetres for a length, degrees for an
+        angle and a whole number for a count of instances. A dimension that does
+        not take the value (an equation or a design table drives it, or it is a
+        reference dimension) is an error. In a part with several configurations,
+        `configurations` says where it applies: 'this' (the active one, as by
+        default), 'all', or a list of names; the value is then read back in each.
+        Needs: an open part or assembly. Changes: the dimension and the geometry
+        it drives. Returns: `dimension_update` with `name`, `old_value`,
+        `new_value` and `units` (`mm`, `deg` or `count`), plus `values` per
+        configuration when `configurations` was given.
 
         Args:
-            input_data: The change. `value` (mm) is required, with `name` (or
+            input_data: The change. `value` is required, with `name` (or
                 `dimension_name`) such as "D1@Sketch1"; `configurations` is
-                optional; `units` is not used.
+                optional; leave `units` out.
 
         Returns:
             dict[str, Any]: The old and new values.
         """
         input_data = normalize_input(input_data, SetDimensionInput)
+        if input_data.units is not None:
+            found = await adapter.get_dimension(input_data.name)
+            require_success(found, context="Failed to set dimension")
+            actual = _dimension_units(found)
+            if actual != input_data.units:
+                raise InvalidInputError(
+                    f"{input_data.name} is in {actual}, not {input_data.units}; "
+                    "nothing was changed. Leave units out."
+                )
         if input_data.configurations is not None:
             require_capability(
                 adapter,
@@ -2107,15 +2156,16 @@ async def register_modeling_tools(
             require_success(done, context="Failed to set dimension")
             data = done.data or {}
             values = data.get("values") or {}
+            unit = data.get("units", "mm")
             return {
                 "status": "success",
-                "message": f"Set dimension {input_data.name} = {input_data.value} mm "
-                f"in {', '.join(values) or data.get('scope')}",
+                "message": f"Set dimension {input_data.name} = {input_data.value} "
+                f"{unit} in {', '.join(values) or data.get('scope')}",
                 "dimension_update": {
                     "name": input_data.name,
                     "old_value": data.get("old_value"),
                     "new_value": data.get("value", input_data.value),
-                    "units": "mm",
+                    "units": unit,
                     "scope": data.get("scope"),
                     "values": values,
                     "active": data.get("active"),
@@ -2126,16 +2176,17 @@ async def register_modeling_tools(
 
         require_success(result, context="Failed to set dimension")
         payload = result.data
+        unit = _result_value(payload, "units", default="mm")
         return {
             "status": "success",
-            "message": f"Set dimension {input_data.name} = {input_data.value} mm",
+            "message": f"Set dimension {input_data.name} = {input_data.value} {unit}",
             "dimension_update": {
                 "name": input_data.name,
                 "old_value": _result_value(payload, "old_value"),
                 "new_value": _result_value(
                     payload, "new_value", default=input_data.value
                 ),
-                "units": input_data.units or "mm",
+                "units": unit,
             },
             "execution_time": result.execution_time,
         }

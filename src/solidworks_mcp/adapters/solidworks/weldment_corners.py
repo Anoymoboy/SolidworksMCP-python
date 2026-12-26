@@ -789,23 +789,30 @@ class SolidWorksWeldmentCornerMixin:
             if not bodies:
                 raise LookupError("The part has no solid bodies to measure")
             rows = []
-            for body in bodies:
-                props = self._wc_mass([body])
-                rows.append(
-                    mass_row(
-                        str(self._attempt(lambda b=body: b.Name) or ""),
-                        props.Mass,
-                        props.Volume,
-                        list(props.CenterOfMass),
+            try:
+                for body in bodies:
+                    props = self._wc_mass([body])
+                    rows.append(
+                        mass_row(
+                            str(self._attempt(lambda b=body: b.Name) or ""),
+                            props.Mass,
+                            props.Volume,
+                            list(props.CenterOfMass),
+                        )
                     )
-                )
-            total = self._wc_mass(bodies)
-            return {
-                "bodies": rows,
-                "total": mass_row(
-                    "total", total.Mass, total.Volume, list(total.CenterOfMass)
-                ),
-            }
+                total = self._wc_mass(bodies)
+                return {
+                    "bodies": rows,
+                    "total": mass_row(
+                        "total", total.Mass, total.Volume, list(total.CenterOfMass)
+                    ),
+                }
+            finally:
+                # SOLIDWORKS keeps the last SelectedItems for later mass
+                # readings (com-api-pitfalls #75): leave it on every body.
+                everything = self._attempt(lambda: model.GetBodies2(0, True))
+                if everything:
+                    self._attempt(lambda: self._wc_mass(list(everything)))
 
         return cast(
             "AdapterResult[dict[str, Any]]",

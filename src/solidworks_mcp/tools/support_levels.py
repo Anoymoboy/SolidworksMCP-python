@@ -86,10 +86,7 @@ _EXPORT_FORMAT = _beta("`options` is ignored; the file extension sets the format
 
 SUPPORT_LEVELS: dict[str, Support] = {
     # analysis
-    "calculate_mass_properties": _beta(
-        "moments of inertia are labelled kg·mm² but are kg·m²; its input fields "
-        "are unused."
-    ),
+    "calculate_mass_properties": _beta("its input fields are unused."),
     "check_interference": _beta("`include_hidden` has no effect."),
     "get_mass_properties": _STABLE,
     "get_material_properties": _STABLE,

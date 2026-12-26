@@ -2292,16 +2292,10 @@ class TestPyWin32AdapterBranches:
         mass_result = await adapter.get_mass_properties()
         assert mass_result.is_success
         assert mass_result.data is not None
-        assert mass_result.data.moments_of_inertia == {
-            "Ixx": 0.0,
-            "Iyy": 0.0,
-            "Izz": 0.0,
-            "Ixy": 0.0,
-            "Ixz": 0.0,
-            "Iyz": 0.0,
-        }
+        # Values SolidWorks did not give are left out, not reported as zero.
+        assert mass_result.data.moments_of_inertia == {}
 
-        # IMassProperty path with short MOI tuple should zero-fill inertia values.
+        # IMassProperty path with a short MOI tuple and no array to fall back on.
         adapter.currentModel = SimpleNamespace(
             ForceRebuild3=Mock(return_value=True),
             Extension=SimpleNamespace(
@@ -2319,14 +2313,7 @@ class TestPyWin32AdapterBranches:
         short_moi = await adapter.get_mass_properties()
         assert short_moi.is_success
         assert short_moi.data is not None
-        assert short_moi.data.moments_of_inertia == {
-            "Ixx": 0.0,
-            "Iyy": 0.0,
-            "Izz": 0.0,
-            "Ixy": 0.0,
-            "Ixz": 0.0,
-            "Iyz": 0.0,
-        }
+        assert short_moi.data.moments_of_inertia == {}
 
         adapter.currentModel = SimpleNamespace(
             ForceRebuild3=Mock(return_value=True),

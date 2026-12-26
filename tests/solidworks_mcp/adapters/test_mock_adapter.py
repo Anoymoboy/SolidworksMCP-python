@@ -413,6 +413,8 @@ async def test_mock_adapter_additional_feature_and_dimension_paths(mock_config):
     # Mass properties and dimensions
     assert (await adapter.get_mass_properties()).is_success
     assert (await adapter.set_dimension("D123@Sketch9", 4.2)).is_success
+    again = await adapter.set_dimension("D123@Sketch9", 5.0)
+    assert again.data == {"old_value": 4.2, "new_value": 5.0, "units": "mm"}
     assert (await adapter.get_dimension("D123@Sketch9")).is_success
 
 

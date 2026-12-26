@@ -11,6 +11,7 @@ via ``pythoncom.LoadTypeLib``), not from memory. Live behaviour is covered by
 
 from __future__ import annotations
 
+import ntpath
 import os
 from typing import TYPE_CHECKING, Any, cast
 
@@ -19,6 +20,7 @@ from defusedxml import DefusedXmlException
 
 from ..base import AdapterResult, AdapterResultStatus
 from . import dimension_layout as _layout
+from .configurations import DIMENSION_TYPES, dimension_units
 from .features import _null_callout, _parse_edge_spec, _select_edge_by_coord
 from .io import (
     _as_com,
@@ -380,6 +382,12 @@ def _read_material(part: Any, configuration: str | None) -> tuple[str, str]:
     return name, library or (stored if isinstance(stored, str) else "")
 
 
+def _library_stem(library: str) -> str:
+    """A material library's bare name: no folder, no ``.sldmat``, case ignored."""
+    name = ntpath.basename(library.strip()).casefold()
+    return name.removesuffix(".sldmat")
+
+
 def feature_names(features: list[str] | None) -> set[str]:
     """Case-insensitive owner names for a model dimension import."""
     if features is None:
@@ -572,8 +580,9 @@ class SolidWorksDocumentationMixin:
 
         Returns:
             AdapterResult[list[dict[str, Any]]]: ``full_name``, ``feature``,
-            ``value`` (document units), ``system_value`` (metres / radians)
-            and ``read_only`` per dimension.
+            ``value`` (document units), ``system_value`` (metres / radians),
+            ``type`` (``length``, ``angle`` or ``count``) and ``read_only`` per
+            dimension.
         """
         guard = self._require_doc_type({1, 2}, "list_model_dimensions")
         if guard is not None:
@@ -625,6 +634,9 @@ class SolidWorksDocumentationMixin:
                                     "system_value": self._attempt(
                                         lambda d=dim: d.SystemValue, default=None
                                     ),
+                                    "type": DIMENSION_TYPES[
+                                        dimension_units(self, dim)[0]
+                                    ],
                                     "read_only": bool(
                                         self._attempt(
                                             lambda d=dim: d.ReadOnly, default=False
@@ -819,7 +831,7 @@ class SolidWorksDocumentationMixin:
                 default=None,
             )
             self._attempt(lambda: self.currentModel.EditRebuild3(), default=None)
-            applied, _library = _read_material(part, configuration)
+            applied, stored = _read_material(part, configuration)
             if applied.lower() != material_name.lower():
                 # SolidWorks ignores a name its library does not hold.
                 raise LookupError(
@@ -827,9 +839,17 @@ class SolidWorksDocumentationMixin:
                     f"part still reports {applied or 'no material'}. Use "
                     "list_available_materials for the exact name and library."
                 )
+            if stored and _library_stem(stored) != _library_stem(library):
+                # SolidWorks ignored it: the name was already there, from
+                # another library.
+                raise LookupError(
+                    f"Material {material_name!r} not found in {library!r}; the "
+                    f"part has the one from {stored!r}. Use "
+                    "list_available_materials for the exact name and library."
+                )
             return {
                 "material": applied,
-                "database": library,
+                "database": stored or library,
                 "configuration": configuration,
             }
 

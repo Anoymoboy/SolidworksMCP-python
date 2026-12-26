@@ -11,6 +11,15 @@ from typing import Any, cast
 
 from .. import sw_type_info as _sw_type_info
 from ..base import AdapterResult, AdapterResultStatus, MassProperties, SolidWorksModel
+from .com_utils import flag
+from .component_mass import pick, within
+from .configurations import (
+    check_value,
+    dimension_units,
+    not_set_message,
+    read_value,
+    same_value,
+)
 from .dialog_watch import solidworks_dialogs
 from .face_selection import mate_entity_label
 from .output_files import checked_extension, replacing, save_error, stamp
@@ -805,19 +814,24 @@ def _overlap_box(adapter: Any, interference: Any) -> dict[str, Any]:
     }
 
 
-def _component_pairs(adapter: Any, assembly: Any) -> list[tuple[str, Any]]:
-    """Return an assembly's top-level components as ``(name, dispatch)``.
+def _component_pairs(
+    adapter: Any, assembly: Any, top_level: bool = True
+) -> list[tuple[str, Any]]:
+    """Return an assembly's components as ``(name, dispatch)``.
 
     Args:
         adapter: A connected ``PyWin32Adapter``.
         assembly: The assembly document, flagged for ``IAssemblyDoc``.
+        top_level: Leave out the components inside sub-assemblies.
 
     Returns:
         list[tuple[str, Any]]: Component name and its ``IComponent2``
         dispatch. A component whose dispatch cannot be wrapped is reported
         as ``("<unnamed>", None)`` so callers still see the correct count.
     """
-    components = adapter._attempt(lambda: assembly.GetComponents(True), default=None)
+    components = adapter._attempt(
+        lambda: assembly.GetComponents(top_level), default=None
+    )
     if not isinstance(components, (list, tuple)):
         return []
 
@@ -848,6 +862,35 @@ def _component_names(adapter: Any, assembly: Any) -> list[str]:
         list[str]: Component names, empty when the assembly holds none.
     """
     return [name for name, _ in _component_pairs(adapter, assembly)]
+
+
+def _components_asked_for(adapter: Any, assembly: Any, wanted: list[str]) -> list[str]:
+    """``wanted`` as the assembly names them, at any level (case ignored).
+
+    Raises:
+        LookupError: Naming the unknown ones and the top-level components.
+    """
+    top = _component_names(adapter, assembly)
+    names = top + [n for n, _ in _component_pairs(adapter, assembly, top_level=False)]
+    folded = {name.casefold() for name in names}
+    pick(top, [w for w in wanted if w.casefold() not in folded])
+    return pick(names, wanted)
+
+
+def _incomplete_interferences(
+    count: int, details: list[dict[str, Any]], named: bool
+) -> str | None:
+    """Why the details cannot be filtered without hiding a clash, or ``None``."""
+    unnamed = sum(
+        not item["components"] or "<unnamed>" in item["components"] for item in details
+    )
+    if len(details) >= count and not (named and unnamed):
+        return None
+    return (
+        f"SOLIDWORKS found {count} interference(s) but described only "
+        f"{len(details) - (unnamed if named else 0)} of them, so they cannot be "
+        "filtered. Check again without components and min_volume_mm3."
+    )
 
 
 def _as_com(adapter: Any, obj: Any, interface: str) -> Any:
@@ -1375,6 +1418,47 @@ def _bodies_volume_mm3(adapter: Any, bodies: list[Any] | None) -> float | None:
     return round(total * 1e9, 4)
 
 
+def _mass_property(adapter: Any, model: Any) -> Any:
+    """A fresh ``IMassProperty`` for ``model``, or ``None``.
+
+    Under late binding an unflagged ``CreateMassProperty`` answers "Member not
+    found" (COM pitfall #99), and so would ``GetMomentOfInertia``.
+    """
+    extension = adapter._attempt(lambda: model.Extension, default=None)
+    flag(adapter, extension, "CreateMassProperty")
+    mass_props = adapter._attempt(lambda: extension.CreateMassProperty(), default=None)
+    if mass_props:
+        flag(adapter, mass_props, "GetMomentOfInertia")
+    return mass_props
+
+
+def _mass_array(adapter: Any, model: Any) -> list[float] | None:
+    """``GetMassProperties``: a tuple attribute or, on some versions, a call.
+
+    ``[CX, CY, CZ, volume, area, mass, MomXX, MomYY, MomZZ, MomXY, MomZX,
+    MomYZ]`` in SI units, or ``None``.
+    """
+    raw = adapter._attempt(lambda: model.GetMassProperties, default=None)
+    if callable(raw):
+        raw = adapter._attempt(raw, default=None)
+    return list(raw) if isinstance(raw, (list, tuple)) else None
+
+
+def _inertia(tensor: Any, array: list[float] | None) -> dict[str, float]:
+    """The moments of inertia in kg·m², or ``{}`` when neither source has them.
+
+    Args:
+        tensor: ``GetMomentOfInertia``: ``[Lxx, Lxy, Lxz, Lyx, ..., Lzz]``.
+        array: The ``_mass_array`` values.
+    """
+    names = ("Ixx", "Iyy", "Izz", "Ixy", "Ixz", "Iyz")
+    if isinstance(tensor, (list, tuple)) and len(tensor) >= 9:
+        return dict(zip(names, (tensor[i] for i in (0, 4, 8, 1, 2, 5)), strict=True))
+    if array is not None and len(array) >= 12:
+        return dict(zip(names, array[6:12], strict=True))
+    return {}
+
+
 def _model_volume_mm3(adapter: Any, model: Any) -> float | None:
     """Read the model's volume without forcing a rebuild.
 
@@ -1385,9 +1469,7 @@ def _model_volume_mm3(adapter: Any, model: Any) -> float | None:
     Returns:
         float | None: Volume in mm³, or ``None`` when it cannot be read.
     """
-    mass_props = adapter._attempt(
-        lambda: model.Extension.CreateMassProperty(), default=None
-    )
+    mass_props = _mass_property(adapter, model)
     if mass_props is None:
         return None
     volume = adapter._attempt(lambda: mass_props.Volume, default=None)
@@ -2025,13 +2107,14 @@ class SolidWorksIOMixin:
         )
 
     async def get_dimension(self, name: str) -> AdapterResult[float]:
-        """Read a named model dimension in millimetres.
+        """Read a named model dimension: mm, degrees for an angle, or a count.
 
         Args:
             name: Fully-qualified dimension name.
 
         Returns:
-            AdapterResult[float]: Dimension value in millimetres.
+            AdapterResult[float]: The value; ``metadata["units"]`` is its unit
+            (``mm``, ``deg`` or ``count``).
         """
         adapter = self._adapter(self)
         if not adapter.currentModel:
@@ -2039,12 +2122,14 @@ class SolidWorksIOMixin:
                 status=AdapterResultStatus.ERROR, error="No active model"
             )
 
+        units: dict[str, str] = {}
+
         def _get() -> float:
             """Get the dimension value."""
             dimension = adapter.currentModel.Parameter(name)
             if not dimension:
                 raise Exception(f"Dimension '{name}' not found")
-            # SystemValue is reliable on SW 2025 (in meters, convert to mm)
+            # SystemValue is reliable on SW 2025 (metres, or radians for an angle)
             value = adapter._attempt(lambda: dimension.SystemValue, default=None)
             if value is None:
                 # Fall back to GetValue3 for older SW versions
@@ -2053,22 +2138,27 @@ class SolidWorksIOMixin:
                 )
             if value is None:
                 raise Exception(f"Failed to read dimension '{name}'")
-            return float(value) * 1000
+            units["units"], factor = dimension_units(adapter, dimension)
+            return round(float(value) * factor, 9)
 
-        return cast(
-            AdapterResult[float],
-            adapter._handle_com_operation("get_dimension", _get),
-        )
+        result = adapter._handle_com_operation("get_dimension", _get)
+        if result.is_success:
+            result.metadata = {**(result.metadata or {}), **units}
+        return cast(AdapterResult[float], result)
 
-    async def set_dimension(self, name: str, value: float) -> AdapterResult[None]:
-        """Set a named model dimension in millimetres and rebuild.
+    async def set_dimension(
+        self, name: str, value: float
+    ) -> AdapterResult[dict[str, Any]]:
+        """Set a named model dimension, rebuild and read it back.
 
         Args:
             name: Fully-qualified dimension name.
-            value: New value in millimetres.
+            value: New value: mm for a length, degrees for an angle, a whole
+                number for a count.
 
         Returns:
-            AdapterResult[None]: Result of the set operation.
+            AdapterResult[dict[str, Any]]: ``old_value``, ``new_value`` (read
+            back) and ``units``. A value that did not take is an error.
         """
         adapter = self._adapter(self)
         if not adapter.currentModel:
@@ -2076,18 +2166,20 @@ class SolidWorksIOMixin:
                 status=AdapterResultStatus.ERROR, error="No active model"
             )
 
-        def _set() -> None:
+        def _set() -> dict[str, Any]:
             """Set the dimension value."""
             dimension = adapter.currentModel.Parameter(name)
             if not dimension:
                 raise Exception(f"Dimension '{name}' not found")
+            unit, factor = dimension_units(adapter, dimension)
+            check_value(name, value, unit)
+            old = adapter._attempt(lambda: dimension.SystemValue, default=None)
 
             # SetValue3 has gen_py parameter mapping issues on SW 2025.
-            # SystemValue (in meters) is reliable.
-            value_m = value / 1000.0
-            adapter._attempt(
-                lambda: setattr(dimension, "SystemValue", value_m),
-                default=None,
+            # SystemValue (metres, or radians for an angle) is reliable. A
+            # refused value may raise or be ignored: the read-back decides.
+            _, refusal = adapter._attempt_with_error(
+                lambda: setattr(dimension, "SystemValue", value / factor)
             )
 
             # Rebuild: try EditRebuild3 first, fall back to ForceRebuild3
@@ -2101,8 +2193,20 @@ class SolidWorksIOMixin:
             if rebuilt is None:
                 raise Exception("Failed to set dimension")
 
+            new = read_value(adapter, name)
+            if not same_value(new, value):
+                shown = "nothing" if new is None else f"{new} {unit}"
+                if refusal is not None:
+                    shown += f", SOLIDWORKS answering {refusal}"
+                raise RuntimeError(not_set_message(adapter, name, value, unit, shown))
+            return {
+                "old_value": None if old is None else round(float(old) * factor, 9),
+                "new_value": new,
+                "units": unit,
+            }
+
         return cast(
-            AdapterResult[None],
+            AdapterResult[dict[str, Any]],
             adapter._handle_com_operation("set_dimension", _set),
         )
 
@@ -2732,10 +2836,7 @@ class SolidWorksIOMixin:
             )
 
             # Primary: Extension.CreateMassProperty() object API (most detailed)
-            mass_props = adapter._attempt(
-                lambda: adapter.currentModel.Extension.CreateMassProperty(),
-                default=None,
-            )
+            mass_props = _mass_property(adapter, adapter.currentModel)
 
             if not mass_props or not mass_props.Volume:
                 _require_solid_body(adapter)
@@ -2752,19 +2853,13 @@ class SolidWorksIOMixin:
                 moi = adapter._attempt(
                     lambda: mass_props.GetMomentOfInertia(0), default=None
                 )
-                if not isinstance(moi, (list, tuple)) or len(moi) < 9:
-                    moi = [0.0] * 9
+                inertia = _inertia(moi, None) or _inertia(
+                    None, _mass_array(adapter, adapter.currentModel)
+                )
             else:
                 # Fallback: GetMassProperties as attribute (tuple) or callable (SW 2022)
-                gmp = getattr(adapter.currentModel, "GetMassProperties", None)
-                if callable(gmp):
-                    raw = adapter._attempt(gmp, default=None)
-                elif isinstance(gmp, (list, tuple)):
-                    raw = gmp
-                else:
-                    raw = None
-
-                if not isinstance(raw, (list, tuple)) or len(raw) < 6:
+                raw = _mass_array(adapter, adapter.currentModel)
+                if raw is None or len(raw) < 6:
                     raise Exception("Failed to get mass properties")
 
                 center_of_mass = [
@@ -2775,29 +2870,14 @@ class SolidWorksIOMixin:
                 volume = raw[3] * 1e9
                 surface_area = raw[4] * 1e6
                 mass = raw[5]
-
-                moi = [0.0] * 9
-                if len(raw) >= 12:
-                    moi[0] = raw[6]
-                    moi[4] = raw[7]
-                    moi[8] = raw[8]
-                    moi[1] = raw[9]
-                    moi[5] = raw[10]
-                    moi[2] = raw[11]
+                inertia = _inertia(None, raw)
 
             return MassProperties(
                 volume=volume,
                 surface_area=surface_area,
                 mass=mass,
                 center_of_mass=center_of_mass,
-                moments_of_inertia={
-                    "Ixx": moi[0],
-                    "Iyy": moi[4],
-                    "Izz": moi[8],
-                    "Ixy": moi[1],
-                    "Ixz": moi[2],
-                    "Iyz": moi[5],
-                },
+                moments_of_inertia=inertia,
             )
 
         return cast(
@@ -4245,12 +4325,14 @@ class SolidWorksIOMixin:
         coincident = bool(options.get("coincident", False))
         include_multibody = bool(options.get("include_multibody", True))
         ignore_hidden = bool(options.get("ignore_hidden", False))
-        wanted = options.get("components") or []
-        wanted_names = {str(name) for name in wanted} if wanted else set()
+        wanted = [str(name).strip() for name in options.get("components") or []]
         min_volume = float(options.get("min_volume_mm3") or 0.0)
 
         def _check() -> dict[str, Any]:
             assembly = _sw_type_info.flagged(adapter.currentModel, "IAssemblyDoc")
+            wanted_names = (
+                _components_asked_for(adapter, assembly, wanted) if wanted else []
+            )
             manager = adapter._attempt(
                 lambda: assembly.InterferenceDetectionManager, default=None
             )
@@ -4291,17 +4373,22 @@ class SolidWorksIOMixin:
                 # when the read above fails.
                 adapter._attempt(lambda: manager.Done(), default=None)
 
+            filtered = bool(wanted_names) or min_volume > 0
+            if filtered:
+                problem = _incomplete_interferences(count, details, bool(wanted_names))
+                if problem:
+                    raise RuntimeError(problem)
             if wanted_names:
+                # A clash in a sub-assembly names the part inside it.
                 details = [
                     item
                     for item in details
-                    if wanted_names & set(item.get("components", []))
+                    if any(within(n, wanted_names) for n in item["components"])
                 ]
-            filtered = bool(wanted_names) or min_volume > 0
             below = [
                 item
                 for item in details
-                if min_volume > 0 and (item["volume_mm3"] or 0.0) < min_volume
+                if item["volume_mm3"] is not None and item["volume_mm3"] < min_volume
             ]
             details = [item for item in details if item not in below]
 

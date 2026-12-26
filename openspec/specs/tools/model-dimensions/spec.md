@@ -7,9 +7,9 @@ Lets an agent list the dimensions of the active part by full name, so a named di
 ### Requirement: Every model dimension is listed once
 
 `list_model_dimensions` SHALL list the display dimensions of every feature
-and sketch in the active part, each with `full_name`, `feature`, `value`
-and `system_value`, so a named sketch dimension can be found and passed to
-`set_dimension`. A dimension that several features show (a revolve shows
+and sketch in the active part, each with `full_name`, `feature`, `value`,
+`system_value` and `type` (`length`, `angle` or `count`), so a named sketch
+dimension can be found and passed to `set_dimension`. A dimension that several features show (a revolve shows
 its sketch's dimensions) SHALL be listed once, under the first feature that
 shows it.
 

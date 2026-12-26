@@ -15,12 +15,13 @@ Points in mm, for contrast: `select_face_edges` `point`,
 the sketch tools. `get_selected_entities` reports in mm (`center_mm`,
 `length_mm`).
 
-`set_dimension` takes millimetres and is for lengths; don't use it on an
-angle dimension. `set_units` changes what the document shows, not what the
-tools take.
+`set_dimension` and `get_dimension` use millimetres for a length, degrees
+for an angle and a plain number for a count (pattern instances); the reply's
+`units` says which. `set_units` changes what the document shows, not what
+the tools take.
 
-Mass is in kg, volume in mm³. `calculate_mass_properties` returns moments
-of inertia in kg·m², whatever their `units` label says.
+Mass is in kg, volume in mm³, moments of inertia in kg·m² about the centre
+of mass.
 
 ## Planes and model axes
 

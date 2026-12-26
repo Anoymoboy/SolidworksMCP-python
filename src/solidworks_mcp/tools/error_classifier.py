@@ -355,9 +355,14 @@ DEFAULT_RULES: tuple[ErrorRule, ...] = (
         ),
         patterns=(
             r"SOLIDWORKS refused the value for",
-            r"reads back .* \(an equation may drive it",
+            r"reads back .* \((an equation may drive|equation \d+ drives) it",
             r"SOLIDWORKS did not (add|activate|delete) configuration",
         ),
+    ),
+    ErrorRule(
+        error_type=INVALID_INPUT,
+        hint="This dimension counts instances (a pattern): give a whole number.",
+        patterns=(r"is a count: give a whole number",),
     ),
     ErrorRule(
         error_type="not_found",

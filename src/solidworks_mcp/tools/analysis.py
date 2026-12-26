@@ -132,7 +132,8 @@ class InterferenceCheckInput(CompatInput):
     include_hidden: bool = Field(default=False, description="Include hidden components")
     components: list[str] = Field(
         default_factory=list,
-        description="List of component names to check for interference",
+        description="Component names to check for interference, e.g. Arm-1 "
+        "(list_components); a sub-assembly covers the parts inside it",
     )
     tolerance: float = Field(
         default=0.001, description="Interference detection tolerance in mm"
@@ -421,9 +422,9 @@ async def register_analysis_tools(
         expect, use `verify_model`; `get_mass_properties` does the same as this tool.
         Mass depends on the assigned material (`set_material`). Needs: an open part or
         assembly. Read-only. It rebuilds first. Returns: `mass_properties` with `volume`
-        (mm³), `surface_area` (mm²), `mass` (kg), `center_of_mass` (mm),
-        `moments_of_inertia` (in kg·m², whatever its `units` label says) and
-        `principal_axes`.
+        (mm³), `surface_area` (mm²), `mass` (kg), `center_of_mass` (mm) and
+        `moments_of_inertia` (kg·m², about the centre of mass; null when
+        SOLIDWORKS does not give them). `principal_axes` is not filled in.
 
         Args:
             input_data: Nothing is required; the fields (`model_path`, `units`, `include_hidden`, `reference_coordinate_system`) are not used yet: it always measures the active model.
@@ -460,13 +461,13 @@ async def register_analysis_tools(
                     "units": "mm",
                 },
                 "moments_of_inertia": {
-                    "Ixx": props.moments_of_inertia["Ixx"],
-                    "Iyy": props.moments_of_inertia["Iyy"],
-                    "Izz": props.moments_of_inertia["Izz"],
-                    "Ixy": props.moments_of_inertia["Ixy"],
-                    "Ixz": props.moments_of_inertia["Ixz"],
-                    "Iyz": props.moments_of_inertia["Iyz"],
-                    "units": "kg·mm²",
+                    "Ixx": props.moments_of_inertia.get("Ixx"),
+                    "Iyy": props.moments_of_inertia.get("Iyy"),
+                    "Izz": props.moments_of_inertia.get("Izz"),
+                    "Ixy": props.moments_of_inertia.get("Ixy"),
+                    "Ixz": props.moments_of_inertia.get("Ixz"),
+                    "Iyz": props.moments_of_inertia.get("Iyz"),
+                    "units": "kg·m²",
                 },
                 "principal_axes": props.principal_axes,
             },
@@ -483,8 +484,9 @@ async def register_analysis_tools(
         the values you expect, use `verify_model`. Mass depends on the assigned material
         (`set_material`). Needs: an open part or assembly. Read-only. It rebuilds first.
         Returns: `mass_properties` with `volume` (mm³), `surface_area` (mm²), `mass`
-        (kg), `center_of_mass` (mm), `moments_of_inertia` (in kg·m², whatever its
-        `units` label says) and `principal_axes`.
+        (kg), `center_of_mass` (mm) and `moments_of_inertia` (kg·m², about the
+        centre of mass; null when SOLIDWORKS does not give them). `principal_axes`
+        is not filled in.
 
         Args:
             input_data: Optional, and not used yet: it always measures the active model.
@@ -599,7 +601,9 @@ async def register_analysis_tools(
 
         Args:
             input_data: Nothing is required. `components` limits the report to
-                interferences involving those components; `min_volume_mm3`
+                interferences involving those components (names from
+                `list_components`; a sub-assembly covers the parts inside it, and
+                a name the assembly does not have is an error); `min_volume_mm3`
                 leaves out smaller overlaps; `tolerance`, `include_hidden` and
                 `check_all_components` are not used.
 
@@ -796,21 +800,28 @@ async def register_analysis_tools(
                 if mass_result.is_success and mass_result.data
                 else None
             )
-            material_result = await adapter.get_material()
-            material = (
-                (material_result.data or {}).get("material")
-                if material_result.is_success
-                else None
-            )
             measured["mass_kg"] = mass
-            measured["material"] = material
             check = _relative_check("mass_kg", expectations.mass_kg, mass, rel, "kg")
-            if check["passed"] is False:
-                check["note"] = (
-                    f"Material: {material}"
-                    if material
-                    else "No material assigned; SolidWorks used a default density"
+            note: str | None = (
+                "Mass is the sum of the components; get_component_mass_properties "
+                "gives each one's mass and material"
+            )
+            if not is_assembly:  # an assembly has no material of its own
+                material_result = await adapter.get_material()
+                material = (
+                    (material_result.data or {}).get("material")
+                    if material_result.is_success
+                    else None
                 )
+                measured["material"] = material
+                if material:
+                    note = f"Material: {material}"
+                elif material_result.is_success:
+                    note = "No material assigned; SolidWorks used a default density"
+                else:
+                    note = "The material could not be read"
+            if check["passed"] is False:
+                check["note"] = note
             checks.append(check)
 
         if expectations.volume_mm3 is not None:

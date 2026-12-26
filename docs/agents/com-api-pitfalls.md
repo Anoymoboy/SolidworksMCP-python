@@ -2418,6 +2418,8 @@ Measured on SOLIDWORKS 2025 (`spikes/assembly/probe_component_mass.py`):
 - The selection sticks: a `CreateMassProperty2` made later, even in a
   later call, still measures the last `SelectedItems`. Measure the whole
   assembly with every component selected, never with nothing selected.
+  `get_component_mass_properties` and `get_body_mass_properties` end with
+  every component or body selected, so a later reading finds the whole model.
 - `IComponent2.GetBodies3(0)` raises "Parameter not optional" under late
   binding.
 
@@ -2837,7 +2839,10 @@ Measured on SOLIDWORKS 2025 (`spikes/mass/probe_mass_override.py`), a
   only comes back after `ForceRebuild3`.
 - `SetOverrideOptions(None, ...)` is a type mismatch, and
   `IModelDocExtension.CreateMassProperty` (the old interface) is "Member not
-  found" under late binding.
+  found" under late binding when it is not flagged as a method.
+  `get_mass_properties` flags it, and falls back to
+  `IModelDoc2.GetMassProperties`, whose products of inertia come in the order
+  XY, ZX, YZ.
 
 ## 100. Bounding box: a by-reference status, sizes in configuration properties
 

@@ -61,6 +61,10 @@ def classifier() -> ErrorClassifier:
             "invalid_input",
         ),
         (
+            "D1@LPattern1 is a count: give a whole number, not 2.5.",
+            "invalid_input",
+        ),
+        (
             "SOLIDWORKS built no boundary cut: solid volume unchanged",
             "feature_not_built",
         ),
@@ -422,3 +426,19 @@ def test_no_solid_body_hint_names_the_rollback_and_rebuild() -> None:
     assert found.error_type == "no_solid_body"
     assert 'EditRollback(1, "")' in found.hint
     assert "rebuild_model" in found.hint
+
+
+@pytest.mark.parametrize(
+    "why",
+    [
+        "an equation may drive it; see list_equations",
+        'equation 0 drives it: "D1@S" = "W" / 2; change that with edit_equation',
+    ],
+)
+def test_a_dimension_that_reads_back_differently_points_to_the_equations(
+    classifier: ErrorClassifier, why: str
+) -> None:
+    found = classifier.classify(f"D1@S was set to 25 mm but reads back 10.0 mm ({why})")
+
+    assert found.error_type == OPERATION_FAILED
+    assert "list_equations" in found.hint
