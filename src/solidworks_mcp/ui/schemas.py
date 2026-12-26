@@ -6,9 +6,41 @@ endpoints and Prefab UI state use the same contract.
 
 from __future__ import annotations
 
-from typing import Any
+import re
+from typing import Annotated, Any
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field
+
+_SAFE_IDENTIFIER = re.compile(r"[A-Za-z0-9_-]{1,64}")
+
+
+def require_safe_identifier(value: str) -> str:
+    """Return *value* if it is safe to use as a file or folder name.
+
+    Session ids and retrieval namespaces name files on disk, so separators, dots
+    and drive letters are refused rather than cleaned up.
+
+    Args:
+        value: Session id or namespace from a caller.
+
+    Returns:
+        The same value.
+
+    Raises:
+        ValueError: For anything but 1 to 64 letters, digits, dashes or underscores.
+    """
+    if not _SAFE_IDENTIFIER.fullmatch(value):
+        raise ValueError(
+            "must be 1 to 64 letters, digits, dashes or underscores "
+            f"(got {value[:80]!r})"
+        )
+    return value
+
+
+#: A session id or namespace in a request. In a route signature write
+#: ``Annotated[SafeIdentifier, Query()]``: FastAPI drops the check when the default
+#: is ``= Query(...)``.
+SafeIdentifier = Annotated[str, AfterValidator(require_safe_identifier)]
 
 
 class DashboardCheckpoint(BaseModel):
@@ -78,7 +110,9 @@ class DashboardEvidenceRow(BaseModel):
 class DashboardUIState(BaseModel):
     """Top-level dashboard state shared between backend and Prefab UI.
 
-    Field descriptions are user-facing semantics and validation intent.
+    Field descriptions are user-facing semantics and validation intent. Text the user
+    or the LLM wrote has no minimum length: it is already stored when this model is
+    built, so refusing it would make the session unloadable.
 
     Attributes:
         accepted_family (str): The accepted family value.
@@ -192,7 +226,6 @@ class DashboardUIState(BaseModel):
     )
     user_goal: str = Field(
         default="Design a printable mounting component with documented constraints and fastener strategy.",
-        min_length=5,
         description="Primary user intent prompt for the design workflow.",
     )
     flow_header_text: str = Field(
@@ -202,7 +235,6 @@ class DashboardUIState(BaseModel):
     )
     assumptions_text: str = Field(
         default="Assume PETG, 0.4mm nozzle, 0.2mm layers, and 0.30mm mating clearance unless overridden.",
-        min_length=5,
         description="Editable assumptions reviewed by user before planning/execution.",
     )
     active_model_path: str = Field(
@@ -247,7 +279,6 @@ class DashboardUIState(BaseModel):
     )
     normalized_brief: str = Field(
         default="Design a printable mounting component with documented constraints and fastener strategy.",
-        min_length=5,
         description="LLM-normalized brief used as canonical planning input.",
     )
     clarifying_questions_text: str = Field(
@@ -336,7 +367,6 @@ class DashboardUIState(BaseModel):
     )
     model_name: str = Field(
         default="github:openai/gpt-4.1",
-        min_length=3,
         description="Fully-qualified model identifier used for pydantic-ai calls.",
     )
     model_profile: str = Field(
@@ -345,7 +375,6 @@ class DashboardUIState(BaseModel):
     )
     local_endpoint: str = Field(
         default="http://127.0.0.1:11434/v1",
-        min_length=5,
         description="OpenAI-compatible local endpoint for local model routing.",
     )
     local_model_status_text: str = Field(

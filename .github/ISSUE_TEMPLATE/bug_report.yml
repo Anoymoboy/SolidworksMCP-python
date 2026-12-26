@@ -55,7 +55,7 @@ body:
     id: logs
     attributes:
       label: Relevant logs or output
-      description: Paste any relevant terminal output, `.solidworks_mcp/ui_logs/ui_http.log` excerpts, or test failures.
+      description: Paste any relevant terminal output, `.solidworks_mcp/ui_logs/ui_http.log` excerpts, or test failures. Remove file paths, project names, keys and anything else private before pasting.
       render: shell
 
   - type: checkboxes

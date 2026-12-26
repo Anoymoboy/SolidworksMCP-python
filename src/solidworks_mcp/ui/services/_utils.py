@@ -29,6 +29,7 @@ from ...agents.history_db import (
     insert_tool_call_record,
     upsert_design_session,
 )
+from ..schemas import require_safe_identifier
 
 # ---------------------------------------------------------------------------
 # Module-level defaults (mirrored from the top-level service constants so
@@ -712,6 +713,26 @@ def ensure_context_dir(context_dir: Path | None = None) -> Path:
     return resolved
 
 
+def identifier_path(base_dir: Path, identifier: str, suffix: str = "") -> Path:
+    """Return ``<base_dir>/<identifier><suffix>``, never a path outside *base_dir*.
+
+    Args:
+        base_dir: Folder the result must stay in.
+        identifier: Session id or namespace that names the file or folder.
+        suffix: Text appended to the name, such as ``".png"``.
+
+    Returns:
+        The joined path.
+
+    Raises:
+        ValueError: When *identifier* is not a safe name or the path leaves *base_dir*.
+    """
+    target = base_dir / f"{require_safe_identifier(identifier)}{suffix}"
+    if not target.resolve().is_relative_to(base_dir.resolve()):
+        raise ValueError(f"{target.name!r} is outside {base_dir}.")
+    return target
+
+
 def context_file_path(
     session_id: str,
     *,
@@ -926,6 +947,7 @@ def materialize_uploaded_model(
     Raises:
         RuntimeError: When no file is provided, the name is missing, the suffix is
             unsupported, or the data field is not valid base64.
+        ValueError: When *session_id* is not a safe folder name.
     """
     if not uploaded_files:
         raise RuntimeError("No uploaded model file was provided.")
@@ -951,7 +973,7 @@ def materialize_uploaded_model(
     except (binascii.Error, ValueError) as exc:
         raise RuntimeError("Uploaded model payload is not valid base64 data.") from exc
 
-    target_dir = ensure_uploaded_model_dir(upload_dir) / session_id
+    target_dir = identifier_path(ensure_uploaded_model_dir(upload_dir), session_id)
     target_dir.mkdir(parents=True, exist_ok=True)
     target_path = target_dir / file_name
     target_path.write_bytes(file_bytes)

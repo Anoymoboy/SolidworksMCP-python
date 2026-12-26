@@ -19,6 +19,9 @@ def setup_logging(config: SolidWorksMCPConfig) -> None:
     # Remove default handler
     logger.remove()
 
+    # Every sink sets diagnose=False: loguru otherwise prints the value of each
+    # variable in a traceback, which puts keys and private paths in the log.
+
     # Console logging
     logger.add(
         sys.stderr,
@@ -28,6 +31,7 @@ def setup_logging(config: SolidWorksMCPConfig) -> None:
         "<cyan>{name}</cyan>:<cyan>{function}</cyan>:<cyan>{line}</cyan> | "
         "<level>{message}</level>",
         colorize=True,
+        diagnose=False,
     )
 
     # File logging
@@ -41,6 +45,7 @@ def setup_logging(config: SolidWorksMCPConfig) -> None:
             format="{time:YYYY-MM-DD HH:mm:ss} | {level: <8} | {name}:{function}:{line} | {message}",
             rotation="10 MB",
             retention="1 week",
+            diagnose=False,
         )
 
     logger.info("Logging configured")

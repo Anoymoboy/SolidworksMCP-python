@@ -25,6 +25,7 @@ from ._utils import (
     DEFAULT_API_ORIGIN,
     DEFAULT_PREVIEW_ORIENTATION,
     ensure_preview_dir,
+    identifier_path,
     merge_metadata,
     parse_json_blob,
     sanitize_preview_viewer_url,
@@ -131,7 +132,7 @@ async def refresh_preview(
         api_origin=api_origin,
     )
     resolved_preview_dir = ensure_preview_dir(preview_dir)
-    preview_path = resolved_preview_dir / f"{session_id}.png"
+    preview_path = identifier_path(resolved_preview_dir, session_id, ".png")
     active_model_path = active_model_path_override or metadata.get("active_model_path")
     adapter = adapter_override
     owns_adapter = adapter_override is None
@@ -153,8 +154,8 @@ async def refresh_preview(
             )
 
         # --- Step 1: Export 3D geometry for the Three.js viewer (GLB preferred) ---
-        glb_path = resolved_preview_dir / f"{session_id}.glb"
-        stl_path = resolved_preview_dir / f"{session_id}.stl"
+        glb_path = identifier_path(resolved_preview_dir, session_id, ".glb")
+        stl_path = identifier_path(resolved_preview_dir, session_id, ".stl")
         viewer_ts = int(time.time())
         viewer_format = "none"
         try:
@@ -269,7 +270,9 @@ async def refresh_preview(
                         _sel_exc,
                     )
             for view_name in VIEW_ORIENTATIONS:
-                view_path = resolved_preview_dir / f"{session_id}-{view_name}.png"
+                view_path = identifier_path(
+                    resolved_preview_dir, session_id, f"-{view_name}.png"
+                )
                 try:
                     if _sel_name and hasattr(adapter2, "select_feature"):
                         await adapter2.select_feature(_sel_name)

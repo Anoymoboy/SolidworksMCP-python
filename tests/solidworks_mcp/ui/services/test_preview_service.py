@@ -626,3 +626,24 @@ async def test_highlight_feature_empty_name_returns_state(monkeypatch) -> None:
         "No feature name provided" in call.get("latest_error_text", "")
         for call in merge_calls
     )
+
+
+@pytest.mark.asyncio
+async def test_refresh_preview_refuses_a_session_id_that_is_a_path(
+    tmp_path: Path,
+) -> None:
+    """Preview, GLB, STL and view images are named after the session id."""
+    victim = tmp_path / "parts" / "bracket.stl"
+    victim.parent.mkdir()
+    victim.write_bytes(b"ORIGINAL")
+
+    for session_id in (str(victim.with_suffix("")), "../parts/bracket"):
+        with pytest.raises(ValueError, match="letters, digits, dashes"):
+            await preview_service.refresh_preview(
+                session_id,
+                db_path=tmp_path / "db.sqlite3",
+                preview_dir=tmp_path / "previews",
+                adapter_override=_Adapter(),
+            )
+
+    assert victim.read_bytes() == b"ORIGINAL"

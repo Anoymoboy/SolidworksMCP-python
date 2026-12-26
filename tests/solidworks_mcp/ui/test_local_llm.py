@@ -918,3 +918,16 @@ def test_detect_system_ram_gb_wmic_path(monkeypatch):
 
     result = local_llm._detect_system_ram_gb()
     assert result == pytest.approx(8.0, abs=0.1)
+
+
+def test_local_llm_config_never_shows_its_key() -> None:
+    """The config is echoed in responses and may be logged; its key is not."""
+    from solidworks_mcp.ui.local_llm import LocalLLMConfig
+
+    config = LocalLLMConfig(api_key="FAKE-LOCAL-KEY").model_copy(
+        update={"endpoint": "http://myhost:11434"}
+    )
+
+    assert config.api_key == "FAKE-LOCAL-KEY"
+    assert "api_key" not in config.model_dump()
+    assert "FAKE-LOCAL-KEY" not in config.model_dump_json() + repr(config)

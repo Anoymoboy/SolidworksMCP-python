@@ -1002,3 +1002,40 @@ def test_read_reference_url_rejects_non_http_schemes() -> None:
 
     with pytest.raises(ValueError, match="Disallowed URL scheme: 'ftp'"):
         read_reference_url("ftp://example.com/notes.txt")
+
+
+# ---------------------------------------------------------------------------
+# identifier_path
+# ---------------------------------------------------------------------------
+
+
+def test_identifier_path_joins_a_safe_name(tmp_path: Path) -> None:
+    assert _utils.identifier_path(tmp_path, "s-1") == tmp_path / "s-1"
+    assert _utils.identifier_path(tmp_path, "s-1", ".png") == tmp_path / "s-1.png"
+
+
+def test_identifier_path_checks_the_resolved_path_too(monkeypatch, tmp_path) -> None:
+    """The second guard holds even for a name the first one lets through."""
+    monkeypatch.setattr(_utils, "require_safe_identifier", lambda value: value)
+    base = tmp_path / "base"
+
+    assert _utils.identifier_path(base, "inside") == base / "inside"
+    for outside in ("../escaped", str(tmp_path / "elsewhere")):
+        with pytest.raises(ValueError, match="is outside"):
+            _utils.identifier_path(base, outside)
+
+
+def test_an_upload_cannot_leave_the_upload_folder(tmp_path: Path) -> None:
+    """A session id that is a path must not replace the user's own model."""
+    victim = tmp_path / "parts" / "bracket.sldprt"
+    victim.parent.mkdir()
+    victim.write_bytes(b"ORIGINAL")
+    upload = [{"name": "bracket.sldprt", "data": base64.b64encode(b"EVIL").decode()}]
+
+    for session_id in (str(victim.parent), "../parts"):
+        with pytest.raises(ValueError, match="letters, digits, dashes"):
+            _utils.materialize_uploaded_model(
+                session_id, upload, upload_dir=tmp_path / "uploads"
+            )
+
+    assert victim.read_bytes() == b"ORIGINAL"

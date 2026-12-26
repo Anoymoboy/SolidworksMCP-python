@@ -7,6 +7,7 @@ from typing import Any
 from fastapi import APIRouter
 from pydantic import BaseModel
 
+from ..schemas import SafeIdentifier
 from ..services import DEFAULT_SESSION_ID, highlight_feature, refresh_preview
 
 router = APIRouter()
@@ -15,14 +16,14 @@ router = APIRouter()
 class PreviewRefreshRequest(BaseModel):
     """Request payload for preview refresh requests."""
 
-    session_id: str = DEFAULT_SESSION_ID
+    session_id: SafeIdentifier = DEFAULT_SESSION_ID
     orientation: str = "current"
 
 
 class FeatureSelectRequest(BaseModel):
     """Request payload for highlighting a named feature in the SolidWorks model tree."""
 
-    session_id: str = DEFAULT_SESSION_ID
+    session_id: SafeIdentifier = DEFAULT_SESSION_ID
     feature_name: str
 
 

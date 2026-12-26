@@ -31,6 +31,7 @@ from ._utils import (
     DEFAULT_SOURCE_MODE,
     DEFAULT_USER_GOAL,
     ensure_preview_dir,
+    identifier_path,
     merge_metadata,
     parse_json_blob,
 )
@@ -53,7 +54,7 @@ def _planned_tools(planned: dict[str, Any]) -> list[str]:
 
 
 def _checkpoint_script_dir(session_id: str) -> Path:
-    return Path(".solidworks_mcp") / "checkpoint_scripts" / session_id
+    return identifier_path(Path(".solidworks_mcp") / "checkpoint_scripts", session_id)
 
 
 def _checkpoint_script_path(session_id: str, checkpoint_index: int) -> Path:

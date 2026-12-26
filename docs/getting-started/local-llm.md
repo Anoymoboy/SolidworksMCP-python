@@ -100,7 +100,11 @@ $env:SOLIDWORKS_UI_OLLAMA_ENDPOINT = "http://my-gpu-server:11434"
 $env:SOLIDWORKS_UI_LOCAL_ENDPOINT = "http://my-gpu-server:11434/v1"
 ```
 
+If that server needs a key, set `LOCAL_OPENAI_API_KEY`. Your `OPENAI_API_KEY` is only used for `openai:` models and is never sent to a local endpoint.
+
 ## API Endpoints
+
+The backend answers only requests addressed to `127.0.0.1` or `localhost`, and web pages on another origin cannot call it. A `session_id` or `namespace` may hold up to 64 letters, digits, dashes and underscores.
 
 ### `GET /api/ui/local-model/probe`
 

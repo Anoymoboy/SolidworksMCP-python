@@ -20,9 +20,11 @@ offered.
 from __future__ import annotations
 
 import os
-import xml.etree.ElementTree as ET
 import zipfile
 from typing import Any
+
+import defusedxml.ElementTree as ET
+from defusedxml import DefusedXmlException
 
 #: Extensions by tool format.
 EXTENSIONS = {
@@ -106,9 +108,12 @@ def mesh_of(model_xml: bytes) -> dict[str, Any]:
     """A 3MF model's unit, objects, vertex and triangle counts and box (mm).
 
     Raises:
-        RuntimeError: For a model with no mesh vertices.
+        RuntimeError: For a model that is not plain XML, or has no mesh vertices.
     """
-    root = ET.fromstring(model_xml)
+    try:
+        root = ET.fromstring(model_xml)
+    except (ET.ParseError, DefusedXmlException) as exc:
+        raise RuntimeError("The 3MF file's model does not read as XML.") from exc
     unit = root.get("unit", "millimeter")
     scale = UNITS_MM.get(unit, 1.0)
     objects = root.findall(f".//{_CORE}object")
@@ -217,7 +222,7 @@ def read_amf(path: str) -> dict[str, Any]:
     size = written(path)
     try:
         root = ET.parse(path).getroot()
-    except ET.ParseError as exc:
+    except (ET.ParseError, DefusedXmlException) as exc:
         raise RuntimeError(f"{os.path.basename(path)!r} is not an AMF file.") from exc
     if root.tag != "amf":
         raise RuntimeError(f"{os.path.basename(path)!r} is not an AMF file.")

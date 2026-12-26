@@ -19,11 +19,13 @@ from loguru import logger
 
 from ...agents.history_db import insert_evidence_link, insert_tool_call_record
 from ...agents.retrieval_index import _chunk_text
+from ..schemas import require_safe_identifier
 from ._utils import (
     DEFAULT_API_ORIGIN,
     DEFAULT_RAG_DIR,
     HTMLTextExtractor,
     filter_docs_text,
+    identifier_path,
     is_url_reference,
     merge_metadata,
     persist_ui_action,
@@ -113,24 +115,28 @@ def ingest_reference_source(
     Args:
         session_id: Dashboard session identifier.
         source_path: Absolute file path or http/https URL.
-        namespace: Namespace key that isolates this index from others.
+        namespace: Namespace key that isolates this index from others (letters,
+            digits, dashes and underscores); blank means ``engineering-reference``.
         chunk_size: Maximum characters per chunk.
         overlap: Overlapping characters between adjacent chunks.
         db_path: Optional override for the SQLite database path.
 
     Returns:
         Full dashboard state payload.
+
+    Raises:
+        ValueError: When *namespace* is not a safe file name.
     """
     from .session_service import (  # noqa: PLC0415
         build_dashboard_state,
         ensure_dashboard_session,
     )
 
+    resolved_namespace = require_safe_identifier(
+        (namespace or "").strip() or "engineering-reference"
+    )
     ensure_dashboard_session(session_id, db_path=db_path)
     source_reference = (source_path or "").strip()
-    resolved_namespace = (
-        namespace or "engineering-reference"
-    ).strip() or "engineering-reference"
 
     try:
         if is_url_reference(source_reference):
@@ -157,7 +163,7 @@ def ingest_reference_source(
             source_text = read_reference_source(resolved_source)
 
         chunks = _chunk_text(source_text, chunk_size=chunk_size, overlap=overlap)
-        output_path = DEFAULT_RAG_DIR / f"{resolved_namespace}.json"
+        output_path = identifier_path(DEFAULT_RAG_DIR, resolved_namespace, ".json")
         output_path.parent.mkdir(parents=True, exist_ok=True)
         payload: dict[str, Any] = {
             "version": "1.0",

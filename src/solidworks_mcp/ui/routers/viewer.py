@@ -5,8 +5,12 @@
 
 from __future__ import annotations
 
+from typing import Annotated
+
 from fastapi import APIRouter, Path
 from fastapi.responses import HTMLResponse
+
+from ..schemas import SafeIdentifier
 
 router = APIRouter()
 
@@ -148,7 +152,9 @@ window.addEventListener('resize', () => {
 
 @router.get("/api/ui/viewer/{session_id}", response_class=HTMLResponse)
 async def get_viewer(
-    session_id: str = Path(description="Session identifier for 3D model file routing"),
+    session_id: Annotated[
+        SafeIdentifier, Path(description="Session identifier for 3D model file routing")
+    ],
 ) -> HTMLResponse:
     """Serve the embedded Three.js 3D model viewer page."""
     return HTMLResponse(content=_VIEWER_HTML, media_type="text/html")
