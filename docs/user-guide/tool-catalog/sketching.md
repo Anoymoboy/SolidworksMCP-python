@@ -25,6 +25,30 @@ is an error. Inspect the sketch for conflicting constraints.
 
 ---
 
+### `check_sketch_fully_defined`
+
+Check whether a sketch is fully defined, under-defined or over-defined.
+
+Use it after adding relations and dimensions, to see if the sketch still has free geometry.
+
+**Prerequisite:** Active part with a sketch
+
+**Parameters:**
+
+| Parameter | Type | Required | Default | Description |
+|-----------|------|----------|---------|-------------|
+| `sketch_name` | `str?` | — | `None` | Optional sketch name. If omitted, checks the active or last sketch. |
+
+**Sample call:**
+
+```json
+{
+  "sketch_name": "Sketch1"
+}
+```
+
+---
+
 ### `create_sketch`
 
 Open a new sketch on a plane of the active part, ready for lines, circles and other sketch entities.

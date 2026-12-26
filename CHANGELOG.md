@@ -406,6 +406,9 @@ fixes that touch SolidWorks were tried in SolidWorks 2025 SP5.
 
 - Tool counts in the README and guides add up to the 381 registered tools.
 
+- The tool catalog has a section for each of the 381 tools (18 had none), with
+  the inputs each one really takes. A test keeps it so.
+
 ### Added
 
 - A bench vise demo: an agent builds eight parts (a cast body, a sliding

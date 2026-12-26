@@ -66,8 +66,9 @@ Export the active document to STEP, like File > Save As with the STEP type.
 | Parameter | Type | Required | Default | Description |
 |-----------|------|----------|---------|-------------|
 | `file_path` | `str` | ✅ | `` | Full path for the exported file |
-| `format_type` | `str` | ✅ | `` | Export format (step, iges, stl, pdf, dwg, jpg, png) |
+| `format_type` | `str` | — | `None` | Export format (step, iges, stl, pdf, dwg, jpg, png) |
 | `options` | `Dict[str, Any]?` | — | `None` | Format-specific export options |
+| `selected_only` | `bool` | — | `False` | Keep a nonempty selection. By default export the whole model and clear all selections. |
 
 **Sample call:**
 
@@ -91,8 +92,9 @@ Export the active document to IGES, like File > Save As with the IGES type.
 | Parameter | Type | Required | Default | Description |
 |-----------|------|----------|---------|-------------|
 | `file_path` | `str` | ✅ | `` | Full path for the exported file |
-| `format_type` | `str` | ✅ | `` | Export format (step, iges, stl, pdf, dwg, jpg, png) |
+| `format_type` | `str` | — | `None` | Export format (step, iges, stl, pdf, dwg, jpg, png) |
 | `options` | `Dict[str, Any]?` | — | `None` | Format-specific export options |
+| `selected_only` | `bool` | — | `False` | Keep a nonempty selection. By default export the whole model and clear all selections. |
 
 **Sample call:**
 
@@ -186,6 +188,7 @@ are read back before saving and restored after the save attempt.
 | `binary` | boolean | `true` | Set to `false` for ASCII |
 | `max_volume_error_pct` | number | Omitted | Maximum absolute volume error in percent, at least 0 |
 | `format_type` | string | Omitted | Optional compatibility field. Use `stl`. |
+| `selected_only` | `bool` | — | `False` | Keep a nonempty selection. By default export the whole model and clear all selections. |
 
 Supply both tolerances only for `custom`. Smaller values refine curved faces.
 The tolerances always use millimetres and degrees, even for inch output.
@@ -221,7 +224,7 @@ Export the active document to PDF, like File > Save As with the PDF type.
 | Parameter | Type | Required | Default | Description |
 |-----------|------|----------|---------|-------------|
 | `file_path` | `str` | ✅ | `` | Full path for the exported file |
-| `format_type` | `str` | ✅ | `` | Export format (step, iges, stl, pdf, dwg, jpg, png) |
+| `format_type` | `str` | — | `None` | Export format (step, iges, stl, pdf, dwg, jpg, png) |
 | `options` | `Dict[str, Any]?` | — | `None` | Format-specific export options |
 
 **Sample call:**
@@ -246,7 +249,7 @@ Export the active document to DWG, like File > Save As with the DWG type.
 | Parameter | Type | Required | Default | Description |
 |-----------|------|----------|---------|-------------|
 | `file_path` | `str` | ✅ | `` | Full path for the exported file |
-| `format_type` | `str` | ✅ | `` | Export format (step, iges, stl, pdf, dwg, jpg, png) |
+| `format_type` | `str` | — | `None` | Export format (step, iges, stl, pdf, dwg, jpg, png) |
 | `options` | `Dict[str, Any]?` | — | `None` | Format-specific export options |
 
 **Sample call:**
@@ -373,6 +376,7 @@ gave two STL files whose bounding boxes measured exactly those sizes.
 | `recursive` | `bool` | — | `False` | Search subdirectories recursively |
 | `include_subdirectories` | `bool` | — | `False` | Include subdirectories in search |
 | `file_patterns` | `List[str]` | — | `['*.sldprt', '*.sldasm', '*.slddrw']` | File patterns to include |
+| `selected_only` | `bool` | — | `False` | For model exports, keep and require a selection in each source document. |
 
 **Sample call:**
 

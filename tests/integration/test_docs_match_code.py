@@ -238,3 +238,90 @@ def test_the_tutorial_gives_the_sketch_axes_their_signs() -> None:
     )
 
     assert rows == [("Top", "X", "-Z"), ("Front", "X", "Y"), ("Right", "-Z", "Y")]
+
+
+# --- the tool catalog -------------------------------------------------------
+
+_CATALOG = "docs/user-guide/tool-catalog"
+_CATALOG_PAGES = [
+    page for page in _pages(_CATALOG) if not page.endswith(("/index.md", "\\index.md"))
+]
+
+
+@pytest.fixture(scope="module")
+def tool_inputs() -> dict[str, dict[str, object]]:
+    """Each registered tool's input fields: the schema of every field by name."""
+
+    async def collect() -> dict[str, dict[str, object]]:
+        mcp = FastMCP("docs-match-code")
+        await register_tools(mcp, MockSolidWorksAdapter({}), {})
+        return {tool.name: _fields(tool.parameters) for tool in await mcp.list_tools()}
+
+    return asyncio.run(collect())
+
+
+def _fields(schema: dict) -> dict[str, object]:
+    """The input model's fields, through the optional ``input_data`` wrapper."""
+    node = schema.get("properties", {}).get("input_data", schema)
+    for option in [node, *node.get("anyOf", [])]:
+        if "$ref" in option:
+            option = schema["$defs"][option["$ref"].rsplit("/", 1)[-1]]
+        if option.get("properties"):
+            required = option.get("required", [])
+            return {name: name in required for name in option["properties"]}
+    return {}
+
+
+def _catalog_sections(page: str) -> list[tuple[list[str], str]]:
+    """Each section's tool names (from its heading) and its text."""
+    parts = re.split(r"^(#+ .*)$", _read(page), flags=re.M)
+    return [
+        (re.findall(r"`([a-z0-9_]+)`", heading), body)
+        for heading, body in zip(parts[1::2], parts[2::2], strict=True)
+    ]
+
+
+def test_the_catalog_has_a_section_for_every_tool(tool_inputs) -> None:
+    named = Counter(
+        name
+        for page in _CATALOG_PAGES
+        for names, _body in _catalog_sections(page)
+        for name in names
+        if name in tool_inputs
+    )
+
+    assert sorted(set(tool_inputs) - set(named)) == []
+    assert [name for name, times in named.items() if times > 1] == []
+
+
+def test_the_catalog_counts_its_tools(tool_inputs) -> None:
+    index = _read(f"{_CATALOG}/index.md")
+    assert f"all **{len(tool_inputs)} MCP tools**" in index
+
+    for page in _CATALOG_PAGES:
+        count = sum(
+            name in tool_inputs
+            for names, _body in _catalog_sections(page)
+            for name in names
+        )
+        stated = re.findall(r"Total tools in this category: (\d+)", _read(page))
+        assert stated == [str(count)], page
+        assert f"]({Path(page).name}) | {count} |" in index, page
+
+
+@pytest.mark.parametrize("page", _CATALOG_PAGES)
+def test_the_catalog_lists_each_tools_real_fields(page: str, tool_inputs) -> None:
+    """Every field is there, and marked required only when it is."""
+    wrong = []
+    for names, body in _catalog_sections(page):
+        if len(names) != 1 or "| Required | Default |" not in body:
+            continue
+        fields = tool_inputs.get(names[0], {})
+        wrong += [f"{names[0]}.{f} missing" for f in fields if f"`{f}`" not in body]
+        for field, mark in re.findall(
+            r"^\| `(\w+)` \| [^|]* \| (✅|—) \|", body, flags=re.M
+        ):
+            if field in fields and (mark == "✅") != fields[field]:
+                wrong.append(f"{names[0]}.{field} marked {mark}")
+
+    assert wrong == []
