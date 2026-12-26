@@ -42,6 +42,7 @@ import pytest
 # module scope is safe on non-Windows CI even though the SW tests are skipped.
 from solidworks_mcp.adapters.base import LoftParameters, SweepParameters
 from tests.live.evidence import evidence
+from tests.live.open_documents import close_test_documents
 
 # Tests that need a real .SLDASM file to exercise OpenDoc6 read the path
 # from this env var. Set it to any local SolidWorks assembly; tests skip
@@ -2128,7 +2129,7 @@ async def test_list_features_assembly_resolves_real_components_and_subassembly(
 
     # A prior run may have left the sample open; start clean so
     # open_model definitely produces a fresh ActiveDoc.
-    adapter._attempt(lambda: adapter.swApp.CloseAllDocuments(True))
+    close_test_documents(adapter)
 
     try:
         result = await adapter.open_model(assembly_path)
@@ -2203,7 +2204,7 @@ async def test_list_features_assembly_resolves_real_components_and_subassembly(
             "nesting under crank sub-1"
         )
     finally:
-        adapter._attempt(lambda: adapter.swApp.CloseAllDocuments(True))
+        close_test_documents(adapter)
 
 
 @pytest.mark.asyncio
@@ -2280,7 +2281,7 @@ async def test_assembly_insert_list_and_mate_change_real_geometry(connected_adap
             "the mate changed the assembly's volume, so it moved more than position"
         )
     finally:
-        adapter._attempt(lambda: adapter.swApp.CloseAllDocuments(True))
+        close_test_documents(adapter)
 
 
 @pytest.mark.asyncio
@@ -2364,7 +2365,7 @@ async def test_drawing_views_and_notes_produce_real_artifacts(connected_adapter)
         assert three.is_success, three.error
         assert len(three.data) == 3, three.data
     finally:
-        adapter._attempt(lambda: adapter.swApp.CloseAllDocuments(True))
+        close_test_documents(adapter)
 
 
 async def test_check_interference_answers_both_ways(connected_adapter):
@@ -2439,7 +2440,7 @@ async def test_check_interference_answers_both_ways(connected_adapter):
         assert separated.data["interference_count"] == 0, separated.data
         assert separated.data["interferences"] == [], separated.data
     finally:
-        adapter._attempt(lambda: adapter.swApp.CloseAllDocuments(True))
+        close_test_documents(adapter)
 
 
 async def test_feature_editing_changes_the_model(connected_adapter):
@@ -2541,7 +2542,7 @@ async def test_feature_editing_changes_the_model(connected_adapter):
             f"undo on a fresh document reported a tree change: {nothing.data}"
         )
     finally:
-        adapter._attempt(lambda: adapter.swApp.CloseAllDocuments(True))
+        close_test_documents(adapter)
 
 
 async def test_reference_plane_can_be_sketched_on(connected_adapter):
@@ -2647,7 +2648,7 @@ async def test_reference_plane_can_be_sketched_on(connected_adapter):
             f"of landing on the far side (issue #84)"
         )
     finally:
-        adapter._attempt(lambda: adapter.swApp.CloseAllDocuments(True))
+        close_test_documents(adapter)
 
 
 @pytest.mark.asyncio
@@ -2668,7 +2669,7 @@ async def test_create_axis_adds_an_axis(connected_adapter):
         unknown = await adapter.create_axis("diagonal")
         assert not unknown.is_success
     finally:
-        adapter._attempt(lambda: adapter.swApp.CloseAllDocuments(True))
+        close_test_documents(adapter)
 
 
 @pytest.mark.asyncio
@@ -2717,7 +2718,7 @@ async def test_mirror_body_doubles_a_lofted_wing(connected_adapter):
         )
         assert mirrored.data["mirror_bodies"] is True
     finally:
-        adapter._attempt(lambda: adapter.swApp.CloseAllDocuments(True))
+        close_test_documents(adapter)
 
 
 @pytest.mark.asyncio
@@ -2744,7 +2745,7 @@ async def test_mirror_feature_when_the_sketch_is_on_the_plane(connected_adapter)
         )
         assert mirrored.data["mirror_bodies"] is False
     finally:
-        adapter._attempt(lambda: adapter.swApp.CloseAllDocuments(True))
+        close_test_documents(adapter)
 
 
 @pytest.mark.asyncio
@@ -2764,7 +2765,7 @@ async def test_mirror_refuses_bad_input(connected_adapter):
         assert not unknown.is_success
         assert "NoSuchBody" in (unknown.error or "")
     finally:
-        adapter._attempt(lambda: adapter.swApp.CloseAllDocuments(True))
+        close_test_documents(adapter)
 
 
 @pytest.mark.asyncio
@@ -2816,7 +2817,7 @@ async def test_circular_pattern_builds_a_propeller(connected_adapter):
             f"expected three extra blades, got {added / seed:.2f}: {patterned.data}"
         )
     finally:
-        adapter._attempt(lambda: adapter.swApp.CloseAllDocuments(True))
+        close_test_documents(adapter)
 
 
 @pytest.mark.asyncio
@@ -2836,4 +2837,4 @@ async def test_circular_pattern_refuses_bad_input(connected_adapter):
         assert not unknown.is_success
         assert "NoSuchAxis" in (unknown.error or "")
     finally:
-        adapter._attempt(lambda: adapter.swApp.CloseAllDocuments(True))
+        close_test_documents(adapter)

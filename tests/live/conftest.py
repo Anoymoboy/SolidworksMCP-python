@@ -14,7 +14,7 @@ adapter fixture / scratch-doc cleanup in each file, they live here:
   ``scratch`` wraps the adapter in ``_ScratchSession``, which on teardown
   closes only the never-saved documents a test created and deletes only the
   files it wrote - safe against a SolidWorks session with real work open.
-* ``_pace_live_tests`` (autouse) drains every open document and idles
+* ``_pace_live_tests`` (autouse) closes what the tests opened and idles
   ``SW_TEST_PACE_SECONDS`` after each test (default 0 = off;
   ``dev-test-combined`` sets 4). This is the recovery the per-batch
   ``sw_close_all_and_settle`` drain provided - a long uninterrupted run
@@ -42,7 +42,8 @@ from __future__ import annotations
 
 import os
 import platform
-from collections.abc import AsyncIterator, Iterator
+from collections.abc import AsyncIterator, Callable, Iterator
+from typing import Any
 
 import pytest
 import pytest_asyncio
@@ -267,36 +268,36 @@ def _demo_keep_open() -> bool:
     return os.getenv("SW_DEMO_KEEP_OPEN", "").lower() in {"1", "true", "yes"}
 
 
-def _close_all_documents() -> None:
-    """Close every open document on a throwaway connection (best effort)."""
-    try:  # pragma: no cover - only meaningful with a live SolidWorks
+def _with_adapter(action: Callable[[Any], None]) -> None:
+    """Run ``action`` on a throwaway connection (best effort)."""
+    try:
         import asyncio
 
         from solidworks_mcp.adapters.pywin32_adapter import PyWin32Adapter
 
-        async def _drain() -> None:
+        async def _run() -> None:
             if not _solidworks_running():
-                return  # never relaunch a crashed SolidWorks just to drain it
-            if os.getenv("SW_DEMO_TRACE", "").strip().lower() in _TRUTHY:
-                print("[live] closing every open document", flush=True)
+                return  # never relaunch a crashed SolidWorks for this
             adapter = PyWin32Adapter({})
             await adapter.connect()
             try:
-                adapter._attempt(lambda: adapter.swApp.CloseAllDocuments(True))
+                action(adapter)
             finally:
                 await adapter.disconnect()
 
-        asyncio.run(_drain())
-    except Exception:  # noqa: BLE001 - the drain is a courtesy, never a failure
+        asyncio.run(_run())
+    except Exception:  # noqa: BLE001 - a courtesy, never a failure
         pass
 
 
 @pytest.fixture(autouse=True)
 def _pace_live_tests() -> Iterator[None]:
-    """After each live test: drain every open document, then idle.
+    """After each live test: close the documents the tests opened, then idle.
 
-    In a demo (``SW_DEMO_KEEP_OPEN``) the drain runs *before* the test
-    instead, so the test starts clean and its part is left open afterwards.
+    Documents that were open before the first test are never closed (see
+    ``tests/live/open_documents.py``). In a demo (``SW_DEMO_KEEP_OPEN``) the
+    last demo's documents are closed *before* the test instead, and its own are
+    left open afterwards.
 
     Only active when ``SW_TEST_PACE_SECONDS`` is set (``dev-test-combined``
     sets 4); a bare ``pytest tests/live/`` stays fast. This is what the
@@ -309,11 +310,23 @@ def _pace_live_tests() -> Iterator[None]:
     """
     import time
 
+    from tests.live import open_documents
+
+    pid = _solidworks_pid()
     keep_open = _demo_keep_open()
-    if keep_open:
-        _close_all_documents()
+
+    def _start(adapter: Any) -> None:
+        open_documents.remember_open_documents(adapter, pid)
+        if keep_open:
+            open_documents.close_test_documents(adapter)
+
+    if keep_open or not open_documents.remembered():
+        _with_adapter(_start)
 
     yield
+
+    if keep_open:
+        _with_adapter(lambda a: open_documents.note_demo_documents(a, pid))
 
     try:
         pace = float(os.getenv("SW_TEST_PACE_SECONDS", "0"))
@@ -323,7 +336,7 @@ def _pace_live_tests() -> Iterator[None]:
         return
 
     if not keep_open:
-        _close_all_documents()
+        _with_adapter(open_documents.close_test_documents)
 
     time.sleep(pace)
 
