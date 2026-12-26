@@ -439,9 +439,9 @@ This self-intersection is caught automatically in the interactive SolidWorks UI 
 
 | Sketch plane | Sketch X axis | Sketch Y axis | Extrude/cut direction |
 |---|---|---|---|
-| Top | World X | World Z | World +Y (upward) |
+| Top | World X | World -Z | World +Y (upward) |
 | Front | World X | World Y | World ±Z |
-| Right | World Z | World Y | World ±X |
+| Right | World -Z | World Y | World ±X |
 
 All dimensions in scripts are millimeters. The adapter converts to metres for the SolidWorks COM API.
 
@@ -479,7 +479,7 @@ async def build() -> None:
         require(await adapter.create_part(name="my_cylinder"), "create_part")
 
         # Sketch a circle on the Top plane
-        # Top plane coords: sketch_x = world X, sketch_y = world Z
+        # Top plane coords: sketch_x = world X, sketch_y = world -Z
         require(await adapter.create_sketch("Top"), "sketch")
         require(await adapter.add_circle(0, 0, 25.0), "circle r=25mm")
         require(await adapter.exit_sketch(), "exit sketch")
@@ -550,7 +550,7 @@ Work through this list in order before filing a bug:
 3. **Circuit breaker tripping repeatedly?** — Wait 60 seconds, re-run. If it keeps tripping, look at the underlying error in the line above the circuit breaker message.
 4. **Profile not closed?** — Open the part in SolidWorks, right-click the sketch in the feature tree, **Edit Sketch**, look for dangling endpoints or the open-contour status bar warning.
 5. **Is the sketch self-intersecting?** — Arcs that reach the boundary of another sketch entity at a non-vertex point are rejected. Move the boundary line slightly outside the arc's reach.
-6. **Running in mock mode?** — Without `--real` in your MCP server args, all operations return fake data. Check your `mcp.json` configuration.
+6. **Running in mock mode?** — With `--mock` in your MCP server args, all operations return fake data. Take it out of your client's config, or run setup again without `--mock`.
 
 ---
 

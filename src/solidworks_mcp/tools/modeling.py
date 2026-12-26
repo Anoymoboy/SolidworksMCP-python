@@ -295,11 +295,15 @@ class CreateExtrusionInput(CompatInput):
             None: None.
 
         Raises:
-            ValueError: A depth that is not positive, or a thin wall with no
-                thickness.
+            ValueError: A depth that is not positive, a cut, or a thin wall
+                with no thickness.
         """
         if self.depth <= 0:
             raise ValueError("depth must be positive")
+        if self.direction.strip().lower() == "cut":
+            raise ValueError(
+                "create_extrusion only adds material; use create_cut_extrude to cut"
+            )
         if self.sketch_name is not None and not self.sketch_name.strip():
             self.sketch_name = None
         if self.reverse is not None:

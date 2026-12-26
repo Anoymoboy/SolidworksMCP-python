@@ -19,9 +19,9 @@ The SolidWorks MCP Server provides 381 specialized tools for CAD automation. Thi
 
     ---
 
-    Core 3D modeling operations including part creation, features, assemblies, and configurations.
+    Core 3D modeling operations including part creation, features, assemblies, mates and exploded views.
 
-    [**53 tools available** :octicons-arrow-right-24:](#modeling-tools)
+    [**54 tools available** :octicons-arrow-right-24:](tool-catalog/modeling.md)
 
 - :material-pencil:{ .lg .middle } **Sketching Tools**
 
@@ -29,7 +29,7 @@ The SolidWorks MCP Server provides 381 specialized tools for CAD automation. Thi
 
     Complete 2D sketching toolkit with geometry creation, constraints, and dimensions.
 
-    [**29 tools available** :octicons-arrow-right-24:](#sketching-tools)
+    [**29 tools available** :octicons-arrow-right-24:](tool-catalog/sketching.md)
 
 - :material-technical-draw:{ .lg .middle } **Drawing Tools**
 
@@ -37,7 +37,7 @@ The SolidWorks MCP Server provides 381 specialized tools for CAD automation. Thi
 
     Technical drawing creation, view management, dimensions, and annotations.
 
-    [**28 tools available** :octicons-arrow-right-24:](#drawing-tools)
+    [**41 tools available** :octicons-arrow-right-24:](tool-catalog/drawing.md)
 
 - :material-chart-line:{ .lg .middle } **Analysis Tools**
 
@@ -45,7 +45,7 @@ The SolidWorks MCP Server provides 381 specialized tools for CAD automation. Thi
 
     Verify a build against expected values, mass properties (and overrides), interference checking.
 
-    [**8 tools available** :octicons-arrow-right-24:](#analysis-tools)
+    [**8 tools available** :octicons-arrow-right-24:](tool-catalog/analysis.md)
 
 - :material-export:{ .lg .middle } **Export Tools**
 
@@ -53,23 +53,23 @@ The SolidWorks MCP Server provides 381 specialized tools for CAD automation. Thi
 
     Multi-format export including STEP, IGES, Parasolid, STL, 3MF, PDF, DWG, and image formats.
 
-    [**19 tools available** :octicons-arrow-right-24:](#export-tools)
+    [**19 tools available** :octicons-arrow-right-24:](tool-catalog/export.md)
 
 - :material-code-braces:{ .lg .middle } **VBA Generation**
 
     ---
 
-    Dynamic VBA code generation for complex operations exceeding COM parameter limits.
+    VBA macro text for you to run in SolidWorks' macro editor (beta: not compiled there yet).
 
-    [**15 tools available** :octicons-arrow-right-24:](#vba-generation)
+    [**10 tools available** :octicons-arrow-right-24:](tool-catalog/vba-generation.md)
 
 - :material-file-document:{ .lg .middle } **Template Management**
 
     ---
 
-    Template comparison and the template library.
+    Template comparison, and the planned template library (not available yet).
 
-    [**6 tools available** :octicons-arrow-right-24:](#template-management)
+    [**2 tools available** :octicons-arrow-right-24:](tool-catalog/template-management.md)
 
 - :material-record:{ .lg .middle } **Macro Recording**
 
@@ -77,7 +77,7 @@ The SolidWorks MCP Server provides 381 specialized tools for CAD automation. Thi
 
     Running a recorded SolidWorks macro.
 
-    [**7 tools available** :octicons-arrow-right-24:](#macro-recording)
+    [**1 tool available** :octicons-arrow-right-24:](tool-catalog/macro-recording.md)
 
 - :material-magnify:{ .lg .middle } **Drawing Analysis**
 
@@ -85,15 +85,15 @@ The SolidWorks MCP Server provides 381 specialized tools for CAD automation. Thi
 
     Quality analysis, dimension checking, compliance verification, and reporting.
 
-    [**8 tools available** :octicons-arrow-right-24:](#drawing-analysis)
+    [**8 tools available** :octicons-arrow-right-24:](tool-catalog/drawing-analysis.md)
 
 - :material-cog:{ .lg .middle } **Automation Tools**
 
     ---
 
-    Workflow orchestration, batch processing, and automated file operations.
+    A VBA skeleton to fill in, and the planned batch tools (not available yet).
 
-    [**7 tools available** :octicons-arrow-right-24:](#automation-tools)
+    [**3 tools available** :octicons-arrow-right-24:](tool-catalog/automation.md)
 
 - :material-folder-cog:{ .lg .middle } **File Management**
 
@@ -101,7 +101,7 @@ The SolidWorks MCP Server provides 381 specialized tools for CAD automation. Thi
 
     Check session health, find unsaved work and clear selections. Manage files, custom properties and references.
 
-    [**26 tools available** :octicons-arrow-right-24:](tool-catalog/file-management.md)
+    [**32 tools available** :octicons-arrow-right-24:](tool-catalog/file-management.md)
 
 - :material-ruler:{ .lg .middle } **Drawing Automation**
 
@@ -109,7 +109,7 @@ The SolidWorks MCP Server provides 381 specialized tools for CAD automation. Thi
 
     Model dimensions laid out so nothing overlaps, BOM tables, sheet scale and a complete A3 drawing in one call.
 
-    [**5 tools available** :octicons-arrow-right-24:](tool-catalog/drawing-automation.md)
+    [**7 tools available** :octicons-arrow-right-24:](tool-catalog/drawing-automation.md)
 
 - :material-ruler-square:{ .lg .middle } **Engineering Data**
 
@@ -125,7 +125,7 @@ The SolidWorks MCP Server provides 381 specialized tools for CAD automation. Thi
 
     Indexes installed SolidWorks COM/VBA API references for the active version.
 
-    [**2 tools available** :octicons-arrow-right-24:](tool-catalog/docs-discovery.md)
+    [**5 tools available** :octicons-arrow-right-24:](tool-catalog/docs-discovery.md)
 
 - :material-cube-outline:{ .lg .middle } **Part Features**
 
@@ -149,7 +149,39 @@ The SolidWorks MCP Server provides 381 specialized tools for CAD automation. Thi
 
     SOLIDWORKS Simulation linear static, frequency, buckling, steady-state and transient thermal, and fatigue studies on parts and assemblies: material, fixtures, loads, heat and convection, gravity, frames as beams, contacts, bolts and pins, mesh, solve and results in N, MPa, mm, Hz and degC; and Flow Simulation flow through and around a part, and heat transfer (inlets, outlets, pressure openings, free stream, heat sources, forces, goals).
 
-    [**28 tools available** :octicons-arrow-right-24:](tool-catalog/simulation.md)
+    [**43 tools available** :octicons-arrow-right-24:](tool-catalog/simulation.md)
+
+- :material-vector-curve:{ .lg .middle } **Surfacing**
+
+    ---
+
+    Curves, extruded, revolved, swept, lofted, boundary, filled and offset surfaces, boundary bosses and cuts; knit, trim, extend, thicken and cut with a surface; surface bodies with their open edges.
+
+    [**31 tools available** :octicons-arrow-right-24:](tool-catalog/surfacing.md)
+
+- :material-file-outline:{ .lg .middle } **Sheet Metal**
+
+    ---
+
+    Base, edge and miter flanges, hems, jogs, sketched bends, closed corners, gauge tables, fold and unfold, forming tools and a flat pattern check.
+
+    [**19 tools available** :octicons-arrow-right-24:](tool-catalog/sheet-metal.md)
+
+- :material-grid:{ .lg .middle } **Weldments**
+
+    ---
+
+    3D sketch lines and arcs, structural members from the profile library, trims, miters, end caps, gussets and cut lists.
+
+    [**17 tools available** :octicons-arrow-right-24:](tool-catalog/weldments.md)
+
+- :material-server:{ .lg .middle } **Server**
+
+    ---
+
+    `reset_circuit_breaker`: let paused operations run again after repeated failures.
+
+    [**1 tool available** :octicons-arrow-right-24:](tool-catalog/index.md)
 
 </div>
 
@@ -159,483 +191,26 @@ The SolidWorks MCP Server provides 381 specialized tools for CAD automation. Thi
 |----------|------------|------------------|------------------|
 | **Modeling** | 54 | High | Part/assembly creation and modification, mates listed, edited and deleted, exploded views (several per configuration), component patterns, mirrors and cable routing |
 | **Sketching** | 29 | Medium | 2D geometry and constraint management |
-| **Drawing** | 38 | Medium | Technical documentation creation |
+| **Drawing** | 41 | Medium | Technical documentation creation |
 | **Drawing Analysis** | 8 | Medium | Quality assurance and compliance |
 | **Drawing Automation** | 7 | Medium | Model dimensions without overlaps, BOMs, sheet scale, A3 drawing packages, GD&T frames and datum tags |
 | **Engineering Data** | 21 | Medium | Dimensions, measuring, materials, appearances and properties |
 | **Analysis** | 8 | High | Engineering validation and analysis |
 | **Export** | 19 | Low | File format conversion and sharing (Parasolid, 3MF, ACIS, AMF, IFC and VDA-FS read back) |
-| **Automation** | 3 | High | VBA generation and batch processing |
+| **Automation** | 3 | High | A VBA skeleton; batch processing is planned |
 | **File Management** | 32 | Low | File operations, STEP/IGES/Parasolid and DXF/DWG import, session, and organization |
-| **VBA Generation** | 10 | Very High | Complex operation automation |
+| **VBA Generation** | 10 | Very High | Macro text for the user to run |
 | **Template Management** | 2 | Medium | Template comparison and listing |
 | **Macro Recording** | 1 | High | Running a recorded macro |
-| **Docs Discovery** | 2 | Medium | API and COM discovery workflows |
+| **Docs Discovery** | 5 | Medium | API and COM discovery workflows |
 | **Part Features** | 13 | Medium | Shells, drafts, ribs, wraps, scaling, linear patterns, holes, threads, combine and split, revolved, swept and lofted cuts, judged by their measured change |
 | **Configurations** | 17 | Medium | Variants of a part, dimension values per configuration, design tables, and equations, read back |
 | **Simulation** | 43 | High | Static, frequency, buckling, steady and transient thermal, fatigue and motion studies on parts and assemblies, internal flow, frames, contacts, bolts and pins, and changing a setup |
+| **Surfacing** | 31 | High | Surfaces and curves, knitted, trimmed, thickened, or used to cut |
+| **Sheet Metal** | 19 | High | Flanges, hems, bends, gauge tables, forming tools and flat patterns |
+| **Weldments** | 17 | High | Structural frames, trims, gussets and cut lists |
+| **Server** | 1 | Low | Reset the circuit breaker |
 
 **Total: 381 Tools**
 
-## Tool Design Principles
-
-### 1. Intelligent Parameter Handling
-
-Each tool chooses the simplest compatible execution path:
-
-```python
-@mcp.tool()
-async def create_extrusion(
-    sketch_name: str,
-    depth: float,
-    direction: str = "Blind",
-    reverse_direction: bool = False,
-    # 20+ additional parameters...
-) -> dict[str, Any]:
-    """Create an extrusion feature.
-    
-    Automatically routes to VBA generation for complex parameter sets.
-    """
-```
-
-### 2. Comprehensive Error Handling
-
-Tools return structured errors instead of silent failures:
-
-- **Parameter Validation**: Pydantic models ensure type safety
-- **SolidWorks Integration**: Graceful handling of COM failures
-- **Fallback Strategies**: Automatic retry with alternative approaches
-- **Detailed Logging**: Complete audit trail of all operations
-
-### 3. Security-First Design
-
-Tools respect the configured security level and omit unsafe actions when locked down:
-
-```python
-# Example security enforcement
-@security_check(level="elevated")
-@mcp.tool()
-async def batch_export(...):
-    # Only available in development/restricted modes
-    pass
-
-@security_check(level="safe")  
-@mcp.tool()
-async def calculate_mass_properties(...):
-    # Available in all security modes
-    pass
-```
-
-## Common Patterns
-
-### Async/Await Support
-
-All tools are fully asynchronous for optimal performance:
-
-```python
-# Non-blocking tool execution
-result = await create_part("MyPart", template="Part Template")
-mass_props = await calculate_mass_properties("current")
-```
-
-### Result Standardization
-
-Consistent return format across all tools:
-
-```python
-{
-    "status": "success",
-    "message": "Operation completed successfully",
-    "data": {
-        "feature_id": "Extrude1",
-        "geometry": {...},
-        "properties": {...}
-    },
-    "execution_time": 0.234,
-    "adapter_used": "VBA Generator"
-}
-```
-
-### Progress Tracking
-
-Long-running operations provide real-time progress:
-
-```python
-# Tools support progress callbacks
-async def progress_callback(progress: float, message: str):
-    print(f"Progress: {progress:.1%} - {message}")
-
-result = await batch_process_files(
-    files=file_list,
-    on_progress=progress_callback
-)
-```
-
-## Tool Selection Guide
-
-### By Use Case
-
-#### Getting Started
-
-- Simple modeling: `create_part()`, `create_sketch()`, `create_extrusion()`
-- Basic analysis: `calculate_mass_properties()`, `check_interference()`
-- File operations: `save_document()`, `export_step()`
-
-#### Intermediate Usage
-
-- Complex features: `create_sweep()`, `create_loft()`, `create_pattern()`
-- Drawing creation: `create_technical_drawing()`, `add_drawing_view()`
-- Batch operations: `batch_export()`, `batch_process_files()`
-
-#### Advanced Automation
-
-- VBA generation: `generate_vba_code()`
-- Template management: `compare_templates()`
-- Macros: `execute_macro()`
-
-### By Security Level
-
-#### Development (All Tools)
-
-The development profile includes all 381 registered tools.
-
-#### Restricted (74 Tools)
-
-Safe and moderate tools excluding system-level operations:
-
-- ✅ All modeling and sketching tools
-- ✅ Drawing tools and analysis
-- ✅ Export and file management
-- ❌ System VBA execution
-- ❌ Advanced macro recording
-
-#### Secure (45 Tools)  
-
-Read-only and analysis tools for production environments:
-
-- ✅ Analysis and measurement tools
-- ✅ Read-only property access
-- ✅ Export operations
-- ❌ Modeling modifications
-- ❌ File system write access
-
-#### Locked (15 Tools)
-
-Minimal analysis tools for public interfaces:
-
-- ✅ Mass properties and measurements
-- ✅ Basic geometric analysis
-- ❌ All modification operations
-- ❌ File system access
-
-## Performance Characteristics
-
-### Operation Speed
-
-| Tool Category | Avg Response Time | Complexity Factor |
-|---------------|-------------------|-------------------|
-| Property Queries | 50-100ms | 1x |
-| Simple Geometry | 100-300ms | 2x |
-| Complex Features | 300-800ms | 5x |
-| Batch Operations | 1-10s | 20x |
-| VBA Generation | 200-500ms | 3x |
-
-### Resource Usage
-
-- **Memory**: 50-200MB per SolidWorks instance
-- **CPU**: Varies by operation complexity
-- **Disk**: Minimal for operations, substantial for exports
-- **Network**: None (local SolidWorks integration)
-
----
-
-## Detailed Tool Categories
-
-## Modeling Tools {#modeling-tools}
-
-:material-cube-outline: **53 Tools** | 3D modeling and part creation
-
-### Core Tools
-
-| Tool Name | Description | Complexity | Use Case |
-|-----------|-------------|------------|----------|
-| `create_part` | Create new part document | Low | New part creation from templates |
-| `create_assembly` | Create new assembly document | Low | Multi-part assembly setup |
-| `create_extrude` | Create extrusion features | Medium | Basic 3D geometry creation |
-| `create_revolve` | Create revolution features | Medium | Rotational geometry |
-| `create_sweep` | Create swept features | High | Complex path-based geometry |
-| `create_loft` | Create lofted features | High | Advanced surface modeling |
-| `create_cut` | Create cut features | Medium | Material removal operations |
-| `create_fillet` | Apply fillet/round features | Low | Edge finishing |
-| `manage_configurations` | Handle design configurations | High | Design variant management |
-| `rename_feature` | Rename a feature on the tree (read-back verified) | Low | Design-variant / cleanup workflows |
-| `set_units` | Set the document linear unit system (mm/cm/m/in/ft) | Low | Aligning a model to a target unit system |
-| `create_reference_point` | Reference point along an edge or at a face centre | Medium | Driving patterns / mates off construction geometry |
-| `add_bounding_box` | Bounding box (best fit or square to a plane) with its size kept as properties | Low | Stock size, packaging |
-| `add_exploded_view` | Another exploded view in the active configuration (each configuration has its own) | Low | Full and partial explodes for instructions |
-
-### Example Usage
-
-```python
-# Create a new part
-result = await create_part(
-    name="Motor Housing",
-    template="Part Template",
-    units="millimeters"
-)
-
-# Add an extrusion
-extrude = await create_extrude(
-    sketch_name="Base Profile",
-    depth=50.0,
-    direction="Blind"
-)
-```
-
-## Sketching Tools {#sketching-tools}
-
-:material-pencil: **29 Tools** | 2D geometry and constraints
-
-### Geometry Creation
-
-| Tool Name | Description | Complexity | Use Case |
-|-----------|-------------|------------|----------|
-| `create_sketch` | Initialize new sketch | Low | Start 2D design |
-| `sketch_line` | Draw line segments | Low | Basic geometry |
-| `sketch_rectangle` | Draw rectangles | Low | Rectangular profiles |
-| `sketch_circle` | Draw circles | Low | Circular features |
-| `sketch_arc` | Draw arcs | Medium | Curved geometry |
-| `add_parabola` | Draw a parabolic arc and measure its length | Medium | Reflector profiles |
-| `sketch_spline` | Draw splines | Medium | Complex curves |
-| `sketch_polygon` | Draw polygons | Low | Multi-sided shapes |
-
-### Constraints & Dimensions
-
-| Tool Name | Description | Complexity | Use Case |
-|-----------|-------------|------------|----------|
-| `add_dimension` | Add sketch dimensions | Medium | Size control |
-| `add_constraint` | Add geometric constraints | Medium | Shape relationships |
-| `constraint_coincident` | Coincident constraint | Low | Point alignment |
-| `constraint_parallel` | Parallel constraint | Low | Line relationships |
-| `constraint_perpendicular` | Perpendicular constraint | Low | Right angles |
-| `constraint_tangent` | Tangent constraint | Medium | Smooth transitions |
-| `constraint_equal` | Equal constraint | Low | Size matching |
-| `constraint_symmetric` | Symmetry constraint | Medium | Balanced geometry |
-| `sketch_pattern` | Pattern sketch entities | High | Repeated geometry |
-
-### Example Usage
-
-```python
-# Create and populate a sketch
-sketch = await create_sketch(plane="Front")
-await sketch_rectangle(
-    center_x=0, center_y=0,
-    width=100, height=50
-)
-await add_dimension(
-    entity="Rectangle",
-    dimension_type="width",
-    value=100
-)
-```
-
-## Drawing Tools {#drawing-tools}
-
-:material-technical-draw: **13 Tools** | Technical documentation
-
-### View Management
-
-| Tool Name | Description | Complexity | Use Case |
-|-----------|-------------|------------|----------|
-| `create_drawing` | Create new drawing document | Low | Technical documentation |
-| `add_sheet` / `list_sheets` / `activate_sheet` / `delete_sheet` | Work with several sheets | Low | Multi-sheet drawings |
-| `add_revision` / `list_revisions` | Keep the revision table | Low | Released drawings |
-| `edit_drawing_annotation` / `delete_drawing_annotation` | Change a note's text, a dimension's text, move or delete either | Low | Drawing fixes |
-| `set_drawing_view_exploded` | Show an assembly view exploded or collapsed | Low | Assembly drawings |
-| `insert_model_view` | Insert 3D model view | Medium | Show part/assembly |
-| `create_section_view` | Create section views | High | Internal details |
-| `create_detail_view` | Create detail views | Medium | Magnified areas |
-| `create_auxiliary_view` | View square to a slanted edge | Medium | True size of inclined faces |
-| `arrange_views` | Auto-arrange drawing views | Medium | Layout optimization |
-
-### Annotations
-
-| Tool Name | Description | Complexity | Use Case |
-|-----------|-------------|------------|----------|
-| `add_dimensions` | Add drawing dimensions | Medium | Size specification |
-| `add_annotations` | Add notes and symbols | Low | Documentation |
-| `create_title_block` | Manage title blocks | Medium | Drawing standards |
-| `auto_center_marks` | Auto-insert centre marks on circular features in a view | Low | Drawing-standards compliance |
-| `add_balloons` | Balloon a view's components with item numbers | Low | Assembly drawings |
-
-### Example Usage
-
-```python
-# Create drawing with views
-drawing = await create_drawing(
-    template="A3 Landscape",
-    part_path="Motor Housing.SLDPRT"
-)
-await insert_model_view(
-    view_type="Isometric",
-    scale=0.5
-)
-```
-
-## Analysis Tools {#analysis-tools}
-
-:material-chart-line: **8 Tools** | Engineering analysis and validation
-
-| Tool Name | Description | Complexity | Use Case |
-|-----------|-------------|------------|----------|
-| `verify_model` | Check a part or assembly against expected values | Low | Final check of a build |
-| `calculate_mass_properties` | Mass, volume, center of mass | Low | Weight analysis |
-| `check_interference` | Check part collisions | Medium | Assembly validation |
-| `analyze_geometry` | Draft against a pull direction, or wall thickness | Medium | Mold and casting checks |
-| `get_material_properties` | Assigned material's properties | Low | Engineering data |
-| `override_mass_properties` | Set (or clear) the mass and centre of mass the model reports | Low | Bought-in parts modelled simply |
-
-### Example Usage
-
-```python
-# Analyze part properties
-props = await calculate_mass_properties(
-    entities=["Part1", "Part2"],
-    include_hidden=False
-)
-mass = props.data["mass"]
-volume = props.data["volume"]
-```
-
-## Export Tools {#export-tools}
-
-:material-export: **7 Tools** | File format conversion
-
-| Tool Name | Description | Complexity | Use Case |
-|-----------|-------------|------------|----------|
-| `validate_export` | Compare body counts and volume | Low | Check a handoff |
-| `export_step` | Export to STEP format | Low | CAD data exchange |
-| `export_iges` | Export to IGES format | Low | Legacy CAD systems |
-| `export_stl` | Export to STL format | Low | 3D printing |
-| `export_pdf` | Export drawings to PDF | Medium | Documentation |
-| `export_dxf` | Export 2D DXF files | Medium | 2D fabrication |
-| `export_images` | Export to image formats | Low | Presentations |
-| `set_model_section` / `clear_model_section` | Cut the model on screen with a plane, and take the cut off | Low | Pictures of the inside |
-| `set_view` / `get_view` | Turn the model to a standard view, zoom to fit, set the display mode; read it back | Low | Looking at the model, printing |
-| `batch_export` | Export multiple files | High | Mass conversion |
-
-### Example Usage
-
-```python
-# Export for 3D printing
-await export_stl(
-    file_path="Motor Housing.stl",
-    resolution="Fine",
-    units="Millimeters"
-)
-```
-
-## VBA Generation {#vba-generation}
-
-:material-code-braces: **10 Tools** | Automatic VBA code generation
-
-| Tool Name | Description | Complexity | Use Case |
-|-----------|-------------|------------|----------|
-| `generate_macro` | Create VBA macro code | High | Complex operations |
-| `macro_to_api` | Convert macro to API calls | High | Code modernization |
-| `validate_syntax` | Check VBA syntax | Medium | Code validation |
-| `execute_vba` | Run VBA code safely | High | Custom operations |
-| `macro_library` | Manage macro collections | Medium | Code organization |
-| `parameter_mapping` | Map API to VBA params | High | Translation layer |
-| `error_handling` | Add robust error handling | Medium | Reliability |
-| `performance_analysis` | Analyze macro performance | High | Optimization |
-| `code_documentation` | Generate macro docs | Low | Documentation |
-
-## Template Management {#template-management}
-
-:material-file-document: **6 Tools** | Standardized workflows
-
-| Tool Name | Description | Complexity | Use Case |
-|-----------|-------------|------------|----------|
-| `create_template` | Create document templates | Medium | Standardization |
-| `validate_template` | Check template integrity | Medium | Quality control |
-| `template_library` | Manage template collections | High | Organization |
-| `compare_templates` | Compare template versions | Medium | Version control |
-
-## Macro Recording {#macro-recording}
-
-:material-record: **1 Tool** | Macro automation
-
-| Tool Name | Description | Complexity | Use Case |
-|-----------|-------------|------------|----------|
-| `start_recording` | Begin macro recording | Low | Capture workflows |
-| `stop_recording` | End macro recording | Low | Save captured actions |
-| `edit_macro` | Modify macro code | High | Customization |
-| `optimize_recording` | Improve macro efficiency | High | Performance |
-| `macro_analysis` | Analyze macro quality | Medium | Code review |
-| `share_macros` | Export/import macros | Medium | Collaboration |
-
-## Drawing Analysis {#drawing-analysis}
-
-:material-magnify: **8 Tools** | Quality assurance
-
-| Tool Name | Description | Complexity | Use Case |
-|-----------|-------------|------------|----------|
-| `check_dimensions` | Validate drawing dimensions | Medium | Quality control |
-| `analyze_tolerances` | Check tolerance stack-up | High | Engineering analysis |
-| `verify_standards` | Check drawing standards | Medium | Compliance |
-| `detect_errors` | Find drawing issues | High | Error detection |
-| `generate_reports` | Create analysis reports | Medium | Documentation |
-| `compare_revisions` | Compare drawing versions | High | Version control |
-| `validate_symbols` | Check symbol usage | Medium | Standard compliance |
-| `measure_complexity` | Analyze drawing complexity | Medium | Metrics |
-| `audit_properties` | Check document properties | Low | Metadata validation |
-| `compliance_check` | Full compliance validation | High | Certification |
-
-## Automation Tools {#automation-tools}
-
-:material-cog: **8 Tools** | Workflow orchestration
-
-| Tool Name | Description | Complexity | Use Case |
-|-----------|-------------|------------|----------|
-| `batch_process` | Process multiple files | High | Mass operations |
-| `workflow_builder` | Create custom workflows | High | Process automation |
-| `schedule_tasks` | Schedule automated tasks | Medium | Background processing |
-| `file_operations` | Automated file management | Medium | File organization |
-| `data_extraction` | Extract data from models | Medium | Data mining |
-| `report_generation` | Create automated reports | High | Documentation |
-| `integration_apis` | Connect external systems | High | System integration |
-| `monitoring_tools` | Monitor automation health | Medium | System management |
-
----
-
-## Best Practices
-
-### Tool Selection
-
-1. **Use the right tool**: Choose the most specific tool for your task
-2. **Consider security**: Select appropriate security level for deployment
-3. **Handle errors**: Always check return status and handle failures
-4. **Monitor performance**: Track execution times for optimization
-
-### Batch Operations
-
-1. **Group similar operations**: Batch similar tasks for efficiency
-2. **Manage resources**: Consider SolidWorks memory usage
-3. **Implement progress tracking**: Provide user feedback for long operations
-4. **Error recovery**: Handle partial failures gracefully
-
-### Security Considerations
-
-1. **Least privilege**: Use the lowest security level that meets requirements
-2. **Validate inputs**: Always validate user-provided parameters
-3. **Audit operations**: Log all operations for compliance
-4. **Monitor access**: Track tool usage patterns
-
----
-
-!!! tip "Getting Started"
-    Ready to explore? Jump to any tool category above or check out the [Quick Start Guide](../getting-started/quickstart.md) for hands-on examples.
-
-!!! info "Development Status"
-    See the [progress page](../progress.md) for each tool's support level and limitations.
+Every tool's parameters, with a sample call, are in the [Tool Catalog](tool-catalog/index.md). Each tool's support level (stable, beta, experimental or planned), and why it isn't stable yet, is on the [progress page](../progress.md).

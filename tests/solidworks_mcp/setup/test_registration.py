@@ -19,6 +19,16 @@ from solidworks_mcp.setup.registration import (
 )
 
 ENTRY = {"command": r"C:\v\solidworks-mcp.exe", "args": ["--mock"]}
+#: What npm installs: Windows can't start it by the bare name ``claude``.
+CLAUDE = r"C:\Users\me\AppData\Roaming\npm\claude.CMD"
+
+
+@pytest.fixture(autouse=True)
+def _claude_from_npm(monkeypatch: pytest.MonkeyPatch) -> None:
+    """``claude`` is npm's launcher, whatever this machine has."""
+    monkeypatch.setattr(
+        "solidworks_mcp.setup.registration.shutil.which", lambda name: CLAUDE
+    )
 
 
 class FakeRunner:
@@ -94,9 +104,9 @@ def test_claude_cli_add_clears_the_old_entry_first() -> None:
     change = ClaudeCliRegistrar(_claude_code(), run).apply(ENTRY, dry_run=False)
 
     assert run.calls == [
-        ["claude", "mcp", "remove", "--scope", "user", "solidworks"],
+        [CLAUDE, "mcp", "remove", "--scope", "user", "solidworks"],
         [
-            "claude",
+            CLAUDE,
             "mcp",
             "add",
             "--scope",
@@ -116,7 +126,7 @@ def test_claude_cli_remove() -> None:
 
     change = ClaudeCliRegistrar(_claude_code(), run).apply(None, dry_run=False)
 
-    assert run.calls == [["claude", "mcp", "remove", "--scope", "user", "solidworks"]]
+    assert run.calls == [[CLAUDE, "mcp", "remove", "--scope", "user", "solidworks"]]
     assert change.action == "removed"
 
 
@@ -128,6 +138,21 @@ def test_claude_cli_add_failure_names_the_command() -> None:
         ClaudeCliRegistrar(_claude_code(), FakeRunner(returncode=1)).apply(
             ENTRY, dry_run=False
         )
+
+
+@pytest.mark.parametrize("entry", [ENTRY, None])
+def test_claude_that_cannot_start_names_the_command(
+    entry: dict[str, Any] | None,
+) -> None:
+    """The wizard catches a ConfigFileError and goes on with the next client."""
+
+    def run(command: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        raise FileNotFoundError(2, "The system cannot find the file specified")
+
+    with pytest.raises(
+        ConfigFileError, match="could not be started .*run it yourself: claude mcp"
+    ):
+        ClaudeCliRegistrar(_claude_code(), run).apply(entry, dry_run=False)
 
 
 def test_claude_cli_dry_run_runs_nothing() -> None:

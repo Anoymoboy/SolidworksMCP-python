@@ -9,6 +9,7 @@ which kind of client it is talking to.
 
 from __future__ import annotations
 
+import shutil
 import subprocess
 from collections.abc import Callable
 from typing import Any, Protocol, runtime_checkable
@@ -143,7 +144,8 @@ class ClaudeCliRegistrar:
             What happened; ``location`` is the command line.
 
         Raises:
-            ConfigFileError: ``claude mcp add`` failed.
+            ConfigFileError: ``claude`` couldn't be started, or
+                ``claude mcp add`` failed.
         """
         remove = ["claude", "mcp", "remove", "--scope", "user", SERVER_NAME]
         command = remove if entry is None else self._add_command(entry)
@@ -152,12 +154,20 @@ class ClaudeCliRegistrar:
         if dry_run or not self._found:
             return EntryChange(shown, "not run" if not self._found else action)
 
-        # `add` fails if the name exists, so clear any old entry first; a
-        # failed remove only means there was nothing to remove.
-        self._run(remove, capture_output=True, text=True)
-        if entry is None:
-            return EntryChange(shown, action)
-        result = self._run(command, capture_output=True, text=True)
+        # By full path: npm installs a claude.cmd, and Windows only tries .exe
+        # for a bare name.
+        claude = shutil.which("claude") or "claude"
+        try:
+            # `add` fails if the name exists, so clear any old entry first; a
+            # failed remove only means there was nothing to remove.
+            self._run([claude, *remove[1:]], capture_output=True, text=True)
+            if entry is None:
+                return EntryChange(shown, action)
+            result = self._run([claude, *command[1:]], capture_output=True, text=True)
+        except OSError as exc:
+            raise ConfigFileError(
+                f"'claude' could not be started ({exc}); run it yourself: {shown}"
+            ) from exc
         if result.returncode != 0:
             raise ConfigFileError(
                 f"'claude mcp add' failed (exit {result.returncode}); run it yourself: {shown}"

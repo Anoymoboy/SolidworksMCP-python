@@ -174,7 +174,7 @@ through hole. Then save it to C:\Temp\wave3_demo\plate.sldprt.
 
 Putting the rectangle **and** the circle in one profile means a single
 `create_extrusion` leaves a clean through hole — no cut feature needed.
-(`create_cut` is not wired to live COM yet on this build.)
+(To cut a hole afterwards, use `create_cut_extrude`.)
 
 The `diameter` path uses SolidWorks' dedicated `AddDiameterDimension2` API, which
 stays non-interactive — no *Modify* dialog. `radial` works the same way for a
@@ -265,7 +265,6 @@ work — the only files created are under your scratch folder.
 | `save_body_as_part` | ✅ (also opens a linked assembly) |
 | `auto_center_marks` — insertion | ✅ (count read-back unreliable on R2026x) |
 | `add_dimension` / `auto_dimension_view` — **drawing** dimensions | ❌ not wired to COM — sketch dimensions only |
-| `create_cut` | ❌ not wired to COM on this build (use `create_cut_extrude`) |
 
 ---
 

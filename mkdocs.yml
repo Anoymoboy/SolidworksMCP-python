@@ -1,6 +1,6 @@
 site_name: SolidWorks MCP Server
 site_url: https://anoymoboy.github.io/SolidworksMCP-python
-site_description: Python MCP server for SolidWorks automation with 235 tools
+site_description: Python MCP server for SolidWorks automation with 381 tools
 strict: true
 
 # Repository
@@ -214,9 +214,7 @@ markdown_extensions:
 extra:
   social:
     - icon: fontawesome/brands/github
-      link: https://github.com/andrewbartels1/SolidworksMCP-python
-    - icon: fontawesome/brands/python
-      link: https://pypi.org/project/solidworks-mcp/
+      link: https://github.com/Anoymoboy/SolidworksMCP-python
   generator: false
   version:
     provider: mike

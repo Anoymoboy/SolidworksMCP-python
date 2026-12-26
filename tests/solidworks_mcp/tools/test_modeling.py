@@ -1985,6 +1985,14 @@ class TestModelingCoverage:
         with pytest.raises(ValueError, match="depth must be positive"):
             CreateExtrusionInput(sketch_name="Sketch1", depth=-1.0)
 
+    @pytest.mark.parametrize("direction", ["cut", " Cut "])
+    def test_create_extrusion_input_refuses_a_cut(self, direction: str):
+        """It would add a boss and report success; another tool cuts."""
+        from solidworks_mcp.tools.modeling import CreateExtrusionInput
+
+        with pytest.raises(ValueError, match="use create_cut_extrude"):
+            CreateExtrusionInput(depth=5.0, direction=direction)
+
     def test_create_extrusion_input_blank_sketch_name_means_the_last(self):
         """A blank or missing sketch_name extrudes the sketch closed last."""
         from solidworks_mcp.tools.modeling import CreateExtrusionInput

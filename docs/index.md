@@ -143,20 +143,7 @@ Then connect your client to `http://<windows-host-ip>:8000/mcp` with the header 
 
 ## Tool Categories
 
-| Category | Tools | Description |
-|----------|-------|-------------|
-| **Modeling** | 11 | Part creation, features, assemblies |
-| **Sketching** | 19 | Complete sketching toolkit with constraints |
-| **Drawing** | 12 | Drawing creation and management |
-| **Drawing Analysis** | 8 | Quality analysis and compliance checking |
-| **Analysis** | 5 | Mass properties, simulation, validation |
-| **Export** | 7 | Multi-format export and conversion |
-| **Automation** | 3 | Batch processing and VBA generation |
-| **File Management** | 26 | File operations, document state and session health |
-| **VBA Generation** | 10 | Dynamic VBA code for complex operations |
-| **Template Management** | 2 | Template comparison and listing |
-| **Macro Recording** | 1 | Running a recorded macro |
-| **Docs Discovery** | 2 | API and COM documentation discovery and lookup |
+The [Tools Overview](user-guide/tools-overview.md) lists the categories with their tool counts, and the [Tool Catalog](user-guide/tool-catalog/index.md) has every tool's parameters.
 
 ## Architecture Overview
 
