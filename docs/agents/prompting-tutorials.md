@@ -21,7 +21,7 @@ Every part creation follows the same six-step pipeline regardless of shape compl
 
 ### 2. Use the correct plane names
 
-SolidWorks default planes are exactly: `"Front"`, `"Top"`, `"Right"`. Any variation (`"XY"`, `"front"`) will fail.
+The default planes are `"Front"` (XY), `"Top"` (XZ) and `"Right"` (YZ), in any capitalisation; `"XY"` or `"Front Plane"` works too. For another plane give its exact name in the feature tree (`"Plane1"`). A name that matches no plane is an error that lists the part's planes; the sketch is never opened on a different one.
 
 ![Reference planes coordinate diagram](../assets/images/sketch-plane-coords.svg)
 

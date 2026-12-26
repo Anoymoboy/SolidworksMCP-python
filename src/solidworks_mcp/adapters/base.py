@@ -613,7 +613,7 @@ class SolidWorksAdapter(ABC):
 
     @abstractmethod
     async def add_line(
-        self, x1: float, y1: float, x2: float, y2: float
+        self, x1: float, y1: float, x2: float, y2: float, construction: bool = False
     ) -> AdapterResult[str]:
         """Add a line to the current sketch.
 
@@ -622,6 +622,7 @@ class SolidWorksAdapter(ABC):
             y1 (float): The y1 value.
             x2 (float): The x2 value.
             y2 (float): The y2 value.
+            construction (bool): Make it construction geometry. Defaults to False.
 
         Returns:
             AdapterResult[str]: The result produced by the operation.
@@ -630,7 +631,11 @@ class SolidWorksAdapter(ABC):
 
     @abstractmethod
     async def add_circle(
-        self, center_x: float, center_y: float, radius: float
+        self,
+        center_x: float,
+        center_y: float,
+        radius: float,
+        construction: bool = False,
     ) -> AdapterResult[str]:
         """Add a circle to the current sketch.
 
@@ -638,6 +643,7 @@ class SolidWorksAdapter(ABC):
             center_x (float): The center x value.
             center_y (float): The center y value.
             radius (float): The radius value.
+            construction (bool): Make it construction geometry. Defaults to False.
 
         Returns:
             AdapterResult[str]: The result produced by the operation.
@@ -646,7 +652,7 @@ class SolidWorksAdapter(ABC):
 
     @abstractmethod
     async def add_rectangle(
-        self, x1: float, y1: float, x2: float, y2: float
+        self, x1: float, y1: float, x2: float, y2: float, construction: bool = False
     ) -> AdapterResult[str]:
         """Add a rectangle to the current sketch.
 
@@ -655,6 +661,7 @@ class SolidWorksAdapter(ABC):
             y1 (float): The y1 value.
             x2 (float): The x2 value.
             y2 (float): The y2 value.
+            construction (bool): Make it construction geometry. Defaults to False.
 
         Returns:
             AdapterResult[str]: The result produced by the operation.
@@ -973,7 +980,7 @@ class SolidWorksAdapter(ABC):
         Returns:
             AdapterResult[str]: The result produced by the operation.
         """
-        return await self.add_circle(center_x, center_y, radius)
+        return await self.add_circle(center_x, center_y, radius, construction)
 
     async def create_cut(self, sketch_name: str, depth: float) -> AdapterResult[str]:
         """Create a cut feature from an existing sketch.

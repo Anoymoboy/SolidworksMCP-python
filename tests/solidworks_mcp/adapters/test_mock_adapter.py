@@ -418,6 +418,26 @@ async def test_mock_adapter_additional_feature_and_dimension_paths(mock_config):
     assert (await adapter.get_dimension("D123@Sketch9")).is_success
 
 
+@pytest.mark.asyncio
+async def test_a_mock_sketch_opens_only_on_a_plane_that_exists() -> None:
+    """The real adapter refuses an unknown plane, so the mock does too."""
+    adapter = MockSolidWorksAdapter({})
+    await adapter.connect()
+    await adapter.create_part()
+    for name in ("Front", "xy", "Top Plane"):
+        assert (await adapter.create_sketch(name)).is_success, name
+        await adapter.exit_sketch()
+
+    unknown = await adapter.create_sketch("Plane1")
+    assert unknown.error == (
+        "Failed to select plane: Plane1. Planes in this document: Front Plane, "
+        "Right Plane, Top Plane"
+    )
+
+    made = await adapter.create_reference_plane("Front Plane", offset=10.0)
+    assert (await adapter.create_sketch(made.data["name"])).is_success
+
+
 class TestBoolCallableCoverage:
     """Test bool callable coverage."""
 

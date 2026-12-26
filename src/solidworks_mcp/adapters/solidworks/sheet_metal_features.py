@@ -34,7 +34,12 @@ import math
 from typing import Any, cast
 
 from ..base import AdapterResult
-from .features import _BodyEntityPicker, _feature_count, _null_callout
+from .features import (
+    _BodyEntityPicker,
+    _feature_count,
+    _null_callout,
+    _picked_passes_through,
+)
 from .sheet_metal import (
     _PICK_TOLERANCE_MM,
     SolidWorksSheetMetalMixin,
@@ -431,6 +436,15 @@ class SolidWorksSheetMetalFeaturesMixin(SolidWorksSheetMetalMixin):
         picked = extension.SelectByID2(
             str(sketch.Name), "SKETCH", 0, 0, 0, False, 0, _null_callout(), 0
         ) and extension.SelectByID2("", "FACE", *closest, True, 0, _null_callout(), 0)
+        if picked and not _picked_passes_through(
+            self, 2, (closest[0], closest[1], closest[2]), _PICK_TOLERANCE_MM / 1000.0
+        ):
+            self._sm_delete_features([sketch])
+            raise LookupError(
+                f"Could not pick the fixed face at {fixed_point_mm} mm; another "
+                "face is in front of it in this view. Turn the view with set_view "
+                "so that face is seen, or give a point you can see"
+            )
         before = _feature_count(self)
         feature = None
         if picked:

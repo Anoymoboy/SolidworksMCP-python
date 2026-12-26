@@ -36,7 +36,7 @@ class _Arc:
         return self.radius
 
     def GetCenterPoint2(self):
-        return (0.0, 0.0, 0.0)
+        return _Point(0.0, 0.0)  # a sketch point, which cannot be indexed
 
 
 class _Line:
@@ -292,6 +292,36 @@ async def test_a_new_member_is_pierced_after_it_is_built(library) -> None:  # no
         "nowhere",
     )
     assert "pierce_point must be one of" in bad.error
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("deletes", [True, False])
+async def test_a_new_member_that_cannot_be_pierced_is_removed(library, deletes) -> None:  # noqa: F811
+    """The error used to leave the member behind, so a retry built a second."""
+    model = _pierced_part(library)
+    _frame_sketch(model)
+    name = model.member.Name
+    chosen: list[bool] = []
+    model.member.Select2 = lambda append, _mark: chosen.append(append) or True
+
+    def _delete() -> None:
+        if deletes and chosen:
+            model.member = None
+
+    model.EditDelete = _delete
+    result = await _Harness(model, library=library).add_structural_member(
+        "3DSketch1",
+        "ansi inch",
+        "square tube",
+        "2 x 2 x 0.25",
+        [{"segments": ["Line5"]}],
+        [500, 0],
+    )
+    assert "is outside the profile" in result.error
+    if deletes:
+        assert "The new member was removed" in result.error
+    else:
+        assert f"The new member {name!r} is still in the tree" in result.error
 
 
 @pytest.mark.asyncio

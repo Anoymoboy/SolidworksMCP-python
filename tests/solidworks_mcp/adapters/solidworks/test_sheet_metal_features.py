@@ -366,6 +366,11 @@ class _BendModel(_CornerModel):
             SelectByID2=self._select_by_id,
         )
         self.FeatureManager.InsertSheetMetal3dBend = self._bend
+        #: What the point pick of the fixed face (selection 2) lands on.
+        self.in_view = self.faces.face
+        self.SelectionManager = SimpleNamespace(
+            GetSelectedObject6=lambda index, _mark: self.in_view if index == 2 else None
+        )
 
     def _select_by_id(self, name, kind, x, y, z, append, mark, callout, option):
         self.id_picks.append((name, kind, round(x * 1000, 3), append, mark))
@@ -433,6 +438,21 @@ async def test_a_sketched_bend_that_builds_nothing_deletes_its_sketch() -> None:
     )
     assert "built no sketched bend" in failed.error
     assert unpicked.bend_calls == []
+
+
+@pytest.mark.asyncio
+async def test_a_sketched_bend_checks_which_face_the_pick_took() -> None:
+    """A face in front of the fixed point is picked in its place by the view."""
+    model = _BendModel()
+    model.in_view = SimpleNamespace(GetClosestPointOn=lambda x, y, z: (x, y, z + 0.02))
+
+    result = await _CornerHarness(model).add_sketched_bend(
+        [0, 0, 0], _LINE, [-25, 0, 0]
+    )
+
+    assert "another face is in front of it in this view" in result.error
+    assert model.bend_calls == []
+    assert model.deleted == ["Sketch2"]
 
 
 @pytest.mark.asyncio

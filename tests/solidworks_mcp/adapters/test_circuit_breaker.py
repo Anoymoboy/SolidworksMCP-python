@@ -713,6 +713,34 @@ async def test_circuit_breaker_adapter_core_paths(monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_construction_reaches_the_wrapped_adapter():
+    """A dropped flag would put the entity into the profile."""
+    drawn = {}
+
+    def _recorder(name):
+        async def _draw(*args):
+            drawn[name] = args
+            return AdapterResult(status=AdapterResultStatus.SUCCESS, data=name)
+
+        return _draw
+
+    inner = _DummyAdapter({})
+    for name in ("add_line", "add_circle", "add_rectangle"):
+        setattr(inner, name, _recorder(name))
+    cb = CircuitBreakerAdapter(adapter=inner, config={})
+
+    await cb.add_line(0, 0, 1, 1, True)
+    await cb.add_circle(0, 0, 5, True)
+    await cb.add_rectangle(0, 0, 2, 3, True)
+
+    assert drawn == {
+        "add_line": (0, 0, 1, 1, True),
+        "add_circle": (0, 0, 5, True),
+        "add_rectangle": (0, 0, 2, 3, True),
+    }
+
+
+@pytest.mark.asyncio
 async def test_circuit_breaker_adapter_passthrough_methods(monkeypatch):
     """Test circuit breaker adapter passthrough methods."""
     cb = CircuitBreakerAdapter(adapter=_DummyAdapter({}), config={})
