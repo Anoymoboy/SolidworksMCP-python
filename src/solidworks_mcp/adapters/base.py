@@ -1817,7 +1817,8 @@ class SolidWorksAdapter(ABC):
             ``meshed_with_defaults``, ``adaptive`` and, from SolidWorks,
             ``remeshed_for_new_geometry``, ``mesh_compared`` (False when the
             mesh was not made in this session, so a change before it cannot be
-            seen; None on a fatigue study) and ``mesh_settings_kept``.
+            seen; None on a fatigue study), ``mesh_settings_kept`` and
+            ``solver_restarted`` (it got stuck and was started once more).
         """
         return self._not_implemented("run_study")
 

@@ -38,6 +38,10 @@ _TIMEOUT_VARIABLE = "SOLIDWORKS_MCP_DIALOG_TIMEOUT_SECONDS"
 #: shows the first on every rebuild of a part whose study has an older mesh.
 NOTICES = ("mesh information is not current",)
 NOTICE_SECONDS = 1.0
+#: How Simulation's box about a solve without results ends ("bar-Static 1 :
+#: Failed"). It has only an OK button too, so it is acknowledged as fast, but it
+#: is always reported.
+FAILED_SOLVE = " : failed"
 #: Button captions tried, in order, when ``WM_CLOSE`` did not close a dialog.
 _ANSWERS = ("cancel", "no", "close", "ok")
 _WM_CLOSE = 0x0010
@@ -83,6 +87,13 @@ class Dialog:
         text = " ".join(self.texts).lower()
         return [b.lower() for b in self.buttons] == ["ok"] and any(
             phrase in text for phrase in NOTICES
+        )
+
+    @property
+    def is_failed_solve(self) -> bool:
+        """Whether Simulation says here that a solve failed (OK is the only answer)."""
+        return [b.lower() for b in self.buttons] == ["ok"] and any(
+            text.lower().endswith(FAILED_SOLVE) for text in self.texts
         )
 
     def describe(self) -> str:
@@ -261,9 +272,8 @@ class DialogWatch:
             if dialog.hwnd in self._before:
                 continue
             first = self._seen.setdefault(dialog.hwnd, now)
-            wait = (
-                min(self.timeout, NOTICE_SECONDS) if dialog.is_notice else self.timeout
-            )
+            quick = dialog.is_notice or dialog.is_failed_solve
+            wait = min(self.timeout, NOTICE_SECONDS) if quick else self.timeout
             if now - first < wait:
                 continue
             attempt, last = self._tries.get(dialog.hwnd, (0, 0.0))
@@ -292,6 +302,11 @@ class DialogWatch:
             return (
                 f"SolidWorks showed a notice during {operation_name}: {shown}. "
                 "The server acknowledged it; the step went ahead."
+            )
+        if all(d.is_notice or d.is_failed_solve for d, _ in self.closed):
+            return (
+                f"SOLIDWORKS Simulation reported a failed solve during "
+                f"{operation_name}: {shown}. The server acknowledged it."
             )
         return (
             f"SolidWorks opened a dialog during {operation_name} and waited for "

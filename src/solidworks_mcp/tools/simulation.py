@@ -2319,7 +2319,8 @@ async def register_simulation_tools(
         `get_study_results`. Needs: an open part or assembly with a set-up
         study. Changes: the study's mesh and results. Returns: `data` with
         `study`, `solve_seconds`, `meshed_with_defaults`,
-        `remeshed_for_new_geometry`, `mesh_compared`, `mesh_settings_kept` and
+        `remeshed_for_new_geometry`, `mesh_compared`, `mesh_settings_kept`,
+        `solver_restarted` (the solver got stuck and was started again) and
         `adaptive`.
 
         Args:
@@ -2345,7 +2346,12 @@ async def register_simulation_tools(
         )
         return _success(
             result,
-            f"Solved {data.get('study')!r} in {data.get('solve_seconds')} s{mesh}",
+            f"Solved {data.get('study')!r} in {data.get('solve_seconds')} s{mesh}"
+            + (
+                "; the solver got stuck once and was started again"
+                if data.get("solver_restarted")
+                else ""
+            ),
         )
 
     @mcp.tool()

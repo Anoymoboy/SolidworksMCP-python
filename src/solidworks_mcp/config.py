@@ -40,6 +40,7 @@ _ENVIRONMENT_ONLY = frozenset(
         "enable_db_logging",
         "headless",
         "restart_settle_seconds",
+        "solver_stall_seconds",
         "url",
     }
 )

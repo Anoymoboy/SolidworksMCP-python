@@ -241,3 +241,33 @@ def test_a_known_notice_is_acknowledged_at_once() -> None:
     assert watch.report("add_rib").endswith(
         "The server acknowledged it; the step went ahead."
     )
+
+
+def test_a_failed_solve_is_acknowledged_at_once_and_always_reported() -> None:
+    """The box Simulation shows when a solve ended without results."""
+    now = [0.0]
+    box = Dialog(
+        hwnd=7, title="Simulation", buttons=["OK"], texts=["bar-Static 1 : Failed"]
+    )
+    question = Dialog(
+        hwnd=8, title="Simulation", buttons=["Yes", "No"], texts=box.texts
+    )
+    assert box.is_failed_solve and not box.is_notice
+    assert not question.is_failed_solve
+    closed: list[int] = []
+    watch = DialogWatch(
+        15,
+        finder=lambda: [box, question],
+        closer=lambda dialog, attempt: closed.append(dialog.hwnd),
+        clock=lambda: now[0],
+    )
+    watch.check()
+    now[0] = dialog_watch.NOTICE_SECONDS
+    watch.check()
+
+    assert closed == [7]
+    assert watch.report("run_study") == (
+        "SOLIDWORKS Simulation reported a failed solve during run_study: "
+        "'Simulation' (bar-Static 1 : Failed) (buttons: OK). The server "
+        "acknowledged it."
+    )

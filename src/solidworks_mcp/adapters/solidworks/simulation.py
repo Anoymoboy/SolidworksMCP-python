@@ -1676,6 +1676,7 @@ class SolidWorksSimulationMixin:
         def _run(sess: SimulationSession) -> dict[str, Any]:
             from .simulation_thermal import missing_for_thermal, thermal_kinds
             from .simulation_transient import transient_times
+            from .solver_watch import run_watched
 
             target = sess.study(study)
             fixtures, loads = sess.counts(target)
@@ -1722,7 +1723,7 @@ class SolidWorksSimulationMixin:
                 None if fatigue else sess.adaptive(target)
             )  # unreadable after a run
             started = time.perf_counter()
-            code = target.RunAnalysis()
+            code, restarted = run_watched(lambda: target.RunAnalysis())
             elapsed = time.perf_counter() - started
             if code in UNAVAILABLE_RUN_ERRORS:
                 raise SimulationUnavailableError(
@@ -1759,6 +1760,7 @@ class SolidWorksSimulationMixin:
                 if fatigue
                 else meshed or (stale is not None and own is not None),
                 "mesh_settings_kept": meshed and not defaulted,
+                "solver_restarted": restarted,
                 "adaptive": adaptive,
             }
 

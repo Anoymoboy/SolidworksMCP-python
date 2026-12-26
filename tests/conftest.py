@@ -35,6 +35,7 @@ if not _REAL_INTEGRATION:
     os.environ.setdefault("SOLIDWORKS_MCP_COM_SETTLE_SECONDS", "0")
     os.environ.setdefault("SOLIDWORKS_MCP_DOC_SETTLE_SECONDS", "0")
     os.environ.setdefault("SOLIDWORKS_MCP_DIALOG_TIMEOUT_SECONDS", "0")
+    os.environ.setdefault("SOLIDWORKS_MCP_SOLVER_STALL_SECONDS", "0")
 
 # A non-live run must never start SolidWorks. Creating SldWorks.Application
 # from a process outside the desktop session (an SSH shell, CI) starts a hidden

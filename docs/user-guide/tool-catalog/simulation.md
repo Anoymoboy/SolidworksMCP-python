@@ -789,7 +789,8 @@ static or buckling study without a load (a frequency study needs none). It meshe
 the mesh was made (`remeshed_for_new_geometry: true`), so a study can be
 run again after each design change. A mesh made again keeps the quality,
 size and mesher `mesh_study` last set (`mesh_settings_kept: true`). The
-reply also has `adaptive`.
+reply also has `adaptive`, and `solver_restarted: true` when SOLIDWORKS' solver
+stopped working partway and the server started the study again.
 
 What is compared is every solid body's volume, area, centre of mass and
 inertia, and on an assembly each component's position too, so a hole that only

@@ -105,12 +105,21 @@ fixes that touch SolidWorks were tried in SolidWorks 2025 SP5.
   default result with plain success. Tools that take a free-form dictionary
   are not covered.
 
+- `run_study` recovers when SOLIDWORKS' solver stops working in the middle of
+  a study. It used to wait forever. After 60 seconds without progress
+  (`SOLIDWORKS_MCP_SOLVER_STALL_SECONDS`; 0 turns it off) the solver program is
+  ended and the study started once more, with `solver_restarted` in the reply.
+
 - The server logs a warning for a `SOLIDWORKS_MCP_` variable it does not know.
   List settings accept comma-separated values.
 
 ### Fixed
 
 **Files and documents**
+
+- The live tests, the drain script of `dev-test-combined` and three tutorial
+  scripts closed every open document without saving, also your own. The tests
+  now close only what they opened; the scripts leave unsaved work open.
 
 - A part and an assembly with the same name are told apart. With file
   extensions hidden SolidWorks titles both alike, so `activate_document`,

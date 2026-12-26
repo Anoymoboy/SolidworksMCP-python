@@ -3614,3 +3614,30 @@ faces gives twice the twist, and 10 W of heat power on two faces gives the
 temperatures of 20 W (2025 SP5). The tools take a total, so they divide it by
 the number of faces (`PER_FACE_LOADS` in `simulation.py`). A remote load is
 different: 1000 N on two faces reacts with 1000 N.
+
+## 144. The Simulation solver can stop for good; end `STAR.exe`, not SOLIDWORKS
+
+`RunAnalysis` starts `STAR.exe` and waits for it. Twice in one day (2025 SP5,
+2026-12-26) it never came back. The second time, on a bolted joint with
+contact, the solver had written its files for 19 s and then did nothing but
+try to open one file, about 70 times a second: 3 % of one processor, no data
+read or written, and no other program holding any of its files. SOLIDWORKS
+did not respond meanwhile. Killing the client there had crashed SOLIDWORKS
+earlier the same day (#138 is probably the same fault, seen from its dialog).
+
+Ending only `STAR.exe` freed it: SOLIDWORKS responded within three seconds,
+with the documents still open, and showed a "study : Failed" box with an OK
+button. `run_study` watches for this
+(`adapters/solidworks/solver_watch.py`): a solver that uses under a tenth of
+one processor, moves under 1 MB and has few page faults for
+`SOLIDWORKS_MCP_SOLVER_STALL_SECONDS` (default 60; 0 turns it off) is ended
+and the study started once more (`solver_restarted` in the reply).
+
+Once it did not go well: SOLIDWORKS crashed (access violation in
+`cosworks.dll`) at the moment two "Failed" boxes were closed, the new one and
+one of an older solve, whose client had been killed and whose assembly had
+been closed since. On a fresh SOLIDWORKS the same test passed five
+times out of five. So do not stop the server during a solve; if that happened,
+restart SOLIDWORKS before the next study.
+`tests/live/test_live_sw_solver_watch.py` suspends a real solver to check the
+rescue.
