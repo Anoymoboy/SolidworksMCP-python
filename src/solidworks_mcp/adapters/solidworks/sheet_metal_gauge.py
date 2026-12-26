@@ -50,6 +50,9 @@ _UNITS_MM = {
     "in": 25.4,
 }
 _XLSX = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
+#: Most bytes read from one part of an .xlsx file. A gauge table is a few kB;
+#: a small file can expand to gigabytes, and its header may lie about it.
+_MAX_XML = 20 * 1024 * 1024
 
 
 def check_gauge_inputs(
@@ -125,15 +128,27 @@ def parse_gauge_rows(rows: list[list[Any]], gauge: str) -> dict[str, Any]:
     }
 
 
+def _xlsx_part(book: zipfile.ZipFile, name: str) -> bytes:
+    """One part of an ``.xlsx`` file, refused above ``_MAX_XML`` bytes."""
+    with book.open(name) as part:
+        data = part.read(_MAX_XML + 1)
+    if len(data) > _MAX_XML:
+        raise ValueError(
+            f"The gauge table is too large to read: {name} is over "
+            f"{_MAX_XML // (1024 * 1024)} MB. Save only the gauge table sheet."
+        )
+    return data
+
+
 def _xlsx_rows(path: str) -> list[list[Any]]:
     """The first sheet's rows of an ``.xlsx`` file, with the standard library."""
     with zipfile.ZipFile(path) as book:
         names = book.namelist()
         shared = []
         if "xl/sharedStrings.xml" in names:
-            root = ElementTree.fromstring(book.read("xl/sharedStrings.xml"))
+            root = ElementTree.fromstring(_xlsx_part(book, "xl/sharedStrings.xml"))
             shared = ["".join(si.itertext()) for si in root.findall(f"{_XLSX}si")]
-        sheet = ElementTree.fromstring(book.read("xl/worksheets/sheet1.xml"))
+        sheet = ElementTree.fromstring(_xlsx_part(book, "xl/worksheets/sheet1.xml"))
     rows = []
     for row in sheet.iter(f"{_XLSX}row"):
         cells = []

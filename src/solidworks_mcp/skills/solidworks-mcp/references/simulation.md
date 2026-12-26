@@ -43,7 +43,9 @@ Simulation under Tools > Add-ins.
    and yield strength you need for the hand check. Skip it only when the
    part's material (see `create_study`'s `material`) is already right - a
    study takes the material the part had when it was created, so a later
-   `set_material` does not reach it.
+   `set_material` does not reach it. Mesh controls, `set_study_beams` changes
+   and fatigue events come after the material too: a study with those and no
+   fixtures or loads refuses a new material, which would remove them.
 4. `add_fixture` on the restrained faces, with the type the problem names:
    `fixture_type: "fixed"` (default; no translation or rotation) or
    `"immovable"` (no translation, rotation free). They differ only on shells
@@ -75,7 +77,11 @@ Simulation under Tools > Add-ins.
    call `run_study` again on the same study: it meshes again for the new
    shape (`remeshed_for_new_geometry`) with the quality, size and mesher
    `mesh_study` last set (`mesh_settings_kept`), and the fixtures and loads
-   stay on their faces. Judge each result against the limits before the next
+   stay on their faces. Call `mesh_study` yourself when the reply says
+   `mesh_compared: false` (a mesh from another session), or after a change
+   that keeps every body's volume, area, centre of mass and inertia (a bolt
+   circle turned on a round flange).
+   Judge each result against the limits before the next
    change. When thinning a part to save weight, stop at the first size that
    fails and go back one; a thin web or gusset in compression also needs a
    buckling study, which a static study does not replace.
@@ -222,7 +228,9 @@ zero based halves the amplitude.
 
 For a mechanism over time (a part falling or swinging, a motor turning a
 wheel): on an assembly, fix what stays put and mate the rest (concentric and
-coincident make a hinge). `create_motion_study` with a duration and gravity,
+coincident make a hinge). `create_motion_study` with a duration and gravity
+(calling it again keeps the study's motors and gravity; another gravity needs
+a new study name),
 `add_motion_motor` on a free component (rotary on a cylindrical face, linear
 on a flat face along its outward normal; `motion` constant, distance (then
 holds) or oscillating; `relative_to` another component),
@@ -339,14 +347,16 @@ bond" message, or no results), run the study again: the same setup solves.
   edges) with an `element_size_mm` below the study's global size and a
   `ratio` (1.1 to 3, default 1.5). Remesh with `mesh_study` before
   `run_study` on a study already meshed (`run_study` meshes only a study with
-  no mesh, or one whose part has changed); `mesh_study` lists the
+  no mesh, or one whose model has changed), giving it the same
+  `element_size_mm` again if you gave one; `mesh_study` lists the
   `mesh_controls` used. Live: a 0.5 mm
   control on an 8 mm hole doubled the elements and moved the peak stress
   from 10 % low to 1.3 % of Kt x the net-section stress.
 - **Values at points.** `probe_study_results` with up to 50 points (mm; on
   an assembly `{component, point_mm}` in that part's coordinates) gives the
   displacement and von Mises stress at each point's nearest node, with the
-  node's position and `distance_mm`. A point must be on the model (within
+  node's position and `distance_mm`. Static studies only: for the others use
+  `get_study_results`. A point must be on the model (within
   1 mm, or one element on a coarse mesh, of a node). Probe on a surface
   rather than inside a body, and away from fixtures and sharp corners.
   On an assembly `get_study_results` adds `component_stress`: each

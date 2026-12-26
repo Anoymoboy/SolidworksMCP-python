@@ -1256,7 +1256,9 @@ entity arrays as `VARIANT(VT_ARRAY | VT_VARIANT, ...)`, null refs as
   *before* does not pick a later part material up (`RunAnalysis` returns 19,
   `MaterialNotDefined`). `set_study_material` therefore sets the part and
   re-creates an empty study (`DeleteStudy` + `CreateNewStudy3`); only a study
-  that already has fixtures or loads tries `SetLibraryMaterial`.
+  that already has fixtures or loads tries `SetLibraryMaterial`. Re-creating
+  also drops mesh controls, beam settings and fatigue events, which a count of
+  fixtures and loads does not show: check for them first and refuse.
 - **A long session can degrade Simulation.** After many studies and documents
   in one SOLIDWORKS session (about a day of probes), `SetLibraryMaterial` and
   `GetDefaultMaterial` began throwing `RPC_E_SERVERFAULT` and other objects
@@ -2693,6 +2695,10 @@ Measured on SOLIDWORKS 2025 (`spikes/simulation/probe_motion*.py`):
   cylindrical face, or `CreateFeature` returns None.
   `ConstantSpeedMotor(speed)` takes rad/s. A motor on a fixed component
   makes `CreateFeature` return the gravity feature: check the feature count.
+- No call to delete a motion feature has been found, so a reused study's
+  gravity stays. `create_motion_study` looks for it first (`GetTypeName2`
+  "AEMGravity", from the API help, not measured), keeps it when it is the one
+  asked for and refuses otherwise, rather than add a second one.
 - `GetResults(4)` is `ICosmosMotionStudyResults`; it and
   `IMotionStudyResults` live in `swmotionstudy.tlb`, outside the gen_py
   wrapper. Late binding gives "Unknown name", and the plot axis data take
@@ -3498,9 +3504,13 @@ and `GetWires` instead. Either can return None. Sum sketch segment
 After a dimension is changed through the API, `ICWMesh.MeshState` can still
 be 1 (exists and current) and `RunAnalysis` then solves the old shape: a
 plate thinned from 5 mm to 3 mm came back with the 5 mm stress. Before a
-solve, call `ForceRebuild3(False)`, compare the part's volume, body count
-and bounding box with those noted when the mesh was made, and call
-`CreateMesh` again if they differ. `run_study` does this.
+solve, call `ForceRebuild3(False)`, compare the geometry with that noted when
+the mesh was made, and call `CreateMesh` again if it differs. Volume, body
+count and bounding box are not enough: a hole that only moved keeps all three.
+Compare each body's full `GetMassProperties(1.0)` (centre of mass, area and
+inertia too), and on an assembly each component's transform. `run_study` does
+this. A change that keeps those as well (a bolt circle turned on a round
+flange) still needs `mesh_study`.
 
 ## 133. Simulation's "Mesh information is not current" box
 
@@ -3528,6 +3538,8 @@ for a changed part with the default size silently replaces a coarse or
 draft mesh the caller asked for (a 2 mm draft mesh of 4,692 nodes came back
 as a default high-quality one of 14,482). Keep the settings of the last
 `mesh_study` and pass them again. `run_study` does this.
+`GetDefaultElementSizeAndTolerance` does not follow that size either: check a
+mesh control or a probe distance against the kept size, not the default.
 
 ## 137. The `a3 - iso` format's DATE column is 10 mm wide
 

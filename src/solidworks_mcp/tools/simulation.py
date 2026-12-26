@@ -390,7 +390,8 @@ class CreateMotionStudyInput(CompatInput):
     gravity: str | None = Field(
         default="-y",
         description="Gravity direction in assembly axes: '-y' (default), '+y', "
-        "'-x', '+x', '-z', '+z', or null for none",
+        "'-x', '+x', '-z', '+z', or null for none; an existing study's gravity "
+        "cannot be changed",
     )
 
     def model_post_init(self, __context: Any) -> None:
@@ -1449,9 +1450,13 @@ async def register_simulation_tools(
         the part has no material or the problem names one. It also sets the part's
         material; a study keeps the material the part had when it was created, so
         `set_material` alone does not reach an existing study. Find exact names with
-        `list_available_materials`. Needs: an open part with a study. Changes: the
-        study's and the part's material. Returns: `data` with `material`,
-        `database`, `elastic_modulus_mpa`, `poisson_ratio` and `yield_strength_mpa`.
+        `list_available_materials`. On a part, a study with no fixtures or loads is
+        made again to take the material (`study_recreated`); it is refused, with
+        nothing changed, when that would remove mesh controls, beam settings or
+        fatigue events. Needs: an open part with a study. Changes: the study's and
+        the part's material. Returns: `data` with `material`, `database`,
+        `elastic_modulus_mpa`, `poisson_ratio`, `yield_strength_mpa` and
+        `study_recreated`.
 
         Args:
             input_data: The material. `material_name` is required; `database` and
@@ -1836,9 +1841,12 @@ async def register_simulation_tools(
         wheel. Moving parts follow the mates (a concentric and a coincident
         mate leave a hinge); fixed components stay put. Then
         `add_motion_motor`, `run_motion_study` and `get_motion_results`.
-        Reuses a study of the same name. Needs: an open assembly and
+        Reuses a study of the same name, with its motors, springs and
+        gravity; asking for another gravity than it has (or none) is refused,
+        so use a new name for that. Needs: an open assembly and
         SOLIDWORKS Motion (Premium or Simulation, the Motion add-in on).
-        Changes: the study's type, duration and gravity. Returns: `data` with
+        Changes: the study's type and duration, and adds gravity when it has
+        none. Returns: `data` with
         `name`, `study_type`, `duration_s` and `gravity` (`direction`,
         `strength_m_s2`) or null.
 
@@ -2185,7 +2193,8 @@ async def register_simulation_tools(
         """Read the displacement and von Mises stress at given points of a solved static simulation study.
 
         Use it when a question asks for a value at a place (mid-span, a hole's
-        edge, a shaft's surface) rather than the model's maximum. Each point's
+        edge, a shaft's surface) rather than the model's maximum. Other study
+        types are refused: use `get_study_results`. Each point's
         values are read at its nearest mesh node: the reply gives that `node`, its
         position and `distance_mm`, so a finer mesh (`add_mesh_control`) brings
         the node closer. Probe away from fixtures and sharp re-entrant corners,
@@ -2224,7 +2233,8 @@ async def register_simulation_tools(
         element size; `ratio` (1.1 to 3, default 1.5) is how fast elements grow
         away from it. The control takes effect at the next mesh: call `mesh_study`
         again if the study is already meshed (`run_study` meshes only a study
-        with no mesh). Needs: a study. Changes: adds a mesh control. Returns:
+        with no mesh, or one whose model changed), and pass its `element_size_mm`
+        again if you gave one. Needs: a study. Changes: adds a mesh control. Returns:
         `data` with `name`, `element_size_mm` and `ratio` as read back,
         `entity_count`, `faces` or `edges` and `global_element_size_mm`.
 
@@ -2296,13 +2306,19 @@ async def register_simulation_tools(
         """Solve a simulation study, meshing it first with the defaults if it has no mesh.
 
         Refuses a study without a material, a fixture or a load, naming what is
-        missing. If the part changed since the mesh was made (a new feature,
-        `set_dimension`), it is meshed again, with the quality, size and mesher
-        `mesh_study` last set (`mesh_settings_kept`), so a study can be re-run
-        after each design change. Then read the answer with `get_study_results`.
-        Needs: an open part with a set-up study. Changes: the study's results.
-        Returns: `data` with `study`, `solve_seconds`, `meshed_with_defaults`,
-        `remeshed_for_new_geometry`, `mesh_settings_kept` and `adaptive`.
+        missing. If the model changed since the mesh was made (a new or moved
+        feature, `set_dimension`, a moved component), it is meshed again, with
+        the quality, size and mesher `mesh_study` last set
+        (`mesh_settings_kept`), so a study can be re-run after each design
+        change. The change is seen in each body's volume, area, centre of mass
+        and inertia, so call `mesh_study` yourself after one that keeps them all
+        (a bolt circle turned on a round flange), or when `mesh_compared` is
+        false: the mesh was not made in this session. Then read the answer with
+        `get_study_results`. Needs: an open part or assembly with a set-up
+        study. Changes: the study's mesh and results. Returns: `data` with
+        `study`, `solve_seconds`, `meshed_with_defaults`,
+        `remeshed_for_new_geometry`, `mesh_compared`, `mesh_settings_kept` and
+        `adaptive`.
 
         Args:
             input_data: Optional: `study` (the active one).

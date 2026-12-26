@@ -1438,9 +1438,28 @@ class MockSolidWorksAdapter(
             return self._mock_component_material(
                 entry, material_name, database, component
             )
+        empty = not entry["fixtures"] and not entry["loads"]
+        lost = [
+            what
+            for key, what in (
+                ("events", "fatigue events"),
+                ("mesh_controls", "mesh controls"),
+                ("beams_changed", "beam settings"),
+            )
+            if entry.get(key)
+        ]
+        if empty and lost:
+            from .solidworks.simulation import material_loss_message
+
+            return AdapterResult(
+                status=AdapterResultStatus.ERROR,
+                error=material_loss_message(entry["name"], lost),
+            )
         applied = await self.set_material(material_name, database)
         if not applied.is_success:
             return AdapterResult(status=AdapterResultStatus.ERROR, error=applied.error)
+        if empty:  # the study is made again, without a mesh
+            entry["mesh"] = None
         name = applied.data["material"]
         e, nu, yld = self._MOCK_MATERIAL_PROPERTIES.get(name, (None, None, None))
         entry["results"] = None
@@ -1453,6 +1472,7 @@ class MockSolidWorksAdapter(
                 "elastic_modulus_mpa": e,
                 "poisson_ratio": nu,
                 "yield_strength_mpa": yld,
+                "study_recreated": empty,
             },
         )
 
@@ -2236,7 +2256,7 @@ class MockSolidWorksAdapter(
         self, name: str, duration_s: float, gravity: str | None = "-y"
     ) -> AdapterResult[dict[str, Any]]:
         """Mock a Motion Analysis study."""
-        from .solidworks.motion_study import motion_request
+        from .solidworks.motion_study import gravity_conflict, motion_request
 
         try:
             request = motion_request(name, duration_s, gravity)
@@ -2246,7 +2266,21 @@ class MockSolidWorksAdapter(
         if failure:
             return failure
         studies = self.__dict__.setdefault("_motion_studies", {})
-        studies[request["name"]] = {**request, "motors": {}, "calculated": False}
+        before = studies.pop(request["name"], None)
+        if before is None:
+            studies[request["name"]] = {**request, "motors": {}, "calculated": False}
+        else:  # an existing study is reused: it keeps its motors and gravity
+            studies[request["name"]] = before
+            if before["gravity"] not in (None, request["gravity"]):
+                return AdapterResult(
+                    status=AdapterResultStatus.ERROR,
+                    error=gravity_conflict(
+                        request["name"],
+                        f"gravity {before['gravity']} (Gravity)",
+                        request["gravity"],
+                    ),
+                )
+            before.update(request, calculated=False)
         gravity_reply = None
         if request["gravity"] is not None:
             gravity_reply = {
@@ -3360,8 +3394,13 @@ class MockSolidWorksAdapter(
             ]
         return AdapterResult(status=AdapterResultStatus.SUCCESS, data=data)
 
-    #: The mock's global element size, mm (mesh_study's default).
+    #: The mock's default element size, mm (mesh_study's without a size).
     _MOCK_GLOBAL_ELEMENT_MM = 1.0
+
+    def _mock_global_size(self, entry: dict[str, Any]) -> float:
+        """The study's global element size: its mesh's, else the default."""
+        mesh = entry["mesh"] or {}
+        return float(mesh.get("element_size_mm", self._MOCK_GLOBAL_ELEMENT_MM))
 
     def _mock_resolve_edges(
         self, items: list[Any]
@@ -3424,7 +3463,7 @@ class MockSolidWorksAdapter(
             return problem
         assert entry is not None
         try:
-            check_control_size(size, self._MOCK_GLOBAL_ELEMENT_MM)
+            check_control_size(size, self._mock_global_size(entry))
         except ValueError as exc:
             return _error(str(exc))
         if where == "faces":
@@ -3449,7 +3488,7 @@ class MockSolidWorksAdapter(
                 "study": entry["name"],
                 **mesh_control_entry(name, size, growth, len(resolved)),
                 where: resolved,
-                "global_element_size_mm": self._MOCK_GLOBAL_ELEMENT_MM,
+                "global_element_size_mm": self._mock_global_size(entry),
                 "note": (
                     "The study's mesh predates this control: call mesh_study to "
                     "apply it before run_study."
@@ -3797,7 +3836,8 @@ class MockSolidWorksAdapter(
         if kind != "static":
             return _error(
                 f"Study {entry['name']!r} is a {kind} study; probe_study_results "
-                "reads a static study's displacement and stress."
+                "reads a static study's displacement and stress. Use "
+                "get_study_results."
             )
         raw = entry["results"]
         if raw is None:
@@ -3812,7 +3852,7 @@ class MockSolidWorksAdapter(
                 if missing:
                     return _error(missing)
             gap = math.dist(point, [min(max(c, 0.0), 10.0) for c in point])
-            limit = max(ON_MODEL_MM, self._MOCK_GLOBAL_ELEMENT_MM)
+            limit = max(ON_MODEL_MM, self._mock_global_size(entry))
             if gap > limit:
                 return _error(off_model_message(item, gap, limit))
             ux = raw["ux"][1] * min(max(point[0], 0.0), 10.0) / 10.0
@@ -3945,6 +3985,7 @@ class MockSolidWorksAdapter(
             body.update(section)
             if was != kind or section:
                 changed.append(name)
+        entry["beams_changed"] = entry.get("beams_changed", False) or bool(changed)
         entry["results"] = None
         rows = []
         for i, name in enumerate(names):

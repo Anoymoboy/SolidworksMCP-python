@@ -363,6 +363,38 @@ async def test_a_named_body_becomes_a_truss_with_section_values() -> None:
 
 
 @pytest.mark.asyncio
+async def test_beam_settings_a_new_study_would_not_have_are_seen() -> None:
+    """``set_study_material`` asks this before it re-creates an empty study."""
+
+    def changed(adapter: _Adapter, study: _Study) -> bool:
+        sess = sim.SimulationSession(adapter)
+        return beams.beam_settings_changed(sess, study, adapter.currentModel)
+
+    # Members as beams and the plate solid is what SOLIDWORKS makes itself.
+    adapter, study = _frame()
+    assert not changed(adapter, study)
+    await adapter.set_study_beams()  # changes nothing
+    assert not changed(adapter, study)
+    await adapter.set_study_beams(["pipe(1)[1]"], "beam", 27800)
+    assert changed(adapter, study)  # only a section value: noted, not visible
+
+    # A study from elsewhere is held against a new one ...
+    adapter, study = _frame(members=1)  # a member that was made solid
+    assert changed(adapter, study)
+    adapter, study = _frame(members=3)  # the plate made a beam
+    assert changed(adapter, study)
+    # ... one this server made is not, but a truss is never SOLIDWORKS' own.
+    sim.SimulationSession(adapter).note_beams(study, False)
+    assert not changed(adapter, study)
+    study.BeamManager.beams[_NAMES[0]].BeamType = 1
+    assert changed(adapter, study)
+    study.AnalysisType = 3  # thermal: no beams
+    assert not changed(adapter, study)
+    study.AnalysisType, study.BeamManager = 0, None
+    assert not changed(adapter, study)
+
+
+@pytest.mark.asyncio
 async def test_a_point_names_a_body_and_the_plate_can_become_a_beam() -> None:
     adapter, study = _frame()
     data = (await adapter.set_study_beams([[2.0, 0.0, 0.0]])).data

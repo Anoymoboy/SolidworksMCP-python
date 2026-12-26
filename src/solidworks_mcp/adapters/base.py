@@ -1251,7 +1251,11 @@ class SolidWorksAdapter(ABC):
             AdapterResult[dict[str, Any]]: ``study``, ``material``,
             ``database``, ``elastic_modulus_mpa``, ``poisson_ratio`` and
             ``yield_strength_mpa`` (None when the library has no value),
-            plus ``components`` (the components changed) on an assembly.
+            plus ``components`` (the components changed) on an assembly and
+            ``study_recreated`` on a part: a study without fixtures or loads
+            is made again to take the material. ERROR, with nothing changed,
+            when that would remove its mesh controls, beam settings or
+            fatigue events.
         """
         return self._not_implemented("set_study_material")
 
@@ -1451,6 +1455,9 @@ class SolidWorksAdapter(ABC):
         self, name: str, duration_s: float, gravity: str | None = "-y"
     ) -> AdapterResult[dict[str, Any]]:
         """Make (or reuse) a Motion Analysis study on the assembly, with gravity.
+
+        A reused study keeps its motors, springs and gravity. ERROR when it
+        has another gravity than ``gravity`` asks for.
 
         Returns:
             AdapterResult[dict[str, Any]]: ``name``, ``study_type``,
@@ -1808,7 +1815,9 @@ class SolidWorksAdapter(ABC):
         Returns:
             AdapterResult[dict[str, Any]]: ``study``, ``solve_seconds``,
             ``meshed_with_defaults``, ``adaptive`` and, from SolidWorks,
-            ``remeshed_for_new_geometry`` and ``mesh_settings_kept``.
+            ``remeshed_for_new_geometry``, ``mesh_compared`` (False when the
+            mesh was not made in this session, so a change before it cannot be
+            seen; None on a fatigue study) and ``mesh_settings_kept``.
         """
         return self._not_implemented("run_study")
 

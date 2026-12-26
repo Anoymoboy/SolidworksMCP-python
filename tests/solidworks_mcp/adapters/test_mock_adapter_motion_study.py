@@ -46,6 +46,32 @@ async def test_a_wheel_turns_and_a_block_falls() -> None:
 
 
 @pytest.mark.asyncio
+async def test_mock_reuses_a_study_with_its_motors_and_gravity() -> None:
+    adapter = await _assembly()
+    _base, wheel, block = (await adapter.list_components()).data
+    await adapter.create_motion_study("Spin", 1.0, "-y")
+    await adapter.create_motion_study("Other", 1.0, None)
+    off = await adapter.create_motion_study("Spin", 0.5, None)
+    await adapter.create_motion_study("Other", 1.0, None)
+    await adapter.add_motion_motor(wheel, [20, 0, 5], 60)
+    same = await adapter.create_motion_study("Spin", 0.5, "-y")  # active again
+    ran = await adapter.run_motion_study()
+    kept = await adapter.create_motion_study("Other", 2.0, "-z")
+    stale = await adapter.get_motion_results([block])
+    rerun = await adapter.run_motion_study()
+
+    assert "'Spin' already has gravity -y (Gravity), and gravity null" in (
+        off.error or ""
+    )
+    assert same.data["duration_s"] == 0.5
+    assert same.data["gravity"]["direction"] == "-y"
+    assert ran.data["study"] == "Spin" and ran.data["features"] == 1
+    assert kept.data["gravity"]["direction"] == "-z"
+    assert "has no results" in (stale.error or "")
+    assert rerun.data["features"] == 2 and rerun.data["duration_s"] == 2.0
+
+
+@pytest.mark.asyncio
 async def test_mock_motor_profiles() -> None:
     adapter = await _assembly()
     base, wheel, block = (await adapter.list_components()).data

@@ -124,6 +124,20 @@ def motion_request(name: Any, duration_s: Any, gravity: Any) -> dict[str, Any]:
     return {"name": label, "duration_s": duration, "gravity": direction}
 
 
+def gravity_conflict(name: str, has: str, asked: str | None) -> str:
+    """The refusal of a gravity an existing study cannot be given.
+
+    There is no known way to remove a motion feature through the API, and a
+    second gravity would act on top of the first.
+    """
+    return (
+        f"Motion study {name!r} already has {has}, and gravity "
+        f"{asked or 'null'} was asked for: this tool cannot change or remove a "
+        "study's gravity. Create a study with another name, or edit it in the "
+        "MotionManager."
+    )
+
+
 #: Profile fields each motion takes, by motor kind.
 _MOTOR_FIELDS = {
     ("rotary", "constant"): ("speed_rpm",),
@@ -663,6 +677,71 @@ def feature_names(adapter: Any, study: Any) -> list[str]:
     return [str(adapter._attempt(lambda f=f: f.Name) or "") for f in features]
 
 
+def kept_gravity(
+    adapter: Any, study: Any, name: str, asked: str | None
+) -> dict[str, Any] | None:
+    """The gravity an existing ``study`` already has, as the reply gives it.
+
+    None when it has none. A gravity feature's type is ``AEMGravity``; its
+    name counts when the type cannot be read.
+
+    Raises:
+        ValueError: When the gravity there is not the one ``asked`` for, or
+            cannot be read.
+    """
+    from .com_utils import flag
+    from .io import _sw_type_info
+
+    if not int(adapter._attempt(lambda: study.GetMotionFeaturesCount(), 0) or 0):
+        return None
+    flag(adapter, study, "GetMotionFeatures")
+    listed = adapter._attempt(lambda: list(study.GetMotionFeatures()))
+    if listed is None:
+        raise ValueError(
+            gravity_conflict(name, "motion features that could not be read", asked)
+        )
+    found: list[dict[str, Any]] = []
+    for raw in listed:
+        feature = _sw_type_info.flagged(raw, "IFeature")
+        flag(adapter, feature, "GetTypeName2", "GetDefinition")
+        label = str(adapter._attempt(lambda f=feature: f.Name) or "")
+        kind = str(adapter._attempt(lambda f=feature: f.GetTypeName2()) or label)
+        if "gravity" not in kind.casefold():
+            continue
+        data = _sw_type_info.flagged(
+            adapter._attempt(lambda f=feature: f.GetDefinition()),
+            "ISimulationGravityFeatureData",
+        )
+        axis = adapter._attempt(
+            lambda d=data: (
+                (int(d.Axis), bool(d.ReverseDirection))
+                if d.DirectionReference is None
+                else None  # along an edge or a face's normal, not an axis
+            )
+        )
+        found.append(
+            {
+                "direction": next(
+                    (k for k, v in GRAVITY_DIRECTIONS.items() if v == axis), None
+                ),
+                "strength_m_s2": float(
+                    adapter._attempt(lambda d=data: d.Strength, 0.0) or 0.0
+                ),
+                "feature": label or "Gravity",
+            }
+        )
+    if not found:
+        return None
+    if len(found) == 1 and asked is not None and found[0]["direction"] == asked:
+        return found[0]
+    has = ", ".join(
+        f"gravity {g['direction'] or 'in a direction that could not be read'} "
+        f"({g['feature']})"
+        for g in found
+    )
+    raise ValueError(gravity_conflict(name, has, asked))
+
+
 def new_feature(adapter: Any, study: Any, data: Any, kind: str, fallback: str) -> str:
     """Add ``data`` to ``study`` and return the new feature's name.
 
@@ -824,12 +903,16 @@ class SolidWorksMotionStudyMixin:
 
         def _create() -> dict[str, Any]:
             mgr = manager(self)
+            direction = request["gravity"]
+            kept = None
             if request["name"] in study_names(self):
                 study = _flagged_study(self, mgr.GetMotionStudy(request["name"]))
+                study.Activate()
+                kept = kept_gravity(self, study, request["name"], direction)
             else:
                 study = _flagged_study(self, mgr.CreateMotionStudy())
                 study.Name = request["name"]
-            study.Activate()
+                study.Activate()
             study.StudyType = MOTION_ANALYSIS
             if self._attempt(
                 lambda: int(study.StudyType)
@@ -847,10 +930,9 @@ class SolidWorksMotionStudyMixin:
                 "name": str(self._attempt(lambda: study.Name) or request["name"]),
                 "study_type": "motion_analysis",
                 "duration_s": float(self._attempt(lambda: study.GetDuration(), 0.0)),
-                "gravity": None,
+                "gravity": kept,
             }
-            direction = request["gravity"]
-            if direction is not None:
+            if direction is not None and kept is None:
                 from .io import _sw_type_info
 
                 data = _sw_type_info.flagged(
