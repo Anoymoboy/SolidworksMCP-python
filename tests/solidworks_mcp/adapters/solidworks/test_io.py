@@ -1436,6 +1436,34 @@ class TestInsertComponentMoreErrors:
         adapter.currentModel.AddComponent5.assert_called_once()
         assert "Component was not inserted" in (result.error or "")
 
+    @pytest.mark.asyncio
+    async def test_the_assembly_is_made_active_again_by_its_path(
+        self, monkeypatch
+    ) -> None:
+        """Loading the part made it active; its assembly may share its title."""
+        adapter = _build_adapter(monkeypatch)
+        adapter.currentModel = MagicMock()
+        adapter.currentModel.GetType.return_value = 2
+        adapter.currentModel.GetPathName.return_value = "C:/asm/bracket.SLDASM"
+        adapter.currentModel.GetComponents.return_value = []
+        adapter.currentModel.AddComponent4.return_value = None
+        adapter.currentModel.AddComponent5.return_value = None
+        adapter.swApp = MagicMock()
+
+        await adapter.insert_component(__file__, 0, 0, 0)
+
+        activated = [c.args[0] for c in adapter.swApp.ActivateDoc3.call_args_list]
+        assert activated[0] == "C:/asm/bracket.SLDASM"
+
+
+@pytest.mark.parametrize(
+    ("answer", "saved"),
+    [(True, True), (False, False), (0, True), (1, False), (None, False)],
+)
+def test_what_a_save_call_answered(answer: object, saved: bool) -> None:
+    """``SaveAs3`` answers an error code (0 is good), ``SaveAs`` a bool."""
+    assert PyWin32Adapter._is_success(answer) is saved
+
 
 class TestListComponentsMoreErrors:
     @pytest.mark.asyncio
@@ -1459,6 +1487,26 @@ class TestListComponentsMoreErrors:
 
 
 class TestPlaceViewMoreErrors:
+    @pytest.mark.asyncio
+    async def test_the_drawing_is_made_active_again_by_its_path(
+        self, monkeypatch
+    ) -> None:
+        """Loading the model made it active; its drawing may share its title."""
+        adapter = _build_adapter(monkeypatch)
+        adapter.currentModel = MagicMock()
+        adapter.currentModel.GetType.return_value = 3
+        adapter.currentModel.GetPathName.return_value = "C:/drw/bracket.SLDDRW"
+        adapter.swApp = MagicMock()
+        monkeypatch.setattr(
+            "solidworks_mcp.adapters.solidworks.io._view_names", lambda *_a: []
+        )
+
+        result = await adapter.create_drawing_view({"model_path": __file__})
+
+        activated = [c.args[0] for c in adapter.swApp.ActivateDoc3.call_args_list]
+        assert activated[0] == "C:/drw/bracket.SLDDRW"
+        assert "View was not created" in (result.error or "")
+
     @pytest.mark.asyncio
     async def test_guard_passthrough_when_no_active_model(self, monkeypatch) -> None:
         adapter = _build_adapter(monkeypatch)
