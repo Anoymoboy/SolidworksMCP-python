@@ -78,6 +78,54 @@ async def test_get_mass_properties_uses_callable_gmp() -> None:
     assert result.data.mass == 0.3
 
 
+class _LazyMass:
+    """``IMassProperty`` as measured: ``Volume`` read first means density 1."""
+
+    SurfaceArea = 0.0064
+    CenterOfMass = (0.05, 0.01, 0.005)
+
+    def __init__(self) -> None:
+        self.first: str | None = None
+
+    @property
+    def Volume(self) -> float:  # noqa: N802
+        self.first = self.first or "Volume"
+        return 2e-05
+
+    @property
+    def Mass(self) -> float:  # noqa: N802
+        self.first = self.first or "Mass"
+        return 0.156 if self.first == "Mass" else 2e-05
+
+    def GetMomentOfInertia(self, _where: int) -> tuple[float, ...]:  # noqa: N802
+        return (1.0, 0.0, 0.0, 0.0, 2.0, 0.0, 0.0, 0.0, 3.0)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("array", "mass"),
+    [
+        # The array is read first: it alone is right with the mass overridden.
+        ((0.05, 0.01, 0.005, 2e-05, 0.0064, 1.5, 1, 2, 3, 0, 0, 0), 1.5),
+        # Without it the object is used, and its mass is read before its volume.
+        (None, 0.156),
+    ],
+)
+async def test_the_mass_is_not_worked_out_with_a_density_of_one(array, mass) -> None:
+    model = SimpleNamespace(
+        ForceRebuild3=lambda _flag: None,
+        Extension=SimpleNamespace(CreateMassProperty=_LazyMass),
+        GetMassProperties=array,
+    )
+
+    result = await _IOHarness(model).get_mass_properties()
+
+    assert result.is_success, result.error
+    assert result.data.mass == mass and result.data.volume == pytest.approx(20000)
+    assert result.data.center_of_mass == pytest.approx([50, 10, 5])
+    assert result.data.moments_of_inertia["Izz"] == 3
+
+
 @pytest.mark.asyncio
 async def test_get_mass_properties_missing_gmp_fails() -> None:
     """Missing GetMassProperties should surface a failure."""
@@ -2572,7 +2620,7 @@ class TestPyWin32AdapterBranches:
         result = await adapter.open_model("C:/parts/snapfit.SLDPRT")
 
         assert result.is_success
-        # ActivateDoc3 takes the titlebar name, not the path.
+        # Never saved as far as this fake says, so its title is the only name.
         assert activate.call_args.args[0] == "snapfit.SLDPRT"
         assert adapter.currentModel is activated_doc
 
@@ -3617,6 +3665,22 @@ def test_describe_open_document_falls_back_to_path_for_active_match() -> None:
     assert out["type"] == "Assembly"
 
 
+@pytest.mark.parametrize(
+    ("path", "active_path"),
+    [
+        (r"C:\p\bracket.SLDPRT", r"C:\p\bracket.SLDASM"),
+        (r"C:\p\bracket.SLDPRT", ""),
+        ("", r"C:\p\bracket.SLDASM"),
+    ],
+)
+def test_describe_open_document_does_not_mix_up_namesakes(path, active_path) -> None:
+    """Two documents can share a title: only one of them is the active one."""
+    out = _describe_open_document(
+        _FakeAdapter(), _FakeDoc("bracket", path, 1), "bracket", active_path
+    )
+    assert out["is_active"] is False
+
+
 class _FakeExt:
     """Minimal ``IModelDocExtension`` stand-in recording preference writes."""
 
@@ -3999,6 +4063,52 @@ async def test_a_dead_handle_is_an_error_not_an_empty_list() -> None:
 
     assert listed.is_error and "RPC server is unavailable" in (listed.error or "")
     assert activated.is_error and "-2147023174" in (activated.error or "")
+
+
+class _Namesakes:
+    """A part and an assembly that SolidWorks both titles "bracket"."""
+
+    def __init__(self) -> None:
+        self.part = _Doc("bracket", "C:/parts/bracket.SLDPRT")
+        self.assembly = _Doc("bracket", "C:/parts/bracket.SLDASM")
+        self.ActiveDoc: Any = self.part
+        self.closed: list[str] = []
+
+    def GetDocuments(self) -> list[Any]:  # noqa: N802
+        return [self.part, self.assembly]
+
+    def ActivateDoc3(self, name: str, *_args: Any) -> Any:  # noqa: N802
+        """The first document with that title or path, as SolidWorks does."""
+        for doc in self.GetDocuments():
+            if name in (doc.GetTitle(), doc.GetPathName()):
+                self.ActiveDoc = doc
+                return doc
+        return None
+
+    def CloseDoc(self, name: str) -> None:  # noqa: N802
+        self.closed.append(name)
+
+
+@pytest.mark.asyncio
+async def test_a_part_and_an_assembly_of_one_name_are_told_apart() -> None:
+    app = _Namesakes()
+    harness = _DocsHarness(None, app)
+
+    listed = await harness.list_open_documents()
+    assert [d["is_active"] for d in listed.data] == [True, False]
+
+    for wanted in ("bracket.sldasm", "C:/parts/bracket.SLDASM"):
+        app.ActiveDoc = app.part
+        done = await harness.activate_document(wanted)
+        assert done.is_success and done.data["verified"] is True, done.error
+        assert app.ActiveDoc is app.assembly
+
+    assert (await harness.close_model()).is_success
+    assert app.closed == ["C:/parts/bracket.SLDASM"]
+
+    unclear = await harness.activate_document("bracket")
+    assert "matches 2 open documents" in (unclear.error or "")
+    assert "bracket.SLDPRT" in unclear.error and "bracket.SLDASM" in unclear.error
 
 
 @pytest.mark.asyncio

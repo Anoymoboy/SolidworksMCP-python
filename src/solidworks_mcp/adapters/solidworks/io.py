@@ -11,7 +11,7 @@ from typing import Any, cast
 
 from .. import sw_type_info as _sw_type_info
 from ..base import AdapterResult, AdapterResultStatus, MassProperties, SolidWorksModel
-from .com_utils import flag
+from .com_utils import flag, open_name
 from .component_mass import pick, within
 from .configurations import (
     check_value,
@@ -163,9 +163,7 @@ def _close_other_document_at(adapter: Any, path: str) -> None:
             "Save or close that document first (activate_document, then save_file "
             "or close_model)."
         )
-    title = adapter._attempt(lambda: adapter._get_attr_or_call(other, "GetTitle"))
-    if title:
-        adapter._attempt(lambda: app.CloseDoc(str(title)))
+    adapter._attempt(lambda: app.CloseDoc(str(other_path)))
 
 
 def _save_in_place(adapter: Any, model: Any) -> None:
@@ -379,13 +377,10 @@ def _insert_one(
     )
     if not opened:
         raise Exception(f"Could not load '{path}' - OpenDoc6 returned nothing.")
-    title = adapter._attempt(
-        lambda: _sw_type_info.flagged(adapter.currentModel, "IModelDoc2").GetTitle(),
-        default=None,
-    )
-    if title:
+    name = open_name(adapter, adapter.currentModel)
+    if name:
         adapter._attempt(
-            lambda: app.ActivateDoc3(title, False, 0, _byref_int()),
+            lambda: app.ActivateDoc3(name, False, 0, _byref_int()),
             default=None,
         )
 
@@ -1277,11 +1272,13 @@ def _describe_open_document(
     type_name = _DOC_TYPE_NAMES.get(
         int(type_raw) if isinstance(type_raw, (int, float)) else -1, "Unknown"
     )
-    is_active = False
-    if title and active_title:
-        is_active = str(title) == str(active_title)
-    elif path and active_path:
+    if path and active_path:
         is_active = str(path).lower() == str(active_path).lower()
+    elif (path and active_path == "") or (active_path and path == ""):
+        # One is saved and the other never was, whatever their titles say.
+        is_active = False
+    else:
+        is_active = bool(title) and str(title) == str(active_title)
     return {
         "title": str(title) if title else None,
         "path": str(path) if path else "",
@@ -1461,12 +1458,17 @@ def _mass_property(adapter: Any, model: Any) -> Any:
 
     Under late binding an unflagged ``CreateMassProperty`` answers "Member not
     found" (COM pitfall #99), and so would ``GetMomentOfInertia``.
+
+    ``Mass`` is read here first, on purpose: when ``Volume`` is the first value
+    read, SOLIDWORKS works the mass and inertia out with a density of 1
+    (measured on 2025 SP5: 0.00002 kg for a 0.156 kg block; COM pitfall #141).
     """
     extension = adapter._attempt(lambda: model.Extension, default=None)
     flag(adapter, extension, "CreateMassProperty")
     mass_props = adapter._attempt(lambda: extension.CreateMassProperty(), default=None)
     if mass_props:
         flag(adapter, mass_props, "GetMomentOfInertia")
+        adapter._attempt(lambda: mass_props.Mass, default=None)
     return mass_props
 
 
@@ -1813,10 +1815,11 @@ class SolidWorksIOMixin:
             # make it the active document - SolidWorks keeps the previously
             # focused window active. Without this, get_model_info and every
             # later tool call (exports especially) target the wrong document
-            # (issue #91). ActivateDoc3 takes the titlebar name, not the path.
-            if title:
+            # (issue #91).
+            name = open_name(adapter, model)
+            if name:
                 activated = adapter._attempt(
-                    lambda: app.ActivateDoc3(title, False, 0, _byref_int())
+                    lambda: app.ActivateDoc3(name, False, 0, _byref_int())
                 )
                 if activated is not None:
                     adapter._attempt(
@@ -1887,8 +1890,7 @@ class SolidWorksIOMixin:
             """
             if save:
                 _save_in_place(adapter, model)
-            title = adapter._get_attr_or_call(model, "GetTitle")
-            app.CloseDoc(title)
+            app.CloseDoc(open_name(adapter, model))
             adapter.currentModel = None
 
         return cast(
@@ -2729,8 +2731,7 @@ class SolidWorksIOMixin:
             # as an error, not as "no documents open".
             docs = _coerce_dispatch_sequence(app.GetDocuments())
             needle = target.lower()
-            match: Any = None
-            match_title: str | None = None
+            matches: list[tuple[Any, str | None, str | None]] = []
             open_titles: list[str] = []
             for doc in docs:
                 title = adapter._attempt(
@@ -2750,10 +2751,25 @@ class SolidWorksIOMixin:
                 }
                 candidates.discard("")
                 if needle in candidates:
-                    match = doc
-                    match_title = str(title) if title else None
-                    break
+                    matches.append(
+                        (
+                            doc,
+                            str(title) if title else None,
+                            str(path) if path else None,
+                        )
+                    )
 
+            if len(matches) > 1:
+                raise Exception(
+                    f"{target!r} matches {len(matches)} open documents; give the "
+                    "file name or the full path: "
+                    + ", ".join(
+                        path or f"{title} (never saved)" for _, title, path in matches
+                    )
+                )
+            match, match_title, match_path = (
+                matches[0] if matches else (None, None, None)
+            )
             if match is None:
                 raise Exception(
                     f"No open document matches {target!r}. Open: "
@@ -2770,7 +2786,9 @@ class SolidWorksIOMixin:
                 )
 
             activated = adapter._attempt(
-                lambda: app.ActivateDoc3(match_title, False, 0, _byref_int()),
+                lambda: app.ActivateDoc3(
+                    match_path or match_title, False, 0, _byref_int()
+                ),
                 default=None,
             )
             model = activated or adapter._attempt(
@@ -2792,22 +2810,16 @@ class SolidWorksIOMixin:
             active_after = adapter._attempt(
                 lambda: getattr(app, "ActiveDoc", None), default=None
             )
-            now_title = (
-                adapter._attempt(
-                    lambda: adapter._get_attr_or_call(active_after, "GetTitle"),
-                    default=None,
-                )
-                if active_after is not None
-                else None
-            )
-            if now_title is None:
+            now = open_name(adapter, active_after) if active_after is not None else None
+            if now is None:
                 verified: bool | None = None
             else:
-                verified = str(now_title) == str(match_title)
+                wanted = match_path or match_title
+                verified = now.casefold() == str(wanted).casefold()
                 if not verified:
                     raise Exception(
-                        f"Requested {match_title!r} but ActiveDoc is "
-                        f"{now_title!r} after ActivateDoc3; activation did not take."
+                        f"Requested {wanted!r} but ActiveDoc is "
+                        f"{now!r} after ActivateDoc3; activation did not take."
                     )
             return {"activated": str(match_title), "verified": verified}
 
@@ -2875,7 +2887,18 @@ class SolidWorksIOMixin:
                 lambda: adapter.currentModel.ForceRebuild3(False), default=None
             )
 
-            # Primary: Extension.CreateMassProperty() object API (most detailed)
+            # The array first: it was right in every live reading, with a
+            # material, without one and with the mass overridden. The object
+            # was not (COM pitfall #141).
+            raw = _mass_array(adapter, adapter.currentModel)
+            if raw is not None and len(raw) >= 12 and raw[3]:
+                return MassProperties(
+                    volume=raw[3] * 1e9,
+                    surface_area=raw[4] * 1e6,
+                    mass=raw[5],
+                    center_of_mass=[value * 1000.0 for value in raw[:3]],
+                    moments_of_inertia=_inertia(None, raw),
+                )
             mass_props = _mass_property(adapter, adapter.currentModel)
 
             if not mass_props or not mass_props.Volume:
@@ -2897,8 +2920,6 @@ class SolidWorksIOMixin:
                     None, _mass_array(adapter, adapter.currentModel)
                 )
             else:
-                # Fallback: GetMassProperties as attribute (tuple) or callable (SW 2022)
-                raw = _mass_array(adapter, adapter.currentModel)
                 if raw is None or len(raw) < 6:
                     raise Exception("Failed to get mass properties")
 
@@ -3726,15 +3747,10 @@ class SolidWorksIOMixin:
 
             # Opening the model made it active; the drawing has to be active
             # again before a view can be added to it.
-            drawing_title = adapter._attempt(
-                lambda: _sw_type_info.flagged(
-                    adapter.currentModel, "IModelDoc2"
-                ).GetTitle(),
-                default=None,
-            )
-            if drawing_title:
+            drawing_name = open_name(adapter, adapter.currentModel)
+            if drawing_name:
                 adapter._attempt(
-                    lambda: app.ActivateDoc3(drawing_title, False, 0, _byref_int()),
+                    lambda: app.ActivateDoc3(drawing_name, False, 0, _byref_int()),
                     default=None,
                 )
 

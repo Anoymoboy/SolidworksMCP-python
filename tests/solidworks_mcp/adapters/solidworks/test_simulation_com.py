@@ -778,10 +778,11 @@ async def test_a_new_study_starts_without_the_notes_of_an_older_namesake() -> No
 def test_face_share_divides_only_the_loads_measured_to_need_it(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    for kind in ("force", "torque", "heat_power", "pressure"):
-        assert sim.face_share(kind, 1000.0, 2) == 1000.0  # until it is measured
+    for kind in ("force", "torque", "heat_power"):  # measured on 2025 SP5
+        assert sim.face_share(kind, 1000.0, 2) == 500.0
+        assert sim.face_share(kind, 1000.0, 1) == 1000.0
+    assert sim.face_share("pressure", 1000.0, 2) == 1000.0
     monkeypatch.setattr(sim, "PER_FACE_LOADS", frozenset({"force"}))
-    assert sim.face_share("force", 1000.0, 2) == 500.0
     assert sim.face_share("torque", 1000.0, 2) == 1000.0
 
 
@@ -811,9 +812,9 @@ async def test_a_load_on_two_faces_is_sent_through_face_share(
         shares = [r.data.get("value_per_face") for r in replies]
         return [args[0][13], args[1][14], args[2][13], lbc.items[-1].Value, shares]
 
-    assert await sent() == [-1000, [0, 0, 1000], 1000, 1e9, [None] * 4]
-    monkeypatch.setattr(sim, "PER_FACE_LOADS", frozenset({"force", "torque"}))
     assert await sent() == [-500, [0, 0, 500], 500, 1e9, [500, 500, 500, None]]
+    monkeypatch.setattr(sim, "PER_FACE_LOADS", frozenset())
+    assert await sent() == [-1000, [0, 0, 1000], 1000, 1e9, [None] * 4]
 
 
 @pytest.mark.asyncio
@@ -1611,7 +1612,9 @@ async def test_torque_about_a_new_axis_through_the_cylinder(
     assert described == ["pr1:cyl", "pr1:cyl"] and made == [_FACES[0]]
     ((_name, args),) = lbc.calls
     assert args[0] == 2 and args[2] == 2  # swsForceTypeTorque, RefDirType
-    assert args[13] == -100.0 and args[18] is axis  # TorqueNFVal, RefGeom
+    # TorqueNFVal is each face's share of the 100 N·m; RefGeom
+    assert args[13] == -50.0 and args[18] is axis
+    assert data["value"] == 100.0 and data["value_per_face"] == 50.0
 
 
 @pytest.mark.asyncio

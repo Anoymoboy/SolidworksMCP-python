@@ -783,7 +783,7 @@ async def test_an_open_copy_of_the_model_is_used(files) -> None:
     await adapter.create_standard_drawing(files.part)
 
     assert not any(c[0] == "open_model" for c in adapter.calls)
-    assert adapter.swApp.activated == ["Plate"]
+    assert adapter.swApp.activated == [files.part]  # by path: titles can repeat
 
 
 @pytest.mark.asyncio
@@ -797,13 +797,13 @@ async def test_an_open_file_with_another_path_is_not_used(files) -> None:
 
 
 @pytest.mark.asyncio
-async def test_an_untitled_open_copy_is_used_without_activating(files) -> None:
+async def test_an_untitled_open_copy_is_activated_by_its_path(files) -> None:
     doc = SimpleNamespace(GetPathName=lambda: files.part, GetTitle=lambda: "")
     adapter = _adapter(files, open_doc=doc)
 
     await adapter.create_standard_drawing(files.part)
 
-    assert adapter.swApp.activated == []
+    assert adapter.swApp.activated == [files.part]
 
 
 @pytest.mark.asyncio

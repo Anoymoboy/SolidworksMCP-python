@@ -1232,9 +1232,8 @@ class SolidWorksDrawingStandardMixin:
         open_path = str(self._attempt(lambda: doc.GetPathName(), default="") or "")
         if os.path.normcase(os.path.abspath(open_path)) != os.path.normcase(path):
             return False
-        title = self._attempt(lambda: doc.GetTitle(), default=None)
-        if title:
-            self._attempt(lambda: app.ActivateDoc3(title, False, 0, 0), default=None)
+        # By path: a title is ambiguous when a part and an assembly share a name.
+        self._attempt(lambda: app.ActivateDoc3(open_path, False, 0, 0), default=None)
         self.currentModel = doc
         return True
 

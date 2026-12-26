@@ -491,6 +491,26 @@ async def test_set_material_reads_it_back() -> None:
 
 
 @pytest.mark.asyncio
+async def test_a_selected_body_does_not_stop_a_material_change() -> None:
+    """Measured live: with a body selected the first assignment does nothing."""
+    part = _part(None)
+    selected = ["Boss-Extrude1"]
+    applies = part.SetMaterialPropertyName2
+    part.SetMaterialPropertyName2 = lambda *a: None if selected else applies(*a)
+    part.ClearSelection2 = lambda _all: selected.clear()
+    part.SelectionManager = SimpleNamespace(
+        GetSelectedObjectCount2=lambda _mark: len(selected)
+    )
+    harness = _Harness(part)
+
+    assert (await harness.set_material("AISI 1020")).data["material"] == "AISI 1020"
+    selected.append("Boss-Extrude1")
+    removed = await harness.remove_material()
+
+    assert removed.is_success and removed.data["removed"] == "AISI 1020"
+
+
+@pytest.mark.asyncio
 async def test_set_material_trusts_the_read_back_over_an_exception() -> None:
     part = _part(None)
     applies = part.SetMaterialPropertyName2

@@ -550,6 +550,7 @@ def wrist(asm: _Mixin, monkeypatch: pytest.MonkeyPatch) -> Any:
 
     top = MagicMock()
     top.GetTitle.return_value = "Arm"
+    top.GetPathName.return_value = "Arm.SLDASM"
     child = asm.currentModel
     child.Visible = False
     child.GetPathName = lambda: "Wrist.SLDASM"
@@ -563,7 +564,7 @@ def wrist(asm: _Mixin, monkeypatch: pytest.MonkeyPatch) -> Any:
     asm.swApp = MagicMock()
     asm.swApp.OpenDoc6.return_value = child
     asm.swApp.ActivateDoc3.side_effect = lambda title, *args: (
-        top if title == "Arm" else child
+        top if title == "Arm.SLDASM" else child
     )
     monkeypatch.setattr(io._sw_type_info, "flagged", lambda obj, *names: obj)
     monkeypatch.setattr(io, "_find_components", lambda *args: {"Wrist-1": comp})
@@ -576,7 +577,7 @@ async def test_hidden_child_then_visible_child(wrist: Any) -> None:
     comp.GetModelDoc2.return_value = None
     listed = await asm.list_mates("Wrist-1")
     assert listed.data["count"] == 3
-    asm.swApp.CloseDoc.assert_called_once_with("Wrist")
+    asm.swApp.CloseDoc.assert_called_once_with("Wrist.SLDASM")
     child.Save3.assert_not_called()
     top.EditRebuild3.assert_not_called()
     child.Visible = True

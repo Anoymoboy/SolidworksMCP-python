@@ -109,10 +109,10 @@ LOAD_UNITS = {"force": "N", "pressure": "MPa", "torque": TORQUE_UNITS}
 #: Load names as SOLIDWORKS shows them (the fallback when unread).
 LOAD_LABELS = {"force": "Force", "pressure": "Pressure", "torque": "Torque"}
 #: Loads SOLIDWORKS puts on every selected face in full, so that a total has to
-#: be divided by the number of faces. Empty until that is measured on two
-#: faces: the value is sent as it was given. To switch, name the measured
-#: types here: "force", "torque", "heat_power".
-PER_FACE_LOADS: frozenset[str] = frozenset()
+#: be divided by the number of faces. Measured on SOLIDWORKS 2025 SP5 with two
+#: faces: 1000 N gave a 2000 N reaction, a torque gave twice the twist, and
+#: 10 W of heat power gave the temperatures of 20 W.
+PER_FACE_LOADS: frozenset[str] = frozenset({"force", "torque", "heat_power"})
 #: Mesh qualities, with their ``ICWMesh.Quality`` values.
 MESH_QUALITIES = {"high": 1, "draft": 0}
 #: ``swsFOS_NonCompositeCriterion_e.swsFOSNonCompositeCriterion_Automatic``.

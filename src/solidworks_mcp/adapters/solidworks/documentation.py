@@ -30,6 +30,7 @@ from .io import (
     _sw_type_info,
     _view_names,
 )
+from .session_tools import clear_model_selection
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -824,6 +825,9 @@ class SolidWorksDocumentationMixin:
 
         def _set() -> dict[str, Any]:
             part = _sw_type_info.flagged(self.currentModel, "IPartDoc")
+            # With a body still selected (get_body_mass_properties leaves one),
+            # SolidWorks ignores the first assignment (pitfall #142).
+            self._attempt(lambda: clear_model_selection(self.currentModel))
             # It can raise "The server threw an exception" and still apply
             # (pitfall #105): the read-back below decides.
             self._attempt(
@@ -883,6 +887,7 @@ class SolidWorksDocumentationMixin:
         def _remove() -> dict[str, Any]:
             part = _sw_type_info.flagged(self.currentModel, "IPartDoc")
             had, _library = _read_material(part, configuration)
+            self._attempt(lambda: clear_model_selection(self.currentModel))
             self._attempt(
                 lambda: part.SetMaterialPropertyName2(configuration or "", "", ""),
                 default=None,

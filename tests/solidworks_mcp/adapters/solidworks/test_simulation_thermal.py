@@ -169,8 +169,10 @@ async def test_heat_power_on_two_faces_is_sent_through_face_share(
     items = study.LoadsAndRestraintsManager.items
     faces = ["pr1:a", "pr1:b"]
 
+    measured = sim.PER_FACE_LOADS
+    monkeypatch.setattr(sim, "PER_FACE_LOADS", frozenset())
     as_given = await adapter.add_thermal_load(faces, "heat_power", 10)
-    monkeypatch.setattr(sim, "PER_FACE_LOADS", frozenset({"heat_power"}))
+    monkeypatch.setattr(sim, "PER_FACE_LOADS", measured)
     shared = await adapter.add_thermal_load(faces, "heat_power", 10)
     flux = await adapter.add_thermal_load(faces, "heat_flux", 50000)
 

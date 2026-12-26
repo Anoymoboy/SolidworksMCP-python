@@ -134,6 +134,10 @@ class _Mixin(mi.SolidWorksModelImportMixin):
         except Exception:  # noqa: BLE001 - mirror the adapter
             return default
 
+    def _get_attr_or_call(self, obj: Any, name: str) -> Any:
+        value = getattr(obj, name)
+        return value() if callable(value) else value
+
     def _handle_com_operation(self, name: str, fn: Any) -> Any:
         try:
             return AdapterResult(status=AdapterResultStatus.SUCCESS, data=fn())

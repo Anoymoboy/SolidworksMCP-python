@@ -207,7 +207,7 @@ async def test_failed_save_as_leaves_the_existing_target_intact(
 async def test_save_as_closes_only_the_document_open_at_the_target(
     tmp_path: Path,
 ) -> None:
-    """Another document saved at the target path is closed, by its title."""
+    """Another document saved at the target path is closed, by that path."""
     target = tmp_path / "copy.sldprt"
     holder = _OpenDoc(str(target), "copy.sldprt")
     model = _FakeModel("")
@@ -215,7 +215,7 @@ async def test_save_as_closes_only_the_document_open_at_the_target(
     result = await _mixin_for(_FakeAdapter(model, app)).save_file(str(target))
 
     assert result.is_success, result.error
-    assert app.closed == ["copy.sldprt"]
+    assert app.closed == [str(target)]
     assert model.save_as3_calls == [str(target)]
 
 
@@ -242,7 +242,7 @@ async def test_save_as_never_closes_the_unsaved_document_being_saved(
 def test_close_other_document_at_skips_what_it_cannot_confirm(
     tmp_path: Path,
 ) -> None:
-    """No app, a document elsewhere, an unsaved one, or no title: nothing closed."""
+    """No app, a document elsewhere, or an unsaved one: nothing closed."""
     target = str(tmp_path / "part.sldprt")
     model = _FakeModel("")
     io_mod._close_other_document_at(_FakeAdapter(model, None), target)
@@ -250,7 +250,6 @@ def test_close_other_document_at_skips_what_it_cannot_confirm(
     for doc in (
         _OpenDoc(str(tmp_path / "other.sldprt"), "other.sldprt"),
         _OpenDoc("", "Part3"),
-        _OpenDoc(target, ""),
     ):
         app = _FakeApp()
         app.GetOpenDocumentByName = lambda name, doc=doc: doc
@@ -424,7 +423,7 @@ async def test_save_as_refuses_a_target_open_with_unsaved_changes(
     holder.GetSaveFlag = lambda: False  # type: ignore[attr-defined]
     saved = await _mixin_for(_FakeAdapter(model, app)).save_file(str(target))
     assert saved.is_success, saved.error
-    assert app.closed == ["b.sldprt"]
+    assert app.closed == [str(target)]
 
 
 # ---- close_model(save=True) --------------------------------------------------------
@@ -458,4 +457,4 @@ async def test_close_model_saves_then_closes(tmp_path: Path) -> None:
 
     assert result.is_success, result.error
     assert order == ["save", "close"] and adapter.currentModel is None
-    assert app.closed == ["bracket"]
+    assert app.closed == [str(tmp_path / "bracket.sldprt")]

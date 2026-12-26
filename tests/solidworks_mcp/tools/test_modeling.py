@@ -2478,3 +2478,30 @@ class TestDimensionUnits:
         assert read["message"] == (
             "Dimension D1@Revolve1 = 180.0 deg in Half (active: Full)"
         )
+
+
+@pytest.mark.parametrize(
+    ("fields", "reaches"),
+    [
+        ({"depth": 20, "thin_thickness": 2, "draft_angle": 5}, "11.4 mm"),
+        ({"depth": 30, "thin_thickness": 2, "draft_angle": -5}, "11.4 mm"),
+        ({"depth": 20, "thin_thickness": 2, "draft_angle": 2}, None),
+        ({"depth": 20, "thin_thickness": 2}, None),
+        (
+            {
+                "depth": 20,
+                "thin_thickness": 2,
+                "draft_angle": 5,
+                "both_directions": True,
+            },
+            None,
+        ),
+    ],
+)
+def test_a_thin_wall_its_draft_would_taper_away_is_refused(fields, reaches) -> None:
+    """Measured live: SolidWorks stops the wall at the knife edge and says nothing."""
+    if reaches is None:
+        assert CreateExtrusionInput(thin_feature=True, **fields).thin_feature
+        return
+    with pytest.raises(ValueError, match=reaches):
+        CreateExtrusionInput(thin_feature=True, **fields)

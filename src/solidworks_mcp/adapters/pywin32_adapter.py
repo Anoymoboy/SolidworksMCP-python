@@ -110,6 +110,7 @@ from .solidworks import (
     bitmap,
 )
 from .solidworks.app_preferences import AppPreferencesMixin
+from .solidworks.com_utils import open_name
 from .solidworks.dialog_watch import DialogWatch, note_closed_dialog
 from .solidworks.dialog_watch import timeout_seconds as dialog_timeout_seconds
 from .solidworks.features import _null_callout, _select_feature_by_name
@@ -2843,11 +2844,11 @@ class PyWin32Adapter(
             # a completely different open document if the user has clicked
             # around in SolidWorks since -- even though it's called on the
             # correct target_doc COM object. See com-api-pitfalls.md #21.
-            _, target_title = self._document_identity(target_doc)
-            if target_title:
+            target_name = open_name(self, target_doc)
+            if target_name:
                 self._attempt(
                     lambda: self.swApp.ActivateDoc3(  # type: ignore[union-attr]
-                        target_title, False, 0, _byref_int()
+                        target_name, False, 0, _byref_int()
                     )
                 )
 

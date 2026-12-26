@@ -14,6 +14,7 @@ from __future__ import annotations
 import os
 from typing import Any
 
+from .com_utils import open_name
 from .import_diagnostics import compare, diagnostics, keep_indices
 from .output_files import replacing
 from .stl_mesh import read_stl
@@ -280,6 +281,8 @@ class SolidWorksModelImportMixin:
                 )
             path = import_request(file_path, None)["path"]
             title = _title(original) if original is not None else None
+            # By path: a part and an assembly can share a title (COM pitfall #140).
+            source = open_name(self, original) if original is not None else None
             before = _open_titles(self)
             if title:
                 before.add(title.casefold())
@@ -305,7 +308,7 @@ class SolidWorksModelImportMixin:
                             )
                 finally:
                     self.currentModel = (
-                        app.ActivateDoc3(title, False, 0, _byref_int())
+                        app.ActivateDoc3(source, False, 0, _byref_int())
                         if title
                         else None
                     )

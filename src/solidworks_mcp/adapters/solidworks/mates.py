@@ -404,7 +404,9 @@ def scoped_mate(
     if not path or not path.lower().endswith(".sldasm"):
         raise ValueError(f"Expected a saved subassembly for {subassembly!r}.")
     app = adapter.swApp
+    # By path: a part and an assembly can share a title (COM pitfall #140).
     title = top.GetTitle()
+    top_name = top.GetPathName() or title
     config = component.ReferencedConfiguration
     child = _sw_type_info.flagged(component.GetModelDoc2(), "IModelDoc2")
     visible = bool(child and child.Visible)
@@ -416,9 +418,8 @@ def scoped_mate(
             )
         if not child:
             raise RuntimeError(f"Could not open {path}.")
-        child_title = child.GetTitle()
         active = _sw_type_info.flagged(
-            app.ActivateDoc3(child_title, False, 0, _byref_int()),
+            app.ActivateDoc3(path, False, 0, _byref_int()),
             "IModelDoc2",
             "IAssemblyDoc",
         )
@@ -442,7 +443,7 @@ def scoped_mate(
                 raise RuntimeError(f"Saved {path} but could not identify the new mate.")
             result.update(name=new[0]["name"], readback=new[0])
         if not visible:
-            app.CloseDoc(child_title)
+            app.CloseDoc(path)
         return {**result, "subassembly": subassembly, "mated_in": path}
     except Exception as exc:
         raise RuntimeError(
@@ -451,9 +452,9 @@ def scoped_mate(
     finally:
         adapter.currentModel = top
         restored = _sw_type_info.flagged(
-            app.ActivateDoc3(title, False, 0, _byref_int()), "IModelDoc2"
+            app.ActivateDoc3(top_name, False, 0, _byref_int()), "IModelDoc2"
         )
-        if not restored or restored.GetTitle() != title:
+        if not restored or (restored.GetPathName() or restored.GetTitle()) != top_name:
             raise RuntimeError(f"Subassembly operation failed to restore {title}.")
         if writing and not top.EditRebuild3():
             raise RuntimeError(

@@ -3016,7 +3016,10 @@ Measured on SOLIDWORKS 2025 (`spikes/geometry/probe_draft.py`):
   (`IExtrudeFeatureData2.GetDraftWhileExtruding`): a feature built without it is
   removed and is an error. The API help contradicts itself on which way
   `Ddir1` False leans the walls, so the reply's `draft_outward` gives what
-  `GetDraftOutward` reads. `add_draft` lets you choose the way.
+  `GetDraftOutward` reads. Measured on 2025 SP5: False leans them inward, for
+  a boss and for a cut (a 20 mm square, 20 mm deep, at 5 degrees is 6681.8 mm3
+  instead of 8000). A thin wall leans on both faces and stops where they meet.
+  `add_draft` lets you choose the way.
 - A tessellation triangle's centroid lies on a chord: on a hole it sits in
   the void, so a ray cast from it "inside the material" starts in the hole
   and its first hit enters the far wall. Move the point onto the face with
@@ -3572,3 +3575,40 @@ a block standing 20 mm above the origin, and on a vise jaw's front face,
 alike, while the same call on the block's top and back faces worked. Put
 the first centre in the selection data before selecting (`ISelectData.X`,
 `Y` and `Z`, in metres); `add_hole` does.
+
+## 140. `ActivateDoc3` and `CloseDoc`: give the full path, not the title
+
+With file extensions hidden in Windows, `bracket.SLDPRT` and
+`bracket.SLDASM` are both titled `bracket`. `ActivateDoc3("bracket")` and
+`CloseDoc("bracket")` then act on whichever SolidWorks finds first: a tool
+that asked for the assembly got the part, and one that closed the assembly
+closed nothing. Both calls take the full path (measured on 2025 SP5), and the
+file name with its extension works too. Use `com_utils.open_name(adapter,
+doc)`, which gives the path, or the title of a document never saved. Compare
+paths, not titles, to tell whether the right document is active.
+
+## 141. `IMassProperty`: read `Mass` before `Volume`
+
+On an object from `CreateMassProperty`, the first value read decides how the
+rest are worked out. Read `Volume` first and `Mass` and `GetMomentOfInertia`
+come back for a density of 1: 0.00002 kg for a 0.156 kg steel block. Read
+`Mass` or `Density` first and every value is right, before and after a
+rebuild, but not with the mass overridden (`override_mass_properties`): then
+it can still give the density-1 mass. `CreateMassProperty2` and the
+`IModelDoc2.GetMassProperties` array were right in all of these, so
+`get_mass_properties` reads the array and keeps the object as a fallback.
+
+## 142. A selected body makes the first material assignment do nothing
+
+After `get_body_mass_properties` the measured body stays selected, and the
+next `SetMaterialPropertyName2` left the part without its material; the same
+call a second time worked. Clear the selection first (`set_material` and
+`remove_material` do).
+
+## 143. A force, torque or heat power goes on every selected face in full
+
+`AddForce3` on two faces with 1000 N gives a 2000 N reaction, a torque on two
+faces gives twice the twist, and 10 W of heat power on two faces gives the
+temperatures of 20 W (2025 SP5). The tools take a total, so they divide it by
+the number of faces (`PER_FACE_LOADS` in `simulation.py`). A remote load is
+different: 1000 N on two faces reacts with 1000 N.

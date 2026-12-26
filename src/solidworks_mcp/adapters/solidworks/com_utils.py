@@ -26,6 +26,21 @@ def flag(adapter: Any, obj: Any, *names: str) -> None:
     attempt(adapter, lambda: _sw_type_info.flag_members(obj, *names), 0)
 
 
+def open_name(adapter: Any, doc: Any) -> str | None:
+    """The name ``ActivateDoc3`` and ``CloseDoc`` should get for ``doc``.
+
+    The full path, or the title of a document that was never saved. A title is
+    not enough: with file extensions hidden, ``bracket.SLDPRT`` and
+    ``bracket.SLDASM`` are both titled ``bracket``, and SolidWorks then
+    activates or closes whichever it finds first (COM pitfall #140).
+    """
+    for member in ("GetPathName", "GetTitle"):
+        name = attempt(adapter, lambda m=member: adapter._get_attr_or_call(doc, m))
+        if isinstance(name, str) and name.strip():
+            return name
+    return None
+
+
 def as_list(value: Any) -> list[Any]:
     """Normalise a COM array/scalar/None return into a list."""
     if value is None:

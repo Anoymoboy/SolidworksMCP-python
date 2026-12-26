@@ -4,6 +4,7 @@ Provides tools for creating and manipulating SolidWorks models, including parts,
 assemblies, drawings, and features like extrusions, revolves, etc.
 """
 
+import math
 from typing import Annotated, Any, Literal
 
 from fastmcp import FastMCP
@@ -295,8 +296,8 @@ class CreateExtrusionInput(CompatInput):
             None: None.
 
         Raises:
-            ValueError: A depth that is not positive, a cut, or a thin wall
-                with no thickness.
+            ValueError: A depth that is not positive, a cut, a thin wall with
+                no thickness, or one its draft would taper away.
         """
         if self.depth <= 0:
             raise ValueError("depth must be positive")
@@ -310,6 +311,17 @@ class CreateExtrusionInput(CompatInput):
             self.reverse_direction = self.reverse
         if self.thin_feature and not (self.thin_thickness and self.thin_thickness > 0):
             raise ValueError("thin_feature needs a positive thin_thickness (mm)")
+        if self.thin_feature and self.thin_thickness and self.draft_angle:
+            # Both faces of the wall lean in, so it runs out at a knife edge.
+            depth = self.depth / 2 if self.both_directions else self.depth
+            slope = 2 * math.tan(math.radians(abs(self.draft_angle)))
+            if depth * slope >= self.thin_thickness:
+                raise ValueError(
+                    f"a {self.thin_thickness:g} mm wall drafted "
+                    f"{self.draft_angle:g} degrees on both faces runs out after "
+                    f"{self.thin_thickness / slope:.1f} mm, short of the "
+                    f"{depth:g} mm asked for; use less draft or a thicker wall"
+                )
 
 
 class CreateRevolveInput(CompatInput):
