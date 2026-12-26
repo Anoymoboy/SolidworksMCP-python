@@ -1,6 +1,6 @@
 # Architecture Overview
 
-The SolidWorks MCP Server implements an intelligent, multi-layered architecture designed to overcome the limitations of traditional COM-based SolidWorks automation while providing enterprise-grade reliability and security.
+The SolidWorks MCP Server implements an intelligent, multi-layered architecture designed to overcome the limitations of traditional COM-based SolidWorks automation while keeping it reliable.
 
 ## High-Level Architecture
 
@@ -15,12 +15,12 @@ flowchart TB
     subgraph "MCP Protocol Layer"
         Transport["JSON-RPC Transport"]
         Protocol["MCP Protocol Handler"]
-        Auth["Authentication & Security"]
+        Auth["API key check (HTTP only)"]
     end
     
     subgraph "Application Layer"
         Router["Intelligent Router"]
-        Tools["Tool Registry (109)"]
+        Tools["Tool Registry"]
         Cache["Response Cache"]
     end
     
@@ -67,9 +67,9 @@ flowchart TB
 | Intelligent Router | In progress | Implemented runtime COM/VBA routing for selected operations with fallback behavior. |
 | Response Cache | In progress | Implemented in-memory TTL cache for selected read-heavy adapter operations. |
 | VBA Adapter | In progress | Added VBA route wrapper adapter and factory registration. Current execution still delegates to backing adapter while attaching VBA metadata. |
-| Security Runtime Enforcement | In progress | Added runtime API key and rate-limit enforcement in tool invocation path. |
+| HTTP access control | Implemented | Remote and hybrid mode check a bearer key, the `Host` and `Origin` headers and a rate limit. They do not start without a key. |
 | Distributed Load Balancing | Future state | Current implementation uses local queue-based pooling, not distributed scheduling. |
-| OAuth2/JWT Transport Enforcement | Future state | Planned for transport-layer integration in remote deployments. |
+| Per-user permissions, OAuth2/JWT | Not implemented | Every client with a key can use every tool. |
 
 For implementation history, see the git log or open GitHub issues.
 
@@ -143,46 +143,40 @@ Dual-adapter system providing multiple execution paths:
 
 ### 4. Security Architecture
 
-Multi-layered security system with configurable protection levels:
+The server has no security levels and no permissions per tool: whoever can
+call it can call every tool, with the rights of the Windows user it runs as.
+That includes `execute_macro`, which runs any macro file on the PC, and the
+tools that save, export and delete files. What limits a caller:
 
-```mermaid
-flowchart TB
-    subgraph "Security Layers"
-        Auth["Authentication Layer"]
-        Authz["Authorization Layer"]  
-        Tool["Tool Access Control"]
-        File["File System Security"]
-        VBA["VBA Execution Control"]
-    end
-    
-    subgraph "Security Levels"
-        Dev["Development (High Risk)"]
-        Rest["Restricted (Medium Risk)"]
-        Sec["Secure (Low Risk)"]
-        Lock["Locked (Minimal Risk)"]
-    end
-    
-    Request["Client Request"] --> Auth
-    Auth --> Authz
-    Authz --> Tool
-    Tool --> File
-    File --> VBA
-    
-    VBA --> Dev
-    VBA --> Rest  
-    VBA --> Sec
-    VBA --> Lock
-```
+| Mode | Who can call it | Checks |
+|---|---|---|
+| Local (default) | The MCP client that started it, over stdio | None. The client's own approval prompts decide what runs. |
+| Remote, hybrid | Any program that reaches the port and has the key | Bearer key, `Host` and `Origin` headers, calls per minute |
 
-#### Security Level Matrix
+In remote and hybrid mode:
 
-| Feature | Development | Restricted | Secure | Locked |
-|---------|-------------|------------|--------|---------|
-| Tool Access | All 109 | Safe/Moderate | Read-only | Analysis only |
-| File System | Full | Limited paths | Read-only | None |
-| VBA Execution | Enabled | Controlled | Disabled | Disabled |
-| Network Access | Enabled | Disabled | Disabled | Disabled |
-| Authentication | None | API Key | OAuth2 | JWT |
+- **Key.** Set `SOLIDWORKS_MCP_API_KEY` (16 characters or more). Without it the
+  server does not start, also on localhost. A request without
+  `Authorization: Bearer <key>` gets status 401. `SOLIDWORKS_MCP_API_KEYS` takes
+  more keys, separated by commas.
+- **Host and origin.** The server answers to its own IP address and to the names
+  in `SOLIDWORKS_MCP_ALLOWED_HOSTS`. This keeps web pages in a browser on the
+  network from reaching it. Browser apps need `SOLIDWORKS_MCP_ENABLE_CORS=true`
+  and their address in `SOLIDWORKS_MCP_CORS_ORIGINS`.
+- **Rate limit.** `SOLIDWORKS_MCP_RATE_LIMIT_PER_MINUTE` (60) tool calls per key;
+  a call over it returns `rate_limited` and does not run.
+- **No encryption.** It is plain HTTP, so the key and the replies can be read on
+  the way. Use it on a network you trust, or behind a VPN or a TLS proxy.
+
+To offer less, leave tools out when the server starts:
+
+| Setting | `false` leaves out |
+|---|---|
+| `SOLIDWORKS_MCP_ENABLE_MACRO_RECORDING` | `execute_macro`, `generate_vba_macro_recorder` |
+| `SOLIDWORKS_MCP_ENABLE_DESIGN_TABLES` | The four design table tools |
+| `SOLIDWORKS_MCP_ENABLE_ANALYSIS_TOOLS` | `verify_model`, mass, interference, and the simulation, flow and motion tools |
+
+For anything finer, use the tool permissions of your MCP client.
 
 ### 5. Connection Management
 
@@ -311,7 +305,6 @@ See:
 - Load-balanced multiple instances
 - Database-backed caching and state management
 - Comprehensive monitoring and alerting
-- Security hardening and audit compliance
 
 ### Cloud Deployment
 

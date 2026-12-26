@@ -15,7 +15,6 @@ import pytest_asyncio
 from solidworks_mcp.config import (
     AdapterType,
     DeploymentMode,
-    SecurityLevel,
     SolidWorksMCPConfig,
 )
 from solidworks_mcp.server import SolidWorksMCPServer
@@ -62,7 +61,6 @@ async def real_server() -> AsyncGenerator[SolidWorksMCPServer]:
 
     config = SolidWorksMCPConfig(
         deployment_mode=DeploymentMode.LOCAL,
-        security_level=SecurityLevel.MINIMAL,
         adapter_type=AdapterType.PYWIN32,
         mock_solidworks=False,
         testing=False,

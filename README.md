@@ -258,7 +258,7 @@ powershell -ExecutionPolicy Bypass -File .\install.ps1
 3. starts the server once in mock mode to check it lists its tools;
 4. adds a `solidworks` entry to each client you picked, backing up the config first, and tells you what to restart.
 
-Nothing needs a login or an API key, and everything runs on your PC.
+Nothing needs a login or an API key, and everything runs on your PC. (Only the optional [remote mode](docs/user-guide/platform-connectivity.md), for a client on another machine, needs a key you make up yourself.)
 
 **Check it works:** open SolidWorks, restart your client, and ask *"What model is open in SolidWorks?"* Then try *"Make a 60 x 40 x 10 mm block with a 12 mm hole through the middle and check its volume."*
 
@@ -351,6 +351,12 @@ Set these in your client's `env` block for the server. Every `SOLIDWORKS_MCP_<FI
 | --- | --- | --- |
 | `SOLIDWORKS_MCP_DOCS_INDEX_AUTO_REFRESH` | `true` | Rebuild a stale index automatically. |
 | `SOLIDWORKS_MCP_DOCS_INDEX_MAX_AGE_DAYS` | `21` | Age after which the index counts as stale. |
+
+**Leaving tools out.** Set `SOLIDWORKS_MCP_ENABLE_MACRO_RECORDING`, `SOLIDWORKS_MCP_ENABLE_DESIGN_TABLES` or `SOLIDWORKS_MCP_ENABLE_ANALYSIS_TOOLS` to `false` to start without the macro tools (`execute_macro` included), the design table tools, or the analysis, simulation and motion tools.
+
+**Practice mode.** `USE_MOCK_SOLIDWORKS=true` does the same as `--mock`: simulated answers, no SolidWorks.
+
+The server logs a warning for a `SOLIDWORKS_MCP_` variable it does not know. [`.env.example`](.env.example) lists the common ones.
 
 **Pacing.** `SOLIDWORKS_MCP_COM_SETTLE_SECONDS` (default 0.25) and `SOLIDWORKS_MCP_DOC_SETTLE_SECONDS` (default 1.0) set the pause after each call and after opening or closing a document. `SOLIDWORKS_MCP_DIALOG_TIMEOUT_SECONDS` (default 15) is how long a dialog SolidWorks opens during a call may wait for an answer before the server closes it; 0 waits forever.
 

@@ -519,6 +519,8 @@ class SolidWorksDocumentationMixin:
         currentModel: Any
         swApp: Any
 
+        def is_connected(self) -> bool: ...
+
         def _handle_com_operation(
             self, operation_name: str, operation: Callable[..., Any], *args: Any
         ) -> AdapterResult[Any]: ...
@@ -922,11 +924,11 @@ class SolidWorksDocumentationMixin:
             read and the ``total`` before filtering, so an empty search can be
             told apart from an unexpected library location.
         """
-        app = getattr(self, "swApp", None)
-        if app is None:
+        if not self.is_connected():
             return AdapterResult(
                 status=AdapterResultStatus.ERROR, error="Not connected to SolidWorks"
             )
+        app = self.swApp
         needle = (search or "").strip().lower()
         searched: dict[str, Any] = {}
 

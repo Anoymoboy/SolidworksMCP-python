@@ -1,6 +1,7 @@
 """Restarting SolidWorks: the refusal, the close/start waits and the reopen."""
 
 import sys
+import threading
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
 
@@ -148,6 +149,7 @@ class Harness(sr.SolidWorksSessionRestartMixin):
             GetProcessID=lambda: 99,
         )
         self.currentModel = self.currentSketch = self.currentSketchManager = "x"
+        self._reattach_thread_id = None
         self._reset_sketch_entity_registry = Mock()
         self.is_connected = Mock(return_value=True)
         self.documents = documents
@@ -267,11 +269,14 @@ async def test_close_and_start_timeouts(monkeypatch, clock):
     assert stuck.data == {"pid": 7}
     sr.terminate.assert_called_once_with(7)
     assert adapter.swApp is None and adapter.currentModel is None
+    # "the next call reconnects" holds only if the adapter may attach again.
+    assert adapter._reattach_thread_id == threading.get_ident()
     adapter._reset_sketch_entity_registry.assert_called_once()
     monkeypatch.setattr(sr, "process_alive", lambda _pid: False)
     adapter = Harness([], reattach=[False] * 10)
     late = await adapter.restart_solidworks(timeout_seconds=3)
     assert "did not start again within 3 s" in late.error
+    assert adapter._reattach_thread_id == threading.get_ident()
     assert late.data == {"closed_pid": 7}
     sr.launch.assert_called_with("C:\\SW\\SLDWORKS.exe")
 

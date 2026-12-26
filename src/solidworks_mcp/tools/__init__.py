@@ -45,11 +45,12 @@ async def register_tools(mcp: FastMCP, adapter: Any, config: Any) -> int:
     """
     logger.info("Registering SolidWorks MCP tools...")
 
-    # Register tool categories
+    # Register tool categories; the enable_* settings leave whole groups out
     await register_modeling_tools(mcp, adapter, config)
     await register_part_feature_tools(mcp, adapter, config)
     await register_configuration_tools(mcp, adapter, config)
-    await register_design_table_tools(mcp, adapter, config)
+    if getattr(config, "enable_design_tables", True):
+        await register_design_table_tools(mcp, adapter, config)
     await register_sketching_tools(mcp, adapter, config)
     await register_drawing_tools(mcp, adapter, config)
     await register_drawing_analysis_tools(mcp, adapter, config)
@@ -58,16 +59,21 @@ async def register_tools(mcp: FastMCP, adapter: Any, config: Any) -> int:
     await register_sheet_metal_tools(mcp, adapter, config)
     await register_weldment_tools(mcp, adapter, config)
     await register_surfacing_tools(mcp, adapter, config)
-    await register_analysis_tools(mcp, adapter, config)
+    if getattr(config, "enable_analysis_tools", True):
+        await register_analysis_tools(mcp, adapter, config)
     await register_export_tools(mcp, adapter, config)
     await register_automation_tools(mcp, adapter, config)
     await register_file_management_tools(mcp, adapter, config)
     await register_vba_generation_tools(mcp, adapter, config)
     await register_template_management_tools(mcp, adapter, config)
-    await register_macro_recording_tools(mcp, adapter, config)
+    if getattr(config, "enable_macro_recording", True):
+        await register_macro_recording_tools(mcp, adapter, config)
+    else:
+        mcp.local_provider.remove_tool("generate_vba_macro_recorder")
     await register_docs_discovery_tools(mcp, adapter, config)
     await register_server_admin_tools(mcp, adapter, config)
-    await register_simulation_tools(mcp, adapter, config)
+    if getattr(config, "enable_analysis_tools", True):
+        await register_simulation_tools(mcp, adapter, config)
 
     tool_count = len(await mcp.list_tools())
 

@@ -189,7 +189,7 @@ class AddRectangleInput(CompatInput):
             raise ValueError("rectangle corners must differ")
 
 
-class AddParabolaInput(BaseModel):
+class AddParabolaInput(CompatInput):
     """Four sketch points in millimetres."""
 
     focus_x: FiniteFloat = Field(description="Focus X coordinate in sketch mm")
@@ -211,7 +211,7 @@ class AddParabolaInput(BaseModel):
         return self
 
 
-class AddArcInput(BaseModel):
+class AddArcInput(CompatInput):
     """Input schema for adding an arc to sketch.
 
     Attributes:
@@ -239,7 +239,7 @@ class AddArcInput(BaseModel):
     )
 
 
-class AddSplineInput(BaseModel):
+class AddSplineInput(CompatInput):
     """Input schema for adding a spline to sketch.
 
     Attributes:
@@ -258,7 +258,7 @@ class AddSplineInput(BaseModel):
     )
 
 
-class AddDimensionInput(BaseModel):
+class AddDimensionInput(CompatInput):
     """Input schema for adding a dimension to sketch.
 
     Attributes:
@@ -278,7 +278,7 @@ class AddDimensionInput(BaseModel):
     value: float = Field(description="Dimension value in mm or degrees")
 
 
-class AddRelationInput(BaseModel):
+class AddRelationInput(CompatInput):
     """Input schema for adding a geometric relation.
 
     Attributes:
@@ -1060,7 +1060,9 @@ async def register_sketching_tools(
         Returns:
             dict[str, Any]: The parabola ID, input coordinates and length in mm.
         """
-        points = normalize_input(input_data, AddParabolaInput).model_dump()
+        points = normalize_input(input_data, AddParabolaInput).model_dump(
+            include=set(AddParabolaInput.model_fields)
+        )
         result = await adapter.add_parabola(**points)
         require_success(result, context="Failed to add parabola")
         return {

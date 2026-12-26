@@ -15,7 +15,6 @@ from solidworks_mcp.adapters.mock_adapter import MockSolidWorksAdapter
 from solidworks_mcp.config import (
     AdapterType,
     DeploymentMode,
-    SecurityLevel,
     SolidWorksMCPConfig,
 )
 from solidworks_mcp.tools.modeling import (
@@ -604,6 +603,12 @@ class TestModelingTools:
 
         extrusion = CreateExtrusionInput(sketch_name="S1", depth=5, reverse=True)
         assert extrusion.reverse_direction is True
+
+        # The cut took `reverse` too, and ignored it.
+        assert CreateCutExtrudeInput(depth=5, reverse=True).reverse_direction is True
+        cut = CreateCutExtrudeInput(depth=5, reverse=False, reverse_direction=True)
+        assert cut.reverse_direction is False
+        assert CreateCutExtrudeInput(depth=5, reverse_direction=True).reverse_direction
 
         with pytest.raises(ValueError):
             CreateRevolveInput(sketch_name="S1", axis_entity="Axis", angle=0)
@@ -1949,7 +1954,6 @@ def _make_config():
 
     return SolidWorksMCPConfig(
         deployment_mode=DeploymentMode.LOCAL,
-        security_level=SecurityLevel.MINIMAL,
         adapter_type=AdapterType.MOCK,
         mock_solidworks=True,
     )

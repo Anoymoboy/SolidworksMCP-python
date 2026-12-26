@@ -63,6 +63,15 @@ class ErrorRule:
 
 DEFAULT_RULES: tuple[ErrorRule, ...] = (
     ErrorRule(
+        error_type="rate_limited",
+        hint=(
+            "Wait a minute, then repeat the call. "
+            "SOLIDWORKS_MCP_RATE_LIMIT_PER_MINUTE sets the limit and "
+            "SOLIDWORKS_MCP_ENABLE_RATE_LIMITING=false turns it off."
+        ),
+        patterns=(r"^rate limit reached:",),
+    ),
+    ErrorRule(
         error_type="routing_unavailable",
         patterns=("SOLIDWORKS Routing is not running",),
         hint="In Tools > Add-Ins, tick SOLIDWORKS Routing and Start Up, then restart SolidWorks.",
@@ -312,6 +321,14 @@ DEFAULT_RULES: tuple[ErrorRule, ...] = (
             "end_condition 'ThroughAll' rather than retrying as is."
         ),
         patterns=(r"built no feature",),
+    ),
+    ErrorRule(
+        error_type=INVALID_INPUT,
+        hint=(
+            "Give a .swp saved by the SolidWorks VBA editor (Tools > Macro > "
+            "New or Edit), or do the steps with this server's tools instead."
+        ),
+        patterns=(r"is not a binary SolidWorks macro",),
     ),
     ErrorRule(
         error_type="not_found",

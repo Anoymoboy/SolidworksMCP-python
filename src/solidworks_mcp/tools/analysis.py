@@ -125,6 +125,8 @@ class InterferenceCheckInput(CompatInput):
         tolerance (float): The tolerance value.
     """
 
+    adapter_extras = frozenset({"coincident", "include_multibody", "ignore_hidden"})
+
     assembly_path: str | None = Field(default=None, description="Assembly path alias")
     check_all_components: bool = Field(
         default=False, description="Check all components alias"

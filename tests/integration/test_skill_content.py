@@ -90,6 +90,8 @@ _RESPONSE_KEYS = {
     "global_variable",
     # part features: the measured change
     "volume_delta_mm3",
+    # every tool: input fields the tool does not have
+    "ignored_fields",
     # other tools
     "area_m2",
     "center_mm",

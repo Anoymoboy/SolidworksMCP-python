@@ -110,7 +110,7 @@ from .solidworks import (
     bitmap,
 )
 from .solidworks.app_preferences import AppPreferencesMixin
-from .solidworks.dialog_watch import DialogWatch
+from .solidworks.dialog_watch import DialogWatch, note_closed_dialog
 from .solidworks.dialog_watch import timeout_seconds as dialog_timeout_seconds
 from .solidworks.features import _null_callout, _select_feature_by_name
 from .solidworks.io import _byref_int
@@ -607,7 +607,8 @@ class _ComSessionCoordinator:
         5. Suppress interactive dialogs for automation.
 
         On any failure the adapter state is cleaned up (``swApp`` set to
-        ``None``, COM apartment uninitialised) before re-raising.
+        ``None``, COM apartment uninitialised) before re-raising, and the next
+        operation on this thread tries once to attach to a running SolidWorks.
 
         Raises:
             SolidWorksMCPError: Wraps any underlying COM or timeout error.
@@ -621,8 +622,10 @@ class _ComSessionCoordinator:
             await self.wait_for_server_ready(app)
             app.Visible = not _headless_requested()
             self.set_automation_preferences(app, interactive=False)
+            self._adapter._reattach_thread_id = None
         except Exception as exc:
             self._adapter.swApp = None
+            self._adapter._reattach_thread_id = threading.get_ident()
             self.uninitialize_com_apartment()
             raise SolidWorksMCPError(f"Failed to connect to SolidWorks: {exc}") from exc
 
@@ -650,6 +653,7 @@ class _ComSessionCoordinator:
             self._adapter.currentSketchManager = None
             self._adapter._reset_sketch_entity_registry()
             self._adapter.swApp = None
+            self._adapter._reattach_thread_id = None
         finally:
             self.uninitialize_com_apartment()
 
@@ -2131,6 +2135,9 @@ class PyWin32Adapter(
         self._com_initialized = False
         # Thread that initialised the COM apartment (see _handle_com_operation).
         self._com_thread_id: int | None = None
+        # Set while SolidWorks is lost: the thread that may attach to it again
+        # (see _reattach_lost_session).
+        self._reattach_thread_id: int | None = None
 
         # COM constants (equivalent to SolidWorks API constants)
         self.constants = {
@@ -2249,7 +2256,26 @@ class PyWin32Adapter(
                                 await adapter.connect()
                             ```
         """
-        return self.swApp is not None
+        return self.swApp is not None or self._reattach_lost_session()
+
+    def _reattach_lost_session(self) -> bool:
+        """Attach to a running SolidWorks after a failed connect or restart.
+
+        One try, on the thread COM belongs to, and only to a SolidWorks that
+        already runs: it never starts one. Does nothing before the first
+        ``connect()`` or after ``disconnect()``.
+
+        Returns:
+            bool: True when a live SolidWorks was bound.
+        """
+        if self._reattach_thread_id != threading.get_ident():
+            return False
+        self._session_coordinator.initialize_com_apartment()
+        if not self._session_coordinator.reattach():
+            return False
+        self._reattach_thread_id = None
+        logger.info("Attached to the running SolidWorks")
+        return True
 
     async def health_check(self) -> AdapterHealth:
         """Get adapter health status.
@@ -2343,6 +2369,16 @@ class PyWin32Adapter(
                 ),
                 execution_time=0.0,
             )
+        if (
+            self.swApp is None
+            and self._reattach_thread_id is not None
+            and not self.is_connected()
+        ):
+            return AdapterResult(
+                status=AdapterResultStatus.ERROR,
+                error="Not connected to SolidWorks",
+                execution_time=0.0,
+            )
         start_time = time.time()
         watch = self._dialog_watch()
 
@@ -2352,7 +2388,7 @@ class PyWin32Adapter(
             )
             execution_time = time.time() - start_time
             self.update_metrics(execution_time, True)
-            note = watch.report(operation_name) if watch else ""
+            note = self._dialog_report(watch, operation_name)
             if note:
                 logger.warning(note)
             return AdapterResult(
@@ -2370,8 +2406,8 @@ class PyWin32Adapter(
             # with no way to see where it came from.
             logger.exception("COM operation {} failed", operation_name)
             error = f"COM error in {operation_name}: {e}"
-            if watch and watch.closed:
-                error += " " + watch.report(operation_name)
+            if note := self._dialog_report(watch, operation_name):
+                error += " " + note
             if _com_hresult(e) in _DISCONNECT_HRESULTS:
                 error += " " + self._recover_from_disconnect()
             return AdapterResult(
@@ -2389,8 +2425,8 @@ class PyWin32Adapter(
             else:
                 logger.exception("Operation {} failed", operation_name)
             error = f"Error in {operation_name}: {e}"
-            if watch and watch.closed:
-                error += " " + watch.report(operation_name)
+            if note := self._dialog_report(watch, operation_name):
+                error += " " + note
             # A crash mid-call is often swallowed by an ``_attempt`` and
             # surfaces as "returned nothing"; ask SolidWorks whether it is
             # still there so the error says it stopped.
@@ -2411,6 +2447,20 @@ class PyWin32Adapter(
             return None
         timeout = dialog_timeout_seconds()
         return DialogWatch(timeout) if timeout > 0 else None
+
+    @staticmethod
+    def _dialog_report(watch: DialogWatch | None, operation_name: str) -> str:
+        """The sentence on dialogs closed during the call ('' if none).
+
+        A closed question is also kept for the tool's reply: a tool that makes
+        several calls, or that passes on only ``data``, would drop it.
+        """
+        if watch is None:
+            return ""
+        note = watch.report(operation_name)
+        if any(not dialog.is_notice for dialog, _ in watch.closed):
+            note_closed_dialog(note)
+        return note
 
     def _call_watched(
         self,
@@ -3209,6 +3259,18 @@ class PyWin32Adapter(
             return AdapterResult(
                 status=AdapterResultStatus.ERROR,
                 error=f"Macro file not found: {macro_path}",
+            )
+        with open(macro_path, "rb") as macro_file:
+            binary = macro_file.read(len(_OLE2_MAGIC)) == _OLE2_MAGIC
+        if not binary:
+            # RunMacro2 stops on a modal "Cannot open" dialog for a text .swp.
+            return AdapterResult(
+                status=AdapterResultStatus.ERROR,
+                error=(
+                    f"{macro_path} is not a binary SolidWorks macro (it is text "
+                    "or another file type), so it was not run. Open the source "
+                    "in the SolidWorks VBA editor and save it as a .swp."
+                ),
             )
 
         def _run() -> dict[str, Any]:

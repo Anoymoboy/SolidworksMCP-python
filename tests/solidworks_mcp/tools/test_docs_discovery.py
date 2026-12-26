@@ -20,7 +20,6 @@ from pydantic import BaseModel
 from solidworks_mcp.config import (
     AdapterType,
     DeploymentMode,
-    SecurityLevel,
     SolidWorksMCPConfig,
 )
 from solidworks_mcp.server import SolidWorksMCPServer
@@ -183,7 +182,6 @@ async def real_server() -> AsyncGenerator[SolidWorksMCPServer]:
     config = SolidWorksMCPConfig(
         adapter_type=AdapterType.PYWIN32,
         deployment_mode=DeploymentMode.LOCAL,
-        security_level=SecurityLevel.MINIMAL,
     )
     server = SolidWorksMCPServer(config)
     await server.setup()

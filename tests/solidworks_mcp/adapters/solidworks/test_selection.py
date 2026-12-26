@@ -996,6 +996,7 @@ class TestPyWin32AdapterAdditionalCoverage:
             await adapter.connect()
         # Restore so the adapter is usable for the COM-error branch test below.
         adapter._session_coordinator.initialize_com_apartment = MagicMock()
+        adapter.swApp = MagicMock()  # else the call looks for a real SolidWorks
 
         monkeypatch.setattr(
             "solidworks_mcp.adapters.pywin32_adapter.pywintypes",

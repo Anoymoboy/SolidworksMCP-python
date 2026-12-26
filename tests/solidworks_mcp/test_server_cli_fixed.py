@@ -41,7 +41,7 @@ def _make_config() -> SimpleNamespace:
         debug=False,
         log_level="INFO",
         mock_solidworks=False,
-        security_level="minimal",
+        unknown_settings=lambda: ["Setting x is not used."],
     )
 
 
@@ -78,6 +78,29 @@ def test_run_overrides_config_and_starts_server(
     assert cfg.mock_solidworks is True
     assert _FakeServer.start_calls == 1
     assert _FakeServer.stop_calls == 1
+
+
+def test_run_keeps_the_configured_host_and_port(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Without --host/--port the settings stand."""
+    from typer.testing import CliRunner
+
+    import solidworks_mcp.server as server_module
+
+    cfg = _make_config()
+    cfg.host, cfg.port = "0.0.0.0", 9321
+    _FakeServer.fail_with = None
+    monkeypatch.setattr(server_cli_fixed, "load_config", lambda _path: cfg)
+    monkeypatch.setattr(server_cli_fixed.utils, "setup_logging", lambda _cfg: None)
+    monkeypatch.setattr(server_module, "SolidWorksMCPServer", _FakeServer)
+    app = server_cli_fixed.typer.Typer()
+    app.command()(server_cli_fixed.run)
+
+    result = CliRunner().invoke(app, ["--mock"])
+
+    assert result.exit_code == 0
+    assert (cfg.host, cfg.port) == ("0.0.0.0", 9321)
 
 
 def test_run_handles_keyboard_interrupt(monkeypatch: pytest.MonkeyPatch) -> None:

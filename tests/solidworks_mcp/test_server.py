@@ -1,21 +1,25 @@
 """Tests for SolidWorks MCP Server and configuration."""
 
+import asyncio
 import os
+import socket
+import threading
 from argparse import Namespace
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, Mock, patch
 
+import httpx
 import pytest
+from fastmcp import Client
+from fastmcp.client.transports import StreamableHttpTransport
 
-from solidworks_mcp import security as security_module
 from solidworks_mcp.config import (
     AdapterType,
     DeploymentMode,
-    SecurityLevel,
     SolidWorksMCPConfig,
     load_config,
 )
-from solidworks_mcp.exceptions import SolidWorksMCPError
+from solidworks_mcp.exceptions import ConfigurationError, SolidWorksMCPError
 from solidworks_mcp.server import (
     MCPServerState,
     SolidWorksMCPServer,
@@ -23,16 +27,6 @@ from solidworks_mcp.server import (
     main,
     server_status,
 )
-
-
-@pytest.fixture(autouse=True)
-def isolate_runtime_security_enforcer():
-    """Prevent leaked global runtime security state from affecting server tests."""
-    security_module._security_enforcer = None
-    try:
-        yield
-    finally:
-        security_module._security_enforcer = None
 
 
 class TestSolidWorksMCPConfig:
@@ -43,7 +37,6 @@ class TestSolidWorksMCPConfig:
         config = SolidWorksMCPConfig()
 
         assert config.deployment_mode == DeploymentMode.LOCAL
-        assert config.security_level == SecurityLevel.STANDARD
         assert config.adapter_type == AdapterType.PYWIN32
         assert config.host == "127.0.0.1"
         assert config.port == 8000
@@ -78,7 +71,6 @@ class TestSolidWorksMCPConfig:
                 "SOLIDWORKS_MCP_PORT": "9000",
                 "SOLIDWORKS_MCP_LOG_LEVEL": "DEBUG",
                 "SOLIDWORKS_MCP_MOCK_SOLIDWORKS": "true",
-                "SOLIDWORKS_MCP_SECURITY_LEVEL": "strict",
             },
         ):
             config = SolidWorksMCPConfig.from_env()
@@ -86,7 +78,6 @@ class TestSolidWorksMCPConfig:
             assert config.port == 9000
             assert config.log_level == "DEBUG"
             assert config.mock_solidworks is True
-            assert config.security_level == SecurityLevel.STRICT
 
     def test_config_to_dict(self):
         """Test configuration serialization."""
@@ -120,7 +111,7 @@ class TestSolidWorksMCPConfig:
         assert config.mock_solidworks is True
 
     def test_config_testing_defaults_and_helpers(self):
-        """Test testing-mode defaults and helper config getters."""
+        """Test testing-mode defaults."""
         config = SolidWorksMCPConfig(
             testing=True,
             debug=True,
@@ -134,17 +125,7 @@ class TestSolidWorksMCPConfig:
         # model_post_init should force mock adapter defaults in testing mode.
         assert config.mock_solidworks is True
         assert config.adapter_type == AdapterType.MOCK
-
-        db_config = config.get_database_config()
-        assert db_config["url"] == config.database_url
-        assert db_config["echo"] is True
-
-        security_config = config.get_security_config()
-        assert security_config["api_key"] == "secret-value"
-        assert security_config["enable_cors"] is True
-        assert security_config["cors_origins"] == ["http://localhost:3000"]
-        assert security_config["allowed_hosts"] == ["localhost"]
-        assert security_config["rate_limit_per_minute"] == 120
+        assert "secret-value" not in repr(config)
 
     def test_from_env_with_env_file_overrides(self, temp_dir):
         """Test loading env file values and overriding with process env vars."""
@@ -320,7 +301,6 @@ class TestSolidWorksMCPServer:
         config_section = health["config"]
         assert "deployment_mode" in config_section
         assert "adapter_type" in config_section
-        assert "security_level" in config_section
         assert "platform" in config_section
 
         # Check state section
@@ -946,6 +926,45 @@ class TestServerToolEventLogging:
 
         server._log_tool_event(tool_name="t", phase="end", payload=None)
 
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("name", ["DB_LOGGING", "ENABLE_DB_LOGGING"])
+    async def test_a_real_tool_call_is_logged(self, name, tmp_path, monkeypatch):
+        """Nothing called _log_tool_event, so the documented switch recorded nothing."""
+        import sqlite3
+
+        database = tmp_path / "events.sqlite3"
+        monkeypatch.setenv(f"SOLIDWORKS_MCP_{name}", "true")
+        monkeypatch.setenv("SOLIDWORKS_MCP_DB_PATH", str(database))
+        monkeypatch.setenv("SOLIDWORKS_MCP_CONVERSATION_ID", "run-1")
+        server = SolidWorksMCPServer(SolidWorksMCPConfig(mock_solidworks=True))
+
+        @server.mcp.tool()
+        async def build(ok: bool) -> dict[str, str]:
+            return {"status": "success" if ok else "error"}
+
+        @server.mcp.tool()
+        async def broken() -> dict[str, str]:
+            raise ValueError("boom")
+
+        async with Client(server.mcp) as client:
+            await client.call_tool("build", {"ok": True})
+            await client.call_tool("build", {"ok": False}, raise_on_error=False)
+            await client.call_tool("broken", raise_on_error=False)
+
+        connection = sqlite3.connect(database)
+        rows = connection.execute(
+            "SELECT run_id, tool_name, phase FROM toolevent ORDER BY id"
+        ).fetchall()
+        connection.close()
+        assert rows == [
+            ("run-1", "build", "pre"),
+            ("run-1", "build", "post"),
+            ("run-1", "build", "pre"),
+            ("run-1", "build", "error"),
+            ("run-1", "broken", "pre"),
+            ("run-1", "broken", "error"),
+        ]
+
 
 @pytest.mark.asyncio
 async def test_start_marks_connected_on_success(mock_config):
@@ -965,8 +984,8 @@ async def test_start_marks_connected_on_success(mock_config):
 
 
 @pytest.mark.asyncio
-async def test_start_logs_mock_fallback_warning_when_connect_fails(mock_config):
-    """Covers connect-failure fallback warning branch in non-mock mode."""
+async def test_start_says_the_tools_fail_when_connect_fails(mock_config):
+    """The log used to promise a mock adapter that never took over."""
     server = SolidWorksMCPServer(mock_config)
     server.config.deployment_mode = DeploymentMode.LOCAL
     server.config.mock_solidworks = False
@@ -980,10 +999,9 @@ async def test_start_logs_mock_fallback_warning_when_connect_fails(mock_config):
     with patch("solidworks_mcp.server.logger.warning") as mock_warning:
         await server.start()
 
-    assert any(
-        "Continuing with mock adapter for testing" in str(call.args[0])
-        for call in mock_warning.call_args_list
-    )
+    text = " ".join(str(call.args[0]) for call in mock_warning.call_args_list)
+    assert "its tools return errors until it runs" in text
+    assert "mock" not in text
 
 
 def test_cli_applies_overrides_and_runs_with_loaded_config():
@@ -1016,6 +1034,90 @@ def test_cli_applies_overrides_and_runs_with_loaded_config():
     assert cfg.debug is True
     assert cfg.log_level == "DEBUG"
     assert cfg.mock_solidworks is True
+
+
+def test_cli_keeps_the_configured_host_and_port():
+    """Without --host/--port the options' defaults replaced the settings."""
+    from typer.testing import CliRunner
+
+    import solidworks_mcp.server as server_module
+
+    seen = []
+
+    async def _fake_run_with_config(config):
+        seen.append((config.host, config.port))
+
+    app = server_module.typer.Typer()
+    app.command()(server_module.cli)
+    settings = {"SOLIDWORKS_MCP_HOST": "0.0.0.0", "SOLIDWORKS_MCP_PORT": "9321"}
+    with patch.object(server_module, "_run_with_config", new=_fake_run_with_config):
+        for arguments in ([], ["--host", "127.0.0.1", "--port", "9400"]):
+            result = CliRunner().invoke(app, ["--mock", *arguments], env=settings)
+            assert result.exit_code == 0
+
+    assert seen == [("0.0.0.0", 9321), ("127.0.0.1", 9400)]
+
+
+@pytest.mark.asyncio
+async def test_main_keeps_the_configured_host_and_port():
+    """Same for the argparse entry point."""
+    seen = []
+
+    async def _fake_run_with_config(config):
+        seen.append((config.host, config.port))
+
+    cfg = SolidWorksMCPConfig(host="0.0.0.0", port=9321)
+    with (
+        patch("solidworks_mcp.server.sys.argv", ["server"]),
+        patch("solidworks_mcp.server.load_config", return_value=cfg),
+        patch("solidworks_mcp.server._run_with_config", new=_fake_run_with_config),
+    ):
+        await main()
+
+    assert seen == [("0.0.0.0", 9321)]
+
+
+@pytest.mark.parametrize("key", [None, "too-short"])
+def test_remote_mode_without_a_good_key_does_not_start(key):
+    """It exits with status 1 before an adapter exists, saying what to set."""
+    from typer.testing import CliRunner
+
+    import solidworks_mcp.server as server_module
+
+    app = server_module.typer.Typer()
+    app.command()(server_module.cli)
+    env = {"SOLIDWORKS_MCP_API_KEY": key, "SOLIDWORKS_MCP_API_KEYS": None}
+    with (
+        patch("solidworks_mcp.adapters.create_adapter") as create_adapter,
+        patch.object(server_module.logger, "error") as error,
+    ):
+        result = CliRunner().invoke(app, ["--mock", "--mode", "remote"], env=env)
+
+    assert result.exit_code == 1
+    create_adapter.assert_not_called()
+    text = " ".join(str(call.args[0]) for call in error.call_args_list)
+    assert "SOLIDWORKS_MCP_API_KEY" in text
+    assert "too-short" not in text
+
+
+@pytest.mark.asyncio
+async def test_settings_nothing_reads_are_logged(monkeypatch):
+    """A leftover or misspelled setting is named at start-up."""
+    import solidworks_mcp.server as server_module
+
+    monkeypatch.setenv("SOLIDWORKS_MCP_SECURITY_LEVEL", "strict")
+    fake = Mock(start=AsyncMock(), stop=AsyncMock())
+    with (
+        patch.object(server_module, "SolidWorksMCPServer", return_value=fake),
+        patch.object(server_module.utils, "setup_logging"),
+        patch.object(server_module.logger, "warning") as warning,
+    ):
+        await server_module._run_with_config(
+            SolidWorksMCPConfig.from_env().model_copy(update={"mock_solidworks": True})
+        )
+
+    text = " ".join(str(call.args[0]) for call in warning.call_args_list)
+    assert "SOLIDWORKS_MCP_SECURITY_LEVEL" in text
 
 
 def test_cli_main_delegates_to_typer_run():
@@ -1163,27 +1265,90 @@ class TestServerCoverage:
         server.server.run_stdio_async.assert_called_once()
 
     @pytest.mark.asyncio
-    async def test_start_http_server_awaits_coroutine(self):
-        """Lines 279-283 — _start_http_server awaits the coroutine run result."""
-        from solidworks_mcp.config import DeploymentMode, SolidWorksMCPConfig
-        from solidworks_mcp.server import SolidWorksMCPServer
+    @pytest.mark.parametrize("mode", [DeploymentMode.REMOTE, DeploymentMode.HYBRID])
+    async def test_http_clients_need_the_key(self, mode, tmp_path):
+        """A real listener: 401 without the key, tools with it, one thread.
 
-        cfg = SolidWorksMCPConfig(
-            mock_solidworks=True, deployment_mode=DeploymentMode.REMOTE
+        The old test replaced ``mcp.run`` with a fake, so it passed while every
+        real start failed with "Already running asyncio in this thread".
+        """
+        with socket.socket() as probe:
+            probe.bind(("127.0.0.1", 0))
+            port = probe.getsockname()[1]
+        key = "loopback-key-0123456789"
+        server = SolidWorksMCPServer(
+            SolidWorksMCPConfig(
+                mock_solidworks=True,
+                deployment_mode=mode,
+                port=port,
+                api_key=key,
+                allowed_hosts=["cad-pc"],
+                data_dir=tmp_path,
+            )
         )
-        server = SolidWorksMCPServer(cfg)
         await server.setup()
+        threads = []
 
-        ran = []
+        @server.mcp.tool()
+        async def which_thread() -> dict[str, str]:
+            threads.append(threading.get_ident())
+            return {"status": "success"}
 
-        async def fake_run(**kwargs):
-            """Test fake run."""
+        url = f"http://127.0.0.1:{port}/mcp"
+        right = {"Authorization": f"Bearer {key}"}
+        running = asyncio.create_task(server.start())
+        try:
+            async with httpx.AsyncClient() as http:
+                while True:
+                    if running.done():
+                        running.result()  # raises what stopped the server
+                    try:
+                        no_key = await http.post(url, json={})
+                        break
+                    except httpx.ConnectError:
+                        await asyncio.sleep(0.05)
+                wrong_key = await http.post(
+                    url, json={}, headers={"Authorization": "Bearer wrong"}
+                )
+                other_host = await http.post(
+                    url, json={}, headers={**right, "Host": "evil.example"}
+                )
+                own_host = await http.post(
+                    url, json={}, headers={**right, "Host": f"cad-pc:{port}"}
+                )
+                web_page = await http.post(
+                    url, json={}, headers={**right, "Origin": "http://evil.example"}
+                )
+            async with Client(StreamableHttpTransport(url, headers=right)) as client:
+                made = await client.call_tool(
+                    "create_part", {"input_data": {"name": "Block"}}
+                )
+                await client.call_tool("which_thread")
+        finally:
+            running.cancel()
+            await asyncio.gather(running, return_exceptions=True)
+            await server.stop()
 
-            ran.append(kwargs)
+        assert (no_key.status_code, wrong_key.status_code) == (401, 401)
+        assert other_host.status_code == 421
+        assert own_host.status_code not in (401, 421)
+        assert web_page.status_code == 403
+        assert made.structured_content["status"] == "success"
+        # SolidWorks answers only on the thread that connected to it.
+        assert threads == [threading.get_ident()]
 
-        server.mcp.run = lambda **kwargs: fake_run(**kwargs)
-        await server._start_http_server()
-        assert ran
+    @pytest.mark.asyncio
+    async def test_the_http_server_refuses_to_run_without_a_key_check(self):
+        """Even if the security set-up was skipped."""
+        server = SolidWorksMCPServer(
+            SolidWorksMCPConfig(
+                mock_solidworks=True, deployment_mode=DeploymentMode.REMOTE
+            )
+        )
+        server.mcp.run_async = AsyncMock()
+        with pytest.raises(ConfigurationError, match="without a key"):
+            await server._start_http_server()
+        server.mcp.run_async.assert_not_called()
 
     @pytest.mark.asyncio
     async def test_start_logs_connection_error_in_mock_mode(self):

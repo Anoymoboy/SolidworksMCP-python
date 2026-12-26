@@ -13,6 +13,8 @@ from solidworks_mcp.adapters.solidworks.dialog_watch import (
     Dialog,
     DialogWatch,
     close_dialog,
+    collect_closed_dialogs,
+    note_closed_dialog,
     solidworks_dialogs,
     timeout_seconds,
 )
@@ -79,6 +81,17 @@ def _win32(gui: _Gui):
         GetModuleFileNameEx=lambda handle, module: paths[handle],
     )
     return gui, process, SimpleNamespace(OpenProcess=open_process)
+
+
+def test_closed_dialogs_belong_to_the_running_call() -> None:
+    note_closed_dialog("outside a call")  # nobody to tell
+    with collect_closed_dialogs() as outer:
+        note_closed_dialog("one")
+        with collect_closed_dialogs() as inner:
+            note_closed_dialog("two")
+        note_closed_dialog("three")
+    note_closed_dialog("after")
+    assert (outer, inner) == (["one", "three"], ["two"])
 
 
 def test_only_modal_solidworks_dialogs_are_found() -> None:

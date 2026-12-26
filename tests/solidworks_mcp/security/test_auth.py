@@ -6,204 +6,104 @@ from types import SimpleNamespace
 
 import pytest
 
-from solidworks_mcp.security import auth as auth_mod
-from solidworks_mcp.security import cors as cors_mod
+from solidworks_mcp.config import DeploymentMode, SolidWorksMCPConfig
+from solidworks_mcp.exceptions import ConfigurationError
 from solidworks_mcp.security import setup_security
-from solidworks_mcp.security.auth import require_auth, setup_authentication
+from solidworks_mcp.security.auth import (
+    ApiKeyVerifier,
+    configured_api_keys,
+    setup_authentication,
+    validate_api_key,
+)
+from solidworks_mcp.security.rate_limiting import RateLimitMiddleware
+
+KEY = "first-key-0123456789"
+OTHER = "second-key-0123456789"
+
+
+class _Mcp(SimpleNamespace):
+    """The parts of FastMCP the security set-up touches."""
+
+    def __init__(self) -> None:
+        super().__init__(auth=None, middleware=[])
+
+    def add_middleware(self, middleware: object) -> None:
+        self.middleware.append(middleware)
+
+
+def _remote(**settings: object) -> SolidWorksMCPConfig:
+    return SolidWorksMCPConfig(deployment_mode=DeploymentMode.REMOTE, **settings)
+
+
+def test_validate_api_key() -> None:
+    assert validate_api_key("k", "k") is True
+    assert validate_api_key("", "k") is False
+    assert validate_api_key("k", "") is False
+    assert validate_api_key("k\u00e9", "k") is False  # no TypeError
+
+
+def test_configured_keys_come_from_both_settings() -> None:
+    config = _remote(api_key=f" {KEY} ", api_keys=[OTHER, "  "])
+    assert configured_api_keys(config) == [KEY, OTHER]
 
 
 @pytest.mark.asyncio
-async def test_security_setup_branches_and_auth_helpers(monkeypatch):
-    # Minimal security: early return
-    """Test security setup branches and auth helpers."""
-    minimal_cfg = SimpleNamespace(security_level="minimal")
+async def test_only_a_configured_key_is_accepted() -> None:
+    verifier = ApiKeyVerifier([KEY, OTHER])
 
-    class _Level:
-        """Test suite for Level."""
+    first = await verifier.verify_token(KEY)
+    second = await verifier.verify_token(OTHER)
 
-        MINIMAL = "minimal"
-        STANDARD = "standard"
-        STRICT = "strict"
-
-    monkeypatch.setitem(
-        __import__("sys").modules,
-        "solidworks_mcp.config",
-        SimpleNamespace(SecurityLevel=_Level),
-    )
-
-    await setup_security(object(), minimal_cfg)
-
-    calls = {"auth": 0, "cors": 0, "rate": 0}
-    monkeypatch.setattr(
-        "solidworks_mcp.security.setup_authentication",
-        lambda *_: calls.__setitem__("auth", calls["auth"] + 1),
-    )
-    monkeypatch.setattr(
-        "solidworks_mcp.security.setup_cors",
-        lambda *_: calls.__setitem__("cors", calls["cors"] + 1),
-    )
-    monkeypatch.setattr(
-        "solidworks_mcp.security.setup_rate_limiting",
-        lambda *_: calls.__setitem__("rate", calls["rate"] + 1),
-    )
-
-    strict_cfg = SimpleNamespace(
-        security_level="strict",
-        api_key="abc",
-        enable_cors=True,
-        enable_rate_limiting=True,
-    )
-    await setup_security(object(), strict_cfg)
-    assert calls == {"auth": 1, "cors": 1, "rate": 1}
-
-    # auth and cors placeholders
-    assert auth_mod.validate_api_key("k", "k") is True
-    assert auth_mod.validate_api_key("", "k") is False
-    auth_mod.setup_authentication(object(), object())
-    cors_mod.setup_cors(object(), object())
-
-    @auth_mod.require_auth(object())
-    async def _inner(v):
-        """Test helper for inner."""
-        return v + 1
-
-    assert await _inner(1) == 2
+    assert first is not None and first.client_id == "api-key-1"
+    assert second is not None and second.client_id == "api-key-2"
+    for wrong in ("", "nope", KEY[:-1], KEY + "x", KEY.upper()):
+        assert await verifier.verify_token(wrong) is None
 
 
-class _PayloadWithModelDump:
-    """Test payload with model dump."""
+@pytest.mark.parametrize("mode", [DeploymentMode.REMOTE, DeploymentMode.HYBRID])
+@pytest.mark.parametrize("host", ["127.0.0.1", "0.0.0.0"])
+def test_http_without_a_key_is_refused(mode, host) -> None:
+    """Also on localhost: any program there could otherwise run macros."""
+    config = SolidWorksMCPConfig(deployment_mode=mode, host=host)
+    mcp = _Mcp()
 
-    def __init__(self, api_key: str):
-        """Test init."""
+    with pytest.raises(ConfigurationError) as info:
+        setup_authentication(mcp, config)
 
-        self._api_key = api_key
-
-    def model_dump(self) -> dict[str, str]:
-        """Test model dump."""
-
-        return {"api_key": self._api_key}
+    assert f"in {mode.value} mode without an API key" in str(info.value)
+    assert "Set SOLIDWORKS_MCP_API_KEY" in str(info.value)
+    assert mcp.auth is None
 
 
-class _FakeSecret:
-    """Test fake secret."""
+@pytest.mark.parametrize(
+    "settings",
+    [
+        {"api_key": "fifteen-letters"},
+        {"api_key": KEY, "api_keys": ["short"]},
+        {"api_key": "sixteen-letters\u00e9"},
+    ],
+)
+def test_a_weak_key_is_refused_without_repeating_it(settings) -> None:
+    with pytest.raises(ConfigurationError, match="too short") as info:
+        setup_authentication(_Mcp(), _remote(**settings))
 
-    def __init__(self, value: str):
-        """Test init."""
-
-        self._value = value
-
-    def get_secret_value(self) -> str:
-        """Test get secret value."""
-
-        return self._value
+    assert "fifteen-letters" not in str(info.value)
 
 
 @pytest.mark.asyncio
-async def test_setup_authentication_sets_none_mode_and_handles_plain_object() -> None:
-    """Test setup authentication sets none mode and handles plain object."""
+async def test_remote_mode_gets_the_key_check_and_the_rate_limit() -> None:
+    mcp = _Mcp()
+    await setup_security(mcp, _remote(api_key=KEY))
+    assert isinstance(mcp.auth, ApiKeyVerifier)
+    assert [type(m) for m in mcp.middleware] == [RateLimitMiddleware]
 
-    mcp = SimpleNamespace()
-    cfg_none = SimpleNamespace(api_key=None, api_keys=[], api_key_required=False)
-    setup_authentication(mcp, cfg_none)
-    assert mcp._security_auth_enabled is True
-    assert mcp._security_auth_mode == "none"
-
-    # object() cannot receive attributes; function should safely no-op.
-    setup_authentication(object(), cfg_none)
+    mcp = _Mcp()
+    await setup_security(mcp, _remote(api_key=KEY, enable_rate_limiting=False))
+    assert mcp.auth is not None and mcp.middleware == []
 
 
 @pytest.mark.asyncio
-async def test_require_auth_minimal_security_bypasses_key_checks() -> None:
-    """Test require auth minimal security bypasses key checks."""
-
-    cfg = SimpleNamespace(security_level="minimal", api_key_required=True, api_key="x")
-
-    @require_auth(cfg)
-    async def _endpoint(input_data):
-        """Test endpoint."""
-
-        return {"ok": input_data}
-
-    result = await _endpoint(input_data={})
-    assert result["ok"] == {}
-
-
-@pytest.mark.asyncio
-async def test_require_auth_no_key_config_bypasses() -> None:
-    """Test require auth no key config bypasses."""
-
-    cfg = SimpleNamespace(
-        security_level="strict",
-        api_key_required=False,
-        api_key=None,
-        api_keys=[],
-    )
-
-    @require_auth(cfg)
-    async def _endpoint(input_data):
-        """Test endpoint."""
-
-        return "allowed"
-
-    assert await _endpoint(input_data={}) == "allowed"
-
-
-@pytest.mark.asyncio
-async def test_require_auth_accepts_model_dump_payload_and_secret_api_key() -> None:
-    """Test require auth accepts model dump payload and secret api key."""
-
-    cfg = SimpleNamespace(
-        security_level="strict",
-        api_key_required=True,
-        api_key=_FakeSecret("secret-1"),
-        api_keys=[],
-    )
-
-    @require_auth(cfg)
-    async def _endpoint(input_data):
-        """Test endpoint."""
-
-        return "ok"
-
-    assert await _endpoint(input_data=_PayloadWithModelDump("secret-1")) == "ok"
-
-
-@pytest.mark.asyncio
-async def test_require_auth_uses_first_api_keys_entry_when_primary_missing() -> None:
-    """Test require auth uses first api keys entry when primary missing."""
-
-    cfg = SimpleNamespace(
-        security_level="strict",
-        api_key_required=True,
-        api_key=None,
-        api_keys=["k-first", "k-second"],
-    )
-
-    @require_auth(cfg)
-    async def _endpoint(input_data):
-        """Test endpoint."""
-
-        return "ok"
-
-    assert await _endpoint(input_data={"api_key": "k-first"}) == "ok"
-
-
-@pytest.mark.asyncio
-async def test_require_auth_rejects_invalid_key_from_positional_payload() -> None:
-    """Test require auth rejects invalid key from positional payload."""
-
-    cfg = SimpleNamespace(
-        security_level="strict",
-        api_key_required=True,
-        api_key="expected",
-        api_keys=[],
-    )
-
-    @require_auth(cfg)
-    async def _endpoint(input_data):
-        """Test endpoint."""
-
-        return "never"
-
-    with pytest.raises(RuntimeError, match="authentication failed"):
-        await _endpoint({"api_key": "wrong"})
+async def test_local_mode_needs_no_key() -> None:
+    mcp = _Mcp()
+    await setup_security(mcp, SolidWorksMCPConfig())
+    assert mcp.auth is None and mcp.middleware == []

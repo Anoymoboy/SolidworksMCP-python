@@ -31,14 +31,16 @@ def run(
         show_default=False,
     ),
     host: str = typer.Option(
-        "localhost",
+        None,
         "--host",
-        help="Server host for remote mode",
+        help="Server host for remote mode [default: 127.0.0.1]",
+        show_default=False,
     ),
     port: int = typer.Option(
-        8000,
+        None,
         "--port",
-        help="Server port for remote mode",
+        help="Server port for remote mode [default: 8000]",
+        show_default=False,
     ),
     debug: bool = typer.Option(
         False,
@@ -60,10 +62,8 @@ def run(
         mode (str): The mode value. Defaults to typer.Option(         None,         "--
                     mode",         help="Deployment mode (local/remote/hybrid)",
                     show_default=False,     ).
-        host (str): The host value. Defaults to typer.Option(         "localhost",         "
-                    --host",         help="Server host for remote mode",     ).
-        port (int): The port value. Defaults to typer.Option(         8000,         "--
-                    port",         help="Server port for remote mode",     ).
+        host (str): The host value. Defaults to the configured host.
+        port (int): The port value. Defaults to the configured port.
         debug (bool): The debug value. Defaults to typer.Option(         False,         "--
                       debug",         help="Enable debug mode",     ).
         mock (bool): The mock value. Defaults to typer.Option(         False,         "--
@@ -98,7 +98,8 @@ def run(
     logger.info(f"Platform: {platform.system()}")
     logger.info(f"Python version: {sys.version}")
     logger.info(f"Deployment mode: {loaded_config.deployment_mode}")
-    logger.info(f"Security level: {loaded_config.security_level}")
+    for note in loaded_config.unknown_settings():
+        logger.warning(note)
 
     # Create and start server
     from .server import SolidWorksMCPServer

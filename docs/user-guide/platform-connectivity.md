@@ -19,10 +19,16 @@ This guide explains how to run SolidWorks MCP when your day-to-day workflow is L
 
 ## Start Server on Windows Host
 
+Remote mode needs a key, which every client sends. Without one (or with one shorter than 16 characters) the server says how to set it and stops.
+
 === "Windows (PowerShell)"
     ```powershell
+    $env:SOLIDWORKS_MCP_API_KEY = .\.venv\Scripts\python.exe -c "import secrets; print(secrets.token_urlsafe(32))"
+    $env:SOLIDWORKS_MCP_API_KEY   # shows the key: the client needs it
     .\.venv\Scripts\python.exe -m solidworks_mcp.server --mode remote --host 0.0.0.0 --port 8000
     ```
+
+The variable lasts as long as that PowerShell window. Allow the port in the Windows firewall for the network the client is on.
 
 For local use on the Windows machine itself, clients start the server over stdio instead. Run `.\install.ps1`, and its setup step connects your clients (see the [Installation guide](../getting-started/installation.md)). Open SolidWorks before a client starts the server.
 
@@ -32,7 +38,25 @@ For local use on the Windows machine itself, clients start the server over stdio
 
 ## Connect From Linux / WSL Client
 
-Remote clients (including Linux/WSL machines) can connect to the Windows host running the MCP server in remote mode using the server's IP address and port.
+Remote clients (including Linux/WSL machines) connect to `http://<windows-host-ip>:8000/mcp` and send the key with every request, as the header `Authorization: Bearer <key>`. For Claude Code:
+
+```bash
+claude mcp add --transport http --scope user solidworks http://<windows-host-ip>:8000/mcp --header "Authorization: Bearer <key>"
+```
+
+| Reply | Cause |
+| --- | --- |
+| 401 | The key is missing or wrong. |
+| 404 | The address does not end in `/mcp`. |
+| 421 | The client used a host name the server does not know. Start it with `SOLIDWORKS_MCP_ALLOWED_HOSTS=<name>` (several with commas), or use the IP address. |
+| `rate_limited` | More than 60 tool calls in a minute. Raise `SOLIDWORKS_MCP_RATE_LIMIT_PER_MINUTE`. |
+
+!!! warning "Trusted networks only"
+    Anyone with the key can use every tool: run macros, and read, write and
+    delete files as the Windows user the server runs as. The connection is plain
+    HTTP, so the key can be read on the way. Don't open the port to the internet.
+    [Security Architecture](architecture.md#4-security-architecture) lists what
+    the server checks and how to leave tools out.
 
 ## Verify SolidWorks Is Actually Reachable
 

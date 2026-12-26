@@ -2729,12 +2729,19 @@ class TestPyWin32AdapterBranches:
     async def test_execute_macro_success_with_macro_file_alias(
         self, monkeypatch, tmp_path
     ) -> None:
-        """execute_macro should accept macro_file alias and parse module name from file."""
+        """execute_macro should accept macro_file alias and name the module.
+
+        The file used to hold text, which SolidWorks cannot run as a .swp.
+        """
         adapter = self._build_adapter(monkeypatch)
         adapter.swApp = SimpleNamespace(RunMacro2=Mock(return_value=(True, 0)))
+        monkeypatch.setattr(
+            "solidworks_mcp.adapters.pywin32_adapter._parse_vb_module_name",
+            lambda _path: "MyMacroModule",
+        )
 
         macro_file = tmp_path / "my_macro.swp"
-        macro_file.write_text('Attribute VB_Name = "MyMacroModule"\n', encoding="utf-8")
+        macro_file.write_bytes(b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1rest")
 
         result = await adapter.execute_macro(
             {
@@ -2752,6 +2759,26 @@ class TestPyWin32AdapterBranches:
         # 5th arg is the ByRef Long retval out-param (VARIANT on Windows,
         # plain int on the mocked CI path).
         assert len(call.args) == 5
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("name", ["plain.swp", "plain.swb", "empty.swp"])
+    async def test_execute_macro_refuses_a_text_file(
+        self, monkeypatch, tmp_path, name
+    ) -> None:
+        """Only the extension was checked, so text reached RunMacro2."""
+        from solidworks_mcp.tools.error_classifier import ErrorClassifier
+
+        adapter = self._build_adapter(monkeypatch)
+        adapter.swApp = SimpleNamespace(RunMacro2=Mock(return_value=(True, 0)))
+        macro_file = tmp_path / name
+        macro_file.write_text("" if "empty" in name else "Sub main()\nEnd Sub\n")
+
+        result = await adapter.execute_macro({"macro_path": str(macro_file)})
+
+        assert "is not a binary SolidWorks macro" in result.error
+        assert "was not run" in result.error
+        adapter.swApp.RunMacro2.assert_not_called()
+        assert ErrorClassifier().classify(result.error).error_type == "invalid_input"
 
     @pytest.mark.asyncio
     async def test_export_file_stl_errors_when_extension_missing(

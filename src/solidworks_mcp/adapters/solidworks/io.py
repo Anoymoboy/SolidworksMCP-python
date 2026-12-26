@@ -1741,7 +1741,9 @@ class SolidWorksIOMixin:
         """
         adapter = self._adapter(self)
         active_model = (
-            getattr(adapter.swApp, "ActiveDoc", None) if adapter.swApp else None
+            getattr(adapter.swApp, "ActiveDoc", None)
+            if adapter.is_connected()
+            else None
         )
         if active_model is not None:
             doc_type = adapter._get_attr_or_call(active_model, "GetType")

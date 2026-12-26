@@ -82,19 +82,25 @@ This path does not control the real SolidWorks desktop app.
 
 ### Option C: Linux / WSL client + Windows host
 
-1. Start the MCP server on the Windows host:
+1. On the Windows host, make a key and start the MCP server with it. The server does not start in remote mode without one.
 
 ```powershell
+$env:SOLIDWORKS_MCP_API_KEY = .\.venv\Scripts\python.exe -c "import secrets; print(secrets.token_urlsafe(32))"
+$env:SOLIDWORKS_MCP_API_KEY   # shows the key: the client needs it
 .\.venv\Scripts\python.exe -m solidworks_mcp.server --mode remote --host 0.0.0.0 --port 8000
 ```
 
 1. On the Linux / WSL side, add the remote server:
 
 ```bash
-claude mcp add --transport http --scope project solidworks http://YOUR-WINDOWS-IP:8000
+claude mcp add --transport http --scope user solidworks http://YOUR-WINDOWS-IP:8000/mcp --header "Authorization: Bearer YOUR-KEY"
 ```
 
-Replace `YOUR-WINDOWS-IP` with the actual IP address of the Windows machine.
+Replace `YOUR-WINDOWS-IP` with the actual IP address of the Windows machine and `YOUR-KEY` with the key. User scope keeps the key out of the project's `.mcp.json`, which is often shared. To address the PC by name instead of IP, start the server with `SOLIDWORKS_MCP_ALLOWED_HOSTS` set to that name.
+
+!!! warning "Who can use it"
+    Anyone with the key can run every tool, macros and file writes included, and
+    the connection is not encrypted. Use it on a network you trust.
 
 !!! info "Screenshot to add"
     Capture the terminal right after `claude mcp add ...` succeeds.
@@ -205,6 +211,9 @@ Check these items:
 
 - The Windows machine is running the remote MCP server.
 - The Windows firewall allows the chosen port.
+- The address ends in `/mcp`.
+- Status 401: the key is missing or differs from `SOLIDWORKS_MCP_API_KEY` on the Windows machine.
+- Status 421: you used a host name the server does not know; set `SOLIDWORKS_MCP_ALLOWED_HOSTS`.
 - You used the correct Windows IP address.
 - You did not leave `localhost` in the command when Claude Code is running on a different machine.
 
@@ -245,11 +254,14 @@ A typical remote HTTP example looks like this:
   "mcpServers": {
     "solidworks": {
       "type": "http",
-      "url": "http://YOUR-WINDOWS-IP:8000"
+      "url": "http://YOUR-WINDOWS-IP:8000/mcp",
+      "headers": { "Authorization": "Bearer ${SOLIDWORKS_MCP_API_KEY}" }
     }
   }
 }
 ```
+
+Claude Code fills in `${SOLIDWORKS_MCP_API_KEY}` from the environment it runs in, so the key itself stays out of the file.
 
 ## Good Next Steps
 
