@@ -16,6 +16,7 @@ import os
 from typing import Any
 
 from ..base import AdapterResult, AdapterResultStatus
+from .output_files import checked_extension
 
 #: format -> (export_file format, extensions; the first is the default).
 FORMATS: dict[str, tuple[str, tuple[str, ...]]] = {
@@ -45,6 +46,12 @@ MODEL_EXTENSIONS = {
     for suffix in suffixes
 } | {".gltf": "gltf"}
 EMPTY_SELECTION = "selected_only requires at least one selected entity"
+#: ``export_file`` format -> the extensions it may write.
+EXPORT_EXTENSIONS = {
+    **dict(FORMATS.values()),
+    "jpg": (".jpg", ".jpeg"),
+    "gltf": (".gltf", ".glb"),
+}
 
 
 SOURCE_TYPES = {".sldprt": "Part", ".sldasm": "Assembly", ".slddrw": "Drawing"}
@@ -53,9 +60,32 @@ MAX_BATCH = 100
 
 
 def export_selection(result: AdapterResult[Any]) -> dict[str, int]:
-    """Keep selection fields separate from mesh measurements."""
+    """Reply fields an export keeps separate from its mesh measurements.
+
+    The selection counts, and ``replaced_existing`` (True) when the export
+    replaced a file.
+    """
     meta = getattr(result, "metadata", None)
-    return meta.get("export_selection", {}) if isinstance(meta, dict) else {}
+    if not isinstance(meta, dict):
+        return {}
+    replaced = {"replaced_existing": True} if meta.get("replaced_existing") else {}
+    return {**meta.get("export_selection", {}), **replaced}
+
+
+def checked_export_path(file_path: Any, format_type: str) -> str:
+    """The absolute output path, with an extension that fits the format.
+
+    SolidWorks takes the format from the extension, so ``part.sldprt`` given
+    to a STEP export would write a native part over that file.
+
+    Raises:
+        ValueError: A blank path, or another extension.
+    """
+    wanted = EXPORT_EXTENSIONS[format_type.lower()]
+    text = str(file_path or "").strip()
+    if not text:
+        raise ValueError(f"file_path must be a path ending in {' or '.join(wanted)}.")
+    return checked_extension(os.path.abspath(text), wanted)
 
 
 def format_name(target_format: Any) -> str:
@@ -120,6 +150,23 @@ def target_path(source: str, fmt: str, target: str | None, folder: str | None) -
     return os.path.abspath(
         os.path.join(folder or os.path.dirname(source), stem + extensions[0])
     )
+
+
+def free_target(target: str, source: str, taken: set[str]) -> str:
+    """``target``, or a name of its own when this batch already wrote there.
+
+    A part and an assembly often share a name: ``bracket.sldasm`` takes
+    ``bracket.step`` and ``bracket.sldprt`` then goes to
+    ``bracket_sldprt.step``. The name given is added to ``taken``.
+    """
+    stem, ext = os.path.splitext(target)
+    kind = os.path.splitext(source)[1].lower().lstrip(".")
+    name, n = target, 1
+    while os.path.normcase(name) in taken:
+        name = f"{stem}_{kind}{ext}" if n == 1 else f"{stem}_{kind}_{n}{ext}"
+        n += 1
+    taken.add(os.path.normcase(name))
+    return name
 
 
 def conversion_request(
@@ -218,9 +265,6 @@ class SolidWorksFileConversionMixin:
             switched = await self.open_model(request["source"])
         if not switched.is_success:
             raise RuntimeError(f"Could not open {request['source']}: {switched.error}")
-        # Model exports handle replacement after checking the selection.
-        if request["format"] in DRAWING_FORMATS and os.path.exists(request["target"]):
-            os.remove(request["target"])
         exported = await self.export_file(
             request["target"],
             FORMATS[request["format"]][0],
@@ -293,10 +337,12 @@ class SolidWorksFileConversionMixin:
         Files are written to ``output_directory`` under the same relative
         folders. Drawings are skipped for model formats and models for
         drawing formats; a file that fails is reported and the rest go on.
+        Sources that share a name each get their own file (``free_target``).
 
         Returns:
             AdapterResult[dict[str, Any]]: ``exported``, ``skipped``,
-            ``failed`` (each per file), ``format`` and ``counts``.
+            ``failed`` (each per file), ``renamed`` (source to file name,
+            for a shared name), ``format`` and ``counts``.
         """
         try:
             fmt = format_name(target_format)
@@ -320,6 +366,8 @@ class SolidWorksFileConversionMixin:
         exported: list[dict[str, Any]] = []
         skipped: list[dict[str, str]] = []
         failed: list[dict[str, str]] = []
+        renamed: dict[str, str] = {}
+        taken: set[str] = set()
         for source in sources:
             folder = os.path.join(
                 out_root, os.path.relpath(os.path.dirname(source), root)
@@ -332,6 +380,10 @@ class SolidWorksFileConversionMixin:
             try:
                 os.makedirs(folder, exist_ok=True)
                 request = conversion_request(source, fmt, None, folder)
+                target = free_target(request["target"], source, taken)
+                if target != request["target"]:
+                    renamed[source] = os.path.basename(target)
+                request["target"] = target
                 exported.append(await self._convert(request, selected_only))
             except (ValueError, FileNotFoundError, RuntimeError, OSError) as exc:
                 failed.append({"source_file": source, "error": str(exc)})
@@ -342,6 +394,7 @@ class SolidWorksFileConversionMixin:
             "exported": exported,
             "skipped": skipped,
             "failed": failed,
+            "renamed": renamed,
             "counts": {
                 "matched": len(sources),
                 "exported": len(exported),

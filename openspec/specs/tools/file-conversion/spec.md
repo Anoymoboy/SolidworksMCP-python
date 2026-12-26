@@ -31,7 +31,8 @@ refused before anything is opened.
 `file_patterns`, `recursive`) SHALL convert every matching file (at most
 100), writing under the same sub-folders, skipping files whose type cannot
 export the format, and reporting `exported`, `skipped`, `failed` and
-`counts`. A failing file SHALL not stop the others; the call SHALL be an
+`counts`. Sources that share a name SHALL each get a file of their own,
+listed in `renamed`. A failing file SHALL not stop the others; the call SHALL be an
 error only when no file was exported.
 
 #### Scenario: Two blocks to STL

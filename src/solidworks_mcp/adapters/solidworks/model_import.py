@@ -15,6 +15,7 @@ import os
 from typing import Any
 
 from .import_diagnostics import compare, diagnostics, keep_indices
+from .output_files import replacing
 from .stl_mesh import read_stl
 
 #: Extensions the import takes, by kind.
@@ -367,10 +368,13 @@ class SolidWorksModelImportMixin:
             if target:
                 if os.path.splitext(target)[1].casefold() != NATIVE[kind]:
                     raise ValueError(wrong_kind(target, KINDS[kind]))
-                if not self._attempt(lambda: bool(doc.SaveAs(target)), default=False):
-                    raise RuntimeError(
-                        f"SOLIDWORKS did not save the import as {target!r}."
-                    )
+                with replacing(target):
+                    if not self._attempt(
+                        lambda: bool(doc.SaveAs(target)), default=False
+                    ):
+                        raise RuntimeError(
+                            f"SOLIDWORKS did not save the import as {target!r}."
+                        )
                 saved = target
             return {
                 "document_type": KINDS[kind],

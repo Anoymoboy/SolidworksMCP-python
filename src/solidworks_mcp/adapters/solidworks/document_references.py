@@ -51,11 +51,39 @@ def pairs(raw: Any) -> list[tuple[str, str]]:
     return [(items[i], items[i + 1]) for i in range(0, len(items) - 1, 2)]
 
 
-def describe(raw: Any, exists: Any = os.path.exists) -> dict[str, Any]:
-    """The references, each flagged ``missing`` when its file is not on disk."""
-    rows = []
+def server(path: str) -> str | None:
+    """The computer a network path names, in lower case; ``None`` when local."""
+    text = path.replace("/", "\\")
+    if not text.startswith("\\\\"):
+        return None
+    parts = text[2:].split("\\")
+    if parts[0] in ("?", "."):  # \\?\C:\part.sldprt or \\?\UNC\server\share
+        parts = parts[1:]
+        if parts and parts[0].endswith(":"):
+            return None
+        if len(parts) > 1 and parts[0].casefold() == "unc":
+            parts = parts[1:]
+    return parts[0].casefold() if parts else ""
+
+
+def describe(
+    raw: Any, exists: Any = os.path.exists, document: str = ""
+) -> dict[str, Any]:
+    """The references, each flagged ``missing`` when its file is not on disk.
+
+    Looking for a file on a network path contacts the computer it names, and
+    that name comes from inside the CAD file. A path on another server than
+    ``document``'s is therefore not looked up: ``missing`` is ``None`` and
+    ``network_path`` is true.
+    """
+    rows: list[dict[str, Any]] = []
     for name, path in pairs(raw):
-        rows.append({"name": name, "path": path, "missing": not exists(path)})
+        if server(path) not in (None, server(document)):
+            rows.append(
+                {"name": name, "path": path, "missing": None, "network_path": True}
+            )
+        else:
+            rows.append({"name": name, "path": path, "missing": not exists(path)})
     missing = [r["path"] for r in rows if r["missing"]]
     return {"references": rows, "count": len(rows), "missing": missing}
 
@@ -112,12 +140,12 @@ def _app(adapter: Any) -> Any:
 
 
 def read(adapter: Any, app: Any, path: str, all_levels: bool) -> dict[str, Any]:
-    """A document's references read back."""
-    raw = adapter._attempt(
-        lambda: app.GetDocumentDependencies2(path, all_levels, False, False),
-        default=None,
-    )
-    return {"document": path, **describe(raw)}
+    """A document's references read back.
+
+    A failed call raises: it must not read as "no references".
+    """
+    raw = app.GetDocumentDependencies2(path, all_levels, False, False)
+    return {"document": path, **describe(raw, document=path)}
 
 
 def _open_models(adapter: Any, app: Any) -> dict[str, Any]:
@@ -240,7 +268,7 @@ def _apply_changes(
                     )
                 count += 1
             action = f"checking {doc}"
-            after = describe(dependencies(doc))
+            after = describe(dependencies(doc), document=doc)
             documents.append({"document": doc, **after})
             paths = {
                 os.path.normcase(os.path.normpath(row["path"]))

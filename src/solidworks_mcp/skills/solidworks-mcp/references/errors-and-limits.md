@@ -11,6 +11,7 @@ and a `hint`; some carry `data` with details. Act on `error_type`:
 | `no_active_sketch` | `create_sketch` first. |
 | `wrong_document_type` | The active document is the wrong kind (a drawing tool on a part); switch with `activate_document`. |
 | `not_found` | A name or path is wrong. List what exists (`list_features`, `list_components`, `list_drawing_views`, `list_open_documents`) and retry with the exact name. |
+| `save_failed` | Nothing was written; the document is still open with its changes. Read-only, locked or never-saved file: `save_as` with a new `file_path`. Another open document at that path: save or close it first. |
 | `feature_not_built` | SolidWorks accepted the call but built nothing: the sketch isn't closed, the cut misses the body, the depth is wrong. Change the input, don't repeat the call. |
 | `not_supported` | The tool can't run yet. Use the one its description names. |
 | `circuit_open` | Calls are paused after repeated failures. Fix the cause (for example, close and draw the sketch again), then call `reset_circuit_breaker` with the operation, or wait out the timeout, and retry. |
@@ -55,7 +56,6 @@ checks (`check_drawing_standards`, `check_drawing_compliance`,
 | `create_part` ignores `material`; `create_assembly` ignores `components`; `create_drawing` ignores `model_path` and `sheet_format`. | `set_material` after the first feature; `insert_component` for each part; `create_drawing_view` or `generate_drawing_package` for views. |
 | `create_technical_drawing` ignores its template, sheet size, title and output path. | `generate_drawing_package` for a complete drawing. |
 | `delete_feature`'s message may not mention the dependents it also removed. | `list_features` afterwards. |
-| `save_as` replaces an existing file whatever `overwrite` says. | `save_part` or `save_assembly`, which refuse an existing file unless `overwrite` is on. |
 | The `export_*` file tools take the format from the file extension; `format_type` is optional and `options` is ignored. | Name the file with the right extension. |
 | `calculate_mass_properties` labels moments of inertia kg·mm², but they are kg·m². | Read them as kg·m². |
 | `check_interference` ignores `include_hidden`. | Show the components you want checked. |

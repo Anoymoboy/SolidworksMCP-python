@@ -10,9 +10,14 @@ from fastmcp import FastMCP
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from ..adapters.base import SolidWorksAdapter
+from ..adapters.solidworks import bitmap as _bm
 from ..adapters.solidworks import export_formats as _ef
 from ..adapters.solidworks import printing as _pr
-from ..adapters.solidworks.file_conversion import export_selection
+from ..adapters.solidworks.file_conversion import (
+    checked_export_path,
+    export_selection,
+)
+from ..adapters.solidworks.output_files import checked_extension
 from .input_compat import CompatInput
 from .tool_boundary import (
     InvalidInputError,
@@ -181,8 +186,8 @@ class ExportImageInput(CompatInput):
         format_type (str): The format type value.
         height (int): The height value.
         image_format (str | None): The image format value.
-        model_path (str | None): The model path value.
-        orientation (str | None): The orientation value.
+        model_path (str | None): The active document's file, to be sure of it.
+        orientation (str | None): Another name for ``view_orientation``.
         output_path (str | None): The output path value.
         resolution (str | None): The resolution value.
         view_orientation (str): The view orientation value.
@@ -193,7 +198,11 @@ class ExportImageInput(CompatInput):
         default=None, description="Full path for the exported image"
     )
     output_path: str | None = Field(default=None, description="Alternative output path")
-    model_path: str | None = Field(default=None, description="Path to the model file")
+    model_path: str | None = Field(
+        default=None,
+        description="The model you expect to picture; refused unless it is the "
+        "active document (open_model or activate_document first)",
+    )
     format_type: str = Field(
         default="jpg", description="Image format (jpg, png, bmp, tiff)"
     )
@@ -204,10 +213,11 @@ class ExportImageInput(CompatInput):
     resolution: str | None = Field(default=None, description="Resolution alias")
     view_orientation: str = Field(
         default="isometric",
-        description="View orientation (front, top, right, isometric, current)",
+        description="View orientation (front, back, left, right, top, bottom, "
+        "isometric, dimetric, trimetric, or current to keep the view on screen)",
     )
     orientation: str | None = Field(
-        default=None, description="Alternative orientation field"
+        default=None, description="Another name for view_orientation"
     )
 
     def model_post_init(self, __context: Any) -> None:
@@ -218,9 +228,26 @@ class ExportImageInput(CompatInput):
 
         Returns:
             None: None.
+
+        Raises:
+            ValueError: No image path, an unknown view, or two different views.
         """
+        if self.orientation is not None:
+            wanted = _bm.checked_view(self.orientation)
+            if (
+                "view_orientation" in self.model_fields_set
+                and _bm.checked_view(self.view_orientation) != wanted
+            ):
+                raise ValueError(
+                    "orientation and view_orientation name different views; give one."
+                )
+            self.view_orientation = wanted
+        self.view_orientation = _bm.checked_view(self.view_orientation)
         if self.file_path is None:
             self.file_path = self.output_path
+        if not self.file_path:
+            raise ValueError("file_path (the image to write) is required.")
+        checked_extension(self.file_path, _bm.IMAGE_EXTENSIONS)
         if self.image_format is not None:
             self.format_type = self.image_format.lower()
         if self.resolution and "x" in self.resolution.lower():
@@ -499,8 +526,9 @@ class PrintDocumentInput(CompatInput):
     copies: int = Field(default=1, description="Copies, 1 to 99")
     output_file: str | None = Field(
         default=None,
-        description="Full path of the file to write, for a printer that prints to "
-        "a file (required for Microsoft Print to PDF)",
+        description="Full path of the file to write (.pdf, .xps, .oxps, .prn or "
+        ".ps), for a printer that prints to a file (required for Microsoft Print "
+        "to PDF)",
     )
 
     def model_post_init(self, __context: Any) -> None:
@@ -568,10 +596,18 @@ class BatchExportInput(CompatInput):
 def _file_input(input_data: Any, format_type: str) -> Any:
     """Fill ``format_type`` with the tool's own format when it was left out.
 
-    The file extension decides the format; the adapter is still told which
-    format the tool exports. The per-format models (``ExportSTEPInput`` and
-    the like) pass through unchanged.
+    The file extension decides the format, so one that is not the tool's is
+    refused; the adapter is still told which format the tool exports. The
+    per-format models (``ExportSTEPInput`` and the like) pass through
+    unchanged.
+
+    Raises:
+        InvalidInputError: ``file_path`` is missing or has another extension.
     """
+    try:
+        checked_export_path(input_data.file_path, format_type)
+    except ValueError as exc:
+        raise InvalidInputError(str(exc)) from exc
     if not isinstance(input_data, ExportFileInput) or input_data.format_type:
         return input_data
     return input_data.model_copy(update={"format_type": format_type})
@@ -647,10 +683,11 @@ async def register_export_tools(
         """Export the active document to STEP, like File > Save As with the STEP type.
 
         Use it to hand a model to another CAD system; it is the most widely read
-        exchange format. SolidWorks picks the format from the file's extension, so end
-        `file_path` in .step or .stp. Needs: an open, active part or assembly. Changes:
-        writes the file, creating its folder and replacing a file already there; the
-        open document is unchanged. Returns: `export` with `file_path` and `format`.
+        exchange format. SolidWorks picks the format from the file's extension, so
+        `file_path` must end in .step or .stp. Needs: an open, active part or assembly.
+        Changes: writes the file, creating its folder and replacing a file already there
+        (kept if the export fails); the open document is unchanged. Returns: `export`
+        with `file_path` and `format`; `replaced_existing` when a file was replaced.
 
         Args:
             input_data: The export. `file_path` (ending in .step or .stp) is required;
@@ -698,10 +735,11 @@ async def register_export_tools(
         """Export the active document to IGES, like File > Save As with the IGES type.
 
         Use it only when the receiver can't read STEP; prefer `export_step`. SolidWorks
-        picks the format from the file's extension, so end `file_path` in .igs or .iges.
-        Needs: an open, active part or assembly. Changes: writes the file, creating its
-        folder and replacing a file already there; the open document is unchanged.
-        Returns: `export` with `file_path` and `format`.
+        picks the format from the file's extension, so `file_path` must end in .igs or
+        .iges. Needs: an open, active part or assembly. Changes: writes the file,
+        creating its folder and replacing a file already there (kept if the export
+        fails); the open document is unchanged. Returns: `export` with `file_path` and
+        `format`; `replaced_existing` when a file was replaced.
 
         Args:
             input_data: The export. `file_path` (ending in .igs or .iges) is required;
@@ -831,10 +869,11 @@ async def register_export_tools(
 
         Use it to share a drawing; `generate_drawing_package` already saves a PDF with
         the drawing it creates. SolidWorks picks the format from the file's extension,
-        so end `file_path` in .pdf. Needs: an open, active drawing (a part or assembly
-        gives a PDF of the view). Changes: writes the file, creating its folder and
-        replacing a file already there; the open document is unchanged. Returns:
-        `export` with `file_path` and `format`.
+        so `file_path` must end in .pdf. Needs: an open, active drawing (a part or
+        assembly gives a PDF of the view). Changes: writes the file, creating its folder
+        and replacing a file already there (kept if the export fails, e.g. while the PDF
+        is open in a viewer); the open document is unchanged. Returns: `export` with
+        `file_path` and `format`; `replaced_existing` when a file was replaced.
 
         Args:
             input_data: The export. `file_path` (ending in .pdf) is required;
@@ -856,6 +895,7 @@ async def register_export_tools(
                 "status": "success",
                 "message": f"Exported to PDF format: {input_data.file_path}",
                 "data": result.data,
+                **export_selection(result),
                 "execution_time": result.execution_time,
             }
         return {
@@ -867,6 +907,7 @@ async def register_export_tools(
                 "use_case": "Documentation and sharing",
                 "size_estimate": "Unknown",
             },
+            **export_selection(result),
             "execution_time": result.execution_time,
         }
 
@@ -875,10 +916,11 @@ async def register_export_tools(
         """Export the active document to DWG, like File > Save As with the DWG type.
 
         Use it to hand a drawing to AutoCAD users. SolidWorks picks the format from the
-        file's extension, so end `file_path` in .dwg. Needs: an open, active drawing.
-        Changes: writes the file, creating its folder and replacing a file already
-        there; the open document is unchanged. Returns: `export` with `file_path` and
-        `format`.
+        file's extension, so `file_path` must end in .dwg. Needs: an open, active
+        drawing (a part or assembly is refused by SolidWorks). Changes: writes the file,
+        creating its folder and replacing a file already there (kept if the export
+        fails); the open document is unchanged. Returns: `export` with `file_path` and
+        `format`; `replaced_existing` when a file was replaced.
 
         Args:
             input_data: The export. `file_path` (ending in .dwg) is required;
@@ -900,6 +942,7 @@ async def register_export_tools(
                 "status": "success",
                 "message": f"Exported to DWG format: {input_data.file_path}",
                 "data": result.data,
+                **export_selection(result),
                 "execution_time": result.execution_time,
             }
         return {
@@ -911,24 +954,28 @@ async def register_export_tools(
                 "use_case": "AutoCAD compatibility",
                 "size_estimate": "Unknown",
             },
+            **export_selection(result),
             "execution_time": result.execution_time,
         }
 
     @mcp.tool()
     async def export_image(input_data: ExportImageInput) -> dict[str, Any]:
-        """Save a picture of the active model in a standard view, as PNG or JPG, at a chosen size.
+        """Save a picture of the active model in a standard view, as PNG, JPG, BMP or TIFF, at a chosen size.
 
         Use it to show a result, or to check a model's shape after a change. The view is
         set first (front, back, left, right, top, bottom, isometric, dimetric,
         trimetric, or current to keep the user's view). Needs: an open, active document.
-        Changes: writes the image file, and turns the model to the view asked for.
-        Returns: `data` with `file_path`, `format`, `dimensions` (the size written),
-        `requested_dimensions` and `view`.
+        Changes: writes the image file, replacing one already there (kept if no picture
+        is written), and turns the model to the view asked for. Returns: `data` with
+        `file_path`, `format`, `dimensions` (the size written), `requested_dimensions`,
+        `view` (the view pictured) and, when a file was replaced, `replaced_existing`.
 
         Args:
             input_data: The image. `file_path` (or `output_path`) is needed; the
                 format follows its extension. `width`/`height` (or `resolution` as
-                "1920x1080") and `view_orientation` (isometric) have defaults.
+                "1920x1080") and `view_orientation` (or `orientation`; isometric)
+                have defaults. `model_path` is refused unless it is the active
+                document.
 
         Returns:
             dict[str, Any]: The image written.
@@ -937,9 +984,16 @@ async def register_export_tools(
         if hasattr(adapter, "export_image"):
             result = await adapter.export_image(input_data.model_dump())
             require_success(result, "Failed to export image")
+            refused = (result.data or {}).get("requested_view")
             return {
                 "status": "success",
-                "message": f"Exported image: {input_data.file_path}",
+                "message": f"Exported image: {input_data.file_path}"
+                + (
+                    f" (SolidWorks did not turn to the {refused} view; this is the "
+                    "view on screen)"
+                    if refused
+                    else ""
+                ),
                 "data": result.data,
                 "execution_time": result.execution_time,
             }
@@ -975,10 +1029,13 @@ async def register_export_tools(
         open stays open), so SolidWorks ends as it started. Formats as
         `convert_file_format`: drawings are skipped for model formats and parts
         and assemblies for pdf and dwg. Files go to `output_directory` under the
-        same sub-folders, named after the source. One failing file is reported
+        same sub-folders, named after the source; when two sources share a name
+        (bracket.sldasm and bracket.sldprt) the second becomes
+        `bracket_sldprt.step`, listed in `renamed`. One failing file is reported
         and the rest go on. At most 100 files per call. Changes: writes one file
-        per exported source. Returns: `data` with `exported` (each file's
-        `target_file` and `size_bytes`), `skipped`, `failed` and `counts`.
+        per exported source, replacing one from an earlier export. Returns: `data`
+        with `exported` (each file's `target_file` and `size_bytes`), `skipped`,
+        `failed`, `renamed` and `counts`.
 
         Args:
             input_data: The batch. `source_directory`, `output_directory` and
@@ -1225,8 +1282,10 @@ async def register_export_tools(
         PDF of the drawing as SOLIDWORKS saves it, `export_pdf` is the
         other way. An unknown printer is refused with the installed ones.
         Needs: an open document. Changes: sends a print job (and writes
-        `output_file`). Returns: `data` with `printer`, `sheets`, `copies`
-        and the file's `file_size_bytes` and `pages`.
+        `output_file`, a .pdf, .xps, .oxps, .prn or .ps, replacing one already
+        there; it is kept if nothing is printed). Returns: `data` with
+        `printer`, `sheets`, `copies`, the file's `file_size_bytes` and `pages`
+        and, when a file was replaced, `replaced_existing`.
 
         Args:
             input_data: All optional: `printer`, `sheets`, `copies`,

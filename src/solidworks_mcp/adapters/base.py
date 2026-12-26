@@ -3288,7 +3288,9 @@ class SolidWorksAdapter(ABC):
 
         Returns:
             AdapterResult[dict[str, Any]]: ``document``, ``references``
-            (``name``, ``path``, ``missing``), ``count`` and ``missing``.
+            (``name``, ``path``, ``missing``), ``count`` and ``missing``. A path
+            on another server is not looked up: ``missing`` None and
+            ``network_path`` True.
         """
         return self._not_implemented("list_references")
 
@@ -3996,7 +3998,9 @@ class SolidWorksAdapter(ABC):
 
         Payload keys: file_path (str): Absolute output path. width (int): Image width in pixels.
         height (int): Image height in pixels. view_orientation (str): One of "isometric",
-        "front", "top", "right", "back", "bottom", "current".
+        "front", "top", "right", "back", "bottom", "left", "dimetric", "trimetric", "current".
+        model_path (str): Refused unless it is the active document. A file already at file_path
+        is replaced (``replaced_existing``) and kept when no picture is written.
 
         Args:
             payload (dict): The payload value.
@@ -4017,8 +4021,8 @@ class SolidWorksAdapter(ABC):
 
         Returns:
             AdapterResult[dict[str, Any]]: ``printer``, ``sheets``, ``copies``,
-            ``output_file`` and, when printed to a file, ``file_size_bytes``
-            and ``pages``.
+            ``output_file`` and, when printed to a file, ``file_size_bytes``,
+            ``pages`` and, when a file was replaced, ``replaced_existing``.
         """
         return self._not_implemented("print_document")
 

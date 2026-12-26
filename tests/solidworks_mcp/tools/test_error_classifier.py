@@ -32,6 +32,35 @@ def classifier() -> ErrorClassifier:
     [
         ("A boundary cut needs an existing solid body", "invalid_input"),
         (
+            "Error in save_file: Failed to save file: SolidWorks did not write "
+            "C:\\p\\a.sldprt (Save3 error 2: the file is read-only); its changes "
+            "are still unsaved.",
+            "save_failed",
+        ),
+        (
+            "Failed to save file: this document has never been saved, so it has no "
+            "file yet.",
+            "save_failed",
+        ),
+        (
+            "Failed to save as: C:\\p\\b.sldprt is open in SolidWorks with unsaved "
+            "changes.",
+            "save_failed",
+        ),
+        (
+            "C:\\o\\p.pdf is in use and was not replaced: close it in the program "
+            "that has it open",
+            "invalid_input",
+        ),
+        (
+            "file_path must end in .sldprt (got 'a.jpg'); nothing was written.",
+            "invalid_input",
+        ),
+        (
+            "model_path C:\\p\\a.sldprt is not the active document (never saved)",
+            "invalid_input",
+        ),
+        (
             "SOLIDWORKS built no boundary cut: solid volume unchanged",
             "feature_not_built",
         ),

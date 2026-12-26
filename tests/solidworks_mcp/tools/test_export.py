@@ -571,13 +571,13 @@ class TestExportToolsBranchCoverage:
 
         fallback = await fallback_tools["export_image"](
             input_data=ExportImageInput(
-                file_path="model.sldprt",
+                file_path="model.jpg",
                 model_path="model.sldprt",
                 output_path="model.png",
             )
         )
         assert fallback["status"] == "success"
-        assert fallback["export"]["file_path"] == "model.sldprt"
+        assert fallback["export"]["file_path"] == "model.jpg"
 
         class _FileOnlyErrorAdapter:
             export_file = AsyncMock(
@@ -591,7 +591,7 @@ class TestExportToolsBranchCoverage:
         error_tools = {t.name: t.fn for t in await error_server.list_tools()}
         file_error = await error_tools["export_image"](
             input_data=ExportImageInput(
-                file_path="model.sldprt",
+                file_path="model.jpg",
                 model_path="model.sldprt",
                 output_path="model.png",
             )
@@ -604,7 +604,7 @@ class TestExportToolsBranchCoverage:
         no_method_tools = {t.name: t.fn for t in await no_method_server.list_tools()}
         refused = await no_method_tools["export_image"](
             input_data=ExportImageInput(
-                file_path="model.sldprt",
+                file_path="model.jpg",
                 model_path="model.sldprt",
                 output_path="model.png",
             )
@@ -924,3 +924,109 @@ async def test_validate_export(mcp_server, mock_config, tmp_path):
     assert (await validate({"file_path": path, "volume_tolerance_pct": -1}))[
         "status"
     ] == "error"
+
+
+# ---- extensions, views and replaced files --------------------------------------------
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("tool", "wanted"),
+    [
+        ("export_step", ".step or .stp"),
+        ("export_iges", ".igs or .iges"),
+        ("export_pdf", ".pdf"),
+        ("export_dwg", ".dwg"),
+    ],
+)
+async def test_an_export_refuses_another_kind_of_file(
+    mcp_server, mock_adapter, mock_config, tmp_path, tool, wanted
+) -> None:
+    await register_export_tools(mcp_server, mock_adapter, mock_config)
+    await mock_adapter.create_part("arm")
+    mock_adapter.export_file = AsyncMock(wraps=mock_adapter.export_file)
+    mine = tmp_path / "base.sldprt"
+    mine.write_bytes(b"mine")
+
+    result = await (await _tool(mcp_server, tool))({"file_path": str(mine)})
+
+    assert result["error_type"] == "invalid_input"
+    assert f"must end in {wanted}" in result["message"]
+    mock_adapter.export_file.assert_not_awaited()
+    assert mine.read_bytes() == b"mine"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("tool", "name"),
+    [("export_step", "a.stp"), ("export_pdf", "a.pdf"), ("export_dwg", "a.dwg")],
+)
+async def test_an_export_says_when_it_replaced_a_file(
+    mcp_server, mock_adapter, mock_config, tmp_path, tool, name
+) -> None:
+    await register_export_tools(mcp_server, mock_adapter, mock_config)
+    await mock_adapter.create_part("arm")
+    fn, out = await _tool(mcp_server, tool), tmp_path / name
+
+    first = await fn({"file_path": str(out)})
+    out.write_bytes(b"earlier")
+    again = await fn({"file_path": str(out)})
+
+    assert first["status"] == "success" and "replaced_existing" not in first
+    assert again["replaced_existing"] is True
+
+
+def test_image_inputs() -> None:
+    named = ExportImageInput(file_path="a.png", orientation="Front")
+    both = ExportImageInput(
+        file_path="a.png", orientation="iso", view_orientation="isometric"
+    )
+    assert named.view_orientation == "front"
+    assert both.view_orientation == "isometric"
+    assert ExportImageInput(output_path="a.PNG").view_orientation == "isometric"
+    for fields, message in (
+        (
+            {"orientation": "front", "view_orientation": "top"},
+            "name different views; give one",
+        ),
+        ({"view_orientation": "sideways"}, "view_orientation must be one of"),
+        ({"file_path": None}, "file_path .* is required"),
+        ({"file_path": "thesis.docx"}, "file_path must end in .png"),
+    ):
+        with pytest.raises(ValueError, match=message):
+            ExportImageInput(**{"file_path": "a.png", **fields})
+
+
+@pytest.mark.asyncio
+async def test_export_image_uses_orientation_and_checks_the_model(
+    mcp_server, mock_adapter, mock_config, tmp_path
+) -> None:
+    await register_export_tools(mcp_server, mock_adapter, mock_config)
+    await mock_adapter.create_part("arm")
+    own = str(tmp_path / "arm.sldprt")
+    await mock_adapter.save_file(own)
+    export_image = await _tool(mcp_server, "export_image")
+    out = str(tmp_path / "a.png")
+
+    front = await export_image(
+        {"file_path": out, "orientation": "front", "model_path": own}
+    )
+    other = await export_image({"file_path": out, "model_path": "C:/p/other.sldprt"})
+
+    assert front["data"]["view"] == "front"
+    assert other["error_type"] == "invalid_input"
+    assert "is not the active document" in other["message"]
+
+
+@pytest.mark.asyncio
+async def test_export_image_says_when_the_view_was_refused(
+    mcp_server, mock_adapter, mock_config
+) -> None:
+    await register_export_tools(mcp_server, mock_adapter, mock_config)
+    mock_adapter.export_image = AsyncMock(
+        return_value=_ok({"view": "current", "requested_view": "front"})
+    )
+
+    result = await (await _tool(mcp_server, "export_image"))({"file_path": "a.png"})
+
+    assert "did not turn to the front view" in result["message"]

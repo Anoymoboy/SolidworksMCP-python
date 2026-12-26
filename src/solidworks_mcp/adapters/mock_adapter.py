@@ -5661,16 +5661,34 @@ class MockSolidWorksAdapter(
 
         import pathlib
 
+        from .solidworks import bitmap
+        from .solidworks.output_files import checked_extension
+
         file_path = payload.get("file_path", "")
         width = int(payload.get("width", 1280))
         height = int(payload.get("height", 720))
-        orientation = str(payload.get("view_orientation", "current"))
+        try:
+            orientation = bitmap.checked_view(payload.get("view_orientation"))
+            checked_extension(file_path, bitmap.IMAGE_EXTENSIONS)
+        except ValueError as exc:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
+        wanted = payload.get("model_path")
+        if wanted and os.path.normcase(os.path.abspath(wanted)) != os.path.normcase(
+            os.path.abspath(self._current_model.path)
+        ):
+            return AdapterResult(
+                status=AdapterResultStatus.ERROR,
+                error=f"model_path {wanted} is not the active document "
+                f"({self._current_model.path}), which is the one pictured. Open it "
+                "(open_model) or activate it (activate_document) first.",
+            )
 
         await asyncio.sleep(0.3)
         self._operation_count += 1
 
         out = pathlib.Path(file_path)
         out.parent.mkdir(parents=True, exist_ok=True)
+        replaced = {"replaced_existing": True} if out.is_file() else {}
 
         # Write a valid 1×1 white PNG binary so UI image tags don't break
         _PNG_1X1_WHITE = (
@@ -5690,6 +5708,7 @@ class MockSolidWorksAdapter(
                 "format": "PNG",
                 "dimensions": f"{width}x{height}",
                 "view": orientation,
+                **replaced,
             },
             execution_time=0.3,
             metadata={"mock": True, "orientation": orientation},
@@ -5766,6 +5785,11 @@ class MockSolidWorksAdapter(
         wanted = request["sheets"]
         first, last = (1, 1) if wanted in ("all", "current") else tuple(wanted)
         pages = (last - first + 1) * request["copies"]
+        replaced = (
+            {"replaced_existing": True}
+            if os.path.exists(request["output_file"])
+            else {}
+        )
         with open(request["output_file"], "wb") as handle:
             handle.write(b"%PDF-1.7 " + b"<< /Type /Page >> " * pages)
         return AdapterResult(
@@ -5777,6 +5801,7 @@ class MockSolidWorksAdapter(
                 "output_file": request["output_file"],
                 "file_size_bytes": os.path.getsize(request["output_file"]),
                 "pages": _pr.pdf_pages(request["output_file"]),
+                **replaced,
             },
         )
 
@@ -5804,12 +5829,24 @@ class MockSolidWorksAdapter(
                 status=AdapterResultStatus.ERROR, error="No active model"
             )
 
-        from .solidworks.file_conversion import EMPTY_SELECTION, MODEL_FORMATS
+        from .solidworks.file_conversion import (
+            EMPTY_SELECTION,
+            EXPORT_EXTENSIONS,
+            MODEL_FORMATS,
+            checked_export_path,
+        )
 
         metadata: dict[str, Any] = {
             "exported_format": format_type,
             "file_path": file_path,
         }
+        if format_type.lower() in EXPORT_EXTENSIONS:
+            try:
+                checked_export_path(file_path, format_type)
+            except ValueError as exc:
+                return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
+        if os.path.isfile(file_path):
+            metadata["replaced_existing"] = True
         if format_type.lower() in MODEL_FORMATS:
             count = len(self._selection)
             if selected_only:
@@ -10720,7 +10757,7 @@ class MockSolidWorksAdapter(
         ]
         return AdapterResult(
             status=AdapterResultStatus.SUCCESS,
-            data={"document": path, **_dr.describe(raw)},
+            data={"document": path, **_dr.describe(raw, document=path)},
         )
 
     async def replace_references(

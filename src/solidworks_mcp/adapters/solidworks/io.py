@@ -13,6 +13,7 @@ from .. import sw_type_info as _sw_type_info
 from ..base import AdapterResult, AdapterResultStatus, MassProperties, SolidWorksModel
 from .dialog_watch import solidworks_dialogs
 from .face_selection import mate_entity_label
+from .output_files import checked_extension, replacing, save_error, stamp
 from .session_tools import clear_model_selection, process_memory
 
 try:
@@ -92,6 +93,9 @@ def _close_other_document_at(adapter: Any, path: str) -> None:
     SaveAs3 cannot write over a file another open document holds. That
     document is found by its full path (``GetOpenDocumentByName``), never by
     file name alone: an unsaved document can carry the same title.
+
+    Raises:
+        Exception: That document has unsaved changes, which closing would lose.
     """
     app = adapter.swApp
     if not app:
@@ -106,9 +110,56 @@ def _close_other_document_at(adapter: Any, path: str) -> None:
         os.path.abspath(str(other_path))
     ) != os.path.normcase(path):
         return
+    if adapter._attempt(lambda: adapter._get_attr_or_call(other, "GetSaveFlag")):
+        raise Exception(
+            f"Failed to save as: {path} is open in SolidWorks with unsaved changes. "
+            "Save or close that document first (activate_document, then save_file "
+            "or close_model)."
+        )
     title = adapter._attempt(lambda: adapter._get_attr_or_call(other, "GetTitle"))
     if title:
         adapter._attempt(lambda: app.CloseDoc(str(title)))
+
+
+def _save_in_place(adapter: Any, model: Any) -> None:
+    """Save ``model`` to its own file, and prove that it was saved.
+
+    SolidWorks' own answer counts first: ``Save3`` true with no error bits.
+    Late binding has given odd values for a good save, so without that answer
+    a document with nothing left to save (``GetSaveFlag`` false) or a file
+    whose size or time changed is proof too. That the file exists is not: it
+    did before the save.
+
+    Raises:
+        Exception: The document was never saved, or was not saved now.
+    """
+    from .com_utils import flag
+
+    flag(adapter, model, "GetPathName", "Save3", "GetSaveFlag")
+    path = adapter._attempt(lambda: adapter._get_attr_or_call(model, "GetPathName"))
+    if path == "":
+        raise Exception(
+            "Failed to save file: this document has never been saved, so it has no "
+            "file yet. Give it one first (save_part, save_assembly or save_as with "
+            "file_path)."
+        )
+    before = stamp(path)
+    errors = _byref_int()
+    saved = adapter._attempt(lambda: model.Save3(1, errors, _byref_int()))
+    if saved is None:
+        adapter._attempt(lambda: adapter._get_attr_or_call(model, "Save"))
+    after = stamp(path)
+    if path and after is None:
+        raise Exception(f"File not written after save: {path}")
+    code = getattr(errors, "value", None) or 0
+    unsaved = adapter._attempt(lambda: adapter._get_attr_or_call(model, "GetSaveFlag"))
+    clean = unsaved is not None and not unsaved
+    if (saved and not code) or clean or after != before:
+        return
+    raise Exception(
+        f"Failed to save file: SolidWorks did not write {path or 'the document'} "
+        f"(Save3 {save_error(code or saved)}); its changes are still unsaved."
+    )
 
 
 def _payload(data: Any) -> dict[str, Any]:
@@ -1682,7 +1733,8 @@ class SolidWorksIOMixin:
         """Close the current SolidWorks model and optionally save first.
 
         Args:
-            save: When ``True``, calls ``Save`` before closing.
+            save: When ``True``, save first; a document that could not be
+                saved is left open.
 
         Returns:
             AdapterResult[None]: Result of the close operation.
@@ -1712,7 +1764,7 @@ class SolidWorksIOMixin:
             Read them through ``_get_attr_or_call`` which works either way.
             """
             if save:
-                adapter._get_attr_or_call(model, "Save")
+                _save_in_place(adapter, model)
             title = adapter._get_attr_or_call(model, "GetTitle")
             app.CloseDoc(title)
             adapter.currentModel = None
@@ -2135,15 +2187,7 @@ class SolidWorksIOMixin:
                     # closed the document and deleted the file before calling
                     # SaveAs3 on the now-closed doc. That wrote an empty part and
                     # lost the geometry.
-                    save_result = adapter._attempt(
-                        lambda: adapter.currentModel.Save3(1, None, None)
-                    )
-                    if save_result is None:
-                        save_fn = getattr(adapter.currentModel, "Save", None)
-                        if callable(save_fn):
-                            save_fn()
-                    if not os.path.exists(resolved_path):
-                        raise Exception(f"File not written after save: {resolved_path}")
+                    _save_in_place(adapter, adapter.currentModel)
                     return
 
                 # A *different* document may be holding the target path open.
@@ -2155,38 +2199,43 @@ class SolidWorksIOMixin:
 
                 # Deliberately no os.remove here: SaveAs3 overwrites, and
                 # deleting first meant a failed save destroyed the old file too.
+                before = stamp(resolved_path)
                 save_as3_result = adapter.currentModel.SaveAs3(resolved_path, 0, 0)
-                if not self._is_success(save_as3_result):
+                reported = self._is_success(save_as3_result)
+                if not reported:
                     save_as = getattr(adapter.currentModel, "SaveAs", None)
                     if callable(save_as):
-                        fallback_result = save_as(resolved_path)
-                        if not self._is_success(fallback_result):
-                            raise Exception(f"Failed to save as: {resolved_path}")
-                    else:
-                        raise Exception(f"Failed to save as: {resolved_path}")
+                        reported = self._is_success(save_as(resolved_path))
 
-                if not os.path.exists(resolved_path):
+                # Two proofs beside SolidWorks' answer: the file changed, and
+                # the document now lives there. An old file at the target is
+                # neither.
+                after = stamp(resolved_path)
+                now_at = adapter._attempt(
+                    lambda: adapter._get_attr_or_call(
+                        adapter.currentModel, "GetPathName"
+                    ),
+                    default="",
+                )
+                moved = bool(now_at) and os.path.normcase(
+                    os.path.abspath(str(now_at))
+                ) == os.path.normcase(resolved_path)
+                written = after is not None and after != before
+                if not reported and not (written and moved):
+                    raise Exception(
+                        f"Failed to save as: {resolved_path} "
+                        f"(SaveAs3 {save_error(save_as3_result)})"
+                    )
+                if after is None:
                     raise Exception(f"File not written after save: {resolved_path}")
+                if not written and not moved:
+                    raise Exception(
+                        f"Failed to save as: {resolved_path} still holds the earlier "
+                        "file, although SolidWorks reported a save."
+                    )
                 return
 
-            save_result = adapter._attempt(
-                lambda: adapter.currentModel.Save3(1, None, None)
-            )
-            if save_result is None:
-                save_fn = getattr(adapter.currentModel, "Save", None)
-                if callable(save_fn):
-                    save_result = save_fn()
-                else:
-                    raise Exception("Failed to save file")
-
-            if self._is_success(save_result):
-                return
-
-            path_attr = getattr(adapter.currentModel, "GetPathName", "")
-            model_path = path_attr() if callable(path_attr) else path_attr
-            if model_path and os.path.exists(model_path):
-                return
-            raise Exception("Failed to save file")
+            _save_in_place(adapter, adapter.currentModel)
 
         return cast(
             AdapterResult[None],
@@ -4007,11 +4056,13 @@ class SolidWorksIOMixin:
         Args:
             body_name: Name of a solid body in the active part.
             file_path: Absolute path for the new ``.sldprt``; its parent
-                directory must already exist.
+                directory must already exist. An earlier part there is
+                replaced, and kept when nothing is written.
 
         Returns:
             AdapterResult[dict[str, Any]]: The body, the written path, the new
-            feature's name, and every solid-body name found. ``ERROR`` when
+            feature's name, every solid-body name found, and
+            ``replaced_existing`` when a file was replaced. ``ERROR`` when
             the active document is not a part, the body is absent, the parent
             directory is missing, or no file was written.
         """
@@ -4044,7 +4095,17 @@ class SolidWorksIOMixin:
             )
 
         def _save_body() -> dict[str, Any]:
+            checked_extension(target, (".sldprt",))
             model = adapter.currentModel
+            own = adapter._attempt(
+                lambda: adapter._get_attr_or_call(model, "GetPathName")
+            )
+            if own and os.path.normcase(os.path.abspath(str(own))) == os.path.normcase(
+                target
+            ):
+                raise ValueError(
+                    f"file_path must differ from the active part's own file, {target}."
+                )
             part = _sw_type_info.flagged(model, "IPartDoc")
             raw_bodies = adapter._attempt(
                 lambda: part.GetBodies2(_SW_SOLID_BODY, False), default=None
@@ -4080,26 +4141,24 @@ class SolidWorksIOMixin:
                 raise Exception("Part has no FeatureManager")
             manager = _sw_type_info.flagged(manager, "IFeatureManager")
 
-            if os.path.exists(target):
-                os.remove(target)
-
-            feature = adapter._attempt(
-                lambda: manager.CreateSaveBodyFeature(
-                    _variant_array(pythoncom.VT_DISPATCH, [match]),
-                    _variant_array(pythoncom.VT_BSTR, [target]),
-                    "",
-                    False,
-                    True,
-                ),
-                default=None,
-            )
-            adapter._attempt(lambda: model.EditRebuild3(), default=None)
-
-            if not os.path.exists(target):
-                raise Exception(
-                    f"CreateSaveBodyFeature did not write a file to {target}; "
-                    "the Save Bodies feature was rejected."
+            with replacing(target) as replaced:
+                feature = adapter._attempt(
+                    lambda: manager.CreateSaveBodyFeature(
+                        _variant_array(pythoncom.VT_DISPATCH, [match]),
+                        _variant_array(pythoncom.VT_BSTR, [target]),
+                        "",
+                        False,
+                        True,
+                    ),
+                    default=None,
                 )
+                adapter._attempt(lambda: model.EditRebuild3(), default=None)
+
+                if not os.path.exists(target):
+                    raise Exception(
+                        f"CreateSaveBodyFeature did not write a file to {target}; "
+                        "the Save Bodies feature was rejected."
+                    )
 
             feat_name = (
                 adapter._attempt(
@@ -4114,6 +4173,7 @@ class SolidWorksIOMixin:
                 "file_path": target,
                 "feature": str(feat_name) if feat_name else None,
                 "solid_bodies": names,
+                **({"replaced_existing": True} if replaced else {}),
             }
 
         return cast(

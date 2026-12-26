@@ -2097,6 +2097,9 @@ class TestFileManagementTools:
             )
         )
         mock_adapter.export_image = AsyncMock(return_value=Mock(is_success=True))
+        mock_adapter.get_model_info = AsyncMock(
+            return_value=Mock(is_success=True, data={"path": str(source)})
+        )
 
         result = await pack_tool(
             input_data={
@@ -2134,7 +2137,12 @@ class TestFileManagementTools:
                 execution_time=0.5,
             )
         )
-        mock_adapter.export_image = AsyncMock(return_value=Mock(is_success=False))
+        mock_adapter.export_image = AsyncMock(
+            return_value=Mock(is_success=False, error="no picture")
+        )
+        mock_adapter.get_model_info = AsyncMock(
+            return_value=Mock(is_success=True, data={"path": str(source)})
+        )
 
         result = await pack_tool(
             input_data={
@@ -2146,6 +2154,29 @@ class TestFileManagementTools:
         )
         assert result["status"] == "success"
         assert result["preview_image"] is None
+        assert result["preview_note"] == "No preview: no picture"
+
+    @pytest.mark.asyncio
+    async def test_pack_and_go_previews_only_the_active_assembly(
+        self, mcp_server, mock_adapter, mock_config, tmp_path
+    ):
+        """With another document active there is no picture of that one, and a note."""
+        pack_tool = await _tool(
+            mcp_server, mock_adapter, mock_config, "pack_and_go_assembly"
+        )
+        source = tmp_path / "arm.sldasm"
+        source.write_text("asm", encoding="utf-8")
+        await mock_adapter.create_part("plate")
+        mock_adapter.export_image = AsyncMock(return_value=Mock(is_success=True))
+        args = {"source_path": str(source), "target_dir": str(tmp_path / "out")}
+
+        asked = await pack_tool(input_data={**args, "export_preview": True})
+        plain = await pack_tool(input_data=args)
+
+        assert asked["status"] == "success" and asked["preview_image"] is None
+        assert "is not the active document" in asked["preview_note"]
+        assert "preview_image" not in plain  # off unless asked for
+        mock_adapter.export_image.assert_not_awaited()
 
     @pytest.mark.asyncio
     async def test_pack_and_go_exception(
@@ -2426,3 +2457,46 @@ async def test_application_settings(mcp_server):
         {"clsid": "{00000000-0000-0000-0000-000000000000}", "loaded": False}
     )
     assert unknown["error_type"] == "addin_failed"
+
+
+# ---- save_as and a file already there --------------------------------------------
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("name", ["mine.sldprt", "mine.step"])
+async def test_save_as_replaces_only_when_told(
+    mcp_server, mock_adapter, mock_config, tmp_path, name
+) -> None:
+    """overwrite=false protects the file on the save and the export route."""
+    save_as = await _tool(mcp_server, mock_adapter, mock_config, "save_as")
+    await mock_adapter.create_part("arm")
+    mock_adapter.save_file = AsyncMock(wraps=mock_adapter.save_file)
+    mock_adapter.export_file = AsyncMock(wraps=mock_adapter.export_file)
+    mine = tmp_path / name
+    mine.write_bytes(b"mine")
+    args = {"file_path": str(mine)}
+
+    refused = await save_as({**args, "overwrite": False})
+    mock_adapter.save_file.assert_not_awaited()
+    mock_adapter.export_file.assert_not_awaited()
+    allowed = await save_as({**args, "overwrite": True})
+
+    assert refused["error_type"] == "invalid_input"
+    assert "File already exists and overwrite=False" in refused["message"]
+    assert allowed["status"] == "success"
+    assert "warning" not in allowed  # save_as is stable: no known fault
+
+
+@pytest.mark.asyncio
+async def test_save_as_may_write_the_documents_own_file(
+    mcp_server, mock_adapter, mock_config, tmp_path
+) -> None:
+    save_as = await _tool(mcp_server, mock_adapter, mock_config, "save_as")
+    await mock_adapter.create_part("arm")
+    own = tmp_path / "arm.sldprt"
+    await mock_adapter.save_file(str(own))
+    own.write_bytes(b"arm")
+
+    again = await save_as({"file_path": str(own)})
+
+    assert again["status"] == "success", again

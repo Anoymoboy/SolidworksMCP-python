@@ -197,3 +197,44 @@ async def test_an_open_original_masks_the_readback(arm: dict[str, Any]) -> None:
     result = await adapter.pack_and_go_assembly(arm["asm"], arm["out"])
 
     assert result.data["masked_by_open"] == [arm["block"]]
+
+
+@pytest.mark.asyncio
+async def test_unread_references_are_not_no_references(
+    arm: dict[str, Any], tmp_path: Path
+) -> None:
+    """A COM failure or an empty answer must not pack the assembly alone."""
+    adapter, app = arm["adapter"], arm["adapter"].swApp
+    real = app.GetDocumentDependencies2
+
+    def busy(*_args: Any) -> Any:
+        raise RuntimeError("The RPC server is unavailable.")
+
+    app.GetDocumentDependencies2 = busy
+    failed = await adapter.pack_and_go_assembly(arm["asm"], arm["out"])
+    app.GetDocumentDependencies2 = lambda *_args: None
+    empty = await adapter.pack_and_go_assembly(arm["asm"], arm["out"])
+    nothing_copied = not Path(arm["out"]).exists()
+    app.GetDocumentDependencies2 = lambda path, *rest: (
+        () if path.startswith(arm["out"]) else real(path, *rest)
+    )
+    unread_copy = await adapter.pack_and_go_assembly(arm["asm"], arm["out"])
+
+    assert "RPC server is unavailable" in failed.error
+    assert f"listed no files that {arm['asm']} uses" in empty.error
+    assert nothing_copied
+    assert "lists no references" in unread_copy.error
+
+
+@pytest.mark.asyncio
+async def test_a_folder_of_originals_is_refused(arm: dict[str, Any]) -> None:
+    """Packing into sub/ would put the other block.SLDPRT over the one there."""
+    original = Path(arm["other"])
+    original.write_text("")
+    before = {p.name: p.read_text() for p in original.parent.iterdir()}
+
+    result = await arm["adapter"].pack_and_go_assembly(arm["asm"], str(original.parent))
+
+    assert "target_dir holds files this assembly uses" in result.error
+    assert str(original) in result.error
+    assert {p.name: p.read_text() for p in original.parent.iterdir()} == before

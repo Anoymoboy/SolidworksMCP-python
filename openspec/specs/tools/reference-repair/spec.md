@@ -9,7 +9,10 @@ point them at the right files.
 The server SHALL register `list_references` (`document_path`, optional
 `all_levels`) and `replace_reference` (`document_path`, `old_reference`,
 `new_reference`). `list_references` SHALL list each referenced file and
-whether it is missing on disk. `replace_reference` SHALL repoint the
+whether it is missing on disk. A path on another server than the document's
+SHALL be listed with `network_path` true and `missing` null, without looking
+it up, and a read SOLIDWORKS fails SHALL be an error, not an empty list.
+`replace_reference` SHALL repoint the
 reference in the closed document and reply with the references read back.
 A relative path, a wrong file type, a missing document or new file, mixed
 types, a path not referenced and an open document SHALL be errors.

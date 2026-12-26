@@ -18,6 +18,38 @@ from __future__ import annotations
 import struct
 import zlib
 from pathlib import Path
+from typing import Any
+
+#: The pictures ``export_image`` writes.
+IMAGE_EXTENSIONS = (".png", ".jpg", ".jpeg", ".bmp", ".tif", ".tiff")
+#: Views ``export_image`` turns the model to (``swStandardViews_e``).
+VIEW_CONSTANTS = {
+    "front": 1,
+    "back": 2,
+    "left": 3,
+    "right": 4,
+    "top": 5,
+    "bottom": 6,
+    "isometric": 7,
+    "dimetric": 8,
+    "trimetric": 9,
+}
+
+
+def checked_view(value: Any) -> str:
+    """A view's name in lower case; "current" keeps the view on screen.
+
+    Raises:
+        ValueError: For a name that is not a standard view.
+    """
+    name = str(value or "current").strip().lower()
+    name = {"iso": "isometric"}.get(name, name)
+    if name != "current" and name not in VIEW_CONSTANTS:
+        raise ValueError(
+            f"view_orientation must be one of: {', '.join(VIEW_CONSTANTS)} or "
+            f"current (got {value!r})."
+        )
+    return name
 
 
 def read_bmp(path: str | Path) -> tuple[int, int, list[bytes]]:

@@ -32,6 +32,7 @@ class _IOHarness(SolidWorksIOMixin):
 
 import inspect
 import math
+import os
 import struct
 import sys
 from pathlib import Path
@@ -455,7 +456,39 @@ async def test_save_body_as_part_failures_and_overwrite(tmp_path, monkeypatch) -
     assert "has no solid bodies" in (no_bodies.error or "")
     assert "has no FeatureManager" in (no_manager.error or "")
     assert "did not write a file" in (not_written.error or "")
-    assert not target.exists()  # the stale file was removed before saving
+    # A failed write keeps the earlier part, and leaves nothing beside it.
+    assert target.read_bytes() == b"old"
+    assert os.listdir(tmp_path) == ["body.sldprt"]
+
+
+@pytest.mark.asyncio
+async def test_save_body_as_part_checks_the_target_first(tmp_path, monkeypatch) -> None:
+    """Another kind of file and the part's own file are never touched."""
+    monkeypatch.setattr(
+        _io_module, "pythoncom", SimpleNamespace(VT_DISPATCH=9, VT_BSTR=8)
+    )
+    body = SimpleNamespace(Name="Body1")
+    photo, own = tmp_path / "photo.jpg", tmp_path / "own.sldprt"
+    photo.write_bytes(b"jpg")
+    own.write_bytes(b"own")
+    part = _part_with([body], writes=own)
+    part.GetPathName = lambda: str(own)
+
+    wrong_kind = await _DocsHarness(part, object()).save_body_as_part(
+        "Body1", str(photo)
+    )
+    itself = await _DocsHarness(part, object()).save_body_as_part("Body1", str(own))
+    replaced = await _DocsHarness(
+        _part_with([body], writes=own), object()
+    ).save_body_as_part("Body1", str(own))
+
+    assert "file_path must end in .sldprt" in (wrong_kind.error or "")
+    assert photo.read_bytes() == b"jpg"
+    assert "must differ from the active part's own file" in (itself.error or "")
+    assert replaced.is_success, replaced.error
+    assert replaced.data["replaced_existing"] is True
+    assert own.read_bytes() == b"body"
+    assert sorted(os.listdir(tmp_path)) == ["own.sldprt", "photo.jpg"]
 
 
 # ---- pack and go: comtypes type library, COM bridge, adapter flow ------------
@@ -1816,19 +1849,12 @@ class TestPyWin32AdapterBranches:
         assert info.data["needs_rebuild"] is None
 
     @pytest.mark.asyncio
-    async def test_save_export_close_and_dimension_error_paths(self, monkeypatch):
+    async def test_save_export_close_and_dimension_error_paths(
+        self, monkeypatch, tmp_path
+    ):
         """Test save/export/close operation branches and dimension failure paths."""
         adapter = self._build_adapter(monkeypatch)
-        # Avoid real filesystem calls: makedirs is a no-op and existence check
-        # always returns True so SaveAs3 returning True is treated as success.
-        monkeypatch.setattr(
-            "solidworks_mcp.adapters.pywin32_adapter.os.makedirs",
-            lambda *a, **kw: None,
-        )
-        monkeypatch.setattr(
-            "solidworks_mcp.adapters.pywin32_adapter.os.path.exists",
-            lambda p: True,
-        )
+        new_part, step = str(tmp_path / "new.sldprt"), str(tmp_path / "out.step")
 
         no_model = await adapter.close_model()
         assert no_model.status.name == "WARNING"
@@ -1849,24 +1875,19 @@ class TestPyWin32AdapterBranches:
         adapter.swApp = SimpleNamespace(CloseDoc=Mock())
 
         assert (await adapter.save_file()).is_error
-        assert (await adapter.save_file("C:/tmp/new.sldprt")).is_error
+        assert (await adapter.save_file(new_part)).is_error
         assert (await adapter.export_file("C:/tmp/out.bad", "badfmt")).is_error
-
-        monkeypatch.setattr(
-            "solidworks_mcp.adapters.pywin32_adapter.os.path.exists",
-            lambda p: False,
-        )
-        assert (await adapter.export_file("C:/tmp/out.step", "step")).is_error
+        assert (await adapter.export_file(step, "step")).is_error
         assert (await adapter.get_dimension("D1@Sketch1")).is_error
         assert (await adapter.set_dimension("D1@Sketch1", 20.0)).is_error
         assert (await adapter.rebuild_model()).is_error
 
-        monkeypatch.setattr(
-            "solidworks_mcp.adapters.pywin32_adapter.os.path.exists",
-            lambda p: True,
-        )
+        def _written(path, *_args):
+            Path(path).write_bytes(b"written")
+            return True
+
         model.Save3 = Mock(return_value=True)
-        model.SaveAs3 = Mock(return_value=True)
+        model.SaveAs3 = Mock(side_effect=_written)
         model.ForceRebuild3 = Mock(return_value=True)
         model.Parameter = Mock(
             return_value=SimpleNamespace(
@@ -1875,8 +1896,8 @@ class TestPyWin32AdapterBranches:
         )
 
         assert (await adapter.save_file()).is_success
-        assert (await adapter.save_file("C:/tmp/new.sldprt")).is_success
-        assert (await adapter.export_file("C:/tmp/out.step", "step")).is_success
+        assert (await adapter.save_file(new_part)).is_success
+        assert (await adapter.export_file(step, "step")).is_success
         assert (await adapter.get_dimension("D1@Sketch1")).data == pytest.approx(15.0)
         assert (await adapter.set_dimension("D1@Sketch1", 20.0)).is_success
         assert (await adapter.rebuild_model()).is_success
@@ -2045,16 +2066,24 @@ class TestPyWin32AdapterBranches:
         assert missing_output.is_error
         assert "File not written after save" in (missing_output.error or "")
 
-        # Save3 raises; fallback Save returns non-success, but existing path means no-op success.
+        # Save3 raises; fallback Save returns non-success, but a document with
+        # nothing left to save is a no-op success.
         existing = tmp_path / "existing.sldprt"
         existing.write_text("x", encoding="utf-8")
         adapter.currentModel = SimpleNamespace(
             Save3=Mock(side_effect=RuntimeError("Save3 unavailable")),
             Save=Mock(return_value=1),
             GetPathName=Mock(return_value=str(existing)),
+            GetSaveFlag=Mock(return_value=False),
         )
         no_op = await adapter.save_file()
         assert no_op.is_success
+
+        # The same with unsaved changes is a failed save: the file was there before.
+        adapter.currentModel.GetSaveFlag = Mock(return_value=True)
+        refused = await adapter.save_file()
+        assert refused.is_error
+        assert "Failed to save file" in (refused.error or "")
 
     @pytest.mark.asyncio
     async def test_feature_and_configuration_edge_paths(self, monkeypatch):
@@ -2286,7 +2315,7 @@ class TestPyWin32AdapterBranches:
         """_set_view_orientation should call ShowNamedView2 with correct constant."""
         adapter = self._build_adapter(monkeypatch)
         target_doc = SimpleNamespace(ShowNamedView2=Mock())
-        adapter._set_view_orientation(target_doc, "front", 1)
+        assert adapter._set_view_orientation(target_doc, "front", 1) is True
         target_doc.ShowNamedView2.assert_called_once_with("", 1)
 
     @pytest.mark.asyncio
@@ -2298,7 +2327,7 @@ class TestPyWin32AdapterBranches:
         target_doc = SimpleNamespace(
             ShowNamedView2=Mock(side_effect=RuntimeError("COM error"))
         )
-        adapter._set_view_orientation(target_doc, "front", 1)
+        assert adapter._set_view_orientation(target_doc, "front", 1) is False
         assert target_doc.ShowNamedView2.called
 
     @pytest.mark.asyncio
@@ -2455,7 +2484,9 @@ class TestPyWin32AdapterBranches:
         adapter = self._build_adapter(monkeypatch)
         saved = Mock()
         adapter.swApp = SimpleNamespace(CloseDoc=Mock())
-        adapter.currentModel = SimpleNamespace(GetTitle="Part1", Save=saved)
+        adapter.currentModel = SimpleNamespace(
+            GetTitle="Part1", Save=saved, GetSaveFlag=False
+        )
 
         result = await adapter.close_model(save=True)
 
@@ -4560,14 +4591,14 @@ async def test_add_mate_runs_on_child_only(monkeypatch: pytest.MonkeyPatch) -> N
 )
 async def test_model_export_selection(monkeypatch, tmp_path, fmt):
     adapter = _build_adapter(monkeypatch)
-    path = tmp_path / f"model.{fmt}"
+    path = tmp_path / f"model.{'x_t' if fmt == 'parasolid' else fmt}"
     path.write_bytes(b"existing")
     selected = ["body", "component"]
     count = Mock(side_effect=lambda mark: len(selected))
     doc = SimpleNamespace(
         SelectionManager=SimpleNamespace(GetSelectedObjectCount2=count),
         ClearSelection2=Mock(),
-        SaveAs3=Mock(return_value=True),
+        SaveAs3=Mock(side_effect=lambda *_a: path.write_bytes(b"part") > 0),
     )
     adapter.currentModel = object()
     adapter.swApp = SimpleNamespace(ActiveDoc=doc)

@@ -1866,8 +1866,10 @@ async def register_modeling_tools(
         """Close the active document, saving it first only if asked.
 
         Use it when you are done with a document. Unsaved changes are lost unless `save`
-        is on. Needs: an open, active document. Changes: closes the document, and with
-        `save` writes it first. Returns: `saved`, whether a save was asked for.
+        is on. Needs: an open, active document; with `save`, one already saved once
+        (`save_part`, `save_assembly` or `save_as` give it a file). Changes: with `save`
+        writes the document and closes it only when that worked, else just closes it.
+        Returns: `saved`, whether it was saved.
 
         Args:
             input_data: The close. Nothing is required: `save` is off.
