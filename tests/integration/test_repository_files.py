@@ -8,7 +8,12 @@ here is a GitHub Release. The helper scripts must not touch a client's config
 from __future__ import annotations
 
 import re
+import tomllib
 from pathlib import Path
+
+from packaging.requirements import Requirement
+from packaging.specifiers import SpecifierSet
+from packaging.utils import canonicalize_name
 
 REPO = Path(__file__).resolve().parents[2]
 
@@ -33,6 +38,30 @@ def test_the_site_links_to_this_repository() -> None:
     assert re.findall(r"link: (\S+)", social) == [
         "https://github.com/Anoymoboy/SolidworksMCP-python"
     ]
+
+
+def test_the_lock_file_follows_pyproject() -> None:
+    """Otherwise ``uv sync --locked`` stops; ``uv lock`` brings it up to date."""
+    project = tomllib.loads(_read("pyproject.toml"))["project"]
+    packages = tomllib.loads(_read("uv.lock"))["package"]
+    locked = next(p for p in packages if p["name"] == project["name"])
+
+    groups = {"": project["dependencies"], **project["optional-dependencies"]}
+    wanted = {
+        (canonicalize_name(need.name), extra, need.specifier)
+        for extra, needs in groups.items()
+        for need in map(Requirement, needs)
+    }
+    found = {
+        (
+            canonicalize_name(entry["name"]),
+            "".join(re.findall(r"extra == '([^']+)'", entry.get("marker", ""))),
+            SpecifierSet(entry.get("specifier", "")),
+        )
+        for entry in locked["metadata"]["requires-dist"]
+    }
+
+    assert wanted == found
 
 
 def test_no_helper_script_writes_a_client_config() -> None:

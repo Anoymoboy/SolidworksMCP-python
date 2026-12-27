@@ -63,7 +63,7 @@ def _cpu_seconds(handle: Any) -> float:
     """Processor time a process has used.
 
     Asked of Windows itself: ``win32process.GetProcessTimes`` also builds the
-    start date, which needs ``win32timezone``, and not every install has it.
+    start and end dates, which nothing here needs.
     """
     created, ended, kernel, user = (ctypes.c_uint64() for _ in range(4))
     if not ctypes.windll.kernel32.GetProcessTimes(
