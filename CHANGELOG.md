@@ -82,7 +82,7 @@ fixes that touch SolidWorks were tried in SolidWorks 2025 SP5.
 - `add_note` no longer lists `leader_attachment`, which never did anything;
   sending it is now an error that names the tools that attach to an edge.
 
-- The `ui` extra needs FastAPI 0.132 or newer, which refuses JSON bodies sent
+- The `ui` extra needs FastAPI 0.168.4 or newer, which refuses JSON bodies sent
   without a JSON content type.
 
 - Releases are published on GitHub only; the PyPI and MCP registry steps and
