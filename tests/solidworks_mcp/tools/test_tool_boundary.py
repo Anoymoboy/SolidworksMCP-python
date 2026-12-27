@@ -308,9 +308,9 @@ async def test_registrar_applies_the_title_hints_and_family_tag() -> None:
     (tool,) = await mcp.list_tools()
     assert tool.title == "Body"
     assert tool.annotations is not None
-    assert tool.annotations.readOnlyHint is True
-    assert tool.annotations.destructiveHint is False
-    assert tool.annotations.idempotentHint is True
+    assert tool.annotations.read_only_hint is True
+    assert tool.annotations.destructive_hint is False
+    assert tool.annotations.idempotent_hint is True
     assert tool.tags == {"test_tool_boundary", "level:stable"}
 
 
@@ -788,7 +788,7 @@ async def test_an_all_optional_input_may_be_left_out() -> None:
         return {"status": "success", "radius": input_data.radius}
 
     async with Client(mcp) as client:
-        tools = {t.name: t.inputSchema for t in await client.list_tools()}
+        tools = {t.name: t.input_schema for t in await client.list_tools()}
         empty = await client.call_tool("optional", {})
         given = await client.call_tool("optional", {"input_data": {"name": "y"}})
 

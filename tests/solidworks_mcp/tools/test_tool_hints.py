@@ -38,11 +38,11 @@ async def test_every_tool_carries_its_hints_and_family(mock_adapter) -> None:
 async def test_spot_checks(mock_adapter) -> None:
     tools = await _registered(mock_adapter)
 
-    assert tools["list_features"].annotations.readOnlyHint is True
-    assert tools["delete_feature"].annotations.destructiveHint is True
-    assert tools["create_extrusion"].annotations.readOnlyHint is False
+    assert tools["list_features"].annotations.read_only_hint is True
+    assert tools["delete_feature"].annotations.destructive_hint is True
+    assert tools["create_extrusion"].annotations.read_only_hint is False
     assert tools["create_extrusion"].tags == {"modeling", "level:beta"}
-    assert tools["save_file"].annotations.destructiveHint is True
+    assert tools["save_file"].annotations.destructive_hint is True
 
 
 @pytest.mark.parametrize(("destructive", "idempotent"), [(True, True), (False, False)])
@@ -59,9 +59,9 @@ def test_annotations_carry_the_title_and_hints() -> None:
     ).annotations()
 
     assert annotations.title == "Delete"
-    assert annotations.readOnlyHint is False
-    assert annotations.destructiveHint is True
-    assert annotations.idempotentHint is False
+    assert annotations.read_only_hint is False
+    assert annotations.destructive_hint is True
+    assert annotations.idempotent_hint is False
 
 
 @pytest.mark.parametrize("name", ["import_model", "import_dxf", "print_document"])

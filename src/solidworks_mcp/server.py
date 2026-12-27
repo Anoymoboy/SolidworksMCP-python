@@ -20,8 +20,9 @@ from typing import Any
 import typer
 from fastmcp import FastMCP
 from fastmcp.server.middleware import CallNext, Middleware, MiddlewareContext
-from fastmcp.server.providers.skills import SkillProvider
-from fastmcp.tools.tool import ToolResult
+from fastmcp.skills import Skill
+from fastmcp.skills.provider import SkillCatalogProvider
+from fastmcp.tools import ToolResult
 from loguru import logger
 from pydantic import BaseModel
 from pydantic_ai import Agent
@@ -141,7 +142,7 @@ class SolidWorksMCPServer:
         # A tool's error payload reaches the client with isError: true.
         self.mcp.add_middleware(ErrorFlagMiddleware())
         # The usage skill, as skill:// resources; needs no SolidWorks connection.
-        self.mcp.add_provider(SkillProvider(SKILL_DIR))
+        self.mcp.add_provider(SkillCatalogProvider([Skill.from_directory(SKILL_DIR)]))
         self.server: FastMCP | None = None
         self._setup_complete = False
         self._db_logging_enabled = env_truthy(
