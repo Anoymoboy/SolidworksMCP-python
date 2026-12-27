@@ -290,8 +290,8 @@ what it built. The full comparison is on the
 and [#207](https://github.com/andrewbartels1/SolidworksMCP-python/issues/207)
 tracks writing skills that improve results.
 
-**Source:** [`tests/live/test_live_sw_ujoint_demo.py`](https://github.com/andrewbartels1/SolidworksMCP-python/blob/main/tests/live/test_live_sw_ujoint_demo.py),
-replaying [`with_skill_calls.json`](https://github.com/andrewbartels1/SolidworksMCP-python/blob/main/tests/live/data/ujoint/with_skill_calls.json).
+**Source:** [`tests/live/test_live_sw_ujoint_demo.py`](https://github.com/Anoymoboy/SolidworksMCP-python/blob/main/tests/live/test_live_sw_ujoint_demo.py),
+replaying [`with_skill_calls.json`](https://github.com/Anoymoboy/SolidworksMCP-python/blob/main/tests/live/data/ujoint/with_skill_calls.json).
 Record it with:
 
 ```powershell
@@ -576,9 +576,9 @@ powershell -ExecutionPolicy Bypass -File tests\scripts\live_demo.ps1 `
     -CaptureDir docs/assets/demos/monitor-stand -Record -PromptSeconds 12
 ```
 
-**Source:** [`tests/live/test_live_sw_monitor_stand_demo.py`](https://github.com/andrewbartels1/SolidworksMCP-python/blob/main/tests/live/test_live_sw_monitor_stand_demo.py),
+**Source:** [`tests/live/test_live_sw_monitor_stand_demo.py`](https://github.com/Anoymoboy/SolidworksMCP-python/blob/main/tests/live/test_live_sw_monitor_stand_demo.py),
 which runs the build in
-[`scripts/demo_monitor_stand.py`](https://github.com/andrewbartels1/SolidworksMCP-python/blob/main/scripts/demo_monitor_stand.py)
+[`scripts/demo_monitor_stand.py`](https://github.com/Anoymoboy/SolidworksMCP-python/blob/main/scripts/demo_monitor_stand.py)
 
 ## From a prompt to an assembly drawing {#prompt-to-drawing}
 
@@ -713,7 +713,7 @@ Each result is checked against a hand calculation:
 
     ![The same run as stills, one per tool call, each captioned with the call and its result](assets/demos/readme/test_plate_stack_from_prompt_to_drawing.gif)
 
-**Source:** [`tests/live/test_live_sw_readme_demo.py`](https://github.com/andrewbartels1/SolidworksMCP-python/blob/main/tests/live/test_live_sw_readme_demo.py)
+**Source:** [`tests/live/test_live_sw_readme_demo.py`](https://github.com/Anoymoboy/SolidworksMCP-python/blob/main/tests/live/test_live_sw_readme_demo.py)
 
 ## Checking a model against expected values {#verify-model}
 
@@ -724,7 +724,7 @@ they changed. Each test compares SolidWorks' numbers with a hand
 calculation. The parts are sketched through the adapter, and the calls below
 are the MCP tool calls each test makes.
 
-[`tests/live/test_live_sw_verify_model.py`](https://github.com/andrewbartels1/SolidworksMCP-python/blob/main/tests/live/test_live_sw_verify_model.py)
+[`tests/live/test_live_sw_verify_model.py`](https://github.com/Anoymoboy/SolidworksMCP-python/blob/main/tests/live/test_live_sw_verify_model.py)
 
 ### A block that passes, and expectations that fail {#verify-block}
 
@@ -827,7 +827,7 @@ chamfers, and an extrusion reply that hid what it built (#209). Each demo
 below is a live test of the fix on SolidWorks 2026, calling the MCP tools
 with plain dicts, as a script would.
 
-Source: [`tests/live/test_live_sw_ujoint_tool_gaps.py`](https://github.com/andrewbartels1/SolidworksMCP-python/blob/main/tests/live/test_live_sw_ujoint_tool_gaps.py).
+Source: [`tests/live/test_live_sw_ujoint_tool_gaps.py`](https://github.com/Anoymoboy/SolidworksMCP-python/blob/main/tests/live/test_live_sw_ujoint_tool_gaps.py).
 
 ### A bent plate from an open outline {#thin-plate}
 
@@ -964,7 +964,7 @@ The drawing-package tools make a complete drawing from a model, and set the
 scale and BOM on an existing one. Each test checks what SolidWorks reports
 afterwards, and one failure case.
 
-[`tests/live/test_live_sw_drawing_package_tools.py`](https://github.com/andrewbartels1/SolidworksMCP-python/blob/main/tests/live/test_live_sw_drawing_package_tools.py)
+[`tests/live/test_live_sw_drawing_package_tools.py`](https://github.com/Anoymoboy/SolidworksMCP-python/blob/main/tests/live/test_live_sw_drawing_package_tools.py)
 
 ### A full drawing package from one call {#package-block}
 
@@ -1021,7 +1021,7 @@ the sheet. An unknown view is refused with the list of views there are.
 Model dimensions are put on a drawing once each, then laid out so none
 overlaps another dimension, a view or a note.
 
-[`tests/live/test_live_sw_documentation_tools.py`](https://github.com/andrewbartels1/SolidworksMCP-python/blob/main/tests/live/test_live_sw_documentation_tools.py)
+[`tests/live/test_live_sw_documentation_tools.py`](https://github.com/Anoymoboy/SolidworksMCP-python/blob/main/tests/live/test_live_sw_documentation_tools.py)
 
 ### Each model dimension shown once {#insert-model-dimensions}
 
@@ -1057,7 +1057,7 @@ its view, the worst case. One call moves them all off, with no overlaps left.
 Material, custom properties, dimensions, measurements and flat patterns, each
 read back from SolidWorks.
 
-[`tests/live/test_live_sw_documentation_tools.py`](https://github.com/andrewbartels1/SolidworksMCP-python/blob/main/tests/live/test_live_sw_documentation_tools.py)
+[`tests/live/test_live_sw_documentation_tools.py`](https://github.com/Anoymoboy/SolidworksMCP-python/blob/main/tests/live/test_live_sw_documentation_tools.py)
 
 ### Material and mass {#material}
 
@@ -1160,15 +1160,15 @@ the test harness:
 
 | Script | What it builds |
 | --- | --- |
-| [`scripts/demo_sketches.py`](https://github.com/andrewbartels1/SolidworksMCP-python/blob/main/scripts/demo_sketches.py) | A decorative plate using every sketch tool: splines, arcs, polygons, ellipses, patterns, mirror, offset |
-| [`scripts/demo_features.py`](https://github.com/andrewbartels1/SolidworksMCP-python/blob/main/scripts/demo_features.py) | A revolved ring with a cut slot, a fillet and a chamfer |
-| [`scripts/demo_sweep_loft.py`](https://github.com/andrewbartels1/SolidworksMCP-python/blob/main/scripts/demo_sweep_loft.py) | A lofted cone and a swept coil spring in one multibody part |
-| [`scripts/demo_analysis.py`](https://github.com/andrewbartels1/SolidworksMCP-python/blob/main/scripts/demo_analysis.py) | Model info, features, configurations and mass properties read back, and a dimension read and changed |
-| [`scripts/demo_export.py`](https://github.com/andrewbartels1/SolidworksMCP-python/blob/main/scripts/demo_export.py) | One part exported to STEP, STL, IGES and PNG |
+| [`scripts/demo_sketches.py`](https://github.com/Anoymoboy/SolidworksMCP-python/blob/main/scripts/demo_sketches.py) | A decorative plate using every sketch tool: splines, arcs, polygons, ellipses, patterns, mirror, offset |
+| [`scripts/demo_features.py`](https://github.com/Anoymoboy/SolidworksMCP-python/blob/main/scripts/demo_features.py) | A revolved ring with a cut slot, a fillet and a chamfer |
+| [`scripts/demo_sweep_loft.py`](https://github.com/Anoymoboy/SolidworksMCP-python/blob/main/scripts/demo_sweep_loft.py) | A lofted cone and a swept coil spring in one multibody part |
+| [`scripts/demo_analysis.py`](https://github.com/Anoymoboy/SolidworksMCP-python/blob/main/scripts/demo_analysis.py) | Model info, features, configurations and mass properties read back, and a dimension read and changed |
+| [`scripts/demo_export.py`](https://github.com/Anoymoboy/SolidworksMCP-python/blob/main/scripts/demo_export.py) | One part exported to STEP, STL, IGES and PNG |
 | [`scripts/demo_bench_vise.py`](https://github.com/Anoymoboy/SolidworksMCP-python/blob/main/scripts/demo_bench_vise.py) | The [bench vise](#bench-vise): eight parts, the assembly, its poses, pictures, STEP file and drawings, through the MCP tools |
-| [`scripts/demo_monitor_stand.py`](https://github.com/andrewbartels1/SolidworksMCP-python/blob/main/scripts/demo_monitor_stand.py) | The [arched monitor stand](#monitor-stand), as finished or at any size, through the MCP tools |
-| [`scripts/demo_save_validation.py`](https://github.com/andrewbartels1/SolidworksMCP-python/blob/main/scripts/demo_save_validation.py) | Saving refuses a missing folder and an existing file unless overwrite is set |
-| [`demo_recording_heat_insert.py`](https://github.com/andrewbartels1/SolidworksMCP-python/blob/main/docs/getting-started/tutorial-parts/demo_recording_heat_insert.py) | A recording-friendly build that prints the prompt and its own source first |
-| [`list_features_assembly_demo.py`](https://github.com/andrewbartels1/SolidworksMCP-python/blob/main/docs/getting-started/tutorial-parts/list_features_assembly_demo.py) | `list_features` on a part and an assembly from the SolidWorks sample set |
+| [`scripts/demo_monitor_stand.py`](https://github.com/Anoymoboy/SolidworksMCP-python/blob/main/scripts/demo_monitor_stand.py) | The [arched monitor stand](#monitor-stand), as finished or at any size, through the MCP tools |
+| [`scripts/demo_save_validation.py`](https://github.com/Anoymoboy/SolidworksMCP-python/blob/main/scripts/demo_save_validation.py) | Saving refuses a missing folder and an existing file unless overwrite is set |
+| [`demo_recording_heat_insert.py`](https://github.com/Anoymoboy/SolidworksMCP-python/blob/main/docs/getting-started/tutorial-parts/demo_recording_heat_insert.py) | A recording-friendly build that prints the prompt and its own source first |
+| [`list_features_assembly_demo.py`](https://github.com/Anoymoboy/SolidworksMCP-python/blob/main/docs/getting-started/tutorial-parts/list_features_assembly_demo.py) | `list_features` on a part and an assembly from the SolidWorks sample set |
 
 Run a script with `.\.venv\Scripts\python.exe scripts\demo_sketches.py`.
