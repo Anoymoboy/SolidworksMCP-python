@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -834,7 +835,9 @@ logger.complete()
     )
     log = (tmp_path / server.UI_HTTP_LOG_FILE).read_text(encoding="utf-8")
 
-    for output in (log, done.stderr):
+    # On a CI server loguru colours stderr, which splits the text it prints.
+    plain = re.sub(r"\x1b\[[0-9;]*m", "", done.stderr)
+    for output in (log, plain):
         assert "[ui.test] call failed" in output
         assert "RuntimeError: [ui.test] failed for 14" in output
         assert "FAKE-KEY-PROBE" not in output
