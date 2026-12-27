@@ -14,7 +14,7 @@ from __future__ import annotations
 from typing import Any
 
 from fastmcp.server.middleware import CallNext, Middleware, MiddlewareContext
-from fastmcp.tools.tool import ToolResult
+from fastmcp.tools import ToolResult
 
 
 def is_error_payload(payload: Any) -> bool:

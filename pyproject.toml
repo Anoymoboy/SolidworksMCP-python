@@ -30,13 +30,12 @@ classifiers = [
 ]
 
 dependencies = [
-    # <4 and <2: the next major versions move modules this server imports
-    # (fastmcp.tools.tool is gone in fastmcp 4), so it fails at start. uv
-    # picks them when allowed; pip backs off to fastmcp 3 (2026-12-22).
-    "fastmcp>=3.2.2,<4",
-    "mcp>=1.28.1,<2",
+    # Capped: a new major version moves modules this server imports, so it
+    # fails at start (fastmcp 4 did). uv picks one as soon as it is allowed.
+    "fastmcp>=4.2.11,<5",
+    "mcp>=2.3.0,<3",
     "pydantic>=2.5.0",
-    "pydantic-ai-slim[openai,anthropic,mcp]>=1.107.7,<2",
+    "pydantic-ai-slim[openai,anthropic]>=2.45,<3",
     "sqlmodel>=0.0.22",
     "chardet<6",
     "pywin32>=306; platform_system=='Windows'",
@@ -44,7 +43,6 @@ dependencies = [
     "comtypes>=1.4.0; platform_system=='Windows'",
     "loguru>=0.7.0",
     "typing-extensions>=4.8.0",
-    "httpx>=0.24.0",
     "uvicorn>=0.24.0",
     "python-dotenv>=1.0.0",
     "jinja2>=3.1.0",
@@ -64,6 +62,7 @@ dev = [
     # Testing framework
     "pytest>=7.4.0",
     "hatch-fancy-pypi-readme>=24",  # renders the PyPI description in tests
+    "httpx2>=2.12.0",  # sends the raw HTTP requests of the server tests
     "pytest-asyncio>=0.21.0", 
     "pytest-cov>=4.1.0",
     "pytest-mock>=3.11.0",
@@ -93,6 +92,7 @@ dev = [
 test = [
     "pytest>=7.4.0",
     "hatch-fancy-pypi-readme>=24",  # renders the PyPI description in tests
+    "httpx2>=2.12.0",  # sends the raw HTTP requests of the server tests
     "pytest-asyncio>=0.21.0",
     "pytest-cov>=4.1.0",
     "pytest-mock>=3.11.0",
@@ -148,8 +148,7 @@ solidworks-mcp-python = "solidworks_mcp.server:cli_main"
 # - CVE-2026-84381 (httpcore2 < 2.10.0), CVE-2026-84382 (httpx2 < 2.12.0)
 # - CVE-2026-63374 (anyio < 4.14.2)
 # - CVE-2026-104851 (fsspec < 2026.6.0)
-# - CVE-2026-107295 (pydantic-ai/-slim < 1.107.4) - held on 1.x; 2.x is a
-#   separate migration
+# - CVE-2026-107295 (pydantic-ai/-slim < 1.107.4)
 # - CVE-2026-102266..102273 (pyjwt < 2.14.0)
 # - PYSEC-2026-4284, -4286, -4290, -4291 (pydantic-ai-slim < 1.107.7)
 # - CVE-2026-144963, -144966 (docutils < 0.23.1). doc8 pinned the old
@@ -167,8 +166,8 @@ constraint-dependencies = [
     "httpcore2>=2.12.0",
     "anyio>=4.14.2",
     "fsspec>=2026.6.0",
-    "pydantic-ai>=1.107.7,<2",
-    "pydantic-ai-slim>=1.107.7,<2",
+    "pydantic-ai>=2.45,<3",
+    "pydantic-ai-slim>=2.45,<3",
     "pyjwt>=2.14.0",
     "urllib3>=2.8.0",
     "virtualenv>=21.14.9",

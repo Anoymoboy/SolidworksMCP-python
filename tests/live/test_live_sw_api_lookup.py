@@ -109,7 +109,7 @@ async def test_the_agent_is_told_how_to_use_the_lookups(tmp_path, monkeypatch) -
     async with Client(await _server()) as client:
         tools = {tool.name: tool for tool in await client.list_tools()}
     lookup = tools["lookup_api_method"]
-    fields = lookup.inputSchema["properties"]["input_data"]["anyOf"][0]["properties"]
+    fields = lookup.input_schema["properties"]["input_data"]["anyOf"][0]["properties"]
 
     evidence(
         "The description an agent is given",

@@ -89,7 +89,7 @@ async def test_the_tool_is_read_only_and_stable(
     await register_modeling_tools(mcp_server, mock_adapter, mock_config)
     tool = next(t for t in await mcp_server.list_tools() if t.name == "list_faces")
 
-    assert tool.annotations is not None and tool.annotations.readOnlyHint is True
+    assert tool.annotations is not None and tool.annotations.read_only_hint is True
     # stable since tests/live/test_live_sw_list_faces.py passed: no level opener
     assert (tool.description or "").startswith("List the faces of the active part")
     assert "level:stable" in tool.tags

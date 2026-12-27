@@ -8,7 +8,7 @@ from argparse import Namespace
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, Mock, patch
 
-import httpx
+import httpx2
 import pytest
 from fastmcp import Client
 from fastmcp.client.transports import StreamableHttpTransport
@@ -1298,14 +1298,14 @@ class TestServerCoverage:
         right = {"Authorization": f"Bearer {key}"}
         running = asyncio.create_task(server.start())
         try:
-            async with httpx.AsyncClient() as http:
+            async with httpx2.AsyncClient() as http:
                 while True:
                     if running.done():
                         running.result()  # raises what stopped the server
                     try:
                         no_key = await http.post(url, json={})
                         break
-                    except httpx.ConnectError:
+                    except httpx2.ConnectError:
                         await asyncio.sleep(0.05)
                 wrong_key = await http.post(
                     url, json={}, headers={"Authorization": "Bearer wrong"}

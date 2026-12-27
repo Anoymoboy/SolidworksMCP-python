@@ -45,6 +45,10 @@ fixes that touch SolidWorks were tried in SolidWorks 2025 SP5.
 
 ### Changed
 
+- The server runs on FastMCP 4 and version 2 of the MCP SDK. Clients that use
+  the older connection handshake keep working. Run the installer again, or
+  `uv sync`, to get the new packages.
+
 - `pack_and_go_assembly` never writes over one of the assembly's own files,
   and its preview only pictures the packed assembly. The preview is now off
   unless `export_preview` is set.

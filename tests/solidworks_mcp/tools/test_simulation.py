@@ -406,9 +406,9 @@ async def test_hints_and_levels(mcp_server, mock_adapter, mock_config) -> None: 
     await register_simulation_tools(mcp_server, mock_adapter, mock_config)
     by_name = {t.name: t for t in await mcp_server.list_tools()}
 
-    assert by_name["list_studies"].annotations.readOnlyHint is True
-    assert by_name["get_study_results"].annotations.readOnlyHint is True
-    assert by_name["add_load"].annotations.readOnlyHint is False
+    assert by_name["list_studies"].annotations.read_only_hint is True
+    assert by_name["get_study_results"].annotations.read_only_hint is True
+    assert by_name["add_load"].annotations.read_only_hint is False
     for tool in by_name.values():
         assert "family:simulation" in tool.tags or "simulation" in str(tool.tags)
 

@@ -15,16 +15,17 @@ _SKILL = "skill://solidworks-mcp"
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["auto", "legacy"])
 async def test_a_client_gets_the_instructions_at_connection(
-    mock_config: SolidWorksMCPConfig,
+    mock_config: SolidWorksMCPConfig, mode: str
 ) -> None:
+    """With the new protocol and with the handshake older clients use."""
     server = SolidWorksMCPServer(mock_config)
 
-    async with Client(server.mcp) as client:
-        result = client.initialize_result
+    async with Client(server.mcp, mode=mode) as client:
+        instructions = client.instructions
 
-    assert result is not None
-    assert result.instructions == SERVER_INSTRUCTIONS
+    assert instructions == SERVER_INSTRUCTIONS
 
 
 @pytest.mark.asyncio
@@ -39,19 +40,17 @@ async def test_the_skill_is_listed_and_reads_back_the_packaged_text(
         manifest = await client.read_resource(f"{_SKILL}/_manifest")
 
     assert {f"{_SKILL}/SKILL.md", f"{_SKILL}/_manifest"} <= uris
-    assert skill[0].text == (SKILL_DIR / "SKILL.md").read_text(encoding="utf-8")
+    assert skill[0].text == (SKILL_DIR / "SKILL.md").read_bytes().decode()
     listed = {entry["path"] for entry in json.loads(manifest[0].text)["files"]}
     assert "references/workflows.md" in listed
 
 
 @pytest.mark.asyncio
-async def test_a_reference_file_is_read_through_the_skill_template(
+async def test_a_reference_file_is_served_as_packaged(
     mock_config: SolidWorksMCPConfig,
 ) -> None:
     server = SolidWorksMCPServer(mock_config)
-    expected = (SKILL_DIR / "references" / "errors-and-limits.md").read_text(
-        encoding="utf-8"
-    )
+    expected = (SKILL_DIR / "references" / "errors-and-limits.md").read_bytes().decode()
 
     async with Client(server.mcp) as client:
         content = await client.read_resource(

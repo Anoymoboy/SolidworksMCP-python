@@ -13,7 +13,11 @@ from .history_db import ErrorRecord, insert_error, insert_run
 from .schemas import RecoverableFailure
 
 try:
+    import pydantic_ai
     from pydantic_ai import Agent
+
+    # Its banner also starts a daily online check for updates.
+    pydantic_ai.BANNER_ENABLED = False
 
     IMPORT_ERROR: ImportError | None = None
 except ImportError as exc:

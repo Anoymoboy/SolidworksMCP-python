@@ -6,7 +6,7 @@ from typing import Any
 
 from fastmcp.server.dependencies import get_access_token
 from fastmcp.server.middleware import CallNext, Middleware, MiddlewareContext
-from fastmcp.tools.tool import ToolResult
+from fastmcp.tools import ToolResult
 
 from ..config import SolidWorksMCPConfig
 from ..tools.error_classifier import ErrorClassifier
