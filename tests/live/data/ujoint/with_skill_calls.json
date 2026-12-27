@@ -865,7 +865,7 @@
   "tool": "create_sketch",
   "args": {
    "input_data": {
-    "plane": "Plane1"
+    "plane": "Top Plane"
    }
   },
   "status": "success"
