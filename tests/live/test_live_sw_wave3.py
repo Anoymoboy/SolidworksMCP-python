@@ -74,15 +74,20 @@ async def test_save_body_as_part_saves_one_body_after_another(scratch, tmp_path)
     missing = await adapter.save_body_as_part("?", str(tmp_path / "x.sldprt"))
     names = str(missing.error).split("Solid bodies: ")[1].split(", ")
     assert len(names) == 2, names
-    volumes = []
+    volumes, features = [], []
     for number, name in enumerate(names):
         target = tmp_path / f"body{number}.sldprt"
         scratch.written_files.append(str(target))
         saved = await adapter.save_body_as_part(name, str(target))
         assert saved.is_success, saved.error
+        features.append(saved.data["feature"])
         after = (await adapter.list_open_documents()).data
         evidence(f"open documents after saving {name}", after)
         assert after == before
+    renamed = await adapter.save_body_as_part("?", str(tmp_path / "x.sldprt"))
+    evidence("body names after saving", renamed.error)
+    listed = str(renamed.error).split("Solid bodies: ")[1].split(", ")
+    assert sorted(listed) == sorted(features)
     for target in scratch.written_files[-2:]:
         assert (await adapter.open_model(target)).is_success
         volumes.append(round((await adapter.get_mass_properties()).data.volume))

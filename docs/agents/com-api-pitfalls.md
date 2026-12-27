@@ -3669,4 +3669,5 @@ works on that assembly: saving a second body failed with "requires an active
 part document" (SOLIDWORKS 2025 SP5).
 
 Read the open documents before the call. Afterwards close the assembly and the
-written part, if they were not open before, and activate the part again.
+written part, if they were not open before, and activate the part again. The
+saved body has a new name from then on, that of the feature ("Save Bodies1").
