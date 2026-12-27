@@ -2,10 +2,9 @@
 
 from __future__ import annotations
 
-import os
 import re
 from pathlib import Path
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, patch
 
 import pytest
 from typer.testing import CliRunner
@@ -34,38 +33,12 @@ def _strip_ansi(text: str) -> str:
 class TestResolveModel:
     """Test resolve model."""
 
-    def test_github_models_prefix(self):
-        """Test github models prefix."""
-
-        model = _resolve_model(
-            anthropic=False,
-            claude_model="claude-sonnet-4-6",
-            github_models=True,
-            github_model="openai/gpt-4.1",
-            model=None,
-        )
-        assert model == "github:openai/gpt-4.1"
-
-    def test_github_models_custom_model(self):
-        """Test github models custom model."""
-
-        model = _resolve_model(
-            anthropic=False,
-            claude_model="claude-sonnet-4-6",
-            github_models=True,
-            github_model="mistral-ai/mistral-large",
-            model=None,
-        )
-        assert model == "github:mistral-ai/mistral-large"
-
     def test_anthropic_prefix(self):
         """Test anthropic prefix."""
 
         model = _resolve_model(
             anthropic=True,
             claude_model="claude-sonnet-4-6",
-            github_models=False,
-            github_model="openai/gpt-4.1",
             model=None,
         )
         assert model == "anthropic:claude-sonnet-4-6"
@@ -76,8 +49,6 @@ class TestResolveModel:
         model = _resolve_model(
             anthropic=True,
             claude_model="claude-opus-4-6",
-            github_models=False,
-            github_model="openai/gpt-4.1",
             model=None,
         )
         assert model == "anthropic:claude-opus-4-6"
@@ -88,22 +59,9 @@ class TestResolveModel:
         model = _resolve_model(
             anthropic=False,
             claude_model="claude-sonnet-4-6",
-            github_models=False,
-            github_model="openai/gpt-4.1",
             model="openai:gpt-4.1",
         )
         assert model == "openai:gpt-4.1"
-
-    def test_github_models_takes_precedence_over_anthropic(self):
-        """--github-models is evaluated first in _resolve_model."""
-        model = _resolve_model(
-            anthropic=True,
-            claude_model="claude-sonnet-4-6",
-            github_models=True,
-            github_model="openai/gpt-4.1",
-            model=None,
-        )
-        assert model.startswith("github:")
 
     def test_raises_when_no_provider(self):
         """Test raises when no provider."""
@@ -114,8 +72,6 @@ class TestResolveModel:
             _resolve_model(
                 anthropic=False,
                 claude_model="claude-sonnet-4-6",
-                github_models=False,
-                github_model="openai/gpt-4.1",
                 model=None,
             )
 
@@ -127,61 +83,6 @@ class TestResolveModel:
 
 class TestEnsureProviderCredentials:
     """Test ensure provider credentials."""
-
-    def test_github_with_env_var(self, monkeypatch):
-        """Test github with env var."""
-
-        monkeypatch.delenv("GITHUB_API_KEY", raising=False)
-        monkeypatch.setenv("GH_TOKEN", "gho_test_token")
-        _ensure_provider_credentials("github:openai/gpt-4.1")
-        assert os.environ.get("GITHUB_API_KEY") == "gho_test_token"
-
-    def test_github_with_github_api_key(self, monkeypatch):
-        """Test github with github api key."""
-
-        monkeypatch.delenv("GH_TOKEN", raising=False)
-        monkeypatch.setenv("GITHUB_API_KEY", "ghp_test_key")
-        _ensure_provider_credentials("github:openai/gpt-4.1")
-        assert os.environ["GITHUB_API_KEY"] == "ghp_test_key"
-
-    def test_github_fallback_to_gh_cli(self, monkeypatch):
-        """Test github fallback to gh cli."""
-
-        monkeypatch.delenv("GH_TOKEN", raising=False)
-        monkeypatch.delenv("GITHUB_API_KEY", raising=False)
-
-        with patch("subprocess.run") as mock_run:
-            mock_run.return_value = MagicMock(returncode=0, stdout="gh_cli_token\n")
-            _ensure_provider_credentials("github:openai/gpt-4.1")
-
-        assert os.environ.get("GITHUB_API_KEY") == "gh_cli_token"
-
-    def test_github_fallback_gh_cli_fails(self, monkeypatch):
-        """Test github fallback gh cli fails."""
-
-        monkeypatch.delenv("GH_TOKEN", raising=False)
-        monkeypatch.delenv("GITHUB_API_KEY", raising=False)
-        # Clear any previously set key from earlier tests
-        monkeypatch.delenv("GITHUB_API_KEY", raising=False)
-
-        import typer
-
-        with patch("subprocess.run") as mock_run:
-            mock_run.return_value = MagicMock(returncode=1, stdout="")
-            with pytest.raises(typer.BadParameter, match="models:read"):
-                _ensure_provider_credentials("github:openai/gpt-4.1")
-
-    def test_github_fallback_gh_cli_exception(self, monkeypatch):
-        """Test github fallback gh cli exception."""
-
-        monkeypatch.delenv("GH_TOKEN", raising=False)
-        monkeypatch.delenv("GITHUB_API_KEY", raising=False)
-
-        import typer
-
-        with patch("subprocess.run", side_effect=FileNotFoundError("gh not found")):
-            with pytest.raises(typer.BadParameter):
-                _ensure_provider_credentials("github:openai/gpt-4.1")
 
     def test_anthropic_missing_key_raises(self, monkeypatch):
         """Test anthropic missing key raises."""
@@ -280,7 +181,7 @@ class TestCLIApp:
 
         cwd = self._make_agent_dir(tmp_path)
         monkeypatch.chdir(cwd)
-        monkeypatch.setenv("GH_TOKEN", "test_token")
+        monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-test")
 
         from solidworks_mcp.agents.schemas import ManufacturabilityReview
 
@@ -300,7 +201,7 @@ class TestCLIApp:
                 [
                     "--agent-file",
                     "test-agent.agent.md",
-                    "--github-models",
+                    "--anthropic",
                     "--schema",
                     "manufacturability",
                     "--prompt",
@@ -316,7 +217,7 @@ class TestCLIApp:
 
         cwd = self._make_agent_dir(tmp_path)
         monkeypatch.chdir(cwd)
-        monkeypatch.setenv("GH_TOKEN", "test_token")
+        monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-test")
 
         from solidworks_mcp.agents.schemas import DocsPlan
 
@@ -335,7 +236,7 @@ class TestCLIApp:
                 [
                     "--agent-file",
                     "test-agent.agent.md",
-                    "--github-models",
+                    "--anthropic",
                     "--schema",
                     "docs",
                     "--prompt",
@@ -351,7 +252,7 @@ class TestCLIApp:
 
         cwd = self._make_agent_dir(tmp_path)
         monkeypatch.chdir(cwd)
-        monkeypatch.setenv("GH_TOKEN", "test_token")
+        monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-test")
 
         failure = RecoverableFailure(
             explanation="Could not produce schema output.",
@@ -368,7 +269,7 @@ class TestCLIApp:
                 [
                     "--agent-file",
                     "test-agent.agent.md",
-                    "--github-models",
+                    "--anthropic",
                     "--schema",
                     "manufacturability",
                     "--prompt",
@@ -425,7 +326,7 @@ class TestCLIApp:
 
         cwd = self._make_agent_dir(tmp_path)
         monkeypatch.chdir(cwd)
-        monkeypatch.setenv("GH_TOKEN", "test_token")
+        monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-test")
 
         from solidworks_mcp.agents.schemas import ManufacturabilityReview
 
@@ -449,7 +350,7 @@ class TestCLIApp:
                 [
                     "--agent-file",
                     "test-agent.agent.md",
-                    "--github-models",
+                    "--anthropic",
                     "--schema",
                     "manufacturability",
                     "--max-retries-on-recoverable",

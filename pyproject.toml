@@ -99,14 +99,6 @@ test = [
     "pytest-timeout>=2.1.0",
     "pytest-xdist>=3.3.0",
     "coverage[toml]>=7.3.0",
-    # >=0.132: from there FastAPI refuses a JSON body sent without a JSON
-    # Content-Type, which any web page could otherwise post to the UI server.
-    # The first version tested with opentelemetry-api 1.46, see below.
-    "fastapi>=0.168.4",
-    # Capped: 1.46 changed get_logger's arguments, and every request failed
-    # with the FastAPI of that day (CI, 2026-12-04). Let a new minor version in
-    # only after the tests ran with it.
-    "opentelemetry-api<1.47",
     "numpy>=1.26.0",
     "pypdfium2>=4.30.0",  # live demos render each exported PDF into a frame
 ]
@@ -126,16 +118,6 @@ docs = [
     "mkdocs-minify-plugin>=0.7.0",
     "mike>=2.0.0",  # For versioning
     "pygments>=2.16.0",  # For syntax highlighting
-]
-ui = [
-    # >=0.132: from there FastAPI refuses a JSON body sent without a JSON
-    # Content-Type, which any web page could otherwise post to the UI server.
-    # The first version tested with opentelemetry-api 1.46, see below.
-    "fastapi>=0.168.4",
-    # Capped: 1.46 changed get_logger's arguments, and every request failed
-    # with the FastAPI of that day (CI, 2026-12-04). Let a new minor version in
-    # only after the tests ran with it.
-    "opentelemetry-api<1.47",
 ]
 vision = [
     "pillow>=10.0.0",
@@ -338,17 +320,6 @@ module = [
     "win32con",
 ]
 ignore_missing_imports = true
-
-# Prefab UI files (solidworks_mcp.ui.prefab_dashboard, .prefab_trace_probe) were
-# removed - dead code for a UI approach superseded by SolidWorks-as-Code.
-[[tool.mypy.overrides]]
-module = [
-    "solidworks_mcp.ui.local_llm",
-    "solidworks_mcp.ui.service",
-    "solidworks_mcp.ui.server",
-    "solidworks_mcp.ui.services.llm_service",
-]
-ignore_errors = true
 
 
 [tool.black]

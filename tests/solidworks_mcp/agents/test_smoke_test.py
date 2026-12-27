@@ -24,7 +24,7 @@ def test_run_selects_reconstruction_schema(monkeypatch) -> None:
     code = asyncio.run(
         smoke._run(
             agent_file="a.agent.md",
-            model_name="github:openai/gpt-4.1",
+            model_name="openai:gpt-4.1",
             prompt="reconstruct",
             schema=smoke.SchemaChoice.reconstruction,
             max_retries_on_recoverable=1,

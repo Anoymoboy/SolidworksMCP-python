@@ -303,7 +303,7 @@ Generate a ReconstructionPlan JSON.
 ```powershell
 .\.venv\Scripts\python.exe -m solidworks_mcp.agents.smoke_test `
   --agent-file solidworks-part-reconstructor.agent.md `
-  --github-models `
+  --anthropic `
   --schema reconstruction `
   --max-retries-on-recoverable 2 `
   --prompt "Paper Airplane: use the provided feature tree and mass properties to classify the part family, preserve parent-child dependencies, and plan a faithful reconstruction."
@@ -328,7 +328,7 @@ After adding a new reconstruction workflow, run the agent tests to confirm nothi
 To test just the agent CLI smoke tests:
 
 ```powershell
-.\.venv\Scripts\python.exe -m pytest tests\test_agents_smoke_test_cli.py -v
+.\.venv\Scripts\python.exe -m pytest tests\solidworks_mcp\agents\test_smoke_test_cli.py -v
 ```
 
 ---

@@ -41,8 +41,6 @@ class SchemaChoice(StrEnum):
 def _resolve_model(
     anthropic: bool,
     claude_model: str,
-    github_models: bool,
-    github_model: str,
     model: str | None,
 ) -> str:
     """Resolve effective model id from CLI options.
@@ -50,28 +48,21 @@ def _resolve_model(
     Args:
         anthropic (bool): The anthropic value.
         claude_model (str): The claude model value.
-        github_models (bool): The github models value.
-        github_model (str): The github model value.
         model (str | None): The model value.
 
     Returns:
         str: The resulting text value.
 
     Raises:
-        BadParameter: --model is required unless --github-models or --anthropic is enabled.
-                      Recommended: --github-models (requires GH_TOKEN with models:read
-                      scope).
+        BadParameter: --model is required unless --anthropic is enabled.
     """
-    if github_models:
-        return f"github:{github_model}"
-
     if anthropic:
         return f"anthropic:{claude_model}"
 
     if not model:
         raise typer.BadParameter(
-            "--model is required unless --github-models or --anthropic is enabled. "
-            "Recommended: --github-models (requires GH_TOKEN with models:read scope).",
+            "--model is required unless --anthropic is enabled, "
+            "for example --model openai:gpt-4.1.",
             param_hint="'--model'",
         )
 
@@ -88,50 +79,20 @@ def _ensure_provider_credentials(model: str) -> None:
         None: None.
 
     Raises:
-        BadParameter: OPENAI_API_KEY is not set. Copilot subscription cannot be reused as an
-                      OpenAI API key for local pydantic-ai scripts. Use --github-models
-                      instead.
+        BadParameter: The key the chosen provider needs is not set.
     """
-    if model.startswith("github:"):
-        github_token = os.getenv("GITHUB_API_KEY") or os.getenv("GH_TOKEN")
-        if not github_token:
-            # Fall back to `gh auth token` if the gh CLI is available and authenticated.
-            try:
-                import subprocess
-
-                result = subprocess.run(
-                    ["gh", "auth", "token"], capture_output=True, text=True, timeout=5
-                )
-                if result.returncode == 0:
-                    github_token = result.stdout.strip()
-            except Exception:
-                pass
-        if not github_token:
-            raise typer.BadParameter(
-                "GitHub Models requires GITHUB_API_KEY (or GH_TOKEN) with models:read scope.\n"
-                "Options:\n"
-                "  1. Run: gh auth login  (GitHub CLI — free with Copilot subscription)\n"
-                "  2. Or set: $env:GH_TOKEN = 'github_pat_...'",
-                param_hint="'--github-models'",
-            )
-        # pydantic-ai GitHubProvider looks for GITHUB_API_KEY.
-        os.environ.setdefault("GITHUB_API_KEY", github_token)
-        return
-
     if model.startswith("anthropic:") and not os.getenv("ANTHROPIC_API_KEY"):
         raise typer.BadParameter(
             "ANTHROPIC_API_KEY is not set.\n"
             "Export your key before running smoke_test:\n"
-            "  $env:ANTHROPIC_API_KEY = 'sk-ant-...'\n"
-            "Or use --github-models to run via GitHub Models with a GitHub PAT.",
+            "  $env:ANTHROPIC_API_KEY = 'sk-ant-...'",
             param_hint="'--anthropic'",
         )
 
     if model.startswith("openai:") and not os.getenv("OPENAI_API_KEY"):
         raise typer.BadParameter(
             "OPENAI_API_KEY is not set. Copilot subscription cannot be reused as an "
-            "OpenAI API key for local pydantic-ai scripts. "
-            "Use --github-models instead.",
+            "OpenAI API key for local pydantic-ai scripts.",
             param_hint="'--model'",
         )
 
@@ -192,20 +153,6 @@ def run(
         str,
         typer.Option("--prompt", help="User prompt to run", show_default=False),
     ],
-    github_models: Annotated[
-        bool,
-        typer.Option(
-            "--github-models",
-            help="Use GitHub Models provider (recommended). Requires GH_TOKEN or GITHUB_API_KEY with models:read scope.",
-        ),
-    ] = False,
-    github_model: Annotated[
-        str,
-        typer.Option(
-            "--github-model",
-            help="GitHub Models catalog id, e.g. openai/gpt-4.1 or mistral-ai/mistral-large.",
-        ),
-    ] = "openai/gpt-4.1",
     anthropic: Annotated[
         bool,
         typer.Option(
@@ -224,7 +171,7 @@ def run(
         str | None,
         typer.Option(
             "--model",
-            help="Explicit PydanticAI model spec, e.g. openai:gpt-4.1. Overridden by --anthropic/--github-models.",
+            help="Explicit PydanticAI model spec, e.g. openai:gpt-4.1. Overridden by --anthropic.",
         ),
     ] = None,
     schema: Annotated[
@@ -246,8 +193,6 @@ def run(
     Args:
         agent_file: Agent filename under `.github/agents/`.
         prompt: User prompt to execute against the agent.
-        github_models: Use GitHub Models provider.
-        github_model: GitHub model id when `github_models` is enabled.
         anthropic: Use Anthropic provider.
         claude_model: Anthropic model id when `anthropic` is enabled.
         model: Explicit provider-qualified model (for example `openai:gpt-4.1`).
@@ -260,9 +205,7 @@ def run(
     Raises:
         SystemExit: Always raised with the command exit code.
     """
-    model_name = _resolve_model(
-        anthropic, claude_model, github_models, github_model, model
-    )
+    model_name = _resolve_model(anthropic, claude_model, model)
     _ensure_provider_credentials(model_name)
     raise SystemExit(
         asyncio.run(

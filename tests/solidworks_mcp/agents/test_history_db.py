@@ -149,7 +149,7 @@ class TestInsertRun:
             prompt="Design a snap-fit cover.",
             status="success",
             output_json='{"summary": "ok"}',
-            model_name="github:openai/gpt-4.1",
+            model_name="openai:gpt-4.1",
             db_path=db,
         )
         rows = _query_all(db, AgentRun)
@@ -185,7 +185,7 @@ class TestInsertRun:
                 prompt=f"Prompt {i}",
                 status="success",
                 output_json=None,
-                model_name="github:openai/gpt-4.1",
+                model_name="openai:gpt-4.1",
                 db_path=db,
             )
         assert len(_query_all(db, AgentRun)) == 5
@@ -873,11 +873,20 @@ def test_update_plan_checkpoint_existing(tmp_path):
     cp_id = rows[0]["id"]
 
     update_plan_checkpoint(
-        cp_id, executed=True, result_json='{"ok": true}', db_path=db_path
+        cp_id,
+        approved_by_user=True,
+        executed=True,
+        result_json='{"ok": true}',
+        db_path=db_path,
     )
 
     rows_after = list_plan_checkpoints("s1", db_path=db_path)
     assert rows_after[0]["executed"] is True
+    assert rows_after[0]["approved_by_user"] is True
+
+
+def test_an_unknown_design_session_is_none(tmp_path):
+    assert get_design_session("no-such-session", db_path=tmp_path / "test.db") is None
 
 
 def test_update_plan_checkpoint_missing(tmp_path):

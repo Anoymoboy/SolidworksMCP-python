@@ -25,28 +25,17 @@ async def _run_or_skip(**kwargs):
     try:
         return await run_validated_prompt(**kwargs)
     except UnexpectedModelBehavior as exc:
-        # A non-JSON body (an outage or retirement page) is the provider being
+        # A non-JSON body (an outage page) is the provider being
         # unavailable. Anything else - e.g. output that fails validation - is a
         # real failure and still raises.
         if "expected JSON data" in str(exc):
             pytest.skip(
-                "LLM provider returned a non-JSON reply (outage or retirement "
-                "page) — provide ANTHROPIC_API_KEY or retry later"
+                "LLM provider returned a non-JSON reply (outage page) — retry later"
             )
         raise
     except ModelHTTPError as exc:
         if exc.status_code == 401:
-            pytest.skip(
-                "LLM credentials rejected with 401 — refresh GH_TOKEN or provide ANTHROPIC_API_KEY"
-            )
-        if exc.status_code == 410:
-            # GitHub Models has been returning this during its retirement
-            # rollout (body.code == "github_models_retirement_brownout").
-            # Treat as an unavailable provider rather than a hard failure.
-            pytest.skip(
-                "GitHub Models API returned 410 (service retirement/brownout) — "
-                "provide ANTHROPIC_API_KEY or wait for GitHub Models availability"
-            )
+            pytest.skip("LLM credentials rejected with 401 — check ANTHROPIC_API_KEY")
         raise
     except ModelAPIError:
         pytest.skip("LLM API connection error — check network or API availability")
@@ -57,23 +46,12 @@ async def _run_or_skip(**kwargs):
 # ---------------------------------------------------------------------------
 
 
-# Only a key set on purpose counts. Asking `gh auth token` for one made every
-# ordinary test run send the developer's GitHub login to the model service.
-_GH_TOKEN = os.getenv("GITHUB_API_KEY") or os.getenv("GH_TOKEN")
-_ANTHROPIC_KEY = os.getenv("ANTHROPIC_API_KEY")
+_MODEL = "anthropic:claude-sonnet-4-6"
 
 _skip_no_credentials = pytest.mark.skipif(
-    not _GH_TOKEN and not _ANTHROPIC_KEY,
-    reason="No LLM credentials available (GH_TOKEN, GITHUB_API_KEY, or ANTHROPIC_API_KEY required)",
+    not os.getenv("ANTHROPIC_API_KEY"),
+    reason="No LLM credentials available (ANTHROPIC_API_KEY required)",
 )
-
-
-def _set_github_env() -> str:
-    """Ensure GITHUB_API_KEY is set and return the model string."""
-    if _GH_TOKEN:
-        os.environ.setdefault("GITHUB_API_KEY", _GH_TOKEN)
-        return "github:openai/gpt-4.1"
-    raise RuntimeError("No GitHub token available")
 
 
 # ---------------------------------------------------------------------------
@@ -86,12 +64,11 @@ def _set_github_env() -> str:
 @pytest.mark.asyncio
 async def test_print_architect_manufacturability(tmp_path):
     """Solidworks-print-architect returns a valid ManufacturabilityReview."""
-    model = _set_github_env()
     db = tmp_path / "live_test.sqlite3"
 
     result = await _run_or_skip(
         agent_file_name="solidworks-print-architect.agent.md",
-        model_name=model,
+        model_name=_MODEL,
         user_prompt=(
             "Design a PLA snap-fit battery cover for a 220x220x250 bed. "
             "Give tolerance and orientation guidance."
@@ -115,12 +92,11 @@ async def test_print_architect_manufacturability(tmp_path):
 @pytest.mark.asyncio
 async def test_mcp_skill_docs_schema(tmp_path):
     """Solidworks-mcp-skill-docs returns a valid DocsPlan."""
-    model = _set_github_env()
     db = tmp_path / "live_test_docs.sqlite3"
 
     result = await _run_or_skip(
         agent_file_name="solidworks-mcp-skill-docs.agent.md",
-        model_name=model,
+        model_name=_MODEL,
         user_prompt=(
             "Plan a tutorial page showing how to create a bracket "
             "in SolidWorks using the MCP server tools."
@@ -143,12 +119,11 @@ async def test_mcp_skill_docs_schema(tmp_path):
 @pytest.mark.asyncio
 async def test_research_validator_manufacturability(tmp_path):
     """Solidworks-research-validator returns a valid ManufacturabilityReview."""
-    model = _set_github_env()
     db = tmp_path / "live_test_validator.sqlite3"
 
     result = await _run_or_skip(
         agent_file_name="solidworks-research-validator.agent.md",
-        model_name=model,
+        model_name=_MODEL,
         user_prompt=(
             "Verify UV-stabilized PETG guidance for an outdoor FDM/FFF enclosure "
             "that sees up to 55 C service temperature and about 8 hours of direct "
@@ -171,12 +146,11 @@ async def test_research_validator_manufacturability(tmp_path):
 @pytest.mark.asyncio
 async def test_print_architect_docs_schema(tmp_path):
     """Solidworks-print-architect can also produce a valid DocsPlan."""
-    model = _set_github_env()
     db = tmp_path / "live_test_docs2.sqlite3"
 
     result = await _run_or_skip(
         agent_file_name="solidworks-print-architect.agent.md",
-        model_name=model,
+        model_name=_MODEL,
         user_prompt=(
             "Plan a tutorial page for designing a 3D printed hinge "
             "in SolidWorks with correct tolerances."
@@ -197,12 +171,11 @@ async def test_print_architect_docs_schema(tmp_path):
 @pytest.mark.asyncio
 async def test_results_persisted_to_sqlite(tmp_path):
     """Successful live run writes an agent_run record to SQLite."""
-    model = _set_github_env()
     db = tmp_path / "persist_test.sqlite3"
 
     await _run_or_skip(
         agent_file_name="solidworks-print-architect.agent.md",
-        model_name=model,
+        model_name=_MODEL,
         user_prompt="Design a simple ABS bracket for a 250x210 bed.",
         result_type=ManufacturabilityReview,
         max_retries_on_recoverable=1,

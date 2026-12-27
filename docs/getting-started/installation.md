@@ -183,13 +183,13 @@ The `.venv` the client starts isn't installed. Run `.\install.ps1` again, or ins
     ```powershell
     python -m venv .venv
     .\.venv\Scripts\python.exe -m pip install --upgrade pip setuptools wheel
-    .\.venv\Scripts\python.exe -m pip install -e ".[dev,test,docs,ui]"
+    .\.venv\Scripts\python.exe -m pip install -e ".[dev,test,docs]"
     ```
 
 ### GitHub CLI (`gh`) not installed or not authenticated
 
 !!! note "Install GitHub CLI and log in"
-    `gh` is only needed to open pull requests and issues from the terminal. The tests never read your `gh` login: the smoke tests that call a language model run only when you set `GITHUB_API_KEY` or `GH_TOKEN` yourself, and are skipped otherwise.
+    `gh` is only needed to open pull requests and issues from the terminal. The tests never read your `gh` login: the smoke tests that call a language model run only when you set `ANTHROPIC_API_KEY` yourself, and are skipped otherwise.
 
     **Step 1 — Install GitHub CLI on Windows:**
 

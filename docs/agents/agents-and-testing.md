@@ -86,52 +86,22 @@ python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -e ".[dev,test]"
 ```
 
-### Step 2 — Authenticate with GitHub
+### Step 2 — Set an API key
 
-The smoke test uses GitHub Models, which is free with your GitHub Copilot subscription. You authenticate using the GitHub CLI (`gh`).
-
-Install `gh` if you don't have it:
+The smoke test calls a language model, so it needs a key from Anthropic or OpenAI. A Claude or Copilot subscription does not include one. For Anthropic, create a key at <https://console.anthropic.com/settings/keys>, then:
 
 ```powershell
-winget install --id GitHub.cli -e --accept-package-agreements --accept-source-agreements
+$env:ANTHROPIC_API_KEY = "sk-ant-..."
 ```
 
-Log in (opens browser):
-
-```powershell
-gh auth login
-```
-
-That's it. The smoke test automatically picks up your `gh` credentials — no environment variables needed.
-
-!!! warning "If `gh auth login` says `GH_TOKEN` is being used"
-  GitHub CLI gives environment variables precedence over stored credentials. If you see:
-
-  `The value of the GH_TOKEN environment variable is being used for authentication.`
-
-  clear the token from the current shell and your saved user environment first, then log in again:
-
-  ```powershell
-  Remove-Item Env:GH_TOKEN -ErrorAction SilentlyContinue
-  Remove-Item Env:GITHUB_API_KEY -ErrorAction SilentlyContinue
-  [System.Environment]::SetEnvironmentVariable("GH_TOKEN", $null, "User")
-  [System.Environment]::SetEnvironmentVariable("GITHUB_API_KEY", $null, "User")
-  gh auth logout -h github.com
-  gh auth login
-  gh auth status
-  ```
-
-  After that, open a new terminal before rerunning smoke tests.
-
-!!! tip "Already logged in?"
-    Run `gh auth status` to confirm. If it shows your account, you're ready to run tests immediately.
+For OpenAI, see [Provider Setup Options](#provider-setup-options).
 
 ### Step 3 — Run your first test
 
 ```powershell
 .\.venv\Scripts\python.exe -m solidworks_mcp.agents.smoke_test `
   --agent-file solidworks-print-architect.agent.md `
-  --github-models `
+  --anthropic `
   --schema manufacturability `
   --prompt "Design a PLA snap-fit battery cover for a 220x220x250 bed"
 ```
@@ -156,35 +126,14 @@ You should see structured JSON output like this:
 
 ## Provider Setup Options
 
-=== "GitHub Models (Recommended — free with Copilot)"
+=== "Anthropic API (BYOK)"
 
-    Uses your existing GitHub Copilot subscription. No separate API key or billing.
-
-    **Automatic (via `gh` CLI — recommended):**
-
-    The smoke test falls back to `gh auth token` automatically if no environment variable is set. Just run `gh auth login` once.
-
-    If `gh auth login` refuses to store credentials because `GH_TOKEN` is already set, clear both `GH_TOKEN` and `GITHUB_API_KEY`, then authenticate again:
+    Requires an Anthropic account with active billing credits (separate from Claude Code subscription).
+    Get your key at: https://console.anthropic.com/settings/keys
 
     ```powershell
-    Remove-Item Env:GH_TOKEN -ErrorAction SilentlyContinue
-    Remove-Item Env:GITHUB_API_KEY -ErrorAction SilentlyContinue
-    [System.Environment]::SetEnvironmentVariable("GH_TOKEN", $null, "User")
-    [System.Environment]::SetEnvironmentVariable("GITHUB_API_KEY", $null, "User")
-    gh auth logout -h github.com
-    gh auth login
-    gh auth status
-    ```
-
-    **Manual (if you prefer explicit env vars):**
-
-    ```powershell
-    # Save permanently
-    $token = gh auth token
-    [System.Environment]::SetEnvironmentVariable("GH_TOKEN", $token, "User")
-
-    # Load into current session
-    $env:GH_TOKEN = [System.Environment]::GetEnvironmentVariable("GH_TOKEN", "User")
+    [System.Environment]::SetEnvironmentVariable("ANTHROPIC_API_KEY", "sk-ant-...", "User")
+    $env:ANTHROPIC_API_KEY = [System.Environment]::GetEnvironmentVariable("ANTHROPIC_API_KEY", "User")
     ```
 
     Run smoke test:
@@ -192,7 +141,7 @@ You should see structured JSON output like this:
     ```powershell
     .\.venv\Scripts\python.exe -m solidworks_mcp.agents.smoke_test `
       --agent-file solidworks-print-architect.agent.md `
-      --github-models `
+      --anthropic `
       --schema manufacturability `
       --prompt "Design a PLA snap-fit battery cover for 220x220x250 bed and include orientation guidance"
     ```
@@ -242,29 +191,8 @@ You should see structured JSON output like this:
       --prompt "Design a PLA snap-fit battery cover for 220x220x250 bed and include orientation guidance"
     ```
 
-=== "Anthropic API (BYOK)"
-
-    Requires an Anthropic account with active billing credits (separate from Claude Code subscription).
-    Get your key at: https://console.anthropic.com/settings/keys
-
-    ```powershell
-    [System.Environment]::SetEnvironmentVariable("ANTHROPIC_API_KEY", "sk-ant-...", "User")
-    $env:ANTHROPIC_API_KEY = [System.Environment]::GetEnvironmentVariable("ANTHROPIC_API_KEY", "User")
-    ```
-
-    Run smoke test:
-
-    ```powershell
-    .\.venv\Scripts\python.exe -m solidworks_mcp.agents.smoke_test `
-      --agent-file solidworks-print-architect.agent.md `
-      --anthropic `
-      --schema manufacturability `
-      --prompt "Design a PLA snap-fit battery cover for 220x220x250 bed and include orientation guidance"
-    ```
-
 Credential rules summary:
 
-- `--github-models` auto-uses `gh auth token` if `GH_TOKEN`/`GITHUB_API_KEY` are not set.
 - `--model openai:*` requires `OPENAI_API_KEY`.
 - `--anthropic` requires `ANTHROPIC_API_KEY` with active billing.
 - Copilot subscription entitlements are not reused as OpenAI/Anthropic API keys.
@@ -304,7 +232,7 @@ Used with `solidworks-mcp-skill-docs` and any agent when planning a tutorial.
 
 ## Verified Smoke Test Results
 
-All six combinations below pass with `--github-models` using a GitHub Copilot subscription:
+These combinations passed with GitHub Models, which GitHub shut down in July 2026. They have not been rerun with another provider:
 
 | Agent | Schema | Sample prompt |
 |---|---|---|
@@ -387,7 +315,7 @@ Schemas turn free-form AI responses into validated data structures. If the model
 # Run with 2 automatic retries on recoverable failures
 .\.venv\Scripts\python.exe -m solidworks_mcp.agents.smoke_test `
   --agent-file solidworks-print-architect.agent.md `
-  --github-models `
+  --anthropic `
   --schema manufacturability `
   --max-retries-on-recoverable 2 `
   --prompt "Design a PLA snap-fit battery cover for 220x220x250 bed"
@@ -397,7 +325,7 @@ Schemas turn free-form AI responses into validated data structures. If the model
 # Run a docs-focused validation
 .\.venv\Scripts\python.exe -m solidworks_mcp.agents.smoke_test `
   --agent-file solidworks-mcp-skill-docs.agent.md `
-  --github-models `
+  --anthropic `
   --schema docs `
   --prompt "Plan a tutorial page that demonstrates routing from sketch to extrusion with fallback troubleshooting"
 ```

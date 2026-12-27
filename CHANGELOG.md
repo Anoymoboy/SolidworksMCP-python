@@ -22,7 +22,7 @@ fixes that touch SolidWorks were tried in SolidWorks 2025 SP5.
 
 - Running the tests no longer reads the developer's GitHub login. The smoke
   tests that call a language model took it from `gh auth token` and sent it to
-  GitHub Models; they now run only with `GITHUB_API_KEY` or `GH_TOKEN` set.
+  GitHub Models; they now run only with `ANTHROPIC_API_KEY` set.
 
 - Remote and hybrid mode need an API key, also on localhost. Set
   `SOLIDWORKS_MCP_API_KEY` (16 characters or more) and send it as
@@ -31,22 +31,8 @@ fixes that touch SolidWorks were tried in SolidWorks 2025 SP5.
   (`SOLIDWORKS_MCP_ALLOWED_HOSTS`, `SOLIDWORKS_MCP_CORS_ORIGINS`) and limits
   tool calls per minute and key (error type `rate_limited`).
 
-- The optional UI server answers only requests addressed to `127.0.0.1` or
-  `localhost`, and no longer lets pages on other localhost ports call it.
-  Before, a web page using DNS rebinding could drive it and read local text
-  files.
-
-- The UI server refuses a `session_id` or `namespace` that is not 1 to 64
-  letters, digits, dashes or underscores (HTTP 422). Before, a path in either
-  could overwrite a CAD or JSON file anywhere the user can write.
-
-- The UI server never sends `OPENAI_API_KEY` to a local or custom model
-  endpoint. Set `LOCAL_OPENAI_API_KEY` if that server needs a key.
-  `/api/ui/local-model/query` no longer returns the key in its response.
-
-- The UI request log records the names of the fields sent, not their values,
-  and tracebacks in every log no longer print variable values, which could
-  include keys and private paths.
+- Tracebacks in every log no longer print variable values, which could include
+  keys and private paths.
 
 - Exported 3MF and AMF files are read back with `defusedxml`; a file with XML
   entity declarations is refused.
@@ -82,13 +68,19 @@ fixes that touch SolidWorks were tried in SolidWorks 2025 SP5.
 - `add_note` no longer lists `leader_attachment`, which never did anything;
   sending it is now an error that names the tools that attach to an edge.
 
-- The `ui` extra needs FastAPI 0.168.4 or newer, which refuses JSON bodies sent
-  without a JSON content type.
-
 - Releases are published on GitHub only; the PyPI and MCP registry steps and
   `server.json` are gone.
 
 ### Removed
+
+- The leftover backend of the old web dashboard (`solidworks_mcp.ui`), with
+  `scripts/run-ui.ps1`, `dev-commands.ps1 dev-ui`, the `ui` extra and the page
+  about local models. Its web page was already gone, the MCP server never used
+  it, and its default AI model came from GitHub Models, which GitHub shut down
+  in July 2026.
+
+- `--github-models` and `--github-model` of `solidworks_mcp.agents.smoke_test`,
+  for the same reason. Use `--anthropic` or `--model openai:...` with your key.
 
 - The `security_level` setting and the settings for PDM, SQL, database, cache
   folder, state file, audit log and worker processes. None of them did
@@ -369,19 +361,6 @@ fixes that touch SolidWorks were tried in SolidWorks 2025 SP5.
 
 - `SOLIDWORKS_MCP_ENABLE_DB_LOGGING=true` records each tool call and its
   result, as documented.
-
-**Optional UI**
-
-- Saving a very short text in a UI session (assumptions `PLA`, goal `cup`)
-  returned an error and the session could not be loaded until the text was
-  replaced. Sessions stuck this way load again.
-
-- `dev-commands.ps1 dev-ui` starts the UI server again; its script path held a
-  stray carriage return.
-
-- `run-ui.ps1` stops only a UI server started from the same checkout, together
-  with its reload worker. Any other program on the port is reported and left
-  running, and `-DryRun` stops nothing.
 
 **Setup, VBA and docs**
 
