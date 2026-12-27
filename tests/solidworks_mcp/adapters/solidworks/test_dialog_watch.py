@@ -113,6 +113,31 @@ def test_only_modal_solidworks_dialogs_are_found() -> None:
     assert Dialog(hwnd=1, title="").describe() == "'untitled'"
 
 
+@pytest.mark.parametrize(
+    ("kind", "buttons", "found"),
+    [
+        ("DirectUIHWND", ["&Yes", "&No"], True),  # the low memory warning
+        ("DirectUIHWND", ["OK"], True),
+        ("DirectUIHWND", ["Cancel"], False),  # a progress box
+        ("DirectUIHWND", [], False),
+        ("Static", ["OK", "Cancel"], False),  # an ordinary tool window
+    ],
+)
+def test_a_task_dialog_that_asks_is_found_with_its_owner_enabled(
+    kind, buttons, found
+) -> None:
+    gui = _Gui()
+    children = [51, *range(52, 52 + len(buttons))]
+    gui.windows[5] = ("#32770", "SOLIDWORKS", True, 6, True, 10, children)
+    gui.windows[51] = (kind, "", True, 0, True, 10, [])
+    for hwnd, caption in zip(children[1:], buttons, strict=True):
+        gui.windows[hwnd] = ("Button", caption, True, 0, True, 10, [])
+
+    assert [d.hwnd for d in solidworks_dialogs(_win32(gui))] == (
+        [2, 5] if found else [2]
+    )
+
+
 def test_the_finder_imports_pywin32_and_is_empty_without_it(monkeypatch) -> None:
     gui, process, api = _win32(_Gui())
     for name, module in (

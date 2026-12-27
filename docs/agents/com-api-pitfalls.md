@@ -3190,6 +3190,10 @@ SOLIDWORKS 2025, checked live with `ISldWorks.SendMsgToUser2`:
   whose owner (the main frame) is disabled.** Its title is usually just
   `SOLIDWORKS`; a task dialog (`DirectUIHWND`) has no readable text, only
   its `Button` captions.
+- **One dialog leaves its owner enabled:** "WARNING! Your system is running
+  critically low on memory. ... Do you want to continue?" (Yes, No). The
+  watch did not see it and the call waited for a person. So a task dialog with
+  an OK, or a Yes and a No button counts as a dialog whatever its owner says.
 - **`WM_CLOSE` posted to the dialog answers it** (a Yes/No box returns
   `swMbHitNo`, 7). Window calls are not COM, so a helper thread can do this
   without breaking the one-apartment rule.

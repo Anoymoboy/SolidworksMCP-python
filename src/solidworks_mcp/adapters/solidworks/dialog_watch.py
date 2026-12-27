@@ -8,7 +8,8 @@ such a call froze the whole server: every later tool call waited behind it
 
 :class:`DialogWatch` runs beside each COM call. A helper thread looks for a
 modal dialog of the SolidWorks process (a visible ``#32770`` window whose
-owner is disabled) that appeared during the call; once one has been up
+owner is disabled, or a task dialog that asks something) that appeared during
+the call; once one has been up
 ``timeout`` seconds it closes it (``WM_CLOSE``, then a Cancel/No/Close/OK
 click), which lets the call return. The thread touches only window handles,
 never COM, so it keeps the threading rule of CLAUDE.md.
@@ -127,7 +128,9 @@ def solidworks_dialogs(win32: Any = None) -> list[Dialog]:
 
     Returns:
         list[Dialog]: Visible ``#32770`` windows of ``SLDWORKS.exe`` whose
-        owner window is disabled (the mark of a modal dialog).
+        owner window is disabled (the mark of a modal dialog), and task
+        dialogs with an OK or a Yes and a No button. SolidWorks' warning about
+        low memory is one of those, and leaves its owner enabled.
     """
     if win32 is None:
         try:
@@ -156,15 +159,17 @@ def solidworks_dialogs(win32: Any = None) -> list[Dialog]:
         if gui.GetClassName(hwnd) != "#32770" or not gui.IsWindowVisible(hwnd):
             return True
         owner = gui.GetWindow(hwnd, 4)  # GW_OWNER
-        if not owner or gui.IsWindowEnabled(owner):
+        if not owner:
             return True
         pid = process.GetWindowThreadProcessId(hwnd)[1]
         if not is_solidworks(pid):
             return True
         dialog = Dialog(hwnd=hwnd, title=gui.GetWindowText(hwnd), pid=pid)
+        kinds: set[str] = set()
 
         def child(sub: int, _: Any) -> bool:
             kind, text = gui.GetClassName(sub), gui.GetWindowText(sub).strip()
+            kinds.add(kind)
             if text and kind == "Button":
                 dialog.buttons.append(_caption(text))
             elif text and kind == "Static":
@@ -172,7 +177,10 @@ def solidworks_dialogs(win32: Any = None) -> list[Dialog]:
             return True
 
         gui.EnumChildWindows(hwnd, child, None)
-        found.append(dialog)
+        answers = {b.lower() for b in dialog.buttons}
+        asks = "DirectUIHWND" in kinds and ("ok" in answers or answers >= {"yes", "no"})
+        if asks or not gui.IsWindowEnabled(owner):
+            found.append(dialog)
         return True
 
     gui.EnumWindows(visit, None)
