@@ -1243,6 +1243,55 @@ def _session_documents(app: Any) -> list[Any]:
     ]
 
 
+def _open_document_names(adapter: Any) -> set[str] | None:
+    """Paths and titles of the open documents in lower case; None if unreadable."""
+    docs = adapter._attempt(lambda: _session_documents(adapter.swApp), default=None)
+    if docs is None:
+        return None
+    names = {
+        adapter._attempt(lambda d=doc, m=member: adapter._get_attr_or_call(d, m))
+        for doc in docs
+        for member in ("GetPathName", "GetTitle")
+    }
+    return {str(name).lower() for name in names if name}
+
+
+def _close_save_body_leftovers(
+    adapter: Any, part: Any, target: str, before: set[str] | None
+) -> None:
+    """Close what ``CreateSaveBodyFeature`` left open and go back to ``part``.
+
+    It opens the part it wrote and, whatever assembly name it is given, a new
+    assembly that becomes the active document (COM pitfall #145). Only those
+    two are closed, and only when ``before`` shows they were not open already.
+
+    Args:
+        adapter: A connected adapter.
+        part: The part the body was saved from.
+        target: Full path of the file that was written.
+        before: ``_open_document_names`` from before the call.
+    """
+    app = adapter.swApp
+    stay = open_name(adapter, part)
+    if not before or not stay or stay.lower() not in before:
+        return
+    docs = adapter._attempt(lambda: _session_documents(app), default=None) or []
+    assemblies, written = [], []
+    for doc in docs:
+        name = open_name(adapter, doc)
+        if not name or name.lower() in before:
+            continue
+        if os.path.normcase(name) == os.path.normcase(target):
+            written.append(name)
+        elif not adapter._get_attr_or_call(doc, "GetPathName") and (
+            adapter._get_attr_or_call(doc, "GetType") == 2
+        ):
+            assemblies.append(name)
+    for name in (*assemblies, *written):
+        adapter._attempt(lambda n=name: app.CloseDoc(n))
+    adapter._attempt(lambda: app.ActivateDoc3(stay, False, 0, _byref_int()))
+
+
 def _describe_open_document(
     adapter: Any,
     doc: Any,
@@ -4203,7 +4252,7 @@ class SolidWorksIOMixin:
         Bodies feature is added and the standalone part is written to
         ``file_path``. ``CreateSaveBodyFeature`` returns the feature (or
         ``None``) but no write status, so success is confirmed by the file
-        existing afterwards.
+        existing afterwards. The part stays the active document.
 
         Args:
             body_name: Name of a solid body in the active part.
@@ -4292,6 +4341,7 @@ class SolidWorksIOMixin:
             if manager is None:
                 raise Exception("Part has no FeatureManager")
             manager = _sw_type_info.flagged(manager, "IFeatureManager")
+            open_before = _open_document_names(adapter)
 
             with replacing(target) as replaced:
                 feature = adapter._attempt(
@@ -4305,6 +4355,7 @@ class SolidWorksIOMixin:
                     default=None,
                 )
                 adapter._attempt(lambda: model.EditRebuild3(), default=None)
+                _close_save_body_leftovers(adapter, model, target, open_before)
 
                 if not os.path.exists(target):
                     raise Exception(

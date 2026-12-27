@@ -1956,8 +1956,8 @@ async def register_file_management_tools(
         Use it to split a multibody part into parts, e.g. after `create_extrusion`
         without merging. Needs: an open, active part with the named body and an existing
         target folder. Changes: adds a Save Bodies feature to the part and writes the
-        new .sldprt, replacing one already there (kept if nothing is written). Returns:
-        `data` with `body`, `file_path`, `feature`, `solid_bodies` (every body name, to
+        new .sldprt, replacing one already there (kept if nothing is written); the part
+        stays active, so the next body can follow. Returns: `data` with `body`, `file_path`, `feature`, `solid_bodies` (every body name, to
         correct a wrong one) and, when a file was replaced, `replaced_existing`.
 
         Args:

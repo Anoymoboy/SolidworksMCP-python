@@ -149,6 +149,10 @@ fixes that touch SolidWorks were tried in SolidWorks 2025 SP5.
   earlier file when the new one cannot be written, and say `replaced_existing`
   when they replaced one.
 
+- `save_body_as_part` keeps the part active, so bodies can be saved one after
+  another. SolidWorks makes a new, unsaved assembly during the call and switched
+  to it, and every later call worked on that assembly.
+
 - Exports check the file extension first, so `export_step` can no longer write
   over a `.sldprt`, and they fail when SolidWorks wrote nothing (for example a
   DWG from a part).

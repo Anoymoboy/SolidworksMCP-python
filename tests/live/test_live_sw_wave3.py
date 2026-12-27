@@ -59,6 +59,39 @@ async def test_save_body_as_part_writes_the_body_file(scratch, tmp_path):
 
 
 @pytest.mark.asyncio
+async def test_save_body_as_part_saves_one_body_after_another(scratch, tmp_path):
+    """The part stays active and nothing else stays open (COM pitfall #145)."""
+    from solidworks_mcp.adapters.base import ExtrusionParameters
+
+    adapter = scratch.adapter
+    await _box_part(adapter)
+    assert (await adapter.create_sketch("Front")).is_success
+    assert (await adapter.add_rectangle(60.0, 0.0, 80.0, 25.0)).is_success
+    assert (await adapter.exit_sketch()).is_success
+    assert (await adapter.create_extrusion(ExtrusionParameters(depth=10.0))).is_success
+    before = (await adapter.list_open_documents()).data
+
+    missing = await adapter.save_body_as_part("?", str(tmp_path / "x.sldprt"))
+    names = str(missing.error).split("Solid bodies: ")[1].split(", ")
+    assert len(names) == 2, names
+    volumes = []
+    for number, name in enumerate(names):
+        target = tmp_path / f"body{number}.sldprt"
+        scratch.written_files.append(str(target))
+        saved = await adapter.save_body_as_part(name, str(target))
+        assert saved.is_success, saved.error
+        after = (await adapter.list_open_documents()).data
+        evidence(f"open documents after saving {name}", after)
+        assert after == before
+    for target in scratch.written_files[-2:]:
+        assert (await adapter.open_model(target)).is_success
+        volumes.append(round((await adapter.get_mass_properties()).data.volume))
+        assert (await adapter.close_model(save=False)).is_success
+    evidence("volumes of the two files in mm3", volumes)
+    assert sorted(volumes) == [5000, 10000]
+
+
+@pytest.mark.asyncio
 async def test_save_body_as_part_unknown_body_lists_the_real_ones(scratch, tmp_path):
     """An unknown body name errors and names the bodies that do exist."""
     adapter = scratch.adapter

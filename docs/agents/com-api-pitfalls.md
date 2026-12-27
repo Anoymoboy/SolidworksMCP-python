@@ -3654,3 +3654,15 @@ times out of five. So do not stop the server during a solve; if that happened,
 restart SOLIDWORKS before the next study.
 `tests/live/test_live_sw_solver_watch.py` suspends a real solver to check the
 rescue.
+
+## 145. `CreateSaveBodyFeature` leaves a new assembly active
+
+`IFeatureManager.CreateSaveBodyFeature(Bodies, FilePaths, AssemName, ConsumeBody,
+CopyCustomProperty)` writes the part, opens it, and also makes a new assembly,
+never saved, that becomes the active document. An empty `AssemName` and a null
+string both do so; `None` is refused ("Type mismatch"). Every later call then
+works on that assembly: saving a second body failed with "requires an active
+part document" (SOLIDWORKS 2025 SP5).
+
+Read the open documents before the call. Afterwards close the assembly and the
+written part, if they were not open before, and activate the part again.

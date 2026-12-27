@@ -4600,6 +4600,123 @@ async def test_save_body_as_part_writes_the_file(tmp_path, monkeypatch) -> None:
     assert target.read_bytes() == b"body"
 
 
+class _SaveBodySession:
+    """An application where saving a body opens documents, as SolidWorks does."""
+
+    def __init__(self, target, *others) -> None:
+        self.part = _part_with([SimpleNamespace(Name="Body1")], writes=target)
+        self.part.GetPathName = lambda: "C:\\w\\two.sldprt"
+        self.part.GetTitle = lambda: "two"
+        self.docs = [self.part, *others]
+        self.closed: list[str] = []
+        self.activated: list[str] = []
+        write = self.part.FeatureManager.CreateSaveBodyFeature
+
+        def create(*args):
+            self.docs += self.opens
+            return write(*args)
+
+        self.part.FeatureManager.CreateSaveBodyFeature = create
+        self.opens = [
+            self.doc(str(target), "body", 1),
+            self.doc("", "Assem7", 2),
+        ]
+
+    @staticmethod
+    def doc(path, title, kind) -> SimpleNamespace:
+        return SimpleNamespace(
+            GetPathName=lambda: path, GetTitle=lambda: title, GetType=lambda: kind
+        )
+
+    def GetDocuments(self):
+        return tuple(self.docs)
+
+    def CloseDoc(self, name) -> None:
+        self.closed.append(name)
+
+    def ActivateDoc3(self, name, *_a) -> None:
+        self.activated.append(name)
+
+    async def save(self, target):
+        return await _DocsHarness(self.part, self).save_body_as_part(
+            "Body1", str(target)
+        )
+
+
+@pytest.fixture
+def _save_body_com(monkeypatch) -> None:
+    monkeypatch.setattr(
+        _io_module, "pythoncom", SimpleNamespace(VT_DISPATCH=9, VT_BSTR=8)
+    )
+    monkeypatch.setattr(_io_module, "_byref_int", lambda: 0)
+
+
+@pytest.mark.asyncio
+async def test_save_body_as_part_goes_back_to_the_part(
+    tmp_path, _save_body_com
+) -> None:
+    """The new assembly and the written part are closed; the part is active."""
+    target = tmp_path / "body.sldprt"
+    session = _SaveBodySession(target)
+
+    result = await session.save(target)
+
+    assert result.is_success, result.error
+    assert session.closed == ["Assem7", str(target)]
+    assert session.activated == ["C:\\w\\two.sldprt"]
+
+
+@pytest.mark.asyncio
+async def test_save_body_as_part_closes_only_what_it_opened(
+    tmp_path, _save_body_com
+) -> None:
+    """Documents open before the call, and any other new one, are left alone."""
+    target = tmp_path / "body.sldprt"
+    doc = _SaveBodySession.doc
+    session = _SaveBodySession(
+        target,
+        doc(str(target), "body", 1),  # the file to replace was open already
+        doc("C:\\w\\Assem7.sldasm", "Assem7", 2),  # shares the new one's title
+        doc("", "Assem1", 2),
+    )
+    session.opens += [
+        doc("C:\\w\\saved.sldasm", "saved", 2),
+        doc("", "Part9", 1),
+        doc("", "", 2),
+    ]
+
+    result = await session.save(target)
+
+    assert result.is_success, result.error
+    assert session.closed == []
+    assert session.activated == ["C:\\w\\two.sldprt"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("readable", [False, True])
+async def test_save_body_as_part_closes_nothing_when_unsure(
+    tmp_path, _save_body_com, monkeypatch, readable
+) -> None:
+    """Without a list from before the call that has the part, nothing is closed."""
+    target = tmp_path / "body.sldprt"
+    session = _SaveBodySession(target)
+    lists = iter([(session.doc("", "Other", 1),) if readable else RuntimeError()])
+
+    def documents():
+        first = next(lists, session.docs)
+        if isinstance(first, Exception):
+            raise first
+        return first
+
+    monkeypatch.setattr(session, "GetDocuments", documents)
+
+    result = await session.save(target)
+
+    assert result.is_success, result.error
+    assert session.closed == []
+    assert session.activated == []
+
+
 # ---- export_image: SaveBMP at the requested size --------------------------------
 
 
