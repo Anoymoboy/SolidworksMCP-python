@@ -73,7 +73,7 @@ switch ($Mode) {
 
     "dev" {
         if (-not (Test-Path $devExe)) {
-            throw "Dev server not installed: $devExe`nRun 'uv sync --extra dev --extra test --extra ui' in $repoRoot first."
+            throw "Dev server not installed: $devExe`nRun 'uv sync --extra dev --extra test' in $repoRoot first."
         }
         Remove-Server "solidworks"
         Remove-Server "solidworks-dev"

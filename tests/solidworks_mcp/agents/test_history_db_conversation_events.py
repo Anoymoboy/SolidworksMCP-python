@@ -203,7 +203,7 @@ class TestFindRunTimeline:
             prompt="Design a bracket.",
             status="success",
             output_json=None,
-            model_name="github:openai/gpt-4.1",
+            model_name="openai:gpt-4.1",
             db_path=db,
         )
 

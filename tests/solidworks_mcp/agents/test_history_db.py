@@ -149,7 +149,7 @@ class TestInsertRun:
             prompt="Design a snap-fit cover.",
             status="success",
             output_json='{"summary": "ok"}',
-            model_name="github:openai/gpt-4.1",
+            model_name="openai:gpt-4.1",
             db_path=db,
         )
         rows = _query_all(db, AgentRun)
@@ -185,7 +185,7 @@ class TestInsertRun:
                 prompt=f"Prompt {i}",
                 status="success",
                 output_json=None,
-                model_name="github:openai/gpt-4.1",
+                model_name="openai:gpt-4.1",
                 db_path=db,
             )
         assert len(_query_all(db, AgentRun)) == 5

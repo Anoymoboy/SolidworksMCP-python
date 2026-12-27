@@ -216,7 +216,7 @@ class TestRunValidatedPromptSuccess:
         with patch("solidworks_mcp.agents.harness.Agent", mock_agent_cls):
             result = await run_validated_prompt(
                 agent_file_name="test-agent.agent.md",
-                model_name="github:openai/gpt-4.1",
+                model_name="openai:gpt-4.1",
                 user_prompt="Design a snap-fit cover.",
                 result_type=ManufacturabilityReview,
                 db_path=db_path,
@@ -247,7 +247,7 @@ class TestRunValidatedPromptSuccess:
         ):
             await run_validated_prompt(
                 agent_file_name="test-agent.agent.md",
-                model_name="github:openai/gpt-4.1",
+                model_name="openai:gpt-4.1",
                 user_prompt="Test prompt.",
                 result_type=ManufacturabilityReview,
                 db_path=db_path,
@@ -289,7 +289,7 @@ class TestRunValidatedPromptSuccess:
         ):
             result = await run_validated_prompt(
                 agent_file_name="test-agent.agent.md",
-                model_name="github:openai/gpt-4.1",
+                model_name="openai:gpt-4.1",
                 user_prompt="Test.",
                 result_type=ManufacturabilityReview,
                 db_path=db_path,
@@ -320,7 +320,7 @@ class TestRunValidatedPromptSuccess:
         ):
             result = await run_validated_prompt(
                 agent_file_name="test-agent.agent.md",
-                model_name="github:openai/gpt-4.1",
+                model_name="openai:gpt-4.1",
                 user_prompt="Test.",
                 result_type=ManufacturabilityReview,
                 db_path=db_path,
@@ -360,7 +360,7 @@ class TestRunValidatedPromptRecoverable:
         ):
             result = await run_validated_prompt(
                 agent_file_name="test-agent.agent.md",
-                model_name="github:openai/gpt-4.1",
+                model_name="openai:gpt-4.1",
                 user_prompt="Test.",
                 result_type=ManufacturabilityReview,
                 max_retries_on_recoverable=1,
@@ -401,7 +401,7 @@ class TestRunValidatedPromptRecoverable:
         ):
             result = await run_validated_prompt(
                 agent_file_name="test-agent.agent.md",
-                model_name="github:openai/gpt-4.1",
+                model_name="openai:gpt-4.1",
                 user_prompt="Test.",
                 result_type=ManufacturabilityReview,
                 max_retries_on_recoverable=1,
@@ -432,7 +432,7 @@ class TestRunValidatedPromptRecoverable:
         ):
             result = await run_validated_prompt(
                 agent_file_name="test-agent.agent.md",
-                model_name="github:openai/gpt-4.1",
+                model_name="openai:gpt-4.1",
                 user_prompt="Test.",
                 result_type=ManufacturabilityReview,
                 max_retries_on_recoverable=2,
@@ -466,7 +466,7 @@ class TestRunValidatedPromptRecoverable:
         ):
             result = await run_validated_prompt(
                 agent_file_name="test-agent.agent.md",
-                model_name="github:openai/gpt-4.1",
+                model_name="openai:gpt-4.1",
                 user_prompt="Test.",
                 result_type=ManufacturabilityReview,
                 db_path=db_path,
@@ -501,7 +501,7 @@ class TestRunValidatedPromptException:
             with pytest.raises(RuntimeError, match="Model API unreachable"):
                 await run_validated_prompt(
                     agent_file_name="test-agent.agent.md",
-                    model_name="github:openai/gpt-4.1",
+                    model_name="openai:gpt-4.1",
                     user_prompt="Test.",
                     result_type=ManufacturabilityReview,
                     db_path=db_path,
@@ -535,7 +535,7 @@ class TestRunValidatedPromptException:
             with pytest.raises(RuntimeError, match="pydantic_ai is not importable"):
                 await run_validated_prompt(
                     agent_file_name="test-agent.agent.md",
-                    model_name="github:openai/gpt-4.1",
+                    model_name="openai:gpt-4.1",
                     user_prompt="Test.",
                     result_type=ManufacturabilityReview,
                 )

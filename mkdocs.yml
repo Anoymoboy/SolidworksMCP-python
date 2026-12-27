@@ -31,7 +31,6 @@ nav:
       - "Smart Dimensions, Reference Points, Save Bodies & Centre Marks": getting-started/tutorials/wave3-reference-geometry-and-drawings.md
       - VS Code MCP Setup: getting-started/vscode-mcp-setup.md
       - Claude Code MCP Setup: getting-started/claude-code-setup.md
-      - Local LLM (Ollama / Gemma): getting-started/local-llm.md
   - MCP Server Guide:
       - Architecture: user-guide/architecture.md
       - Tools Overview: user-guide/tools-overview.md

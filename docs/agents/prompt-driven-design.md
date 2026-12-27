@@ -320,7 +320,7 @@ For repeatable, logged runs — especially when testing a new part concept befor
 # Plan a reconstruction using the reconstructor agent
 .\.venv\Scripts\python.exe -m solidworks_mcp.agents.smoke_test `
   --agent-file solidworks-part-reconstructor.agent.md `
-  --github-models `
+  --anthropic `
   --schema reconstruction `
   --prompt "Baseball bat: half-profile on Right plane, revolved 360 degrees. 830mm long, 17mm handle radius, 35mm barrel radius. Plan the MCP reconstruction."
 ```
@@ -331,7 +331,7 @@ This returns a validated `ReconstructionPlan` JSON — a structured, typed plan 
 # Get a manufacturability check on your design before committing
 .\.venv\Scripts\python.exe -m solidworks_mcp.agents.smoke_test `
   --agent-file solidworks-print-architect.agent.md `
-  --github-models `
+  --anthropic `
   --schema manufacturability `
   --prompt "ABS baseball bat handle, 17mm radius, 150mm long. Bambu X1C printer (256x256x256). Print orientation and support strategy?"
 ```

@@ -825,24 +825,6 @@ wheels = [
 ]
 
 [[package]]
-name = "fastapi"
-version = "0.168.4"
-source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "annotated-doc" },
-    { name = "anyio" },
-    { name = "opentelemetry-api" },
-    { name = "pydantic" },
-    { name = "starlette" },
-    { name = "typing-extensions" },
-    { name = "typing-inspection" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/22/6c/d99381b3fdd5762e1bde4242d4a1e104be4c5914f0f1d2acd841febc50ab/fastapi-0.168.4.tar.gz", hash = "sha256:20f79c987662b83fffef28c71b4893335f5019638e05ab99d9da7c836bed107a", size = 569264, upload-time = "2026-12-21T14:34:56.817Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/39/36/29dcafbb49f78f9aa9b421c2f3594de4490cff8e69edeb464cdf4ce4b2ae/fastapi-0.168.4-py3-none-any.whl", hash = "sha256:93a769d406576581ac037d6f4b6a16f065b6a010f4749175a11a20506cafaf66", size = 165487, upload-time = "2026-12-21T14:34:55.367Z" },
-]
-
-[[package]]
 name = "fastmcp"
 version = "3.4.17"
 source = { registry = "https://pypi.org/simple" }
@@ -3492,10 +3474,8 @@ rag = [
 ]
 test = [
     { name = "coverage" },
-    { name = "fastapi" },
     { name = "hatch-fancy-pypi-readme" },
     { name = "numpy" },
-    { name = "opentelemetry-api" },
     { name = "pypdfium2" },
     { name = "pytest" },
     { name = "pytest-asyncio" },
@@ -3503,10 +3483,6 @@ test = [
     { name = "pytest-mock" },
     { name = "pytest-timeout" },
     { name = "pytest-xdist" },
-]
-ui = [
-    { name = "fastapi" },
-    { name = "opentelemetry-api" },
 ]
 vision = [
     { name = "numpy" },
@@ -3527,8 +3503,6 @@ requires-dist = [
     { name = "defusedxml", specifier = ">=0.7.1" },
     { name = "factory-boy", marker = "extra == 'dev'", specifier = ">=3.3.0" },
     { name = "faiss-cpu", marker = "extra == 'rag'", specifier = ">=1.7.0" },
-    { name = "fastapi", marker = "extra == 'test'", specifier = ">=0.168.4" },
-    { name = "fastapi", marker = "extra == 'ui'", specifier = ">=0.168.4" },
     { name = "fastmcp", specifier = ">=3.2.2,<4" },
     { name = "hatch-fancy-pypi-readme", marker = "extra == 'dev'", specifier = ">=24" },
     { name = "hatch-fancy-pypi-readme", marker = "extra == 'test'", specifier = ">=24" },
@@ -3553,8 +3527,6 @@ requires-dist = [
     { name = "numpy", marker = "extra == 'rag'", specifier = ">=1.26.0" },
     { name = "numpy", marker = "extra == 'test'", specifier = ">=1.26.0" },
     { name = "numpy", marker = "extra == 'vision'", specifier = ">=1.26.0" },
-    { name = "opentelemetry-api", marker = "extra == 'test'", specifier = "<1.47" },
-    { name = "opentelemetry-api", marker = "extra == 'ui'", specifier = "<1.47" },
     { name = "pillow", marker = "extra == 'vision'", specifier = ">=10.0.0" },
     { name = "pre-commit", marker = "extra == 'dev'", specifier = ">=3.4.0" },
     { name = "pyasn1", specifier = ">=0.6.4" },
@@ -3595,7 +3567,7 @@ requires-dist = [
     { name = "uvicorn", specifier = ">=0.24.0" },
     { name = "xlrd", specifier = ">=2.0.1" },
 ]
-provides-extras = ["dev", "test", "docs", "ui", "vision", "rag"]
+provides-extras = ["dev", "test", "docs", "vision", "rag"]
 
 [[package]]
 name = "soupsieve"

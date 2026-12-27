@@ -123,7 +123,6 @@ python -m venv .venv
 
 - VS Code Copilot subscription is suitable for chat-based workflows.
 - Local Python smoke tests require explicit provider credentials:
-  - GitHub Models: `GH_TOKEN` or `GITHUB_API_KEY`
   - OpenAI: `OPENAI_API_KEY`
   - Anthropic: `ANTHROPIC_API_KEY`
 
