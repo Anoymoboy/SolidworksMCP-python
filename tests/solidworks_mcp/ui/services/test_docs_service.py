@@ -74,3 +74,27 @@ def test_docs_service_ingest_saves_index(monkeypatch, tmp_path):
 
     assert len(save_calls) == 1
     assert len(ingest_calls) >= 1
+
+
+def test_ingest_cannot_write_outside_the_index_folder(
+    monkeypatch, tmp_path: Path
+) -> None:
+    """A namespace that is a path must not overwrite another JSON file."""
+    from solidworks_mcp.ui.services import docs_service
+
+    monkeypatch.setattr(docs_service, "DEFAULT_RAG_DIR", tmp_path / "rag")
+    victim = tmp_path / "settings.json"
+    victim.write_text("ORIGINAL", encoding="utf-8")
+    source = tmp_path / "notes.md"
+    source.write_text("private notes", encoding="utf-8")
+
+    for namespace in (str(tmp_path / "settings"), "../settings"):
+        with pytest.raises(ValueError, match="letters, digits, dashes"):
+            docs_service.ingest_reference_source(
+                "s1",
+                source_path=str(source),
+                namespace=namespace,
+                db_path=tmp_path / "db.sqlite3",
+            )
+
+    assert victim.read_text(encoding="utf-8") == "ORIGINAL"

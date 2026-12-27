@@ -18,13 +18,14 @@ GITHUB_API_KEY environment variable with models:read scope
 from __future__ import annotations
 
 import json
+import sys
 import time
 from pathlib import Path as FilePath
 from typing import Any
 
 import uvicorn
 from fastapi import FastAPI, Request
-from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.staticfiles import StaticFiles
 from loguru import logger
 
@@ -71,6 +72,16 @@ def _configure_ui_file_logging() -> None:
     if _UI_FILE_SINK_ID is not None:
         return
 
+    # diagnose=False: loguru otherwise prints the value of each variable in a
+    # traceback, keys included. Its own stderr sink does so too, and run-ui.ps1
+    # saves stderr to a file.
+    try:
+        logger.remove(0)
+    except ValueError:  # the host program already chose its sinks
+        pass
+    else:
+        logger.add(sys.stderr, diagnose=False)
+
     UI_LOG_DIR.mkdir(parents=True, exist_ok=True)
     _UI_FILE_SINK_ID = logger.add(
         str(UI_HTTP_LOG_FILE),
@@ -79,6 +90,7 @@ def _configure_ui_file_logging() -> None:
         retention="14 days",
         encoding="utf-8",
         enqueue=True,
+        diagnose=False,
         filter=lambda record: "[ui." in record["message"],
         format="{time:YYYY-MM-DD HH:mm:ss.SSS} | {level:<8} | {message}",
     )
@@ -100,48 +112,24 @@ def _should_log_request(path: str) -> bool:
     return path == "/api/health" or path.startswith("/api/ui/")
 
 
-def _sanitize_log_payload(value: Any) -> Any:
-    """Build internal sanitize log payload.
+def _body_field_names(body: bytes) -> list[str]:
+    """List the fields of a JSON request body, never their values.
+
+    The log is kept for days and pasted into bug reports, so paths, notes, prompts
+    and anything else typed into a field stay out of it.
 
     Args:
-        value (Any): The value value.
+        body (bytes): The raw request body.
 
     Returns:
-        Any: The result produced by the operation.
+        list[str]: Sorted field names; empty when the body is not a JSON object.
     """
 
-    if isinstance(value, dict):
-        sanitized: dict[str, Any] = {}
-        for key, item in value.items():
-            if key == "data" and isinstance(item, str):
-                sanitized[key] = f"<omitted base64 payload len={len(item)}>"
-            elif key == "uploaded_files" and isinstance(item, list):
-                sanitized[key] = [_sanitize_log_payload(entry) for entry in item]
-            else:
-                sanitized[key] = _sanitize_log_payload(item)
-        return sanitized
-    if isinstance(value, list):
-        return [_sanitize_log_payload(item) for item in value]
-    return value
-
-
-def _decode_request_body(body: bytes) -> Any:
-    """Build internal decode request body.
-
-    Args:
-        body (bytes): The body value.
-
-    Returns:
-        Any: The result produced by the operation.
-    """
-
-    if not body:
-        return None
     try:
         parsed = json.loads(body)
-    except json.JSONDecodeError:
-        return body.decode("utf-8", errors="replace")
-    return _sanitize_log_payload(parsed)
+    except ValueError:  # no body, not JSON, or not UTF-8
+        return []
+    return sorted(parsed) if isinstance(parsed, dict) else []
 
 
 app = FastAPI(
@@ -151,13 +139,6 @@ app = FastAPI(
 )
 
 _configure_ui_file_logging()
-
-app.add_middleware(
-    CORSMiddleware,
-    allow_origin_regex=r"https?://(127\.0\.0\.1|localhost):\d+$",
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
 
 
 # TODO: Tasks pending completion -@andre at 4/15/2026, 7:57:32 PM
@@ -213,7 +194,7 @@ async def _startup_ingest_design_knowledge() -> None:
 
 @app.middleware("http")
 async def log_ui_requests(request: Request, call_next: Any) -> Any:
-    """Log each UI request (method, path, body) before passing it on.
+    """Log each UI request (method, path, field names) before passing it on.
 
     Args:
         request (Request): The incoming request.
@@ -231,8 +212,8 @@ async def log_ui_requests(request: Request, call_next: Any) -> Any:
     payload = {
         "method": request.method,
         "path": request.url.path,
-        "query": dict(request.query_params),
-        "body": _decode_request_body(raw_body),
+        "query_fields": sorted(request.query_params),
+        "body_fields": _body_field_names(raw_body),
     }
 
     logger.info(
@@ -262,6 +243,13 @@ async def log_ui_requests(request: Request, call_next: Any) -> Any:
         duration_ms,
     )
     return response
+
+
+# Only this computer's own names reach the API. A web page that points its domain at
+# 127.0.0.1 (DNS rebinding) counts as same-origin in the browser but still sends its
+# own Host. No CORS either: no page on another origin may call this API. Added after
+# the logging middleware so that it runs first.
+app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])
 
 
 app.mount(

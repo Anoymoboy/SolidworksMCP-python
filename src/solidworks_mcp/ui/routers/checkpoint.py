@@ -7,6 +7,7 @@ from typing import Any
 from fastapi import APIRouter
 from pydantic import BaseModel
 
+from ..schemas import SafeIdentifier
 from ..services import DEFAULT_SESSION_ID, execute_next_checkpoint
 
 router = APIRouter()
@@ -15,7 +16,7 @@ router = APIRouter()
 class CheckpointExecuteRequest(BaseModel):
     """Request payload for checkpoint execution."""
 
-    session_id: str = DEFAULT_SESSION_ID
+    session_id: SafeIdentifier = DEFAULT_SESSION_ID
 
 
 @router.post("/api/ui/checkpoints/execute-next")

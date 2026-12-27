@@ -13,6 +13,8 @@ from solidworks_mcp.adapters.solidworks.dialog_watch import (
     Dialog,
     DialogWatch,
     close_dialog,
+    collect_closed_dialogs,
+    note_closed_dialog,
     solidworks_dialogs,
     timeout_seconds,
 )
@@ -81,6 +83,17 @@ def _win32(gui: _Gui):
     return gui, process, SimpleNamespace(OpenProcess=open_process)
 
 
+def test_closed_dialogs_belong_to_the_running_call() -> None:
+    note_closed_dialog("outside a call")  # nobody to tell
+    with collect_closed_dialogs() as outer:
+        note_closed_dialog("one")
+        with collect_closed_dialogs() as inner:
+            note_closed_dialog("two")
+        note_closed_dialog("three")
+    note_closed_dialog("after")
+    assert (outer, inner) == (["one", "three"], ["two"])
+
+
 def test_only_modal_solidworks_dialogs_are_found() -> None:
     gui = _Gui()
     gui.windows[9] = ("#32770", "Locked", True, 1, True, 99, [])
@@ -98,6 +111,31 @@ def test_only_modal_solidworks_dialogs_are_found() -> None:
         "'SOLIDWORKS' (Continue the import?) (buttons: Yes, Cancel)"
     )
     assert Dialog(hwnd=1, title="").describe() == "'untitled'"
+
+
+@pytest.mark.parametrize(
+    ("kind", "buttons", "found"),
+    [
+        ("DirectUIHWND", ["&Yes", "&No"], True),  # the low memory warning
+        ("DirectUIHWND", ["OK"], True),
+        ("DirectUIHWND", ["Cancel"], False),  # a progress box
+        ("DirectUIHWND", [], False),
+        ("Static", ["OK", "Cancel"], False),  # an ordinary tool window
+    ],
+)
+def test_a_task_dialog_that_asks_is_found_with_its_owner_enabled(
+    kind, buttons, found
+) -> None:
+    gui = _Gui()
+    children = [51, *range(52, 52 + len(buttons))]
+    gui.windows[5] = ("#32770", "SOLIDWORKS", True, 6, True, 10, children)
+    gui.windows[51] = (kind, "", True, 0, True, 10, [])
+    for hwnd, caption in zip(children[1:], buttons, strict=True):
+        gui.windows[hwnd] = ("Button", caption, True, 0, True, 10, [])
+
+    assert [d.hwnd for d in solidworks_dialogs(_win32(gui))] == (
+        [2, 5] if found else [2]
+    )
 
 
 def test_the_finder_imports_pywin32_and_is_empty_without_it(monkeypatch) -> None:
@@ -227,4 +265,34 @@ def test_a_known_notice_is_acknowledged_at_once() -> None:
     )
     assert watch.report("add_rib").endswith(
         "The server acknowledged it; the step went ahead."
+    )
+
+
+def test_a_failed_solve_is_acknowledged_at_once_and_always_reported() -> None:
+    """The box Simulation shows when a solve ended without results."""
+    now = [0.0]
+    box = Dialog(
+        hwnd=7, title="Simulation", buttons=["OK"], texts=["bar-Static 1 : Failed"]
+    )
+    question = Dialog(
+        hwnd=8, title="Simulation", buttons=["Yes", "No"], texts=box.texts
+    )
+    assert box.is_failed_solve and not box.is_notice
+    assert not question.is_failed_solve
+    closed: list[int] = []
+    watch = DialogWatch(
+        15,
+        finder=lambda: [box, question],
+        closer=lambda dialog, attempt: closed.append(dialog.hwnd),
+        clock=lambda: now[0],
+    )
+    watch.check()
+    now[0] = dialog_watch.NOTICE_SECONDS
+    watch.check()
+
+    assert closed == [7]
+    assert watch.report("run_study") == (
+        "SOLIDWORKS Simulation reported a failed solve during run_study: "
+        "'Simulation' (bar-Static 1 : Failed) (buttons: OK). The server "
+        "acknowledged it."
     )

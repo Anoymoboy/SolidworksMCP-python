@@ -72,7 +72,7 @@ Check a drawing's title block and sheet format against a drafting standard (ISO,
 |-----------|------|----------|---------|-------------|
 | `drawing_path` | `str` | ✅ | `` | Path to drawing file |
 | `standard` | `str` | — | `ISO` | Standard to check against (ISO, ANSI, DIN) |
-| `standards_to_check` | `List[str]` | ✅ | `` | Standards list alias |
+| `standards_to_check` | `List[str]` | — | — | Standards list alias |
 | `check_title_block` | `bool` | — | `True` | Check title block compliance |
 | `check_sheet_format` | `bool` | — | `True` | Check sheet format compliance |
 

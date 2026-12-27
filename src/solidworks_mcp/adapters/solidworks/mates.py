@@ -404,7 +404,9 @@ def scoped_mate(
     if not path or not path.lower().endswith(".sldasm"):
         raise ValueError(f"Expected a saved subassembly for {subassembly!r}.")
     app = adapter.swApp
+    # By path: a part and an assembly can share a title (COM pitfall #140).
     title = top.GetTitle()
+    top_name = top.GetPathName() or title
     config = component.ReferencedConfiguration
     child = _sw_type_info.flagged(component.GetModelDoc2(), "IModelDoc2")
     visible = bool(child and child.Visible)
@@ -416,9 +418,8 @@ def scoped_mate(
             )
         if not child:
             raise RuntimeError(f"Could not open {path}.")
-        child_title = child.GetTitle()
         active = _sw_type_info.flagged(
-            app.ActivateDoc3(child_title, False, 0, _byref_int()),
+            app.ActivateDoc3(path, False, 0, _byref_int()),
             "IModelDoc2",
             "IAssemblyDoc",
         )
@@ -442,7 +443,7 @@ def scoped_mate(
                 raise RuntimeError(f"Saved {path} but could not identify the new mate.")
             result.update(name=new[0]["name"], readback=new[0])
         if not visible:
-            app.CloseDoc(child_title)
+            app.CloseDoc(path)
         return {**result, "subassembly": subassembly, "mated_in": path}
     except Exception as exc:
         raise RuntimeError(
@@ -451,9 +452,9 @@ def scoped_mate(
     finally:
         adapter.currentModel = top
         restored = _sw_type_info.flagged(
-            app.ActivateDoc3(title, False, 0, _byref_int()), "IModelDoc2"
+            app.ActivateDoc3(top_name, False, 0, _byref_int()), "IModelDoc2"
         )
-        if not restored or restored.GetTitle() != title:
+        if not restored or (restored.GetPathName() or restored.GetTitle()) != top_name:
             raise RuntimeError(f"Subassembly operation failed to restore {title}.")
         if writing and not top.EditRebuild3():
             raise RuntimeError(
@@ -589,6 +590,7 @@ class SolidWorksMatesMixin:
                 _names_variant,
                 active_config,
                 config_names,
+                not_set_message,
                 resolve_names,
             )
 
@@ -627,19 +629,55 @@ class SolidWorksMatesMixin:
             )
             code = SCOPE_CODES[scope]
             names = _names_variant(targets) if scope == "named" else None
+            status: Any = 0
             if new_value is not None:
                 if dim is None:
                     raise RuntimeError(
                         f"SOLIDWORKS gave no dimension for mate {current['name']!r}."
                     )
-                self._attempt(lambda: dim.SetSystemValue3(new_value, code, names))
+                status = self._attempt(
+                    lambda: dim.SetSystemValue3(new_value, code, names)
+                )
+            refused = status is None or int(status) != 0
             by_alignment = flipping and kind in ALIGNMENT_FLIP
             old_alignment = 1 if current["alignment"] == "anti_aligned" else 0
             if by_alignment:
                 set_alignment(self, feature, kind, 1 - old_alignment)
             elif flipping:
                 self._attempt(lambda: setattr(mate, "Flipped", not current["flipped"]))
+            problem = None
+            after: dict[str, Any] = {}
             if not self._rebuild():
+                problem = (
+                    f"The assembly could not be rebuilt with mate {current['name']!r} "
+                    "changed (the other mates may not allow it), so it was put back."
+                )
+            else:
+                after = read(self, feature)
+                if new_value is not None and scope == "all":
+                    asked_for: Any
+                    field, unit, asked_for = (
+                        ("distance_mm", "mm", distance)
+                        if distance is not None
+                        else ("angle_deg", "deg", angle)
+                    )
+                    got = after[field]
+                    if refused or got is None or abs(got - asked_for) > 1e-6:
+                        # Still the old value: putting it back would only copy
+                        # it over the other configurations' values.
+                        refused = refused or got == current[field]
+                        problem = (
+                            not_set_message(
+                                self,
+                                f"D1@{current['name']}",
+                                asked_for,
+                                unit,
+                                f"{got} {unit} in the active configuration",
+                            )
+                            + f" SOLIDWORKS answered status {status}; the mate was "
+                            "left as it was."
+                        )
+            if problem:
                 if dim is not None and old_values:
                     kept = {c: v for c, v in old_values.items() if v is not None}
                     for config, old in kept.items():
@@ -649,7 +687,7 @@ class SolidWorksMatesMixin:
                                 b, 3, _names_variant([c])
                             )
                         )
-                elif dim is not None and old_value is not None:
+                elif dim is not None and old_value is not None and not refused:
                     self._attempt(lambda: dim.SetSystemValue3(old_value, code, None))
                 if by_alignment:
                     self._attempt(
@@ -658,11 +696,7 @@ class SolidWorksMatesMixin:
                 elif flipping:
                     self._attempt(lambda: setattr(mate, "Flipped", current["flipped"]))
                 self._rebuild()
-                raise RuntimeError(
-                    f"The assembly could not be rebuilt with mate {current['name']!r} "
-                    "changed (the other mates may not allow it), so it was put back."
-                )
-            after = read(self, feature)
+                raise RuntimeError(problem)
             if flipping and (after["alignment"], after["flipped"]) == (
                 current["alignment"],
                 current["flipped"],

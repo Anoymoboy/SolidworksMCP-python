@@ -4,6 +4,7 @@ Provides tools for creating and manipulating SolidWorks models, including parts,
 assemblies, drawings, and features like extrusions, revolves, etc.
 """
 
+import math
 from typing import Annotated, Any, Literal
 
 from fastmcp import FastMCP
@@ -25,6 +26,7 @@ from ..adapters.solidworks.configurations import config_name, normalize_scope
 from ..adapters.solidworks.mold_cavity import cavity_request
 from .input_compat import CompatInput
 from .tool_boundary import (
+    InvalidInputError,
     normalize_input,
     require_capability,
     require_success,
@@ -57,6 +59,14 @@ def _result_value(data: Any, *keys: str, default: Any = None) -> Any:
             if value is not None:
                 return value
     return default
+
+
+def _dimension_units(result: Any) -> str:
+    """The unit ``get_dimension`` read in: from its data or metadata, else mm."""
+    units = _result_value(result.data, "units")
+    if units is None and isinstance(result.metadata, dict):
+        units = result.metadata.get("units")
+    return str(units or "mm")
 
 
 async def _read_summary(adapter: Any) -> AdapterResult[dict[str, Any]] | None:
@@ -162,7 +172,7 @@ class CreateRouteInput(BaseModel, extra="forbid", strict=True, allow_inf_nan=Fal
     )
 
 
-class OpenModelInput(BaseModel):
+class OpenModelInput(CompatInput):
     """Input schema for opening a SolidWorks model.
 
     Attributes:
@@ -239,7 +249,13 @@ class CreateExtrusionInput(CompatInput):
     depth: float = Field(description="Extrusion depth in millimeters")
     direction: str = Field(default="blind", description="Extrusion direction")
     reverse: bool | None = Field(default=None, description="Reverse direction alias")
-    draft_angle: float = Field(default=0.0, description="Draft angle in degrees")
+    draft_angle: float = Field(
+        default=0.0,
+        description=(
+            "Draft angle in degrees: every wall of the extrusion leans by it. The "
+            "reply's draft_outward says which way; use add_draft to pick the way"
+        ),
+    )
     reverse_direction: bool = Field(
         default=False, description="Reverse extrusion direction"
     )
@@ -280,17 +296,32 @@ class CreateExtrusionInput(CompatInput):
             None: None.
 
         Raises:
-            ValueError: A depth that is not positive, or a thin wall with no
-                thickness.
+            ValueError: A depth that is not positive, a cut, a thin wall with
+                no thickness, or one its draft would taper away.
         """
         if self.depth <= 0:
             raise ValueError("depth must be positive")
+        if self.direction.strip().lower() == "cut":
+            raise ValueError(
+                "create_extrusion only adds material; use create_cut_extrude to cut"
+            )
         if self.sketch_name is not None and not self.sketch_name.strip():
             self.sketch_name = None
         if self.reverse is not None:
             self.reverse_direction = self.reverse
         if self.thin_feature and not (self.thin_thickness and self.thin_thickness > 0):
             raise ValueError("thin_feature needs a positive thin_thickness (mm)")
+        if self.thin_feature and self.thin_thickness and self.draft_angle:
+            # Both faces of the wall lean in, so it runs out at a knife edge.
+            depth = self.depth / 2 if self.both_directions else self.depth
+            slope = 2 * math.tan(math.radians(abs(self.draft_angle)))
+            if depth * slope >= self.thin_thickness:
+                raise ValueError(
+                    f"a {self.thin_thickness:g} mm wall drafted "
+                    f"{self.draft_angle:g} degrees on both faces runs out after "
+                    f"{self.thin_thickness / slope:.1f} mm, short of the "
+                    f"{depth:g} mm asked for; use less draft or a thicker wall"
+                )
 
 
 class CreateRevolveInput(CompatInput):
@@ -320,7 +351,7 @@ class CreateRevolveInput(CompatInput):
     )
     thin_feature: bool = Field(default=False, description="Create as thin wall feature")
     thin_thickness: float | None = Field(
-        default=None, description="Thickness for thin wall feature in mm"
+        default=None, description="Wall thickness in mm; required with thin_feature"
     )
     merge_result: bool = Field(default=True, description="Merge with existing geometry")
 
@@ -334,13 +365,16 @@ class CreateRevolveInput(CompatInput):
             None: None.
 
         Raises:
-            ValueError: Angle must be positive.
+            ValueError: An angle that is not positive, or a thin wall with no
+                thickness.
         """
         if self.angle <= 0:
             raise ValueError("angle must be positive")
+        if self.thin_feature and not (self.thin_thickness and self.thin_thickness > 0):
+            raise ValueError("thin_feature needs a positive thin_thickness (mm)")
 
 
-class CreateSweepInput(BaseModel):
+class CreateSweepInput(CompatInput):
     """Input schema for creating a sweep feature.
 
     Attributes:
@@ -380,7 +414,7 @@ class CreateSweepInput(BaseModel):
     )
 
 
-class CreateLoftInput(BaseModel):
+class CreateLoftInput(CompatInput):
     """Input schema for creating a loft feature.
 
     Attributes:
@@ -441,6 +475,15 @@ class GetDimensionInput(CompatInput):
             self.configuration = config_name(self.configuration, "configuration")
 
 
+#: The unit names ``set_dimension`` accepts, and what the adapter calls them.
+_DIMENSION_UNIT_NAMES = {
+    **dict.fromkeys(
+        ("mm", "millimeter", "millimeters", "millimetre", "millimetres"), "mm"
+    ),
+    **dict.fromkeys(("deg", "degree", "degrees", "°"), "deg"),
+}
+
+
 class SetDimensionInput(CompatInput):
     """Input schema for setting a dimension value.
 
@@ -456,8 +499,15 @@ class SetDimensionInput(CompatInput):
         description="Dimension name (e.g., 'D1@Sketch1', 'D1@Boss-Extrude1')",
     )
     dimension_name: str | None = Field(default=None, description="Dimension name alias")
-    value: float = Field(description="New dimension value in millimeters")
-    units: str | None = Field(default=None, description="Units alias")
+    value: float = Field(
+        description="New dimension value: millimetres for a length, degrees for an "
+        "angle, a whole number for a count of instances"
+    )
+    units: str | None = Field(
+        default=None,
+        description="Leave out: the dimension's own type sets the unit. 'mm' or "
+        "'deg' is checked against it; any other unit is refused",
+    )
     configurations: str | list[str] | None = Field(
         default=None,
         description="Where the value applies: 'this' (the active configuration, "
@@ -481,6 +531,15 @@ class SetDimensionInput(CompatInput):
             self.name = self.dimension_name
         if not self.name:
             raise ValueError("name is required")
+        if self.units is not None:
+            unit = _DIMENSION_UNIT_NAMES.get(self.units.strip().lower())
+            if unit is None:
+                raise ValueError(
+                    f"units {self.units!r} is not used: value is always millimetres "
+                    "for a length and degrees for an angle; convert it and leave "
+                    "units out"
+                )
+            self.units = unit
         if self.configurations is not None:
             scope, names = normalize_scope(self.configurations)
             self.configurations = names if scope == "named" else scope
@@ -501,7 +560,7 @@ class SetUnitsInput(CompatInput):
             raise ValueError("unit_system is required")
 
 
-class CloseModelInput(BaseModel):
+class CloseModelInput(CompatInput):
     """Input schema for closing a model.
 
     Attributes:
@@ -518,13 +577,21 @@ class CreateCutExtrudeInput(CompatInput):
         depth (float): Cut depth in millimeters.
         draft_angle (float): Draft angle in degrees.
         end_condition (str): End condition type.
+        reverse (bool | None): Alias of ``reverse_direction``.
         reverse_direction (bool): Reverse cut direction.
         both_directions (bool): With ``"ThroughAll"``, cut both ways.
         sketch_name (str | None): Sketch to cut from.
     """
 
     depth: float = Field(description="Cut depth in millimeters")
-    draft_angle: float = Field(default=0.0, description="Draft angle in degrees")
+    draft_angle: float = Field(
+        default=0.0,
+        description=(
+            "Draft angle in degrees: every wall of the cut leans by it. The reply's "
+            "draft_outward says which way"
+        ),
+    )
+    reverse: bool | None = Field(default=None, description="Reverse direction alias")
     reverse_direction: bool = Field(
         default=False,
         description=(
@@ -545,7 +612,7 @@ class CreateCutExtrudeInput(CompatInput):
         default=False,
         description=(
             "With end_condition 'ThroughAll', cut through the body both ways "
-            "(same as 'ThroughAllBoth')"
+            "(same as 'ThroughAllBoth'); refused with 'Blind'"
         ),
     )
     sketch_name: str | None = Field(
@@ -561,6 +628,8 @@ class CreateCutExtrudeInput(CompatInput):
     )
 
     def model_post_init(self, __context: Any) -> None:
+        if self.reverse is not None:
+            self.reverse_direction = self.reverse
         if self.depth <= 0:
             raise ValueError("depth must be positive")
 
@@ -1213,7 +1282,8 @@ class SweepMateInput(CompatInput):
     components: list[str] | None = Field(
         default=None,
         min_length=2,
-        description="Only count collisions within this group",
+        description="Only count collisions within this group (list_components); "
+        "a sub-assembly brings the parts inside it",
     )
     clearance_pairs: list[tuple[str, str]] | None = Field(
         default=None, description="Component pairs to measure at every pose"
@@ -1866,8 +1936,10 @@ async def register_modeling_tools(
         """Close the active document, saving it first only if asked.
 
         Use it when you are done with a document. Unsaved changes are lost unless `save`
-        is on. Needs: an open, active document. Changes: closes the document, and with
-        `save` writes it first. Returns: `saved`, whether a save was asked for.
+        is on. Needs: an open, active document; with `save`, one already saved once
+        (`save_part`, `save_assembly` or `save_as` give it a file). Changes: with `save`
+        writes the document and closes it only when that worked, else just closes it.
+        Returns: `saved`, whether it was saved.
 
         Args:
             input_data: The close. Nothing is required: `save` is off.
@@ -1899,9 +1971,10 @@ async def register_modeling_tools(
         sketch's outline, and an open chain works (a bent plate from its centreline).
         Needs: an open part and a profile just exited (closed, unless thin). Changes:
         adds a Boss-Extrude feature. Returns: `extrusion` (`name`, `depth`, the
-        `end_condition` SolidWorks used, `both_directions`, and `thin` when thin) and
-        `measured_change` (volume, bounding box and solid-body count before and after;
-        left out when the model can't be read).
+        `end_condition` SolidWorks used, `both_directions`, `thin` when thin, and
+        `draft_angle`/`draft_outward` when drafted) and `measured_change` (volume,
+        bounding box and solid-body count before and after; left out when the model
+        can't be read).
 
         Args:
             input_data: The extrusion. `depth` (mm) is required; `sketch_name`,
@@ -1950,6 +2023,9 @@ async def register_modeling_tools(
                 "thickness": input_data.thin_thickness,
                 "side": input_data.thin_side,
             }
+        if input_data.draft_angle:
+            extrusion["draft_angle"] = input_data.draft_angle
+            extrusion["draft_outward"] = applied.get("draft_outward")
         reply = {
             "status": "success",
             "message": f"Created extrusion: {name}",
@@ -1972,7 +2048,8 @@ async def register_modeling_tools(
         Args:
             input_data: The revolve. `sketch_name`, `axis_entity` and `angle`
                 (degrees, 360 for a full turn) are required; `both_directions`,
-                `reverse_direction`, `thin_feature` and `merge_result` have defaults.
+                `reverse_direction`, `thin_feature` (needs `thin_thickness`) and
+                `merge_result` have defaults.
 
         Returns:
             dict[str, Any]: The created feature.
@@ -2017,8 +2094,9 @@ async def register_modeling_tools(
         Find names with `list_model_dimensions`. Give `configuration` to read the
         value in another configuration of a part; the active one stays active.
         Needs: an open part or assembly. Read-only. Returns: `dimension` with
-        `name`, `value` and `units` (mm for a length), plus `configuration` when
-        one was given.
+        `name`, `value` and `units` (`mm` for a length, `deg` for an angle,
+        `count` for a number of instances), plus `configuration` when one was
+        given.
 
         Args:
             input_data: The dimension. Give `name` (or `dimension_name`), e.g.
@@ -2042,8 +2120,9 @@ async def register_modeling_tools(
             data = found.data or {}
             return {
                 "status": "success",
-                "message": f"Dimension {input_data.name} = {data.get('value')} mm "
-                f"in {data.get('configuration')} (active: {data.get('active')})",
+                "message": f"Dimension {input_data.name} = {data.get('value')} "
+                f"{data.get('units', 'mm')} in {data.get('configuration')} "
+                f"(active: {data.get('active')})",
                 "dimension": {
                     "name": input_data.name,
                     "value": data.get("value"),
@@ -2057,7 +2136,7 @@ async def register_modeling_tools(
         require_success(result, context="Failed to get dimension")
         value = result.data
         dimension_value = _result_value(value, "value", default=value)
-        dimension_units = _result_value(value, "units", default="mm")
+        dimension_units = _dimension_units(result)
         return {
             "status": "success",
             "message": f"Dimension {input_data.name} = {dimension_value} {dimension_units}",
@@ -2071,27 +2150,39 @@ async def register_modeling_tools(
 
     @mcp.tool()
     async def set_dimension(input_data: SetDimensionInput) -> dict[str, Any]:
-        """Change one length dimension of the active model, in mm, and rebuild.
+        """Change one dimension of the active model, rebuild and read it back.
 
         Use it to resize an existing model; find the full name with
         `list_model_dimensions` and check the result with `rebuild_model` or
-        `verify_model`. The value is always millimetres. In a part with several
-        configurations, `configurations` says where it applies: 'this' (the
-        active one, as by default), 'all', or a list of names; the value is then
-        read back in each. Needs: an open part or assembly. Changes: the
-        dimension and the geometry it drives. Returns: `dimension_update` with
-        `name`, `old_value` and `new_value`, plus `values` per configuration
-        when `configurations` was given.
+        `verify_model`. The value is millimetres for a length, degrees for an
+        angle and a whole number for a count of instances. A dimension that does
+        not take the value (an equation or a design table drives it, or it is a
+        reference dimension) is an error. In a part with several configurations,
+        `configurations` says where it applies: 'this' (the active one, as by
+        default), 'all', or a list of names; the value is then read back in each.
+        Needs: an open part or assembly. Changes: the dimension and the geometry
+        it drives. Returns: `dimension_update` with `name`, `old_value`,
+        `new_value` and `units` (`mm`, `deg` or `count`), plus `values` per
+        configuration when `configurations` was given.
 
         Args:
-            input_data: The change. `value` (mm) is required, with `name` (or
+            input_data: The change. `value` is required, with `name` (or
                 `dimension_name`) such as "D1@Sketch1"; `configurations` is
-                optional; `units` is not used.
+                optional; leave `units` out.
 
         Returns:
             dict[str, Any]: The old and new values.
         """
         input_data = normalize_input(input_data, SetDimensionInput)
+        if input_data.units is not None:
+            found = await adapter.get_dimension(input_data.name)
+            require_success(found, context="Failed to set dimension")
+            actual = _dimension_units(found)
+            if actual != input_data.units:
+                raise InvalidInputError(
+                    f"{input_data.name} is in {actual}, not {input_data.units}; "
+                    "nothing was changed. Leave units out."
+                )
         if input_data.configurations is not None:
             require_capability(
                 adapter,
@@ -2105,15 +2196,16 @@ async def register_modeling_tools(
             require_success(done, context="Failed to set dimension")
             data = done.data or {}
             values = data.get("values") or {}
+            unit = data.get("units", "mm")
             return {
                 "status": "success",
-                "message": f"Set dimension {input_data.name} = {input_data.value} mm "
-                f"in {', '.join(values) or data.get('scope')}",
+                "message": f"Set dimension {input_data.name} = {input_data.value} "
+                f"{unit} in {', '.join(values) or data.get('scope')}",
                 "dimension_update": {
                     "name": input_data.name,
                     "old_value": data.get("old_value"),
                     "new_value": data.get("value", input_data.value),
-                    "units": "mm",
+                    "units": unit,
                     "scope": data.get("scope"),
                     "values": values,
                     "active": data.get("active"),
@@ -2124,16 +2216,17 @@ async def register_modeling_tools(
 
         require_success(result, context="Failed to set dimension")
         payload = result.data
+        unit = _result_value(payload, "units", default="mm")
         return {
             "status": "success",
-            "message": f"Set dimension {input_data.name} = {input_data.value} mm",
+            "message": f"Set dimension {input_data.name} = {input_data.value} {unit}",
             "dimension_update": {
                 "name": input_data.name,
                 "old_value": _result_value(payload, "old_value"),
                 "new_value": _result_value(
                     payload, "new_value", default=input_data.value
                 ),
-                "units": input_data.units or "mm",
+                "units": unit,
             },
             "execution_time": result.execution_time,
         }
@@ -2179,13 +2272,14 @@ async def register_modeling_tools(
         naming the sketches found. A one-way cut that finds no material is retried the
         other way (`direction_flipped`). For a sketch inside the body, use
         ThroughAllBoth. Needs: an open part with a solid body. Changes: adds a
-        Cut-Extrude feature. Returns: `cut_extrude` (`name`, `sketch_name`,
-        `direction_flipped`) and `measured_change` (volume, bounding box and solid-body
+        Cut-Extrude feature. Returns: `cut_extrude` (`name`, `sketch_name`, the
+        `end_condition` used, `direction_flipped`, and `draft_angle`/`draft_outward`
+        when drafted) and `measured_change` (volume, bounding box and solid-body
         count before and after; left out when the model can't be read).
 
         Args:
             input_data: The cut. `depth` (mm) is required; `sketch_name`,
-                `end_condition` (Blind, ThroughAll, ThroughAllBoth),
+                `end_condition` (Blind, ThroughAll, ThroughAllBoth; others are an error),
                 `both_directions`, `reverse_direction` and `draft_angle` have
                 defaults.
 
@@ -2226,15 +2320,21 @@ async def register_modeling_tools(
             message += (
                 " (the requested direction found no material, so it cut the other way)"
             )
+        applied = feature_params if isinstance(feature_params, dict) else {}
+        cut: dict[str, Any] = {
+            "name": name,
+            "depth": input_data.depth,
+            "sketch_name": sketch_used,
+            "end_condition": applied.get("end_condition") or input_data.end_condition,
+            "direction_flipped": flipped,
+        }
+        if input_data.draft_angle:
+            cut["draft_angle"] = input_data.draft_angle
+            cut["draft_outward"] = applied.get("draft_outward")
         reply = {
             "status": "success",
             "message": message,
-            "cut_extrude": {
-                "name": name,
-                "depth": input_data.depth,
-                "sketch_name": sketch_used,
-                "direction_flipped": flipped,
-            },
+            "cut_extrude": cut,
             "execution_time": result.execution_time,
         }
         return _attach_measured_change(reply, before, after)
@@ -2247,7 +2347,7 @@ async def register_modeling_tools(
         edge of a face; or leave `edge_names` empty to use the current selection (e.g.
         from `select_face_edges`). A fillet that leaves the volume unchanged is an
         error. Needs: an open part with a solid body. Changes: adds a Fillet feature.
-        Returns: `fillet` with `name`, `radius` and `edges`.
+        Returns: `fillet` with `name` (null if unreadable), `radius` and `edges`.
 
         Args:
             input_data: The fillet. `radius` (mm) is required; `edge_names`
@@ -2259,14 +2359,12 @@ async def register_modeling_tools(
         input_data = normalize_input(input_data, AddFilletInput)
         result = await adapter.add_fillet(input_data.radius, input_data.edge_names)
         require_success(result, context="Failed to add fillet")
-        feature = result.data
+        name = _result_value(result.data, "feature_name", "name") or None
         return {
             "status": "success",
-            "message": f"Created fillet: {_result_value(feature, 'feature_name', 'name', default='Fillet')}",
+            "message": f"Created fillet: {name or 'its name could not be read'}",
             "fillet": {
-                "name": _result_value(
-                    feature, "feature_name", "name", default="Fillet"
-                ),
+                "name": name,
                 "radius": input_data.radius,
                 "edges": input_data.edge_names,
             },
@@ -3752,10 +3850,10 @@ async def register_modeling_tools(
         Use it for symmetric parts: model one half, then mirror. Body mirroring (the
         default) is what works for lofts and sweeps; mirror a cut as a feature
         (`mirror_bodies` off). A mirror that changes the volume neither way is an
-        error. Needs: an open part with the named bodies or features. Changes: adds a
-        Mirror feature. Returns: `mirror` with `name`, `mirrored`, `mirror_plane`,
-        `merge`, `mirror_bodies`, `volume_before`, `volume_after` and `change`
-        (`added` or `removed`).
+        error and is removed again. Needs: an open part with the named bodies or
+        features. Changes: adds a Mirror feature. Returns: `mirror` with `name`,
+        `mirrored`, `mirror_plane`, `merge`, `mirror_bodies`, `volume_before`,
+        `volume_after` and `change` (`added` or `removed`).
 
         Args:
             input_data: The mirror. `features` (at least one name) and
@@ -3787,10 +3885,11 @@ async def register_modeling_tools(
         """Repeat features of the active part around an axis, e.g. a ring of holes, bosses or ribs.
 
         Create the axis first with `create_axis`. Works on cuts and bosses: a pattern
-        that changes the volume neither way is an error. Needs: an open part with the
-        named features and axis. Changes: adds a circular pattern feature. Returns:
-        `pattern` with `name`, `patterned`, `axis`, `count`, `angle`, `equal_spacing`,
-        `volume_before`, `volume_after` and `change` (`added` or `removed`).
+        that changes the volume neither way is an error and is removed again. Needs: an
+        open part with the named features and axis. Changes: adds a circular pattern
+        feature. Returns: `pattern` with `name`, `patterned`, `axis`, `count`, `angle`,
+        `equal_spacing`, `volume_before`, `volume_after` and `change` (`added` or
+        `removed`).
 
         Args:
             input_data: The pattern. `features` (at least one), `axis` and `count`

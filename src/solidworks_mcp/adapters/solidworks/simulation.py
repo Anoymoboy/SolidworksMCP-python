@@ -37,6 +37,7 @@ from .simulation_assembly import (
 )
 from .simulation_beams import (
     beam_face_problem,
+    beam_settings_changed,
     beam_stress_payload,
     read_beam_stress,
     recalculate_joints_if_beams,
@@ -50,6 +51,7 @@ from .simulation_connectors import (
     read_connector_forces,
     with_connector_forces,
 )
+from .simulation_geometry import geometry_mark, same_geometry
 from .simulation_modes import (
     ANALYSIS_TYPE_CODES,
     MODAL_TYPES,
@@ -106,6 +108,11 @@ LOAD_TYPES = ("force", "pressure", "torque")
 LOAD_UNITS = {"force": "N", "pressure": "MPa", "torque": TORQUE_UNITS}
 #: Load names as SOLIDWORKS shows them (the fallback when unread).
 LOAD_LABELS = {"force": "Force", "pressure": "Pressure", "torque": "Torque"}
+#: Loads SOLIDWORKS puts on every selected face in full, so that a total has to
+#: be divided by the number of faces. Measured on SOLIDWORKS 2025 SP5 with two
+#: faces: 1000 N gave a 2000 N reaction, a torque gave twice the twist, and
+#: 10 W of heat power gave the temperatures of 20 W.
+PER_FACE_LOADS: frozenset[str] = frozenset({"force", "torque", "heat_power"})
 #: Mesh qualities, with their ``ICWMesh.Quality`` values.
 MESH_QUALITIES = {"high": 1, "draft": 0}
 #: ``swsFOS_NonCompositeCriterion_e.swsFOSNonCompositeCriterion_Automatic``.
@@ -594,6 +601,25 @@ ANALYSIS_TYPES = {
 }
 
 
+def face_share(load_type: str, total: float, faces: int) -> float:
+    """What to send SOLIDWORKS for ``faces`` faces to carry ``total`` together.
+
+    The one place that decides it, for forces, torques and heat power: see
+    ``PER_FACE_LOADS``.
+    """
+    return total / faces if load_type in PER_FACE_LOADS else total
+
+
+def material_loss_message(study: str, lost: list[str]) -> str:
+    """The refusal of a material that would cost an empty study its settings."""
+    return (
+        f"Study {study!r} has no fixtures or loads yet, so giving it a material "
+        f"means making it again, and that would remove its {' and '.join(lost)}. "
+        "Nothing was changed. Create a study with create_study, give it the "
+        "material with set_study_material, then add them."
+    )
+
+
 def study_type_name(analysis_type: Any) -> str:
     """``static``/``frequency``/... for an ``ICWStudy.AnalysisType``."""
     try:
@@ -850,10 +876,46 @@ class SimulationSession:
                 f"SOLIDWORKS did not re-create study {name!r} (error {_code(err)})."
             )
         mgr.ActiveStudy = int(mgr.StudyCount) - 1  # the re-created study
+        self.note_beams(study, False)
         set_study_modes(self, study, kind, modes)
         if adaptive not in (None, "none"):
             self.set_adaptive(study, adaptive)
         return study
+
+    def lost_by_recreate(self, study: Any) -> list[str]:
+        """What ``recreate`` would take from a study without fixtures or loads.
+
+        Mesh controls sit on the study's mesh, beam settings on its bodies and
+        events on its fatigue options, so all of them go with the study.
+        """
+        lost = []
+        if study_kind(self, study) == "fatigue":
+            from .simulation_fatigue import event_count
+
+            if event_count(self, study):
+                lost.append("fatigue events")
+        elif read_mesh_controls(self, study):
+            lost.append("mesh controls")
+        if beam_settings_changed(self, study, self._adapter.currentModel):
+            lost.append("beam settings")
+        return lost
+
+    def note_beams(self, study: Any, changed: bool) -> None:
+        """Note whether ``study``'s bodies still are as SOLIDWORKS made them."""
+        memo = getattr(self._adapter, "_sim_beams", None)
+        if memo is None:
+            memo = self._adapter._sim_beams = {}
+        memo[self._adaptive_key(study)] = changed
+
+    def beams_noted(self, study: Any) -> bool | None:
+        """What ``note_beams`` last noted; None for a study it never saw."""
+        memo = getattr(self._adapter, "_sim_beams", None) or {}
+        return memo.get(self._adaptive_key(study))
+
+    def forget(self, study: Any) -> None:
+        """Drop what was noted for an earlier study of ``study``'s name."""
+        self._mesh_memo().pop(self._adaptive_key(study), None)
+        self.note_beams(study, False)
 
     def _adaptive_key(self, study: Any) -> str:
         model = self._adapter.currentModel
@@ -868,12 +930,6 @@ class SimulationSession:
             memo = {}
             self._adapter._sim_adaptive = memo
         memo[self._adaptive_key(study)] = kind
-
-    def geometry_mark(self) -> str | None:
-        """The part's solid volume, body count and size; None when unreadable."""
-        from .part_features import snapshot
-
-        return self._try(lambda: repr(sorted(snapshot(self._adapter).items())))
 
     def _mesh_memo(self) -> dict[str, dict[str, Any]]:
         memo = getattr(self._adapter, "_sim_mesh_geometry", None)
@@ -890,25 +946,28 @@ class SimulationSession:
         """
         memo, key = self._mesh_memo(), self._adaptive_key(study)
         kept = settings or memo.get(key, {}).get("settings")
-        memo[key] = {"geometry": self.geometry_mark(), "settings": kept}
+        memo[key] = {"geometry": geometry_mark(self._adapter), "settings": kept}
 
     def mesh_settings(self, study: Any) -> dict[str, Any] | None:
         """The settings this server last meshed ``study`` with, or None."""
         return self._mesh_memo().get(self._adaptive_key(study), {}).get("settings")
 
-    def mesh_is_stale(self, study: Any) -> bool:
-        """True when the part changed since ``study`` was meshed.
+    def mesh_is_stale(self, study: Any) -> bool | None:
+        """True when the model changed since ``study`` was meshed.
 
         Live (SOLIDWORKS 2025): after ``set_dimension`` the study's
         ``MeshState`` can still read "current", and ``RunAnalysis`` then
         solves the old shape: a thinner bracket reported the thicker one's
-        stress. So the geometry is compared as well. Only a part is compared:
-        an assembly has no bodies of its own to measure, so it relies on
-        ``MeshState`` alone.
+        stress. So the geometry is compared as well (``simulation_geometry``).
+        None when there is nothing to compare with: the mesh was made outside
+        this session, or before the document had its present name, or the
+        model cannot be read.
         """
         before = self._mesh_memo().get(self._adaptive_key(study), {}).get("geometry")
-        now = self.geometry_mark()
-        return before is not None and now is not None and before != now
+        now = geometry_mark(self._adapter) if before is not None else None
+        if before is None or now is None:
+            return None
+        return not same_geometry(before, now)
 
     def adaptive(self, study: Any) -> str | None:
         """The study's adaptive method (``none``/``h``/``p``), or None.
@@ -1108,6 +1167,15 @@ def reference_plane(sess: SimulationSession, model: Any, name: str) -> Any:
 _DEFAULT_MESH: dict[str, Any] = {"quality": "high", "size": None, "mesher": None}
 
 
+#: Added to the error when a solve ended on COM pitfall #138.
+_SOLVER_FILES_LOCKED = (
+    "This is a known fault in SOLIDWORKS Simulation, not a mistake in the study: "
+    "now and then it finds one of its own solver files locked, and usually closes. "
+    "If it closed, start SOLIDWORKS by hand and open the saved document; then run "
+    "the same study again."
+)
+
+
 def _mesh(
     sess: SimulationSession,
     target: Any,
@@ -1194,6 +1262,7 @@ class SolidWorksSimulationMixin:
                 raise RuntimeError(
                     f"SOLIDWORKS did not create the study (error {_code(err)})."
                 )
+            sess.forget(study)
             index = int(mgr.StudyCount) - 1
             if int(mgr.ActiveStudy) != index:
                 mgr.ActiveStudy = index
@@ -1276,6 +1345,11 @@ class SolidWorksSimulationMixin:
                     "poisson_ratio": props.get("poisson_ratio"),
                     "yield_strength_mpa": props.get("yield_strength_mpa"),
                 }
+            fixtures, loads = sess.counts(target)
+            empty = fixtures == 0 and loads == 0
+            lost = sess.lost_by_recreate(target) if empty else []
+            if lost:  # before anything is changed
+                raise ValueError(material_loss_message(study_name, lost))
             # 1. The part's material - reliable, and what new studies take.
             part = _sw_type_info.flagged(self.currentModel, "IPartDoc")
             db_name = database or (
@@ -1291,8 +1365,7 @@ class SolidWorksSimulationMixin:
             # study created after the part has its material inherits it. So an
             # empty study (the usual create -> material order) is re-created;
             # only a study that already has fixtures or loads tries the call.
-            fixtures, loads = sess.counts(target)
-            if fixtures == 0 and loads == 0:
+            if empty:
                 sess.recreate(study_name)
             else:
                 bodies = sess.solid_bodies(target)
@@ -1314,6 +1387,7 @@ class SolidWorksSimulationMixin:
                 "elastic_modulus_mpa": props.get("elastic_modulus_mpa"),
                 "poisson_ratio": props.get("poisson_ratio"),
                 "yield_strength_mpa": props.get("yield_strength_mpa"),
+                "study_recreated": empty,
             }
 
         return self._sim("set_study_material", _apply)
@@ -1479,11 +1553,12 @@ class SolidWorksSimulationMixin:
             entities = _variant("entities", handles)
             null = _variant("dispatch", None)
             none: list[float] = []
+            share = face_share(kind, sent, len(handles))
             if torque is not None:
                 load = lbc.AddForce3(
                     _FORCE_TORQUE, 0, _REF_PLANE, 0, 0, 0,
                     _variant("doubles", none), _variant("doubles", none),
-                    False, False, 0, 0, 0, sent,
+                    False, False, 0, 0, 0, share,
                     _variant("doubles", [1.0] * 6),
                     False, False, entities, _variant("dispatch", torque[0]),
                     False, err,
@@ -1500,7 +1575,7 @@ class SolidWorksSimulationMixin:
                 load = lbc.AddForce3(
                     _FORCE_NORMAL, 0, -1, 0, 0, 0,
                     _variant("doubles", none), _variant("doubles", none),
-                    False, False, 0, 0, 0, sent,
+                    False, False, 0, 0, 0, share,
                     _variant("doubles", [1.0] * 6),
                     False, False, entities, null, False, err,
                 )  # fmt: skip
@@ -1509,7 +1584,7 @@ class SolidWorksSimulationMixin:
                     _FORCE_DIRECTIONAL, 0, _REF_PLANE, 0, 0, 0,
                     _variant("doubles", none), _variant("doubles", none),
                     False, False, 0, 0, _UCODE_NORMAL_TO_PLANE, 0.0,
-                    _variant("doubles", [0.0, 0.0, sent]),
+                    _variant("doubles", [0.0, 0.0, share]),
                     False, False, entities, _variant("dispatch", plane), False, err,
                 )  # fmt: skip
             if load is None or _code(err) not in (0, None):
@@ -1528,6 +1603,8 @@ class SolidWorksSimulationMixin:
                 "reverse": bool(reverse),
                 "faces": summaries,
             }
+            if share != sent:
+                payload["value_per_face"] = abs(share)
             if torque is not None:
                 payload = torque_payload(payload, *torque[1:])
             return with_prestress_note(payload, study_kind(sess, target))
@@ -1608,6 +1685,7 @@ class SolidWorksSimulationMixin:
         def _run(sess: SimulationSession) -> dict[str, Any]:
             from .simulation_thermal import missing_for_thermal, thermal_kinds
             from .simulation_transient import transient_times
+            from .solver_watch import run_watched
 
             target = sess.study(study)
             fixtures, loads = sess.counts(target)
@@ -1637,12 +1715,13 @@ class SolidWorksSimulationMixin:
             model = self.currentModel
             sess._try(lambda: model.ForceRebuild3(False))
             state = None if fatigue else sess._try(lambda: target.Mesh.MeshState)
-            stale = not fatigue and sess.mesh_is_stale(target)
-            meshed = not fatigue and (state != _MESH_CURRENT or stale)
+            stale = None if fatigue else sess.mesh_is_stale(target)
+            meshed = not fatigue and (state != _MESH_CURRENT or bool(stale))
             # A study meshed with mesh_study keeps its quality, size and mesher
             # when it has to be meshed again (live: a 2 mm draft mesh came
             # back as the default high-quality one after a dimension change).
-            kept = (sess.mesh_settings(target) if meshed else None) or _DEFAULT_MESH
+            own = sess.mesh_settings(target)  # None: a mesh this server did not make
+            kept = (own if meshed else None) or _DEFAULT_MESH
             defaulted = meshed and kept == _DEFAULT_MESH
             if meshed:
                 # Joints before the mesh: recalculating them discards it, and
@@ -1653,7 +1732,7 @@ class SolidWorksSimulationMixin:
                 None if fatigue else sess.adaptive(target)
             )  # unreadable after a run
             started = time.perf_counter()
-            code = target.RunAnalysis()
+            code, restarted = run_watched(lambda: target.RunAnalysis())
             elapsed = time.perf_counter() - started
             if code in UNAVAILABLE_RUN_ERRORS:
                 raise SimulationUnavailableError(
@@ -1685,12 +1764,19 @@ class SolidWorksSimulationMixin:
                 "study": target.Name,
                 "solve_seconds": round(elapsed, 2),
                 "meshed_with_defaults": defaulted,
-                "remeshed_for_new_geometry": stale,
+                "remeshed_for_new_geometry": bool(stale),
+                "mesh_compared": None
+                if fatigue
+                else meshed or (stale is not None and own is not None),
                 "mesh_settings_kept": meshed and not defaulted,
+                "solver_restarted": restarted,
                 "adaptive": adaptive,
             }
 
-        return self._sim("run_study", _run)
+        result = self._sim("run_study", _run)
+        if result.is_error and "sharing violation" in (result.error or "").lower():
+            result.error = f"{result.error} {_SOLVER_FILES_LOCKED}"
+        return result
 
     async def get_study_results(
         self, study: str | None = None, reactions: bool = True

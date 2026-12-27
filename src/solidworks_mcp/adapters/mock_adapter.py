@@ -64,7 +64,7 @@ from .solidworks.sheet_metal_forming import (
 )
 from .solidworks.sheet_metal_gauge import check_gauge_inputs
 from .solidworks.sheet_metal_hems import check_hem_width_inputs
-from .solidworks.sketch import ARC_DIRECTIONS, RELATION_NAME_MAP
+from .solidworks.sketch import ARC_DIRECTIONS, RELATION_NAME_MAP, plane_candidates
 
 #: Documents whose configurations can be added, activated and deleted.
 _PART_OR_ASSEMBLY: frozenset[str] = frozenset({"Part", "Assembly"})
@@ -1438,9 +1438,28 @@ class MockSolidWorksAdapter(
             return self._mock_component_material(
                 entry, material_name, database, component
             )
+        empty = not entry["fixtures"] and not entry["loads"]
+        lost = [
+            what
+            for key, what in (
+                ("events", "fatigue events"),
+                ("mesh_controls", "mesh controls"),
+                ("beams_changed", "beam settings"),
+            )
+            if entry.get(key)
+        ]
+        if empty and lost:
+            from .solidworks.simulation import material_loss_message
+
+            return AdapterResult(
+                status=AdapterResultStatus.ERROR,
+                error=material_loss_message(entry["name"], lost),
+            )
         applied = await self.set_material(material_name, database)
         if not applied.is_success:
             return AdapterResult(status=AdapterResultStatus.ERROR, error=applied.error)
+        if empty:  # the study is made again, without a mesh
+            entry["mesh"] = None
         name = applied.data["material"]
         e, nu, yld = self._MOCK_MATERIAL_PROPERTIES.get(name, (None, None, None))
         entry["results"] = None
@@ -1453,6 +1472,7 @@ class MockSolidWorksAdapter(
                 "elastic_modulus_mpa": e,
                 "poisson_ratio": nu,
                 "yield_strength_mpa": yld,
+                "study_recreated": empty,
             },
         )
 
@@ -2236,7 +2256,7 @@ class MockSolidWorksAdapter(
         self, name: str, duration_s: float, gravity: str | None = "-y"
     ) -> AdapterResult[dict[str, Any]]:
         """Mock a Motion Analysis study."""
-        from .solidworks.motion_study import motion_request
+        from .solidworks.motion_study import gravity_conflict, motion_request
 
         try:
             request = motion_request(name, duration_s, gravity)
@@ -2246,7 +2266,21 @@ class MockSolidWorksAdapter(
         if failure:
             return failure
         studies = self.__dict__.setdefault("_motion_studies", {})
-        studies[request["name"]] = {**request, "motors": {}, "calculated": False}
+        before = studies.pop(request["name"], None)
+        if before is None:
+            studies[request["name"]] = {**request, "motors": {}, "calculated": False}
+        else:  # an existing study is reused: it keeps its motors and gravity
+            studies[request["name"]] = before
+            if before["gravity"] not in (None, request["gravity"]):
+                return AdapterResult(
+                    status=AdapterResultStatus.ERROR,
+                    error=gravity_conflict(
+                        request["name"],
+                        f"gravity {before['gravity']} (Gravity)",
+                        request["gravity"],
+                    ),
+                )
+            before.update(request, calculated=False)
         gravity_reply = None
         if request["gravity"] is not None:
             gravity_reply = {
@@ -3360,8 +3394,13 @@ class MockSolidWorksAdapter(
             ]
         return AdapterResult(status=AdapterResultStatus.SUCCESS, data=data)
 
-    #: The mock's global element size, mm (mesh_study's default).
+    #: The mock's default element size, mm (mesh_study's without a size).
     _MOCK_GLOBAL_ELEMENT_MM = 1.0
+
+    def _mock_global_size(self, entry: dict[str, Any]) -> float:
+        """The study's global element size: its mesh's, else the default."""
+        mesh = entry["mesh"] or {}
+        return float(mesh.get("element_size_mm", self._MOCK_GLOBAL_ELEMENT_MM))
 
     def _mock_resolve_edges(
         self, items: list[Any]
@@ -3424,7 +3463,7 @@ class MockSolidWorksAdapter(
             return problem
         assert entry is not None
         try:
-            check_control_size(size, self._MOCK_GLOBAL_ELEMENT_MM)
+            check_control_size(size, self._mock_global_size(entry))
         except ValueError as exc:
             return _error(str(exc))
         if where == "faces":
@@ -3449,7 +3488,7 @@ class MockSolidWorksAdapter(
                 "study": entry["name"],
                 **mesh_control_entry(name, size, growth, len(resolved)),
                 where: resolved,
-                "global_element_size_mm": self._MOCK_GLOBAL_ELEMENT_MM,
+                "global_element_size_mm": self._mock_global_size(entry),
                 "note": (
                     "The study's mesh predates this control: call mesh_study to "
                     "apply it before run_study."
@@ -3797,7 +3836,8 @@ class MockSolidWorksAdapter(
         if kind != "static":
             return _error(
                 f"Study {entry['name']!r} is a {kind} study; probe_study_results "
-                "reads a static study's displacement and stress."
+                "reads a static study's displacement and stress. Use "
+                "get_study_results."
             )
         raw = entry["results"]
         if raw is None:
@@ -3812,7 +3852,7 @@ class MockSolidWorksAdapter(
                 if missing:
                     return _error(missing)
             gap = math.dist(point, [min(max(c, 0.0), 10.0) for c in point])
-            limit = max(ON_MODEL_MM, self._MOCK_GLOBAL_ELEMENT_MM)
+            limit = max(ON_MODEL_MM, self._mock_global_size(entry))
             if gap > limit:
                 return _error(off_model_message(item, gap, limit))
             ux = raw["ux"][1] * min(max(point[0], 0.0), 10.0) / 10.0
@@ -3945,6 +3985,7 @@ class MockSolidWorksAdapter(
             body.update(section)
             if was != kind or section:
                 changed.append(name)
+        entry["beams_changed"] = entry.get("beams_changed", False) or bool(changed)
         entry["results"] = None
         rows = []
         for i, name in enumerate(names):
@@ -4705,6 +4746,16 @@ class MockSolidWorksAdapter(
             # Legacy tests start sketching immediately after connect.
             await self.create_part()
 
+        planes = [*sorted(self._BUILTIN_PLANES), *self._reference_planes]
+        if not set(plane_candidates(plane)) & set(planes):
+            return AdapterResult(
+                status=AdapterResultStatus.ERROR,
+                error=(
+                    f"Failed to select plane: {plane}. Planes in this document: "
+                    f"{', '.join(planes)}"
+                ),
+            )
+
         await asyncio.sleep(self._delays["sketch_operation"])
         self._operation_count += 1
 
@@ -4746,7 +4797,7 @@ class MockSolidWorksAdapter(
         Returns:
             AdapterResult[dict[str, Any]]: The result produced by the operation.
         """
-        result = await self.add_line(x1, y1, x2, y2)
+        result = await self.add_line(x1, y1, x2, y2, construction)
         if not result.is_success:
             return AdapterResult(
                 status=result.status,
@@ -4811,7 +4862,7 @@ class MockSolidWorksAdapter(
         self._sketch_pending[name] = (dims + dimensions, rels + relations)
 
     async def add_line(
-        self, x1: float, y1: float, x2: float, y2: float
+        self, x1: float, y1: float, x2: float, y2: float, construction: bool = False
     ) -> AdapterResult[str]:
         """Mock adding a line to sketch.
 
@@ -4820,6 +4871,7 @@ class MockSolidWorksAdapter(
             y1 (float): The y1 value.
             x2 (float): The x2 value.
             y2 (float): The y2 value.
+            construction (bool): Make it construction geometry. Defaults to False.
 
         Returns:
             AdapterResult[str]: The result produced by the operation.
@@ -4934,7 +4986,11 @@ class MockSolidWorksAdapter(
         )
 
     async def add_circle(
-        self, center_x: float, center_y: float, radius: float
+        self,
+        center_x: float,
+        center_y: float,
+        radius: float,
+        construction: bool = False,
     ) -> AdapterResult[str]:
         """Mock adding a circle to sketch.
 
@@ -4942,6 +4998,7 @@ class MockSolidWorksAdapter(
             center_x (float): The center x value.
             center_y (float): The center y value.
             radius (float): The radius value.
+            construction (bool): Make it construction geometry. Defaults to False.
 
         Returns:
             AdapterResult[str]: The result produced by the operation.
@@ -5014,7 +5071,7 @@ class MockSolidWorksAdapter(
         )
 
     async def add_rectangle(
-        self, x1: float, y1: float, x2: float, y2: float
+        self, x1: float, y1: float, x2: float, y2: float, construction: bool = False
     ) -> AdapterResult[str]:
         """Mock adding a rectangle to sketch.
 
@@ -5023,6 +5080,7 @@ class MockSolidWorksAdapter(
             y1 (float): The y1 value.
             x2 (float): The x2 value.
             y2 (float): The y2 value.
+            construction (bool): Make it construction geometry. Defaults to False.
 
         Returns:
             AdapterResult[str]: The result produced by the operation.
@@ -5036,7 +5094,8 @@ class MockSolidWorksAdapter(
         self._operation_count += 1
 
         rect_id = f"Rectangle{random.randint(1000, 9999)}"
-        self._sketch_entity_ids.add(rect_id)
+        sides = {s: f"{rect_id}_{s}" for s in ("bottom", "right", "top", "left")}
+        self._sketch_entity_ids.update((rect_id, *sides.values()))
         self._record_geometry(4, 4)
         self._mark_modified()
 
@@ -5044,6 +5103,7 @@ class MockSolidWorksAdapter(
             status=AdapterResultStatus.SUCCESS,
             data=rect_id,
             execution_time=self._delays["sketch_operation"],
+            metadata={"sides": sides},
         )
 
     async def add_parabola(
@@ -5630,12 +5690,12 @@ class MockSolidWorksAdapter(
                 random.uniform(-100, 100),
             ],
             moments_of_inertia={
-                "Ixx": random.uniform(1e6, 1e9),
-                "Iyy": random.uniform(1e6, 1e9),
-                "Izz": random.uniform(1e6, 1e9),
-                "Ixy": random.uniform(-1e8, 1e8),
-                "Ixz": random.uniform(-1e8, 1e8),
-                "Iyz": random.uniform(-1e8, 1e8),
+                "Ixx": random.uniform(1, 1e3),  # kg·m²
+                "Iyy": random.uniform(1, 1e3),
+                "Izz": random.uniform(1, 1e3),
+                "Ixy": random.uniform(-100, 100),
+                "Ixz": random.uniform(-100, 100),
+                "Iyz": random.uniform(-100, 100),
             },
         )
 
@@ -5661,16 +5721,34 @@ class MockSolidWorksAdapter(
 
         import pathlib
 
+        from .solidworks import bitmap
+        from .solidworks.output_files import checked_extension
+
         file_path = payload.get("file_path", "")
         width = int(payload.get("width", 1280))
         height = int(payload.get("height", 720))
-        orientation = str(payload.get("view_orientation", "current"))
+        try:
+            orientation = bitmap.checked_view(payload.get("view_orientation"))
+            checked_extension(file_path, bitmap.IMAGE_EXTENSIONS)
+        except ValueError as exc:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
+        wanted = payload.get("model_path")
+        if wanted and os.path.normcase(os.path.abspath(wanted)) != os.path.normcase(
+            os.path.abspath(self._current_model.path)
+        ):
+            return AdapterResult(
+                status=AdapterResultStatus.ERROR,
+                error=f"model_path {wanted} is not the active document "
+                f"({self._current_model.path}), which is the one pictured. Open it "
+                "(open_model) or activate it (activate_document) first.",
+            )
 
         await asyncio.sleep(0.3)
         self._operation_count += 1
 
         out = pathlib.Path(file_path)
         out.parent.mkdir(parents=True, exist_ok=True)
+        replaced = {"replaced_existing": True} if out.is_file() else {}
 
         # Write a valid 1×1 white PNG binary so UI image tags don't break
         _PNG_1X1_WHITE = (
@@ -5690,6 +5768,7 @@ class MockSolidWorksAdapter(
                 "format": "PNG",
                 "dimensions": f"{width}x{height}",
                 "view": orientation,
+                **replaced,
             },
             execution_time=0.3,
             metadata={"mock": True, "orientation": orientation},
@@ -5766,6 +5845,11 @@ class MockSolidWorksAdapter(
         wanted = request["sheets"]
         first, last = (1, 1) if wanted in ("all", "current") else tuple(wanted)
         pages = (last - first + 1) * request["copies"]
+        replaced = (
+            {"replaced_existing": True}
+            if os.path.exists(request["output_file"])
+            else {}
+        )
         with open(request["output_file"], "wb") as handle:
             handle.write(b"%PDF-1.7 " + b"<< /Type /Page >> " * pages)
         return AdapterResult(
@@ -5777,6 +5861,7 @@ class MockSolidWorksAdapter(
                 "output_file": request["output_file"],
                 "file_size_bytes": os.path.getsize(request["output_file"]),
                 "pages": _pr.pdf_pages(request["output_file"]),
+                **replaced,
             },
         )
 
@@ -5804,12 +5889,24 @@ class MockSolidWorksAdapter(
                 status=AdapterResultStatus.ERROR, error="No active model"
             )
 
-        from .solidworks.file_conversion import EMPTY_SELECTION, MODEL_FORMATS
+        from .solidworks.file_conversion import (
+            EMPTY_SELECTION,
+            EXPORT_EXTENSIONS,
+            MODEL_FORMATS,
+            checked_export_path,
+        )
 
         metadata: dict[str, Any] = {
             "exported_format": format_type,
             "file_path": file_path,
         }
+        if format_type.lower() in EXPORT_EXTENSIONS:
+            try:
+                checked_export_path(file_path, format_type)
+            except ValueError as exc:
+                return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
+        if os.path.isfile(file_path):
+            metadata["replaced_existing"] = True
         if format_type.lower() in MODEL_FORMATS:
             count = len(self._selection)
             if selected_only:
@@ -5908,7 +6005,9 @@ class MockSolidWorksAdapter(
                 status=AdapterResultStatus.ERROR, error=f"Dimension '{name}' not found"
             )
 
-    async def set_dimension(self, name: str, value: float) -> AdapterResult[None]:
+    async def set_dimension(
+        self, name: str, value: float
+    ) -> AdapterResult[dict[str, Any]]:
         """Mock setting a dimension value.
 
         Args:
@@ -5916,10 +6015,11 @@ class MockSolidWorksAdapter(
             value (float): The value value.
 
         Returns:
-            AdapterResult[None]: The result produced by the operation.
+            AdapterResult[dict[str, Any]]: ``old_value``, ``new_value``, ``units``.
         """
         await asyncio.sleep(0.1)  # Fast operation
         self._operation_count += 1
+        old = self._mock_active_values().get(name)
 
         if self._current_model and self._current_model.properties is not None:
             self._current_model.properties["modified"] = True
@@ -5931,7 +6031,9 @@ class MockSolidWorksAdapter(
         self._mark_modified()
 
         return AdapterResult(
-            status=AdapterResultStatus.SUCCESS, data=None, execution_time=0.1
+            status=AdapterResultStatus.SUCCESS,
+            data={"old_value": old, "new_value": value, "units": "mm"},
+            execution_time=0.1,
         )
 
     async def set_units(self, unit_system: str) -> AdapterResult[dict[str, Any]]:
@@ -7653,6 +7755,7 @@ class MockSolidWorksAdapter(
             data={
                 "name": name,
                 "value": float(value),
+                "units": "mm",
                 "scope": scope,
                 "old_value": old,
                 "values": {
@@ -8088,15 +8191,24 @@ class MockSolidWorksAdapter(
                     f"{', '.join(sorted(_MOCK_NAMED_VIEWS))}."
                 ),
             )
+        from .solidworks import drawing_layout as _dl
+        from .solidworks import drawing_views as _dv
+
+        scale = data.get("scale")
+        try:
+            ratio = None if scale is None else _dl.scale_request(scale)
+        except ValueError as exc:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
 
         before = len(self._drawing_views)
         self._drawing_views.append(f"Drawing View{before + 1}")
         self._mock_view_sheet[self._drawing_views[-1]] = self._mock_current_sheet
-        self._mock_record_view(
+        raw = self._mock_record_view(
             self._drawing_views[-1],
             float(data.get("position_x", 100.0)),
             float(data.get("position_y", 150.0)),
             orientation=f"*{orientation.strip().title()}",
+            scale=ratio or (1.0, 1.0),
             model=str(model_path),
         )
         self._operation_count += 1
@@ -8111,6 +8223,10 @@ class MockSolidWorksAdapter(
                     "x": float(data.get("position_x", 100.0)),
                     "y": float(data.get("position_y", 150.0)),
                 },
+                "scale": raw["scale_decimal"],
+                "scale_ratio": _dv.scale_text(*raw["scale_ratio"]),
+                "uses_sheet_scale": ratio is None,
+                "scale_applied": None if scale is None else True,
                 "views_before": before,
                 "views_after": len(self._drawing_views),
             },
@@ -10492,6 +10608,14 @@ class MockSolidWorksAdapter(
                 ),
             )
 
+        from .solidworks.component_mass import pick
+
+        wanted = options.get("components") or []
+        try:
+            scope = pick(list(self._components), wanted)
+        except LookupError as exc:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
+
         self._operation_count += 1
         return AdapterResult(
             status=AdapterResultStatus.SUCCESS,
@@ -10510,7 +10634,7 @@ class MockSolidWorksAdapter(
                 "coincident_treated_as_interference": bool(
                     options.get("coincident", False)
                 ),
-                "scope": "whole assembly",
+                "scope": sorted(scope) if wanted else "whole assembly",
                 "tolerance_applied": None,
             },
             execution_time=self._delays["model_operation"],
@@ -10720,7 +10844,7 @@ class MockSolidWorksAdapter(
         ]
         return AdapterResult(
             status=AdapterResultStatus.SUCCESS,
-            data={"document": path, **_dr.describe(raw)},
+            data={"document": path, **_dr.describe(raw, document=path)},
         )
 
     async def replace_references(
@@ -12270,6 +12394,7 @@ class MockSolidWorksAdapter(
                     "feature": feature,
                     "value": value,
                     "system_value": value / 1000.0,
+                    "type": "length",
                     "read_only": False,
                 }
             )
@@ -14062,6 +14187,12 @@ class MockSolidWorksAdapter(
             )
         stem = os.path.splitext(os.path.basename(model_path))[0]
         number = drawing_number or f"{stem.upper().replace(' ', '-')}-Rev{revision}-01"
+        from .solidworks.drawing_standard import check_file_name
+
+        try:
+            check_file_name(number)
+        except ValueError as exc:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
         out_dir = output_dir or os.path.dirname(model_path)
         views = {
             "Drawing View1": {"role": "front", "caption": "FRONT VIEW"},

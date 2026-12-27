@@ -214,6 +214,24 @@ async def test_mock_mesh_control_refusals() -> None:
 
 
 @pytest.mark.asyncio
+async def test_mock_mesh_size_is_the_studys_global_size() -> None:
+    """A control and a probe go by the study's own mesh size, not the default."""
+    adapter = await _block()
+    await adapter.add_fixture(["mock:1"])
+    await adapter.add_load(["mock:0"], "force", 1000.0)
+    await adapter.mesh_study(element_size_mm=0.5)
+    coarser = await adapter.add_mesh_control(["mock:0"], None, 0.75)
+    await adapter.mesh_study(element_size_mm=4.0)
+    finer = await adapter.add_mesh_control(["mock:0"], None, 2.0)
+    await adapter.run_study()
+    near = await adapter.probe_study_results([[13.0, 5.0, 5.0]])
+
+    assert "global element size (0.5 mm)" in (coarser.error or "")
+    assert finer.data["global_element_size_mm"] == 4.0
+    assert near.is_success, near.error
+
+
+@pytest.mark.asyncio
 async def test_mock_mesh_control_on_an_assembly() -> None:
     adapter = MockSolidWorksAdapter({})
     await adapter.connect()

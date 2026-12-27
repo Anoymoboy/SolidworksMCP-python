@@ -4,9 +4,7 @@ Open, save, and manage SolidWorks documents. Load parts and assemblies, save-as 
 
 > **Prerequisite:** SolidWorks running. File-write operations need writable output paths.
 
-**Total tools in this category: 27**
-**Total tools in this category: 26**
-**Total tools in this category: 24**
+**Total tools in this category: 33**
 
 ---
 
@@ -22,6 +20,7 @@ Save the active document, to its own path or to a new path in its own format.
 |-----------|------|----------|---------|-------------|
 | `force_save` | `bool` | — | `True` | Force save even if no changes |
 | `file_path` | `str?` | — | `None` | Optional output path. If omitted, saves the current active document. |
+| `selected_only` | `bool` | — | `False` | For model exports, keep and require a selection in each source document. |
 
 **Sample call:**
 
@@ -44,6 +43,7 @@ Save the active document under a new path, as a SolidWorks file or in an exchang
 | `file_path` | `str` | ✅ | `` | Full path for the new file |
 | `format_type` | `str` | — | `solidworks` | File format (solidworks, step, iges, etc.) |
 | `overwrite` | `bool` | — | `False` | Overwrite existing file |
+| `selected_only` | `bool` | — | `False` | Keep a nonempty selection. By default export the whole model and clear all selections. |
 
 **Sample call:**
 
@@ -94,6 +94,7 @@ List the feature tree of the active part or assembly, in order.
 | Parameter | Type | Required | Default | Description |
 |-----------|------|----------|---------|-------------|
 | `include_suppressed` | `bool` | — | `False` | Include suppressed features in the returned list |
+| `max_assembly_depth` | `int` | — | `2` | For Assembly documents, how many levels of sub-assembly to recurse into when flattening component features. Ignored for Part documents. |
 
 **Sample call:**
 
@@ -199,6 +200,7 @@ stayed open after its STEP export.
 | `quality` | `str` | — | `high` | Conversion quality |
 | `units` | `str` | — | `mm` | Units |
 | `invalid_format` | `str?` | — | `None` | Invalid format for testing |
+| `selected_only` | `bool` | — | `False` | For model exports, keep and require a selection in each source document. |
 
 **Sample call:**
 
@@ -252,6 +254,7 @@ result back so you can check it, and `save_as` writes a `.sldprt` (or
 | `file_path` | `str` | ✅ | — | The neutral file |
 | `save_as` | `str` | — | — | A `.sldprt` / `.sldasm` to save the import as |
 | `bodies` | list | — | All | Keep only these names or 1-based indexes in a newly imported part |
+| `overwrite` | `bool` | — | `False` | Let save_as replace a file already there |
 
 The reply reports `solid_bodies`, `surface_bodies`, solid `volume_mm3`,
 `load_code`, translated `errors` and `warnings`, and `problems`. A surface-only
@@ -284,6 +287,7 @@ import (`replaced_part`).
 | `file_path` | `str` | ✅ | — | The `.dxf` or `.dwg` file |
 | `unit` | `str` | — | `mm` | The file's unit |
 | `save_as` | `str` | — | — | A `.sldprt` to save the part as |
+| `overwrite` | `bool` | — | `False` | Let save_as replace a file already there |
 
 ```json
 {"file_path": "C:/cad/plate.dxf", "unit": "mm"}
@@ -431,7 +435,7 @@ Files are copied as saved: the tool refuses while one of them is open with unsav
 |-----------|------|----------|---------|-------------|
 | `source_path` | `str` | ✅ | | Absolute path to the source `.sldasm` file |
 | `target_dir` | `str` | ✅ | | Directory where the assembly and all referenced parts will be copied |
-| `export_preview` | `bool` | — | `True` | Export an isometric PNG preview next to the copied files |
+| `export_preview` | `bool` | — | `False` | Export an isometric PNG preview next to the copied files |
 | `overwrite` | `bool` | — | `False` | Overwrite files that already exist in `target_dir` |
 
 **Sample call:**
@@ -606,6 +610,30 @@ starts SolidWorks first, that copy is used. Takes about 45 s.
 | `active_document` | The reopened active document, or null. |
 | `forced_close` | True when SolidWorks had to be ended after closing hung. |
 | `started_by_another_client` | True when another program started SolidWorks first and that copy was used. |
+
+---
+
+### `reset_circuit_breaker`
+
+Let calls through again to operations the server paused after repeated failures.
+
+Use it when a tool returns `error_type: circuit_open` and you have fixed what made the calls fail (a missing sketch, a wrong reference): without a reset, the operation stays paused until its timeout. Resetting does not fix the cause; a call that fails again counts towards a new pause. Changes: only the server's own state; no SolidWorks document is touched. Returns: `data` with `reset`, the operations that were paused (empty when none were).
+
+**Prerequisite:** None; it changes only the server's own state
+
+**Parameters:**
+
+| Parameter | Type | Required | Default | Description |
+|-----------|------|----------|---------|-------------|
+| `operation` | `str?` | — | `None` | The operation to reset, as named in the circuit_open error (e.g. create_extrusion); leave it out to reset every operation |
+
+**Sample call:**
+
+```json
+{
+  "operation": "create_extrusion"
+}
+```
 
 ---
 

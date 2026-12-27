@@ -238,7 +238,7 @@ async def test_mass_check_names_the_material_when_it_fails(mcp_server, part_adap
 @pytest.mark.asyncio
 async def test_mass_without_material_says_default_density(mcp_server, part_adapter):
     part_adapter.get_mass_properties = AsyncMock(return_value=_err("no model"))
-    part_adapter.get_material = AsyncMock(return_value=_err("no material"))
+    part_adapter.get_material = AsyncMock(return_value=_ok({"material": None}))
 
     unmeasured = await _verify(mcp_server, part_adapter, mass_kg=1.0)
     assert unmeasured["checks"][0]["passed"] is None
@@ -256,6 +256,41 @@ async def test_mass_without_material_says_default_density(mcp_server, part_adapt
     )
     failing = await _verify(mcp_server, part_adapter, mass_kg=1.0)
     assert "default density" in failing["checks"][0]["note"]
+
+    # A material that could not be read is not a part without one.
+    part_adapter.get_material = AsyncMock(return_value=_err("COM failure"))
+    unread = await _verify(mcp_server, part_adapter, mass_kg=1.0)
+    assert unread["checks"][0]["note"] == "The material could not be read"
+
+
+@pytest.mark.asyncio
+async def test_a_wrong_assembly_mass_is_not_blamed_on_a_missing_material(
+    mcp_server, mock_adapter
+):
+    """An assembly has no material of its own, so none is asked for."""
+    mock_adapter.get_model_geometry_summary = AsyncMock(
+        return_value=_ok(_assembly_summary())
+    )
+    mock_adapter.get_mass_properties = AsyncMock(
+        return_value=_ok(
+            MassProperties(
+                volume=1,
+                surface_area=1,
+                mass=2.5,
+                center_of_mass=[0, 0, 0],
+                moments_of_inertia={},
+            )
+        )
+    )
+    mock_adapter.get_material = AsyncMock(return_value=_err("needs an active part"))
+
+    failing = await _verify(mcp_server, mock_adapter, mass_kg=2.0)
+
+    assert failing["verdict"] == "fail"
+    assert "No material" not in failing["checks"][0]["note"]
+    assert "get_component_mass_properties" in failing["checks"][0]["note"]
+    assert "material" not in failing["measured"]
+    mock_adapter.get_material.assert_not_awaited()
 
 
 @pytest.mark.asyncio

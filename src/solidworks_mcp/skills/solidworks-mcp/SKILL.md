@@ -138,7 +138,8 @@ feature SolidWorks builds that changes nothing is deleted and reported as
   `list_model_dimensions`; names in double quotes, mm). Change the design
   with `edit_equation` on the variable; `list_equations` reads every value
   back. Equations apply to every configuration. A dimension an equation
-  drives can't be set with `set_dimension`: edit the equation.
+  drives can't be set with `set_dimension` (an error that names the
+  equation): edit the equation.
 
 Check each variant's size and volume, not just the reply:
 [references/configurations.md](references/configurations.md).
@@ -485,7 +486,7 @@ Details, units and limits: [references/simulation.md](references/simulation.md).
   description opens with "Beta: ..." or "Experimental: ...", and a successful
   result carries the same sentence as `warning`. Read it, and check the
   result (`verify_model`, `list_features`) before building on it.
-- 29 tools are planned: registered but unimplemented ("Not available yet",
+- 10 tools are planned: registered but unimplemented ("Not available yet",
   `not_supported`). Use the tool their description names instead.
 - Some tools ignore some of their inputs, and a few behave in ways you must
   work around. The list, with the workaround for each:

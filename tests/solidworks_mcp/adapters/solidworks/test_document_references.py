@@ -314,3 +314,62 @@ def test_large_destination_tree(tmp_path: Path) -> None:
     assert refs[str(asm)] == [str(copy)] * 2
     assert refs[str(copy)] == new and refs[str(sub)] == old
     assert calls == [str(asm), str(copy)] * 2
+
+
+# ---- a failed read, and paths on other computers -------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_a_failed_read_is_not_an_empty_list(files: dict[str, Any]) -> None:
+    def busy(*_args: Any) -> Any:
+        raise RuntimeError("The RPC server is unavailable.")
+
+    files["adapter"].swApp.GetDocumentDependencies2 = busy
+
+    listed = await files["adapter"].list_references(files["asm"])
+
+    assert not listed.is_success and "RPC server" in (listed.error or "")
+
+
+@pytest.mark.parametrize(
+    ("path", "expected"),
+    [
+        ("C:\\work\\a.SLDPRT", None),
+        ("\\\\?\\C:\\work\\a.SLDPRT", None),
+        ("\\\\Files\\s\\a.SLDPRT", "files"),
+        ("//files/s/a.SLDPRT", "files"),
+        ("\\\\?\\UNC\\files\\s\\a.SLDPRT", "files"),
+        ("\\\\.\\unc\\files\\s\\a.SLDPRT", "files"),
+        ("\\\\?\\GLOBALROOT\\Device\\Mup\\files\\s", "globalroot"),
+        ("\\\\?", ""),
+    ],
+)
+def test_server(path: str, expected: str | None) -> None:
+    assert dr.server(path) == expected
+
+
+def test_a_path_on_another_server_is_not_looked_up() -> None:
+    """The name comes from inside the CAD file: checking it would contact it."""
+    looked: list[str] = []
+
+    def exists(path: str) -> bool:
+        looked.append(path)
+        return True
+
+    remote = "\\\\attacker.example\\s\\part.SLDPRT"
+    share = "\\\\files\\cad\\plate.SLDPRT"
+    raw = ("part", remote, "plate", share, "block", "C:\\a\\block.SLDPRT")
+
+    local = dr.describe(raw, exists, "C:\\a\\arm.SLDASM")
+    same_share = dr.describe(raw, exists, "\\\\FILES\\cad\\arm.SLDASM")
+
+    assert remote not in looked
+    assert looked == ["C:\\a\\block.SLDPRT", share, "C:\\a\\block.SLDPRT"]
+    assert local["references"][0] == {
+        "name": "part",
+        "path": remote,
+        "missing": None,
+        "network_path": True,
+    }
+    assert local["count"] == 3 and local["missing"] == []
+    assert "network_path" not in same_share["references"][1]

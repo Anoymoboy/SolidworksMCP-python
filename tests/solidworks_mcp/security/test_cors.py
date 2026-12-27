@@ -1,41 +1,23 @@
-"""Branch coverage tests for solidworks_mcp.security.cors."""
+"""Tests for ``solidworks_mcp.security.cors``."""
 
 from __future__ import annotations
 
-from types import SimpleNamespace
+from starlette.middleware.cors import CORSMiddleware
 
-from solidworks_mcp.security.cors import setup_cors
-
-
-def test_setup_cors_prefers_cors_origins() -> None:
-    mcp = SimpleNamespace()
-    cfg = SimpleNamespace(
-        enable_cors=True,
-        cors_origins=["https://a.example"],
-        allowed_origins=["https://b.example"],
-    )
-
-    setup_cors(mcp, cfg)
-
-    assert mcp._security_cors_enabled is True
-    assert mcp._security_cors_origins == ["https://a.example"]
+from solidworks_mcp.config import SolidWorksMCPConfig
+from solidworks_mcp.security.cors import cors_middleware
 
 
-def test_setup_cors_falls_back_to_allowed_origins() -> None:
-    mcp = SimpleNamespace()
-    cfg = SimpleNamespace(
-        enable_cors=False, cors_origins=[], allowed_origins=["https://b.example"]
-    )
-
-    setup_cors(mcp, cfg)
-
-    assert mcp._security_cors_enabled is False
-    assert mcp._security_cors_origins == ["https://b.example"]
+def test_cors_is_off_unless_enabled_with_an_origin() -> None:
+    origin = ["https://a.example"]
+    assert cors_middleware(SolidWorksMCPConfig()) == []
+    assert cors_middleware(SolidWorksMCPConfig(cors_origins=origin)) == []
+    assert cors_middleware(SolidWorksMCPConfig(enable_cors=True)) == []
 
 
-def test_setup_cors_handles_plain_object_without_attributes() -> None:
-    cfg = SimpleNamespace(
-        enable_cors=True, cors_origins=["https://a.example"], allowed_origins=[]
-    )
-    # object() has no writable __dict__, so assignment inside setup_cors hits AttributeError branch.
-    setup_cors(object(), cfg)
+def test_cors_allows_only_the_configured_origins() -> None:
+    for name in ("cors_origins", "allowed_origins"):
+        config = SolidWorksMCPConfig(enable_cors=True, **{name: ["https://a.example"]})
+        (middleware,) = cors_middleware(config)
+        assert middleware.cls is CORSMiddleware
+        assert middleware.kwargs["allow_origins"] == ["https://a.example"]

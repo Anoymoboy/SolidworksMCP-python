@@ -79,9 +79,9 @@ and extrude it 20 mm. Show me each tool call and its result. Stop on any error.
 
 ### Step A2 — Add two reference points
 
-`create_reference_point` has two modes. Both resolve their location with a
-**coordinate pick**, so the `(x, y, z)` you give in millimetres must actually lie
-on the target edge or face.
+`create_reference_point` has two modes. Both take the edge or face that passes
+through the `(x, y, z)` you give in millimetres, so the point must actually lie
+on it (within 0.5 mm). It may be hidden in the current view.
 
 **Prompt:**
 
@@ -103,12 +103,12 @@ second. Report the feature count before and after each.
 `percent` — give exactly one. `InsertReferencePoint` always returns a feature, so
 the tool confirms success by the feature tree growing, not by the API return.
 
-!!! danger "Origin-plane picks fail on SolidWorks 2026"
-    A coordinate pick where `x = 0` **or** `z = 0` resolves the *reference plane*
-    at the origin instead of your edge/face, and the tool reports
-    *"No edge/face found at …"*. That is why the prompt targets the top face at
-    `y = 50` and an edge at `z = 20` — both clear of the origin planes. Pick a
-    coordinate a few millimetres off any origin plane.
+!!! note "Origin planes and picks"
+    When this was recorded, on SolidWorks 2026, a point with `x = 0` **or**
+    `z = 0` picked the *reference plane* at the origin and the tool reported
+    *"No edge/face found at …"*, so the prompt targets the top face at `y = 50`
+    and an edge at `z = 20`. The tool has since found the edge or face by its
+    geometry, which planes take no part in.
 
 ![Point1 at the front-face centre, Point2 on the top edge](../../assets/images/tutorials/wave3/02_reference_points.png)
 
@@ -174,7 +174,7 @@ through hole. Then save it to C:\Temp\wave3_demo\plate.sldprt.
 
 Putting the rectangle **and** the circle in one profile means a single
 `create_extrusion` leaves a clean through hole — no cut feature needed.
-(`create_cut` is not wired to live COM yet on this build.)
+(To cut a hole afterwards, use `create_cut_extrude`.)
 
 The `diameter` path uses SolidWorks' dedicated `AddDiameterDimension2` API, which
 stays non-interactive — no *Modify* dialog. `radial` works the same way for a
@@ -265,7 +265,6 @@ work — the only files created are under your scratch folder.
 | `save_body_as_part` | ✅ (also opens a linked assembly) |
 | `auto_center_marks` — insertion | ✅ (count read-back unreliable on R2026x) |
 | `add_dimension` / `auto_dimension_view` — **drawing** dimensions | ❌ not wired to COM — sketch dimensions only |
-| `create_cut` | ❌ not wired to COM on this build (use `create_cut_extrude`) |
 
 ---
 
@@ -277,8 +276,8 @@ work — the only files created are under your scratch folder.
 > on the edge under `(x, y, z)` mm, placed `distance` mm from the edge start, or
 > at `percent` (0–100) of its length. Give exactly one of `distance` / `percent`.
 > `face_center` — a point at the centroid of the face under `(x, y, z)` mm. The
-> coordinate must lie on the target edge/face; SolidWorks resolves it with a
-> coordinate pick. `InsertReferencePoint` always returns a feature, so success is
+> coordinate must lie on the target edge/face, which is found by its geometry, so
+> a hidden one works too. `InsertReferencePoint` always returns a feature, so success is
 > confirmed by the feature tree growing.
 
 ### `save_body_as_part`

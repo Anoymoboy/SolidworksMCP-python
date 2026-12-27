@@ -100,6 +100,7 @@ async def test_a_value_kept_to_one_configuration() -> None:
     assert set_long.data == {
         "name": DEPTH,
         "value": 20.0,
+        "units": "mm",
         "scope": "named",
         "old_value": 50.0,
         "values": {"Long": 20.0},

@@ -119,6 +119,27 @@ def test_read_gauge_from_an_xlsx_without_excel(tmp_path, shared) -> None:
     assert (gauge["thickness_mm"], gauge["radii_mm"]) == (3.0, [3.0, 4.0, 5.0])
 
 
+@pytest.mark.parametrize("part", ["xl/sharedStrings.xml", "xl/worksheets/sheet1.xml"])
+def test_an_xlsx_that_expands_without_limit_is_refused(
+    tmp_path, monkeypatch, part
+) -> None:
+    """A small file must not be able to fill the server's memory."""
+    monkeypatch.setattr(sg, "_MAX_XML", 1024 * 1024)
+    path = _xlsx(tmp_path / "table.xlsx", _ROWS[:8], shared=part.endswith("s.xml"))
+    assert read_gauge(path, "Gauge 10")["thickness_mm"] == 3.0
+    big = tmp_path / "big.xlsx"
+    with (
+        zipfile.ZipFile(path) as good,
+        zipfile.ZipFile(big, "w", zipfile.ZIP_DEFLATED) as bad,
+    ):
+        for name in good.namelist():
+            padding = b" " * (2 * 1024 * 1024) if name == part else b""
+            bad.writestr(name, good.read(name) + padding)
+    assert big.stat().st_size < 10_000
+    with pytest.raises(ValueError, match=f"too large to read: {part} is over 1 MB"):
+        read_gauge(str(big), "Gauge 10")
+
+
 def test_read_gauge_from_an_xls_through_xlrd(tmp_path, monkeypatch) -> None:
     path = tmp_path / "table.xls"
     path.write_bytes(b"xls")

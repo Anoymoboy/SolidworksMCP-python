@@ -161,6 +161,28 @@ async def test_a_heated_bar(thermal_results: None) -> None:
 
 
 @pytest.mark.asyncio
+async def test_heat_power_on_two_faces_is_sent_through_face_share(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    adapter = _Adapter()
+    study = await _thermal_study(adapter)
+    items = study.LoadsAndRestraintsManager.items
+    faces = ["pr1:a", "pr1:b"]
+
+    measured = sim.PER_FACE_LOADS
+    monkeypatch.setattr(sim, "PER_FACE_LOADS", frozenset())
+    as_given = await adapter.add_thermal_load(faces, "heat_power", 10)
+    monkeypatch.setattr(sim, "PER_FACE_LOADS", measured)
+    shared = await adapter.add_thermal_load(faces, "heat_power", 10)
+    flux = await adapter.add_thermal_load(faces, "heat_flux", 50000)
+
+    assert items[0].HPValue == 10.0 and "value_per_face" not in as_given.data
+    assert items[1].HPValue == 5.0
+    assert (shared.data["value"], shared.data["value_per_face"]) == (10.0, 5.0)
+    assert flux.data["value"] == 50000.0 and "value_per_face" not in flux.data
+
+
+@pytest.mark.asyncio
 async def test_thermal_refusals(monkeypatch: pytest.MonkeyPatch) -> None:
     adapter = _Adapter()
     assert (await adapter.create_study("Static")).is_success

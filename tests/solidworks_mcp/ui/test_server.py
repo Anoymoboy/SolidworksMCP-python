@@ -2,6 +2,10 @@
 
 from __future__ import annotations
 
+import re
+import subprocess
+import sys
+from pathlib import Path
 from typing import Any
 from unittest.mock import MagicMock, patch
 
@@ -10,6 +14,9 @@ from fastapi.testclient import TestClient
 
 from solidworks_mcp.ui import server
 
+#: The server only answers to its own names; TestClient's default is "testserver".
+BASE_URL = "http://127.0.0.1:8766"
+
 
 def test_should_log_request_paths() -> None:
     """Test should log request paths."""
@@ -17,32 +24,6 @@ def test_should_log_request_paths() -> None:
     assert server._should_log_request("/api/health") is True
     assert server._should_log_request("/api/ui/state") is True
     assert server._should_log_request("/other") is False
-
-
-def test_sanitize_log_payload_redacts_uploaded_data() -> None:
-    """Test sanitize log payload redacts uploaded data."""
-
-    payload = {
-        "uploaded_files": [{"name": "part.sldprt", "data": "abcd"}],
-        "data": "AAAA",
-    }
-
-    sanitized = server._sanitize_log_payload(payload)
-
-    assert "omitted base64 payload" in sanitized["uploaded_files"][0]["data"]
-    assert "omitted base64 payload" in sanitized["data"]
-
-
-def test_decode_request_body_variants() -> None:
-    """Test decode request body variants."""
-
-    assert server._decode_request_body(b"") is None
-
-    text_result = server._decode_request_body(b"not-json")
-    assert text_result == "not-json"
-
-    parsed = server._decode_request_body(b'{"uploaded_files":[{"data":"abcd"}]}')
-    assert "omitted base64 payload" in parsed["uploaded_files"][0]["data"]
 
 
 def test_main_invokes_uvicorn(monkeypatch) -> None:
@@ -148,7 +129,7 @@ def test_api_endpoints(monkeypatch) -> None:
     monkeypatch.setattr(checkpoint_router, "execute_next_checkpoint", _execute)
     monkeypatch.setattr(preview_router, "refresh_preview", _refresh)
 
-    client = TestClient(server.app)
+    client = TestClient(server.app, base_url=BASE_URL)
 
     health = client.get("/api/health")
     assert health.status_code == 200
@@ -211,19 +192,6 @@ def test_configure_ui_file_logging_idempotent() -> None:
         server._UI_FILE_SINK_ID = None  # type: ignore[attr-defined]
 
 
-def test_sanitize_log_payload_scalar() -> None:
-    """Scalar (non-dict, non-list) values are returned unchanged."""
-    assert server._sanitize_log_payload(42) == 42
-    assert server._sanitize_log_payload("plain string") == "plain string"
-    assert server._sanitize_log_payload(True) is True
-
-
-def test_sanitize_log_payload_list_passthrough() -> None:
-    """Plain list with no 'data' keys is sanitized recursively without change."""
-    result = server._sanitize_log_payload([1, 2, "hello"])
-    assert result == [1, 2, "hello"]
-
-
 def test_local_model_probe_endpoint(monkeypatch) -> None:
     """GET /api/ui/local-model/probe returns a JSON probe result."""
     from solidworks_mcp.ui.local_llm import GEMMA_TIERS, LocalModelProbeResult
@@ -255,7 +223,7 @@ def test_local_model_probe_endpoint(monkeypatch) -> None:
 
     monkeypatch.setattr(llm_mod, "probe_local_model", _fake_probe)
 
-    client = TestClient(server.app)
+    client = TestClient(server.app, base_url=BASE_URL)
     resp = client.get("/api/ui/local-model/probe")
     assert resp.status_code == 200
     data = resp.json()
@@ -276,7 +244,7 @@ def test_local_model_pull_endpoint_success(monkeypatch) -> None:
 
     monkeypatch.setattr(llm_mod, "pull_ollama_model", _fake_pull)
 
-    client = TestClient(server.app)
+    client = TestClient(server.app, base_url=BASE_URL)
     resp = client.post("/api/ui/local-model/pull", json={"model": "gemma4:e2b"})
     assert resp.status_code == 200
     assert resp.json()["queued"] is True
@@ -305,7 +273,7 @@ def test_local_model_query_endpoint(monkeypatch) -> None:
 
     monkeypatch.setattr(llm_mod, "run_local_agent", _fake_run)
 
-    client = TestClient(server.app)
+    client = TestClient(server.app, base_url=BASE_URL)
     resp = client.post(
         "/api/ui/local-model/query",
         json={"prompt": "How do I create a sketch?"},
@@ -340,7 +308,7 @@ def test_local_model_query_endpoint_with_overrides(monkeypatch) -> None:
 
     monkeypatch.setattr(llm_mod, "run_local_agent", _fake_run)
 
-    client = TestClient(server.app)
+    client = TestClient(server.app, base_url=BASE_URL)
     resp = client.post(
         "/api/ui/local-model/query",
         json={
@@ -361,7 +329,7 @@ def test_startup_event_no_knowledge_dir(monkeypatch) -> None:
     from pathlib import Path as _Path
 
     monkeypatch.setattr(_Path, "is_dir", lambda self: False)
-    with TestClient(server.app):
+    with TestClient(server.app, base_url=BASE_URL):
         pass  # startup ran without error
 
 
@@ -372,7 +340,7 @@ def test_middleware_logs_non_ui_requests(monkeypatch) -> None:
     monkeypatch.setattr(
         session_router, "build_dashboard_state", lambda *a, **k: {"ok": 1}
     )
-    client = TestClient(server.app)
+    client = TestClient(server.app, base_url=BASE_URL)
     resp = client.get("/api/ui/state")
     assert resp.status_code == 200
 
@@ -488,7 +456,7 @@ def test_middleware_exception_path(monkeypatch) -> None:
 
         raise RuntimeError("intentional middleware test error")
 
-    client = TestClient(server.app, raise_server_exceptions=False)
+    client = TestClient(server.app, base_url=BASE_URL, raise_server_exceptions=False)
     resp = client.get("/api/ui/__test_error__")
     # The middleware re-raises after logging; TestClient with raise_server_exceptions=False
     # returns 500
@@ -503,30 +471,12 @@ def test_middleware_skips_logging_for_non_ui_path(monkeypatch) -> None:
     async def _other_route():
         return {"non_ui": True}
 
-    client = TestClient(server.app)
+    client = TestClient(server.app, base_url=BASE_URL)
     # Path /api/other/endpoint is not /api/health and not /api/ui/...
     # So _should_log_request returns False → line 227 executes
     resp = client.get("/api/other/endpoint")
     assert resp.status_code == 200
     assert resp.json() == {"non_ui": True}
-
-
-def test_decode_request_body_json_with_list() -> None:
-    """JSON array body should be returned as-is (no sanitization of top-level lists)."""
-    result = server._decode_request_body(b"[1, 2, 3]")
-    assert result == [1, 2, 3]
-
-
-def test_sanitize_log_payload_nested_uploaded_files() -> None:
-    """Nested uploaded_files entries should redact 'data' fields."""
-    payload = {
-        "nested": {"uploaded_files": [{"name": "file.sldprt", "data": "AAAABBBB"}]}
-    }
-    sanitized = server._sanitize_log_payload(payload)
-    # The outer key "nested" is a dict value with no matching "uploaded_files" at this level
-    # The function recurses into dicts; uploaded_files redaction applies at the dict level
-    inner = sanitized["nested"]
-    assert "omitted base64 payload" in inner["uploaded_files"][0]["data"]
 
 
 def test_local_model_pull_endpoint_with_endpoint_override(monkeypatch) -> None:
@@ -542,7 +492,7 @@ def test_local_model_pull_endpoint_with_endpoint_override(monkeypatch) -> None:
 
     monkeypatch.setattr(llm_mod, "pull_ollama_model", _fake_pull)
 
-    client = TestClient(server.app)
+    client = TestClient(server.app, base_url=BASE_URL)
     resp = client.post(
         "/api/ui/local-model/pull",
         json={"model": "gemma4:e2b", "endpoint": "http://myhost:11434"},
@@ -564,7 +514,7 @@ def test_local_model_pull_endpoint_without_endpoint(monkeypatch) -> None:
 
     monkeypatch.setattr(llm_mod, "pull_ollama_model", _fake_pull)
 
-    client = TestClient(server.app)
+    client = TestClient(server.app, base_url=BASE_URL)
     resp = client.post("/api/ui/local-model/pull", json={"model": "gemma4:e2b"})
     assert resp.status_code == 200
 
@@ -587,7 +537,7 @@ def test_local_model_query_endpoint_with_local_prefix_model(monkeypatch) -> None
 
     monkeypatch.setattr(llm_mod, "run_local_agent", _fake_run)
 
-    client = TestClient(server.app)
+    client = TestClient(server.app, base_url=BASE_URL)
     resp = client.post(
         "/api/ui/local-model/query",
         json={"prompt": "hello", "model": "local:gemma4:26b"},
@@ -644,3 +594,291 @@ def test_startup_ingest_returns_early_when_no_md_files(monkeypatch, tmp_path):
         mock_instance.parent.parent.__truediv__ = MagicMock(return_value=mock_dir)
         mock_fpath.return_value = mock_instance
         server._startup_ingest_design_knowledge()
+
+
+# ---------------------------------------------------------------------------
+# Who may call the API
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("path", ["/api/health", "/api/ui/state", "/previews/a.png"])
+def test_a_foreign_host_is_refused(monkeypatch, path: str) -> None:
+    """A page that rebinds its own domain to 127.0.0.1 still sends its own Host."""
+    from solidworks_mcp.ui.routers import session as session_router
+
+    called: list[int] = []
+    monkeypatch.setattr(
+        session_router, "build_dashboard_state", lambda *a, **k: called.append(1) or {}
+    )
+    client = TestClient(server.app, base_url="http://evil.example:8766")
+
+    resp = client.get(path, headers={"Origin": "http://evil.example:8766"})
+
+    assert resp.status_code == 400
+    assert called == []
+
+
+@pytest.mark.parametrize("host", ["127.0.0.1:8766", "localhost:8766", "localhost"])
+def test_this_computers_own_names_are_accepted(host: str) -> None:
+    client = TestClient(server.app, base_url=f"http://{host}")
+
+    assert client.get("/api/health").status_code == 200
+
+
+@pytest.mark.parametrize("origin", ["http://localhost:3000", "https://evil.example"])
+def test_no_other_origin_is_allowed_to_call_the_api(origin: str) -> None:
+    """No CORS grant, so the browser blocks a page on another origin or port."""
+    client = TestClient(server.app, base_url=BASE_URL)
+
+    preflight = client.options(
+        "/api/ui/rag/ingest",
+        headers={
+            "Origin": origin,
+            "Access-Control-Request-Method": "POST",
+            "Access-Control-Request-Headers": "content-type",
+        },
+    )
+    simple = client.get("/api/health", headers={"Origin": origin})
+
+    assert preflight.status_code == 405
+    assert "access-control-allow-origin" not in preflight.headers
+    assert "access-control-allow-origin" not in simple.headers
+
+
+@pytest.mark.parametrize("headers", [{}, {"Content-Type": "text/plain"}])
+def test_a_body_a_page_can_send_without_a_preflight_is_refused(
+    monkeypatch, headers: dict[str, str]
+) -> None:
+    from solidworks_mcp.ui.routers import session as session_router
+
+    called: list[int] = []
+    monkeypatch.setattr(
+        session_router, "update_session_notes", lambda *a, **k: called.append(1) or {}
+    )
+    client = TestClient(server.app, base_url=BASE_URL)
+
+    resp = client.post(
+        "/api/ui/notes/update", content=b'{"notes_text": "x"}', headers=headers
+    )
+
+    assert resp.status_code == 422
+    assert called == []
+
+
+# ---------------------------------------------------------------------------
+# Session ids and namespaces name files
+# ---------------------------------------------------------------------------
+
+_POST_ROUTES = [
+    ("session", "approve_design_brief", "brief/approve", {}),
+    (
+        "session",
+        "update_ui_preferences",
+        "preferences/update",
+        {"assumptions_text": "PETG"},
+    ),
+    (
+        "session",
+        "select_workflow_mode",
+        "workflow/select",
+        {"workflow_mode": "new_design"},
+    ),
+    ("session", "accept_family_choice", "family/accept", {}),
+    ("session", "update_session_notes", "notes/update", {}),
+    ("session", "save_session_context", "context/save", {}),
+    ("session", "load_session_context", "context/load", {}),
+    ("session", "reconcile_manual_edits", "manual-sync/reconcile", {}),
+    ("model", "connect_target_model", "model/connect", {}),
+    ("model", "open_target_model", "model/open", {}),
+    ("preview", "refresh_preview", "preview/refresh", {}),
+    ("preview", "highlight_feature", "feature/select", {"feature_name": "Boss"}),
+    ("llm", "request_clarifications", "clarify", {"user_goal": "a goal"}),
+    ("llm", "inspect_family", "family/inspect", {"user_goal": "a goal"}),
+    ("llm", "run_go_orchestration", "orchestrate/go", {"user_goal": "a goal"}),
+    ("checkpoint", "execute_next_checkpoint", "checkpoints/execute-next", {}),
+    ("docs", "fetch_docs_context", "docs/context", {}),
+    ("docs", "ingest_reference_source", "rag/ingest", {"source_path": "a.md"}),
+]
+
+
+@pytest.mark.parametrize(("router", "function", "path", "body"), _POST_ROUTES)
+def test_every_route_refuses_a_session_id_that_is_a_path(
+    monkeypatch, router: str, function: str, path: str, body: dict[str, Any]
+) -> None:
+    from importlib import import_module
+
+    called: list[str] = []
+
+    def _service(session_id: str, *_a: Any, **_k: Any) -> dict[str, Any]:
+        called.append(session_id)
+        return {}
+
+    monkeypatch.setattr(
+        import_module(f"solidworks_mcp.ui.routers.{router}"), function, _service
+    )
+    client = TestClient(server.app, base_url=BASE_URL, raise_server_exceptions=False)
+
+    for bad in ("../../escaped", "C:/Users/me/parts", "/tmp/parts"):
+        resp = client.post(f"/api/ui/{path}", json={"session_id": bad, **body})
+        assert resp.status_code == 422, (path, bad)
+    assert called == []
+
+
+def test_get_routes_refuse_a_session_id_that_is_a_path(monkeypatch) -> None:
+    from solidworks_mcp.ui.routers import session as session_router
+
+    called: list[int] = []
+    for function in ("build_dashboard_state", "build_dashboard_trace_payload"):
+        monkeypatch.setattr(
+            session_router, function, lambda *a, **k: called.append(1) or {}
+        )
+    client = TestClient(server.app, base_url=BASE_URL)
+
+    for path in ("/api/ui/state", "/api/ui/debug/session"):
+        resp = client.get(path, params={"session_id": "../../escaped"})
+        assert resp.status_code == 422
+    assert client.get("/api/ui/viewer/a.b").status_code == 422
+    assert called == []
+
+
+def test_rag_ingest_refuses_a_namespace_that_is_a_path(monkeypatch) -> None:
+    from solidworks_mcp.ui.routers import docs as docs_router
+
+    namespaces: list[str] = []
+    monkeypatch.setattr(
+        docs_router,
+        "ingest_reference_source",
+        lambda *_a, **k: namespaces.append(k["namespace"]) or {},
+    )
+    client = TestClient(server.app, base_url=BASE_URL)
+
+    def ingest(namespace: str) -> int:
+        body = {"source_path": "a.md", "namespace": namespace}
+        return client.post("/api/ui/rag/ingest", json=body).status_code
+
+    assert ingest("../ui_previews/leak") == 422
+    assert ingest("C:/Users/me/.claude/settings") == 422
+    assert namespaces == []
+    assert ingest("my-notes_2") == 200
+    assert ingest("  ") == 200  # a cleared box still means the default
+    assert namespaces == ["my-notes_2", "engineering-reference"]
+
+
+# ---------------------------------------------------------------------------
+# What the log and the responses may hold
+# ---------------------------------------------------------------------------
+
+
+def test_body_field_names() -> None:
+    assert server._body_field_names(b'{"b": "x", "a": {"c": 1}}') == ["a", "b"]
+    for body in (b"", b"not-json", b"[1, 2]", b"\xff\xfe"):
+        assert server._body_field_names(body) == []
+
+
+def test_request_log_names_the_fields_and_leaves_out_their_values(monkeypatch) -> None:
+    from solidworks_mcp.ui.routers import session as session_router
+
+    monkeypatch.setattr(session_router, "update_session_notes", lambda *a, **k: {})
+    monkeypatch.setattr(session_router, "build_dashboard_state", lambda *a, **k: {})
+    lines: list[str] = []
+    monkeypatch.setattr(
+        server.logger,
+        "info",
+        lambda message, *args: lines.append(message.format(*args)),
+    )
+    client = TestClient(server.app, base_url=BASE_URL)
+
+    client.post(
+        "/api/ui/notes/update",
+        json={"session_id": "secret-project", "notes_text": "C:/clients/acme key-123"},
+    )
+    client.get("/api/ui/state", params={"session_id": "secret-project"})
+
+    log = "\n".join(lines)
+    assert '"body_fields": ["notes_text", "session_id"]' in log
+    assert '"query_fields": ["session_id"]' in log
+    for private in ("secret-project", "acme", "key-123"):
+        assert private not in log
+
+
+def test_tracebacks_do_not_print_variable_values(tmp_path: Path) -> None:
+    """Neither the log file nor stderr (which run-ui.ps1 saves) shows a variable."""
+    # A file, not "-c": loguru annotates only source lines it can read back.
+    probe = tmp_path / "probe.py"
+    probe.write_text(
+        """
+from loguru import logger
+
+import solidworks_mcp.ui.server
+
+
+def call(api_key):
+    raise RuntimeError("[ui.test] failed for " + str(len(api_key)))
+
+
+try:
+    call("-".join(["FAKE", "KEY", "PROBE"]))
+except RuntimeError:
+    logger.exception("[ui.test] call failed")
+logger.complete()
+""",
+        encoding="utf-8",
+    )
+    done = subprocess.run(
+        [sys.executable, str(probe)],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        timeout=120,
+        check=True,
+    )
+    log = (tmp_path / server.UI_HTTP_LOG_FILE).read_text(encoding="utf-8")
+
+    # On a CI server loguru colours stderr, which splits the text it prints.
+    plain = re.sub(r"\x1b\[[0-9;]*m", "", done.stderr)
+    for output in (log, plain):
+        assert "[ui.test] call failed" in output
+        assert "RuntimeError: [ui.test] failed for 14" in output
+        assert "FAKE-KEY-PROBE" not in output
+
+
+def test_file_logging_keeps_sinks_the_host_program_chose(monkeypatch) -> None:
+    """loguru's own sink may be gone already; then only the file sink is added."""
+    added: list[dict[str, Any]] = []
+    fake = MagicMock()
+    fake.remove.side_effect = ValueError("There is no existing handler with id 0")
+    fake.add.side_effect = lambda sink, **options: added.append(options) or 7
+    monkeypatch.setattr(server, "logger", fake)
+    monkeypatch.setattr(server, "_UI_FILE_SINK_ID", None)
+
+    server._configure_ui_file_logging()
+
+    assert server._UI_FILE_SINK_ID == 7
+    assert [options["diagnose"] for options in added] == [False]
+
+
+def test_local_model_query_does_not_return_the_key(monkeypatch) -> None:
+    import solidworks_mcp.ui.local_llm as llm_mod
+
+    keys: list[str] = []
+
+    async def _fake_run(**kwargs: Any) -> Any:
+        keys.append(kwargs["config"].api_key)
+        return llm_mod.LocalAgentResult(
+            success=True, data={"text": "ok"}, config=kwargs["config"]
+        )
+
+    monkeypatch.setattr(llm_mod, "run_local_agent", _fake_run)
+    monkeypatch.setenv("LOCAL_OPENAI_API_KEY", "FAKE-LOCAL-KEY")
+    client = TestClient(server.app, base_url=BASE_URL)
+
+    resp = client.post(
+        "/api/ui/local-model/query",
+        json={"prompt": "hello", "endpoint": "http://myhost:11434"},
+    )
+
+    assert resp.status_code == 200
+    assert resp.json()["config"]["endpoint"] == "http://myhost:11434"
+    assert keys == ["FAKE-LOCAL-KEY"]  # still used for the call itself
+    assert "FAKE-LOCAL-KEY" not in resp.text

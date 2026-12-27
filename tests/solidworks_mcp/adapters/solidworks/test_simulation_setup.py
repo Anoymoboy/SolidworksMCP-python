@@ -124,6 +124,9 @@ class _Sess:
         except Exception:  # noqa: BLE001 - mirror the adapter's _attempt
             return default
 
+    def mesh_settings(self, study: Any) -> Any:
+        return getattr(study, "meshed_with", None)
+
 
 class _Face:
     def __init__(self, ok: bool = True) -> None:
@@ -744,6 +747,29 @@ async def test_add_mesh_control_refusals(_doc_ok: list[str]) -> None:
     assert "refused the mesh control settings: ElementSize (6)" in (ended.error or "")
     assert "kept the mesh control at 2.7 mm, not 1.0 mm" in (kept.error or "")
     assert no_doc.error == "No active model"
+
+
+@pytest.mark.asyncio
+@pytest.mark.usefixtures("_variants")
+async def test_a_mesh_control_is_held_against_the_size_the_study_was_meshed_with(
+    _doc_ok: list[str],
+) -> None:
+    """The part's default is 2.704 mm; ``mesh_study`` was given another size."""
+    adapter = _mesh_adapter(_ControlMesh())
+    settings = {"quality": "high", "size": 10.0, "mesher": None}
+    adapter.target.meshed_with = settings
+    refines = await adapter.add_mesh_control(["a"], None, 6.0)
+    settings["size"] = 2.0
+    coarsens = await adapter.add_mesh_control(["a"], None, 2.5)
+    settings["size"] = None  # meshed at the default size
+    default = await adapter.add_mesh_control(["a"], None, 1.0)
+
+    assert refines.is_success, refines.error
+    assert refines.data["global_element_size_mm"] == 10.0
+    assert "not below the study's global element size (2.0 mm)" in (
+        coarsens.error or ""
+    )
+    assert default.data["global_element_size_mm"] == 2.704
 
 
 @pytest.mark.usefixtures("_variants")

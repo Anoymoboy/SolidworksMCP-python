@@ -13,7 +13,8 @@ its parent, clear of the views already there.
 2. `update_sheet_format`: the paper (A4-A0, A-E, or `custom` with
    `width_mm` and `height_mm`), the `scale` and the `projection` angle. Set it
    **after** placing the first view: a new drawing is 2:1 and its views take
-   the sheet's scale, while `create_drawing_view`'s own `scale` is ignored. A
+   the sheet's scale. A view placed with its own `scale` ("1:2" or 0.5) keeps
+   it when the sheet's changes; `set_view_scale` with "sheet" puts it back. A
    standard size loads a standard format with a title block; a custom size
    has none.
 3. More views:

@@ -952,6 +952,51 @@ async def test_drawing_tools_refuse_without_adapter_support(mcp_server, mock_con
     )["status"] == "error"
 
 
+@pytest.mark.asyncio
+async def test_a_view_takes_a_ratio_or_a_number(
+    mcp_server, mock_adapter, mock_config
+) -> None:
+    """Both view tools pass the scale on, and leave it to the sheet without one."""
+    await register_drawing_tools(mcp_server, mock_adapter, mock_config)
+    await mock_adapter.create_drawing()
+    create = await _tool(mcp_server, "create_drawing_view")
+    add = await _tool(mcp_server, "add_drawing_view")
+    view = {"model_path": "m.sldprt", "view_type": "front"}
+
+    ratio = await create(CreateDrawingViewInput(**view, scale="1:2"))
+    plain = await create(CreateDrawingViewInput(**view))
+    number = await add(
+        DrawingViewInput(model_file="m.sldprt", view_type="top", scale=0.5)
+    )
+    bad = await create(CreateDrawingViewInput(**view, scale="big"))
+
+    assert (ratio["data"]["scale"], ratio["data"]["scale_applied"]) == (0.5, True)
+    assert plain["data"]["uses_sheet_scale"] is True
+    assert number["data"]["scale_ratio"] == "1:2"
+    assert bad["error_type"] == "invalid_input"
+
+
+@pytest.mark.asyncio
+async def test_a_note_refuses_a_leader_and_a_size_of_zero(
+    mcp_server, mock_adapter, mock_config
+) -> None:
+    """add_note draws no leader, so asking for one is an error, not ignored."""
+    await register_drawing_tools(mcp_server, mock_adapter, mock_config)
+    await mock_adapter.create_drawing()
+    tool = next(t for t in await mcp_server.list_tools() if t.name == "add_note")
+    note = {"text": "DEBURR", "position_x": 50, "position_y": 40}
+
+    with pytest.raises(ValueError, match="without a leader"):
+        AddNoteInput(**note, leader_attachment="Edge1")
+    with pytest.raises(ValueError, match="font_size"):
+        AddNoteInput(**note, font_size=0)
+    plain = await tool.fn(AddNoteInput(**note, leader_attachment=None))
+
+    assert plain["status"] == "success"
+    assert plain["data"]["font_size_points"] is None
+    assert "leader_attachment" not in str(tool.parameters)
+
+
 #: Capabilities a tool on this branch already reaches. ``tools/drawing.py``
 #: guards each tool with ``require_capability(adapter, "<name>", ...)``, so a rename here
 #: leaves the tool refusing forever with every adapter test still green.

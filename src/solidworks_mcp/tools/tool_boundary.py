@@ -14,10 +14,15 @@ adapter's timing, else the tool's own wall time) - using :class:`ErrorClassifier
 tool can forget it. It also adds each tool's support level (from
 ``support_levels.py``) to its tags and, for a beta or experimental tool, a
 ``warning`` to its successful results.
+
+The boundary also names what a tool cannot see itself: input fields its model
+does not declare (``ignored_fields``) and SolidWorks dialogs the server closed
+during the call. Both go into ``warning``.
 """
 
 from __future__ import annotations
 
+import difflib
 import functools
 import inspect
 import time
@@ -31,6 +36,7 @@ from loguru import logger
 from pydantic import BaseModel, ValidationError
 
 from ..adapters.base import AdapterResult
+from ..adapters.solidworks.dialog_watch import collect_closed_dialogs
 from .error_classifier import (
     INTERNAL,
     INVALID_INPUT,
@@ -211,6 +217,79 @@ def model_parameters(fn: Callable[..., Any]) -> dict[str, type[BaseModel]]:
     return models
 
 
+def closest_field(name: str, fields: list[str]) -> str | None:
+    """The field ``name`` was most likely meant as, if one is close."""
+    close = difflib.get_close_matches(name, fields, n=1) or [
+        field
+        for field in fields
+        if min(len(field), len(name)) > 3 and (field in name or name in field)
+    ]
+    return close[0] if close else None
+
+
+def unknown_fields(value: BaseModel, path: str = "") -> dict[str, str | None]:
+    """Fields given to ``value`` that its model does not declare.
+
+    Args:
+        value: A validated input model that keeps unknown fields.
+        path: Prefix for the names, for a model nested in another.
+
+    Returns:
+        dict[str, str | None]: Each unknown field with the declared one it
+        resembles. Names an adapter reads (``adapter_extras``) are left out.
+    """
+    fields = list(type(value).model_fields)
+    used: frozenset[str] = getattr(type(value), "adapter_extras", frozenset())
+    found = {
+        f"{path}{name}": closest_field(name, fields)
+        for name in value.model_extra or {}
+        if name not in used
+    }
+    for name in fields:
+        child = getattr(value, name)
+        for item in child if isinstance(child, list) else [child]:
+            if isinstance(item, BaseModel):
+                found.update(unknown_fields(item, f"{path}{name}."))
+    return found
+
+
+def with_notes(
+    payload: dict[str, Any],
+    ignored: dict[str, str | None],
+    dialogs: list[str],
+    level: str | None,
+) -> dict[str, Any]:
+    """``payload`` with everything the caller must know in its ``warning``.
+
+    A tool's own warning (e.g. a cut that removed nothing) comes first.
+
+    Args:
+        payload: The tool's reply, or the error payload.
+        ignored: Unknown input fields (see :func:`unknown_fields`).
+        dialogs: Reports of the dialogs closed during the call.
+        level: The support level's warning, for a successful reply.
+
+    Returns:
+        dict[str, Any]: ``payload`` itself when there is nothing to add.
+    """
+    notes = []
+    if ignored:
+        names = ", ".join(
+            f"{name} (did you mean {close}?)" if close else name
+            for name, close in ignored.items()
+        )
+        notes.append(f"Unknown field(s) not used: {names}.")
+        payload = {**payload, "ignored_fields": list(ignored)}
+    message = str(payload.get("message"))
+    notes += [note for note in dialogs if note not in message]
+    if level is not None and payload.get("status") == "success":
+        notes.append(level)
+    if not notes:
+        return payload
+    own = payload.get("warning")
+    return {**payload, "warning": " ".join([str(own), *notes] if own else notes)}
+
+
 def all_optional(model: type[BaseModel]) -> bool:
     """Whether every field of ``model`` has a default."""
     return not any(field.is_required() for field in model.model_fields.values())
@@ -286,8 +365,9 @@ def tool_boundary(
                 bound.arguments[name] = normalize_input(value, model)
         return bound
 
-    @functools.wraps(fn)
-    async def wrapper(*args: Any, **kwargs: Any) -> dict[str, Any]:
+    async def run(
+        args: tuple[Any, ...], kwargs: dict[str, Any], ignored: dict[str, str | None]
+    ) -> dict[str, Any]:
         started = time.perf_counter()
 
         def elapsed() -> float:
@@ -295,7 +375,11 @@ def tool_boundary(
 
         try:
             bound = with_models(args, kwargs)
-            result = await fn(*bound.args, **bound.kwargs)
+            for name, model in models.items():
+                value = bound.arguments.get(name)
+                if isinstance(value, model):
+                    ignored.update(unknown_fields(value))
+            return await fn(*bound.args, **bound.kwargs)
         except InvalidInputError as exc:
             return error_payload(
                 f"Invalid input: {exc}",
@@ -330,11 +414,13 @@ def tool_boundary(
                 classifier.classify(str(exc), exc, fallback=INTERNAL),
                 elapsed(),
             )
-        if warning is not None and result.get("status") == "success":
-            # A tool's own warning (e.g. a cut that removed nothing) comes first.
-            own = result.get("warning")
-            return {**result, "warning": f"{own} {warning}" if own else warning}
-        return result
+
+    @functools.wraps(fn)
+    async def wrapper(*args: Any, **kwargs: Any) -> dict[str, Any]:
+        ignored: dict[str, str | None] = {}
+        with collect_closed_dialogs() as dialogs:
+            payload = await run(args, kwargs, ignored)
+        return with_notes(payload, ignored, dialogs, warning)
 
     wrapper.__signature__ = advertised  # type: ignore[attr-defined]
     wrapper.__tool_boundary__ = True  # type: ignore[attr-defined]

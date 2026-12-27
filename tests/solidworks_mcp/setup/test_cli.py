@@ -33,11 +33,9 @@ def machine(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
                stdio_type=True, restart_hint="List servers."),
     ]  # fmt: skip
     checks: list[list[str]] = []
-    commands: list[str] = []
 
     def check(command: str, args: list[str]) -> HandshakeResult:
-        """Record the check's command and arguments, and pass."""
-        commands.append(command)
+        """Record the check's arguments, and pass."""
         checks.append(args)
         return HandshakeResult(True, 154, "The server started and listed 154 tools.")
 
@@ -49,13 +47,10 @@ def machine(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
         "desktop": desktop,
         "vscode": clients[2].config_path,
         "checks": checks,
-        "commands": commands,
     }
 
 
-def _fake_server_command(
-    mock: bool, year: int | None = None, lasting: bool = True
-) -> tuple[str, list[str]]:
+def _fake_server_command(mock: bool, year: int | None = None) -> tuple[str, list[str]]:
     """The launcher with the flags the real ``server_command`` adds."""
     if mock:
         return LAUNCHER, ["--mock"]
@@ -95,43 +90,32 @@ def test_yes_configures_every_client_found(machine: dict[str, Any]) -> None:
     assert SECRET not in result.output
 
 
-def test_run_through_uvx_writes_uvx_but_checks_the_cached_launcher(
+def test_run_from_uvs_cache_is_refused(
     machine: dict[str, Any], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    uvx = r"C:\Users\me\.local\bin\uvx.exe"
-    cached = (
-        r"C:\Users\me\AppData\Local\uv\cache\archive-v0\abc\Scripts\solidworks-mcp.exe"
-    )
-
-    def command(
-        mock: bool, year: int | None = None, lasting: bool = True
-    ) -> tuple[str, list[str]]:
-        """``uvx`` for the entry, the cached launcher for the check."""
-        return (uvx, ["solidworks-mcp-python"]) if lasting else (cached, [])
-
-    monkeypatch.setattr(cli, "server_command", command)
+    """An entry for ``uvx <package>`` would run another project's release."""
     monkeypatch.setattr(cli, "in_uv_cache", lambda python: True)
 
-    result = _run("--client", "claude-desktop")
+    result = _run("--yes")
 
-    assert result.exit_code == 0, result.output
-    assert _servers(machine["desktop"])["solidworks"] == {
-        "command": uvx,
-        "args": ["solidworks-mcp-python"],
-    }
-    assert machine["commands"] == [cached]
-    assert "uvx was not found" not in result.output
+    assert result.exit_code == 1
+    assert "No config was changed" in _text(result)
+    assert "install.ps1" in _text(result)
+    assert "solidworks" not in _servers(machine["desktop"])
+    assert not machine["vscode"].exists()
+    assert machine["checks"] == []
 
 
-def test_run_from_uvs_cache_without_uvx_warns(
+def test_remove_still_works_from_uvs_cache(
     machine: dict[str, Any], monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    _run("--client", "claude-desktop")
     monkeypatch.setattr(cli, "in_uv_cache", lambda python: True)
 
-    result = _run("--client", "claude-desktop")
+    result = _run("--client", "claude-desktop", "--remove")
 
     assert result.exit_code == 0, result.output
-    assert "uvx was not found" in _text(result)
+    assert "solidworks" not in _servers(machine["desktop"])
 
 
 def test_choosing_by_number(machine: dict[str, Any]) -> None:

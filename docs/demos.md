@@ -189,7 +189,9 @@ the [agent skill](agents/agent-skill.md) installed. It built all ten files in
 
 The recording opens on the original sample, then replays the session's 294
 calls through an MCP client, each captioned with its result (sped up 80
-times). Every call ended as it did in the session.
+times). Every call ended as it did in the session. In the file that is replayed
+today, one call names the plane the server really used then: `create_sketch`
+opened on another plane when a name did not exist, which it now refuses.
 
 ??? example "The prompt"
 

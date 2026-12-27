@@ -32,6 +32,7 @@ class _IOHarness(SolidWorksIOMixin):
 
 import inspect
 import math
+import os
 import struct
 import sys
 from pathlib import Path
@@ -75,6 +76,54 @@ async def test_get_mass_properties_uses_callable_gmp() -> None:
     result = await harness.get_mass_properties()
     assert result.is_success
     assert result.data.mass == 0.3
+
+
+class _LazyMass:
+    """``IMassProperty`` as measured: ``Volume`` read first means density 1."""
+
+    SurfaceArea = 0.0064
+    CenterOfMass = (0.05, 0.01, 0.005)
+
+    def __init__(self) -> None:
+        self.first: str | None = None
+
+    @property
+    def Volume(self) -> float:  # noqa: N802
+        self.first = self.first or "Volume"
+        return 2e-05
+
+    @property
+    def Mass(self) -> float:  # noqa: N802
+        self.first = self.first or "Mass"
+        return 0.156 if self.first == "Mass" else 2e-05
+
+    def GetMomentOfInertia(self, _where: int) -> tuple[float, ...]:  # noqa: N802
+        return (1.0, 0.0, 0.0, 0.0, 2.0, 0.0, 0.0, 0.0, 3.0)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("array", "mass"),
+    [
+        # The array is read first: it alone is right with the mass overridden.
+        ((0.05, 0.01, 0.005, 2e-05, 0.0064, 1.5, 1, 2, 3, 0, 0, 0), 1.5),
+        # Without it the object is used, and its mass is read before its volume.
+        (None, 0.156),
+    ],
+)
+async def test_the_mass_is_not_worked_out_with_a_density_of_one(array, mass) -> None:
+    model = SimpleNamespace(
+        ForceRebuild3=lambda _flag: None,
+        Extension=SimpleNamespace(CreateMassProperty=_LazyMass),
+        GetMassProperties=array,
+    )
+
+    result = await _IOHarness(model).get_mass_properties()
+
+    assert result.is_success, result.error
+    assert result.data.mass == mass and result.data.volume == pytest.approx(20000)
+    assert result.data.center_of_mass == pytest.approx([50, 10, 5])
+    assert result.data.moments_of_inertia["Izz"] == 3
 
 
 @pytest.mark.asyncio
@@ -455,7 +504,39 @@ async def test_save_body_as_part_failures_and_overwrite(tmp_path, monkeypatch) -
     assert "has no solid bodies" in (no_bodies.error or "")
     assert "has no FeatureManager" in (no_manager.error or "")
     assert "did not write a file" in (not_written.error or "")
-    assert not target.exists()  # the stale file was removed before saving
+    # A failed write keeps the earlier part, and leaves nothing beside it.
+    assert target.read_bytes() == b"old"
+    assert os.listdir(tmp_path) == ["body.sldprt"]
+
+
+@pytest.mark.asyncio
+async def test_save_body_as_part_checks_the_target_first(tmp_path, monkeypatch) -> None:
+    """Another kind of file and the part's own file are never touched."""
+    monkeypatch.setattr(
+        _io_module, "pythoncom", SimpleNamespace(VT_DISPATCH=9, VT_BSTR=8)
+    )
+    body = SimpleNamespace(Name="Body1")
+    photo, own = tmp_path / "photo.jpg", tmp_path / "own.sldprt"
+    photo.write_bytes(b"jpg")
+    own.write_bytes(b"own")
+    part = _part_with([body], writes=own)
+    part.GetPathName = lambda: str(own)
+
+    wrong_kind = await _DocsHarness(part, object()).save_body_as_part(
+        "Body1", str(photo)
+    )
+    itself = await _DocsHarness(part, object()).save_body_as_part("Body1", str(own))
+    replaced = await _DocsHarness(
+        _part_with([body], writes=own), object()
+    ).save_body_as_part("Body1", str(own))
+
+    assert "file_path must end in .sldprt" in (wrong_kind.error or "")
+    assert photo.read_bytes() == b"jpg"
+    assert "must differ from the active part's own file" in (itself.error or "")
+    assert replaced.is_success, replaced.error
+    assert replaced.data["replaced_existing"] is True
+    assert own.read_bytes() == b"body"
+    assert sorted(os.listdir(tmp_path)) == ["own.sldprt", "photo.jpg"]
 
 
 # ---- pack and go: comtypes type library, COM bridge, adapter flow ------------
@@ -1355,6 +1436,34 @@ class TestInsertComponentMoreErrors:
         adapter.currentModel.AddComponent5.assert_called_once()
         assert "Component was not inserted" in (result.error or "")
 
+    @pytest.mark.asyncio
+    async def test_the_assembly_is_made_active_again_by_its_path(
+        self, monkeypatch
+    ) -> None:
+        """Loading the part made it active; its assembly may share its title."""
+        adapter = _build_adapter(monkeypatch)
+        adapter.currentModel = MagicMock()
+        adapter.currentModel.GetType.return_value = 2
+        adapter.currentModel.GetPathName.return_value = "C:/asm/bracket.SLDASM"
+        adapter.currentModel.GetComponents.return_value = []
+        adapter.currentModel.AddComponent4.return_value = None
+        adapter.currentModel.AddComponent5.return_value = None
+        adapter.swApp = MagicMock()
+
+        await adapter.insert_component(__file__, 0, 0, 0)
+
+        activated = [c.args[0] for c in adapter.swApp.ActivateDoc3.call_args_list]
+        assert activated[0] == "C:/asm/bracket.SLDASM"
+
+
+@pytest.mark.parametrize(
+    ("answer", "saved"),
+    [(True, True), (False, False), (0, True), (1, False), (None, False)],
+)
+def test_what_a_save_call_answered(answer: object, saved: bool) -> None:
+    """``SaveAs3`` answers an error code (0 is good), ``SaveAs`` a bool."""
+    assert PyWin32Adapter._is_success(answer) is saved
+
 
 class TestListComponentsMoreErrors:
     @pytest.mark.asyncio
@@ -1379,6 +1488,26 @@ class TestListComponentsMoreErrors:
 
 class TestPlaceViewMoreErrors:
     @pytest.mark.asyncio
+    async def test_the_drawing_is_made_active_again_by_its_path(
+        self, monkeypatch
+    ) -> None:
+        """Loading the model made it active; its drawing may share its title."""
+        adapter = _build_adapter(monkeypatch)
+        adapter.currentModel = MagicMock()
+        adapter.currentModel.GetType.return_value = 3
+        adapter.currentModel.GetPathName.return_value = "C:/drw/bracket.SLDDRW"
+        adapter.swApp = MagicMock()
+        monkeypatch.setattr(
+            "solidworks_mcp.adapters.solidworks.io._view_names", lambda *_a: []
+        )
+
+        result = await adapter.create_drawing_view({"model_path": __file__})
+
+        activated = [c.args[0] for c in adapter.swApp.ActivateDoc3.call_args_list]
+        assert activated[0] == "C:/drw/bracket.SLDDRW"
+        assert "View was not created" in (result.error or "")
+
+    @pytest.mark.asyncio
     async def test_guard_passthrough_when_no_active_model(self, monkeypatch) -> None:
         adapter = _build_adapter(monkeypatch)
         adapter.currentModel = None
@@ -1387,22 +1516,20 @@ class TestPlaceViewMoreErrors:
         assert "No active model" in (result.error or "")
 
     @pytest.mark.asyncio
-    async def test_scale_parse_failure_is_absorbed_not_raised(
+    async def test_a_bad_scale_is_refused_before_a_view_is_placed(
         self, monkeypatch
     ) -> None:
         adapter = _build_adapter(monkeypatch)
         adapter.currentModel = MagicMock()
         adapter.currentModel.GetType.return_value = 3
-        adapter.currentModel.GetViews.return_value = None
 
-        # "1:1" cannot convert via float() - if the except branch (1794-1798)
-        # did not absorb it, this would raise ValueError instead of
-        # returning a normal AdapterResult.
-        result = await adapter.create_drawing_view(
-            {"model_path": __file__, "scale": "1:1"}
-        )
+        for scale, message in (("big", "must be a ratio"), (0, "must be a ratio")):
+            result = await adapter.create_drawing_view(
+                {"model_path": __file__, "scale": scale}
+            )
+            assert message in (result.error or "")
 
-        assert result.is_error  # a normal error result, not an exception
+        adapter.currentModel.CreateDrawViewFromModelView3.assert_not_called()
 
     @pytest.mark.asyncio
     async def test_errors_when_view_count_unchanged(self, monkeypatch) -> None:
@@ -1418,8 +1545,11 @@ class TestPlaceViewMoreErrors:
         assert result.is_error
         assert "View was not created" in (result.error or "")
 
-    @pytest.mark.asyncio
-    async def test_applies_scale_when_view_is_created(self, monkeypatch) -> None:
+    @staticmethod
+    def _placing(monkeypatch, *, takes_scale: bool = True):
+        """An adapter on a 2:1 sheet that places one view, and that view."""
+        from solidworks_mcp.adapters.solidworks import drawing_layout, drawing_views
+
         adapter = _build_adapter(monkeypatch)
         adapter.currentModel = MagicMock()
         adapter.currentModel.GetType.return_value = 3
@@ -1434,16 +1564,66 @@ class TestPlaceViewMoreErrors:
             "solidworks_mcp.adapters.solidworks.io._view_names",
             lambda adapter, drawing: next(view_names_calls),
         )
-        adapter.currentModel.CreateDrawViewFromModelView3.return_value = (
-            SimpleNamespace()
+        view = SimpleNamespace(UseSheetScale=True, ScaleRatio=[2.0, 1.0])
+
+        def put_array(_adapter, found, name, values) -> None:
+            if takes_scale:
+                setattr(found, name, values)
+
+        monkeypatch.setattr(drawing_views, "find_view", lambda _a, _name: view)
+        monkeypatch.setattr(
+            drawing_views,
+            "read",
+            lambda _a, found: drawing_views.describe(
+                {
+                    "scale_ratio": found.ScaleRatio,
+                    "scale_decimal": found.ScaleRatio[0] / found.ScaleRatio[1],
+                }
+            ),
         )
+        monkeypatch.setattr(drawing_layout, "put_array", put_array)
+        return adapter, view
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("scale", ["1:2", 0.5, "0.5"])
+    async def test_the_scale_is_applied_and_read_back(self, monkeypatch, scale) -> None:
+        adapter, view = self._placing(monkeypatch)
 
         result = await adapter.create_drawing_view(
-            {"model_path": __file__, "scale": "2.0"}
+            {"model_path": __file__, "scale": scale}
         )
 
-        assert result.is_success
-        assert result.data["name"] == "Drawing View1"
+        assert result.is_success, result.error
+        assert (view.UseSheetScale, view.ScaleRatio) == (False, [1.0, 2.0])
+        data = result.data
+        assert (data["name"], data["scale"]) == ("Drawing View1", 0.5)
+        assert (data["scale_ratio"], data["uses_sheet_scale"]) == ("1:2", False)
+        assert data["scale_applied"] is True
+
+    @pytest.mark.asyncio
+    async def test_without_a_scale_the_sheets_is_reported(self, monkeypatch) -> None:
+        adapter, view = self._placing(monkeypatch)
+
+        result = await adapter.create_drawing_view({"model_path": __file__})
+
+        assert (view.UseSheetScale, view.ScaleRatio) == (True, [2.0, 1.0])
+        data = result.data
+        assert (data["scale"], data["scale_ratio"]) == (2.0, "2:1")
+        assert data["uses_sheet_scale"] is True and data["scale_applied"] is None
+
+    @pytest.mark.asyncio
+    async def test_a_scale_that_does_not_take_is_an_error(self, monkeypatch) -> None:
+        adapter, _view = self._placing(monkeypatch, takes_scale=False)
+
+        result = await adapter.create_drawing_view(
+            {"model_path": __file__, "scale": 0.5}
+        )
+
+        assert "did not set view 'Drawing View1' to 1:2; it reads 2:1" in (
+            result.error or ""
+        )
+        assert "The view is on the sheet" in (result.error or "")
+        assert "set_view_scale" in (result.error or "")
 
 
 class TestAddDrawingViewDelegates:
@@ -1576,6 +1756,7 @@ class TestCheckInterferenceMoreErrors:
         )
         manager.GetInterferences.return_value = [item]
         adapter.currentModel.InterferenceDetectionManager = manager
+        adapter.currentModel.GetComponents.return_value = item.Components
 
         result = await adapter.check_interference({"components": ["part-1"]})
 
@@ -1816,19 +1997,12 @@ class TestPyWin32AdapterBranches:
         assert info.data["needs_rebuild"] is None
 
     @pytest.mark.asyncio
-    async def test_save_export_close_and_dimension_error_paths(self, monkeypatch):
+    async def test_save_export_close_and_dimension_error_paths(
+        self, monkeypatch, tmp_path
+    ):
         """Test save/export/close operation branches and dimension failure paths."""
         adapter = self._build_adapter(monkeypatch)
-        # Avoid real filesystem calls: makedirs is a no-op and existence check
-        # always returns True so SaveAs3 returning True is treated as success.
-        monkeypatch.setattr(
-            "solidworks_mcp.adapters.pywin32_adapter.os.makedirs",
-            lambda *a, **kw: None,
-        )
-        monkeypatch.setattr(
-            "solidworks_mcp.adapters.pywin32_adapter.os.path.exists",
-            lambda p: True,
-        )
+        new_part, step = str(tmp_path / "new.sldprt"), str(tmp_path / "out.step")
 
         no_model = await adapter.close_model()
         assert no_model.status.name == "WARNING"
@@ -1849,24 +2023,19 @@ class TestPyWin32AdapterBranches:
         adapter.swApp = SimpleNamespace(CloseDoc=Mock())
 
         assert (await adapter.save_file()).is_error
-        assert (await adapter.save_file("C:/tmp/new.sldprt")).is_error
+        assert (await adapter.save_file(new_part)).is_error
         assert (await adapter.export_file("C:/tmp/out.bad", "badfmt")).is_error
-
-        monkeypatch.setattr(
-            "solidworks_mcp.adapters.pywin32_adapter.os.path.exists",
-            lambda p: False,
-        )
-        assert (await adapter.export_file("C:/tmp/out.step", "step")).is_error
+        assert (await adapter.export_file(step, "step")).is_error
         assert (await adapter.get_dimension("D1@Sketch1")).is_error
         assert (await adapter.set_dimension("D1@Sketch1", 20.0)).is_error
         assert (await adapter.rebuild_model()).is_error
 
-        monkeypatch.setattr(
-            "solidworks_mcp.adapters.pywin32_adapter.os.path.exists",
-            lambda p: True,
-        )
+        def _written(path, *_args):
+            Path(path).write_bytes(b"written")
+            return True
+
         model.Save3 = Mock(return_value=True)
-        model.SaveAs3 = Mock(return_value=True)
+        model.SaveAs3 = Mock(side_effect=_written)
         model.ForceRebuild3 = Mock(return_value=True)
         model.Parameter = Mock(
             return_value=SimpleNamespace(
@@ -1875,8 +2044,8 @@ class TestPyWin32AdapterBranches:
         )
 
         assert (await adapter.save_file()).is_success
-        assert (await adapter.save_file("C:/tmp/new.sldprt")).is_success
-        assert (await adapter.export_file("C:/tmp/out.step", "step")).is_success
+        assert (await adapter.save_file(new_part)).is_success
+        assert (await adapter.export_file(step, "step")).is_success
         assert (await adapter.get_dimension("D1@Sketch1")).data == pytest.approx(15.0)
         assert (await adapter.set_dimension("D1@Sketch1", 20.0)).is_success
         assert (await adapter.rebuild_model()).is_success
@@ -2045,16 +2214,24 @@ class TestPyWin32AdapterBranches:
         assert missing_output.is_error
         assert "File not written after save" in (missing_output.error or "")
 
-        # Save3 raises; fallback Save returns non-success, but existing path means no-op success.
+        # Save3 raises; fallback Save returns non-success, but a document with
+        # nothing left to save is a no-op success.
         existing = tmp_path / "existing.sldprt"
         existing.write_text("x", encoding="utf-8")
         adapter.currentModel = SimpleNamespace(
             Save3=Mock(side_effect=RuntimeError("Save3 unavailable")),
             Save=Mock(return_value=1),
             GetPathName=Mock(return_value=str(existing)),
+            GetSaveFlag=Mock(return_value=False),
         )
         no_op = await adapter.save_file()
         assert no_op.is_success
+
+        # The same with unsaved changes is a failed save: the file was there before.
+        adapter.currentModel.GetSaveFlag = Mock(return_value=True)
+        refused = await adapter.save_file()
+        assert refused.is_error
+        assert "Failed to save file" in (refused.error or "")
 
     @pytest.mark.asyncio
     async def test_feature_and_configuration_edge_paths(self, monkeypatch):
@@ -2286,7 +2463,7 @@ class TestPyWin32AdapterBranches:
         """_set_view_orientation should call ShowNamedView2 with correct constant."""
         adapter = self._build_adapter(monkeypatch)
         target_doc = SimpleNamespace(ShowNamedView2=Mock())
-        adapter._set_view_orientation(target_doc, "front", 1)
+        assert adapter._set_view_orientation(target_doc, "front", 1) is True
         target_doc.ShowNamedView2.assert_called_once_with("", 1)
 
     @pytest.mark.asyncio
@@ -2298,7 +2475,7 @@ class TestPyWin32AdapterBranches:
         target_doc = SimpleNamespace(
             ShowNamedView2=Mock(side_effect=RuntimeError("COM error"))
         )
-        adapter._set_view_orientation(target_doc, "front", 1)
+        assert adapter._set_view_orientation(target_doc, "front", 1) is False
         assert target_doc.ShowNamedView2.called
 
     @pytest.mark.asyncio
@@ -2455,7 +2632,9 @@ class TestPyWin32AdapterBranches:
         adapter = self._build_adapter(monkeypatch)
         saved = Mock()
         adapter.swApp = SimpleNamespace(CloseDoc=Mock())
-        adapter.currentModel = SimpleNamespace(GetTitle="Part1", Save=saved)
+        adapter.currentModel = SimpleNamespace(
+            GetTitle="Part1", Save=saved, GetSaveFlag=False
+        )
 
         result = await adapter.close_model(save=True)
 
@@ -2489,7 +2668,7 @@ class TestPyWin32AdapterBranches:
         result = await adapter.open_model("C:/parts/snapfit.SLDPRT")
 
         assert result.is_success
-        # ActivateDoc3 takes the titlebar name, not the path.
+        # Never saved as far as this fake says, so its title is the only name.
         assert activate.call_args.args[0] == "snapfit.SLDPRT"
         assert adapter.currentModel is activated_doc
 
@@ -2646,12 +2825,19 @@ class TestPyWin32AdapterBranches:
     async def test_execute_macro_success_with_macro_file_alias(
         self, monkeypatch, tmp_path
     ) -> None:
-        """execute_macro should accept macro_file alias and parse module name from file."""
+        """execute_macro should accept macro_file alias and name the module.
+
+        The file used to hold text, which SolidWorks cannot run as a .swp.
+        """
         adapter = self._build_adapter(monkeypatch)
         adapter.swApp = SimpleNamespace(RunMacro2=Mock(return_value=(True, 0)))
+        monkeypatch.setattr(
+            "solidworks_mcp.adapters.pywin32_adapter._parse_vb_module_name",
+            lambda _path: "MyMacroModule",
+        )
 
         macro_file = tmp_path / "my_macro.swp"
-        macro_file.write_text('Attribute VB_Name = "MyMacroModule"\n', encoding="utf-8")
+        macro_file.write_bytes(b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1rest")
 
         result = await adapter.execute_macro(
             {
@@ -2669,6 +2855,26 @@ class TestPyWin32AdapterBranches:
         # 5th arg is the ByRef Long retval out-param (VARIANT on Windows,
         # plain int on the mocked CI path).
         assert len(call.args) == 5
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("name", ["plain.swp", "plain.swb", "empty.swp"])
+    async def test_execute_macro_refuses_a_text_file(
+        self, monkeypatch, tmp_path, name
+    ) -> None:
+        """Only the extension was checked, so text reached RunMacro2."""
+        from solidworks_mcp.tools.error_classifier import ErrorClassifier
+
+        adapter = self._build_adapter(monkeypatch)
+        adapter.swApp = SimpleNamespace(RunMacro2=Mock(return_value=(True, 0)))
+        macro_file = tmp_path / name
+        macro_file.write_text("" if "empty" in name else "Sub main()\nEnd Sub\n")
+
+        result = await adapter.execute_macro({"macro_path": str(macro_file)})
+
+        assert "is not a binary SolidWorks macro" in result.error
+        assert "was not run" in result.error
+        adapter.swApp.RunMacro2.assert_not_called()
+        assert ErrorClassifier().classify(result.error).error_type == "invalid_input"
 
     @pytest.mark.asyncio
     async def test_export_file_stl_errors_when_extension_missing(
@@ -3507,6 +3713,22 @@ def test_describe_open_document_falls_back_to_path_for_active_match() -> None:
     assert out["type"] == "Assembly"
 
 
+@pytest.mark.parametrize(
+    ("path", "active_path"),
+    [
+        (r"C:\p\bracket.SLDPRT", r"C:\p\bracket.SLDASM"),
+        (r"C:\p\bracket.SLDPRT", ""),
+        ("", r"C:\p\bracket.SLDASM"),
+    ],
+)
+def test_describe_open_document_does_not_mix_up_namesakes(path, active_path) -> None:
+    """Two documents can share a title: only one of them is the active one."""
+    out = _describe_open_document(
+        _FakeAdapter(), _FakeDoc("bracket", path, 1), "bracket", active_path
+    )
+    assert out["is_active"] is False
+
+
 class _FakeExt:
     """Minimal ``IModelDocExtension`` stand-in recording preference writes."""
 
@@ -3891,6 +4113,52 @@ async def test_a_dead_handle_is_an_error_not_an_empty_list() -> None:
     assert activated.is_error and "-2147023174" in (activated.error or "")
 
 
+class _Namesakes:
+    """A part and an assembly that SolidWorks both titles "bracket"."""
+
+    def __init__(self) -> None:
+        self.part = _Doc("bracket", "C:/parts/bracket.SLDPRT")
+        self.assembly = _Doc("bracket", "C:/parts/bracket.SLDASM")
+        self.ActiveDoc: Any = self.part
+        self.closed: list[str] = []
+
+    def GetDocuments(self) -> list[Any]:  # noqa: N802
+        return [self.part, self.assembly]
+
+    def ActivateDoc3(self, name: str, *_args: Any) -> Any:  # noqa: N802
+        """The first document with that title or path, as SolidWorks does."""
+        for doc in self.GetDocuments():
+            if name in (doc.GetTitle(), doc.GetPathName()):
+                self.ActiveDoc = doc
+                return doc
+        return None
+
+    def CloseDoc(self, name: str) -> None:  # noqa: N802
+        self.closed.append(name)
+
+
+@pytest.mark.asyncio
+async def test_a_part_and_an_assembly_of_one_name_are_told_apart() -> None:
+    app = _Namesakes()
+    harness = _DocsHarness(None, app)
+
+    listed = await harness.list_open_documents()
+    assert [d["is_active"] for d in listed.data] == [True, False]
+
+    for wanted in ("bracket.sldasm", "C:/parts/bracket.SLDASM"):
+        app.ActiveDoc = app.part
+        done = await harness.activate_document(wanted)
+        assert done.is_success and done.data["verified"] is True, done.error
+        assert app.ActiveDoc is app.assembly
+
+    assert (await harness.close_model()).is_success
+    assert app.closed == ["C:/parts/bracket.SLDASM"]
+
+    unclear = await harness.activate_document("bracket")
+    assert "matches 2 open documents" in (unclear.error or "")
+    assert "bracket.SLDPRT" in unclear.error and "bracket.SLDASM" in unclear.error
+
+
 @pytest.mark.asyncio
 async def test_activate_document_names_what_is_open_when_nothing_matches() -> None:
     bracket = _Doc("Bracket.SLDPRT", "C:/parts/bracket.sldprt")
@@ -4187,13 +4455,56 @@ class TestAssemblyAndDrawingSuccessPaths:
         assert result.data["projection"] == "third_angle"
         assert (result.data["views_before"], result.data["views_after"]) == (0, 3)
 
-    @pytest.mark.asyncio
-    async def test_add_note_positions_and_sizes_the_note(self, monkeypatch) -> None:
+    def _noting(self, monkeypatch, *, keeps_size: bool = False):
+        """An adapter whose notes start at the document's 3.5 mm text height."""
         adapter = self._document(monkeypatch, 3)
+        monkeypatch.setattr(_io_module, "_as_com", lambda _a, obj, _i: obj)
         note = MagicMock()
         annotation = note.GetAnnotation.return_value
         annotation.SetPosition.return_value = True
+        annotation.height = 0.0035
+        annotation.GetTextFormat.side_effect = lambda _index: SimpleNamespace(
+            CharHeight=annotation.height
+        )
+
+        def set_text_format(_index, _use_document, text_format) -> bool:
+            if not keeps_size:
+                annotation.height = text_format.CharHeight
+            return True
+
+        annotation.SetTextFormat.side_effect = set_text_format
         adapter.currentModel.InsertNote.return_value = note
+        return adapter, annotation
+
+    @pytest.mark.asyncio
+    async def test_a_note_without_a_size_keeps_the_documents(self, monkeypatch) -> None:
+        adapter, annotation = self._noting(monkeypatch)
+
+        result = await adapter.add_note({"text": "DEBURR"})
+        annotation.GetTextFormat.side_effect = lambda _index: None
+        unread = await adapter.add_note({"text": "DEBURR"})
+
+        assert result.data["font_size_points"] == 9.92  # 3.5 mm
+        assert unread.data["font_size_points"] is None
+        annotation.SetTextFormat.assert_not_called()
+
+    @pytest.mark.asyncio
+    async def test_a_note_size_that_does_not_take_is_an_error(
+        self, monkeypatch
+    ) -> None:
+        adapter, annotation = self._noting(monkeypatch, keeps_size=True)
+
+        kept = await adapter.add_note({"text": "DEBURR", "font_size": 24})
+        annotation.GetTextFormat.side_effect = lambda _index: None
+        unread = await adapter.add_note({"text": "DEBURR", "font_size": 24})
+
+        assert "its font size reads 9.92 pt, not 24 pt" in (kept.error or "")
+        assert "delete_drawing_annotation" in (kept.error or "")
+        assert "its font size reads nothing, not 24 pt" in (unread.error or "")
+
+    @pytest.mark.asyncio
+    async def test_add_note_positions_and_sizes_the_note(self, monkeypatch) -> None:
+        adapter, annotation = self._noting(monkeypatch)
 
         result = await adapter.add_note(
             {"text": "MATERIAL: AISI 1018", "position": [120.0, 40.0], "font_size": 12}
@@ -4206,7 +4517,7 @@ class TestAssemblyAndDrawingSuccessPaths:
             "font_size_points": 12.0,
         }
         annotation.SetPosition.assert_called_once_with(0.12, 0.04, 0.0)
-        note.SetTextFormat.assert_called_once()
+        assert annotation.height == pytest.approx(12 * 25.4 / 72 / 1000)
 
     @pytest.mark.asyncio
     async def test_list_drawing_views_returns_the_view_names(self, monkeypatch) -> None:
@@ -4287,6 +4598,123 @@ async def test_save_body_as_part_writes_the_file(tmp_path, monkeypatch) -> None:
         "solid_bodies": ["Body1"],
     }
     assert target.read_bytes() == b"body"
+
+
+class _SaveBodySession:
+    """An application where saving a body opens documents, as SolidWorks does."""
+
+    def __init__(self, target, *others) -> None:
+        self.part = _part_with([SimpleNamespace(Name="Body1")], writes=target)
+        self.part.GetPathName = lambda: "C:\\w\\two.sldprt"
+        self.part.GetTitle = lambda: "two"
+        self.docs = [self.part, *others]
+        self.closed: list[str] = []
+        self.activated: list[str] = []
+        write = self.part.FeatureManager.CreateSaveBodyFeature
+
+        def create(*args):
+            self.docs += self.opens
+            return write(*args)
+
+        self.part.FeatureManager.CreateSaveBodyFeature = create
+        self.opens = [
+            self.doc(str(target), "body", 1),
+            self.doc("", "Assem7", 2),
+        ]
+
+    @staticmethod
+    def doc(path, title, kind) -> SimpleNamespace:
+        return SimpleNamespace(
+            GetPathName=lambda: path, GetTitle=lambda: title, GetType=lambda: kind
+        )
+
+    def GetDocuments(self):
+        return tuple(self.docs)
+
+    def CloseDoc(self, name) -> None:
+        self.closed.append(name)
+
+    def ActivateDoc3(self, name, *_a) -> None:
+        self.activated.append(name)
+
+    async def save(self, target):
+        return await _DocsHarness(self.part, self).save_body_as_part(
+            "Body1", str(target)
+        )
+
+
+@pytest.fixture
+def _save_body_com(monkeypatch) -> None:
+    monkeypatch.setattr(
+        _io_module, "pythoncom", SimpleNamespace(VT_DISPATCH=9, VT_BSTR=8)
+    )
+    monkeypatch.setattr(_io_module, "_byref_int", lambda: 0)
+
+
+@pytest.mark.asyncio
+async def test_save_body_as_part_goes_back_to_the_part(
+    tmp_path, _save_body_com
+) -> None:
+    """The new assembly and the written part are closed; the part is active."""
+    target = tmp_path / "body.sldprt"
+    session = _SaveBodySession(target)
+
+    result = await session.save(target)
+
+    assert result.is_success, result.error
+    assert session.closed == ["Assem7", str(target)]
+    assert session.activated == ["C:\\w\\two.sldprt"]
+
+
+@pytest.mark.asyncio
+async def test_save_body_as_part_closes_only_what_it_opened(
+    tmp_path, _save_body_com
+) -> None:
+    """Documents open before the call, and any other new one, are left alone."""
+    target = tmp_path / "body.sldprt"
+    doc = _SaveBodySession.doc
+    session = _SaveBodySession(
+        target,
+        doc(str(target), "body", 1),  # the file to replace was open already
+        doc("C:\\w\\Assem7.sldasm", "Assem7", 2),  # shares the new one's title
+        doc("", "Assem1", 2),
+    )
+    session.opens += [
+        doc("C:\\w\\saved.sldasm", "saved", 2),
+        doc("", "Part9", 1),
+        doc("", "", 2),
+    ]
+
+    result = await session.save(target)
+
+    assert result.is_success, result.error
+    assert session.closed == []
+    assert session.activated == ["C:\\w\\two.sldprt"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("readable", [False, True])
+async def test_save_body_as_part_closes_nothing_when_unsure(
+    tmp_path, _save_body_com, monkeypatch, readable
+) -> None:
+    """Without a list from before the call that has the part, nothing is closed."""
+    target = tmp_path / "body.sldprt"
+    session = _SaveBodySession(target)
+    lists = iter([(session.doc("", "Other", 1),) if readable else RuntimeError()])
+
+    def documents():
+        first = next(lists, session.docs)
+        if isinstance(first, Exception):
+            raise first
+        return first
+
+    monkeypatch.setattr(session, "GetDocuments", documents)
+
+    result = await session.save(target)
+
+    assert result.is_success, result.error
+    assert session.closed == []
+    assert session.activated == []
 
 
 # ---- export_image: SaveBMP at the requested size --------------------------------
@@ -4560,14 +4988,14 @@ async def test_add_mate_runs_on_child_only(monkeypatch: pytest.MonkeyPatch) -> N
 )
 async def test_model_export_selection(monkeypatch, tmp_path, fmt):
     adapter = _build_adapter(monkeypatch)
-    path = tmp_path / f"model.{fmt}"
+    path = tmp_path / f"model.{'x_t' if fmt == 'parasolid' else fmt}"
     path.write_bytes(b"existing")
     selected = ["body", "component"]
     count = Mock(side_effect=lambda mark: len(selected))
     doc = SimpleNamespace(
         SelectionManager=SimpleNamespace(GetSelectedObjectCount2=count),
         ClearSelection2=Mock(),
-        SaveAs3=Mock(return_value=True),
+        SaveAs3=Mock(side_effect=lambda *_a: path.write_bytes(b"part") > 0),
     )
     adapter.currentModel = object()
     adapter.swApp = SimpleNamespace(ActiveDoc=doc)
@@ -4613,3 +5041,304 @@ async def test_a_drawing_has_no_model_export(monkeypatch, tmp_path):
     assert refused.is_error
     assert "The active document is a drawing, which has no STEP export" in refused.error
     doc.SaveAs3.assert_not_called()
+
+
+# ---- get_dimension / set_dimension: units and read-back -----------------------
+
+
+class _FakeDimension:
+    """An ``IDimension``: ``SystemValue`` in metres, radians or a plain count."""
+
+    def __init__(self, system_value: float, kind: Any = 0, on_set: str = "take"):
+        self._value, self._kind, self._on_set = system_value, kind, on_set
+
+    def GetType(self) -> Any:  # noqa: N802
+        return self._kind
+
+    @property
+    def SystemValue(self) -> float:  # noqa: N802
+        return self._value
+
+    @SystemValue.setter
+    def SystemValue(self, value: float) -> None:  # noqa: N802
+        if self._on_set == "raise":
+            raise RuntimeError("driven dimension")
+        if self._on_set == "take":
+            self._value = value
+
+
+def _dimension_adapter(monkeypatch, dimension, **model: Any) -> PyWin32Adapter:
+    adapter = _build_adapter(monkeypatch)
+    adapter.currentModel = SimpleNamespace(
+        Parameter=lambda name: dimension, EditRebuild3=lambda: True, **model
+    )
+    return adapter
+
+
+@pytest.mark.asyncio
+async def test_set_dimension_gives_the_old_and_the_read_back_value(monkeypatch) -> None:
+    adapter = _dimension_adapter(monkeypatch, _FakeDimension(0.010))
+
+    result = await adapter.set_dimension("D1@Sketch1", 25.5)
+
+    assert result.data == {"old_value": 10.0, "new_value": 25.5, "units": "mm"}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("on_set", ["raise", "ignore"])
+async def test_set_dimension_that_does_not_take_is_an_error(
+    monkeypatch, on_set
+) -> None:
+    """A driven dimension kept its value and the tool said it was set."""
+    dimension = _FakeDimension(0.010, on_set=on_set)
+    adapter = _dimension_adapter(monkeypatch, dimension)
+
+    result = await adapter.set_dimension("D1@Sketch1", 25)
+
+    assert result.is_error
+    assert "D1@Sketch1 was set to 25 mm but reads back 10.0 mm" in result.error
+    assert "list_equations" in result.error
+    assert ("driven dimension" in result.error) is (on_set == "raise")
+
+
+@pytest.mark.asyncio
+async def test_set_dimension_names_the_equation_that_drives_it(monkeypatch) -> None:
+    text = '"D1@Sketch1" = "Width" / 2'
+    adapter = _dimension_adapter(
+        monkeypatch,
+        _FakeDimension(0.010, on_set="ignore"),
+        GetEquationMgr=lambda: SimpleNamespace(
+            GetCount=lambda: 1,
+            Equation=lambda i: text,
+            Value=lambda i: 10.0,
+            GlobalVariable=lambda i: False,
+        ),
+    )
+
+    result = await adapter.set_dimension("d1@sketch1", 25)
+
+    assert f"equation 0 drives it: {text}" in result.error
+    assert "edit_equation" in result.error
+
+
+@pytest.mark.asyncio
+async def test_an_angle_is_read_and_set_in_degrees(monkeypatch) -> None:
+    """``SystemValue`` is radians: 360 degrees read 6283 mm, and 180 set 10.3."""
+    dimension = _FakeDimension(2 * math.pi, kind=1)
+    adapter = _dimension_adapter(monkeypatch, dimension)
+
+    before = await adapter.get_dimension("D1@Revolve1")
+    done = await adapter.set_dimension("D1@Revolve1", 180)
+
+    assert before.data == 360.0 and before.metadata["units"] == "deg"
+    assert done.data == {"old_value": 360.0, "new_value": 180.0, "units": "deg"}
+    assert dimension.SystemValue == pytest.approx(math.pi)
+
+
+@pytest.mark.asyncio
+async def test_a_count_is_read_and_set_as_it_is(monkeypatch) -> None:
+    dimension = _FakeDimension(4, kind=2)
+    adapter = _dimension_adapter(monkeypatch, dimension)
+
+    before = await adapter.get_dimension("D1@LPattern1")
+    half = await adapter.set_dimension("D1@LPattern1", 4.5)
+    six = await adapter.set_dimension("D1@LPattern1", 6)
+
+    assert before.data == 4.0 and before.metadata["units"] == "count"
+    assert "whole number" in half.error
+    assert six.data == {"old_value": 4.0, "new_value": 6.0, "units": "count"}
+
+
+# ---- mass properties: inertia -------------------------------------------------
+
+#: ``GetMassProperties``: centre, volume, area, mass, XX, YY, ZZ, XY, ZX, YZ.
+_MASS_ARRAY = [0.0, 0.0, 0.0, 1e-6, 1e-3, 0.5, 11.0, 22.0, 33.0, 12.0, 31.0, 23.0]
+_INERTIA = {
+    "Ixx": 11.0,
+    "Iyy": 22.0,
+    "Izz": 33.0,
+    "Ixy": 12.0,
+    "Ixz": 31.0,
+    "Iyz": 23.0,
+}
+
+
+def _mass_props(tensor: Any) -> SimpleNamespace:
+    return SimpleNamespace(
+        Volume=1e-6,
+        SurfaceArea=1e-3,
+        Mass=0.5,
+        CenterOfMass=(0.0, 0.0, 0.0),
+        GetMomentOfInertia=lambda about: tensor,
+    )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("props", "array", "expected"),
+    [
+        # The tensor, row by row.
+        (_mass_props([11, 12, 31, 12, 22, 23, 31, 23, 33]), None, _INERTIA),
+        # No tensor: the array, whose order is XY, ZX, YZ.
+        (_mass_props(None), _MASS_ARRAY, _INERTIA),
+        # No IMassProperty at all: the array again.
+        (None, _MASS_ARRAY, _INERTIA),
+        # Neither: nothing, never zeros.
+        (_mass_props(None), None, {}),
+    ],
+)
+async def test_inertia_products_keep_their_axes(
+    monkeypatch, props, array, expected
+) -> None:
+    adapter = _build_adapter(monkeypatch)
+    adapter.currentModel = SimpleNamespace(
+        ForceRebuild3=lambda top: True,
+        Extension=SimpleNamespace(CreateMassProperty=lambda: props),
+        GetMassProperties=array,
+    )
+
+    result = await adapter.get_mass_properties()
+
+    assert result.data.moments_of_inertia == expected
+
+
+class _NeedsFlag:
+    """A late-bound object: a method not flagged first is "Member not found"."""
+
+    def __init__(self, **methods: Any) -> None:
+        self.flags: set[str] = set()
+        self._methods = methods
+
+    def __getattr__(self, name: str) -> Any:
+        if name in self.__dict__.get("_methods", {}) and name in self.flags:
+            return self._methods[name]
+        raise AttributeError(f"{name}: Member not found")
+
+
+@pytest.mark.asyncio
+async def test_the_mass_property_methods_are_flagged(monkeypatch) -> None:
+    """Unflagged, the call failed and an assembly's volume was never read."""
+    from solidworks_mcp.adapters.solidworks import com_utils
+    from solidworks_mcp.adapters.solidworks.io import _model_volume_mm3
+
+    monkeypatch.setattr(
+        com_utils._sw_type_info,
+        "flag_members",
+        lambda obj, *names: obj.flags.update(names),
+    )
+    props = _NeedsFlag(GetMomentOfInertia=lambda about: [1, 2, 3, 2, 4, 5, 3, 5, 6])
+    props.Volume, props.SurfaceArea, props.Mass = 1e-6, 1e-3, 0.5
+    props.CenterOfMass = (0.0, 0.0, 0.0)
+    adapter = _build_adapter(monkeypatch)
+    adapter.currentModel = SimpleNamespace(
+        ForceRebuild3=lambda top: True,
+        Extension=_NeedsFlag(CreateMassProperty=lambda: props),
+    )
+
+    assert _model_volume_mm3(adapter, adapter.currentModel) == 1000.0
+    result = await adapter.get_mass_properties()
+    assert result.data.moments_of_inertia["Iyz"] == 5
+
+
+# ---- check_interference: component names --------------------------------------
+
+
+def _clash_adapter(monkeypatch, count: int, pairs: Any) -> PyWin32Adapter:
+    """Sub-1 (holding Pin-1 and Pin-2), Bolt-1 and Sub-10; ``pairs`` clash."""
+    monkeypatch.setattr(_io_module, "_dynamic", SimpleNamespace(Dispatch=lambda o: o))
+
+    def named(names: list[str]) -> list[SimpleNamespace]:
+        return [SimpleNamespace(Name2=n) for n in names]
+
+    top = ["Sub-1", "Bolt-1", "Sub-10"]
+    inside = ["Sub-1/Pin-1", "Sub-1/Pin-2", "Sub-10/Pin-1"]
+    manager = SimpleNamespace(
+        GetInterferenceCount=lambda: count,
+        GetInterferences=lambda: (
+            None
+            if pairs is None
+            else [
+                SimpleNamespace(
+                    Volume=volume,
+                    GetComponentCount=lambda: 2,
+                    Components=named(names),
+                )
+                for names, volume in pairs
+            ]
+        ),
+        Done=lambda: None,
+    )
+    adapter = _build_adapter(monkeypatch)
+    adapter.currentModel = SimpleNamespace(
+        GetType=lambda: 2,
+        InterferenceDetectionManager=manager,
+        GetComponents=lambda top_only: named(top if top_only else top + inside),
+    )
+    return adapter
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("asked", "scope", "found"),
+    [
+        ("Sub-1", "Sub-1", 1),  # a sub-assembly covers the parts inside it
+        ("bolt-1", "Bolt-1", 1),  # case ignored
+        ("Sub-1/Pin-1", "Sub-1/Pin-1", 1),
+        ("Sub-1/Pin-2", "Sub-1/Pin-2", 0),
+        ("Sub-10", "Sub-10", 0),  # not a part of Sub-1
+    ],
+)
+async def test_interference_filter_finds_the_component(
+    monkeypatch, asked, scope, found
+) -> None:
+    adapter = _clash_adapter(monkeypatch, 1, [(["Sub-1/Pin-1", "Bolt-1"], 1e-9)])
+
+    result = await adapter.check_interference({"components": [asked]})
+
+    assert result.is_success, result.error
+    assert result.data["interference_count"] == found
+    assert result.data["interference_found"] is bool(found)
+    assert result.data["scope"] == [scope]
+
+
+@pytest.mark.asyncio
+async def test_interference_filter_refuses_an_unknown_name(monkeypatch) -> None:
+    """A misspelt name filtered every clash out and read as a clean assembly."""
+    adapter = _clash_adapter(monkeypatch, 1, [(["Sub-1/Pin-1", "Bolt-1"], 1e-9)])
+
+    result = await adapter.check_interference({"components": ["Bolt-1", "Arm"]})
+
+    assert result.is_error
+    assert "No component named 'Arm'; the assembly has: Sub-1, Bolt-1" in result.error
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("pairs", "options"),
+    [
+        (None, {"components": ["Bolt-1"]}),
+        (None, {"min_volume_mm3": 0.1}),
+        ([(["", "Bolt-1"], 1e-9)], {"components": ["Sub-1"]}),
+    ],
+)
+async def test_interference_filter_refuses_clashes_it_cannot_describe(
+    monkeypatch, pairs, options
+) -> None:
+    """A counted clash whose details can't be read is never filtered to none."""
+    adapter = _clash_adapter(monkeypatch, 1, pairs)
+
+    filtered = await adapter.check_interference(options)
+    whole = await adapter.check_interference({})
+
+    assert filtered.is_error and "cannot be filtered" in filtered.error
+    assert whole.data["interference_found"] is True
+
+
+@pytest.mark.asyncio
+async def test_an_overlap_of_unknown_size_is_not_called_small(monkeypatch) -> None:
+    adapter = _clash_adapter(monkeypatch, 1, [(["Sub-1/Pin-1", "Bolt-1"], None)])
+
+    result = await adapter.check_interference({"min_volume_mm3": 0.1})
+
+    assert result.data["interference_count"] == 1
+    assert result.data["below_min_volume"] == 0

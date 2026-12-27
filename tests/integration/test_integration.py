@@ -4,7 +4,7 @@ from unittest.mock import AsyncMock, Mock
 
 import pytest
 
-from solidworks_mcp.config import DeploymentMode, SecurityLevel
+from solidworks_mcp.config import DeploymentMode
 from solidworks_mcp.server import SolidWorksMCPServer
 from solidworks_mcp.tools.modeling import CreateExtrusionInput, CreatePartInput
 from solidworks_mcp.tools.sketching import AddCircleInput, CreateSketchInput
@@ -152,13 +152,11 @@ class TestCompleteWorkflows:
     async def test_multi_configuration_workflow(self, mock_config):
         """Test workflow with multiple server configurations."""
         configs = [
-            # Local minimal security
             mock_config,
-            # Remote strict security
             mock_config.model_copy(
                 update={
                     "deployment_mode": DeploymentMode.REMOTE,
-                    "security_level": SecurityLevel.STRICT,
+                    "api_keys": ["test-key-1234567890"],
                     "port": 8081,
                 }
             ),
@@ -172,7 +170,6 @@ class TestCompleteWorkflows:
             health = await server.health_check()
             assert health["status"] in ["healthy", "warning"]
             assert health["config"]["deployment_mode"] == config.deployment_mode
-            assert health["config"]["security_level"] == config.security_level
 
             await server.stop()
 

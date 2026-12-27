@@ -1,6 +1,6 @@
 """Main SolidWorks MCP Server implementation using FastMCP and PydanticAI.
 
-This server provides 235 tools for comprehensive SolidWorks automation with configurable
+This server provides 381 tools for comprehensive SolidWorks automation with configurable
 deployment (local/remote) and security options.
 """
 
@@ -13,12 +13,15 @@ import os
 import platform
 import sys
 import uuid
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
 import typer
 from fastmcp import FastMCP
+from fastmcp.server.middleware import CallNext, Middleware, MiddlewareContext
 from fastmcp.server.providers.skills import SkillProvider
+from fastmcp.tools.tool import ToolResult
 from loguru import logger
 from pydantic import BaseModel
 from pydantic_ai import Agent
@@ -29,10 +32,10 @@ from .adapters.complexity_analyzer import ComplexityAnalyzer
 from .adapters.intelligent_router import IntelligentRouter
 from .agents.history_db import insert_tool_event
 from .cache.response_cache import CachePolicy, ResponseCache
-from .config import DeploymentMode, SolidWorksMCPConfig, load_config
-from .exceptions import SolidWorksMCPError
+from .config import DeploymentMode, SolidWorksMCPConfig, env_truthy, load_config
+from .exceptions import ConfigurationError, SolidWorksMCPError
 from .skills import SERVER_INSTRUCTIONS, SKILL_DIR
-from .tools.error_flag import ErrorFlagMiddleware
+from .tools.error_flag import ErrorFlagMiddleware, is_error_payload
 from .version import __version__
 
 AGENT_SYSTEM_PROMPT = (
@@ -41,6 +44,48 @@ AGENT_SYSTEM_PROMPT = (
     "and file management. Always prioritize safety, accuracy, and user intent. "
     "For complex operations, break them down into manageable steps."
 )
+
+
+#: Where the HTTP server answers MCP requests (FastMCP's default path).
+_HTTP_PATH = "/mcp"
+
+
+class ToolEventMiddleware(Middleware):
+    """Record each tool call and its result in the tool event database."""
+
+    def __init__(self, log: Callable[..., None]) -> None:
+        """Keep the recorder.
+
+        Args:
+            log (Callable[..., None]): Takes ``tool_name``, ``phase`` and ``payload``.
+        """
+        self._log = log
+
+    async def on_call_tool(
+        self,
+        context: MiddlewareContext[Any],
+        call_next: CallNext[Any, ToolResult],
+    ) -> ToolResult:
+        """Record the arguments, run the tool, record the result.
+
+        Args:
+            context: The call.
+            call_next: The rest of the chain.
+
+        Returns:
+            ToolResult: The tool's result, unchanged.
+        """
+        name = context.message.name
+        self._log(tool_name=name, phase="pre", payload=context.message.arguments)
+        try:
+            result = await call_next(context)
+        except Exception as exc:
+            self._log(tool_name=name, phase="error", payload={"message": str(exc)})
+            raise
+        payload = result.structured_content
+        phase = "error" if is_error_payload(payload) else "post"
+        self._log(tool_name=name, phase=phase, payload=payload)
+        return result
 
 
 class MCPServerState(BaseModel):
@@ -99,9 +144,11 @@ class SolidWorksMCPServer:
         self.mcp.add_provider(SkillProvider(SKILL_DIR))
         self.server: FastMCP | None = None
         self._setup_complete = False
-        self._db_logging_enabled = self._env_truthy(
-            os.getenv("SOLIDWORKS_MCP_DB_LOGGING", "0")
-        )
+        self._db_logging_enabled = env_truthy(
+            os.getenv("SOLIDWORKS_MCP_DB_LOGGING")
+        ) or env_truthy(os.getenv("SOLIDWORKS_MCP_ENABLE_DB_LOGGING"))
+        if self._db_logging_enabled:
+            self.mcp.add_middleware(ToolEventMiddleware(self._log_tool_event))
         self._db_run_id = os.getenv("SOLIDWORKS_MCP_CONVERSATION_ID") or str(
             uuid.uuid4()
         )
@@ -115,19 +162,6 @@ class SolidWorksMCPServer:
         self.adapter: Any | None = None
         self.agent: Any | None = None
         self._router: IntelligentRouter | None = None
-
-    @staticmethod
-    def _env_truthy(value: str | None) -> bool:
-        """Build internal env truthy.
-
-        Args:
-            value (str | None): The value value.
-
-        Returns:
-            bool: True if env truthy, otherwise False.
-        """
-
-        return str(value or "").strip().lower() in {"1", "true", "yes", "on"}
 
     def _log_tool_event(
         self,
@@ -154,7 +188,7 @@ class SolidWorksMCPServer:
                 run_id=self._db_run_id,
                 tool_name=tool_name,
                 phase=phase,
-                payload_json=json.dumps(payload, ensure_ascii=True)
+                payload_json=json.dumps(payload, ensure_ascii=True, default=str)
                 if payload is not None
                 else None,
                 db_path=(
@@ -419,7 +453,11 @@ class SolidWorksMCPServer:
             except Exception as e:
                 logger.warning(f"Could not connect to SolidWorks: {e}")
                 if not self.config.mock_solidworks:
-                    logger.warning("Continuing with mock adapter for testing")
+                    logger.warning(
+                        "SolidWorks is not connected, so its tools return errors "
+                        "until it runs. Start it, then open_model, create_part or "
+                        "get_model_info attaches to it."
+                    )
 
         # Record startup time
         from datetime import datetime
@@ -433,21 +471,37 @@ class SolidWorksMCPServer:
         else:
             # Remote HTTP mode
             logger.info(
-                f"Starting in remote mode on {self.config.host}:{self.config.port}"
+                f"Starting in {self.config.deployment_mode.value} mode on "
+                f"http://{self.config.host}:{self.config.port}{_HTTP_PATH}"
             )
             await self._start_http_server()
 
     async def _start_http_server(self) -> None:
-        """Start HTTP server for remote access.
+        """Serve HTTP clients until the server stops.
+
+        Runs in this event loop: SolidWorks answers only on the thread that
+        connected to it.
 
         Returns:
             None: None.
+
+        Raises:
+            ConfigurationError: If no API key check is in place.
         """
-        run_result = self.mcp.run(  # type: ignore[func-returns-value]
-            transport="http", host=self.config.host, port=self.config.port
+        if self.mcp.auth is None:
+            raise ConfigurationError("The HTTP server does not start without a key.")
+        web_origins = security.cors_middleware(self.config)
+        await self.mcp.run_async(
+            transport="http",
+            host=self.config.host,
+            port=self.config.port,
+            path=_HTTP_PATH,
+            middleware=web_origins,
+            host_origin_protection=True,
+            allowed_hosts=self.config.allowed_hosts,
+            allowed_origins=self.config.cors_origins if web_origins else None,
+            show_banner=False,
         )
-        if inspect.isawaitable(run_result):
-            await run_result  # type: ignore[unreachable]
 
     async def stop(self) -> None:
         """Gracefully stop the server.
@@ -480,7 +534,6 @@ class SolidWorksMCPServer:
             "config": {
                 "deployment_mode": self.config.deployment_mode,
                 "adapter_type": self.config.adapter_type,
-                "security_level": self.config.security_level,
                 "platform": platform.system(),
             },
             "state": {
@@ -651,7 +704,8 @@ async def _run_with_config(config: SolidWorksMCPConfig) -> None:
     logger.info(f"Platform: {platform.system()}")
     logger.info(f"Python version: {sys.version}")
     logger.info(f"Deployment mode: {config.deployment_mode}")
-    logger.info(f"Security level: {config.security_level}")
+    for note in config.unknown_settings():
+        logger.warning(note)
     _warn_if_no_year(config)
 
     server = SolidWorksMCPServer(config)
@@ -669,15 +723,15 @@ def cli(
         "--mode",
         help="Deployment mode (local/remote/hybrid)",
     ),
-    host: str = typer.Option(
-        "localhost",
+    host: str | None = typer.Option(
+        None,
         "--host",
-        help="Server host for remote mode",
+        help="Server host for remote mode [default: 127.0.0.1]",
     ),
-    port: int = typer.Option(
-        8000,
+    port: int | None = typer.Option(
+        None,
         "--port",
-        help="Server port for remote mode",
+        help="Server port for remote mode [default: 8000]",
     ),
     debug: bool = typer.Option(
         False,
@@ -701,6 +755,8 @@ def cli(
     """Start the SolidWorks MCP server on stdio.
 
     Run "solidworks-mcp-python setup" to connect your MCP clients to it.
+
+    Remote mode serves HTTP at /mcp instead and needs SOLIDWORKS_MCP_API_KEY.
 
     \f
     Everything after the form feed above is left out of ``--help``.
@@ -730,7 +786,11 @@ def cli(
     if year:
         loaded_config.solidworks_year = year
 
-    asyncio.run(_run_with_config(loaded_config))
+    try:
+        asyncio.run(_run_with_config(loaded_config))
+    except ConfigurationError as exc:
+        # _run_server already logged what to change; a traceback would bury it.
+        raise typer.Exit(1) from exc
 
 
 async def main() -> None:
@@ -751,11 +811,9 @@ async def main() -> None:
         choices=["local", "remote", "hybrid"],
         default=None,
     )
+    parser.add_argument("--host", help="Server host for remote mode", default=None)
     parser.add_argument(
-        "--host", help="Server host for remote mode", default="localhost"
-    )
-    parser.add_argument(
-        "--port", help="Server port for remote mode", type=int, default=8000
+        "--port", help="Server port for remote mode", type=int, default=None
     )
     parser.add_argument("--debug", help="Enable debug mode", action="store_true")
     parser.add_argument(

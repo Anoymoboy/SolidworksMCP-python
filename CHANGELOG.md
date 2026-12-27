@@ -12,6 +12,426 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+The next five sections come from one health check of the whole project. Most
+fixes that touch SolidWorks were tried in SolidWorks 2025 SP5.
+
+### Security
+
+- `list_references` no longer contacts other computers named inside a CAD
+  file; such references are listed with `network_path`.
+
+- Running the tests no longer reads the developer's GitHub login. The smoke
+  tests that call a language model took it from `gh auth token` and sent it to
+  GitHub Models; they now run only with `GITHUB_API_KEY` or `GH_TOKEN` set.
+
+- Remote and hybrid mode need an API key, also on localhost. Set
+  `SOLIDWORKS_MCP_API_KEY` (16 characters or more) and send it as
+  `Authorization: Bearer <key>`; without one the server says how to set it and
+  stops. The server also checks the `Host` and `Origin` headers
+  (`SOLIDWORKS_MCP_ALLOWED_HOSTS`, `SOLIDWORKS_MCP_CORS_ORIGINS`) and limits
+  tool calls per minute and key (error type `rate_limited`).
+
+- The optional UI server answers only requests addressed to `127.0.0.1` or
+  `localhost`, and no longer lets pages on other localhost ports call it.
+  Before, a web page using DNS rebinding could drive it and read local text
+  files.
+
+- The UI server refuses a `session_id` or `namespace` that is not 1 to 64
+  letters, digits, dashes or underscores (HTTP 422). Before, a path in either
+  could overwrite a CAD or JSON file anywhere the user can write.
+
+- The UI server never sends `OPENAI_API_KEY` to a local or custom model
+  endpoint. Set `LOCAL_OPENAI_API_KEY` if that server needs a key.
+  `/api/ui/local-model/query` no longer returns the key in its response.
+
+- The UI request log records the names of the fields sent, not their values,
+  and tracebacks in every log no longer print variable values, which could
+  include keys and private paths.
+
+- Exported 3MF and AMF files are read back with `defusedxml`; a file with XML
+  entity declarations is refused.
+
+- Text you pass to the VBA generators (names, paths, property values) is
+  escaped, so a quote or a line break can no longer become code.
+
+- `scripts/run-ci-local.ps1` no longer passes your GitHub token into the
+  container.
+
+### Changed
+
+- `pack_and_go_assembly` never writes over one of the assembly's own files,
+  and its preview only pictures the packed assembly. The preview is now off
+  unless `export_preview` is set.
+
+- `import_model` and `import_dxf` refuse a `save_as` file that already exists
+  unless the new `overwrite` option is on.
+
+- The plane names `XY` and `XZ` were swapped. `XY` is now the Front plane,
+  `XZ` the Top plane and `YZ` the Right plane, in any capitalisation. Scripts
+  that relied on the old mapping need to swap them.
+
+- `create_drawing_view` and `add_drawing_view` apply `scale` (a ratio such as
+  "1:2" or a number such as 0.5) and return the scale read back from the view,
+  with new `scale_ratio` and `uses_sheet_scale` fields. Without `scale` the
+  view follows the sheet; the old default of 1.0 is gone.
+
+- `add_note` applies `font_size` and returns the size read back; without one
+  the note keeps the document's own text size (the old default was 12, and it
+  was never applied).
+
+- `add_note` no longer lists `leader_attachment`, which never did anything;
+  sending it is now an error that names the tools that attach to an edge.
+
+- The `ui` extra needs FastAPI 0.132 or newer, which refuses JSON bodies sent
+  without a JSON content type.
+
+- Releases are published on GitHub only; the PyPI and MCP registry steps and
+  `server.json` are gone.
+
+### Removed
+
+- The `security_level` setting and the settings for PDM, SQL, database, cache
+  folder, state file, audit log and worker processes. None of them did
+  anything. Every client can use every tool; the documentation now says so.
+
+- `scripts/install-windows.ps1`, which was broken and could damage VS Code's
+  `mcp.json`; use `install.ps1`.
+
+### Added
+
+- `SOLIDWORKS_MCP_ENABLE_MACRO_RECORDING=false`,
+  `SOLIDWORKS_MCP_ENABLE_DESIGN_TABLES=false` and
+  `SOLIDWORKS_MCP_ENABLE_ANALYSIS_TOOLS=false` leave the macro, design table,
+  or analysis, simulation and motion tools out. They were ignored before.
+
+- A reply names input fields the tool does not have, in `ignored_fields` and
+  `warning`, with the closest real name. A misspelled field used to give the
+  default result with plain success. Tools that take a free-form dictionary
+  are not covered.
+
+- `run_study` recovers when SOLIDWORKS' solver stops working in the middle of
+  a study. It used to wait forever. After 60 seconds without progress
+  (`SOLIDWORKS_MCP_SOLVER_STALL_SECONDS`; 0 turns it off) the solver program is
+  ended and the study started once more, with `solver_restarted` in the reply.
+  When SOLIDWORKS stops on a locked solver file and closes, the error says that
+  it is a known SOLIDWORKS fault and what to do next.
+
+- The server logs a warning for a `SOLIDWORKS_MCP_` variable it does not know.
+  List settings accept comma-separated values.
+
+### Fixed
+
+**Files and documents**
+
+- The live tests, the drain script of `dev-test-combined` and three tutorial
+  scripts closed every open document without saving, also your own. The tests
+  now close only what they opened; the scripts leave unsaved work open.
+
+- A part and an assembly with the same name are told apart. With file
+  extensions hidden SolidWorks titles both alike, so `activate_document`,
+  `close_model`, `open_model`, `export_image` and the sub-assembly mate tools
+  could act on the wrong one and report success. They now use the full path;
+  `activate_document` refuses a name that fits two open documents and lists
+  them.
+
+- Saving no longer reports success when SolidWorks refused it. `save_file`,
+  `save_part` and `save_assembly` check SolidWorks' own answer, and return the
+  new error type `save_failed` with the reason (read-only, locked and so on).
+
+- `close_model` with `save` on keeps the document open when it could not be
+  saved, or was never saved, instead of closing it and losing the work.
+
+- `save_as` honours `overwrite`: a file already there is refused unless it is
+  the document's own or `overwrite` is on. It also no longer closes another
+  open document that has unsaved changes.
+
+- Exports, `export_image`, `print_document` and `save_body_as_part` keep the
+  earlier file when the new one cannot be written, and say `replaced_existing`
+  when they replaced one.
+
+- SolidWorks' warning about low memory no longer blocks the server: it is
+  closed (as No) after 15 s like other unanswered dialogs. It was not
+  recognised, because SolidWorks keeps its main window enabled behind it.
+
+- `save_body_as_part` keeps the part active, so bodies can be saved one after
+  another. SolidWorks makes a new, unsaved assembly during the call and switched
+  to it, and every later call worked on that assembly.
+
+- Exports check the file extension first, so `export_step` can no longer write
+  over a `.sldprt`, and they fail when SolidWorks wrote nothing (for example a
+  DWG from a part).
+
+- `export_image` honours `orientation`, and refuses an unknown view or a
+  `model_path` that is not the active document instead of picturing something
+  else.
+
+- `batch_export` gives a part and an assembly with the same name a file each;
+  before, the second replaced the first. The new `renamed` field lists them.
+
+- `pack_and_go_assembly` and `list_references` report an error when SolidWorks
+  cannot read the references, instead of saying there are none.
+
+**Measuring**
+
+- `set_material` and `remove_material` work right after
+  `get_body_mass_properties`. SolidWorks ignored the change while the measured
+  body was still selected.
+
+- `set_dimension` reads the value back: a dimension that did not change
+  (driven by an equation or a design table, or a reference dimension) is now
+  an error that names the equation, instead of a success. The reply holds the
+  old value and the value read back.
+
+- `get_dimension` and `set_dimension` use degrees for an angle and a plain
+  number for a count of instances, also per configuration; before, an angle
+  was read and set as if it were millimetres. `list_model_dimensions` gives
+  each dimension's `type`.
+
+- `set_dimension` refuses a `units` value it does not apply (such as `in`)
+  instead of setting millimetres and echoing the unit back.
+
+- `get_material_properties`, `analyze_geometry` and the drawing analysis tools
+  always read the open document; answers up to a minute old could be returned
+  after a change.
+
+- `check_interference` refuses a component name the assembly does not have and
+  lists the names; before, it reported a clean result. A sub-assembly name
+  covers the parts inside it, case is ignored, and it says so when SolidWorks
+  does not describe every clash it found.
+
+- `sweep_mate` and `measure_clearance` count clashes with parts inside a
+  sub-assembly.
+
+- `edit_mate` checks that the new distance or angle took effect when no
+  `configurations` are given; a refused value is an error and the mate stays
+  as it was.
+
+- Moments of inertia are labelled kg·m² (the values always were), Ixz and Iyz
+  are no longer swapped, and values SolidWorks does not give are null instead
+  of zero.
+
+- `verify_model` can measure an assembly's volume where the mass-property call
+  used to fail, and no longer explains a wrong assembly mass as a missing
+  material.
+
+- `get_component_mass_properties` and `get_body_mass_properties` leave the
+  whole model selected for later mass readings, so that a mass override or STL
+  volume check does not measure only the last component or body.
+
+- `set_material` reports the library the part's material really comes from,
+  and is an error when the part kept a material of the same name from another
+  library.
+
+**Modeling**
+
+- `create_extrusion` refuses a thin wall whose `draft_angle` would taper it
+  away before the depth asked for; SolidWorks stopped the wall short and said
+  nothing.
+
+- `create_sketch` never opens on a different plane from the one you named. An
+  unknown or mistyped name is now an error that lists the document's planes;
+  before, the sketch silently went on another plane.
+
+- `construction: true` on `add_line`, `add_circle` and `add_rectangle` now
+  really makes construction geometry; before, it was ignored while the reply
+  said it was on.
+
+- `add_rectangle` returns `sides`, an ID for each of its four lines, so a side
+  can be dimensioned or constrained.
+
+- `add_sketch_dimension` is an error when SolidWorks refuses the value or
+  keeps another size; before, it reported the value you asked for.
+
+- `draft_angle` on `create_extrusion` and `create_cut_extrude` is no longer
+  ignored. The draft is read back, `draft_outward` says which way the walls
+  lean, and a feature built without its draft is removed and reported as an
+  error.
+
+- `create_cut_extrude` refuses an `end_condition` it cannot make and lists the
+  ones it can, instead of making a blind cut. It also refuses
+  `both_directions` with a blind cut, and reports the `end_condition` it used.
+
+- `create_revolve` on SolidWorks 2025 returns the real name of the new
+  feature, and is an error when nothing was built.
+
+- `create_revolve` with `thin_feature` needs a `thin_thickness`; without one
+  it used to build a solid.
+
+- `add_fillet` on SolidWorks 2025 and later returns the fillet's real name
+  (such as `Fillet1`), or null if it cannot be read, instead of always
+  `Fillet`.
+
+- `mirror_feature` and `pattern_circular` no longer report failure for a small
+  feature on a large part. When they really change nothing, the empty feature
+  is removed again.
+
+- `sketch_convert_entities` and `create_reference_point` find the face or edge
+  at the point you give even when another one is in front of it in the view.
+
+- `add_sketched_bend` and `add_jog` check that the fixed face they picked is
+  the one at your point, and ask for another view if it is hidden.
+
+- `pierce_point` on `add_structural_member` works for profiles with arcs, such
+  as pipe, rounded tube and angle. If a new member cannot be pierced, it is
+  removed instead of being left behind.
+
+**Drawings**
+
+- `crop_view` crops around the point you give. The circle was drawn in the
+  wrong coordinates and could land off the part while the reply said the view
+  was cropped.
+
+- `update_sheet_format` keeps the format file, with its border and title
+  block, of a custom-size sheet when only the scale or projection changes, and
+  returns an error if SolidWorks drops the format file.
+
+- Drawing dimensions are reported in mm or degrees whatever the document
+  units; an inch drawing used to report inches labelled mm. `text` still shows
+  what the drawing shows.
+
+- `add_gtol` and `insert_bom_table` refuse half a position or attachment
+  instead of ignoring it and placing the frame or table elsewhere.
+
+- `generate_drawing_package` returns an error when the model or the finished
+  drawing could not be saved, and names any other failed step in its message
+  and in `failed_steps`. `properties_written` lists only properties that were
+  written.
+
+- `generate_drawing_package` refuses a `drawing_number` (or a `revision` used
+  in the file name) that contains a folder, a drive or a character a file name
+  cannot hold, so its files always stay in `output_dir`.
+
+**Simulation**
+
+- `add_load` and `add_thermal_load` put the total you give on the faces,
+  however many there are. A force, a torque or heat power on two faces was
+  applied to each in full, so a study carried twice the load. The reply adds
+  `value_per_face`. Results from earlier studies with one such load on several
+  faces should be run again.
+
+- `run_study` meshes again when a hole or other feature only moved, and when
+  an assembly component moved or changed. Before, it compared only the part's
+  volume, body count and size, and could solve the old shape. The new reply
+  field `mesh_compared` is false when the mesh was made outside the session
+  and could not be checked.
+
+- `set_study_material` no longer removes mesh controls, beam or truss
+  settings, or fatigue events without saying so. When giving a study without
+  fixtures or loads its material would remove them, the call is refused and
+  nothing is changed. The reply says `study_recreated`.
+
+- `add_mesh_control` and `probe_study_results` check against the element size
+  the study was meshed with, not SOLIDWORKS' default size. A valid control on
+  a coarse mesh is no longer refused, and one larger than a fine mesh is no
+  longer accepted.
+
+- `probe_study_results` refuses thermal and fatigue studies, and points
+  SOLIDWORKS returns no value for. Before, it replied success with empty
+  values.
+
+- `create_motion_study` on an existing study keeps its gravity and refuses a
+  different one. Before, it could reply that gravity was off while the study
+  still had it, or add a second gravity.
+
+- Reading an `.xlsx` gauge table stops with a clear error when the workbook
+  expands to more than 20 MB.
+
+**Server**
+
+- Remote and hybrid mode (`--mode remote`) start again; they always failed
+  with "Already running asyncio in this thread". The address is
+  `http://<host>:<port>/mcp`.
+
+- `create_cut_extrude` accepts `reverse`, like `create_extrusion`; it was
+  ignored.
+
+- When the server closes a SolidWorks dialog during a call, the tool's reply
+  says so in `warning`. Before, the tool reported plain success.
+
+- If SolidWorks was still loading when the server started, or
+  `restart_solidworks` timed out, the next call that needs SolidWorks attaches
+  to it. Before, the server had to be restarted. It never starts SolidWorks by
+  itself for this.
+
+- The start-up log no longer says it continues with the mock adapter when
+  SolidWorks is not connected.
+
+- `execute_macro` refuses a text file named .swp or .swb instead of leaving
+  SolidWorks on a "Cannot open" dialog. `proc_name` is now a documented input.
+
+- `USE_MOCK_SOLIDWORKS=true` selects the mock adapter.
+
+- `SOLIDWORKS_MCP_HOST` and `SOLIDWORKS_MCP_PORT` are no longer replaced by
+  the defaults of `--host` and `--port`, and the `enable_circuit_breaker`,
+  `enable_connection_pooling`, `connection_pool_size` and
+  `enable_rate_limiting` settings are no longer overwritten by their aliases.
+  Environment variables now also apply on top of a JSON config file.
+
+- `SOLIDWORKS_MCP_ENABLE_DB_LOGGING=true` records each tool call and its
+  result, as documented.
+
+**Optional UI**
+
+- Saving a very short text in a UI session (assumptions `PLA`, goal `cup`)
+  returned an error and the session could not be loaded until the text was
+  replaced. Sessions stuck this way load again.
+
+- `dev-commands.ps1 dev-ui` starts the UI server again; its script path held a
+  stray carriage return.
+
+- `run-ui.ps1` stops only a UI server started from the same checkout, together
+  with its reload worker. Any other program on the port is reported and left
+  running, and `-DryRun` stops nothing.
+
+**Setup, VBA and docs**
+
+- The `generate_vba_*` tools now write valid VBA: no comments after a line
+  continuation, objects assigned with `Set`, and complete argument lists. They
+  are marked beta until the macros have been compiled in SolidWorks.
+
+- The `generate_vba_*` tools write every option they accept into the macro, or
+  refuse it and name the tool to use instead. Before, several options were
+  silently ignored.
+
+- `generate_vba_code` no longer hides errors with `On Error Resume Next`, and
+  its macro says that it is only a template and changed nothing.
+
+- `create_extrusion` refuses `direction: "cut"`, which used to add material,
+  and points to `create_cut_extrude`. The built-in help says the same.
+
+- `solidworks-mcp setup` no longer writes a client entry that would download
+  the original project's PyPI package. Run from uv's cache, it changes nothing
+  and points to `install.ps1`.
+
+- `solidworks-mcp setup` works when Claude Code was installed with npm
+  (`claude.cmd`), and gives the command to run by hand if Claude Code can't be
+  started.
+
+- The installation, quick start, Claude Code and VS Code guides and the
+  Spanish README install this repository with `install.ps1` instead of `uvx
+  solidworks-mcp-python`.
+
+- The tools overview no longer describes tools and read-only security profiles
+  that don't exist, and a test checks the tool names in the README and guides.
+
+- The logging guide gives the variable the server reads,
+  `SOLIDWORKS_MCP_DB_LOGGING`, and explains which run id to look up.
+
+- The packaged agent skill no longer sends agents to VBA for shells and face
+  mates, says that cuts can be patterned, and lists flow, heat transfer and
+  transient thermal as available.
+
+- The quick-start bracket example cuts its two holes and stops with an error
+  if a step fails; the U-joint tutorial's sketch axes have the right signs.
+
+- Mock-mode troubleshooting says to remove `--mock` instead of adding
+  `--real`, an option the server doesn't have.
+
+- Tool counts in the README and guides add up to the 381 registered tools.
+
+- The tool catalog has a section for each of the 381 tools (18 had none), with
+  the inputs each one really takes. A test keeps it so.
+
 ### Added
 
 - A bench vise demo: an agent builds eight parts (a cast body, a sliding

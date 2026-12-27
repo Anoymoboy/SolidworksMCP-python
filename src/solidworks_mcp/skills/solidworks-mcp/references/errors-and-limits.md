@@ -11,15 +11,22 @@ and a `hint`; some carry `data` with details. Act on `error_type`:
 | `no_active_sketch` | `create_sketch` first. |
 | `wrong_document_type` | The active document is the wrong kind (a drawing tool on a part); switch with `activate_document`. |
 | `not_found` | A name or path is wrong. List what exists (`list_features`, `list_components`, `list_drawing_views`, `list_open_documents`) and retry with the exact name. |
+| `save_failed` | Nothing was written; the document is still open with its changes. Read-only, locked or never-saved file: `save_as` with a new `file_path`. Another open document at that path: save or close it first. |
 | `feature_not_built` | SolidWorks accepted the call but built nothing: the sketch isn't closed, the cut misses the body, the depth is wrong. Change the input, don't repeat the call. |
 | `not_supported` | The tool can't run yet. Use the one its description names. |
 | `circuit_open` | Calls are paused after repeated failures. Fix the cause (for example, close and draw the sketch again), then call `reset_circuit_breaker` with the operation, or wait out the timeout, and retry. |
 | `solidworks_unavailable` | SolidWorks closed or crashed. Tell the user; they restart it. |
 | `dialog_closed` | SolidWorks asked a question only a person can answer and the server closed the dialog. Check the model (`rebuild_model`, `list_features`), then avoid the option that brings up the dialog or ask the user to do that step. |
+| `rate_limited` | Too many calls in a minute over HTTP. The tool did not run; wait a minute, then repeat the call. |
 | `com_member_not_found`, `com_type_mismatch`, `com_wrong_thread` | A server problem, not a modelling one. Stop and tell the user the tool, the arguments and the message. |
 
 Don't retry the same call unchanged: if it failed once with the same input,
 it will again.
+
+Read `warning` on a success too. It names input fields the tool does not
+have (also listed in `ignored_fields`), so the default was used instead, and
+SolidWorks dialogs the server closed during the call, so the step may be
+undone or half done.
 
 ## Recovering
 
@@ -50,14 +57,12 @@ checks (`check_drawing_standards`, `check_drawing_compliance`,
 | `create_sketch` echoes a `sketch_name` you pass instead of SolidWorks' name. | Don't pass `sketch_name`; use the name in the reply. |
 | `add_hole` offers ISO sizes only, and only the ends checked live: simple through or blind, counterbore and countersink through, tapped blind. | For ANSI sizes or a blind counterbore, sketch the profile and `create_revolve` a cut, or use VBA. |
 | `split_body` splits with a reference plane only. | Make a plane with `create_reference_plane` where the cut goes. |
-| `create_drawing_view` ignores `scale`, and a new drawing is 2:1. | Place the views, then `update_sheet_format` (or `set_sheet_scale`) with the scale; the views follow. |
+| A new drawing is 2:1, and a view placed without `scale` follows it. | Place the views, then `update_sheet_format` (or `set_sheet_scale`) with the scale; the views follow. |
 | `add_dimension` and `add_hole_callout` can't pick edges in a detail view. | Dimension the feature in the detail's parent view. |
 | `create_part` ignores `material`; `create_assembly` ignores `components`; `create_drawing` ignores `model_path` and `sheet_format`. | `set_material` after the first feature; `insert_component` for each part; `create_drawing_view` or `generate_drawing_package` for views. |
 | `create_technical_drawing` ignores its template, sheet size, title and output path. | `generate_drawing_package` for a complete drawing. |
 | `delete_feature`'s message may not mention the dependents it also removed. | `list_features` afterwards. |
-| `save_as` replaces an existing file whatever `overwrite` says. | `save_part` or `save_assembly`, which refuse an existing file unless `overwrite` is on. |
 | The `export_*` file tools take the format from the file extension; `format_type` is optional and `options` is ignored. | Name the file with the right extension. |
-| `calculate_mass_properties` labels moments of inertia kg·mm², but they are kg·m². | Read them as kg·m². |
 | `check_interference` ignores `include_hidden`. | Show the components you want checked. |
 | `execute_macro` runs a macro once, whatever `repeat_count` says, and runs only binary `.swp` files. | Call it again for a repeat. |
 | `add_mate` can't mate edges or vertices, only planes, axes and faces. | Mate the faces that meet at the edge. |

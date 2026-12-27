@@ -240,6 +240,11 @@ on a frequency or buckling study.
 Apply a library material to the study's bodies and to the part. The reply gives
 `elastic_modulus_mpa`, `poisson_ratio` and `yield_strength_mpa` from the library.
 
+Use it right after `create_study`. On a part, a study without fixtures or loads
+is made again to take the material (`study_recreated: true`). When that would
+remove mesh controls, beam settings or fatigue events, the call is refused and
+nothing is changed: create a new study, set its material, then add them.
+
 | Parameter | Type | Required | Default | Description |
 |-----------|------|----------|---------|-------------|
 | `material_name` | `str` | ✅ | — | Exact library name (see `list_available_materials`) |
@@ -417,7 +422,9 @@ and motors.
 
 A Motion Analysis study of `duration_s` seconds, with `gravity` along an
 assembly axis (`-y` by default, null for none). A study of the same name is
-reused.
+reused, with its motors, springs and gravity: only the type and duration change,
+and gravity is added when it has none. Asking for another gravity than it has
+(or for none) is an error; use a new study name for that.
 
 ```json
 {"name": "Spin", "duration_s": 1.0, "gravity": "-y"}
@@ -764,7 +771,9 @@ study's global element size; `ratio` (1.1 to 3, default 1.5) is how fast the
 elements grow away from the control. The reply reads back the control's
 `name`, `element_size_mm`, `ratio` and `entity_count`. The next `mesh_study`
 applies it and lists it under `mesh_controls`; on a study that is already
-meshed, call `mesh_study` again before `run_study`.
+meshed, call `mesh_study` again before `run_study`, with the same
+`element_size_mm` if you gave one. The global size is the one `mesh_study` was
+given, or SOLIDWORKS' default when it had none (or meshed in another session).
 
 ```json
 {"faces": [[4.0, 0.0, 2.5]], "element_size_mm": 0.5}
@@ -776,11 +785,20 @@ meshed, call `mesh_study` again before `run_study`.
 
 Solve the study. It refuses a study without a material or a fixture, and a
 static or buckling study without a load (a frequency study needs none). It meshes with the defaults first when there is no mesh
-(`meshed_with_defaults: true`), and again when the part has changed since
+(`meshed_with_defaults: true`), and again when the model has changed since
 the mesh was made (`remeshed_for_new_geometry: true`), so a study can be
 run again after each design change. A mesh made again keeps the quality,
 size and mesher `mesh_study` last set (`mesh_settings_kept: true`). The
-reply also has `adaptive`.
+reply also has `adaptive`, and `solver_restarted: true` when SOLIDWORKS' solver
+stopped working partway and the server started the study again.
+
+What is compared is every solid body's volume, area, centre of mass and
+inertia, and on an assembly each component's position too, so a hole that only
+moved counts. A change that keeps all of these is not seen, such as a bolt
+circle turned on a round flange: call `mesh_study` before `run_study` then.
+Do so too when the reply says `mesh_compared: false`: the mesh was made outside
+this session, so there is nothing to compare it with. (`null` on a fatigue
+study, which has no mesh of its own.)
 
 | Parameter | Type | Required | Default | Description |
 |-----------|------|----------|---------|-------------|
@@ -862,8 +880,9 @@ part a point is looked up on its nearest face, so only that face's nodes are
 read (a point inside a body falls back to the whole body). Probe
 on a surface rather than inside a body, away from fixtures and sharp
 re-entrant corners, where stress depends on the mesh, and add a mesh control
-where a value at one place matters. A frequency or buckling study, or one
-without results, is refused.
+where a value at one place matters. Only a static study with results is read;
+any other type is refused (use `get_study_results`), and so is a point
+SOLIDWORKS returns no value for.
 
 ```json
 {"points": [[50.0, 5.0, 0.0], [100.0, 0.0, 0.0]]}

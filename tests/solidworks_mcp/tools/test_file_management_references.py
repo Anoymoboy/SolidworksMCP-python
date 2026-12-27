@@ -97,3 +97,22 @@ async def test_batch_and_silent_save(
         {"save_references": True, "file_path": str(tmp_path / "copy.sldasm")}
     )
     assert result["saved_documents"] == [result["file_path"]]
+
+
+@pytest.mark.asyncio
+async def test_a_network_path_is_listed_but_not_looked_up(
+    mcp_server: Any, mock_adapter: Any, mock_config: Any, tmp_path: Path
+) -> None:
+    await register_file_management_tools(mcp_server, mock_adapter, mock_config)
+    tools: dict[str, Any] = {t.name: t.fn for t in await mcp_server.list_tools()}
+    asm = tmp_path / "asm.SLDASM"
+    asm.write_text("x")
+    remote = "\\\\attacker.example\\s\\part.SLDPRT"
+    mock_adapter._mock_references[str(asm)] = [remote]
+
+    listed = await tools["list_references"]({"document_path": str(asm)})
+
+    assert listed["message"] == (
+        "1 reference(s), 0 missing; 1 on another computer, not looked up"
+    )
+    assert listed["data"]["references"][0]["missing"] is None

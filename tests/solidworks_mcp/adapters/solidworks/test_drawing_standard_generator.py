@@ -457,6 +457,7 @@ async def test_a_part_becomes_a_complete_a3_drawing(files) -> None:
     ]
     assert data["properties_written"]["drawing"]["DrawnBy"] == "J. Smith"
     assert all(step["status"] == "success" for step in data["steps"])
+    assert data["failed_steps"] == []
     assert [s["step"] for s in data["steps"] if s["step"].startswith("build_")] == [
         "build_sheet",
         "build_views",
@@ -656,6 +657,77 @@ async def test_model_properties_are_written_and_saved(files) -> None:
 
 
 @pytest.mark.asyncio
+async def test_failed_properties_are_named_and_not_reported_written(files) -> None:
+    adapter = _adapter(files, set_custom_property=_error("locked"))
+
+    result = await adapter.create_standard_drawing(files.part)
+
+    assert result.is_success, result.error
+    assert result.data["failed_steps"][:3] == [
+        "model_property:Description",
+        "model_property:Material",
+        "model_property:Weight",
+    ]
+    assert result.data["properties_written"] == {"model": {}, "drawing": {}}
+
+
+@pytest.mark.asyncio
+async def test_a_model_that_is_not_saved_is_an_error(files) -> None:
+    adapter = _adapter(files, **{"save_file:model": _error("read-only")})
+
+    result = await adapter.create_standard_drawing(files.part)
+
+    assert not result.is_success
+    assert result.error.endswith(
+        "but SolidWorks did not save the model with its title-block properties: "
+        "read-only"
+    )
+    assert result.data["failed_steps"] == ["save_model"]
+    assert result.data["drawing_path"].endswith("MOUNTING-PLATE-RevA-01.SLDDRW")
+
+
+@pytest.mark.asyncio
+async def test_a_second_save_that_fails_is_an_error(files, monkeypatch) -> None:
+    adapter = _adapter(files)
+    saves = iter([OK, OK, _error("disk full")])  # the model, the drawing, again
+
+    async def save_file(file_path=None):
+        return next(saves)
+
+    monkeypatch.setattr(adapter, "save_file", save_file)
+    result = await adapter.create_standard_drawing(files.part)
+
+    assert not result.is_success
+    assert "did not save the drawing with its fitted title block: disk full" in (
+        result.error
+    )
+    assert result.data["failed_steps"] == ["save_drawing_again"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "names",
+    [
+        {"drawing_number": "..\\Released\\BRKT-100"},
+        {"drawing_number": "C:\\Released\\BRKT-100"},
+        {"drawing_number": "12/345"},
+        {"drawing_number": ".."},
+        {"revision": "A/../../B"},
+    ],
+)
+async def test_the_files_stay_in_the_output_folder(files, names) -> None:
+    adapter = _adapter(files)
+
+    result = await adapter.create_standard_drawing(
+        files.part, output_dir=str(files.out), **names
+    )
+
+    assert "can't name the drawing file" in (result.error or "")
+    assert adapter.calls == [] and adapter.operations == []
+    assert not files.out.exists()
+
+
+@pytest.mark.asyncio
 async def test_an_assembly_without_model_properties_or_isometric(files) -> None:
     adapter = _adapter(files)
 
@@ -711,7 +783,7 @@ async def test_an_open_copy_of_the_model_is_used(files) -> None:
     await adapter.create_standard_drawing(files.part)
 
     assert not any(c[0] == "open_model" for c in adapter.calls)
-    assert adapter.swApp.activated == ["Plate"]
+    assert adapter.swApp.activated == [files.part]  # by path: titles can repeat
 
 
 @pytest.mark.asyncio
@@ -725,13 +797,13 @@ async def test_an_open_file_with_another_path_is_not_used(files) -> None:
 
 
 @pytest.mark.asyncio
-async def test_an_untitled_open_copy_is_used_without_activating(files) -> None:
+async def test_an_untitled_open_copy_is_activated_by_its_path(files) -> None:
     doc = SimpleNamespace(GetPathName=lambda: files.part, GetTitle=lambda: "")
     adapter = _adapter(files, open_doc=doc)
 
     await adapter.create_standard_drawing(files.part)
 
-    assert adapter.swApp.activated == []
+    assert adapter.swApp.activated == [files.part]
 
 
 @pytest.mark.asyncio

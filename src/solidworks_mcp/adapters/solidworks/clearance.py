@@ -7,7 +7,7 @@ from itertools import combinations
 from typing import Any
 
 from ..base import AdapterResult, AdapterResultStatus
-from .component_mass import pick
+from .component_mass import pick, within
 from .mates import unknown_mate
 from .simulation import _invalid
 
@@ -73,7 +73,11 @@ async def measure(adapter: Any, a: str, b: str | list[str]) -> Any:
         gaps = []
         for name in targets:
             second, right = adapter._component_named(name)
-            if any(first in pair and second in pair for pair in overlaps):
+            if any(
+                any(within(n, [first]) for n in pair)
+                and any(within(n, [second]) for n in pair)
+                for pair in overlaps
+            ):
                 # A volume intersection has no unique pair of surface points.
                 gaps.append(_gap(first, second, 0, None, None))
                 continue
@@ -164,7 +168,10 @@ def mock_interference(adapter: Any, options: dict[str, Any]) -> Any:
             else _box_overlap(centers, a, b)
         )
     ]
-    wanted = set(options.get("components") or [])
+    try:
+        wanted = set(pick(list(centers), options.get("components") or []))
+    except LookupError as exc:
+        return _invalid(str(exc))
     hits = [hit for hit in hits if not wanted or wanted.intersection(hit["components"])]
     return AdapterResult(
         status=AdapterResultStatus.SUCCESS,
@@ -274,7 +281,7 @@ async def sweep(
             hits = [
                 pair
                 for pair in await _contacts(adapter, count_contact)
-                if components is None or set(pair) <= scope
+                if components is None or all(within(n, scope) for n in pair)
             ]
             gaps = [_data(await adapter.measure_clearance(a, b)) for a, b in pairs]
             for gap in gaps:
@@ -284,7 +291,8 @@ async def sweep(
                 hits
                 or count_contact
                 and any(
-                    g["touching_or_overlapping"] and set(g["components"]) <= scope
+                    g["touching_or_overlapping"]
+                    and all(within(n, scope) for n in g["components"])
                     for g in gaps
                 )
             ):

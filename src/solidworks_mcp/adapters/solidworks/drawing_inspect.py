@@ -163,7 +163,7 @@ def report(found: list[dict[str, Any]], checked: dict[str, int]) -> dict[str, An
 
 
 def model_dimensions(adapter: Any, doc: Any) -> list[dict[str, Any]]:
-    """A model's dimensions (``name`` without the document, ``value`` in its units)."""
+    """A model's dimensions: ``name`` without the document, ``value`` in mm or degrees."""
     from .com_utils import flag
     from .documentation import _strip_document_suffix
     from .io import _sw_type_info

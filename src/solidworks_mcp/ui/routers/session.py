@@ -6,11 +6,12 @@ workflow selection, notes, context save/load, family accept, and manual-sync rec
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Annotated, Any
 
 from fastapi import APIRouter, Query
 from pydantic import BaseModel
 
+from ..schemas import SafeIdentifier
 from ..services import (
     DEFAULT_API_ORIGIN,
     DEFAULT_SESSION_ID,
@@ -38,7 +39,7 @@ router = APIRouter()
 class SessionRequest(BaseModel):
     """Base request payload containing session scope."""
 
-    session_id: str = DEFAULT_SESSION_ID
+    session_id: SafeIdentifier = DEFAULT_SESSION_ID
 
 
 class GoalRequest(SessionRequest):
@@ -93,14 +94,16 @@ class ContextLoadRequest(SessionRequest):
 
 
 @router.get("/api/ui/state")
-async def get_state(session_id: str = Query(DEFAULT_SESSION_ID)) -> dict[str, Any]:
+async def get_state(
+    session_id: Annotated[SafeIdentifier, Query()] = DEFAULT_SESSION_ID,
+) -> dict[str, Any]:
     """Hydrate UI state from active session database."""
     return build_dashboard_state(session_id, api_origin=DEFAULT_API_ORIGIN)
 
 
 @router.get("/api/ui/debug/session")
 async def get_debug_session(
-    session_id: str = Query(DEFAULT_SESSION_ID),
+    session_id: Annotated[SafeIdentifier, Query()] = DEFAULT_SESSION_ID,
 ) -> dict[str, Any]:
     """Return a verbose debug snapshot for the active UI session."""
     return build_dashboard_trace_payload(session_id, api_origin=DEFAULT_API_ORIGIN)

@@ -27,11 +27,13 @@ The files are `SKILL.md` and four references in
 
 ## Installing it
 
+From your clone of this repository:
+
 ```powershell
-uvx solidworks-mcp-python skill install            # ~/.claude/skills/solidworks-mcp
-uvx solidworks-mcp-python skill install --project  # .claude/skills in this folder
-uvx solidworks-mcp-python skill install --dir C:\path\to\skills  # another agent
-uvx solidworks-mcp-python skill install --dry-run  # show, write nothing
+.\.venv\Scripts\solidworks-mcp.exe skill install            # ~/.claude/skills/solidworks-mcp
+.\.venv\Scripts\solidworks-mcp.exe skill install --project  # .claude/skills in this folder
+.\.venv\Scripts\solidworks-mcp.exe skill install --dir C:\path\to\skills  # another agent
+.\.venv\Scripts\solidworks-mcp.exe skill install --dry-run  # show, write nothing
 ```
 
 The command copies the packaged files into `<folder>/solidworks-mcp/`,

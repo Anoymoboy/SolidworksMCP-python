@@ -131,7 +131,10 @@ class SaveAsInput(CompatInput):
     format_type: str = Field(
         default="solidworks", description="File format (solidworks, step, iges, etc.)"
     )
-    overwrite: bool = Field(default=False, description="Overwrite existing file")
+    overwrite: bool = Field(
+        default=False,
+        description="Replace a file already at file_path; without it that is refused",
+    )
 
 
 class FileOperationInput(CompatInput):
@@ -229,6 +232,9 @@ class ImportModelInput(CompatInput):
         default=None,
         description="Save the import as this .sldprt (or .sldasm for an assembly)",
     )
+    overwrite: bool = Field(
+        default=False, description="Let save_as replace a file already there"
+    )
 
     def model_post_init(self, __context: Any) -> None:
         checked = _mi.checked_paths(self.file_path, self.save_as)
@@ -250,6 +256,9 @@ class ImportDxfInput(CompatInput):
     )
     save_as: str | None = Field(
         default=None, description="Save the new part as this .sldprt"
+    )
+    overwrite: bool = Field(
+        default=False, description="Let save_as replace a file already there"
     )
 
     def model_post_init(self, __context: Any) -> None:
@@ -404,8 +413,9 @@ class PackAndGoInput(CompatInput):
         description="Directory where the assembly and all referenced parts will be copied"
     )
     export_preview: bool = Field(
-        default=True,
-        description="Export an isometric PNG preview next to the copied files",
+        default=False,
+        description="Export an isometric PNG preview next to the copied files; "
+        "source_path must be the active document",
     )
     overwrite: bool = Field(
         default=False,
@@ -664,6 +674,24 @@ async def register_file_management_tools(
 
         return str(target)
 
+    def _refuse_existing(target: str | None, overwrite: bool) -> None:
+        """Refuse a target that holds a file, unless ``overwrite`` is on."""
+        if target and not overwrite and os.path.exists(target):
+            raise InvalidInputError(
+                f"File already exists and overwrite=False: {target}. "
+                "Set overwrite=True to replace it."
+            )
+
+    async def _is_active(path: str | Path) -> bool:
+        """Whether ``path`` is the active document's own file."""
+        info = await adapter.get_model_info()
+        own = (info.data or {}).get("path") if info.is_success else None
+        return bool(
+            own
+            and os.path.normcase(os.path.abspath(own))
+            == os.path.normcase(os.path.abspath(path))
+        )
+
     def _get_attr_or_call(obj: Any, name: str, default: Any = None) -> Any:
         """Read COM values that may be exposed as either properties or methods."""
         candidate = getattr(obj, name, None)
@@ -855,18 +883,22 @@ async def register_file_management_tools(
         For a SolidWorks format (solidworks, sldprt, sldasm, slddrw) it saves a copy
         like File > Save As; any other `format_type` is passed to the exporter. For one
         known format with its options, prefer `export_step`, `export_stl` and the other
-        `export_*` tools. Needs: an open, active document. Changes: writes the file,
-        replacing one already at `file_path` (`overwrite` is not checked). Returns:
-        `file_path` and `format`.
+        `export_*` tools. Needs: an open, active document. Changes: writes the file. A
+        file already at `file_path` is refused unless it is the document's own or
+        `overwrite` is on. Returns: `file_path` and `format`.
 
         Args:
             input_data: The target. `file_path` is required; `format_type` defaults
-                to "solidworks", and `overwrite` is not used yet.
+                to "solidworks" and `overwrite` to off.
 
         Returns:
             dict[str, Any]: The path written.
         """
         input_data = _coerce_input(SaveAsInput, input_data)
+        if not input_data.overwrite and os.path.exists(input_data.file_path):
+            # Its own file is the one it may always write.
+            own = await _is_active(input_data.file_path)
+            _refuse_existing(input_data.file_path, overwrite=own)
         format_type = MODEL_EXTENSIONS.get(
             Path(input_data.file_path).suffix.lower(), input_data.format_type
         )
@@ -1278,7 +1310,8 @@ async def register_file_management_tools(
         read back so you can check it: measure it, add features, or save it
         with `save_as` and insert it into an assembly. Needs: the file on
         disk. Changes: opens a new document (and writes `save_as` when
-        given). Returns: `data` with `document_type`, `format`, `title`,
+        given; a file already there is refused unless `overwrite` is on).
+        Returns: `data` with `document_type`, `format`, `title`,
         `solid_bodies`, `surface_bodies`, `volume_mm3`, `bounding_box_mm`,
         `errors`, `warnings`, `problems` and `saved_as`. For parts, `body_names`
         lists solids first, followed by sheets. Body indexes start at one.
@@ -1290,6 +1323,7 @@ async def register_file_management_tools(
             dict[str, Any]: The imported model, read back.
         """
         input_data = _coerce_input(ImportModelInput, input_data)
+        _refuse_existing(input_data.save_as, input_data.overwrite)
         require_capability(
             adapter,
             "import_model",
@@ -1321,18 +1355,20 @@ async def register_file_management_tools(
         unsaved part active beforehand (from `create_part`) is closed and its
         name given to the import (`replaced_part`); its units are not kept.
         Needs: the file on disk. Changes: opens a new part (and writes
-        `save_as` when given). Returns: `data` with `sketch`, `segments`
+        `save_as` when given; a file already there is refused unless
+        `overwrite` is on). Returns: `data` with `sketch`, `segments`
         (counts by kind), `segment_count`, `size_mm` (width, height),
         `title`, `replaced_part` and `saved_as`.
 
         Args:
-            input_data: `file_path` is required; `unit` and `save_as`
-                optional.
+            input_data: `file_path` is required; `unit`, `save_as` and
+                `overwrite` optional.
 
         Returns:
             dict[str, Any]: The imported sketch, read back.
         """
         input_data = _coerce_input(ImportDxfInput, input_data)
+        _refuse_existing(input_data.save_as, input_data.overwrite)
         require_capability(
             adapter,
             "import_dxf",
@@ -1358,8 +1394,11 @@ async def register_file_management_tools(
 
         Use it before opening a moved or copied assembly, or to find broken
         references; `replace_reference` repoints one. Works on a closed
-        file. Needs: the file on disk. Read-only. Returns: `data` with
-        `references` (`name`, `path`, `missing`), `count` and `missing`.
+        file. A reference on another computer's network share is listed
+        with `network_path` true and `missing` null: looking for it would
+        contact the computer the file names. Needs: the file on disk.
+        Read-only. Returns: `data` with `references` (`name`, `path`,
+        `missing`), `count` and `missing`.
 
         Args:
             input_data: `document_path` is required; `all_levels` is optional.
@@ -1379,10 +1418,12 @@ async def register_file_management_tools(
         require_success(result, context="Failed to list the references")
         data = result.data or {}
         missing = data.get("missing") or []
+        remote = sum(1 for r in data.get("references") or [] if r.get("network_path"))
         return {
             "status": "success",
             "message": f"{data.get('count')} reference(s), {len(missing)} missing"
-            + (f": {', '.join(missing)}" if missing else ""),
+            + (f": {', '.join(missing)}" if missing else "")
+            + (f"; {remote} on another computer, not looked up" if remote else ""),
             "data": data,
             "execution_time": result.execution_time,
         }
@@ -1653,11 +1694,13 @@ async def register_file_management_tools(
         when a file is missing. Two files with the same name get `_2`, `_3`
         (listed in `renamed`). Every copy's references are read back and must be
         files in the folder. It refuses a folder that already has files unless
-        `overwrite` is on, and can add an isometric PNG preview. Needs: the .sldasm
-        on disk. Changes: writes the copies into `target_dir`, creating it if
+        `overwrite` is on, and always one that holds the originals. It can add an
+        isometric PNG preview when the assembly is the active document. Needs: the
+        .sldasm on disk. Changes: writes the copies into `target_dir`, creating it if
         needed; the originals are unchanged. Returns: `source_assembly`,
         `target_dir`, `source_files`, `copied_files`, `renamed`, `relinked`,
-        `references_checked` and, with a preview, `preview_image`.
+        `references_checked` and, with a preview, `preview_image` (null, with the
+        reason in `preview_note`, when none was made).
 
         Args:
             input_data: The copy. `source_path` (a .sldasm) and `target_dir` are
@@ -1704,7 +1747,13 @@ async def register_file_management_tools(
             **result.data,
         }
 
-        if input_data.export_preview:
+        if input_data.export_preview and not await _is_active(source):
+            report["preview_image"] = None
+            report["preview_note"] = (
+                f"No preview: {source} is not the active document. Open it "
+                "(open_model), then use export_image."
+            )
+        elif input_data.export_preview:
             preview_path = out_dir / "assembly_preview.png"
             img_result = await adapter.export_image(
                 {
@@ -1718,6 +1767,8 @@ async def register_file_management_tools(
             report["preview_image"] = (
                 str(preview_path) if img_result.is_success else None
             )
+            if not img_result.is_success:
+                report["preview_note"] = f"No preview: {img_result.error}"
 
         return report
 
@@ -1904,9 +1955,12 @@ async def register_file_management_tools(
 
         Use it to split a multibody part into parts, e.g. after `create_extrusion`
         without merging. Needs: an open, active part with the named body and an existing
-        target folder. Changes: adds a Save Bodies feature to the part and writes the
-        new .sldprt. Returns: `data` with `body`, `file_path`, `feature` and
-        `solid_bodies` (every body name, to correct a wrong one).
+        target folder. Changes: adds a Save Bodies feature to the part (the body is then
+        named after it: `feature` in the reply) and writes the new .sldprt, replacing
+        one already there (kept if nothing is written); the part stays active, so the
+        next body can follow. Returns: `data` with `body`, `file_path`, `feature`,
+        `solid_bodies` (every body name, to correct a wrong one) and, when a file was
+        replaced, `replaced_existing`.
 
         Args:
             input_data: The body. `body_name` and `file_path` (a .sldprt) are

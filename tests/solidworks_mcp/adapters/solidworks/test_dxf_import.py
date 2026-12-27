@@ -322,3 +322,23 @@ def test_only_an_empty_unsaved_part_counts() -> None:
     ]
     assert [dx.empty_new_part(adapter, doc) for doc in kept] == [None] * len(kept)
     assert dx.empty_new_part(adapter, _NewPart()) == "Bracket"
+
+
+@pytest.mark.asyncio
+async def test_a_failed_save_keeps_the_part_already_there(
+    dxf: dict[str, Any], tmp_path: Any
+) -> None:
+    target = tmp_path / "mine.sldprt"
+    target.write_bytes(b"mine")
+    doc = _Doc()
+
+    def broken_save(path: str) -> bool:
+        target.write_bytes(b"half")
+        return False
+
+    doc.SaveAs = broken_save
+
+    failed = await _Adapter(_App(doc=doc)).import_dxf(dxf["path"], "mm", str(target))
+
+    assert "did not save the import" in (failed.error or "")
+    assert target.read_bytes() == b"mine"

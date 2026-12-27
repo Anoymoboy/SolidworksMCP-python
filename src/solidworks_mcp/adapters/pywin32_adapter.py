@@ -110,10 +110,17 @@ from .solidworks import (
     bitmap,
 )
 from .solidworks.app_preferences import AppPreferencesMixin
-from .solidworks.dialog_watch import DialogWatch
+from .solidworks.com_utils import open_name
+from .solidworks.dialog_watch import DialogWatch, note_closed_dialog
 from .solidworks.dialog_watch import timeout_seconds as dialog_timeout_seconds
 from .solidworks.features import _null_callout, _select_feature_by_name
 from .solidworks.io import _byref_int
+from .solidworks.output_files import (
+    checked_extension,
+    has_content,
+    replacing,
+    save_error,
+)
 from .solidworks.session_restart import solidworks_running as _solidworks_running
 
 try:
@@ -601,7 +608,8 @@ class _ComSessionCoordinator:
         5. Suppress interactive dialogs for automation.
 
         On any failure the adapter state is cleaned up (``swApp`` set to
-        ``None``, COM apartment uninitialised) before re-raising.
+        ``None``, COM apartment uninitialised) before re-raising, and the next
+        operation on this thread tries once to attach to a running SolidWorks.
 
         Raises:
             SolidWorksMCPError: Wraps any underlying COM or timeout error.
@@ -615,8 +623,10 @@ class _ComSessionCoordinator:
             await self.wait_for_server_ready(app)
             app.Visible = not _headless_requested()
             self.set_automation_preferences(app, interactive=False)
+            self._adapter._reattach_thread_id = None
         except Exception as exc:
             self._adapter.swApp = None
+            self._adapter._reattach_thread_id = threading.get_ident()
             self.uninitialize_com_apartment()
             raise SolidWorksMCPError(f"Failed to connect to SolidWorks: {exc}") from exc
 
@@ -644,6 +654,7 @@ class _ComSessionCoordinator:
             self._adapter.currentSketchManager = None
             self._adapter._reset_sketch_entity_registry()
             self._adapter.swApp = None
+            self._adapter._reattach_thread_id = None
         finally:
             self.uninitialize_com_apartment()
 
@@ -2125,6 +2136,9 @@ class PyWin32Adapter(
         self._com_initialized = False
         # Thread that initialised the COM apartment (see _handle_com_operation).
         self._com_thread_id: int | None = None
+        # Set while SolidWorks is lost: the thread that may attach to it again
+        # (see _reattach_lost_session).
+        self._reattach_thread_id: int | None = None
 
         # COM constants (equivalent to SolidWorks API constants)
         self.constants = {
@@ -2243,7 +2257,26 @@ class PyWin32Adapter(
                                 await adapter.connect()
                             ```
         """
-        return self.swApp is not None
+        return self.swApp is not None or self._reattach_lost_session()
+
+    def _reattach_lost_session(self) -> bool:
+        """Attach to a running SolidWorks after a failed connect or restart.
+
+        One try, on the thread COM belongs to, and only to a SolidWorks that
+        already runs: it never starts one. Does nothing before the first
+        ``connect()`` or after ``disconnect()``.
+
+        Returns:
+            bool: True when a live SolidWorks was bound.
+        """
+        if self._reattach_thread_id != threading.get_ident():
+            return False
+        self._session_coordinator.initialize_com_apartment()
+        if not self._session_coordinator.reattach():
+            return False
+        self._reattach_thread_id = None
+        logger.info("Attached to the running SolidWorks")
+        return True
 
     async def health_check(self) -> AdapterHealth:
         """Get adapter health status.
@@ -2337,6 +2370,16 @@ class PyWin32Adapter(
                 ),
                 execution_time=0.0,
             )
+        if (
+            self.swApp is None
+            and self._reattach_thread_id is not None
+            and not self.is_connected()
+        ):
+            return AdapterResult(
+                status=AdapterResultStatus.ERROR,
+                error="Not connected to SolidWorks",
+                execution_time=0.0,
+            )
         start_time = time.time()
         watch = self._dialog_watch()
 
@@ -2346,7 +2389,7 @@ class PyWin32Adapter(
             )
             execution_time = time.time() - start_time
             self.update_metrics(execution_time, True)
-            note = watch.report(operation_name) if watch else ""
+            note = self._dialog_report(watch, operation_name)
             if note:
                 logger.warning(note)
             return AdapterResult(
@@ -2364,8 +2407,8 @@ class PyWin32Adapter(
             # with no way to see where it came from.
             logger.exception("COM operation {} failed", operation_name)
             error = f"COM error in {operation_name}: {e}"
-            if watch and watch.closed:
-                error += " " + watch.report(operation_name)
+            if note := self._dialog_report(watch, operation_name):
+                error += " " + note
             if _com_hresult(e) in _DISCONNECT_HRESULTS:
                 error += " " + self._recover_from_disconnect()
             return AdapterResult(
@@ -2383,8 +2426,8 @@ class PyWin32Adapter(
             else:
                 logger.exception("Operation {} failed", operation_name)
             error = f"Error in {operation_name}: {e}"
-            if watch and watch.closed:
-                error += " " + watch.report(operation_name)
+            if note := self._dialog_report(watch, operation_name):
+                error += " " + note
             # A crash mid-call is often swallowed by an ``_attempt`` and
             # surfaces as "returned nothing"; ask SolidWorks whether it is
             # still there so the error says it stopped.
@@ -2405,6 +2448,20 @@ class PyWin32Adapter(
             return None
         timeout = dialog_timeout_seconds()
         return DialogWatch(timeout) if timeout > 0 else None
+
+    @staticmethod
+    def _dialog_report(watch: DialogWatch | None, operation_name: str) -> str:
+        """The sentence on dialogs closed during the call ('' if none).
+
+        A closed question is also kept for the tool's reply: a tool that makes
+        several calls, or that passes on only ``data``, would drop it.
+        """
+        if watch is None:
+            return ""
+        note = watch.report(operation_name)
+        if any(not dialog.is_notice for dialog, _ in watch.closed):
+            note_closed_dialog(note)
+        return note
 
     def _call_watched(
         self,
@@ -2541,7 +2598,7 @@ class PyWin32Adapter(
 
     def _set_view_orientation(
         self, target_doc: Any, orientation: str, view_const: int
-    ) -> None:
+    ) -> bool:
         """Set SolidWorks view orientation with graceful fallback.
 
         ShowNamedView2 can fail for assemblies with lightweight components,
@@ -2553,10 +2610,11 @@ class PyWin32Adapter(
             view_const: SolidWorks view constant (1-9)
 
         Returns:
-            None (operation always succeeds or fails silently)
+            Whether SolidWorks took the view; False leaves the current one.
         """
         try:
             target_doc.ShowNamedView2("", view_const)
+            return True
         except Exception as exc:
             logger.warning(
                 "[pywin32.export_image] ShowNamedView2({}) failed ({}), "
@@ -2564,6 +2622,7 @@ class PyWin32Adapter(
                 orientation,
                 exc,
             )
+            return False
 
     def _zoom_to_fit(self, target_doc: Any) -> None:
         """Redraw, zoom the model to fit its viewport, and redraw again.
@@ -2721,14 +2780,17 @@ class PyWin32Adapter(
 
         Payload keys (matching ExportImageInput): file_path (str): Output path including
         extension. format_type (str): "png" or "jpg". Default "png". width (int): Pixel width.
-        Default 1280. height (int): Pixel height. Default 720. view_orientation (str): "front" |
-        "top" | "right" | "isometric" | "current".
+        Default 1280. height (int): Pixel height. Default 720. view_orientation (str): a
+        standard view's name or "current"; an unknown name is refused. model_path (str): refused
+        unless it is the document pictured.
 
         Args:
             payload (dict): The payload value.
 
         Returns:
-            AdapterResult[dict]: The result produced by the operation.
+            AdapterResult[dict]: The result produced by the operation. ``view`` is the view
+            pictured; when SolidWorks refused the one asked for, that is "current" and
+            ``requested_view`` names it. ``replaced_existing`` is there when a file was replaced.
 
         Raises:
             RuntimeError: If the operation cannot be completed.
@@ -2742,23 +2804,9 @@ class PyWin32Adapter(
                 status=AdapterResultStatus.ERROR, error="SolidWorks not connected"
             )
 
-        orientation = str(payload.get("view_orientation", "current")).lower()
         file_path = payload.get("file_path", "")
         width = int(payload.get("width", 1280))
         height = int(payload.get("height", 720))
-
-        # Map orientation names to SolidWorks swStandardViews_e constants
-        _VIEW_CONSTANTS = {
-            "front": 1,  # swFrontView
-            "back": 2,  # swBackView
-            "left": 3,  # swLeftView
-            "right": 4,  # swRightView
-            "top": 5,  # swTopView
-            "bottom": 6,  # swBottomView
-            "isometric": 7,  # swIsometricView
-            "dimetric": 8,  # swDimetricView
-            "trimetric": 9,  # swTriMetricView
-        }
 
         def _screenshot_operation() -> dict:
             """Build internal screenshot operation.
@@ -2772,10 +2820,23 @@ class PyWin32Adapter(
 
             import os as _os
 
-            resolved = _os.path.abspath(file_path)
-            _os.makedirs(_os.path.dirname(resolved), exist_ok=True)
+            orientation = bitmap.checked_view(payload.get("view_orientation"))
+            resolved = checked_extension(
+                _os.path.abspath(file_path), bitmap.IMAGE_EXTENSIONS
+            )
 
             target_doc = self._resolve_export_target_doc()
+            wanted = payload.get("model_path")
+            pictured = self._document_identity(target_doc)[0]
+            if wanted and _os.path.normcase(_os.path.abspath(wanted)) != (
+                _os.path.normcase(pictured or "")
+            ):
+                raise ValueError(
+                    f"model_path {wanted} is not the active document "
+                    f"({pictured or 'never saved'}), which is the one pictured. Open "
+                    "it (open_model) or activate it (activate_document) first."
+                )
+            _os.makedirs(_os.path.dirname(resolved), exist_ok=True)
 
             # Activate target_doc's own MDI window before capturing. Without
             # this, SaveBitmapWithVariableSize renders whatever document
@@ -2783,11 +2844,11 @@ class PyWin32Adapter(
             # a completely different open document if the user has clicked
             # around in SolidWorks since -- even though it's called on the
             # correct target_doc COM object. See com-api-pitfalls.md #21.
-            _, target_title = self._document_identity(target_doc)
-            if target_title:
+            target_name = open_name(self, target_doc)
+            if target_name:
                 self._attempt(
                     lambda: self.swApp.ActivateDoc3(  # type: ignore[union-attr]
-                        target_title, False, 0, _byref_int()
+                        target_name, False, 0, _byref_int()
                     )
                 )
 
@@ -2796,28 +2857,29 @@ class PyWin32Adapter(
             self._attempt(lambda: self.swApp.Frame.SetFocus())  # type: ignore[union-attr]
 
             # Set view orientation if requested
-            if orientation != "current" and orientation in _VIEW_CONSTANTS:
-                view_const = _VIEW_CONSTANTS[orientation]
-                self._set_view_orientation(target_doc, orientation, view_const)
+            shown = {"view": orientation}
+            if orientation != "current" and not self._set_view_orientation(
+                target_doc, orientation, bitmap.VIEW_CONSTANTS[orientation]
+            ):
+                shown = {"view": "current", "requested_view": orientation}
 
             # Zoom to fit so the model fills the viewport before capture
             self._zoom_to_fit(target_doc)
 
-            # Remove any pre-existing file so SolidWorks never shows the
-            # "already exists — replace?" confirmation dialog.
-            if _os.path.exists(resolved):
-                _os.remove(resolved)
+            # An earlier file is moved aside, so SolidWorks never shows the
+            # "already exists — replace?" confirmation dialog, and put back
+            # when no picture is written.
+            with replacing(resolved) as replaced:
+                # SaveBMP at the requested size; SaveAs3 (window size) otherwise.
+                saved = self._save_screenshot_sized(target_doc, resolved, width, height)
+                if not saved:
+                    self._save_screenshot_with_saveas3(target_doc, resolved)
+                    saved = _os.path.exists(resolved)
 
-            # SaveBMP at the requested size; SaveAs3 (window size) otherwise.
-            saved = self._save_screenshot_sized(target_doc, resolved, width, height)
-            if not saved:
-                self._save_screenshot_with_saveas3(target_doc, resolved)
-                saved = _os.path.exists(resolved)
-
-            if not saved:
-                raise RuntimeError(
-                    f"All screenshot methods produced no output for {resolved}"
-                )
+                if not saved:
+                    raise RuntimeError(
+                        f"All screenshot methods produced no output for {resolved}"
+                    )
 
             # Report the size actually written, not the one asked for: the
             # SaveAs3 fallback ignores width/height.
@@ -2827,7 +2889,8 @@ class PyWin32Adapter(
                 "format": _os.path.splitext(resolved)[1].lstrip(".").upper() or "PNG",
                 "dimensions": f"{size[0]}x{size[1]}" if size else "unknown",
                 "requested_dimensions": f"{width}x{height}",
-                "view": orientation,
+                **shown,
+                **({"replaced_existing": True} if replaced else {}),
             }
 
         return self._handle_com_operation("export_image", _screenshot_operation)
@@ -2886,7 +2949,7 @@ class PyWin32Adapter(
                 # Fallback: try without stl_data (type mismatch on IDispatch)
                 ext.SaveAs2(resolved_path, 0, 2, None, None, "")
 
-            return os.path.exists(resolved_path)
+            return has_content(resolved_path)
         except Exception as exc:
             logger.warning(
                 "[pywin32.export_file] Extension.SaveAs2 failed: {}",
@@ -2920,7 +2983,7 @@ class PyWin32Adapter(
                 str(exc),
             )
 
-        if not os.path.exists(resolved_path):
+        if not has_content(resolved_path):
             raise Exception(
                 f"STL export failed for {resolved_path} "
                 "(tried Extension.SaveAs2 and SaveAs3)"
@@ -2936,8 +2999,11 @@ class PyWin32Adapter(
     ) -> AdapterResult[dict[str, float] | None]:
         """Export the current model to a file.
 
+        An earlier file at the path is replaced (``metadata["replaced_existing"]``)
+        and kept when the export fails.
+
         Args:
-            file_path (str): Path to the target file.
+            file_path (str): Path to the target file; its extension must fit the format.
             format_type (str): The format type value.
             selected_only: Keep and require a nonempty selection.
             stl_options: Validated STL settings for export and readback.
@@ -2954,13 +3020,18 @@ class PyWin32Adapter(
                 status=AdapterResultStatus.ERROR, error="No active model"
             )
 
-        from .solidworks.file_conversion import EMPTY_SELECTION, MODEL_FORMATS
+        from .solidworks.file_conversion import (
+            EMPTY_SELECTION,
+            MODEL_FORMATS,
+            checked_export_path,
+        )
         from .solidworks.session_tools import clear_model_selection, selection_count
 
         selection: dict[str, int] = {}
+        replaced_existing = False
 
         def _export_operation() -> dict[str, float] | None:
-            """Build internal export operation.
+            """Check the request, then write the file.
 
             Returns:
                 Mesh measurements when requested.
@@ -2969,6 +3040,7 @@ class PyWin32Adapter(
                 Exception: If the operation cannot be completed.
                 RuntimeError: No active SolidWorks document for export.
             """
+            nonlocal replaced_existing
             format_map = {
                 "step": 0,  # swSaveAsSTEP
                 "iges": 1,  # swSaveAsIGS
@@ -2990,7 +3062,7 @@ class PyWin32Adapter(
             if format_lower not in format_map:
                 raise Exception(f"Unsupported export format: {format_type}")
 
-            resolved_path = os.path.abspath(file_path)
+            resolved_path = checked_export_path(file_path, format_lower)
             os.makedirs(os.path.dirname(resolved_path), exist_ok=True)
 
             # Prefer swApp.ActiveDoc — more reliably typed than the late-bound
@@ -3017,9 +3089,15 @@ class PyWin32Adapter(
                     clear_model_selection(target_doc)
                     selection["selection_cleared"] = count
 
-            if stl_options is None and os.path.exists(resolved_path):
-                self._attempt(lambda: os.remove(resolved_path))
+            with replacing(resolved_path) as replaced:
+                measured = _write_export(target_doc, format_lower, resolved_path)
+            replaced_existing = replaced
+            return measured
 
+        def _write_export(
+            target_doc: Any, format_lower: str, resolved_path: str
+        ) -> dict[str, float] | None:
+            """Write the file; nothing is at ``resolved_path`` when this starts."""
             # ----------------------------------------------------------------
             # STL export: use Extension.SaveAs2 + ISTLExportData
             # for both parts AND assemblies.  SaveAs3 with format=2 works for
@@ -3046,8 +3124,6 @@ class PyWin32Adapter(
                     else nullcontext()
                 )
                 with preferences:
-                    if stl_options is not None:
-                        path.unlink(missing_ok=True)
                     stl_data = self._prepare_stl_export_data()
                     if not self._save_stl_with_extension(ext, stl_data, resolved_path):
                         self._save_stl_with_fallback(target_doc, resolved_path)
@@ -3064,7 +3140,6 @@ class PyWin32Adapter(
             # SolidWorks infers the export format from the file extension, so
             # we must NOT pass the format-enum value as the Version argument.
             # ----------------------------------------------------------------
-            _ = format_map[format_lower]  # validate format is known; value unused
             logger.debug(
                 "[pywin32.export_file] SaveAs3 {} (version=0, options=Silent)",
                 resolved_path,
@@ -3075,9 +3150,12 @@ class PyWin32Adapter(
                 2,  # swSaveAsOptions_Silent
             )
 
-            if not success and not os.path.exists(resolved_path):
+            # The return value proves nothing either way (0 with a file and
+            # True without one have both been seen); the file does.
+            if not has_content(resolved_path):
                 raise Exception(
-                    f"SaveAs3 returned False and no file produced: {resolved_path}"
+                    f"SolidWorks wrote no file to {resolved_path} "
+                    f"(SaveAs3 {save_error(success)})"
                 )
 
             return None
@@ -3085,6 +3163,8 @@ class PyWin32Adapter(
         result = self._handle_com_operation("export_file", _export_operation)
         if selection:
             result.metadata = {**(result.metadata or {}), "export_selection": selection}
+        if replaced_existing:
+            result.metadata = {**(result.metadata or {}), "replaced_existing": True}
         return result
 
     def _get_document_type(self) -> str:
@@ -3180,6 +3260,18 @@ class PyWin32Adapter(
             return AdapterResult(
                 status=AdapterResultStatus.ERROR,
                 error=f"Macro file not found: {macro_path}",
+            )
+        with open(macro_path, "rb") as macro_file:
+            binary = macro_file.read(len(_OLE2_MAGIC)) == _OLE2_MAGIC
+        if not binary:
+            # RunMacro2 stops on a modal "Cannot open" dialog for a text .swp.
+            return AdapterResult(
+                status=AdapterResultStatus.ERROR,
+                error=(
+                    f"{macro_path} is not a binary SolidWorks macro (it is text "
+                    "or another file type), so it was not run. Open the source "
+                    "in the SolidWorks VBA editor and save it as a .swp."
+                ),
             )
 
         def _run() -> dict[str, Any]:

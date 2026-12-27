@@ -109,6 +109,9 @@ class _Sess:
         except Exception:  # noqa: BLE001 - mirror the adapter's _attempt
             return default
 
+    def mesh_settings(self, study: Any) -> Any:
+        return getattr(study, "meshed_with", None)
+
 
 #: Two bodies' nodes (m) and results by node.
 _NODES = {
@@ -204,6 +207,10 @@ def test_probe_points_on_a_part(monkeypatch: pytest.MonkeyPatch) -> None:
     study.Mesh = _Mesh(element_mm=4.0)
     coarse = probe.probe_points(_Sess(), object(), study, [[50.0, 2.0, 0.0]])
     assert coarse[0]["node"] == 2 and coarse[0]["distance_mm"] == 2.0
+    # the size mesh_study was given counts, not SOLIDWORKS' default
+    study.Mesh, study.meshed_with = _Mesh(element_mm=1.0), {"size": 4.0}
+    given = probe.probe_points(_Sess(), object(), study, [[50.0, 2.0, 0.0]])
+    assert given[0]["distance_mm"] == 2.0
 
 
 def test_probe_points_on_an_assembly(
@@ -230,12 +237,33 @@ def test_probe_points_on_an_assembly(
 
 def test_probe_points_refusals(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(probe, "model_entities", lambda adapter: [])
-    with pytest.raises(ValueError, match="is a frequency study"):
-        probe.probe_points(_Sess(), object(), _study(kind=1), [[0.0, 0.0, 0.0]])
+    for kind, name in (
+        (1, "frequency"),
+        (2, "buckling"),
+        (3, "thermal"),
+        (7, "fatigue"),
+    ):
+        with pytest.raises(ValueError, match=f"is a {name} study.*get_study_results"):
+            probe.probe_points(_Sess(), object(), _study(kind=kind), [[0.0, 0.0, 0.0]])
     with pytest.raises(LookupError, match="has no results; call run_study"):
         probe.probe_points(_Sess(), object(), _study(results=None), [[0.0, 0.0, 0.0]])
     with pytest.raises(LookupError, match="the model has no mesh nodes"):
         probe.probe_points(_Sess(), object(), _study(), [[0.0, 0.0, 0.0]])
+
+
+def test_a_point_solidworks_gives_no_value_for_is_an_error(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """All-null values are a failed read, never a result; one missing is not."""
+    _part_entities(monkeypatch)
+    study = _study()
+    study.Results.GetStressForEntities2 = lambda *args: None
+    partly = probe.probe_points(_Sess(), object(), study, [[50.0, 0.0, 0.0]])
+    assert partly[0]["von_mises_mpa"] is None
+    assert partly[0]["displacement_mm"]["ux"] == 0.0024
+    study.Results.GetDisplacementForEntities = lambda *args: None
+    with pytest.raises(RuntimeError, match=r"gave no displacement or stress .*node 2"):
+        probe.probe_points(_Sess(), object(), study, [[50.0, 0.0, 0.0]])
 
 
 def test_model_entities(

@@ -530,3 +530,27 @@ async def test_mock_connector_errors() -> None:
     empty = MockSolidWorksAdapter({})
     await empty.connect()
     assert (await empty.add_bolt_connector(a, b, 10)).error == "No active model"
+
+
+@pytest.mark.asyncio
+async def test_a_material_never_costs_an_empty_study_its_settings() -> None:
+    """As in SolidWorks, where the empty study is made again to take it."""
+    adapter = await _block()
+    await adapter.create_study("S")
+    await adapter.mesh_study()
+    fresh = await adapter.set_study_material("AISI 1020")
+    unmeshed = (await adapter.list_studies()).data["studies"][0]
+    control = await adapter.add_mesh_control(["mock:1"], element_size_mm=0.5)
+    refused = await adapter.set_study_material("ABS")
+    kept = await adapter.get_material()
+    await adapter.add_fixture(["mock:1"])
+    fixed = await adapter.set_study_material("ABS")
+
+    assert fresh.data["study_recreated"] is True
+    assert not unmeshed["meshed"]
+    assert control.is_success
+    assert "would remove its mesh controls. Nothing was changed" in (
+        refused.error or ""
+    )
+    assert kept.data["material"] == "AISI 1020"  # the part's is left alone too
+    assert fixed.is_success and fixed.data["study_recreated"] is False

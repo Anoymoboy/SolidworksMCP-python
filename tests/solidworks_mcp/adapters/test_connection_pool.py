@@ -99,6 +99,35 @@ async def test_connection_pool_adapter_health_and_timeout_paths():
 
 
 @pytest.mark.asyncio
+async def test_construction_reaches_the_pooled_adapter(monkeypatch):
+    """A dropped flag would put the entity into the profile."""
+    drawn = {}
+
+    class _Recorder:
+        def __getattr__(self, name):
+            return lambda *args: drawn.setdefault(name, args)
+
+    pool = ConnectionPoolAdapter(
+        adapter_factory=lambda: _PoolAdapterStub(), pool_size=1
+    )
+
+    async def _run(_name, operation):
+        operation(_Recorder())
+
+    monkeypatch.setattr(pool, "_execute_with_pool", _run)
+
+    await pool.add_line(0, 0, 1, 1, True)
+    await pool.add_circle(0, 0, 5, True)
+    await pool.add_rectangle(0, 0, 2, 3, True)
+
+    assert drawn == {
+        "add_line": (0, 0, 1, 1, True),
+        "add_circle": (0, 0, 5, True),
+        "add_rectangle": (0, 0, 2, 3, True),
+    }
+
+
+@pytest.mark.asyncio
 async def test_connection_pool_passthrough_methods_are_wired(monkeypatch):
     """Test connection pool passthrough methods are wired."""
     pool = ConnectionPoolAdapter(

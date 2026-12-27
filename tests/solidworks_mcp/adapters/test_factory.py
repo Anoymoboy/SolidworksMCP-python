@@ -112,6 +112,15 @@ def _base_config(**overrides):
     return SimpleNamespace(**base)
 
 
+def test_the_pool_uses_the_configured_retries_and_timeout() -> None:
+    """max_retries and timeout_seconds were settings nothing read."""
+    config = _base_config(max_retries=1, timeout_seconds=7.5)
+
+    pool = AdapterFactory()._wrap_with_connection_pool(_DummyAdapter({}), config)
+
+    assert (pool.pool_size, pool.max_retries, pool.timeout) == (2, 1, 7.5)
+
+
 def test_create_adapter_raises_for_unregistered_adapter_type(monkeypatch) -> None:
     """Test create adapter raises for unregistered adapter type."""
 

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import inspect
 from typing import Any
 from unittest.mock import AsyncMock
 
@@ -10,7 +11,9 @@ from fastmcp import FastMCP
 from pydantic import BaseModel, ValidationError
 
 from solidworks_mcp.adapters.base import AdapterResult, AdapterResultStatus
+from solidworks_mcp.adapters.solidworks.dialog_watch import note_closed_dialog
 from solidworks_mcp.tools.error_classifier import RPC_S_SERVER_UNAVAILABLE
+from solidworks_mcp.tools.input_compat import CompatInput
 from solidworks_mcp.tools.support_levels import Support, SupportLevel
 from solidworks_mcp.tools.tool_boundary import (
     InvalidInputError,
@@ -444,6 +447,229 @@ async def test_a_stable_tool_result_has_no_warning() -> None:
         return {"status": "success"}
 
     assert (await mcp.call_tool("body", {})).structured_content == {"status": "success"}
+
+
+# ---- unknown fields and closed dialogs --------------------------------------
+
+
+class _Point(CompatInput):
+    x: float = 0.0
+
+
+class _Shape(CompatInput):
+    adapter_extras = frozenset({"position"})
+
+    radius: float = 1.0
+    reverse_direction: bool = False
+    center: _Point | None = None
+    points: list[_Point] = []
+
+
+@tool_boundary
+async def _draw(input_data: _Shape) -> dict[str, Any]:
+    if input_data.radius < 0:
+        raise ToolOperationError("Failed to draw")
+    return {"status": "success", "message": "drawn"}
+
+
+@pytest.mark.asyncio
+async def test_a_misspelled_field_is_named_in_the_reply() -> None:
+    result = await _draw({"raduis": 5, "reverse": True, "colour": "red"})
+
+    assert result["status"] == "success"
+    assert result["ignored_fields"] == ["raduis", "reverse", "colour"]
+    assert result["warning"] == (
+        "Unknown field(s) not used: raduis (did you mean radius?), "
+        "reverse (did you mean reverse_direction?), colour."
+    )
+
+
+@pytest.mark.asyncio
+async def test_unknown_fields_are_found_in_nested_models_and_on_errors() -> None:
+    result = await _draw({"radius": -1, "center": {"X": 2}, "points": [{}, {"y": 3}]})
+
+    assert result["status"] == "error"
+    assert result["ignored_fields"] == ["center.X", "points.y"]
+    assert "center.X" in result["warning"]
+
+
+@pytest.mark.asyncio
+async def test_known_fields_add_nothing() -> None:
+    """Including one only the adapter reads."""
+    result = await _draw({"radius": 5, "center": {"x": 1}, "position": [1, 2]})
+
+    assert result == {"status": "success", "message": "drawn"}
+
+
+@pytest.mark.asyncio
+async def test_a_dialog_closed_during_the_call_is_a_warning() -> None:
+    """It used to end in the adapter's metadata, which tools do not pass on."""
+
+    @tool_boundary
+    async def save() -> dict[str, Any]:
+        note_closed_dialog("SolidWorks opened a dialog during save_file.")
+        return {"status": "success", "message": "saved", "warning": "Own."}
+
+    @tool_boundary
+    async def fail() -> dict[str, Any]:
+        note_closed_dialog("Dialog one.")
+        note_closed_dialog("Dialog two.")
+        raise ToolOperationError("COM error in save_file: x Dialog two.")
+
+    saved = await save()
+    assert saved["status"] == "success"
+    assert saved["warning"] == "Own. SolidWorks opened a dialog during save_file."
+    # The message already names the second one.
+    assert (await fail())["warning"] == "Dialog one."
+    assert await _draw({}) == {"status": "success", "message": "drawn"}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("tool", "arguments", "ignored", "meant"),
+    [
+        (
+            "add_circle",
+            {"center_x": 0, "center_y": 0, "radius": 5, "is_construction": True},
+            "is_construction",
+            "construction",
+        ),
+        (
+            "add_line",
+            {"x1": 0, "y1": 0, "x2": 5, "y2": 0, "constructon": True},
+            "constructon",
+            "construction",
+        ),
+        (
+            "create_extrusion",
+            {"depth": 5, "both_direction": True},
+            "both_direction",
+            "both_directions",
+        ),
+        (
+            "add_arc",
+            {
+                "center_x": 0,
+                "center_y": 0,
+                "start_x": 5,
+                "start_y": 0,
+                "end_x": 0,
+                "end_y": 5,
+                "clockwize": True,
+            },
+            "clockwize",
+            None,
+        ),
+        (
+            "add_parabola",
+            {
+                "focus_x": 0,
+                "focus_y": 0,
+                "apex_x": 0,
+                "apex_y": -5,
+                "start_x": -10,
+                "start_y": 0,
+                "end_x": 10,
+                "end_y": 0,
+                "wide": 3,
+            },
+            "wide",
+            None,
+        ),
+        ("close_model", {"saev": True}, "saev", "save"),
+    ],
+)
+async def test_registered_tools_name_unknown_fields(
+    mock_adapter, tool, arguments, ignored, meant
+) -> None:
+    """These replied with plain success and the default geometry."""
+    from solidworks_mcp.config import SolidWorksMCPConfig
+    from solidworks_mcp.tools import register_tools
+
+    mcp = FastMCP("t")
+    await register_tools(mcp, mock_adapter, SolidWorksMCPConfig(testing=True))
+    await mcp.call_tool("create_part", {"input_data": {"name": "Block"}})
+    await mcp.call_tool("create_sketch", {"input_data": {"plane": "Top"}})
+
+    result = (await mcp.call_tool(tool, {"input_data": arguments})).structured_content
+
+    assert result["ignored_fields"] == [ignored]
+    assert ignored in result["warning"]
+    if meant:
+        assert f"{ignored} (did you mean {meant}?)" in result["warning"]
+
+
+@pytest.mark.asyncio
+async def test_a_cut_takes_reverse_and_names_what_it_does_not_take(
+    mock_adapter, monkeypatch
+) -> None:
+    from solidworks_mcp.adapters.mock_adapter import MockSolidWorksAdapter
+    from solidworks_mcp.config import SolidWorksMCPConfig
+    from solidworks_mcp.tools import register_tools
+
+    asked = []
+    original = MockSolidWorksAdapter.create_cut_extrude
+
+    async def record(self, params, *args, **kwargs):
+        asked.append((params.reverse_direction, params.end_condition))
+        return await original(self, params, *args, **kwargs)
+
+    monkeypatch.setattr(MockSolidWorksAdapter, "create_cut_extrude", record)
+    mcp = FastMCP("t")
+    await register_tools(mcp, mock_adapter, SolidWorksMCPConfig(testing=True))
+    result = await mcp.call_tool(
+        "create_cut_extrude",
+        {"input_data": {"depth": 5, "reverse": True, "through_all": True}},
+    )
+
+    assert asked == [(True, "Blind")]
+    assert result.structured_content["ignored_fields"] == ["through_all"]
+
+
+@pytest.mark.asyncio
+async def test_a_registered_tool_reports_a_dialog_the_adapter_closed(
+    mock_adapter, monkeypatch
+) -> None:
+    from solidworks_mcp.adapters.mock_adapter import MockSolidWorksAdapter
+    from solidworks_mcp.config import SolidWorksMCPConfig
+    from solidworks_mcp.tools import register_tools
+
+    note = "SolidWorks opened a dialog during delete_feature."
+
+    async def delete_feature(self, name):
+        note_closed_dialog(note)
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data={"name": name},
+            metadata={"dialogs": note},
+        )
+
+    monkeypatch.setattr(MockSolidWorksAdapter, "delete_feature", delete_feature)
+    mcp = FastMCP("t")
+    await register_tools(mcp, mock_adapter, SolidWorksMCPConfig(testing=True))
+    result = await mcp.call_tool(
+        "delete_feature", {"input_data": {"name": "Boss-Extrude1"}}
+    )
+
+    assert result.structured_content["status"] == "success"
+    assert note in result.structured_content["warning"]
+
+
+@pytest.mark.asyncio
+async def test_no_input_model_drops_unknown_fields_in_silence(mock_adapter) -> None:
+    """A model without extra="allow" loses the name before the boundary sees it."""
+    from solidworks_mcp.config import SolidWorksMCPConfig
+    from solidworks_mcp.tools import register_tools
+
+    mcp = FastMCP("t")
+    await register_tools(mcp, mock_adapter, SolidWorksMCPConfig(testing=True))
+    silent = {
+        f"{tool.name}: {model.__name__}"
+        for tool in await mcp.list_tools()
+        for model in model_parameters(inspect.unwrap(tool.fn)).values()
+        if model.model_config.get("extra") not in ("allow", "forbid")
+    }
+    assert silent == set()
 
 
 def test_registrar_forwards_other_attributes() -> None:

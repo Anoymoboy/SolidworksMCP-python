@@ -100,6 +100,18 @@ async def _bar(adapter: Any, path: str, length: float = _LENGTH) -> None:
     assert saved.is_success, saved.error
 
 
+async def _save_assembly(scratch: Any, tmp_path: Any) -> None:
+    """Save the new assembly, as ``run_study`` asks before a solve.
+
+    It does not prevent the solver's own faults (COM pitfalls #138 and #144);
+    it keeps the work when SOLIDWORKS closes on one.
+    """
+    path = str(tmp_path / "assembly.SLDASM")
+    scratch.written_files.append(path)
+    saved = await scratch.adapter.save_file(path)
+    assert saved.is_success, saved.error
+
+
 @pytest.mark.asyncio
 async def test_a_steel_and_aluminium_bar(scratch, tmp_path):
     adapter = scratch.adapter
@@ -115,6 +127,7 @@ async def test_a_steel_and_aluminium_bar(scratch, tmp_path):
         inserted = await adapter.insert_component(path, x, 0.0, 0.0)
         assert inserted.is_success, inserted.error
         names.append(inserted.data["component"])
+    await _save_assembly(scratch, tmp_path)
     steel, alu = names
 
     listed = await _ok(tools["list_faces"], {"component": alu}, f"list_faces {alu}")
@@ -203,6 +216,7 @@ async def test_b_contact_sets(scratch, tmp_path):
         inserted = await adapter.insert_component(path, 0.0, y, 0.0)
         assert inserted.is_success, inserted.error
         names.append(inserted.data["component"])
+    await _save_assembly(scratch, tmp_path)
     lower, upper = names
     h, mid = _SIDE / 2, _CANTILEVER / 2
     lower_top = [{"component": lower, "point_mm": [mid, h, 0.0]}]
@@ -314,6 +328,7 @@ async def _lap_joint(scratch: Any, tmp_path: Any) -> tuple[dict[str, Any], str, 
         inserted = await adapter.insert_component(path, *centre)
         assert inserted.is_success, inserted.error
         names.append(inserted.data["component"])
+    await _save_assembly(scratch, tmp_path)
     return tools, names[0], names[1]
 
 
@@ -487,6 +502,7 @@ async def test_c_bonded_bars_frequency(scratch, tmp_path):
         inserted = await adapter.insert_component(path, x, 0.0, 0.0)
         assert inserted.is_success, inserted.error
         names.append(inserted.data["component"])
+    await _save_assembly(scratch, tmp_path)
 
     await _ok(
         tools["create_study"],

@@ -24,8 +24,10 @@ Why this matters: MCP tools execute deterministically when model context is stab
 
 ![SolidWorks reference planes — Front, Top, Right with coordinate axes](../assets/images/sketch-plane-coords.svg)
 
-!!! warning "Plane names are case-sensitive"
-    `"Front"` works. `"front"`, `"XY"`, `"xy-plane"` all fail silently at the COM level.
+!!! note "Plane names"
+    `"Front"`, `"front"`, `"XY"` and `"Front Plane"` all mean the Front plane; `"Top"` is XZ
+    and `"Right"` is YZ. Any other name must match a plane in the feature tree. A name that
+    matches none, such as `"xy-plane"`, is an error that lists the planes the part has.
 
 ## 2. Prompting Pattern That Works
 

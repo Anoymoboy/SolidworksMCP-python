@@ -11,7 +11,6 @@ from solidworks_mcp.adapters.mock_adapter import MockSolidWorksAdapter
 from solidworks_mcp.config import (
     AdapterType,
     DeploymentMode,
-    SecurityLevel,
     SolidWorksMCPConfig,
 )
 from solidworks_mcp.tools.sketching import (
@@ -369,6 +368,55 @@ class TestSketchingToolsBranchCoverage:
         result = await tool_func(AddCircleInput(center_x=0, center_y=0, radius=5))
         assert result["status"] == "success"
         stub.add_circle.assert_called_once()
+
+    @pytest.mark.asyncio
+    async def test_construction_is_passed_to_the_adapter(self, mcp_server, mock_config):
+        """The reply used to say construction: true for a normal line."""
+        made = AdapterResult(status=AdapterResultStatus.SUCCESS, data="E1")
+        stub = SimpleNamespace(
+            add_line=AsyncMock(return_value=made),
+            add_circle=AsyncMock(return_value=made),
+            add_rectangle=AsyncMock(return_value=made),
+        )
+        await register_sketching_tools(mcp_server, stub, mock_config)
+        tools = {t.name: t.fn for t in await mcp_server.list_tools()}
+        box = {"x1": 0, "y1": 0, "x2": 10, "y2": 10, "construction": True}
+
+        await tools["add_line"](AddLineInput(**box))
+        await tools["add_rectangle"](AddRectangleInput(**box))
+        await tools["add_circle"](
+            AddCircleInput(center_x=0, center_y=0, radius=5, construction=True)
+        )
+
+        stub.add_line.assert_awaited_once_with(0, 0, 10, 10, True)
+        stub.add_rectangle.assert_awaited_once_with(0, 0, 10, 10, True)
+        stub.add_circle.assert_awaited_once_with(0, 0, 5, True)
+
+    @pytest.mark.asyncio
+    async def test_a_rectangle_reports_an_id_for_each_side(
+        self, mcp_server, mock_config
+    ):
+        """A relation takes one line, and the rectangle's own id is four."""
+        adapter = MockSolidWorksAdapter({})
+        await adapter.connect()
+        await adapter.create_part()
+        await adapter.create_sketch("Front")
+        await register_sketching_tools(mcp_server, adapter, mock_config)
+        tools = {t.name: t.fn for t in await mcp_server.list_tools()}
+
+        drawn = await tools["add_rectangle"](AddRectangleInput(x1=0, y1=0, x2=9, y2=4))
+        rectangle = drawn["rectangle"]
+        assert list(rectangle["sides"]) == ["bottom", "right", "top", "left"]
+        assert rectangle["id"] not in rectangle["sides"].values()
+
+        related = await tools["add_sketch_constraint"](
+            {
+                "entity1": rectangle["sides"]["bottom"],
+                "entity2": rectangle["sides"]["left"],
+                "relation_type": "equal",
+            }
+        )
+        assert related["status"] == "success", related
 
     @pytest.mark.asyncio
     async def test_add_circle_error_path(self, mcp_server, mock_config):
@@ -957,7 +1005,6 @@ def _make_config():
 
     return SolidWorksMCPConfig(
         deployment_mode=DeploymentMode.LOCAL,
-        security_level=SecurityLevel.MINIMAL,
         adapter_type=AdapterType.MOCK,
         mock_solidworks=True,
     )

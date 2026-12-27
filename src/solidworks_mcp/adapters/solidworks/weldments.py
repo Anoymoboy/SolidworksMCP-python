@@ -1027,8 +1027,9 @@ class SolidWorksWeldmentsMixin:
             built = self._wm_build_member(sketch_name, path, configuration, groups)
             built["pierce_point_mm"] = None
             if pierce_point not in (None, "center"):
-                member = self._wm_member_feature(built["feature"])
-                built["pierce_point_mm"] = self._wm_set_pierce(member, pierce_point)
+                built["pierce_point_mm"] = self._wm_pierce_new_member(
+                    built["feature"], pierce_point
+                )
                 built["volume_mm3"] = self._sm_volume()  # type: ignore[attr-defined]
             return built
 
@@ -1314,7 +1315,7 @@ class SolidWorksWeldmentsMixin:
             if radius is None or centre is None:
                 continue
             r = float(radius) * 1000.0
-            cu, cv = float(centre[0]) * 1000.0, float(centre[1]) * 1000.0
+            cu, cv = float(centre.X) * 1000.0, float(centre.Y) * 1000.0
             us += [cu - r, cu + r]
             vs += [cv - r, cv + r]
         if not us:
@@ -1382,6 +1383,31 @@ class SolidWorksWeldmentsMixin:
             lambda: _flag(self.currentModel, "ForceRebuild3").ForceRebuild3(True)
         )
         return [round(uv[0], 6), round(uv[1], 6)]
+
+    def _wm_pierce_new_member(self, name: str, pierce_point: Any) -> list[float]:
+        """Pierce a member that was just built, or take the member out again.
+
+        Left in the tree, it would be doubled by the next try.
+        """
+        from .part_features import delete_feature
+
+        try:
+            return self._wm_set_pierce(self._wm_member_feature(name), pierce_point)
+        except Exception as exc:
+            find = _flag(self.currentModel, "FeatureByName").FeatureByName
+            member = self._attempt(lambda: find(name))
+            if member is not None:
+                self._attempt(lambda: delete_feature(self, member))
+                member = self._attempt(lambda: find(name))
+            raise RuntimeError(
+                f"{exc}. "
+                + (
+                    "The new member was removed"
+                    if member is None
+                    else f"The new member {name!r} is still in the tree at its "
+                    "default pierce point; delete it before trying again"
+                )
+            ) from exc
 
     def _wm_pierce_read(self, data: Any) -> list[float] | None:
         """The member's pierce point (u, v) mm, read from its feature data."""

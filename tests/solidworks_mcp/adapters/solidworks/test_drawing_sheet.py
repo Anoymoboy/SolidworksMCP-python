@@ -89,6 +89,17 @@ def test_setup_arguments() -> None:
     )
 
 
+def test_a_custom_sheet_keeps_its_format_file() -> None:
+    own = [12.0, 12.0, 1, 1, 0, 0.6, 0.35]
+    file = "C:/fmt/own.slddrt"
+
+    for request in ({"scale": (1.0, 2.0)}, {"first_angle": True}):
+        kept = ds.setup_arguments(own, file, request)
+        assert (kept["paper"], kept["format"], kept["format_file"]) == (12, 12, file)
+    resized = ds.setup_arguments(own, file, {"paper": 12, "size_mm": [500.0, 300.0]})
+    assert (resized["format"], resized["format_file"]) == (13, "")
+
+
 def test_describe_and_mismatches() -> None:
     sheet = ds.describe_sheet([8.0, 8.0, 1.0, 2.0, 1.0, 0.42, 0.297], "a3.slddrt")
     assert sheet == {
@@ -117,6 +128,9 @@ def test_describe_and_mismatches() -> None:
         "the size reads 500 x 300 mm"
     ]
     assert ds.sheet_mismatches({"paper": 6, "format_file": "x.slddrt"}, sheet) == []
+    assert ds.sheet_mismatches({}, sheet, "C:\\formats\\A3.SLDDRT") == []
+    assert ds.sheet_mismatches({}, sheet, "x.slddrt") == ["format_file reads a3.slddrt"]
+    assert ds.sheet_mismatches({}, custom, "x.slddrt") == ["format_file reads none"]
 
 
 def test_title_fields() -> None:
@@ -465,6 +479,34 @@ async def test_custom_sizes_and_format_files(drawing: _Mixin, tmp_path: Any) -> 
     assert (custom.data["paper_size"], custom.data["width_mm"]) == ("custom", 500.0)
     assert filed.data["format_file"] == str(fmt) and filed.data["paper_size"] == "A3"
     assert (missing.error or "").startswith("Sheet format file not found:")
+
+
+@pytest.mark.asyncio
+async def test_a_scale_keeps_a_custom_sheets_own_format(
+    drawing: _Mixin, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    sheet = drawing.currentModel.sheet
+    sheet.props = [12.0, 12.0, 1.0, 1.0, 0.0, 0.42, 0.297]
+    sheet.template = "C:/fmt/own.slddrt"
+
+    scaled = await drawing.update_sheet_format(scale="1:2")
+
+    assert scaled.data["format_file"] == "C:/fmt/own.slddrt"
+    assert scaled.data["scale"] == "1:2"
+
+    setup = _SheetDrawing.SetupSheet5
+
+    def drop_the_format(self: Any, *args: Any) -> bool:
+        done = setup(self, *args)
+        self.sheet.template = ""
+        return done
+
+    monkeypatch.setattr(_SheetDrawing, "SetupSheet5", drop_the_format)
+    dropped = await drawing.update_sheet_format(scale="1:5")
+
+    assert dropped.error == (
+        "SOLIDWORKS did not set the sheet as asked: format_file reads none."
+    )
 
 
 @pytest.mark.asyncio

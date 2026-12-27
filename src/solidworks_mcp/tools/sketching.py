@@ -38,7 +38,10 @@ class CreateSketchInput(CompatInput):
     """
 
     plane: str = Field(
-        description="Sketch plane name (e.g., 'Top', 'Front', 'Right', 'XY', 'XZ', 'YZ')"
+        description=(
+            "Sketch plane name: 'Front' or 'XY', 'Top' or 'XZ', 'Right' or 'YZ' "
+            "(any capitalisation), or a plane's name in the feature tree."
+        )
     )
     sketch_name: str | None = Field(default=None, description="Sketch name alias")
 
@@ -186,7 +189,7 @@ class AddRectangleInput(CompatInput):
             raise ValueError("rectangle corners must differ")
 
 
-class AddParabolaInput(BaseModel):
+class AddParabolaInput(CompatInput):
     """Four sketch points in millimetres."""
 
     focus_x: FiniteFloat = Field(description="Focus X coordinate in sketch mm")
@@ -208,7 +211,7 @@ class AddParabolaInput(BaseModel):
         return self
 
 
-class AddArcInput(BaseModel):
+class AddArcInput(CompatInput):
     """Input schema for adding an arc to sketch.
 
     Attributes:
@@ -236,7 +239,7 @@ class AddArcInput(BaseModel):
     )
 
 
-class AddSplineInput(BaseModel):
+class AddSplineInput(CompatInput):
     """Input schema for adding a spline to sketch.
 
     Attributes:
@@ -255,7 +258,7 @@ class AddSplineInput(BaseModel):
     )
 
 
-class AddDimensionInput(BaseModel):
+class AddDimensionInput(CompatInput):
     """Input schema for adding a dimension to sketch.
 
     Attributes:
@@ -275,7 +278,7 @@ class AddDimensionInput(BaseModel):
     value: float = Field(description="Dimension value in mm or degrees")
 
 
-class AddRelationInput(BaseModel):
+class AddRelationInput(CompatInput):
     """Input schema for adding a geometric relation.
 
     Attributes:
@@ -596,11 +599,12 @@ async def register_sketching_tools(
         """Open a new sketch on a plane of the active part, ready for lines, circles and other sketch entities.
 
         Use it first in every feature: sketch, draw, `exit_sketch`, then
-        `create_extrusion` or `create_cut_extrude`. Planes: Front, Top, Right (or XY,
-        XZ, YZ), or a plane made by `create_reference_plane`. Coordinates in the sketch
-        are mm from the origin. Needs: an open part. Changes: adds a sketch and opens it
-        for editing. Returns: `sketch` with `name` and `plane`; `name` echoes
-        `sketch_name` when you pass one, as SolidWorks names the sketch itself.
+        `create_extrusion` or `create_cut_extrude`. Planes: Front (XY), Top (XZ), Right
+        (YZ), or a plane made by `create_reference_plane`; a name that matches no plane
+        is an error listing the document's planes. Coordinates in the sketch are mm from
+        the origin. Needs: an open part. Changes: adds a sketch and opens it for
+        editing. Returns: `sketch` with `name` and `plane`; `name` echoes `sketch_name`
+        when you pass one, as SolidWorks names the sketch itself.
 
         Args:
             input_data: The sketch. `plane` is required; `sketch_name` is not
@@ -660,6 +664,7 @@ async def register_sketching_tools(
                 input_data.y1,  # type: ignore[arg-type]
                 input_data.x2,  # type: ignore[arg-type]
                 input_data.y2,  # type: ignore[arg-type]
+                input_data.construction,
             )
 
         require_success(result, context="Failed to add line")
@@ -709,7 +714,10 @@ async def register_sketching_tools(
             )
         else:
             result = await adapter.add_circle(
-                input_data.center_x, input_data.center_y, input_data.radius
+                input_data.center_x,
+                input_data.center_y,
+                input_data.radius,
+                input_data.construction,
             )
 
         require_success(result, context="Failed to add circle")
@@ -736,9 +744,11 @@ async def register_sketching_tools(
         """Draw a closed, axis-aligned rectangle in the open sketch from two opposite corners, in mm.
 
         Use it for blocks, plates and rectangular cut-outs. Needs: an open sketch
-        (`create_sketch`). Changes: adds four connected lines. Returns: `rectangle` with
-        `id`, `corner1`, `corner2`, `width`, `height` and `area`. Its `id` is what
-        `add_sketch_constraint` and `add_sketch_dimension` take.
+        (`create_sketch`). Changes: adds four connected lines (construction lines with
+        `construction`). Returns: `rectangle` with `id`, `sides`, `corner1`, `corner2`,
+        `width`, `height` and `area`. `add_sketch_constraint` and `add_sketch_dimension`
+        take one line, so give them an ID from `sides` (`bottom`, `right`, `top`,
+        `left`); the `id` of the whole rectangle is for mirrors, offsets and patterns.
 
         Args:
             input_data: The rectangle. Give `x1`, `y1`, `x2`, `y2` (mm; or
@@ -762,6 +772,7 @@ async def register_sketching_tools(
                 input_data.y1,  # type: ignore[arg-type]
                 input_data.x2,  # type: ignore[arg-type]
                 input_data.y2,  # type: ignore[arg-type]
+                input_data.construction,
             )
 
         require_success(result, context="Failed to add rectangle")
@@ -780,6 +791,7 @@ async def register_sketching_tools(
             "message": f"Added rectangle from ({rx1}, {ry1}) to ({rx2}, {ry2})",
             "rectangle": {
                 "id": rect_id,
+                "sides": (getattr(result, "metadata", None) or {}).get("sides", {}),
                 "corner1": {"x": rx1, "y": ry1},
                 "corner2": {"x": rx2, "y": ry2},
                 "construction": input_data.construction,
@@ -1048,7 +1060,9 @@ async def register_sketching_tools(
         Returns:
             dict[str, Any]: The parabola ID, input coordinates and length in mm.
         """
-        points = normalize_input(input_data, AddParabolaInput).model_dump()
+        points = normalize_input(input_data, AddParabolaInput).model_dump(
+            include=set(AddParabolaInput.model_fields)
+        )
         result = await adapter.add_parabola(**points)
         require_success(result, context="Failed to add parabola")
         return {
@@ -1148,8 +1162,9 @@ async def register_sketching_tools(
         with `set_dimension`. Entities are the `id`s the add_* tools returned; two
         connected lines for angular, a circle or arc for radial or diameter. No dialog
         opens. Needs: an open sketch (`create_sketch`). Changes: adds the dimension and
-        resizes the geometry to `value`. Returns: `dimension` with `id`, `type`, `value`
-        and the entities.
+        resizes the geometry to `value`; it is an error when SolidWorks keeps another
+        size, as when other relations already fix it. Returns: `dimension` with `id`,
+        `type`, `value` and the entities.
 
         Args:
             input_data: The dimension. `entity1` and `value` (mm, or degrees for

@@ -333,6 +333,19 @@ class TestAdapterBaseInitCoverage:
         result = await adapter.add_sketch_circle(0.0, 0.0, 5.0, construction=False)
         assert result.status == AdapterResultStatus.SUCCESS
 
+    @pytest.mark.asyncio
+    async def test_add_sketch_circle_passes_construction_on(self):
+        """It used to be dropped here, so the circle became part of the profile."""
+        seen = []
+
+        class _Circles(MockSolidWorksAdapter):
+            async def add_circle(self, *args):
+                seen.append(args)
+                return AdapterResult(status=AdapterResultStatus.SUCCESS, data="C1")
+
+        await _Circles({}).add_sketch_circle(0.0, 0.0, 5.0, construction=True)
+        assert seen == [(0.0, 0.0, 5.0, True)]
+
 
 class _DummyAdapter(SolidWorksAdapter):
     """Test suite for DummyAdapter."""

@@ -21,9 +21,11 @@ from rich.table import Table
 from .clients import SERVER_NAME, Client, find_clients
 from .config_file import ConfigFileError, EntryChange, current_entry
 from .handshake import HandshakeResult, check_server
-from .launcher import PACKAGE, in_uv_cache, server_command
+from .launcher import in_uv_cache, server_command
 from .registration import OldEntryCleaner, registrar_for
 from .solidworks import installed_versions
+
+REPOSITORY = "https://github.com/Anoymoboy/SolidworksMCP-python"
 
 console = Console()
 app = typer.Typer(add_completion=False)
@@ -110,20 +112,23 @@ def setup(
             installed when ``None``.
 
     Raises:
-        typer.Exit: With code 1 if the check failed or a client couldn't be
-            configured.
+        typer.Exit: With code 1 if setup runs from uv's cache, the check
+            failed or a client couldn't be configured.
     """
     console.print("[bold]SolidWorks MCP setup[/bold]\n")
+    if in_uv_cache(sys.executable) and not remove:
+        # A `uvx` entry would download another project's package from PyPI, and
+        # an entry for this copy would stop working when uv cleans its cache.
+        console.print(
+            "[red]Setup is running from uv's temporary cache, so clients couldn't "
+            "rely on this copy of the server.[/red] No config was changed. Clone "
+            f"{REPOSITORY} and run .\\install.ps1 in it instead."
+        )
+        raise typer.Exit(1)
     if not remove:
         mock = _choose_mode(mock, yes)
         year = None if mock else _choose_year(year)
     command, args = server_command(mock=mock, year=year)
-    if in_uv_cache(sys.executable) and args[:1] != [PACKAGE]:
-        console.print(
-            "[yellow]Running from uv's cache, and uvx was not found: the entry "
-            "will stop working when uv cleans its cache. Install uv so uvx is on "
-            "the PATH, then run setup again.[/yellow]"
-        )
 
     chosen = _choose_clients(find_clients(), client, yes, command)
     if not chosen:
@@ -135,8 +140,7 @@ def setup(
         console.print(
             "\nChecking that the server starts (mock mode, SolidWorks is not touched)..."
         )
-        # The launcher running now: a `uvx` entry would fetch from PyPI instead.
-        result = _run_check(*server_command(mock=mock, year=year, lasting=False))
+        result = _run_check(command, args)
         if not result.ok:
             console.print(f"[red]{result.message}[/red] No config was changed.")
             raise typer.Exit(1)

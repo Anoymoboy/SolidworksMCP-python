@@ -35,7 +35,7 @@ Write a VBA macro skeleton for an operation you describe: the SolidWorks connect
 |-----------|------|----------|---------|-------------|
 | `operation_description` | `str?` | — | `None` | Description of the operation to generate VBA for |
 | `operation_type` | `str?` | — | `None` | Operation type alias |
-| `parameters` | `Dict[str, Any]` | ✅ | `` | Operation parameters |
+| `parameters` | `Dict[str, Any]` | — | — | Operation parameters |
 | `target_document` | `str` | — | `Part` | Target document type (Part, Assembly, Drawing) |
 | `include_error_handling` | `bool` | — | `True` | Include error handling in generated code |
 | `code_style` | `str` | — | `professional` | Code style (simple, professional, advanced) |
@@ -97,7 +97,7 @@ Create a part, assembly or drawing template file (.prtdot, .asmdot, .drwdot) wit
 | `output_path` | `str?` | — | `None` | Output path alias |
 | `include_custom_properties` | `bool` | — | `False` | Include custom properties alias |
 | `include_materials` | `bool` | — | `False` | Include materials alias |
-| `include_features` | `List[str]` | ✅ | `` | Include features alias |
+| `include_features` | `List[str]` | — | — | Include features alias |
 | `metadata` | `Dict[str, Any]` | — | `{}` | Template metadata and properties |
 
 **Sample call:**

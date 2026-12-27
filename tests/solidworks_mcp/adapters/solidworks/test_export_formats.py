@@ -124,3 +124,16 @@ def test_read_back_refusals(tmp_path: Any) -> None:
         )
     )
     assert inch["bounding_box_mm"] == [25.4, 0.0, 0.0]
+
+
+def test_xml_entities_are_refused(tmp_path: Any) -> None:
+    """A file with entity declarations is reported, never expanded."""
+    entity = b'<!DOCTYPE amf [<!ENTITY a "1">]>'
+    amf = tmp_path / "e.amf"
+    amf.write_bytes(entity + b"<amf unit='&a;'/>")
+
+    with pytest.raises(RuntimeError, match="is not an AMF file"):
+        ef.read_amf(str(amf))
+    for model in (entity + b"<model/>", b"<model"):
+        with pytest.raises(RuntimeError, match="does not read as XML"):
+            ef.mesh_of(model)

@@ -88,15 +88,13 @@ their reason), then run `python -m solidworks_mcp.progress.generate`.
   applying it, so the reply can name a sketch that doesn't exist.
 - `pattern_circular` and `mirror_feature` fail unless the volume grows, so
   patterning or mirroring a cut (a ring of holes) is reported as an error.
-- `calculate_mass_properties` labels the moments of inertia kg·mm², but they
-  are SolidWorks' kg·m² (a factor of a million); its input fields are unused.
+- `calculate_mass_properties`' input fields are unused.
 - `delete_feature` reads `removed_features`, but the real adapter returns
   `features_removed` (a count), so on SolidWorks its message never mentions
   the dependent features that went too.
 - `sketch_tutorial_simple_hole` suggests a negative-depth extrusion for the
   hole instead of `create_cut_extrude`.
-- `save_as` ignores `overwrite` (an existing file is replaced) and
-  `save_file` ignores `force_save`; the `export_*` file tools ignore
+- `save_file` ignores `force_save`; the `export_*` file tools ignore
   `options` (`format_type` is optional since #209: the extension decides);
   `ExportSTEPInput`, `ExportIGESInput` and `ExportSTLInput` are unused.
 - `check_interference` passes `include_hidden` where the adapter reads

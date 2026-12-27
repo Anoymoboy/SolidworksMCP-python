@@ -2274,7 +2274,7 @@ class ConnectionPoolAdapter(SolidWorksAdapter):
         )
 
     async def add_line(
-        self, x1: float, y1: float, x2: float, y2: float
+        self, x1: float, y1: float, x2: float, y2: float, construction: bool = False
     ) -> AdapterResult[str]:
         """Add line using pool.
 
@@ -2283,12 +2283,13 @@ class ConnectionPoolAdapter(SolidWorksAdapter):
             y1 (float): The y1 value.
             x2 (float): The x2 value.
             y2 (float): The y2 value.
+            construction (bool): Make it construction geometry. Defaults to False.
 
         Returns:
             AdapterResult[str]: The result produced by the operation.
         """
         return await self._execute_with_pool(
-            "add_line", lambda adapter: adapter.add_line(x1, y1, x2, y2)
+            "add_line", lambda adapter: adapter.add_line(x1, y1, x2, y2, construction)
         )
 
     async def add_centerline(
@@ -2311,7 +2312,11 @@ class ConnectionPoolAdapter(SolidWorksAdapter):
         )
 
     async def add_circle(
-        self, center_x: float, center_y: float, radius: float
+        self,
+        center_x: float,
+        center_y: float,
+        radius: float,
+        construction: bool = False,
     ) -> AdapterResult[str]:
         """Add circle using pool.
 
@@ -2319,16 +2324,20 @@ class ConnectionPoolAdapter(SolidWorksAdapter):
             center_x (float): The center x value.
             center_y (float): The center y value.
             radius (float): The radius value.
+            construction (bool): Make it construction geometry. Defaults to False.
 
         Returns:
             AdapterResult[str]: The result produced by the operation.
         """
         return await self._execute_with_pool(
-            "add_circle", lambda adapter: adapter.add_circle(center_x, center_y, radius)
+            "add_circle",
+            lambda adapter: adapter.add_circle(
+                center_x, center_y, radius, construction
+            ),
         )
 
     async def add_rectangle(
-        self, x1: float, y1: float, x2: float, y2: float
+        self, x1: float, y1: float, x2: float, y2: float, construction: bool = False
     ) -> AdapterResult[str]:
         """Add rectangle using pool.
 
@@ -2337,12 +2346,14 @@ class ConnectionPoolAdapter(SolidWorksAdapter):
             y1 (float): The y1 value.
             x2 (float): The x2 value.
             y2 (float): The y2 value.
+            construction (bool): Make it construction geometry. Defaults to False.
 
         Returns:
             AdapterResult[str]: The result produced by the operation.
         """
         return await self._execute_with_pool(
-            "add_rectangle", lambda adapter: adapter.add_rectangle(x1, y1, x2, y2)
+            "add_rectangle",
+            lambda adapter: adapter.add_rectangle(x1, y1, x2, y2, construction),
         )
 
     async def add_arc(
@@ -2769,7 +2780,9 @@ class ConnectionPoolAdapter(SolidWorksAdapter):
             "get_dimension", lambda adapter: adapter.get_dimension(name)
         )
 
-    async def set_dimension(self, name: str, value: float) -> AdapterResult[None]:
+    async def set_dimension(
+        self, name: str, value: float
+    ) -> AdapterResult[dict[str, Any]]:
         """Set dimension using pool.
 
         Args:
@@ -2777,7 +2790,7 @@ class ConnectionPoolAdapter(SolidWorksAdapter):
             value (float): The value value.
 
         Returns:
-            AdapterResult[None]: The result produced by the operation.
+            AdapterResult[dict[str, Any]]: The result produced by the operation.
         """
         return await self._execute_with_pool(
             "set_dimension", lambda adapter: adapter.set_dimension(name, value)

@@ -161,9 +161,10 @@ def close_all_docs_and_restore(adapter: Any, model_path: Path) -> None:
         raise RuntimeError("Could not access raw adapter swApp for document cleanup")
 
     app = raw_adapter.swApp
-    # Prevent stale PartXXX windows from remaining open between runs.
+    # Prevent stale windows from remaining open between runs. False: a document
+    # with unsaved changes stays open, it may be your own work.
     try:
-        app.CloseAllDocuments(True)
+        app.CloseAllDocuments(False)
     except Exception:
         # Fallback: best effort close-all by title/path for older COM variants.
         app.CloseDoc(str(model_path))

@@ -570,6 +570,8 @@ class SolidWorksSimulationBeamMixin:
                     )
                 if converted or was != kind or section:
                     changed.append(part_body_name(names[index]))
+            if changed:
+                sess.note_beams(target, True)
             joints = _recalculate_joints(sess, manager)
             rows = []
             for index, name in enumerate(names):
@@ -901,6 +903,43 @@ def _study_solids(sess: Any, study: Any) -> tuple[list[Any], list[Any]]:
             if body is not None:
                 bodies.append(sess.flag(body, "ConvertToBeamBody"))
     return bodies, owners
+
+
+def beam_settings_changed(sess: Any, study: Any, model: Any) -> bool:
+    """Whether ``study``'s bodies are treated otherwise than in a new study.
+
+    ``set_study_beams`` notes its changes. In a study this server made and did
+    not change since, only a truss is looked for: SOLIDWORKS never makes one
+    itself. Any other study is held against what SOLIDWORKS makes of the part:
+    every weldment member a beam, every other body a solid. Section values set
+    outside this session are not seen: they read like the profile's own.
+    """
+    from .simulation import _out_int
+
+    noted = sess.beams_noted(study)
+    if noted or study_kind(sess, study) not in BEAM_STUDY_TYPES:
+        return bool(noted)
+    manager = sess._try(lambda: study.BeamManager)
+    if manager is None:
+        return False
+    sess.flag(manager, "GetBeamBodyByName")
+    solids, _owners = sess._try(  # keep _owners alive
+        lambda: _study_solids(sess, study), ([], [])
+    )
+    members = _member_names(sess, model) if noted is None else set()
+    for solid in solids:
+        name = str(sess._try(lambda s=solid: s.SolidBodyName, ""))
+        beam = sess._try(lambda n=name: manager.GetBeamBodyByName(n, _out_int()))
+        kind = (
+            "solid"
+            if beam is None
+            else element_name(sess._try(lambda b=beam: b.BeamType))
+        )
+        if kind == "truss":
+            return True
+        if noted is None and (kind == "beam") != (part_body_name(name) in members):
+            return True
+    return False
 
 
 def _chosen(

@@ -1,4 +1,4 @@
-"""Tests for runtime architecture features: analyzer, router, cache, VBA, and security."""
+"""Tests for runtime architecture features: analyzer, router, cache and VBA."""
 
 from __future__ import annotations
 
@@ -20,8 +20,7 @@ from solidworks_mcp.adapters.vba_macro_executor import (
     VbaMacroExecutor,
 )
 from solidworks_mcp.cache.response_cache import CachePolicy, ResponseCache
-from solidworks_mcp.config import SecurityLevel, SolidWorksMCPConfig
-from solidworks_mcp.security.runtime import SecurityEnforcer, SecurityError
+from solidworks_mcp.config import SolidWorksMCPConfig
 from solidworks_mcp.server import SolidWorksMCPServer
 
 
@@ -186,39 +185,6 @@ async def test_vba_adapter_adds_route_metadata() -> None:
     assert result.metadata is not None
     assert result.metadata.get("route") == "vba"
     assert "vba_code" in result.metadata
-
-
-def test_security_enforcer_requires_valid_api_key(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """Security enforcer should reject missing or invalid API keys in strict mode."""
-    config = SolidWorksMCPConfig(
-        security_level=SecurityLevel.STRICT,
-        api_keys=["expected-key"],
-        api_key_required=True,
-        mock_solidworks=True,
-        enable_rate_limiting=True,
-    )
-    enforcer = SecurityEnforcer(config)
-
-    monkeypatch.setattr(
-        "solidworks_mcp.security.runtime.check_rate_limit",
-        lambda client_id: True,
-    )
-
-    with pytest.raises(SecurityError):
-        enforcer.enforce(tool_name="create_part", payload={"client_id": "u1"})
-
-    with pytest.raises(SecurityError):
-        enforcer.enforce(
-            tool_name="create_part",
-            payload={"client_id": "u1", "api_key": "wrong"},
-        )
-
-    enforcer.enforce(
-        tool_name="create_part",
-        payload={"client_id": "u1", "api_key": "expected-key"},
-    )
 
 
 @pytest.mark.asyncio

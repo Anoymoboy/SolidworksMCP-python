@@ -15,7 +15,6 @@ from solidworks_mcp.adapters.mock_adapter import MockSolidWorksAdapter
 from solidworks_mcp.config import (
     AdapterType,
     DeploymentMode,
-    SecurityLevel,
     SolidWorksMCPConfig,
 )
 from solidworks_mcp.tools.modeling import (
@@ -604,6 +603,12 @@ class TestModelingTools:
 
         extrusion = CreateExtrusionInput(sketch_name="S1", depth=5, reverse=True)
         assert extrusion.reverse_direction is True
+
+        # The cut took `reverse` too, and ignored it.
+        assert CreateCutExtrudeInput(depth=5, reverse=True).reverse_direction is True
+        cut = CreateCutExtrudeInput(depth=5, reverse=False, reverse_direction=True)
+        assert cut.reverse_direction is False
+        assert CreateCutExtrudeInput(depth=5, reverse_direction=True).reverse_direction
 
         with pytest.raises(ValueError):
             CreateRevolveInput(sketch_name="S1", axis_entity="Axis", angle=0)
@@ -1646,6 +1651,28 @@ class TestModelingInputValidation:
         with pytest.raises(Exception, match="depth must be positive"):
             CreateCutExtrudeInput(depth=0.0)
 
+    @pytest.mark.parametrize("thickness", [None, 0.0, -1.0])
+    def test_a_thin_revolve_needs_a_thickness(self, thickness) -> None:
+        """Without one it was built solid and still reported as thin."""
+        with pytest.raises(
+            ValueError, match="thin_feature needs a positive thin_thickness"
+        ):
+            CreateRevolveInput(
+                sketch_name="Sketch1",
+                axis_entity="Line1",
+                angle=360,
+                thin_feature=True,
+                thin_thickness=thickness,
+            )
+        thin = CreateRevolveInput(
+            sketch_name="Sketch1",
+            axis_entity="Line1",
+            angle=360,
+            thin_feature=True,
+            thin_thickness=2.0,
+        )
+        assert thin.thin_thickness == 2.0
+
     def test_fillet_negative_radius_raises(self) -> None:
         """AddFilletInput rejects radius <= 0 (lines 366-367)."""
         from solidworks_mcp.tools.modeling import AddFilletInput
@@ -1742,6 +1769,73 @@ class TestModelingToolSuccessPaths:
         assert result["cut_extrude"]["direction_flipped"] is True
         assert result["cut_extrude"]["sketch_name"] == "Sketch2"
         assert "cut the other way" in result["message"]
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("name", ["Fillet3", ""])
+    async def test_add_fillet_gives_the_real_name_or_none(
+        self, mcp_server, mock_adapter, mock_config, name
+    ) -> None:
+        from solidworks_mcp.adapters.base import SolidWorksFeature
+        from solidworks_mcp.tools.modeling import register_modeling_tools
+
+        mock_adapter.add_fillet = AsyncMock(
+            return_value=AdapterResult(
+                status=AdapterResultStatus.SUCCESS,
+                data=SolidWorksFeature(name=name, type="Fillet"),
+            )
+        )
+        await register_modeling_tools(mcp_server, mock_adapter, mock_config)
+        tools = {t.name: t.fn for t in await mcp_server.list_tools()}
+
+        result = await tools["add_fillet"](input_data={"radius": 2.0})
+
+        assert result["fillet"]["name"] == (name or None)
+        assert result["message"] == (
+            f"Created fillet: {name or 'its name could not be read'}"
+        )
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("draft", [0.0, 5.0])
+    async def test_a_draft_and_an_end_condition_are_reported_as_built(
+        self, mcp_server, mock_adapter, mock_config, draft
+    ) -> None:
+        from solidworks_mcp.adapters.base import SolidWorksFeature
+        from solidworks_mcp.tools.modeling import register_modeling_tools
+
+        built = AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data=SolidWorksFeature(
+                name="F1",
+                type="Extrusion",
+                parameters={
+                    "end_condition": "ThroughAllBoth",
+                    "draft_outward": False if draft else None,
+                },
+            ),
+        )
+        mock_adapter.create_cut_extrude = AsyncMock(return_value=built)
+        mock_adapter.create_extrusion = AsyncMock(return_value=built)
+        await register_modeling_tools(mcp_server, mock_adapter, mock_config)
+        tools = {t.name: t.fn for t in await mcp_server.list_tools()}
+
+        cut = await tools["create_cut_extrude"](
+            {
+                "depth": 5,
+                "end_condition": "ThroughAll",
+                "both_directions": True,
+                "draft_angle": draft,
+            }
+        )
+        boss = await tools["create_extrusion"](
+            {"sketch_name": "Sketch1", "depth": 5, "draft_angle": draft}
+        )
+
+        assert cut["cut_extrude"]["end_condition"] == "ThroughAllBoth"
+        for reply in (cut["cut_extrude"], boss["extrusion"]):
+            assert reply.get("draft_angle") == (5.0 if draft else None)
+            assert reply.get("draft_outward", "absent") == (
+                False if draft else "absent"
+            )
 
     @pytest.mark.asyncio
     async def test_add_fillet_success(
@@ -1860,7 +1954,6 @@ def _make_config():
 
     return SolidWorksMCPConfig(
         deployment_mode=DeploymentMode.LOCAL,
-        security_level=SecurityLevel.MINIMAL,
         adapter_type=AdapterType.MOCK,
         mock_solidworks=True,
     )
@@ -1891,6 +1984,14 @@ class TestModelingCoverage:
 
         with pytest.raises(ValueError, match="depth must be positive"):
             CreateExtrusionInput(sketch_name="Sketch1", depth=-1.0)
+
+    @pytest.mark.parametrize("direction", ["cut", " Cut "])
+    def test_create_extrusion_input_refuses_a_cut(self, direction: str):
+        """It would add a boss and report success; another tool cuts."""
+        from solidworks_mcp.tools.modeling import CreateExtrusionInput
+
+        with pytest.raises(ValueError, match="use create_cut_extrude"):
+            CreateExtrusionInput(depth=5.0, direction=direction)
 
     def test_create_extrusion_input_blank_sketch_name_means_the_last(self):
         """A blank or missing sketch_name extrudes the sketch closed last."""
@@ -2260,3 +2361,147 @@ async def test_the_mock_refuses_an_empty_state_change(mock_adapter) -> None:
     result = await mock_adapter.set_component_state("crank-1")
 
     assert result.is_error
+
+
+class TestDimensionUnits:
+    """get_dimension and set_dimension report the unit the dimension really has."""
+
+    @staticmethod
+    async def _tools(mcp_server, mock_adapter, mock_config) -> dict[str, Any]:
+        await register_modeling_tools(mcp_server, mock_adapter, mock_config)
+        return {tool.name: tool.fn for tool in await mcp_server.list_tools()}
+
+    @pytest.mark.asyncio
+    async def test_set_reports_the_old_and_new_value(
+        self, mcp_server, mock_adapter, mock_config
+    ):
+        tools = await self._tools(mcp_server, mock_adapter, mock_config)
+
+        reply = await tools["set_dimension"]({"name": "D1@Sketch1", "value": 12})
+
+        assert reply["dimension_update"] == {
+            "name": "D1@Sketch1",
+            "old_value": 10.0,
+            "new_value": 12.0,
+            "units": "mm",
+        }
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("configurations", [None, "this"])
+    async def test_other_units_are_refused_and_nothing_is_set(
+        self, mcp_server, mock_adapter, mock_config, configurations
+    ):
+        """2 with units "in" set 2 mm and answered new_value 2.0, units "in"."""
+        tools = await self._tools(mcp_server, mock_adapter, mock_config)
+
+        for units in ("in", "deg"):  # not a unit the tool takes; not this one's
+            reply = await tools["set_dimension"](
+                {
+                    "name": "D1@Sketch1",
+                    "value": 2,
+                    "units": units,
+                    "configurations": configurations,
+                }
+            )
+            assert reply["status"] == "error"
+            assert reply["error_type"] == "invalid_input"
+            assert "leave units out" in reply["message"].lower()
+
+        assert (await mock_adapter.get_dimension("D1@Sketch1")).data == 10.0
+        named = await tools["set_dimension"](
+            {"name": "D1@Sketch1", "value": 2, "units": "Millimeters"}
+        )
+        assert named["dimension_update"]["units"] == "mm"
+
+    @pytest.mark.asyncio
+    async def test_an_angle_is_reported_in_degrees(
+        self, mcp_server, mock_adapter, mock_config
+    ):
+        tools = await self._tools(mcp_server, mock_adapter, mock_config)
+        mock_adapter.get_dimension = AsyncMock(
+            return_value=AdapterResult(
+                status=AdapterResultStatus.SUCCESS,
+                data=360.0,
+                metadata={"units": "deg"},
+            )
+        )
+        mock_adapter.set_dimension = AsyncMock(
+            return_value=AdapterResult(
+                status=AdapterResultStatus.SUCCESS,
+                data={"old_value": 360.0, "new_value": 180.0, "units": "deg"},
+            )
+        )
+        mock_adapter.set_dimension_in_configurations = AsyncMock(
+            return_value=AdapterResult(
+                status=AdapterResultStatus.SUCCESS,
+                data={"value": 180.0, "units": "deg", "values": {"Half": 180.0}},
+            )
+        )
+        name = "D1@Revolve1"
+
+        read = await tools["get_dimension"]({"name": name})
+        done = await tools["set_dimension"](
+            {"name": name, "value": 180, "units": "degrees"}
+        )
+        half = await tools["set_dimension"](
+            {"name": name, "value": 180, "configurations": ["Half"]}
+        )
+
+        assert read["message"] == f"Dimension {name} = 360.0 deg"
+        assert read["dimension"]["units"] == "deg"
+        assert done["message"] == f"Set dimension {name} = 180.0 deg"
+        assert done["dimension_update"]["units"] == "deg"
+        assert half["message"] == f"Set dimension {name} = 180.0 deg in Half"
+        assert half["dimension_update"]["units"] == "deg"
+
+    @pytest.mark.asyncio
+    async def test_an_angle_in_a_configuration_is_reported_in_degrees(
+        self, mcp_server, mock_adapter, mock_config
+    ):
+        tools = await self._tools(mcp_server, mock_adapter, mock_config)
+        mock_adapter.get_dimension_in_configuration = AsyncMock(
+            return_value=AdapterResult(
+                status=AdapterResultStatus.SUCCESS,
+                data={
+                    "value": 180.0,
+                    "units": "deg",
+                    "configuration": "Half",
+                    "active": "Full",
+                },
+            )
+        )
+
+        read = await tools["get_dimension"](
+            {"name": "D1@Revolve1", "configuration": "Half"}
+        )
+
+        assert read["message"] == (
+            "Dimension D1@Revolve1 = 180.0 deg in Half (active: Full)"
+        )
+
+
+@pytest.mark.parametrize(
+    ("fields", "reaches"),
+    [
+        ({"depth": 20, "thin_thickness": 2, "draft_angle": 5}, "11.4 mm"),
+        ({"depth": 30, "thin_thickness": 2, "draft_angle": -5}, "11.4 mm"),
+        ({"depth": 20, "thin_thickness": 2, "draft_angle": 2}, None),
+        ({"depth": 20, "thin_thickness": 2}, None),
+        (
+            {
+                "depth": 20,
+                "thin_thickness": 2,
+                "draft_angle": 5,
+                "both_directions": True,
+            },
+            None,
+        ),
+    ],
+)
+def test_a_thin_wall_its_draft_would_taper_away_is_refused(fields, reaches) -> None:
+    """Measured live: SolidWorks stops the wall at the knife edge and says nothing."""
+    if reaches is None:
+        assert CreateExtrusionInput(thin_feature=True, **fields).thin_feature
+        return
+    with pytest.raises(ValueError, match=reaches):
+        CreateExtrusionInput(thin_feature=True, **fields)

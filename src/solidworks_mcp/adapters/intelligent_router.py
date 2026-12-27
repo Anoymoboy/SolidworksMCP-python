@@ -61,35 +61,12 @@ class IntelligentRouter:
         self._analyzer = analyzer
         self._cache = cache
         self._cacheable_operations = cacheable_operations or {
-            # Live document metadata is deliberately NOT cached. Model state,
-            # save state, paths, features, configurations, dimensions and
-            # properties can all change after any CAD operation, and this
-            # router has no reliable mutation-triggered invalidation.
-            # "get_model_info",
-            # "list_features",
-            # "list_configurations",
-            # "get_file_properties",
-            # "get_dimension",
-            # Analysis operations — NOT cached: model state changes with
-            # every feature-creation tool call and the router has no
-            # automatic invalidation. Caching these produced stale
-            # volumes mid-build.
-            # "get_mass_properties",
-            # "calculate_mass_properties",
-            "get_material_properties",
-            "analyze_geometry",
-            # "check_interference": changes as components are mated or moved;
-            # a cached answer ignored the changes (#209).
-            # Drawing analysis operations
-            "analyze_drawing_comprehensive",
-            "analyze_drawing_dimensions",
-            "analyze_drawing_views",
-            "analyze_drawing_annotations",
-            "check_drawing_compliance",
-            "check_drawing_standards",
-            "compare_drawing_versions",
-            # Classification and indexing
-            "classify_feature_tree",
+            # Static look-ups only. Nothing that reads the open document or a
+            # file may be here: model, material, drawing and interference
+            # answers all change after any CAD operation, a call without
+            # arguments has the same key for every document, and this router
+            # has no invalidation. Caching them gave stale volumes mid-build,
+            # stale interference (#209) and the previous material.
             "discover_solidworks_docs",
         }
 

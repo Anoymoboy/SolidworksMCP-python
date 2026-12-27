@@ -23,6 +23,8 @@ from __future__ import annotations
 import os
 from typing import Any
 
+from .output_files import replacing
+
 #: The files read.
 FORMATS = {".dxf": "DXF", ".dwg": "DWG"}
 #: ``swLengthUnit_e`` of the units a drawing file may be in.
@@ -286,10 +288,13 @@ class SolidWorksDxfImportMixin:
 
             def _save() -> str:
                 doc = self.currentModel
-                if not self._attempt(lambda: bool(doc.SaveAs(target)), default=False):
-                    raise RuntimeError(
-                        f"SOLIDWORKS did not save the import as {target!r}."
-                    )
+                with replacing(target):
+                    if not self._attempt(
+                        lambda: bool(doc.SaveAs(target)), default=False
+                    ):
+                        raise RuntimeError(
+                            f"SOLIDWORKS did not save the import as {target!r}."
+                        )
                 return target
 
             saved = self._handle_com_operation("import_dxf", _save)

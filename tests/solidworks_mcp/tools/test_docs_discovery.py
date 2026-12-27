@@ -20,7 +20,6 @@ from pydantic import BaseModel
 from solidworks_mcp.config import (
     AdapterType,
     DeploymentMode,
-    SecurityLevel,
     SolidWorksMCPConfig,
 )
 from solidworks_mcp.server import SolidWorksMCPServer
@@ -183,7 +182,6 @@ async def real_server() -> AsyncGenerator[SolidWorksMCPServer]:
     config = SolidWorksMCPConfig(
         adapter_type=AdapterType.PYWIN32,
         deployment_mode=DeploymentMode.LOCAL,
-        security_level=SecurityLevel.MINIMAL,
     )
     server = SolidWorksMCPServer(config)
     await server.setup()
@@ -980,6 +978,15 @@ def test_fallback_help_for_query_variants(query: str, expected_tool: str) -> Non
     assert len(help_guidance["suggested_tools"]) > 0
     # Check if expected tool is in suggestions
     assert expected_tool in help_guidance["suggested_tools"]
+
+
+@pytest.mark.parametrize("query", ["cut a hole", "boss cut operation"])
+def test_help_for_a_cut_names_the_tool_that_cuts(query: str) -> None:
+    """create_extrusion only adds material, whatever its ``direction``."""
+    guidance = _fallback_help_for_query(query)
+
+    assert "create_cut_extrude" in guidance["suggested_tools"]
+    assert "direction=" not in " ".join(guidance["next_steps"])
 
 
 @pytest.mark.parametrize(

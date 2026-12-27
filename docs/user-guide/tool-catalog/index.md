@@ -1,28 +1,26 @@
-# Tool Catalog — All 375 Tools
+# Tool Catalog — All 381 Tools
 
-This reference documents all **375 MCP tools** registered by the SolidWorks MCP server.
+This reference documents all **381 MCP tools** registered by the SolidWorks MCP server.
 Each section covers one functional category with parameter tables and copy-paste sample calls.
-
-![Tool categories overview — 109 tools across 12 functional areas](../../assets/images/tool-categories-overview.svg)
 
 ## Quick Navigation
 
 | Category | Count | Description |
 |----------|-------|-------------|
-| [Modeling Tools](modeling.md) | 48 | Create and manipulate SolidWorks parts, assemblies, and drawings — sketches, extrusions, revolves, dimensions, feature renaming, chamfers/fillets, bounding boxes, mates (list, edit, delete), exploded views (several per configuration), component patterns and mirrors, and the document unit system. |
+| [Modeling Tools](modeling.md) | 54 | Create and manipulate SolidWorks parts, assemblies, and drawings — sketches, extrusions, revolves, dimensions, feature renaming, chamfers/fillets, bounding boxes, mates (list, edit, delete), exploded views (several per configuration), component patterns and mirrors, and the document unit system. |
 | [Part Feature Tools](part-features.md) | 13 | Shells, drafts, ribs, wraps, scaling, linear patterns, Hole Wizard holes, cosmetic threads, combining and splitting bodies, and revolved, swept and lofted cuts, each judged by the volume change it made (a feature that changes nothing is removed and reported). |
-| [Configuration Tools](configurations.md) | 15 | Variants of a part: add (or derive), activate and delete configurations, display states, dimension values kept to one configuration or applied to all, design tables that drive a family of configurations, and global variables and equations, each read back.
-| [Sketching Tools](sketching.md) | 28 | Build 2-D sketch geometry (lines, circles, arcs, splines, polygons, text), constrain and dimension it, trim, extend, fillet, chamfer or split it, convert model edges into it, and intersect it with faces. |
-| [Drawing Tools](drawing.md) | 38 | Create and edit 2-D technical drawings: sheets (add, rename, reorder), general tables, revision tables, surface finish symbols, view layout and scale, section, detail, projected and auxiliary views from model points, break and cropped views, centerlines, weld symbols, datum targets, layers, balloons, notes and annotations. |
+| [Configuration Tools](configurations.md) | 17 | Variants of a part: add (or derive), activate and delete configurations, display states, dimension values kept to one configuration or applied to all, design tables that drive a family of configurations, and global variables and equations, each read back.
+| [Sketching Tools](sketching.md) | 29 | Build 2-D sketch geometry (lines, circles, arcs, splines, polygons, text), constrain and dimension it, trim, extend, fillet, chamfer or split it, convert model edges into it, and intersect it with faces. |
+| [Drawing Tools](drawing.md) | 43 | Create and edit 2-D technical drawings: sheets (add, rename, reorder), general tables, revision tables, surface finish symbols, view layout and scale, section, detail, projected and auxiliary views from model points, break and cropped views, centerlines, weld symbols, datum targets, layers, balloons, notes and annotations. |
 | [Drawing Analysis Tools](drawing-analysis.md) | 8 | Quality-gate your drawings by analyzing dimensions, annotations, view coverage, standards compliance, and completeness. |
 | [Drawing Automation Tools](drawing-automation.md) | 5 | Model dimensions laid out without overlaps, BOM tables, sheet scale and complete A3 drawings. |
 | [Engineering Data Tools](engineering-data.md) | 21 | Read and edit the data drawings and BOMs are built from: model dimensions by name, measurements and rays cast at a part, materials (set, removed and custom ones created), colours and library appearances (textures and finishes), notes on the 3D model, custom properties and sheet-metal flat patterns. |
 | [Sheet Metal Tools](sheet-metal.md) | 19 | Base flange from a sketch or by converting a solid, bend calculation and gauge tables (also on an existing part), edge and miter flanges (offsets, profile edits, their own bend radius), hems, closed corners, sketched bends, jogs, Unfold/Fold features, forming tools and their patterns, the gauge read back, flatten/fold and a flat pattern overlap check. |
 | [Weldment Tools](weldments.md) | 17 | 3D sketch lines and arcs, sketch lengths, the weldment profile library (and custom profiles saved into it), structural members (build, read, edit) with miter or butt corners, gaps and profile alignment, Trim/Extend, flat plane trims, many-member miters, end caps, gussets, one body's mass, cut list folders and the drawing cut list table. |
-| [Surfacing Tools](surfacing.md) | 22 | Splines in 3D sketches, curves through XYZ points, projected and composite curves, helixes; extruded, revolved, planar, swept, lofted, boundary, filled and offset surfaces, each reported with its area; knit (into solids), trim, untrim, extend and thicken; move, delete and fillet faces; cut with a surface; surface bodies listed with their open edges. |
+| [Surfacing Tools](surfacing.md) | 31 | Splines in 3D sketches, curves through XYZ points, projected and composite curves, helixes; extruded, revolved, planar, swept, lofted, boundary, filled and offset surfaces, each reported with its area; knit (into solids), trim, untrim, extend and thicken; move, delete and fillet faces; cut with a surface; surface bodies listed with their open edges. |
 | [Analysis Tools](analysis.md) | 8 | Check a finished part or assembly against expected values, extract mass (per component too), volume, center of mass, inertia, interference and material metadata, and override the mass and centre of mass. |
 | [Export Tools](export.md) | 19 | Convert SolidWorks models to industry-standard interchange and manufacturing formats such as STEP, IGES, Parasolid, ACIS, STL, 3MF, AMF, IFC, VDA-FS, DWG, PDF, and images (with an on-screen section cut and a view set and read back), and print to an installed printer. |
-| [File Management Tools](file-management.md) | 32 | Open, save, and manage SolidWorks documents; import STEP, IGES and Parasolid files and DXF/DWG sketches; list and repair file references; load parts and assemblies, switch the active document, enumerate what's open, inspect model metadata, classify model families, and read the live UI selection. |
+| [File Management Tools](file-management.md) | 33 | Open, save, and manage SolidWorks documents; import STEP, IGES and Parasolid files and DXF/DWG sketches; list and repair file references; load parts and assemblies, switch the active document, enumerate what's open, inspect model metadata, classify model families, and read the live UI selection. |
 | [Automation Tools](automation.md) | 3 | Generate VBA code, batch file processing and document templates. |
 | [VBA Generation Tools](vba-generation.md) | 10 | Generate and execute VBA macro code for operations that exceed direct COM call complexity or require procedural automation. |
 | [Template Management Tools](template-management.md) | 2 | Create, extract, apply, compare, and manage SolidWorks document templates in a reusable library workflow. |

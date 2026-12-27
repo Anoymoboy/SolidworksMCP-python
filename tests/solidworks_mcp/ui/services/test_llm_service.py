@@ -196,10 +196,14 @@ async def test_run_structured_agent_toolset_fallback(monkeypatch) -> None:
 
     monkeypatch.setattr(llm_service, "Agent", FakeAgent)
 
-    class FakeToolset:
-        def __init__(self, *_a, **_kw):
-            return None
+    opened = []
 
+    class FakeToolset:
+        def __init__(self, url, **kwargs):
+            opened.append((url, kwargs.get("headers")))
+
+    monkeypatch.delenv("SOLIDWORKS_MCP_URL", raising=False)
+    monkeypatch.setenv("SOLIDWORKS_MCP_API_KEY", "a-key-for-the-server")
     monkeypatch.setattr(llm_service, "MCPServerStreamableHTTP", FakeToolset)
     monkeypatch.setattr(
         llm_service, "_ensure_provider_credentials", lambda *_a, **_kw: None
@@ -219,6 +223,13 @@ async def test_run_structured_agent_toolset_fallback(monkeypatch) -> None:
     )
     assert isinstance(result, DummyModel)
     assert result.value == "ok"
+    # The server answers at /mcp and only with its key.
+    assert opened == [
+        (
+            "http://127.0.0.1:8000/mcp",
+            {"Authorization": "Bearer a-key-for-the-server"},
+        )
+    ]
 
 
 @pytest.mark.asyncio
@@ -730,3 +741,25 @@ async def test_llm_prompt_tool_catalog_only_names_registered_tools(
     advertised = re.findall(r"\b([a-z][a-z0-9_]+)(?:\([^)]*\))?(?=,|\n)", block)
     assert advertised, "catalog parse found no tool names"
     assert sorted(set(advertised) - registered) == []
+
+
+def test_local_endpoint_never_gets_the_openai_key(monkeypatch) -> None:
+    sent: list[tuple[str, str]] = []
+
+    class _Provider:
+        def __init__(self, *, base_url: str, api_key: str) -> None:
+            sent.append((base_url, api_key))
+
+    monkeypatch.setattr(llm_service, "OpenAIProvider", _Provider)
+    monkeypatch.setattr(llm_service, "OpenAIChatModel", lambda name, provider: name)
+    monkeypatch.setenv("OPENAI_API_KEY", "FAKE-OPENAI-KEY")
+    monkeypatch.delenv("LOCAL_OPENAI_API_KEY", raising=False)
+
+    llm_service._build_agent_model("local:gemma4:e4b", "http://my-gpu-server:11434/v1")
+    monkeypatch.setenv("LOCAL_OPENAI_API_KEY", "FAKE-LOCAL-KEY")
+    llm_service._build_agent_model("local:gemma4:e4b", "http://my-gpu-server:11434/v1")
+
+    assert sent == [
+        ("http://my-gpu-server:11434/v1", "local"),
+        ("http://my-gpu-server:11434/v1", "FAKE-LOCAL-KEY"),
+    ]

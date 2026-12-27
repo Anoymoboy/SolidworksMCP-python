@@ -700,9 +700,18 @@ def read_mesh_controls(sess: Any, study: Any) -> list[dict[str, Any]]:
 
 
 def global_element_size(sess: Any, study: Any) -> float | None:
-    """The study's default (global) element size, mm; None when unread."""
+    """The study's global element size, mm; None when unread.
+
+    The size this server last meshed the study with; without one, SOLIDWORKS'
+    default, which a mesh made without a size has. The default alone is not
+    the study's size: it does not follow the size a mesh was made with
+    (pitfall #136).
+    """
     from .simulation import _MESH_MM, _code, _out_double
 
+    kept = (sess.mesh_settings(study) or {}).get("size")
+    if kept:
+        return float(kept)
     mesh = sess.flag(study.Mesh, "GetDefaultElementSizeAndTolerance")
     element, tolerance = _out_double(), _out_double()
     sess._try(
@@ -752,8 +761,8 @@ class SolidWorksSimulationMeshControlMixin:
 
         def _control(sess: Any) -> dict[str, Any]:
             target = sess.study(study)
-            default = global_element_size(sess, target)
-            check_control_size(size, default)
+            global_size = global_element_size(sess, target)
+            check_control_size(size, global_size)
             if where == "faces":
                 handles, summaries = sess.resolve_faces(items)
             else:
@@ -797,8 +806,8 @@ class SolidWorksSimulationMeshControlMixin:
                 **entry,
                 where: summaries,
                 "global_element_size_mm": None
-                if default is None
-                else round(default, 4),
+                if global_size is None
+                else round(global_size, 4),
                 "note": (
                     "The study's mesh predates this control: call mesh_study to "
                     "apply it before run_study."

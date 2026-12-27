@@ -9,9 +9,10 @@ Measured live on SOLIDWORKS 2025 (``spikes/sketch_edits/probe_sketch_edits.py``;
   sketch is read back instead of trusting the return. A piece with no
   intersection to trim back to is deleted outright.
 * Corner mode (1) with two entities selected makes them meet.
-* ``SketchUseEdge3(False, False)`` with a face selected by a model point adds
-  the face's edges; an edge on top of an existing line adds a duplicate that
-  breaks the profile, so duplicates are deleted again.
+* ``SketchUseEdge3(False, False)`` with a face selected adds the face's edges.
+  It is found by its geometry, as a point pick with ``SelectByID2`` takes
+  whatever is in front of it in the view. An edge on top of an existing line
+  adds a duplicate that breaks the profile, so duplicates are deleted again.
 * ``CreateFillet(radius, 1)`` and ``CreateChamfer(type, d1, d2_or_angle)``
   act on the two selected entities (#64). A chamfer cuts the second-selected
   entity by ``d1`` (the angle is measured from it) and the first-selected by
@@ -560,22 +561,17 @@ class SolidWorksSketchEditsMixin:
 
         def _convert() -> dict[str, Any]:
             from .com_utils import flag
+            from .features import _BodyEntityPicker, _select_at_point
 
             before = registered(self)
             existing = scan(self)
             model = self.currentModel
-            ext = model.Extension
             self._attempt(lambda: model.ClearSelection2(True))
+            picker = _BodyEntityPicker(self)
             kind = "FACE" if "face" in request else "EDGE"
             points = [request["face"]] if "face" in request else request["edges"]
-            for index, point in enumerate(points):
-                x, y, z = (c / 1000.0 for c in point)
-                if not self._attempt(
-                    lambda x=x, y=y, z=z, i=index: ext.SelectByID2(
-                        "", kind, x, y, z, i > 0, 0, _null(), 0
-                    ),
-                    default=False,
-                ):
+            for index, point in enumerate(points, 1):
+                if not _select_at_point(self, kind, point, index, picker):
                     self._attempt(lambda: model.ClearSelection2(True))
                     raise LookupError(
                         f"The point {point} mm selects no {kind.lower()}: give a "

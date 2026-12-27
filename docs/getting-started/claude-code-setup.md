@@ -56,16 +56,16 @@ claude --version
 
 Use this when Claude Code, the MCP server, and SolidWorks all run on the same Windows machine.
 
-With [uv](https://docs.astral.sh/uv/) installed:
+From your clone of this repository, already installed with `install.ps1` ([Installation Guide](installation.md)):
 
 ```powershell
-uvx solidworks-mcp-python setup --client claude-code
+.\.venv\Scripts\solidworks-mcp.exe setup --client claude-code
 ```
 
-Setup runs `claude mcp add --scope user solidworks`, with `uvx` by its full path. If `claude` isn't on your PATH, it prints that command for you to run. By hand, it is:
+Setup runs `claude mcp add --scope user solidworks`, with this `.venv`'s `solidworks-mcp.exe` by its full path. If `claude` isn't on your PATH, it prints that command for you to run. By hand, it is (with your SolidWorks year):
 
 ```powershell
-claude mcp add --scope user solidworks -- uvx solidworks-mcp-python
+claude mcp add --scope user solidworks -- C:\path\to\SolidworksMCP-python\.venv\Scripts\solidworks-mcp.exe --year 2026
 ```
 
 Open SolidWorks before starting a Claude Code session, then run `/mcp` to check that `solidworks` is connected.
@@ -82,19 +82,25 @@ This path does not control the real SolidWorks desktop app.
 
 ### Option C: Linux / WSL client + Windows host
 
-1. Start the MCP server on the Windows host:
+1. On the Windows host, make a key and start the MCP server with it. The server does not start in remote mode without one.
 
 ```powershell
+$env:SOLIDWORKS_MCP_API_KEY = .\.venv\Scripts\python.exe -c "import secrets; print(secrets.token_urlsafe(32))"
+$env:SOLIDWORKS_MCP_API_KEY   # shows the key: the client needs it
 .\.venv\Scripts\python.exe -m solidworks_mcp.server --mode remote --host 0.0.0.0 --port 8000
 ```
 
 1. On the Linux / WSL side, add the remote server:
 
 ```bash
-claude mcp add --transport http --scope project solidworks http://YOUR-WINDOWS-IP:8000
+claude mcp add --transport http --scope user solidworks http://YOUR-WINDOWS-IP:8000/mcp --header "Authorization: Bearer YOUR-KEY"
 ```
 
-Replace `YOUR-WINDOWS-IP` with the actual IP address of the Windows machine.
+Replace `YOUR-WINDOWS-IP` with the actual IP address of the Windows machine and `YOUR-KEY` with the key. User scope keeps the key out of the project's `.mcp.json`, which is often shared. To address the PC by name instead of IP, start the server with `SOLIDWORKS_MCP_ALLOWED_HOSTS` set to that name.
+
+!!! warning "Who can use it"
+    Anyone with the key can run every tool, macros and file writes included, and
+    the connection is not encrypted. Use it on a network you trust.
 
 !!! info "Screenshot to add"
     Capture the terminal right after `claude mcp add ...` succeeds.
@@ -184,10 +190,9 @@ Claude Code is not installed correctly or is not on your `PATH` yet.
 
 ### Tools return blank images or simulated data
 
-The server is running in **mock mode** — `--real` is missing from the args.
-Remove and re-add the server with the corrected command from Option A above,
-or edit `.mcp.json` directly to add `"--real", "--year", "2026"` after the
-`.ps1` path, then restart Claude Code.
+The server is running in **mock mode**: `--mock` is in its args.
+Run the setup command from Option A above again without `--mock`, or take
+`--mock` out of the entry's args, then restart Claude Code.
 
 ### The MCP server was added, but it does not start
 
@@ -195,7 +200,7 @@ Common causes:
 
 - The `.venv` environment is missing or incomplete.
 - The project dependencies are not installed.
-- SolidWorks is not open (required when `--real` is set).
+- SolidWorks is not open (only mock mode works without it).
 - `make` is not installed on Linux / WSL.
 - The Windows host server is not actually running for the HTTP setup.
 
@@ -205,6 +210,9 @@ Check these items:
 
 - The Windows machine is running the remote MCP server.
 - The Windows firewall allows the chosen port.
+- The address ends in `/mcp`.
+- Status 401: the key is missing or differs from `SOLIDWORKS_MCP_API_KEY` on the Windows machine.
+- Status 421: you used a host name the server does not know; set `SOLIDWORKS_MCP_ALLOWED_HOSTS`.
 - You used the correct Windows IP address.
 - You did not leave `localhost` in the command when Claude Code is running on a different machine.
 
@@ -216,7 +224,7 @@ Use:
 claude mcp remove solidworks
 ```
 
-Or let setup do it: `uvx solidworks-mcp-python setup --client claude-code --remove`. Then re-run the correct `claude mcp add ...` command, or setup.
+Or let setup do it: `.\.venv\Scripts\solidworks-mcp.exe setup --client claude-code --remove`. Then re-run the correct `claude mcp add ...` command, or setup.
 
 ## Optional: What the Project `.mcp.json` File Looks Like
 
@@ -245,11 +253,14 @@ A typical remote HTTP example looks like this:
   "mcpServers": {
     "solidworks": {
       "type": "http",
-      "url": "http://YOUR-WINDOWS-IP:8000"
+      "url": "http://YOUR-WINDOWS-IP:8000/mcp",
+      "headers": { "Authorization": "Bearer ${SOLIDWORKS_MCP_API_KEY}" }
     }
   }
 }
 ```
+
+Claude Code fills in `${SOLIDWORKS_MCP_API_KEY}` from the environment it runs in, so the key itself stays out of the file.
 
 ## Good Next Steps
 

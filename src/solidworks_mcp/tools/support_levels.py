@@ -69,7 +69,7 @@ class Support:
 
 #: Tool families that never call SolidWorks; their tools are stable on unit
 #: tests alone.
-OFFLINE_FAMILIES = frozenset({"docs_discovery", "server_admin", "vba_generation"})
+OFFLINE_FAMILIES = frozenset({"docs_discovery", "server_admin"})
 
 _STABLE = Support(SupportLevel.STABLE)
 _UNCHECKED = Support(
@@ -83,13 +83,14 @@ def _beta(reason: str) -> Support:
 
 
 _EXPORT_FORMAT = _beta("`options` is ignored; the file extension sets the format.")
+_VBA_TEXT = _beta(
+    "the macro has not yet been compiled and run in SolidWorks' VBA editor; try it "
+    "on a copy of your file first."
+)
 
 SUPPORT_LEVELS: dict[str, Support] = {
     # analysis
-    "calculate_mass_properties": _beta(
-        "moments of inertia are labelled kg·mm² but are kg·m²; its input fields "
-        "are unused."
-    ),
+    "calculate_mass_properties": _beta("its input fields are unused."),
     "check_interference": _beta("`include_hidden` has no effect."),
     "get_mass_properties": _STABLE,
     "get_material_properties": _STABLE,
@@ -296,7 +297,7 @@ SUPPORT_LEVELS: dict[str, Support] = {
     "import_dxf": _STABLE,
     "manage_file_properties": _PLANNED,
     "pack_and_go_assembly": _STABLE,
-    "save_as": _beta("replaces an existing file whatever `overwrite` says."),
+    "save_as": _STABLE,
     "save_assembly": _STABLE,
     "save_body_as_part": _STABLE,
     "save_file": _beta("`force_save` is ignored."),
@@ -499,14 +500,14 @@ SUPPORT_LEVELS: dict[str, Support] = {
     "compare_templates": _UNCHECKED,
     "list_template_library": _PLANNED,
     # vba_generation
-    "generate_vba_assembly_insert": _STABLE,
-    "generate_vba_assembly_mates": _STABLE,
-    "generate_vba_batch_export": _STABLE,
-    "generate_vba_drawing_dimensions": _STABLE,
-    "generate_vba_drawing_views": _STABLE,
-    "generate_vba_extrusion": _STABLE,
-    "generate_vba_file_operations": _STABLE,
-    "generate_vba_macro_recorder": _STABLE,
-    "generate_vba_part_modeling": _STABLE,
-    "generate_vba_revolve": _STABLE,
+    "generate_vba_assembly_insert": _VBA_TEXT,
+    "generate_vba_assembly_mates": _VBA_TEXT,
+    "generate_vba_batch_export": _VBA_TEXT,
+    "generate_vba_drawing_dimensions": _VBA_TEXT,
+    "generate_vba_drawing_views": _VBA_TEXT,
+    "generate_vba_extrusion": _VBA_TEXT,
+    "generate_vba_file_operations": _VBA_TEXT,
+    "generate_vba_macro_recorder": _VBA_TEXT,
+    "generate_vba_part_modeling": _VBA_TEXT,
+    "generate_vba_revolve": _VBA_TEXT,
 }

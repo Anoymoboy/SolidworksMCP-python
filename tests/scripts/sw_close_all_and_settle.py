@@ -1,5 +1,8 @@
-"""Close every open SolidWorks document, verify the process still answers,
-then pause so it can settle.
+"""Close the open SolidWorks documents that have no unsaved changes, verify the
+process still answers, then pause so it can settle.
+
+A document with unsaved changes stays open and is named: it may be somebody's
+work, and closing it here would throw the changes away.
 
 Used by ``dev-test-combined`` between real-SolidWorks test batches. Running
 the whole ``solidworks_only`` suite in one uninterrupted pytest session has
@@ -80,23 +83,10 @@ async def _run(settle: float) -> int:
         print(f"[sw-reset] open before: {titles or '[]'}")
 
         if open_docs:
-            # Forceful drain first.
+            # False: leave the documents with unsaved changes open.
             adapter._attempt(
-                lambda: adapter.swApp.CloseAllDocuments(True), default=None
+                lambda: adapter.swApp.CloseAllDocuments(False), default=None
             )
-            # Then mop up anything CloseAllDocuments left (a doc mid-rebuild can
-            # survive it); close_model acts on the active doc, so re-activate.
-            for _ in range(len(open_docs) + 2):
-                again = await adapter.list_open_documents()
-                remaining = list(again.data or []) if again.is_success else []
-                if not remaining:
-                    break
-                target = remaining[0].get("title") or remaining[0].get("path")
-                if target:
-                    await adapter.activate_document(target)
-                closed = await adapter.close_model(save=False)
-                if not closed.is_success:
-                    break
 
         final = await adapter.list_open_documents()
         still_open = list(final.data or []) if final.is_success else []
@@ -114,7 +104,9 @@ async def _run(settle: float) -> int:
             time.sleep(settle)
 
         if still_open:
-            print("[sw-reset] WARNING: documents still open after drain")
+            print(
+                "[sw-reset] WARNING: left open (unsaved changes?): save or close them"
+            )
             return 1
         print("[sw-reset] OK - SolidWorks healthy, no documents open")
         return 0

@@ -108,9 +108,10 @@ async def main() -> None:
     def close_all() -> None:
         # Close everything between steps so ActiveDoc is unambiguous - a
         # part already loaded as an assembly component doesn't reliably
-        # become the active document otherwise.
+        # become the active document otherwise. False: a document with unsaved
+        # changes stays open, it may be your own work.
         if raw is not None and raw.swApp is not None:
-            raw.swApp.CloseAllDocuments(True)
+            raw.swApp.CloseAllDocuments(False)
 
     try:
         close_all()

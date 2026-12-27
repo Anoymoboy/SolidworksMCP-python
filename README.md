@@ -6,7 +6,7 @@
 
 [![CI](https://github.com/Anoymoboy/SolidworksMCP-python/actions/workflows/ci.yml/badge.svg)](https://github.com/Anoymoboy/SolidworksMCP-python/actions/workflows/ci.yml)
 [![Tools](https://img.shields.io/badge/MCP%20tools-381-brightgreen)](docs/progress.md)
-[![Proven live](https://img.shields.io/badge/proven%20on%20real%20SolidWorks-341-success)](docs/progress.md)
+[![Proven live](https://img.shields.io/badge/proven%20on%20real%20SolidWorks-332-success)](docs/progress.md)
 [![Python 3.13+](https://img.shields.io/badge/python-3.13+-blue.svg)](https://www.python.org/downloads/)
 [![SolidWorks 2025 and 2026](https://img.shields.io/badge/tested%20on-SolidWorks%202025%20%7C%202026-red)](https://www.solidworks.com/)
 [![Windows](https://img.shields.io/badge/Windows-10%2F11-blue?logo=windows)](https://www.microsoft.com/windows)
@@ -50,7 +50,7 @@ await adapter.create_extrusion(ExtrusionParameters(depth=10))
 ## Why this one
 
 - **The broadest tool set we know of.** 381 tools across modeling, surfacing, sheet metal, weldments, assemblies, drawings, simulation, flow, motion and file exchange. The other open-source SolidWorks MCP servers we surveyed expose between about 20 and 200.
-- **Proven on real SolidWorks, not just mocked.** 341 tools are marked *stable*, and every stable tool has a live test that drives SolidWorks and reads the result back: a volume, a count, a measured distance.
+- **Proven on real SolidWorks, not just mocked.** 332 tools are marked *stable*, and every stable tool has a live test that drives SolidWorks and reads the result back: a volume, a count, a measured distance.
 - **Honest about what works.** Each tool carries a support level (stable, beta, experimental, planned) and the reason it isn't stable yet. A tool that can't do something says so; it never returns made-up success. The [progress page](docs/progress.md) lists all of them.
 - **The agent checks its own work.** `verify_model` compares a part or assembly with the size, volume, mass, feature and mate counts you expect and names what is wrong. Features report the volume they added or removed.
 - **Errors an agent can act on.** Every failure comes back with an `error_type` and a `hint` saying what to try next, so the agent recovers instead of guessing.
@@ -62,19 +62,19 @@ await adapter.create_extrusion(ExtrusionParameters(depth=10))
 
 | Area | Tools | Highlights |
 | --- | ---: | --- |
-| **Parts and features** | 58 | Extrude, revolve, sweep, loft and their cuts; fillets, chamfers, shells, drafts, ribs; Hole Wizard holes and cosmetic threads; linear and circular patterns, mirror; split, combine, scale and move bodies; reference planes, axes and points |
-| **Sketching** | 27 | Lines, arcs, circles, splines, polygons, text; dimensions and relations; trim, extend, offset, convert, fillet, chamfer, mirror and pattern; fully-defined check |
+| **Parts and features** | 67 | Extrude, revolve, sweep, loft and their cuts; fillets, chamfers, shells, drafts, ribs; Hole Wizard holes and cosmetic threads; linear and circular patterns, mirror; split, combine, scale and move bodies; reference planes, axes and points |
+| **Sketching** | 29 | Lines, arcs, circles, splines, polygons, text; dimensions and relations; trim, extend, offset, convert, fillet, chamfer, mirror and pattern; fully-defined check |
 | **Assemblies** | in Parts | Insert components, mates (add, list, edit, delete), component patterns and mirrors, exploded views, interference checks, configurations and display states |
-| **Drawings** | 53 | Standard, projected, section, detail, auxiliary and break views; model dimensions laid out without overlaps; GD&T, datums, surface finish and weld symbols; hole callouts, balloons, BOMs, revision tables; multi-sheet; title block; a whole drawing package from one call |
-| **Simulation** | 42 | Static, frequency, buckling, thermal, fatigue and beam studies; fixtures, loads, contacts, connectors and mesh control; Flow Simulation projects and results; motion studies with motors, springs and forces |
+| **Drawings** | 56 | Standard, projected, section, detail, auxiliary and break views; model dimensions laid out without overlaps; GD&T, datums, surface finish and weld symbols; hole callouts, balloons, BOMs, revision tables; multi-sheet; title block; a whole drawing package from one call |
+| **Simulation** | 43 | Static, frequency, buckling, thermal, fatigue and beam studies; fixtures, loads, contacts, connectors and mesh control; Flow Simulation projects and results; motion studies with motors, springs and forces |
 | **Surfacing** | 31 | Boundary bosses and cuts, extruded, revolved, swept, lofted, boundary, filled and planar surfaces; knit, trim, untrim, extend, offset, thicken; cut with surface; delete and move faces |
 | **Sheet metal** | 19 | Base, edge and miter flanges, hems, jogs, sketched bends, closed corners, forming tools; gauge tables; fold and unfold; flat pattern to DXF |
 | **Weldments** | 17 | Structural members from the profile library, trims, end caps, gussets, cut lists |
 | **Engineering data** | 21 | Materials (including custom ones), appearances, measuring, custom and cut-list properties, model notes, ray casting |
 | **Analysis and checks** | 8 | `verify_model`, draft and wall-thickness analysis, mass properties (per body, per component, overrides), interference |
-| **Configurations and design tables** | 15 | Configurations, equations, design tables read and edited through Excel |
-| **Files and exchange** | 41 | Open, save, Pack and Go, references and replacement; STEP, IGES, Parasolid, STL, 3MF, AMF, ACIS, VDA, IFC, DWG, PDF and image export; model and DXF import; section views and printing |
-| **Macros, VBA and server** | 16 | Run macros; generate VBA for common jobs; reset the circuit breaker |
+| **Configurations and design tables** | 17 | Configurations, equations, design tables read and edited through Excel |
+| **Files and exchange** | 51 | Open, save, Pack and Go, references and replacement; STEP, IGES, Parasolid, STL, 3MF, AMF, ACIS, VDA, IFC, DWG, PDF and image export; model and DXF import; section views and printing |
+| **Macros, VBA and server** | 17 | Run macros; generate VBA for common jobs; reset the circuit breaker |
 | **SolidWorks API lookup** | 5 | Search the installed SolidWorks API help, so the agent can look up an interface before using it |
 
 Every tool, with its level and a one-line summary, is in the [tool catalog](docs/user-guide/tool-catalog/index.md).
@@ -258,7 +258,7 @@ powershell -ExecutionPolicy Bypass -File .\install.ps1
 3. starts the server once in mock mode to check it lists its tools;
 4. adds a `solidworks` entry to each client you picked, backing up the config first, and tells you what to restart.
 
-Nothing needs a login or an API key, and everything runs on your PC.
+Nothing needs a login or an API key, and everything runs on your PC. (Only the optional [remote mode](docs/user-guide/platform-connectivity.md), for a client on another machine, needs a key you make up yourself.)
 
 **Check it works:** open SolidWorks, restart your client, and ask *"What model is open in SolidWorks?"* Then try *"Make a 60 x 40 x 10 mm block with a 12 mm hole through the middle and check its volume."*
 
@@ -352,7 +352,13 @@ Set these in your client's `env` block for the server. Every `SOLIDWORKS_MCP_<FI
 | `SOLIDWORKS_MCP_DOCS_INDEX_AUTO_REFRESH` | `true` | Rebuild a stale index automatically. |
 | `SOLIDWORKS_MCP_DOCS_INDEX_MAX_AGE_DAYS` | `21` | Age after which the index counts as stale. |
 
-**Pacing.** `SOLIDWORKS_MCP_COM_SETTLE_SECONDS` (default 0.25) and `SOLIDWORKS_MCP_DOC_SETTLE_SECONDS` (default 1.0) set the pause after each call and after opening or closing a document. `SOLIDWORKS_MCP_DIALOG_TIMEOUT_SECONDS` (default 15) is how long a dialog SolidWorks opens during a call may wait for an answer before the server closes it; 0 waits forever.
+**Leaving tools out.** Set `SOLIDWORKS_MCP_ENABLE_MACRO_RECORDING`, `SOLIDWORKS_MCP_ENABLE_DESIGN_TABLES` or `SOLIDWORKS_MCP_ENABLE_ANALYSIS_TOOLS` to `false` to start without the macro tools (`execute_macro` included), the design table tools, or the analysis, simulation and motion tools.
+
+**Practice mode.** `USE_MOCK_SOLIDWORKS=true` does the same as `--mock`: simulated answers, no SolidWorks.
+
+The server logs a warning for a `SOLIDWORKS_MCP_` variable it does not know. [`.env.example`](.env.example) lists the common ones.
+
+**Pacing.** `SOLIDWORKS_MCP_COM_SETTLE_SECONDS` (default 0.25) and `SOLIDWORKS_MCP_DOC_SETTLE_SECONDS` (default 1.0) set the pause after each call and after opening or closing a document. `SOLIDWORKS_MCP_DIALOG_TIMEOUT_SECONDS` (default 15) is how long a dialog SolidWorks opens during a call may wait for an answer before the server closes it; 0 waits forever. `SOLIDWORKS_MCP_SOLVER_STALL_SECONDS` (default 60) is how long a Simulation solver may do nothing before the server stops it and starts the study once more; 0 turns that off.
 
 </details>
 

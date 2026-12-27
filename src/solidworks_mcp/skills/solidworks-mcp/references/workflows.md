@@ -65,14 +65,14 @@ plane; the reply's `end_condition` says `MidPlane`.
    centre is always the sketch origin.
 3. `exit_sketch`, then one `create_cut_extrude`.
 
-Don't use `pattern_circular` on a cut: it reports an error unless the
-volume grows.
+An existing cut can also be patterned: `create_axis`, then
+`pattern_circular`.
 
 ## Changing an existing model
 
 1. `open_model`, then `list_features` and `list_model_dimensions`.
 2. `set_dimension` with the full name (e.g. "D1@Boss-Extrude1") and the new
-   value in mm.
+   value in mm (degrees for an angle).
 3. `rebuild_model`: an error names each failing feature and how to fix it.
 4. `verify_model` with the new expected size.
 

@@ -670,6 +670,27 @@ async def test_a_solve_without_results_is_an_error() -> None:
     result = await adapter.run_study()
 
     assert "finished the solve without results" in (result.error or "")
+    assert "known fault" not in (result.error or "")
+
+
+@pytest.mark.asyncio
+async def test_the_locked_solver_file_fault_is_explained(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """COM pitfall #138: SOLIDWORKS trips over its own files and closes."""
+    adapter = _Adapter()
+    study = await _ready(adapter)
+
+    def crash() -> int:
+        raise RuntimeError("A sharing violation occurred while accessing a file.")
+
+    monkeypatch.setattr(study, "RunAnalysis", crash, raising=False)
+
+    result = await adapter.run_study()
+
+    assert result.is_error
+    assert "known fault in SOLIDWORKS Simulation" in (result.error or "")
+    assert "run the same study again" in (result.error or "")
 
 
 @pytest.mark.asyncio
@@ -698,6 +719,7 @@ async def test_an_empty_study_is_recreated_to_inherit_the_part_material() -> Non
         "elastic_modulus_mpa": 210000.0,
         "poisson_ratio": 0.28,
         "yield_strength_mpa": 220.594,
+        "study_recreated": True,
     }
     manager = adapter.swApp.manager
     assert manager.deleted == ["S"]
@@ -719,9 +741,101 @@ async def test_a_set_up_study_gets_the_material_on_its_bodies() -> None:
 
     study = adapter.swApp.manager.studies[0]
     assert result.is_success and not getattr(adapter.swApp.manager, "deleted", [])
+    assert result.data["study_recreated"] is False
     assert study.SolidManager.comp.bodies[0].applied == [
         ("lib/solidworks materials.sldmat", "AISI 1020")
     ]
+
+
+@pytest.mark.asyncio
+async def test_a_material_never_costs_an_empty_study_its_settings() -> None:
+    """Re-creating it would drop them, so that is refused before any change."""
+    adapter = _Adapter()
+    sess = sim.SimulationSession(adapter)
+    await adapter.create_study("Life", "fatigue")
+    adapter.swApp.manager.studies[0].FatigueStudyOptions = SimpleNamespace(
+        LoadingEventCount=1
+    )
+    events = await adapter.set_study_material("Plain Carbon Steel")
+    await adapter.create_study("S")
+    study = adapter.swApp.manager.studies[1]
+    study.Mesh.MeshControlCount = 1
+    study.Mesh.GetMeshControlAt = lambda i: SimpleNamespace(Name="Control-1")
+    sess.note_beams(study, True)  # as set_study_beams does
+    both = await adapter.set_study_material("Plain Carbon Steel")
+    study.Mesh.MeshControlCount = 0
+    beams = await adapter.set_study_material("Plain Carbon Steel")
+
+    assert "would remove its fatigue events. Nothing was changed" in (
+        events.error or ""
+    )
+    assert "would remove its mesh controls and beam settings." in (both.error or "")
+    assert "Study 'S' has no fixtures or loads yet" in (both.error or "")
+    assert "would remove its beam settings." in (beams.error or "")
+    assert adapter.currentModel.set_calls == []
+    assert not getattr(adapter.swApp.manager, "deleted", [])
+    # With a fixture the study is not re-created, so nothing is lost.
+    await adapter.add_fixture(["pr1:a"])
+    assert (await adapter.set_study_material("Plain Carbon Steel")).is_success
+
+
+@pytest.mark.asyncio
+async def test_a_new_study_starts_without_the_notes_of_an_older_namesake() -> None:
+    adapter = _Adapter()
+    sess = sim.SimulationSession(adapter)
+    await adapter.create_study("S")
+    old = adapter.swApp.manager.studies[0]
+    await adapter.mesh_study("draft", 2.0)
+    sess.note_beams(old, True)
+    assert sess.mesh_settings(old)["size"] == 2.0
+    adapter.swApp.manager.DeleteStudy("S")  # by hand, in SOLIDWORKS
+
+    await adapter.create_study("S")
+    new = adapter.swApp.manager.studies[0]
+    assert sess.mesh_settings(new) is None and sess.beams_noted(new) is False
+    assert (await adapter.set_study_material("Plain Carbon Steel")).is_success
+
+
+def test_face_share_divides_only_the_loads_measured_to_need_it(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    for kind in ("force", "torque", "heat_power"):  # measured on 2025 SP5
+        assert sim.face_share(kind, 1000.0, 2) == 500.0
+        assert sim.face_share(kind, 1000.0, 1) == 1000.0
+    assert sim.face_share("pressure", 1000.0, 2) == 1000.0
+    monkeypatch.setattr(sim, "PER_FACE_LOADS", frozenset({"force"}))
+    assert sim.face_share("torque", 1000.0, 2) == 1000.0
+
+
+@pytest.mark.asyncio
+async def test_a_load_on_two_faces_is_sent_through_face_share(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Value slots of ``AddForce3``: 13 normal and torque, 14 directional."""
+    adapter = _Adapter()
+    await adapter.create_study("S")
+    lbc = adapter.swApp.manager.studies[0].LoadsAndRestraintsManager
+    monkeypatch.setattr(
+        _Adapter, "_torque_axis", lambda self, *args: ("axis", "Axis1", False, None)
+    )
+    faces = ["pr1:a", "pr1:b"]
+
+    async def sent() -> list[Any]:
+        del lbc.calls[:]
+        replies = [
+            await adapter.add_load(faces, "force", 1000, "normal", True),
+            await adapter.add_load(faces, "force", 1000, "Top Plane"),
+            await adapter.add_load(faces, "torque", 1000, axis="Axis1"),
+            await adapter.add_load(faces, "pressure", 1000),
+        ]
+        assert [r.data["value"] for r in replies] == [1000.0] * 4  # as asked for
+        args = [call[1] for call in lbc.calls[:3]]
+        shares = [r.data.get("value_per_face") for r in replies]
+        return [args[0][13], args[1][14], args[2][13], lbc.items[-1].Value, shares]
+
+    assert await sent() == [-500, [0, 0, 500], 500, 1e9, [500, 500, 500, None]]
+    monkeypatch.setattr(sim, "PER_FACE_LOADS", frozenset())
+    assert await sent() == [-1000, [0, 0, 1000], 1000, 1e9, [None] * 4]
 
 
 @pytest.mark.asyncio
@@ -1519,7 +1633,9 @@ async def test_torque_about_a_new_axis_through_the_cylinder(
     assert described == ["pr1:cyl", "pr1:cyl"] and made == [_FACES[0]]
     ((_name, args),) = lbc.calls
     assert args[0] == 2 and args[2] == 2  # swsForceTypeTorque, RefDirType
-    assert args[13] == -100.0 and args[18] is axis  # TorqueNFVal, RefGeom
+    # TorqueNFVal is each face's share of the 100 N·m; RefGeom
+    assert args[13] == -50.0 and args[18] is axis
+    assert data["value"] == 100.0 and data["value_per_face"] == 50.0
 
 
 @pytest.mark.asyncio
@@ -1640,6 +1756,82 @@ async def test_run_study_meshes_again_when_the_part_changed(
     monkeypatch.setattr(part_features, "snapshot", unreadable)
     unknown = await adapter.run_study()
     assert unknown.data["remeshed_for_new_geometry"] is False
+
+
+@pytest.mark.asyncio
+async def test_a_feature_that_only_moved_is_meshed_again(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A hole moved in a plate keeps the volume, the body count and the size."""
+    from solidworks_mcp.adapters.solidworks import part_features
+
+    shape = {"volume_mm3": 19000.0, "body_count": 1, "box_size_mm": [100, 20, 10]}
+    monkeypatch.setattr(part_features, "snapshot", lambda adapter: dict(shape))
+    props = [0.05, 0.01, 0.005, 1.9e-5, 6.4e-3, 1.9e-5, 8e-10, 2e-8, 2e-8, 0, 0, 0]
+    body = SimpleNamespace(GetMassProperties=lambda density: tuple(props))
+    adapter = _Adapter()
+    adapter.currentModel.GetBodies2 = lambda kind, visible_only: [body]
+    study = await _ready(adapter)
+
+    await adapter.run_study()
+    same = await adapter.run_study()
+    props[0] += 0.0004  # the centre of mass follows the hole
+    moved = await adapter.run_study()
+
+    assert same.data["remeshed_for_new_geometry"] is False
+    assert same.data["mesh_compared"] is True
+    assert moved.data["remeshed_for_new_geometry"] is True
+    assert len(study.mesh_calls) == 2
+
+
+@pytest.mark.asyncio
+async def test_a_moved_component_is_meshed_again() -> None:
+    adapter = _Adapter(model=_Model(doc_type=2))
+    place = [1.0, 0, 0, 0, 1.0, 0, 0, 0, 1.0, 0.02, 0, 0, 1.0, 0, 0, 0]
+    bar = SimpleNamespace(
+        Name2="bar-1", Transform2=SimpleNamespace(ArrayData=place), GetBodies2=None
+    )
+    adapter.currentModel.GetComponents = lambda top_only: [bar]
+    await adapter.create_study("S")
+    await adapter.add_fixture(["pr1:a"])
+    await adapter.add_load(["pr1:b"], "force", 1000)
+
+    await adapter.run_study()
+    same = await adapter.run_study()
+    place[9] += 0.001  # 1 mm along x
+    moved = await adapter.run_study()
+
+    assert same.data["remeshed_for_new_geometry"] is False
+    assert moved.data["remeshed_for_new_geometry"] is True
+
+
+@pytest.mark.asyncio
+async def test_a_mesh_from_elsewhere_is_not_said_to_match(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from solidworks_mcp.adapters.solidworks import part_features
+
+    monkeypatch.setattr(part_features, "snapshot", lambda adapter: {"volume_mm3": 1.0})
+    adapter = _Adapter()
+    study = await _ready(adapter)
+    study.Mesh.MeshState = 1  # meshed by hand, or in an earlier session
+
+    first = await adapter.run_study()
+    second = await adapter.run_study()
+    assert first.data["mesh_compared"] is False and study.mesh_calls == []
+    assert second.data["mesh_compared"] is False  # solving it proves nothing
+
+    monkeypatch.setattr(part_features, "snapshot", lambda adapter: {"volume_mm3": 2.0})
+    changed = await adapter.run_study()  # a change made since is still seen
+    assert changed.data["remeshed_for_new_geometry"] is True
+    assert changed.data["mesh_compared"] is True
+
+    await adapter.create_study("Life", "fatigue")
+    adapter.swApp.manager.studies[1].FatigueStudyOptions = SimpleNamespace(
+        LoadingEventCount=1
+    )
+    fatigue = await adapter.run_study()
+    assert fatigue.data["mesh_compared"] is None  # it solves on its static study's
 
 
 @pytest.mark.asyncio

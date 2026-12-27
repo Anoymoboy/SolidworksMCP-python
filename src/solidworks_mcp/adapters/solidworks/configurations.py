@@ -22,6 +22,7 @@ unit-tested directly) and the COM side (the mixin).
 
 from __future__ import annotations
 
+import math
 from typing import Any
 
 #: ``swInConfigurationOpts_e`` for each scope.
@@ -30,6 +31,12 @@ SCOPE_CODES = {"this": 1, "all": 2, "named": 3}
 DONT_ACTIVATE = 128
 #: Two lengths closer than this (mm) are the same value.
 VALUE_TOLERANCE_MM = 1e-6
+#: ``swDimensionParamType_e`` -> unit, and how many of it one ``SystemValue`` is
+#: (radians for an angle, the number itself for a count). Others are lengths.
+DIMENSION_UNITS = {1: ("deg", math.degrees(1.0)), 2: ("count", 1.0)}
+LENGTH_UNITS = ("mm", 1000.0)
+#: What a dimension in each unit measures (``list_model_dimensions`` ``type``).
+DIMENSION_TYPES = {"mm": "length", "deg": "angle", "count": "count"}
 
 # ---- pure helpers ------------------------------------------------------------------
 
@@ -113,7 +120,7 @@ def set_status_message(status: Any, name: str) -> str:
 
 
 def same_value(a: float | None, b: float) -> bool:
-    """Whether a read-back length matches the value set, in mm."""
+    """Whether a read-back value matches the value set, in the same unit."""
     return a is not None and abs(a - b) <= VALUE_TOLERANCE_MM
 
 
@@ -222,11 +229,65 @@ def dimension(adapter: Any, name: str) -> Any:
     return dim
 
 
-def read_mm(adapter: Any, name: str) -> float | None:
-    """The dimension's value in the active configuration, mm."""
+def dimension_units(adapter: Any, dim: Any) -> tuple[str, float]:
+    """The unit a dimension is given and read in, and its ``SystemValue`` factor.
+
+    Millimetres for a length, degrees for an angle, a plain count for a number
+    of instances. A type SOLIDWORKS does not give is taken as a length.
+    """
+    from .com_utils import flag
+
+    flag(adapter, dim, "GetType")
+    kind = adapter._attempt(lambda: dim.GetType, default=None)
+    if callable(kind):
+        kind = adapter._attempt(kind, default=None)
+    if not isinstance(kind, (int, float)):
+        return LENGTH_UNITS
+    return DIMENSION_UNITS.get(int(kind), LENGTH_UNITS)
+
+
+def check_value(name: str, value: float, unit: str) -> None:
+    """Refuse a fraction for a dimension that counts instances.
+
+    Raises:
+        ValueError: When ``value`` is not a whole number.
+    """
+    if unit == "count" and value != int(value):
+        raise ValueError(f"{name} is a count: give a whole number, not {value}.")
+
+
+def driving_equation(adapter: Any, name: str) -> str | None:
+    """What to do about the equation that sets dimension ``name``, or None."""
+    from .equations import find_by_name, manager, read_rows
+
+    rows = adapter._attempt(lambda: read_rows(adapter, manager(adapter)), default=None)
+    found = find_by_name(name, rows or [])
+    if found is None:
+        return None
+    return (
+        f"equation {found['index']} drives it: {found['equation']}; change that "
+        "with edit_equation"
+    )
+
+
+def not_set_message(
+    adapter: Any, name: str, value: float, unit: str, shown: str
+) -> str:
+    """The message for a value that does not read back as set."""
+    why = driving_equation(adapter, name) or (
+        "an equation may drive it; see list_equations. A reference dimension, or "
+        "one a design table sets, cannot be set here either"
+    )
+    return f"{name} was set to {value} {unit} but reads back {shown} ({why})."
+
+
+def read_value(adapter: Any, name: str) -> float | None:
+    """The dimension's value in the active configuration (mm, degrees or a count)."""
     dim = dimension(adapter, name)
     value = adapter._attempt(lambda: dim.SystemValue, default=None)
-    return None if value is None else round(float(value) * 1000.0, 9)
+    if value is None:
+        return None
+    return round(float(value) * dimension_units(adapter, dim)[1], 9)
 
 
 def read_in(
@@ -239,7 +300,7 @@ def read_in(
         for config in order:
             if config != active:
                 show(adapter, config)
-            values[config] = read_mm(adapter, name)
+            values[config] = read_value(adapter, name)
     finally:
         if active and active_config(adapter) != active:
             show(adapter, active)
@@ -443,7 +504,8 @@ class SolidWorksConfigurationsMixin:
             if target is None:
                 raise LookupError(unknown_config(wanted, names))
             active = active_config(self)
-            dimension(self, name)  # an unknown dimension fails before any switch
+            dim = dimension(self, name)  # an unknown one fails before any switch
+            unit, _ = dimension_units(self, dim)
             value = read_in(self, name, [target], active)[target]
             if value is None:
                 raise RuntimeError(f"Could not read {name} in {target!r}.")
@@ -451,7 +513,7 @@ class SolidWorksConfigurationsMixin:
                 "name": name,
                 "configuration": target,
                 "value": value,
-                "units": "mm",
+                "units": unit,
                 "active": active,
             }
 
@@ -477,32 +539,36 @@ class SolidWorksConfigurationsMixin:
                 "named": resolve_names(wanted, names),
             }[scope]
             dim = dimension(self, name)
+            unit, factor = dimension_units(self, dim)
+            check_value(name, value, unit)
             old = self._attempt(lambda: dim.SystemValue, default=None)
             status = self._attempt(
                 lambda: dim.SetSystemValue3(
-                    value / 1000.0,
+                    value / factor,
                     SCOPE_CODES[scope],
                     _names_variant(targets if scope == "named" else []),
                 ),
                 default=None,
             )
             if status is None or int(status) != 0:
-                raise RuntimeError(set_status_message(status, name))
+                driven = driving_equation(self, name)
+                raise RuntimeError(
+                    set_status_message(status, name)
+                    + (f" Here {driven}." if driven else "")
+                )
             model = _model(self)
             self._attempt(lambda: model.EditRebuild3())
             values = read_in(self, name, targets, active)
             wrong = {c: v for c, v in values.items() if not same_value(v, value)}
             if wrong:
                 shown = ", ".join(f"{c}: {v}" for c, v in wrong.items())
-                raise RuntimeError(
-                    f"{name} was set to {value} mm but reads back {shown} "
-                    "(an equation may drive it; see list_equations)."
-                )
+                raise RuntimeError(not_set_message(self, name, value, unit, shown))
             return {
                 "name": name,
                 "value": value,
+                "units": unit,
                 "scope": scope,
-                "old_value": None if old is None else round(float(old) * 1000.0, 9),
+                "old_value": None if old is None else round(float(old) * factor, 9),
                 "values": values,
                 "active": active,
             }

@@ -88,7 +88,7 @@ Create a new, empty assembly document and make it active, ready for `insert_comp
 |-----------|------|----------|---------|-------------|
 | `name` | `str` | ✅ | `` | Name for the new assembly |
 | `template` | `str?` | — | `None` | Assembly template file path |
-| `components` | `List[str]` | ✅ | `` | Component list |
+| `components` | `List[str]` | — | — | Component list |
 
 **Sample call:**
 
@@ -159,6 +159,45 @@ component must be unsuppressed and resolved.
 ```json
 {"component": "arm-1", "configuration": "Long"}
 ```
+
+---
+
+### `set_component_state`
+
+Fix or float a component of the active assembly, or make a sub-assembly rigid or flexible.
+
+Float a part so mates can position it (the first part inserted is fixed); fix one to hold it still. Make a sub-assembly flexible so its own mates move in this assembly (a crank whose knob turns). Only what you pass changes: the component's suppression, visibility and configuration are kept.
+
+**Prerequisite:** Active assembly
+
+**Parameters:**
+
+| Parameter | Type | Required | Default | Description |
+|-----------|------|----------|---------|-------------|
+| `component` | `str` | ✅ |  | Component instance name, as reported by list_components |
+| `fixed` | `bool?` | — | `None` | true fixes the component in place; false floats it so mates can move it; leave it out to keep it as it is |
+| `flexible` | `bool?` | — | `None` | For a sub-assembly: true lets its own mates move inside this assembly (a crank that turns); false makes it rigid; leave it out to keep it as it is |
+
+**Sample call:**
+
+```json
+{
+  "component": "Crank-1",
+  "fixed": false
+}
+```
+
+---
+
+### `list_components`
+
+List the top-level components of the active assembly by instance name, e.g. "bracket-1".
+
+Use it before `add_mate`, which takes these names.
+
+**Prerequisite:** Active assembly
+
+Takes no parameters.
 
 ---
 
@@ -501,6 +540,7 @@ Extrude the sketch you just closed into a solid boss, added to the active part.
 | `thin_thickness` | `float?` | — | `None` | Thickness for thin wall feature in mm |
 | `end_condition` | `str` | — | `Blind` | End condition type |
 | `merge_result` | `bool` | — | `True` | Merge with existing geometry |
+| `thin_side` | `str` | — | `one_side` | Which side of the sketch line the thin wall grows on: one_side, other_side, or mid_plane (half each side) |
 
 **Sample call:**
 
@@ -508,6 +548,37 @@ Extrude the sketch you just closed into a solid boss, added to the active part.
 {
   "sketch_name": "Sketch1",
   "depth": 25.0
+}
+```
+
+---
+
+### `create_cut_extrude`
+
+Cut material from the active part with a closed sketch profile: holes, slots, windows.
+
+Use it after `exit_sketch`. Pass `sketch_name` unless the sketch you just closed is the one: with no name only that sketch is used, and any doubt is an error naming the sketches found. A one-way cut that finds no material is retried the other way (`direction_flipped`). For a sketch inside the body, use ThroughAllBoth.
+
+**Prerequisite:** Active part with a solid and a finished sketch
+
+**Parameters:**
+
+| Parameter | Type | Required | Default | Description |
+|-----------|------|----------|---------|-------------|
+| `depth` | `float` | ✅ |  | Cut depth in millimeters |
+| `draft_angle` | `float` | — | `0.0` | Draft angle in degrees: every wall of the cut leans by it. The reply's draft_outward says which way |
+| `reverse` | `bool?` | — | `None` | Reverse direction alias |
+| `reverse_direction` | `bool` | — | `False` | Cut against the sketch normal instead of along it. Usually not needed: if the requested direction finds no material, the cut is retried the other way and the reply sets direction_flipped |
+| `end_condition` | `str` | — | `Blind` | 'Blind' (cut 'depth' mm), 'ThroughAll' (through the body, one way) or 'ThroughAllBoth' (through the body both ways, for a sketch inside the body) |
+| `both_directions` | `bool` | — | `False` | With end_condition 'ThroughAll', cut through the body both ways (same as 'ThroughAllBoth'); refused with 'Blind' |
+| `sketch_name` | `str?` | — | `None` | Sketch to cut from, e.g. 'Sketch3'. If omitted, the sketch most recently created/exited in this session is used, but only if it still exists in the model — there is no other fallback. Pass this explicitly whenever more than one unconsumed sketch could exist, or after any operation that might have changed the active sketch. |
+
+**Sample call:**
+
+```json
+{
+  "sketch_name": "Sketch2",
+  "depth": 10.0
 }
 ```
 
@@ -545,6 +616,246 @@ Revolve the sketch you just closed around the centreline drawn in it, adding a s
 
 ---
 
+### `create_sweep`
+
+Sweep a closed profile sketch along a path sketch to make a solid (Insert > Boss/Base > Sweep).
+
+Draw the closed profile and the open path as two sketches first. The profile is the sketch you closed last that isn't the path, or `profile`. Guides (`guide_curves`, or model edges by `guide_edge_points_mm`) stretch the profile where they touch it, e.g. a handle that widens to the middle.
+
+**Prerequisite:** Active part with two finished sketches: the closed profile and the open path
+
+**Parameters:**
+
+| Parameter | Type | Required | Default | Description |
+|-----------|------|----------|---------|-------------|
+| `path` | `str` | ✅ |  | Name or ID of the sweep path |
+| `twist_along_path` | `bool` | — | `False` | Twist along path |
+| `twist_angle` | `float` | — | `0.0` | Twist angle in degrees |
+| `merge_result` | `bool` | — | `True` | Merge with existing geometry |
+| `profile` | `str?` | — | `None` | The closed profile sketch; by default the last sketch drawn that is not the path. |
+| `guide_curves` | `list[str]?` | — | `None` | Guide sketches or curves the profile follows (they must touch it). |
+| `guide_edge_points_mm` | `list[list[float]]?` | — | `None` | Model edges used as guides: a point on each, [x, y, z] in mm. |
+| `orientation` | `str` | — | `follow_path` | How the profile turns along the path; ignored with a twist. (`follow_path`, `keep_normal_constant`, `follow_path_and_first_guide`, `follow_first_and_second_guide`) |
+
+**Sample call:**
+
+```json
+{
+  "path": "Sketch2",
+  "profile": "Sketch1"
+}
+```
+
+---
+
+### `create_loft`
+
+Loft a solid through two or more closed profile sketches, in order (Insert > Boss/Base > Loft).
+
+Use it for shapes that change section, such as a wing or a transition duct. Put each profile on its own plane (see `create_reference_plane`).
+
+**Prerequisite:** Active part with each profile on its own plane (`create_reference_plane`)
+
+**Parameters:**
+
+| Parameter | Type | Required | Default | Description |
+|-----------|------|----------|---------|-------------|
+| `profiles` | `list[str]` | ✅ |  | List of profile names or IDs |
+| `guide_curves` | `list[str]?` | — | `None` | List of guide curve names or IDs |
+| `start_tangent` | `str?` | — | `None` | Start tangent condition |
+| `end_tangent` | `str?` | — | `None` | End tangent condition |
+| `merge_result` | `bool` | — | `True` | Merge with existing geometry |
+
+**Sample call:**
+
+```json
+{
+  "profiles": [
+    "Sketch1",
+    "Sketch2"
+  ]
+}
+```
+
+---
+
+### `mirror_feature`
+
+Mirror solid bodies or features of the active part about a plane.
+
+Use it for symmetric parts: model one half, then mirror. Body mirroring (the default) is what works for lofts and sweeps; mirror a cut as a feature (`mirror_bodies` off). A mirror that changes the volume neither way is an error and is removed again.
+
+**Prerequisite:** Active part with the bodies or features to mirror
+
+**Parameters:**
+
+| Parameter | Type | Required | Default | Description |
+|-----------|------|----------|---------|-------------|
+| `features` | `list[str]` | — | — | Body or feature names to mirror. At least one required. For a body mirror these are the names as they appear under Solid Bodies, which for a lofted wing is the loft's own name |
+| `mirror_plane` | `str` | ✅ |  | Plane name to mirror about, e.g. 'Right Plane' |
+| `merge` | `bool` | — | `True` | Merge the mirrored result with the original body |
+| `mirror_bodies` | `bool` | — | `True` | Mirror whole solid bodies rather than individual features. Defaults to True, which is what works for anything built from a loft or sweep - a feature mirror only resolves when the feature's own sketch sits on the mirror plane |
+
+**Sample call:**
+
+```json
+{
+  "features": [
+    "Boss-Extrude1"
+  ],
+  "mirror_plane": "Right Plane"
+}
+```
+
+---
+
+### `create_axis`
+
+Add a reference axis: along x, y or z through the origin, or through any point along a direction or to a second point.
+
+Use it before `pattern_circular`, which rotates features about an axis, or for a joint axis off the origin. `reference` alone: built where two default planes meet. `through_mm` with `reference`, `direction` or `to_mm`: built along a line in a hidden 3D sketch, and read back.
+
+**Prerequisite:** Active part
+
+**Parameters:**
+
+| Parameter | Type | Required | Default | Description |
+|-----------|------|----------|---------|-------------|
+| `reference` | `str?` | — | `None` | Principal direction: 'x', 'y' or 'z' (case-insensitive; a leading +/- is stripped). Alone, the axis goes through the origin; with through_mm, through that point |
+| `through_mm` | `list[float]?` | — | `None` | [x, y, z] mm: a point the axis passes through; give one of reference, direction or to_mm with it |
+| `direction` | `list[float]?` | — | `None` | [dx, dy, dz]: the axis direction (with through_mm) |
+| `to_mm` | `list[float]?` | — | `None` | [x, y, z] mm: a second point on the axis (with through_mm) |
+
+**Sample call:**
+
+```json
+{
+  "reference": "z"
+}
+```
+
+---
+
+### `create_reference_plane`
+
+Add a reference plane offset from, at an angle to, or on a plane or flat face.
+
+Use it to sketch somewhere other than the three default planes: pass the new plane's name to `create_sketch`. Offset: `reference` and a non-zero `offset` (mm). Angle: `reference`, `angle` (degrees) and `axis`, an axis lying in the reference (make one with `create_axis`). Face: `face_point`, a point on a flat face (sloped or not), with an `offset` or 0 for a plane on the face.
+
+**Prerequisite:** Active part
+
+**Parameters:**
+
+| Parameter | Type | Required | Default | Description |
+|-----------|------|----------|---------|-------------|
+| `reference` | `str` | — | `` | Name of the reference plane, e.g. 'Front Plane' or 'Plane1'; leave it out when giving face_point |
+| `face_point` | `list[float]?` | — | `None` | [x, y, z] in mm on a flat face of the part (sloped or not), to use that face as the reference instead of a named plane |
+| `offset` | `float` | — | `0.0` | Offset distance in millimetres. Non-zero for a named plane; 0 with face_point puts the plane on the face |
+| `angle` | `float` | — | `0.0` | Angle in degrees between the new plane and the reference, about axis |
+| `axis` | `str?` | — | `None` | Name of the axis the plane rotates about, e.g. 'Axis1' from create_axis; required with angle |
+| `flip` | `bool` | — | `False` | Reverse the offset side or the angle direction |
+
+**Sample call:**
+
+```json
+{
+  "reference": "Top Plane",
+  "offset": 20.0
+}
+```
+
+---
+
+### `pattern_circular`
+
+Repeat features of the active part around an axis, e.g. a ring of holes, bosses or ribs.
+
+Create the axis first with `create_axis`. Works on cuts and bosses: a pattern that changes the volume neither way is an error and is removed again.
+
+**Prerequisite:** Active part with the features and an axis (`create_axis`)
+
+**Parameters:**
+
+| Parameter | Type | Required | Default | Description |
+|-----------|------|----------|---------|-------------|
+| `features` | `list[str]` | — | — | Names of the features to pattern. At least one required. |
+| `axis` | `str` | ✅ |  | Name of the axis to rotate about, e.g. 'Axis1' as created by create_axis |
+| `count` | `int` | ✅ |  | Total number of instances including the original. Must be at least 2 - a pattern of one is just the original feature |
+| `angle` | `float` | — | `360.0` | Total angle in degrees to spread the instances over. Defaults to a full 360 |
+| `equal_spacing` | `bool` | — | `True` | Space instances evenly across 'angle' |
+
+**Sample call:**
+
+```json
+{
+  "features": [
+    "Cut-Extrude1"
+  ],
+  "axis": "Axis1",
+  "count": 6
+}
+```
+
+---
+
+### `add_fillet`
+
+Round edges of the active part with a constant-radius fillet.
+
+Name the edges as "Edge<1>", a point "x,y,z" (metres) or "face:x,y,z" for every edge of a face; or leave `edge_names` empty to use the current selection (e.g. from `select_face_edges`). A fillet that leaves the volume unchanged is an error.
+
+**Prerequisite:** Active part with the edges to round
+
+**Parameters:**
+
+| Parameter | Type | Required | Default | Description |
+|-----------|------|----------|---------|-------------|
+| `radius` | `float` | ✅ |  | Fillet radius in millimeters |
+| `edge_names` | `list[str]` | — | — | Edges (or faces) to fillet. Accepts a topology name (e.g. 'Edge<1>'), a coordinate hint in metres ('x,y,z') to select the nearest edge, or 'face:x,y,z' to select a whole face — which fillets every edge bounding it in one call. Prefer 'face:' over a coordinate on an edge that sits exactly on a shared boundary between two faces (e.g. a hole rim flush with a flat face): the nearest-edge match there can silently resolve to a different, unrelated edge. Leave empty to use whatever is *currently selected* in the live SolidWorks UI (e.g. entities read back via get_selected_entities and left selected) without touching the selection — this is the most reliable option when the user has hand-picked specific edges, since it never round-trips through coordinates. Falls back to filleting all edges only if nothing at all is selected. |
+
+**Sample call:**
+
+```json
+{
+  "radius": 3.0,
+  "edge_names": [
+    "0.01,0,0.005"
+  ]
+}
+```
+
+---
+
+### `add_chamfer`
+
+Bevel edges of the active part with a chamfer: `distance` along one face at `angle` (45 by default).
+
+Name the edges as "Edge<1>", a point "x,y,z" (metres) or "face:x,y,z" for every edge of a face; or leave `edge_names` empty to use the current selection (e.g. from `select_face_edges`). At 45 degrees both legs equal `distance`; at another angle, `flip` swaps which face `distance` is measured on.
+
+**Prerequisite:** Active part with the edges to chamfer
+
+**Parameters:**
+
+| Parameter | Type | Required | Default | Description |
+|-----------|------|----------|---------|-------------|
+| `distance` | `float` | ✅ |  | Chamfer distance in millimeters, along one of the edge's faces |
+| `angle` | `float` | — | `45.0` | Chamfer angle in degrees, between 0 and 90; 45 makes both legs equal to distance |
+| `flip` | `bool` | — | `False` | Measure distance along the edge's other face (swaps the long and short legs of an angled chamfer) |
+| `edge_names` | `list[str]` | — | — | Edges (or faces) to chamfer. Accepts a topology name (e.g. 'Edge<1>'), a coordinate hint in metres ('x,y,z') to select the nearest edge, or 'face:x,y,z' to select a whole face — which chamfers every edge bounding it in one call. Prefer 'face:' over a coordinate on an edge that sits exactly on a shared boundary between two faces (e.g. a hole rim flush with a flat face): the nearest-edge match there can silently resolve to a different, unrelated edge. Leave empty to use whatever is *currently selected* in the live SolidWorks UI (e.g. entities read back via get_selected_entities and left selected) without touching the selection — this is the most reliable option when the user has hand-picked specific edges, since it never round-trips through coordinates. Falls back to chamfering all edges only if nothing at all is selected. |
+
+**Sample call:**
+
+```json
+{
+  "distance": 1.0,
+  "edge_names": [
+    "0.01,0,0.005"
+  ]
+}
+```
+
+---
+
 ### `get_dimension`
 
 Read one dimension of the active model by its full name, e.g. "D1@Sketch1".
@@ -557,6 +868,7 @@ Read one dimension of the active model by its full name, e.g. "D1@Sketch1".
 |-----------|------|----------|---------|-------------|
 | `name` | `str?` | — | `None` | Dimension name (e.g., 'D1@Sketch1', 'D1@Boss-Extrude1') |
 | `dimension_name` | `str?` | — | `None` | Dimension name alias |
+| `configuration` | `str?` | — | `None` | Read the value in this configuration (list_configurations) without changing the active one; the active configuration when omitted |
 
 **Sample call:**
 
@@ -580,6 +892,7 @@ Change one length dimension of the active model, in mm, and rebuild.
 | `dimension_name` | `str?` | — | `None` | Dimension name alias |
 | `value` | `float` | ✅ | `` | New dimension value in millimeters |
 | `units` | `str?` | — | `None` | Units alias |
+| `configurations` | `str?` | — | `None` | Where the value applies: 'this' (the active configuration, the default), 'all', or a list of configuration names. The value is read back in each one |
 
 **Sample call:**
 
@@ -632,6 +945,56 @@ Rename a feature in the active model's feature tree.
 {
   "old_name": "Fillet1",
   "new_name": "EdgeBreak"
+}
+```
+
+---
+
+### `suppress_feature`
+
+Suppress or unsuppress a feature of the active model; suppressed features stay in the tree but are not built.
+
+Use it to turn off a feature that breaks the rebuild without deleting it.
+
+**Prerequisite:** Active part or assembly
+
+**Parameters:**
+
+| Parameter | Type | Required | Default | Description |
+|-----------|------|----------|---------|-------------|
+| `name` | `str` | ✅ |  | Feature name, e.g. 'Fillet1' |
+| `suppress` | `bool` | — | `True` | True to suppress, False to unsuppress |
+
+**Sample call:**
+
+```json
+{
+  "name": "Fillet1",
+  "suppress": true
+}
+```
+
+---
+
+### `delete_feature`
+
+Beta: on SolidWorks its message doesn't name the dependent features it removed.
+
+Delete a feature or sketch from the active model, along with the features that depend on it.
+
+**Prerequisite:** Active part or assembly
+
+**Parameters:**
+
+| Parameter | Type | Required | Default | Description |
+|-----------|------|----------|---------|-------------|
+| `name` | `str` | ✅ |  | Feature or sketch name, e.g. 'Boss-Extrude1' or 'Sketch1' |
+
+**Sample call:**
+
+```json
+{
+  "name": "Fillet1"
 }
 ```
 
@@ -706,6 +1069,7 @@ Read-only: neither the model nor the selection changes. Each face reports its `s
 | `surface_type` | `list[str]` or `str` | ❌ | `null` | Keep only these types, e.g. `["cylinder"]` |
 | `min_area_mm2` | `float` | ❌ | `null` | Keep only faces at least this large |
 | `limit` | `int` | ❌ | `200` | Return at most this many faces; `truncated` says when more matched |
+| `component` | `str?` | — | `None` | Assembly only (required there): the component instance name (e.g. 'Plate-1') whose faces to list; positions are in its own part coordinates, ready for a simulation tool's {"component", "point_mm"} faces |
 
 **Sample call** (the holes and shafts of the part):
 
@@ -755,6 +1119,30 @@ Rebuild the active model and report each feature that fails, with the reason and
       }
     ]
   }
+}
+```
+
+---
+
+### `undo`
+
+Undo the last operations in the active model (Edit > Undo).
+
+Use it to step back after a feature went wrong. SolidWorks accepts an undo with nothing to undo, so the reply says whether the feature tree changed.
+
+**Prerequisite:** Active document
+
+**Parameters:**
+
+| Parameter | Type | Required | Default | Description |
+|-----------|------|----------|---------|-------------|
+| `count` | `int` | — | `1` | Number of operations to undo |
+
+**Sample call:**
+
+```json
+{
+  "count": 1
 }
 ```
 

@@ -8,6 +8,7 @@ from fastapi import APIRouter
 from pydantic import BaseModel
 
 from ...agents.history_db import get_design_session
+from ..schemas import SafeIdentifier
 from ..services import (
     DEFAULT_SESSION_ID,
     DEFAULT_USER_GOAL,
@@ -32,7 +33,7 @@ def _resolve_user_goal(session_id: str, user_goal: str) -> str:
 class ClarifyWithAnswerRequest(BaseModel):
     """Request payload for clarify that includes the user's typed answers."""
 
-    session_id: str = DEFAULT_SESSION_ID
+    session_id: SafeIdentifier = DEFAULT_SESSION_ID
     user_goal: str = DEFAULT_USER_GOAL
     user_answer: str = ""
 
@@ -40,7 +41,7 @@ class ClarifyWithAnswerRequest(BaseModel):
 class GoOrchestrationRequest(BaseModel):
     """Request payload for global Go orchestration action."""
 
-    session_id: str = DEFAULT_SESSION_ID
+    session_id: SafeIdentifier = DEFAULT_SESSION_ID
     user_goal: str = DEFAULT_USER_GOAL
     assumptions_text: str | None = None
     user_answer: str = ""
@@ -49,7 +50,7 @@ class GoOrchestrationRequest(BaseModel):
 class FamilyInspectRequest(BaseModel):
     """Request payload for design family classification."""
 
-    session_id: str = DEFAULT_SESSION_ID
+    session_id: SafeIdentifier = DEFAULT_SESSION_ID
     user_goal: str = DEFAULT_USER_GOAL
 
 

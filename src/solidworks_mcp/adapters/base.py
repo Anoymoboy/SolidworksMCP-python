@@ -613,7 +613,7 @@ class SolidWorksAdapter(ABC):
 
     @abstractmethod
     async def add_line(
-        self, x1: float, y1: float, x2: float, y2: float
+        self, x1: float, y1: float, x2: float, y2: float, construction: bool = False
     ) -> AdapterResult[str]:
         """Add a line to the current sketch.
 
@@ -622,6 +622,7 @@ class SolidWorksAdapter(ABC):
             y1 (float): The y1 value.
             x2 (float): The x2 value.
             y2 (float): The y2 value.
+            construction (bool): Make it construction geometry. Defaults to False.
 
         Returns:
             AdapterResult[str]: The result produced by the operation.
@@ -630,7 +631,11 @@ class SolidWorksAdapter(ABC):
 
     @abstractmethod
     async def add_circle(
-        self, center_x: float, center_y: float, radius: float
+        self,
+        center_x: float,
+        center_y: float,
+        radius: float,
+        construction: bool = False,
     ) -> AdapterResult[str]:
         """Add a circle to the current sketch.
 
@@ -638,6 +643,7 @@ class SolidWorksAdapter(ABC):
             center_x (float): The center x value.
             center_y (float): The center y value.
             radius (float): The radius value.
+            construction (bool): Make it construction geometry. Defaults to False.
 
         Returns:
             AdapterResult[str]: The result produced by the operation.
@@ -646,7 +652,7 @@ class SolidWorksAdapter(ABC):
 
     @abstractmethod
     async def add_rectangle(
-        self, x1: float, y1: float, x2: float, y2: float
+        self, x1: float, y1: float, x2: float, y2: float, construction: bool = False
     ) -> AdapterResult[str]:
         """Add a rectangle to the current sketch.
 
@@ -655,6 +661,7 @@ class SolidWorksAdapter(ABC):
             y1 (float): The y1 value.
             x2 (float): The x2 value.
             y2 (float): The y2 value.
+            construction (bool): Make it construction geometry. Defaults to False.
 
         Returns:
             AdapterResult[str]: The result produced by the operation.
@@ -973,7 +980,7 @@ class SolidWorksAdapter(ABC):
         Returns:
             AdapterResult[str]: The result produced by the operation.
         """
-        return await self.add_circle(center_x, center_y, radius)
+        return await self.add_circle(center_x, center_y, radius, construction)
 
     async def create_cut(self, sketch_name: str, depth: float) -> AdapterResult[str]:
         """Create a cut feature from an existing sketch.
@@ -1244,7 +1251,11 @@ class SolidWorksAdapter(ABC):
             AdapterResult[dict[str, Any]]: ``study``, ``material``,
             ``database``, ``elastic_modulus_mpa``, ``poisson_ratio`` and
             ``yield_strength_mpa`` (None when the library has no value),
-            plus ``components`` (the components changed) on an assembly.
+            plus ``components`` (the components changed) on an assembly and
+            ``study_recreated`` on a part: a study without fixtures or loads
+            is made again to take the material. ERROR, with nothing changed,
+            when that would remove its mesh controls, beam settings or
+            fatigue events.
         """
         return self._not_implemented("set_study_material")
 
@@ -1444,6 +1455,9 @@ class SolidWorksAdapter(ABC):
         self, name: str, duration_s: float, gravity: str | None = "-y"
     ) -> AdapterResult[dict[str, Any]]:
         """Make (or reuse) a Motion Analysis study on the assembly, with gravity.
+
+        A reused study keeps its motors, springs and gravity. ERROR when it
+        has another gravity than ``gravity`` asks for.
 
         Returns:
             AdapterResult[dict[str, Any]]: ``name``, ``study_type``,
@@ -1801,7 +1815,10 @@ class SolidWorksAdapter(ABC):
         Returns:
             AdapterResult[dict[str, Any]]: ``study``, ``solve_seconds``,
             ``meshed_with_defaults``, ``adaptive`` and, from SolidWorks,
-            ``remeshed_for_new_geometry`` and ``mesh_settings_kept``.
+            ``remeshed_for_new_geometry``, ``mesh_compared`` (False when the
+            mesh was not made in this session, so a change before it cannot be
+            seen; None on a fatigue study), ``mesh_settings_kept`` and
+            ``solver_restarted`` (it got stuck and was started once more).
         """
         return self._not_implemented("run_study")
 
@@ -3288,7 +3305,9 @@ class SolidWorksAdapter(ABC):
 
         Returns:
             AdapterResult[dict[str, Any]]: ``document``, ``references``
-            (``name``, ``path``, ``missing``), ``count`` and ``missing``.
+            (``name``, ``path``, ``missing``), ``count`` and ``missing``. A path
+            on another server is not looked up: ``missing`` None and
+            ``network_path`` True.
         """
         return self._not_implemented("list_references")
 
@@ -3996,7 +4015,9 @@ class SolidWorksAdapter(ABC):
 
         Payload keys: file_path (str): Absolute output path. width (int): Image width in pixels.
         height (int): Image height in pixels. view_orientation (str): One of "isometric",
-        "front", "top", "right", "back", "bottom", "current".
+        "front", "top", "right", "back", "bottom", "left", "dimetric", "trimetric", "current".
+        model_path (str): Refused unless it is the active document. A file already at file_path
+        is replaced (``replaced_existing``) and kept when no picture is written.
 
         Args:
             payload (dict): The payload value.
@@ -4017,8 +4038,8 @@ class SolidWorksAdapter(ABC):
 
         Returns:
             AdapterResult[dict[str, Any]]: ``printer``, ``sheets``, ``copies``,
-            ``output_file`` and, when printed to a file, ``file_size_bytes``
-            and ``pages``.
+            ``output_file`` and, when printed to a file, ``file_size_bytes``,
+            ``pages`` and, when a file was replaced, ``replaced_existing``.
         """
         return self._not_implemented("print_document")
 
@@ -4053,20 +4074,24 @@ class SolidWorksAdapter(ABC):
             name (str): The name value.
 
         Returns:
-            AdapterResult[float]: The result produced by the operation.
+            AdapterResult[float]: The value in the unit ``metadata["units"]``
+            names: ``mm`` (when absent), ``deg`` or ``count``.
         """
         pass
 
     @abstractmethod
-    async def set_dimension(self, name: str, value: float) -> AdapterResult[None]:
+    async def set_dimension(
+        self, name: str, value: float
+    ) -> AdapterResult[dict[str, Any]]:
         """Set the value of a dimension.
 
         Args:
             name (str): The name value.
-            value (float): The value value.
+            value (float): mm for a length, degrees for an angle.
 
         Returns:
-            AdapterResult[None]: The result produced by the operation.
+            AdapterResult[dict[str, Any]]: ``old_value``, ``new_value`` and
+            ``units``; a value that did not take is an error.
         """
         pass
 

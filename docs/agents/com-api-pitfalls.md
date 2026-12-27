@@ -181,7 +181,8 @@ if major >= 33:
     result_code = model.FeatureFillet3(radius_m, True, 0, False, 0, 0, None, False, False)
     if not result_code:
         raise Exception("FeatureFillet3 returned 0")
-    # Feature exists but IFeature reference is not available; name defaults to "Fillet"
+    # No IFeature comes back: once GetFeatureCount has grown, read the new
+    # feature (and its real name) with IModelDoc2.FeatureByPositionReverse(0)
 else:
     feature = model.FeatureManager.FeatureFillet3(radius_m, 0, 0, 0, 0, ...)
     if not feature:
@@ -1255,7 +1256,9 @@ entity arrays as `VARIANT(VT_ARRAY | VT_VARIANT, ...)`, null refs as
   *before* does not pick a later part material up (`RunAnalysis` returns 19,
   `MaterialNotDefined`). `set_study_material` therefore sets the part and
   re-creates an empty study (`DeleteStudy` + `CreateNewStudy3`); only a study
-  that already has fixtures or loads tries `SetLibraryMaterial`.
+  that already has fixtures or loads tries `SetLibraryMaterial`. Re-creating
+  also drops mesh controls, beam settings and fatigue events, which a count of
+  fixtures and loads does not show: check for them first and refuse.
 - **A long session can degrade Simulation.** After many studies and documents
   in one SOLIDWORKS session (about a day of probes), `SetLibraryMaterial` and
   `GetDefaultMaterial` began throwing `RPC_E_SERVERFAULT` and other objects
@@ -2106,8 +2109,8 @@ Measured on SOLIDWORKS 2025 with a 60 x 40 x 10 mm plate and a 10 mm hole
   arithmetic. It holds for model and projected views; a **detail view's
   transform (and its `Position`) has its own origin**, not the sheet's.
 - **A new drawing from the default template is 2:1 with no sheet format**
-  (`GetProperties2` `[0, 13, 2, 1, ...]`), and `create_drawing_view`'s
-  `scale` is not applied: set the sheet's scale.
+  (`GetProperties2` `[0, 13, 2, 1, ...]`), and a placed view follows the
+  sheet's scale until it is given its own (#74).
 - **`GetOutline` carries a margin** of about 4.3 mm on each side at 1:1 and
   2:1 but about 5.9 mm at 1:2 (it is not fixed), and a parent's outline
   grows once a section line is drawn in it: size a view from its model box
@@ -2135,8 +2138,9 @@ Measured on SOLIDWORKS 2025 with a 60 x 40 x 10 mm plate and a 10 mm hole
 - **Dimensions:** with the edges selected, `IModelDoc2.AddDimension2(x, y,
   0)` (sheet metres for the text): two parallel edges give their distance (`Type2` 2), a circle its
   diameter (`Type2` 6, prefix `<MOD-DIAM>`). `IModelDocExtension.AddDimension`
-  returned None. Read `GetDimension2(0).Value` (mm). A point off the part
-  selects nothing.
+  returned None. Read `GetDimension2(0).SystemValue` (metres, radians);
+  `Value` is in document units, so it is mm only in a mm document. A point
+  off the part selects nothing.
 - **`AutoDimension(1, 1, 1, 1, 1)`** with the view active returns 1 and adds
   baseline dimensions (30, 20, 40 on the plate).
 - **`AddHoleCallout2(x, y, 0)`** on a selected hole edge works on a plain cut
@@ -2148,6 +2152,10 @@ Measured on SOLIDWORKS 2025 with a 60 x 40 x 10 mm plate and a 10 mm hole
   loads the A-size format whatever the paper. Custom (12) needs a format
   file. Read back with `ISheet.GetProperties2()` (flagged as a method):
   `[size, format, s1, s2, first_angle, width_m, height_m, ...]`.
+- **Note text height:** `IAnnotation.GetTextFormat(0)`, set `CharHeight`
+  (metres) on it and hand it back with `SetTextFormat(0, False, format)`.
+  `INote.SetTextFormat` takes two arguments, the second the format object: a
+  height passed there fails.
 - **Title block (standard formats):** notes read the drawing's `$PRP:`
   `DrawnBy`, `DrawnDate`, `CheckedBy`, `CheckedDate`, `EngineeringApproval`,
   `EngAppDate`, `CompanyName`, `Revision` (and others), and the model's
@@ -2171,9 +2179,12 @@ Measured on SOLIDWORKS 2025 on a Top Plane sketch
 - **A piece with nothing to trim back to is deleted**, the whole entity.
 - **Corner (1):** both entities selected, the point between them: they are
   trimmed or extended to meet.
-- **Convert:** select a face by a model point (`SelectByID2("", "FACE",
-  ...)`), then `SketchUseEdge3(False, False)`. Converting an edge that lies on
-  an existing line adds an overlapping duplicate that breaks the profile.
+- **Convert:** select a face, then `SketchUseEdge3(False, False)`. The probe
+  selected it by a model point (`SelectByID2("", "FACE", ...)`), but that pick
+  takes whatever is in front of the point in the view (#34), so the tool finds
+  the face or edge by its geometry and selects it with `Select4`. Converting an
+  edge that lies on an existing line adds an overlapping duplicate that breaks
+  the profile.
 - Segments: `ISketch.GetSketchSegments`, `GetType` (0 line, 1 arc),
   `GetLength`, `GetStartPoint2` / `GetEndPoint2` (sketch metres). Converted
   segments are not in the adapter's entity registry until registered.
@@ -2204,7 +2215,10 @@ each against a hand volume:
 - **Revolved cut:** select the sketch (with its own centreline) under mark
   0, then `FeatureRevolve2(SingleDir, True, False, True, Reverse, False, 0,
   0, angle1_rad, angle2_rad, False, False, 0.0, 0.0, 0, 0.0, 0.0, True,
-  False, True)`. Unlike the boss revolve on 2025, it returns the feature.
+  False, True)`. Unlike the boss revolve on 2025, it returns the feature. The
+  boss revolve returns nothing whether or not it built, so `create_revolve`
+  compares `GetFeatureCount` before and after and reads the new feature with
+  `FeatureByPositionReverse(0)`.
 - **Swept cut:** profile under mark 1, path under mark 4 (appended), then
   `InsertCutSwept5` (22 arguments). For a circle with no profile sketch,
   select only the path and pass `CircularProfile` true with the diameter in
@@ -2418,6 +2432,8 @@ Measured on SOLIDWORKS 2025 (`spikes/assembly/probe_component_mass.py`):
 - The selection sticks: a `CreateMassProperty2` made later, even in a
   later call, still measures the last `SelectedItems`. Measure the whole
   assembly with every component selected, never with nothing selected.
+  `get_component_mass_properties` and `get_body_mass_properties` end with
+  every component or body selected, so a later reading finds the whole model.
 - `IComponent2.GetBodies3(0)` raises "Parameter not optional" under late
   binding.
 
@@ -2679,6 +2695,10 @@ Measured on SOLIDWORKS 2025 (`spikes/simulation/probe_motion*.py`):
   cylindrical face, or `CreateFeature` returns None.
   `ConstantSpeedMotor(speed)` takes rad/s. A motor on a fixed component
   makes `CreateFeature` return the gravity feature: check the feature count.
+- No call to delete a motion feature has been found, so a reused study's
+  gravity stays. `create_motion_study` looks for it first (`GetTypeName2`
+  "AEMGravity", from the API help, not measured), keeps it when it is the one
+  asked for and refuses otherwise, rather than add a second one.
 - `GetResults(4)` is `ICosmosMotionStudyResults`; it and
   `IMotionStudyResults` live in `swmotionstudy.tlb`, outside the gen_py
   wrapper. Late binding gives "Unknown name", and the plot axis data take
@@ -2715,9 +2735,10 @@ Measured on SOLIDWORKS 2025 (`spikes/drawings/probe_break_crop.py`,
   (`IView.Position`), not absolute sheet or model coordinates. Then select
   the view and call `IDrawingDoc.BreakView`; `IsBroken` reads True and the
   outline shrinks by the removed sheet length less a 10 mm gap.
-- Crop: sketch a closed profile in the active view (sheet coordinates),
-  select it, `IView.Crop2(False, False, 0)`; `IsCropped` reads True. The
-  view's `GetOutline` does not change, so it cannot confirm the crop.
+- Crop: sketch a closed profile in the active view (the view's sketch
+  coordinates and model lengths, #110, not sheet coordinates), select it,
+  `IView.Crop2(False, False, 0)`; `IsCropped` reads True. The view's
+  `GetOutline` does not change, so neither says where the crop landed.
 - Centerlines: select the view, `IDrawingDoc.InsertCenterLine2`;
   `IView.GetCenterLineCount` counts them. `ICenterLine` has no coordinates.
 
@@ -2837,7 +2858,10 @@ Measured on SOLIDWORKS 2025 (`spikes/mass/probe_mass_override.py`), a
   only comes back after `ForceRebuild3`.
 - `SetOverrideOptions(None, ...)` is a type mismatch, and
   `IModelDocExtension.CreateMassProperty` (the old interface) is "Member not
-  found" under late binding.
+  found" under late binding when it is not flagged as a method.
+  `get_mass_properties` flags it, and falls back to
+  `IModelDoc2.GetMassProperties`, whose products of inertia come in the order
+  XY, ZX, YZ.
 
 ## 100. Bounding box: a by-reference status, sizes in configuration properties
 
@@ -2985,8 +3009,17 @@ Measured on SOLIDWORKS 2025 (`spikes/geometry/probe_draft.py`):
   direction; flipping it by `FaceInSurfaceSense` the obvious way gave the
   inward normal on every face of the probe block. Prefer the tessellation
   normals.
-- `create_extrusion`'s `draft_angle` did not draft the probe extrusion; draft
-  it with `add_draft`.
+- `create_extrusion`'s `draft_angle` did not draft the probe extrusion: the call
+  passed the angle (`Dang1`) but left the draft switch before it (`Dchk1`) False,
+  and SolidWorks ignores the angle then. The switch is now set, for extrusions
+  and cuts, and the draft is read back from the feature
+  (`IExtrudeFeatureData2.GetDraftWhileExtruding`): a feature built without it is
+  removed and is an error. The API help contradicts itself on which way
+  `Ddir1` False leans the walls, so the reply's `draft_outward` gives what
+  `GetDraftOutward` reads. Measured on 2025 SP5: False leans them inward, for
+  a boss and for a cut (a 20 mm square, 20 mm deep, at 5 degrees is 6681.8 mm3
+  instead of 8000). A thin wall leans on both faces and stops where they meet.
+  `add_draft` lets you choose the way.
 - A tessellation triangle's centroid lies on a chord: on a hole it sits in
   the void, so a ray cast from it "inside the material" starts in the hole
   and its first hit enters the far wall. Move the point onto the face with
@@ -3157,6 +3190,10 @@ SOLIDWORKS 2025, checked live with `ISldWorks.SendMsgToUser2`:
   whose owner (the main frame) is disabled.** Its title is usually just
   `SOLIDWORKS`; a task dialog (`DirectUIHWND`) has no readable text, only
   its `Button` captions.
+- **One dialog leaves its owner enabled:** "WARNING! Your system is running
+  critically low on memory. ... Do you want to continue?" (Yes, No). The
+  watch did not see it and the call waited for a person. So a task dialog with
+  an OK, or a Yes and a No button counts as a dialog whatever its owner says.
 - **`WM_CLOSE` posted to the dialog answers it** (a Yes/No box returns
   `swMbHitNo`, 7). Window calls are not COM, so a helper thread can do this
   without breaking the one-apartment rule.
@@ -3474,9 +3511,13 @@ and `GetWires` instead. Either can return None. Sum sketch segment
 After a dimension is changed through the API, `ICWMesh.MeshState` can still
 be 1 (exists and current) and `RunAnalysis` then solves the old shape: a
 plate thinned from 5 mm to 3 mm came back with the 5 mm stress. Before a
-solve, call `ForceRebuild3(False)`, compare the part's volume, body count
-and bounding box with those noted when the mesh was made, and call
-`CreateMesh` again if they differ. `run_study` does this.
+solve, call `ForceRebuild3(False)`, compare the geometry with that noted when
+the mesh was made, and call `CreateMesh` again if it differs. Volume, body
+count and bounding box are not enough: a hole that only moved keeps all three.
+Compare each body's full `GetMassProperties(1.0)` (centre of mass, area and
+inertia too), and on an assembly each component's transform. `run_study` does
+this. A change that keeps those as well (a bolt circle turned on a round
+flange) still needs `mesh_study`.
 
 ## 133. Simulation's "Mesh information is not current" box
 
@@ -3504,6 +3545,8 @@ for a changed part with the default size silently replaces a coarse or
 draft mesh the caller asked for (a 2 mm draft mesh of 4,692 nodes came back
 as a default high-quality one of 14,482). Keep the settings of the last
 `mesh_study` and pass them again. `run_study` does this.
+`GetDefaultElementSizeAndTolerance` does not follow that size either: check a
+mesh control or a probe distance against the kept size, not the default.
 
 ## 137. The `a3 - iso` format's DATE column is 10 mm wide
 
@@ -3514,16 +3557,26 @@ column's rules as the DWG NO. and TITLE are fitted to their boxes.
 
 ## 138. `RunAnalysis` can stop on a "sharing violation" box, then crash
 
-Seen three times in about sixty solves on SOLIDWORKS 2025 SP5: `RunAnalysis`
-opens a modal "A sharing violation occurred while accessing an unnamed
+Seen now and then on SOLIDWORKS 2025 SP5 (four times in about the first
+hundred solves, six more on 2026-12-26): `RunAnalysis` opens a modal "A sharing violation occurred while accessing an unnamed
 file" box (see also #111). When the box is closed SOLIDWORKS ends with a
 heap corruption (0xc0000374 in ntdll). It happened on a first solve and on
 a sixth, with the part saved and unsaved, and twice in three runs while a
-screen recorder was writing frames to disk, against once in the rest. The
-cause is not known; something else holding a file the solver has just
-written (a virus scanner under load) fits. The server reconnects after the
-crash, but the document is gone: save the part before a study, so only the
-results are lost.
+screen recorder was writing frames to disk, against once in the rest.
+
+The fault is inside SOLIDWORKS. With the box up, Windows' Restart Manager
+named SOLIDWORKS itself as the only program holding the study's files, the
+solver had not started yet, and `PerformanceLog.txt` in the results folder was
+empty (about 50 bytes after a good solve). Reopening 4,496 newly written files
+found none locked by another program, so a virus scanner is unlikely. Nothing
+tried prevents it: a saved assembly failed like an unsaved one, and a pause of
+1.5 s between meshing and solving did not help (a solver froze, #144, on the
+13th solve with the pause; the box came on the 14th without).
+
+While the box is up SOLIDWORKS still answers other calls; it ends when the box
+is closed. `run_study` says in its error that this is a known fault. Start
+SOLIDWORKS again and the server reconnects, but unsaved work is gone: save the
+document before a study, so only the results are lost.
 
 ## 139. `HoleWizard5` starts the hole where the face was picked
 
@@ -3536,3 +3589,85 @@ a block standing 20 mm above the origin, and on a vise jaw's front face,
 alike, while the same call on the block's top and back faces worked. Put
 the first centre in the selection data before selecting (`ISelectData.X`,
 `Y` and `Z`, in metres); `add_hole` does.
+
+## 140. `ActivateDoc3` and `CloseDoc`: give the full path, not the title
+
+With file extensions hidden in Windows, `bracket.SLDPRT` and
+`bracket.SLDASM` are both titled `bracket`. `ActivateDoc3("bracket")` and
+`CloseDoc("bracket")` then act on whichever SolidWorks finds first: a tool
+that asked for the assembly got the part, and one that closed the assembly
+closed nothing. Both calls take the full path (measured on 2025 SP5), and the
+file name with its extension works too. Use `com_utils.open_name(adapter,
+doc)`, which gives the path, or the title of a document never saved. Compare
+paths, not titles, to tell whether the right document is active.
+
+## 141. `IMassProperty`: read `Mass` before `Volume`
+
+On an object from `CreateMassProperty`, the first value read decides how the
+rest are worked out. Read `Volume` first and `Mass` and `GetMomentOfInertia`
+come back for a density of 1: 0.00002 kg for a 0.156 kg steel block. Read
+`Mass` or `Density` first and every value is right, before and after a
+rebuild, but not with the mass overridden (`override_mass_properties`): then
+it can still give the density-1 mass. `CreateMassProperty2` and the
+`IModelDoc2.GetMassProperties` array were right in all of these, so
+`get_mass_properties` reads the array and keeps the object as a fallback.
+
+## 142. A selected body makes the first material assignment do nothing
+
+After `get_body_mass_properties` the measured body stays selected, and the
+next `SetMaterialPropertyName2` left the part without its material; the same
+call a second time worked. Clear the selection first (`set_material` and
+`remove_material` do).
+
+## 143. A force, torque or heat power goes on every selected face in full
+
+`AddForce3` on two faces with 1000 N gives a 2000 N reaction, a torque on two
+faces gives twice the twist, and 10 W of heat power on two faces gives the
+temperatures of 20 W (2025 SP5). The tools take a total, so they divide it by
+the number of faces (`PER_FACE_LOADS` in `simulation.py`). A remote load is
+different: 1000 N on two faces reacts with 1000 N.
+
+## 144. The Simulation solver can stop for good; end `STAR.exe`, not SOLIDWORKS
+
+`RunAnalysis` starts `STAR.exe` and waits for it. Twice in one day (2025 SP5,
+2026-12-26) it never came back. The second time, on a bolted joint with
+contact, the solver had written its files for 19 s and then did nothing but
+try to open one file, about 70 times a second: 3 % of one processor, no data
+read or written, and no other program holding any of its files. SOLIDWORKS
+did not respond meanwhile. Killing the client there had crashed SOLIDWORKS
+earlier the same day (#138 is probably the same fault, seen from its dialog).
+
+Ending only `STAR.exe` freed it: SOLIDWORKS responded within three seconds,
+with the documents still open, and showed a "study : Failed" box with an OK
+button. Once `RunAnalysis` still did not return, for 14 minutes, though
+SOLIDWORKS answered every other call and solved the same study for a second
+client in 1.3 s. The call was lost, so the watch cancels it
+(`CoCancelCall`, after `CoEnableCallCancellation` on the calling thread; it
+fails there with 0x80010002) when it has not returned 15 s after the solver
+was ended. `run_study` watches for this
+(`adapters/solidworks/solver_watch.py`): a solver that uses under a tenth of
+one processor, moves under 1 MB and has few page faults for
+`SOLIDWORKS_MCP_SOLVER_STALL_SECONDS` (default 60; 0 turns it off) is ended
+and the study started once more (`solver_restarted` in the reply).
+
+Once it did not go well: SOLIDWORKS crashed (access violation in
+`cosworks.dll`) at the moment two "Failed" boxes were closed, the new one and
+one of an older solve, whose client had been killed and whose assembly had
+been closed since. On a fresh SOLIDWORKS the same test passed five
+times out of five. So do not stop the server during a solve; if that happened,
+restart SOLIDWORKS before the next study.
+`tests/live/test_live_sw_solver_watch.py` suspends a real solver to check the
+rescue.
+
+## 145. `CreateSaveBodyFeature` leaves a new assembly active
+
+`IFeatureManager.CreateSaveBodyFeature(Bodies, FilePaths, AssemName, ConsumeBody,
+CopyCustomProperty)` writes the part, opens it, and also makes a new assembly,
+never saved, that becomes the active document. An empty `AssemName` and a null
+string both do so; `None` is refused ("Type mismatch"). Every later call then
+works on that assembly: saving a second body failed with "requires an active
+part document" (SOLIDWORKS 2025 SP5).
+
+Read the open documents before the call. Afterwards close the assembly and the
+written part, if they were not open before, and activate the part again. The
+saved body has a new name from then on, that of the feature ("Save Bodies1").

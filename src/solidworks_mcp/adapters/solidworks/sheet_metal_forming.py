@@ -25,7 +25,7 @@ import os
 from typing import Any, cast
 
 from ..base import AdapterResult
-from .features import _BodyEntityPicker, _null_callout
+from .features import _BodyEntityPicker, _null_callout, _picked_passes_through
 from .sheet_metal import _PICK_TOLERANCE_MM, _error, _flag
 from .sheet_metal_folds import SolidWorksSheetMetalFoldMixin, _is_point
 
@@ -122,18 +122,9 @@ class SolidWorksSheetMetalFormingMixin(SolidWorksSheetMetalFoldMixin):
                 "", "FACE", x, y, z, False, 0, _null_callout(), 0
             )
         )
-        manager = _flag(model.SelectionManager, "GetSelectedObject6")
-        face = (
-            self._attempt(lambda: manager.GetSelectedObject6(1, -1)) if picked else None
-        )
-        closest = None
-        if face is not None:
-            closest = self._attempt(
-                lambda: list(
-                    _flag(face, "GetClosestPointOn").GetClosestPointOn(x, y, z)
-                )
-            )
-        if not closest or math.dist(closest[:3], (x, y, z)) * 1000 > _PICK_TOLERANCE_MM:
+        if not picked or not _picked_passes_through(
+            self, 1, (x, y, z), _PICK_TOLERANCE_MM / 1000.0
+        ):
             model.ClearSelection2(True)
             raise LookupError(
                 f"Could not pick the face at {point_mm} mm; another face is in "

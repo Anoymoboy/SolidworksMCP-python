@@ -301,3 +301,61 @@ async def test_convert_selection(tmp_path: Path) -> None:
         str(tmp_path), str(tmp_path), "step", selected_only=True
     )
     assert batch.data["exported"][0]["selection_count"] == 1
+
+
+@pytest.mark.asyncio
+async def test_a_part_and_an_assembly_with_one_name_get_a_file_each(
+    tmp_path: Path,
+) -> None:
+    """bracket.sldasm and bracket.sldprt used to share (and lose) bracket.step."""
+    src, out = tmp_path / "src", tmp_path / "out"
+    asm, part = _file(src, "bracket.sldasm"), _file(src, "bracket.sldprt")
+    fake = _Fake()
+
+    result = await fake.batch_export(str(src), str(out), "step")
+
+    assert result.data["counts"]["exported"] == 2
+    assert sorted(os.listdir(out)) == ["bracket.step", "bracket_sldprt.step"]
+    assert [(e["source_file"], e["target_file"]) for e in result.data["exported"]] == [
+        (asm, str(out / "bracket.step")),
+        (part, str(out / "bracket_sldprt.step")),
+    ]
+    assert result.data["renamed"] == {part: "bracket_sldprt.step"}
+
+
+def test_free_target_keeps_counting() -> None:
+    taken = {os.path.normcase(p) for p in ("a.step", "a_sldprt.step")}
+
+    assert fc.free_target("b.step", "b.sldprt", taken) == "b.step"
+    assert fc.free_target("A.step", "A.SLDPRT", {os.path.normcase("A.step")}) == (
+        "A_sldprt.step"
+    )
+    assert fc.free_target("a.step", "a.sldprt", taken) == "a_sldprt_2.step"
+
+
+@pytest.mark.asyncio
+async def test_a_failed_drawing_conversion_keeps_the_earlier_file(
+    tmp_path: Path,
+) -> None:
+    drawing = _file(tmp_path, "d.slddrw")
+    (tmp_path / "d.pdf").write_bytes(b"last good")
+    fake = _Fake(open_docs=[drawing], active=drawing)
+    fake.export_error = "boom"
+
+    result = await fake.convert_file_format(drawing, "pdf")
+
+    assert result.is_error
+    assert (tmp_path / "d.pdf").read_bytes() == b"last good"
+
+
+def test_export_reply_fields() -> None:
+    result = _ok()
+    assert fc.export_selection(result) == {}
+    result.metadata = {
+        "export_selection": {"selection_count": 1},
+        "replaced_existing": True,
+    }
+    assert fc.export_selection(result) == {
+        "selection_count": 1,
+        "replaced_existing": True,
+    }

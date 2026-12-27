@@ -62,3 +62,9 @@ def test_annotations_carry_the_title_and_hints() -> None:
     assert annotations.readOnlyHint is False
     assert annotations.destructiveHint is True
     assert annotations.idempotentHint is False
+
+
+@pytest.mark.parametrize("name", ["import_model", "import_dxf", "print_document"])
+def test_a_tool_that_can_replace_a_file_is_destructive(name: str) -> None:
+    hints = TOOL_HINTS[name]
+    assert hints.destructive and not hints.read_only and not hints.idempotent

@@ -32,6 +32,39 @@ def classifier() -> ErrorClassifier:
     [
         ("A boundary cut needs an existing solid body", "invalid_input"),
         (
+            "Error in save_file: Failed to save file: SolidWorks did not write "
+            "C:\\p\\a.sldprt (Save3 error 2: the file is read-only); its changes "
+            "are still unsaved.",
+            "save_failed",
+        ),
+        (
+            "Failed to save file: this document has never been saved, so it has no "
+            "file yet.",
+            "save_failed",
+        ),
+        (
+            "Failed to save as: C:\\p\\b.sldprt is open in SolidWorks with unsaved "
+            "changes.",
+            "save_failed",
+        ),
+        (
+            "C:\\o\\p.pdf is in use and was not replaced: close it in the program "
+            "that has it open",
+            "invalid_input",
+        ),
+        (
+            "file_path must end in .sldprt (got 'a.jpg'); nothing was written.",
+            "invalid_input",
+        ),
+        (
+            "model_path C:\\p\\a.sldprt is not the active document (never saved)",
+            "invalid_input",
+        ),
+        (
+            "D1@LPattern1 is a count: give a whole number, not 2.5.",
+            "invalid_input",
+        ),
+        (
             "SOLIDWORKS built no boundary cut: solid volume unchanged",
             "feature_not_built",
         ),
@@ -393,3 +426,19 @@ def test_no_solid_body_hint_names_the_rollback_and_rebuild() -> None:
     assert found.error_type == "no_solid_body"
     assert 'EditRollback(1, "")' in found.hint
     assert "rebuild_model" in found.hint
+
+
+@pytest.mark.parametrize(
+    "why",
+    [
+        "an equation may drive it; see list_equations",
+        'equation 0 drives it: "D1@S" = "W" / 2; change that with edit_equation',
+    ],
+)
+def test_a_dimension_that_reads_back_differently_points_to_the_equations(
+    classifier: ErrorClassifier, why: str
+) -> None:
+    found = classifier.classify(f"D1@S was set to 25 mm but reads back 10.0 mm ({why})")
+
+    assert found.error_type == OPERATION_FAILED
+    assert "list_equations" in found.hint

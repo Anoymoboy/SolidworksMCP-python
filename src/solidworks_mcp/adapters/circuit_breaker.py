@@ -2844,7 +2844,7 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
         )
 
     async def add_line(
-        self, x1: float, y1: float, x2: float, y2: float
+        self, x1: float, y1: float, x2: float, y2: float, construction: bool = False
     ) -> AdapterResult[str]:
         """Add line through circuit breaker.
 
@@ -2853,14 +2853,21 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
             y1 (float): The y1 value.
             x2 (float): The x2 value.
             y2 (float): The y2 value.
+            construction (bool): Make it construction geometry. Defaults to False.
 
         Returns:
             AdapterResult[str]: The result produced by the operation.
         """
         return await self._execute_with_circuit_breaker(
             "add_line",
-            lambda: self.adapter.add_line(x1, y1, x2, y2),
-            input_dict={"x1": x1, "y1": y1, "x2": x2, "y2": y2},
+            lambda: self.adapter.add_line(x1, y1, x2, y2, construction),
+            input_dict={
+                "x1": x1,
+                "y1": y1,
+                "x2": x2,
+                "y2": y2,
+                "construction": construction,
+            },
         )
 
     async def add_centerline(
@@ -2884,7 +2891,11 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
         )
 
     async def add_circle(
-        self, center_x: float, center_y: float, radius: float
+        self,
+        center_x: float,
+        center_y: float,
+        radius: float,
+        construction: bool = False,
     ) -> AdapterResult[str]:
         """Add circle through circuit breaker.
 
@@ -2892,18 +2903,24 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
             center_x (float): The center x value.
             center_y (float): The center y value.
             radius (float): The radius value.
+            construction (bool): Make it construction geometry. Defaults to False.
 
         Returns:
             AdapterResult[str]: The result produced by the operation.
         """
         return await self._execute_with_circuit_breaker(
             "add_circle",
-            lambda: self.adapter.add_circle(center_x, center_y, radius),
-            input_dict={"center_x": center_x, "center_y": center_y, "radius": radius},
+            lambda: self.adapter.add_circle(center_x, center_y, radius, construction),
+            input_dict={
+                "center_x": center_x,
+                "center_y": center_y,
+                "radius": radius,
+                "construction": construction,
+            },
         )
 
     async def add_rectangle(
-        self, x1: float, y1: float, x2: float, y2: float
+        self, x1: float, y1: float, x2: float, y2: float, construction: bool = False
     ) -> AdapterResult[str]:
         """Add rectangle through circuit breaker.
 
@@ -2912,14 +2929,21 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
             y1 (float): The y1 value.
             x2 (float): The x2 value.
             y2 (float): The y2 value.
+            construction (bool): Make it construction geometry. Defaults to False.
 
         Returns:
             AdapterResult[str]: The result produced by the operation.
         """
         return await self._execute_with_circuit_breaker(
             "add_rectangle",
-            lambda: self.adapter.add_rectangle(x1, y1, x2, y2),
-            input_dict={"x1": x1, "y1": y1, "x2": x2, "y2": y2},
+            lambda: self.adapter.add_rectangle(x1, y1, x2, y2, construction),
+            input_dict={
+                "x1": x1,
+                "y1": y1,
+                "x2": x2,
+                "y2": y2,
+                "construction": construction,
+            },
         )
 
     async def add_arc(
@@ -3348,7 +3372,9 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
             input_dict={"name": name},
         )
 
-    async def set_dimension(self, name: str, value: float) -> AdapterResult[None]:
+    async def set_dimension(
+        self, name: str, value: float
+    ) -> AdapterResult[dict[str, Any]]:
         """Set dimension through circuit breaker.
 
         Args:
@@ -3356,7 +3382,7 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
             value (float): The value value.
 
         Returns:
-            AdapterResult[None]: The result produced by the operation.
+            AdapterResult[dict[str, Any]]: The result produced by the operation.
         """
         return await self._execute_with_circuit_breaker(
             "set_dimension",

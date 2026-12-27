@@ -274,7 +274,7 @@ class SolidWorksFeaturesMixin:
                     "were created is unknown."
                 ),
             )
-        if not _volume_changed(volume_before, volume_after, 1e-4):
+        if not _volume_changed(volume_before, volume_after):
             return AdapterResult(
                 status=AdapterResultStatus.ERROR,
                 error=(
@@ -282,7 +282,8 @@ class SolidWorksFeaturesMixin:
                     f"{volume_before:.1f} -> {volume_after:.1f} mm3). "
                     f"SolidWorks returned a feature but patterned nothing. "
                     f"Check that '{axis}' is a real axis in the tree and that "
-                    f"the instances land on the parent body."
+                    f"the instances land on the parent body. "
+                    f"{_remove_empty_feature(adapter, result.data)}"
                 ),
             )
 
@@ -364,7 +365,7 @@ class SolidWorksFeaturesMixin:
                     "produced is unknown."
                 ),
             )
-        if not _volume_changed(volume_before, volume_after, 1e-3):
+        if not _volume_changed(volume_before, volume_after):
             return AdapterResult(
                 status=AdapterResultStatus.ERROR,
                 error=(
@@ -373,7 +374,8 @@ class SolidWorksFeaturesMixin:
                     "SolidWorks returned a feature but mirrored nothing. With "
                     "mirror_bodies=False this happens whenever the feature's "
                     "own sketch does not sit on the mirror plane; try "
-                    "mirror_bodies=True to mirror the solid body instead."
+                    "mirror_bodies=True to mirror the solid body instead. "
+                    f"{_remove_empty_feature(adapter, result.data)}"
                 ),
             )
 
@@ -389,13 +391,31 @@ class SolidWorksFeaturesMixin:
         )
 
 
-def _volume_changed(before: float, after: float, relative: float) -> bool:
+def _volume_changed(before: float, after: float) -> bool:
     """Whether a pattern or mirror changed the volume, either way.
 
-    A pattern or mirror of a boss adds material; of a cut it removes it.
-    Only no change beyond ``relative`` of the volume means it did nothing.
+    A pattern or mirror of a boss adds material; of a cut it removes it. The
+    tolerance is the absolute one the other part features use, with one part
+    in 1e9 for rounding on very large parts. It is not a share of the part: a
+    mirrored 8 mm hole is only 754 of a plate's 1,350,000 mm3.
     """
-    return abs(after - before) > abs(before) * relative
+    from .part_features import VOLUME_TOLERANCE_MM3
+
+    return abs(after - before) > max(VOLUME_TOLERANCE_MM3, abs(before) * 1e-9)
+
+
+def _remove_empty_feature(adapter: Any, data: dict[str, Any] | None) -> str:
+    """Delete a pattern or mirror that built nothing; a sentence saying so.
+
+    Left in the tree, it would be doubled by the next try.
+    """
+    name = (data or {}).get("name")
+    if name and _delete_feature_impl(adapter, name).is_success:
+        return f"The empty feature '{name}' was removed."
+    return (
+        f"The empty feature{f' {name!r}' if name else ''} is still in the tree; "
+        "delete it before trying again."
+    )
 
 
 #: ``end_condition`` spellings accepted by ``create_extrusion``, keyed by the
@@ -447,6 +467,71 @@ def _extrusion_end_condition(
     return name, adapter.constants[constant]
 
 
+#: ``end_condition`` spellings accepted by ``create_cut_extrude``, keyed as
+#: ``_EXTRUSION_END_CONDITIONS`` is.
+_CUT_END_CONDITIONS = {
+    "blind": "Blind",
+    "throughall": "ThroughAll",
+    "throughallboth": "ThroughAllBoth",
+}
+
+
+def _cut_end_condition(end_condition: str, both_directions: bool) -> str:
+    """Resolve a cut extrude's end condition to its canonical name.
+
+    ``both_directions`` with ``"ThroughAll"`` is ``"ThroughAllBoth"``.
+
+    Raises:
+        ValueError: For a condition this cut does not support, or a blind cut
+            in both directions. Either used to become a one-way blind cut.
+    """
+    key = "".join(c for c in end_condition.lower() if c not in " _-") or "blind"
+    if key not in _CUT_END_CONDITIONS:
+        raise ValueError(
+            f"Unsupported cut end_condition {end_condition!r}; use one of: "
+            f"{', '.join(_CUT_END_CONDITIONS.values())}"
+        )
+    if both_directions and key == "blind":
+        raise ValueError(
+            "both_directions cuts through all both ways, so it needs "
+            "end_condition 'ThroughAll'; for a set depth on each side make two "
+            "Blind cuts, the second with reverse_direction"
+        )
+    return _CUT_END_CONDITIONS["throughallboth" if both_directions else key]
+
+
+def _built_draft(adapter: Any, feature: Any, angle_deg: float) -> bool | None:
+    """Read back the draft of a new extrusion or cut: whether it tapers outward.
+
+    Args:
+        adapter: A connected adapter.
+        feature: The feature SolidWorks returned.
+        angle_deg: The draft that was asked for, not zero.
+
+    Returns:
+        bool | None: ``IExtrudeFeatureData2.GetDraftOutward`` for direction 1,
+        or ``None`` when it cannot be read.
+
+    Raises:
+        Exception: When SolidWorks built straight walls; the feature is
+            deleted first.
+    """
+    from .part_features import delete_feature
+
+    _flag(adapter, feature, "GetDefinition")
+    data = _attempt(adapter, lambda: feature.GetDefinition())
+    _flag(adapter, data, "GetDraftWhileExtruding", "GetDraftOutward")
+    if _attempt(adapter, lambda: data.GetDraftWhileExtruding(True)) is False:
+        delete_feature(adapter, feature)
+        raise Exception(
+            f"SolidWorks built the feature without its {angle_deg:g} degree "
+            "draft, so it was removed; build it with draft_angle 0 and draft "
+            "the faces with add_draft"
+        )
+    outward = _attempt(adapter, lambda: data.GetDraftOutward(True))
+    return outward if isinstance(outward, bool) else None
+
+
 def _create_extrusion_impl(
     adapter: Any, params: ExtrusionParameters
 ) -> AdapterResult[SolidWorksFeature]:
@@ -466,6 +551,8 @@ def _create_extrusion_impl(
         params: Extrusion parameter bag.  Relevant fields:
             - ``depth`` (float): Extrude depth in mm.
             - ``draft_angle`` (float): Draft angle in degrees.  Default 0.
+              The draft is read back: ``parameters.draft_outward`` says which
+              way the walls lean.
             - ``reverse_direction`` (bool): Flip the extrusion direction.
             - ``thin_feature`` (bool): Produce a thin-wall body.
             - ``thin_thickness`` (float | None): Wall thickness in mm when
@@ -543,6 +630,8 @@ def _create_extrusion_impl(
             str(getattr(params, "end_condition", "Blind") or "Blind"),
             normalized.both_directions,
         )
+        # Dchk1, the switch without which SolidWorks ignores the angle.
+        drafted = normalized.draft_angle != 0.0
 
         if normalized.thin_feature and normalized.thin_thickness:
             try:
@@ -554,7 +643,7 @@ def _create_extrusion_impl(
                     adapter.constants["swEndCondBlind"],
                     normalized.depth / 1000.0,
                     0.0,
-                    False,
+                    drafted,
                     False,
                     False,
                     False,
@@ -582,7 +671,7 @@ def _create_extrusion_impl(
                 feature = feature_manager.FeatureExtruThin2(
                     normalized.depth / 1000.0,
                     0.0,
-                    False,
+                    drafted,
                     normalized.draft_angle * 3.14159 / 180.0,
                     0.0,
                     False,
@@ -608,7 +697,7 @@ def _create_extrusion_impl(
                     adapter.constants["swEndCondBlind"],
                     normalized.depth / 1000.0,
                     0.0,
-                    False,
+                    drafted,
                     False,
                     False,
                     False,
@@ -634,7 +723,7 @@ def _create_extrusion_impl(
                     adapter.constants["swEndCondBlind"],
                     normalized.depth / 1000.0,
                     0.0,
-                    False,
+                    drafted,
                     False,
                     False,
                     False,
@@ -654,6 +743,9 @@ def _create_extrusion_impl(
 
         if not feature:
             raise Exception("Failed to create extrusion feature")
+        draft_outward = (
+            _built_draft(adapter, feature, normalized.draft_angle) if drafted else None
+        )
 
         return SolidWorksFeature(
             name=feature.Name,
@@ -662,6 +754,7 @@ def _create_extrusion_impl(
             parameters={
                 "depth": normalized.depth,
                 "draft_angle": normalized.draft_angle,
+                "draft_outward": draft_outward,
                 "reverse_direction": normalized.reverse_direction,
                 "thin_feature": normalized.thin_feature,
                 "thin_thickness": normalized.thin_thickness,
@@ -746,7 +839,8 @@ def _create_revolve_impl(
 
     Raises:
         Exception: Propagated through ``_handle_com_operation`` when
-            ``FeatureRevolve2`` returns ``None``.
+            ``FeatureRevolve2`` returns ``None`` and the feature tree did not
+            grow.
 
     Example::
 
@@ -769,8 +863,12 @@ def _create_revolve_impl(
             SolidWorksFeature: Populated feature descriptor on success.
 
         Raises:
-            Exception: If ``FeatureRevolve2`` returns ``None``.
+            Exception: If ``FeatureRevolve2`` built nothing.
         """
+        from .part_features import newest_feature
+
+        count_before = _feature_count(adapter)
+
         # Detect SW major version for FeatureRevolve2 API choice
         revolve_sw_major = 0
         if getattr(adapter, "swApp", None):
@@ -848,14 +946,28 @@ def _create_revolve_impl(
                 True,
             )
 
-        # IModelDoc2.FeatureRevolve2 returns None (void) on SW 2025
-        if not feature and revolve_sw_major != 33:
-            raise Exception("Failed to create revolve feature")
+        # SW 2025 returns None from a boss revolve even when it built one
+        # (COM pitfall #63), so then the tree says whether there is a feature.
+        if not feature:
+            count_after = _feature_count(adapter)
+            if (
+                count_before is not None
+                and count_after is not None
+                and count_after > count_before
+            ):
+                feature, _name = newest_feature(adapter)
+        if not feature:
+            raise Exception(
+                "Failed to create revolve feature: SolidWorks returned none and no "
+                "new one was found in the tree. Check that the sketch closed last "
+                "is a closed profile on one side of a centreline drawn in the same "
+                "sketch"
+            )
 
         return SolidWorksFeature(
-            name=feature.Name if feature else "Revolve-Auto",
+            name=feature.Name,
             type="Revolve",
-            id=adapter._get_feature_id(feature) if feature else "revolve_auto",
+            id=adapter._get_feature_id(feature),
             parameters={
                 "angle": params.angle,
                 "reverse_direction": params.reverse_direction,
@@ -1377,7 +1489,9 @@ def _create_cut_extrude_impl(
             ``currentModel``.
         params: Extrusion parameter bag reused for cut parameters:
             - ``depth`` (float): Cut depth in mm.
-            - ``draft_angle`` (float): Draft angle in degrees.
+            - ``draft_angle`` (float): Draft angle in degrees, read back as
+              in :func:`_create_extrusion_impl`. A cut through all both ways
+              gets it on both sides.
             - ``reverse_direction`` (bool): Flip the cut direction. A
               one-direction cut whose requested direction finds no material
               is retried the other way; ``parameters.direction_flipped``
@@ -1385,9 +1499,10 @@ def _create_cut_extrude_impl(
             - ``end_condition`` (str): ``"Blind"`` (default),
               ``"ThroughAll"`` / ``"through_all"``, or ``"ThroughAllBoth"`` /
               ``"through_all_both"`` (through all in both directions, cut as a
-              double-ended Through All feature).
+              double-ended Through All feature); any other is an error.
             - ``both_directions`` (bool): With ``"ThroughAll"``, cut through
-              all in both directions (same as ``"ThroughAllBoth"``).
+              all in both directions (same as ``"ThroughAllBoth"``); with
+              ``"Blind"`` an error.
             - ``feature_scope`` (bool): Limit cut to selected bodies.
             - ``auto_select`` (bool): Auto-select bodies in scope.
             - ``sketch_name`` (str | None): Sketch to cut from. See sketch
@@ -1442,6 +1557,9 @@ def _create_cut_extrude_impl(
             feature_scope=bool(getattr(params, "feature_scope", False)),
             auto_select=bool(getattr(params, "auto_select", True)),
             sketch_name=getattr(params, "sketch_name", None) or None,
+        )
+        end_name = _cut_end_condition(
+            normalized.end_condition, normalized.both_directions
         )
         feature_manager = adapter.currentModel.FeatureManager
 
@@ -1523,16 +1641,12 @@ def _create_cut_extrude_impl(
             )
         adapter._last_sketch_name = target_sketch
 
-        end_condition = (normalized.end_condition or "Blind").strip().lower()
         blind = adapter.constants["swEndCondBlind"]
         through_all = adapter.constants["swEndCondThroughAll"]
         depth_m = normalized.depth / 1000.0
-        through_one = end_condition in {"throughall", "through all", "through_all"}
-        through_both = end_condition in {
-            "throughallboth",
-            "through all both",
-            "through_all_both",
-        } or (through_one and normalized.both_directions)
+        # Dchk1, the switch without which SolidWorks ignores the angle.
+        drafted = normalized.draft_angle != 0.0
+        draft_rad = normalized.draft_angle * 3.14159 / 180.0
 
         t0 = adapter.constants.get("swStartSketchPlane", 0)
         feature = None
@@ -1554,7 +1668,7 @@ def _create_cut_extrude_impl(
         # single-ended cut, False to also cut Direction 2 with T2. Dir
         # reverses Direction 1.
         reverse = normalized.reverse_direction
-        if through_both:
+        if end_name == "ThroughAllBoth":
             # Through All in both directions is a double-ended cut with
             # Through All on each side. A single-ended cut with
             # T1=swEndCondThroughAllBoth (9) is accepted by the COM call but
@@ -1584,7 +1698,7 @@ def _create_cut_extrude_impl(
             # no material. Only then is the opposite direction tried, which is
             # what the SolidWorks UI does (seen live on SW 2026: a Top Plane
             # sketch under a block cut nothing until Dir was flipped).
-            t1 = through_all if through_one else blind
+            t1 = through_all if end_name == "ThroughAll" else blind
             forms = [
                 ("", True, t1, blind, reverse),
                 (" [direction flipped]", True, t1, blind, not reverse),
@@ -1617,12 +1731,12 @@ def _create_cut_extrude_impl(
                 t2,  # T2
                 depth_m,  # D1
                 0.0,  # D2
-                False,
-                False,
+                drafted,
+                drafted and not sd,
                 False,
                 False,  # Dchk1/2, Ddir1/2
-                normalized.draft_angle * 3.14159 / 180.0,  # Dang1
-                0.0,  # Dang2
+                draft_rad,  # Dang1
+                0.0 if sd else draft_rad,  # Dang2
                 False,
                 False,
                 False,
@@ -1705,6 +1819,9 @@ def _create_cut_extrude_impl(
                 "end_condition 'ThroughAll'), and that no other feature has "
                 "already used the sketch."
             )
+        draft_outward = (
+            _built_draft(adapter, feature, normalized.draft_angle) if drafted else None
+        )
 
         return SolidWorksFeature(
             name=feature.Name,
@@ -1713,6 +1830,8 @@ def _create_cut_extrude_impl(
             parameters={
                 "depth": normalized.depth,
                 "draft_angle": normalized.draft_angle,
+                "draft_outward": draft_outward,
+                "end_condition": end_name,
                 "reverse_direction": normalized.reverse_direction,
                 "sketch_name": target_sketch,
                 # True when the requested direction found no material and the
@@ -1850,6 +1969,76 @@ class _BodyEntityPicker:
         return bool(
             _attempt(self._adapter, lambda: entity.Select4(append, select_data), False)
         )
+
+
+def _picked_passes_through(
+    adapter: Any,
+    index: int,
+    point: tuple[float, float, float],
+    tolerance_m: float = _PICK_TOLERANCE_M,
+) -> bool:
+    """Whether the face or edge at a selection index lies at the picked point.
+
+    ``SelectByID2`` with a point picks along the view direction, so it can
+    take what lies in front of the point and still answer True (COM pitfalls
+    #34 and #48).
+
+    Args:
+        adapter: A connected adapter.
+        index: The entity's place in the selection, from 1.
+        point: The picked point, in metres.
+        tolerance_m: How far from the entity the point may lie.
+    """
+    manager = _attempt(adapter, lambda: adapter.currentModel.SelectionManager)
+    _flag(adapter, manager, "GetSelectedObject6")
+    entity = _attempt(adapter, lambda: manager.GetSelectedObject6(index, -1))
+    _flag(adapter, entity, "GetClosestPointOn")
+    closest = _attempt(
+        adapter, lambda: [float(c) for c in entity.GetClosestPointOn(*point)[:3]]
+    )
+    return bool(closest) and math.dist(closest, point) <= tolerance_m
+
+
+def _select_at_point(
+    adapter: Any,
+    entity_type: str,
+    point_mm: list[float],
+    index: int = 1,
+    picker: _BodyEntityPicker | None = None,
+) -> bool:
+    """Select the face or edge that passes through a model point, in any view.
+
+    The solid bodies are searched first, which also finds a hidden face. A
+    point on none of them (a surface body's face, say) is picked with
+    ``SelectByID2``, and that pick counts only when it really passes through
+    the point. Unlike :func:`_select_edge_by_coord` it does not rebuild, so it
+    can run with a sketch open.
+
+    Args:
+        adapter: A connected adapter with a valid ``currentModel``.
+        entity_type: ``"FACE"`` or ``"EDGE"``.
+        point_mm: ``[x, y, z]`` in millimetres.
+        index: The place it takes in the selection; above 1 it is added.
+        picker: Reuse a picker (and its body walk) across several picks.
+
+    Returns:
+        bool: True when the right entity was selected.
+    """
+    x, y, z = (float(c) / 1000.0 for c in point_mm)
+    picker = picker or _BodyEntityPicker(adapter)
+    nearest = picker.nearest(
+        "GetFaces" if entity_type == "FACE" else "GetEdges", (x, y, z)
+    )
+    if nearest is not None and nearest[1] <= _PICK_TOLERANCE_M:
+        return picker.select(nearest[0], index > 1)
+    picked = _attempt(
+        adapter,
+        lambda: adapter.currentModel.Extension.SelectByID2(
+            "", entity_type, x, y, z, index > 1, 0, _null_callout(), 0
+        ),
+        False,
+    )
+    return bool(picked) and _picked_passes_through(adapter, index, (x, y, z))
 
 
 def _select_by_view_pick(
@@ -2180,16 +2369,21 @@ def _add_fillet_impl(
                 "edges could not be filleted at this radius."
             )
 
-        # Resolve the feature name — FeatureFillet3 on SW 2025+ returns an int,
-        # not an IFeature, so we can only report a default name here.
-        feature_name = "Fillet"
-        if feature is not None:
-            # Not hasattr(): it only swallows AttributeError, so a stale COM
-            # dispatch raising on Name would fail a fillet that was created.
-            try:
-                feature_name = feature.Name or "Fillet"
-            except Exception:  # noqa: BLE001 - int return / stale dispatch
-                pass
+        # FeatureFillet3 on SW 2025+ returns an int, not an IFeature, so the
+        # new feature is read from the tree, once the count shows there is one.
+        # No invented fallback name: an unreadable one is empty, as "Fillet"
+        # would not resolve.
+        if (
+            feature is None
+            and features_before is not None
+            and features_after is not None
+        ):
+            from .part_features import newest_feature
+
+            feature, _name = newest_feature(adapter)
+        # Not hasattr(): it only swallows AttributeError, so a stale COM
+        # dispatch raising on Name would fail a fillet that was created.
+        feature_name = str(adapter._attempt(lambda: feature.Name, default="") or "")
 
         return SolidWorksFeature(
             name=feature_name,
@@ -3182,12 +3376,11 @@ def _create_reference_point_impl(
     * ``"face_center"`` - selects the face under ``(x, y, z)`` and places a
       point at its centroid.
 
-    Coordinate selection uses ``IModelDocExtension::SelectByID2``; per this
-    repo's runbook a ``ForceRebuild3`` is issued first so freshly created
-    edges are tessellated, and the ``Callout`` argument is passed an explicit
-    ``VT_DISPATCH`` null. ``InsertReferencePoint`` returns a Feature whether
-    or not it produced anything, so the feature count is compared before and
-    after.
+    The entity is found by its geometry (:func:`_select_at_point`), so a
+    hidden face or edge works too; per this repo's runbook a
+    ``ForceRebuild3`` is issued first so freshly created edges are
+    tessellated. ``InsertReferencePoint`` returns a Feature whether or not it
+    produced anything, so the feature count is compared before and after.
 
     Args:
         adapter: A connected adapter with a valid ``currentModel``.
@@ -3250,22 +3443,8 @@ def _create_reference_point_impl(
         adapter._attempt(lambda: model.ClearSelection2(True), default=None)
 
         entity_type = "EDGE" if key == "along_curve" else "FACE"
-        callout = _null_callout()
-        selected = adapter._attempt(
-            lambda: model.Extension.SelectByID2(
-                "",
-                entity_type,
-                float(x) / 1000.0,
-                float(y) / 1000.0,
-                float(z) / 1000.0,
-                False,
-                0,
-                callout,
-                0,
-            ),
-            default=False,
-        )
-        if not selected:
+        if not _select_at_point(adapter, entity_type, [x, y, z]):
+            adapter._attempt(lambda: model.ClearSelection2(True), default=None)
             raise Exception(
                 f"No {entity_type.lower()} found at ({x}, {y}, {z}) mm - the "
                 "coordinate must lie on the target entity."

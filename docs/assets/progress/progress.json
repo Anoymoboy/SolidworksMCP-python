@@ -2,8 +2,8 @@
  "tools": {
   "total": 381,
   "by_level": {
-   "stable": 341,
-   "beta": 22,
+   "stable": 332,
+   "beta": 31,
    "experimental": 8,
    "planned": 10
   },
@@ -691,7 +691,7 @@
     "name": "calculate_mass_properties",
     "family": "analysis",
     "level": "beta",
-    "reason": "moments of inertia are labelled kg·mm² but are kg·m²; its input fields are unused.",
+    "reason": "its input fields are unused.",
     "summary": "Measure the active part or assembly's mass properties: volume, surface area, mass, centre of mass and moments of inertia."
    },
    {
@@ -1287,7 +1287,7 @@
     "family": "macro_recording",
     "level": "beta",
     "reason": "runs the macro once whatever `repeat_count` says, and only binary .swp files.",
-    "summary": "Run a binary SolidWorks macro (.swp, or legacy .swb) in the running SolidWorks, calling its `main` procedure once."
+    "summary": "Run a binary SolidWorks macro (.swp, or legacy .swb) in the running SolidWorks, calling its `main` procedure (or `proc_name`) once."
    },
    {
     "name": "exit_sketch",
@@ -1350,7 +1350,7 @@
     "family": "export",
     "level": "stable",
     "reason": "",
-    "summary": "Save a picture of the active model in a standard view, as PNG or JPG, at a chosen size."
+    "summary": "Save a picture of the active model in a standard view, as PNG, JPG, BMP or TIFF, at a chosen size."
    },
    {
     "name": "export_parasolid",
@@ -1439,23 +1439,23 @@
    {
     "name": "generate_vba_assembly_insert",
     "family": "vba_generation",
-    "level": "stable",
-    "reason": "",
-    "summary": "Write a VBA macro that inserts a component into the active assembly at a point."
+    "level": "beta",
+    "reason": "the macro has not yet been compiled and run in SolidWorks' VBA editor; try it on a copy of your file first.",
+    "summary": "Write a VBA macro that inserts a component into an assembly at a point."
    },
    {
     "name": "generate_vba_assembly_mates",
     "family": "vba_generation",
-    "level": "stable",
-    "reason": "",
-    "summary": "Write a VBA macro that adds a concentric, distance, parallel, perpendicular or coincident mate between two selected faces or edges."
+    "level": "beta",
+    "reason": "the macro has not yet been compiled and run in SolidWorks' VBA editor; try it on a copy of your file first.",
+    "summary": "Write a VBA macro that adds a coincident, concentric, perpendicular, parallel, tangent, distance or angle mate between two selected faces or edges."
    },
    {
     "name": "generate_vba_batch_export",
     "family": "vba_generation",
-    "level": "stable",
-    "reason": "",
-    "summary": "Write a VBA macro that opens every matching file in a folder and saves a STEP copy of each to another folder."
+    "level": "beta",
+    "reason": "the macro has not yet been compiled and run in SolidWorks' VBA editor; try it on a copy of your file first.",
+    "summary": "Write a VBA macro that opens every matching part and assembly in a folder and exports each to another folder."
    },
    {
     "name": "generate_vba_code",
@@ -1467,51 +1467,51 @@
    {
     "name": "generate_vba_drawing_dimensions",
     "family": "vba_generation",
-    "level": "stable",
-    "reason": "",
+    "level": "beta",
+    "reason": "the macro has not yet been compiled and run in SolidWorks' VBA editor; try it on a copy of your file first.",
     "summary": "Write a VBA macro that adds a dimension to the selected drawing entities and sets its precision."
    },
    {
     "name": "generate_vba_drawing_views",
     "family": "vba_generation",
-    "level": "stable",
-    "reason": "",
-    "summary": "Write a VBA macro that places a model's standard views (front, top, right) on the active drawing."
+    "level": "beta",
+    "reason": "the macro has not yet been compiled and run in SolidWorks' VBA editor; try it on a copy of your file first.",
+    "summary": "Write a VBA macro that places a model's standard views (front, top, right) on an open drawing."
    },
    {
     "name": "generate_vba_extrusion",
     "family": "vba_generation",
-    "level": "stable",
-    "reason": "",
-    "summary": "Write a VBA macro that makes an extrusion with the full FeatureExtrusion options: both directions, draft, thin wall, end conditions."
+    "level": "beta",
+    "reason": "the macro has not yet been compiled and run in SolidWorks' VBA editor; try it on a copy of your file first.",
+    "summary": "Write a VBA macro that makes a boss extrusion: one or two depths, draft, end conditions, and a thin wall that can be capped or two-sided."
    },
    {
     "name": "generate_vba_file_operations",
     "family": "vba_generation",
-    "level": "stable",
-    "reason": "",
+    "level": "beta",
+    "reason": "the macro has not yet been compiled and run in SolidWorks' VBA editor; try it on a copy of your file first.",
     "summary": "Write a VBA macro that sets a custom property in every configuration, or runs Pack and Go on the active document."
    },
    {
     "name": "generate_vba_macro_recorder",
     "family": "vba_generation",
-    "level": "stable",
-    "reason": "",
-    "summary": "Write a VBA starting point: a macro skeleton to fill in, or a note on starting and stopping SolidWorks' macro recorder."
+    "level": "beta",
+    "reason": "the macro has not yet been compiled and run in SolidWorks' VBA editor; try it on a copy of your file first.",
+    "summary": "Write a VBA starting point: a macro skeleton to fill in, or a reminder of how to start and stop SolidWorks' macro recorder."
    },
    {
     "name": "generate_vba_part_modeling",
     "family": "vba_generation",
-    "level": "stable",
-    "reason": "",
+    "level": "beta",
+    "reason": "the macro has not yet been compiled and run in SolidWorks' VBA editor; try it on a copy of your file first.",
     "summary": "Write a VBA macro for a shell or a fillet on the active part."
    },
    {
     "name": "generate_vba_revolve",
     "family": "vba_generation",
-    "level": "stable",
-    "reason": "",
-    "summary": "Write a VBA macro that revolves the selected sketch, with both-direction and thin-wall options."
+    "level": "beta",
+    "reason": "the macro has not yet been compiled and run in SolidWorks' VBA editor; try it on a copy of your file first.",
+    "summary": "Write a VBA macro that revolves a sketch, with both-direction and thin-wall options."
    },
    {
     "name": "get_body_mass_properties",
@@ -2237,8 +2237,8 @@
    {
     "name": "save_as",
     "family": "file_management",
-    "level": "beta",
-    "reason": "replaces an existing file whatever `overwrite` says.",
+    "level": "stable",
+    "reason": "",
     "summary": "Save the active document under a new path, as a SolidWorks file or in an exchange format such as STEP or IGES."
    },
    {
@@ -2351,7 +2351,7 @@
     "family": "modeling",
     "level": "stable",
     "reason": "",
-    "summary": "Change one length dimension of the active model, in mm, and rebuild."
+    "summary": "Change one dimension of the active model, rebuild and read it back."
    },
    {
     "name": "set_drawing_view_exploded",
@@ -2684,7 +2684,7 @@
    "total": 2838
   },
   "api": {
-   "covered": 564,
+   "covered": 566,
    "total": 5985
   },
   "interfaces": [

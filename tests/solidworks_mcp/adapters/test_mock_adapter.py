@@ -413,7 +413,29 @@ async def test_mock_adapter_additional_feature_and_dimension_paths(mock_config):
     # Mass properties and dimensions
     assert (await adapter.get_mass_properties()).is_success
     assert (await adapter.set_dimension("D123@Sketch9", 4.2)).is_success
+    again = await adapter.set_dimension("D123@Sketch9", 5.0)
+    assert again.data == {"old_value": 4.2, "new_value": 5.0, "units": "mm"}
     assert (await adapter.get_dimension("D123@Sketch9")).is_success
+
+
+@pytest.mark.asyncio
+async def test_a_mock_sketch_opens_only_on_a_plane_that_exists() -> None:
+    """The real adapter refuses an unknown plane, so the mock does too."""
+    adapter = MockSolidWorksAdapter({})
+    await adapter.connect()
+    await adapter.create_part()
+    for name in ("Front", "xy", "Top Plane"):
+        assert (await adapter.create_sketch(name)).is_success, name
+        await adapter.exit_sketch()
+
+    unknown = await adapter.create_sketch("Plane1")
+    assert unknown.error == (
+        "Failed to select plane: Plane1. Planes in this document: Front Plane, "
+        "Right Plane, Top Plane"
+    )
+
+    made = await adapter.create_reference_plane("Front Plane", offset=10.0)
+    assert (await adapter.create_sketch(made.data["name"])).is_success
 
 
 class TestBoolCallableCoverage:
@@ -2021,6 +2043,26 @@ async def test_mock_view_placement_accumulates_and_lists() -> None:
 
 
 @pytest.mark.asyncio
+async def test_mock_view_placement_applies_the_scale() -> None:
+    """A placed view reads back the scale asked for, or the sheet's 1:1."""
+    adapter = MockSolidWorksAdapter({})
+    await adapter.connect()
+    await adapter.create_drawing()
+    part = {"model_path": "C:/parts/a.sldprt", "orientation": "front"}
+
+    half = await adapter.create_drawing_view({**part, "scale": "1:2"})
+    plain = await adapter.create_drawing_view(part)
+    bad = await adapter.create_drawing_view({**part, "scale": "big"})
+    views = (await adapter.analyze_drawing_views()).data["views"]
+
+    assert (half.data["scale"], half.data["scale_ratio"]) == (0.5, "1:2")
+    assert half.data["scale_applied"] and not half.data["uses_sheet_scale"]
+    assert (plain.data["scale"], plain.data["uses_sheet_scale"]) == (1.0, True)
+    assert "scale must be a ratio" in (bad.error or "")
+    assert [v["scale"] for v in views] == ["1:2", "1:1"]
+
+
+@pytest.mark.asyncio
 async def test_mock_technical_drawing_adds_three_views() -> None:
     """create_technical_drawing lays out front, top and side."""
     adapter = MockSolidWorksAdapter({})
@@ -2319,3 +2361,26 @@ async def test_parabola_length_and_registry():
     # Rotate, translate and take only the half from an endpoint to the apex.
     half = await adapter.add_parabola(13, 4, 3, 4, 13, 24, 3, 4)
     assert half.data["length_mm"] == pytest.approx(22.956, abs=0.001)
+
+
+@pytest.mark.asyncio
+async def test_the_mock_refuses_the_same_export_targets(tmp_path) -> None:
+    """A wrong extension or view fails on the mock as it does on SolidWorks."""
+    adapter = MockSolidWorksAdapter({})
+    await adapter.connect()
+    await adapter.create_part("arm")
+    out = str(tmp_path / "a.png")
+
+    wrong_file = await adapter.export_file(str(tmp_path / "a.sldprt"), "step")
+    wrong_image = await adapter.export_image({"file_path": str(tmp_path / "a.docx")})
+    wrong_view = await adapter.export_image(
+        {"file_path": out, "view_orientation": "sideways"}
+    )
+    await adapter.export_image({"file_path": out})
+    again = await adapter.export_image({"file_path": out})
+
+    assert "must end in .step or .stp" in wrong_file.error
+    assert "must end in .png" in wrong_image.error
+    assert "view_orientation must be one of" in wrong_view.error
+    assert again.data["replaced_existing"] is True
+    assert [p.name for p in tmp_path.iterdir()] == ["a.png"]

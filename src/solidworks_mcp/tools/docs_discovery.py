@@ -1124,10 +1124,12 @@ def _fallback_help_for_query(query: str) -> dict[str, Any]:
                 "add_circle",
                 "exit_sketch",
                 "create_extrusion",
+                "create_cut_extrude",
             ],
             "next_steps": [
                 "Ensure sketch profile is closed before create_extrusion.",
-                "Use direction='cut' for removal operations.",
+                "To remove material, use create_cut_extrude: create_extrusion "
+                "only adds it.",
             ],
         }
 

@@ -37,6 +37,7 @@ from __future__ import annotations
 import glob
 import ntpath
 import os
+import re
 from dataclasses import dataclass, field
 from datetime import date as _date
 from typing import TYPE_CHECKING, Any, cast
@@ -499,6 +500,29 @@ def _step(steps: list[dict[str, Any]], name: str, result: AdapterResult[Any]) ->
             "error": result.error,
         }
     )
+
+
+def _failed_steps(steps: list[dict[str, Any]]) -> list[str]:
+    """The names of the steps that failed, in order."""
+    return [step["step"] for step in steps if step["status"] == "error"]
+
+
+def check_file_name(name: str) -> None:
+    """Refuse a drawing number that is not a plain file name.
+
+    ``<name>.SLDDRW`` and ``<name>.pdf`` are written to the output folder and
+    replace files there, so a name must not reach another folder.
+
+    Raises:
+        ValueError: For a name with a folder, a drive or characters a file
+            name cannot hold.
+    """
+    if re.search(r'[\\/:*?"<>|\x00-\x1f]', name) or not name.strip(". "):
+        raise ValueError(
+            f"{name!r} can't name the drawing file: drawing_number and revision "
+            'are used in it, so leave out \\ / : * ? " < > |. The folder is '
+            "output_dir."
+        )
 
 
 class SolidWorksDrawingStandardMixin:
@@ -1208,9 +1232,8 @@ class SolidWorksDrawingStandardMixin:
         open_path = str(self._attempt(lambda: doc.GetPathName(), default="") or "")
         if os.path.normcase(os.path.abspath(open_path)) != os.path.normcase(path):
             return False
-        title = self._attempt(lambda: doc.GetTitle(), default=None)
-        if title:
-            self._attempt(lambda: app.ActivateDoc3(title, False, 0, 0), default=None)
+        # By path: a title is ambiguous when a part and an assembly share a name.
+        self._attempt(lambda: app.ActivateDoc3(open_path, False, 0, 0), default=None)
         self.currentModel = doc
         return True
 
@@ -1838,8 +1861,10 @@ class SolidWorksDrawingStandardMixin:
         Returns:
             AdapterResult[dict[str, Any]]: Files, scale, views, dimension
             counts, the overlap check, every property written and each step's
-            outcome. ERROR, with that data, when a step fails, the drawing or
-            PDF could not be saved, or any overlap remains.
+            outcome. ERROR, with that data, when a sheet step fails, the
+            model, drawing or PDF could not be saved, or any overlap remains.
+            Any other step that failed (a property, the units, the title-block
+            fit) is named in ``failed_steps``.
         """
         path = os.path.abspath(model_path)
         if not os.path.isfile(path):
@@ -1860,6 +1885,10 @@ class SolidWorksDrawingStandardMixin:
         stem = os.path.splitext(os.path.basename(path))[0]
         rev = (revision or "A").strip()
         number = drawing_number or f"{stem.upper().replace(' ', '-')}-Rev{rev}-01"
+        try:
+            check_file_name(number)
+        except ValueError as exc:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
         out_dir = os.path.abspath(output_dir or os.path.dirname(path))
         drawing_path = os.path.join(out_dir, f"{number}.SLDDRW")
         pdf_path = os.path.join(out_dir, f"{number}.pdf")
@@ -1908,7 +1937,11 @@ class SolidWorksDrawingStandardMixin:
                     await self.set_custom_property(name, value),
                 )
             _step(steps, "save_model", await self.save_file())
-            written["model"] = model_props
+            written["model"] = {
+                name: value
+                for name, value in model_props.items()
+                if f"model_property:{name}" not in _failed_steps(steps)
+            }
 
         # 2. A drawing on the A3 ISO format, without the Sheet Format/Size prompt.
         found = self._handle_com_operation(
@@ -1992,7 +2025,11 @@ class SolidWorksDrawingStandardMixin:
                 f"drawing_property:{name}",
                 await self.set_custom_property(name, value),
             )
-        written["drawing"] = drawing_props
+        written["drawing"] = {
+            name: value
+            for name, value in drawing_props.items()
+            if f"drawing_property:{name}" not in _failed_steps(steps)
+        }
         data["properties_written"] = written
         os.makedirs(out_dir, exist_ok=True)
         saved = await self.save_file(drawing_path)
@@ -2025,9 +2062,24 @@ class SolidWorksDrawingStandardMixin:
         pdf = await self.export_file(pdf_path, "pdf")
         _step(steps, "export_pdf", pdf)
         data["pdf_path"] = pdf_path if pdf.is_success else None
+        data["failed_steps"] = _failed_steps(steps)
         if not pdf.is_success:
             return failed(
                 f"Drawing saved to {drawing_path} but the PDF export failed: {pdf.error}"
+            )
+        unsaved = [
+            f"{what}: {step['error']}"
+            for step in steps
+            for name, what in (
+                ("save_model", "the model with its title-block properties"),
+                ("save_drawing_again", "the drawing with its fitted title block"),
+            )
+            if step["step"] == name and step["status"] == "error"
+        ]
+        if unsaved:
+            return failed(
+                f"Drawing made at {drawing_path}, but SolidWorks did not save "
+                + "; nor ".join(unsaved)
             )
 
         overlaps = data["overlap_check"].get("overlaps_after", 0)

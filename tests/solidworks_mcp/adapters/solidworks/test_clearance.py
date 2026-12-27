@@ -150,3 +150,46 @@ async def test_restore_even_after_failed_inspection() -> None:
         "restoration failed" in (await adapter.sweep_mate("Distance1", 10, 20, 2)).error
     )
     assert not (await adapter.sweep_mate("Distance1", 0, 1, False)).is_success
+
+
+async def test_a_clash_inside_a_sub_assembly_counts_for_it(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """SOLIDWORKS names the part inside: Arm-1/Pin-1, never Arm-1."""
+    adapter, a, b, c = await blocks()
+
+    async def sweep(pair: list[str]) -> dict[str, Any]:
+        adapter.check_interference = AsyncMock(
+            return_value=ok(interference_count=1, interferences=[{"components": pair}])
+        )
+        return (await adapter.sweep_mate("Distance1", 30, 20, 2, [a, b])).data
+
+    clash = await sweep([f"{a}/pin-1", b])
+    other = await sweep([f"{c}/pin-1", b])
+
+    assert clash["first_collision"] == 30
+    assert clash["steps"][0]["pairs"] == [[f"{a}/pin-1", b]]
+    assert other["first_collision"] is None
+
+    measured = SolidWorksMatesMixin()
+    measured.currentModel = SimpleNamespace(ClosestDistance=lambda *_: 0.03)
+    monkeypatch.setattr(io, "_doc_type", lambda _: 2)
+    measured._component_named = lambda name: (name, name)
+    measured._handle_com_operation = lambda name, fn: ok(**fn())
+    measured.check_interference = AsyncMock(
+        return_value=ok(
+            interference_count=1, interferences=[{"components": ["Arm-1/Pin-1", "B-1"]}]
+        )
+    )
+    gap = (await measured.measure_clearance("Arm-1", "B-1")).data
+    assert gap["clearance_mm"] == 0.0 and gap["touching_or_overlapping"]
+
+
+async def test_mock_interference_refuses_an_unknown_name() -> None:
+    adapter, a, *_ = await blocks()
+
+    for options in ({}, {"coincident": True}):
+        unknown = await adapter.check_interference({**options, "components": ["Arm"]})
+        known = await adapter.check_interference({**options, "components": [a.upper()]})
+        assert f"No component named 'Arm'; the assembly has: {a}" in unknown.error
+        assert known.data["scope"] == [a]

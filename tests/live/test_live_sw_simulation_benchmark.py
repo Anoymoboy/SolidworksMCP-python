@@ -99,7 +99,8 @@ async def test_rod_remote_load_hinge_and_solid_copy(scratch, tmp_path):
             "connection": "distributed",
         },
     )
-    assert remote["name"].startswith("Remote Load")
+    # SOLIDWORKS' own name for it: "RemoteLoads/Mass-1" on 2025 SP5.
+    assert remote["name"].startswith("Remote")
     studies = (await _ok(tools["list_studies"]))["studies"]
     assert studies[0]["load_count"] == 1
 

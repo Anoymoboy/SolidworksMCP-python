@@ -5,6 +5,7 @@ Supports both local and remote deployment with comprehensive security options.
 
 from __future__ import annotations
 
+import difflib
 import os
 import platform
 from datetime import UTC, datetime
@@ -23,6 +24,32 @@ from pydantic import (
 )
 from pydantic_core.core_schema import ValidationInfo
 
+_ENV_PREFIX = "SOLIDWORKS_MCP_"
+
+#: ``SOLIDWORKS_MCP_*`` variables that other modules read from the environment
+#: themselves, so they are not config fields.
+_ENVIRONMENT_ONLY = frozenset(
+    {
+        "agent_tools",
+        "com_settle_seconds",
+        "conversation_id",
+        "db_logging",
+        "db_path",
+        "dialog_timeout_seconds",
+        "doc_settle_seconds",
+        "enable_db_logging",
+        "headless",
+        "restart_settle_seconds",
+        "solver_stall_seconds",
+        "url",
+    }
+)
+
+
+def env_truthy(value: str | None) -> bool:
+    """Whether an environment variable's text means yes."""
+    return str(value or "").strip().lower() in {"1", "true", "yes", "on"}
+
 
 class DeploymentMode(StrEnum):
     """Deployment mode options.
@@ -36,20 +63,6 @@ class DeploymentMode(StrEnum):
     LOCAL = "local"
     REMOTE = "remote"
     HYBRID = "hybrid"
-
-
-class SecurityLevel(StrEnum):
-    """Security level options.
-
-    Attributes:
-        MINIMAL (Any): The minimal value.
-        STANDARD (Any): The standard value.
-        STRICT (Any): The strict value.
-    """
-
-    MINIMAL = "minimal"  # Local only, no authentication
-    STANDARD = "standard"  # API keys, basic validation
-    STRICT = "strict"  # Full authentication, encryption, audit logs
 
 
 class AdapterType(StrEnum):
@@ -78,9 +91,7 @@ class SolidWorksMCPConfig(BaseModel):
         allowed_hosts (list[str]): The allowed hosts value.
         allowed_origins (list[str]): The allowed origins value.
         api_key (SecretStr | None): The api key value.
-        api_key_required (bool): The api key required value.
         api_keys (list[str]): The api keys value.
-        cache_dir (Path | None): The cache dir value.
         circuit_breaker_enabled (bool): The circuit breaker enabled value.
         circuit_breaker_threshold (int): The circuit breaker threshold value.
         circuit_breaker_timeout (int): The circuit breaker timeout value.
@@ -90,21 +101,17 @@ class SolidWorksMCPConfig(BaseModel):
         connection_pooling (bool): The connection pooling value.
         cors_origins (list[str]): The cors origins value.
         data_dir (Path): The data dir value.
-        database_url (str): The database url value.
         debug (bool): The debug value.
         deployment_mode (DeploymentMode): The deployment mode value.
         enable_analysis_tools (bool): The enable analysis tools value.
-        enable_audit_logging (bool): The enable audit logging value.
         enable_circuit_breaker (bool): The enable circuit breaker value.
         enable_connection_pooling (bool): The enable connection pooling value.
         enable_cors (bool): The enable cors value.
         enable_design_tables (bool): The enable design tables value.
         enable_intelligent_routing (bool): The enable intelligent routing value.
         enable_macro_recording (bool): The enable macro recording value.
-        enable_pdm (bool): The enable pdm value.
         enable_rate_limiting (bool): The enable rate limiting value.
         enable_response_cache (bool): The enable response cache value.
-        enable_sql_integration (bool): The enable sql integration value.
         enable_windows_validation (bool): The enable windows validation value.
         host (str): The host value.
         log_file (Path | None): The log file value.
@@ -113,21 +120,15 @@ class SolidWorksMCPConfig(BaseModel):
         max_retries (int): The max retries value.
         mock_solidworks (bool): The mock solidworks value.
         model_config (Any): The model config value.
-        pdm_server (str | None): The pdm server value.
-        pdm_vault (str | None): The pdm vault value.
         port (int): The port value.
         rate_limit_enabled (bool): The rate limit enabled value.
         rate_limit_per_minute (int): The rate limit per minute value.
         response_cache_max_entries (int): The response cache max entries value.
         response_cache_ttl_seconds (int): The response cache ttl seconds value.
-        security_level (SecurityLevel): The security level value.
         solidworks_path (str | None): The solidworks path value.
         solidworks_year (int | None): The solidworks year value.
-        sql_connection (str | None): The sql connection value.
-        state_file (str | None): The state file value.
         testing (bool): The testing value.
         timeout_seconds (float): The timeout seconds value.
-        worker_processes (int): The worker processes value.
     """
 
     # === Server Configuration ===
@@ -136,12 +137,10 @@ class SolidWorksMCPConfig(BaseModel):
         description="Deployment mode: local, remote, or hybrid",
     )
 
-    security_level: SecurityLevel = Field(
-        default=SecurityLevel.STANDARD, description="Security level for the server"
+    host: str = Field(
+        default="127.0.0.1", description="Address the HTTP server (remote mode) binds"
     )
-
-    host: str = Field(default="127.0.0.1", description="Server host")
-    port: int = Field(default=8000, description="Server port")
+    port: int = Field(default=8000, description="Port of the HTTP server (remote mode)")
 
     # === SolidWorks Configuration ===
     solidworks_path: str | None = Field(
@@ -164,33 +163,31 @@ class SolidWorksMCPConfig(BaseModel):
 
     # === Feature Flags ===
     enable_macro_recording: bool = Field(
-        default=True, description="Enable VBA macro recording capabilities"
-    )
-
-    enable_pdm: bool = Field(
-        default=False, description="Enable PDM (Product Data Management) integration"
-    )
-
-    enable_sql_integration: bool = Field(
-        default=False, description="Enable SQL database integration"
+        default=True,
+        description="Offer execute_macro and generate_vba_macro_recorder",
     )
 
     enable_design_tables: bool = Field(
-        default=True, description="Enable design table functionality"
+        default=True, description="Offer the design table tools"
     )
 
     enable_analysis_tools: bool = Field(
-        default=True, description="Enable FEA and analysis tools"
+        default=True,
+        description="Offer the analysis tools (verify_model, mass, interference) "
+        "and the simulation, flow and motion tools",
     )
 
     # === Security Configuration ===
     api_key: SecretStr | None = Field(
-        default=None, description="API key for remote authentication"
+        default=None,
+        description="Key every HTTP client must send as a bearer token. Remote "
+        "and hybrid mode do not start without one (16 characters or more)",
     )
 
     allowed_hosts: list[str] = Field(
         default_factory=lambda: ["localhost", "127.0.0.1"],
-        description="Allowed hosts for remote connections",
+        description="Host names HTTP clients may address the server by, besides "
+        "its own IP addresses",
     )
 
     enable_cors: bool = Field(
@@ -202,11 +199,11 @@ class SolidWorksMCPConfig(BaseModel):
     )
 
     enable_rate_limiting: bool = Field(
-        default=True, description="Enable rate limiting for API endpoints"
+        default=True, description="Limit tool calls per minute over HTTP"
     )
 
     rate_limit_per_minute: int = Field(
-        default=60, description="Maximum requests per minute per client"
+        default=60, description="Most tool calls per minute per API key over HTTP"
     )
 
     # === Data Storage ===
@@ -215,29 +212,6 @@ class SolidWorksMCPConfig(BaseModel):
         description="Data directory for persistent storage",
     )
 
-    state_file: str | None = Field(
-        default=None, description="Path to persistent state file"
-    )
-
-    cache_dir: Path | None = Field(
-        default=None, description="Cache directory (defaults to data_dir/cache)"
-    )
-
-    # === Database Configuration ===
-    database_url: str = Field(
-        default="sqlite:///./solidworks_mcp.db",
-        description="Database URL for persistent storage",
-    )
-
-    sql_connection: str | None = Field(
-        default=None, description="External SQL server connection string"
-    )
-
-    # === PDM Configuration ===
-    pdm_vault: str | None = Field(default=None, description="PDM vault name")
-
-    pdm_server: str | None = Field(default=None, description="PDM server address")
-
     # === Logging Configuration ===
     log_level: str = Field(default="INFO", description="Logging level")
 
@@ -245,13 +219,7 @@ class SolidWorksMCPConfig(BaseModel):
         default=None, description="Log file path (defaults to data_dir/logs/server.log)"
     )
 
-    enable_audit_logging: bool = Field(
-        default=False, description="Enable detailed audit logging"
-    )
-
     # === Performance Configuration ===
-    worker_processes: int = Field(default=1, description="Number of worker processes")
-
     enable_connection_pooling: bool = Field(
         default=False, description="Enable SolidWorks connection pooling"
     )
@@ -287,7 +255,7 @@ class SolidWorksMCPConfig(BaseModel):
     )
 
     connection_pool_size: int = Field(
-        default=3, description="Maximum connections in pool"
+        default=5, description="Maximum connections in pool"
     )
 
     enable_circuit_breaker: bool = Field(
@@ -303,10 +271,13 @@ class SolidWorksMCPConfig(BaseModel):
     )
 
     # === Additional Test Configuration Fields ===
-    max_retries: int = Field(default=3, description="Maximum retries for operations")
+    max_retries: int = Field(
+        default=3, description="Retries of a failed call in the connection pool"
+    )
 
     timeout_seconds: float = Field(
-        default=30.0, description="Operation timeout in seconds"
+        default=30.0,
+        description="Seconds to wait for a free connection in the connection pool",
     )
 
     circuit_breaker_enabled: bool = Field(
@@ -323,10 +294,6 @@ class SolidWorksMCPConfig(BaseModel):
         default=5, description="Maximum connections (alias for connection_pool_size)"
     )
 
-    api_key_required: bool = Field(
-        default=False, description="Whether API key is required for access"
-    )
-
     rate_limit_enabled: bool = Field(
         default=True,
         description="Enable rate limiting (alias for enable_rate_limiting)",
@@ -338,7 +305,7 @@ class SolidWorksMCPConfig(BaseModel):
     )
 
     api_keys: list[str] = Field(
-        default_factory=list, description="List of valid API keys"
+        default_factory=list, description="More keys, checked like api_key", repr=False
     )
 
     # === SolidWorks-as-Code (SoC) session logging ===
@@ -399,38 +366,26 @@ class SolidWorksMCPConfig(BaseModel):
 
         Several fixtures and scripts still populate compatibility fields such as
         ``rate_limit_enabled`` and ``connection_pooling``. Runtime code reads the canonical
-        fields, so normalize them here after validation.
+        fields, so normalize them here after validation. An alias counts only when it was
+        given and the canonical name was not; both names agree afterwards.
 
         Returns:
             SolidWorksMCPConfig: The result produced by the operation.
         """
-        self.enable_circuit_breaker = self.circuit_breaker_enabled
-        self.enable_connection_pooling = self.connection_pooling
-        self.connection_pool_size = self.max_connections
-        self.enable_rate_limiting = self.rate_limit_enabled
+        given = set(self.model_fields_set)
+        for name, alias in (
+            ("enable_circuit_breaker", "circuit_breaker_enabled"),
+            ("enable_connection_pooling", "connection_pooling"),
+            ("connection_pool_size", "max_connections"),
+            ("enable_rate_limiting", "rate_limit_enabled"),
+        ):
+            if alias in given and name not in given:
+                setattr(self, name, getattr(self, alias))
+            else:
+                setattr(self, alias, getattr(self, name))
         if self.allowed_origins and not self.cors_origins:
             self.cors_origins = list(self.allowed_origins)
         return self
-
-    @field_validator("cache_dir")
-    @classmethod
-    def set_cache_dir(cls, v: Path | None, info: ValidationInfo) -> Path:
-        """Set default cache directory.
-
-        Args:
-            v (Path | None): The v value.
-            info (ValidationInfo): The info value.
-
-        Returns:
-            Path: The result produced by the operation.
-        """
-        if v is None:
-            data_dir = cast(
-                Path,
-                info.data.get("data_dir", Path.home() / ".solidworks_mcp"),
-            )
-            return data_dir / "cache"
-        return v
 
     @field_validator("log_file")
     @classmethod
@@ -575,21 +530,33 @@ class SolidWorksMCPConfig(BaseModel):
         return v
 
     @classmethod
-    def from_env(cls, env_file: str | None = None) -> SolidWorksMCPConfig:
+    def from_env(
+        cls, env_file: str | None = None, base: dict[str, Any] | None = None
+    ) -> SolidWorksMCPConfig:
         """Build configuration from environment variables.
+
+        ``USE_MOCK_SOLIDWORKS`` set to a true value selects the mock adapter.
 
         Args:
             env_file (str | None): The env file value. Defaults to None.
+            base (dict[str, Any] | None): Settings the environment is applied on
+                                          top of. Defaults to None.
 
         Returns:
             SolidWorksMCPConfig: The result produced by the operation.
         """
         import json
 
-        env_prefix = "SOLIDWORKS_MCP_"
-        raw_values: dict[str, Any] = {}
+        env_prefix = _ENV_PREFIX
+        raw_values: dict[str, Any] = dict(base or {})
+        use_mock: str | None = None
 
-        list_like_fields = {"cors_origins", "allowed_hosts", "api_keys"}
+        list_like_fields = {
+            "cors_origins",
+            "allowed_origins",
+            "allowed_hosts",
+            "api_keys",
+        }
 
         def _coerce_env_value(key: str, value: Any) -> Any:
             """Build internal coerce env value.
@@ -613,10 +580,14 @@ class SolidWorksMCPConfig(BaseModel):
                     except Exception:
                         # Leave original value for Pydantic to validate/report.
                         return value
+                if not stripped.startswith("["):
+                    return [part.strip() for part in value.split(",") if part.strip()]
             return value
 
         if env_file and Path(env_file).exists():
-            for key, value in dotenv_values(env_file).items():
+            file_values = dotenv_values(env_file)
+            use_mock = file_values.get("USE_MOCK_SOLIDWORKS")
+            for key, value in file_values.items():
                 if key and key.startswith(env_prefix) and value is not None:
                     field_name = key[len(env_prefix) :].lower()
                     raw_values[field_name] = _coerce_env_value(field_name, value)
@@ -625,6 +596,9 @@ class SolidWorksMCPConfig(BaseModel):
             if key.startswith(env_prefix):
                 field_name = key[len(env_prefix) :].lower()
                 raw_values[field_name] = _coerce_env_value(field_name, value)
+
+        if env_truthy(os.environ.get("USE_MOCK_SOLIDWORKS", use_mock)):
+            raw_values["mock_solidworks"] = True
 
         return cls(**raw_values)
 
@@ -637,14 +611,11 @@ class SolidWorksMCPConfig(BaseModel):
         Returns:
             None: None.
         """
-        if self.cache_dir is None:
-            self.cache_dir = self.data_dir / "cache"
         if self.log_file is None:
             self.log_file = self.data_dir / "logs" / "server.log"
 
         # Ensure data directories exist
         self.data_dir.mkdir(parents=True, exist_ok=True)
-        self.cache_dir.mkdir(parents=True, exist_ok=True)
         self.log_file.parent.mkdir(parents=True, exist_ok=True)
 
         # Set testing defaults
@@ -679,32 +650,26 @@ class SolidWorksMCPConfig(BaseModel):
             and self.adapter_type != AdapterType.MOCK
         )
 
-    def get_database_config(self) -> dict[str, Any]:
-        """Get database configuration.
+    def unknown_settings(self) -> list[str]:
+        """Describe settings that were given but that nothing reads.
 
         Returns:
-            dict[str, Any]: A dictionary containing the resulting values.
+            list[str]: One sentence per setting, naming the closest real one.
         """
-        return {
-            "url": self.database_url,
-            "echo": self.debug,
-        }
-
-    def get_security_config(self) -> dict[str, Any]:
-        """Get security configuration.
-
-        Returns:
-            dict[str, Any]: A dictionary containing the resulting values.
-        """
-        return {
-            "api_key": self.api_key.get_secret_value() if self.api_key else None,
-            "allowed_hosts": self.allowed_hosts,
-            "enable_cors": self.enable_cors,
-            "cors_origins": self.cors_origins,
-            "enable_rate_limiting": self.enable_rate_limiting,
-            "rate_limit_per_minute": self.rate_limit_per_minute,
-            "security_level": self.security_level,
-        }
+        known = sorted(set(type(self).model_fields) | _ENVIRONMENT_ONLY)
+        notes = []
+        for name in sorted(self.model_extra or {}):
+            variable = f"{_ENV_PREFIX}{name.upper()}"
+            if name not in _ENVIRONMENT_ONLY:
+                close = difflib.get_close_matches(name, known, n=1)
+                hint = f" Did you mean {close[0]}?" if close else ""
+                notes.append(f"Setting {name} ({variable}) is not used.{hint}")
+            elif variable not in os.environ:
+                notes.append(
+                    f"Setting {name} is not used from a config file. Set the "
+                    f"environment variable {variable} instead."
+                )
+        return notes
 
 
 def load_config(config_file: str | None = None) -> SolidWorksMCPConfig:
@@ -723,7 +688,7 @@ def load_config(config_file: str | None = None) -> SolidWorksMCPConfig:
 
             with config_path.open("r", encoding="utf-8") as f:
                 data = json.load(f)
-            return SolidWorksMCPConfig(**data)
+            return SolidWorksMCPConfig.from_env(base=data)
         return SolidWorksMCPConfig.from_env(str(config_path))
 
     return SolidWorksMCPConfig.from_env()

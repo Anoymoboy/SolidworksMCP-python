@@ -236,6 +236,7 @@ class SolidWorksSimulationThermalMixin:
             _out_int,
             _read_name,
             _variant,
+            face_share,
             study_doc_problem,
             validate_faces,
         )
@@ -261,6 +262,7 @@ class SolidWorksSimulationThermalMixin:
             kind = request["load_type"]
             method, stem, unit = THERMAL_LOADS[kind]
             lbc = sess.flag(target.LoadsAndRestraintsManager, method)
+            sent = face_share(kind, request["value"], len(handles))
             err = _out_int()
             load = getattr(lbc, method)(_variant("entities", handles), err)
             if load is None or _code(err) not in (0, None):
@@ -273,7 +275,7 @@ class SolidWorksSimulationThermalMixin:
                 load.Unit = _CELSIUS
                 load.TemperatureValue = request["value"]
             elif kind == "heat_power":
-                load.HPValue = request["value"]
+                load.HPValue = sent
             elif kind == "heat_flux":
                 load.HFValue = request["value"]
             else:
@@ -291,12 +293,10 @@ class SolidWorksSimulationThermalMixin:
                 "convection": "ConvectionCoefficient",
             }[kind]
             read = sess._try(lambda: float(getattr(load, prop)))
-            if read is None or abs(read - request["value"]) > 1e-6 * max(
-                1.0, abs(request["value"])
-            ):
+            if read is None or abs(read - sent) > 1e-6 * max(1.0, abs(sent)):
                 raise RuntimeError(
                     f"SOLIDWORKS set the {kind.replace('_', ' ')} to {read}, not "
-                    f"{request['value']} {unit}."
+                    f"{sent} {unit}."
                 )
             reply: dict[str, Any] = {
                 "study": target.Name,
@@ -308,6 +308,8 @@ class SolidWorksSimulationThermalMixin:
                 "unit": unit,
                 "faces": summaries,
             }
+            if sent != request["value"]:
+                reply.update(value=request["value"], value_per_face=read)
             if kind == "convection":
                 bulk = sess._try(lambda: float(load.BulkAmbientTemperature))
                 reply["ambient_c"] = (

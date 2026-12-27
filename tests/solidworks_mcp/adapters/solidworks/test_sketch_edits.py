@@ -230,12 +230,41 @@ class _Ext:
         return self.model.selectable
 
 
+class _Entity:
+    """A model face or edge, flat at one z (mm)."""
+
+    def __init__(self, z: float) -> None:
+        self.z = z / 1000
+        self.selected: list[bool] = []
+
+    def GetClosestPointOn(self, x: float, y: float, z: float) -> tuple[float, ...]:  # noqa: N802
+        return (x, y, self.z, 0.0, 0.0)
+
+    def Select4(self, append: bool, data: Any) -> bool:  # noqa: N802
+        self.selected.append(append)
+        return True
+
+
 class _Model:
     def __init__(self, sketch: _Sketch) -> None:
         self.sketch = sketch
         self.calls: list[Any] = []
         self.selectable = True
         self.Extension = _Ext(self)
+        self.entities: list[_Entity] = []
+        #: What a point pick with SelectByID2 lands on.
+        self.in_view: Any = _Entity(0)
+        self.SelectionManager = types.SimpleNamespace(
+            CreateSelectData=lambda: types.SimpleNamespace(),
+            GetSelectedObject6=lambda _index, _mark: self.in_view,
+        )
+
+    def GetBodies2(self, _kind: int, _visible: bool) -> list[Any]:  # noqa: N802
+        return [
+            types.SimpleNamespace(
+                GetFaces=lambda: self.entities, GetEdges=lambda: self.entities
+            )
+        ]
 
     def ClearSelection2(self, all_: bool) -> None:  # noqa: N802
         self.sketch.selected = []
@@ -407,6 +436,45 @@ async def test_convert_a_face(sk: _Adapter) -> None:
     assert len(result.data["added"]) == 3 and len(result.data["segments"]) == 4
     assert ("select", "FACE", 30.0, 20.0, 0.0, False) in model.calls
     assert "delete" in model.calls
+
+
+@pytest.mark.asyncio
+async def test_convert_takes_the_hidden_face_at_the_point(sk: _Adapter) -> None:
+    """A point pick would take the front face; the back one is asked for."""
+    model = sk.currentModel
+    front, back = _Entity(6), _Entity(-6)
+    model.entities, model.in_view = [front, back], front
+    sk.currentSketchManager.on_convert = lambda: sk.sketch.add(0, (0, 0, 5, 0))
+
+    result = await sk.sketch_convert_entities(face_point_mm=[0, 0, -6])
+
+    assert result.is_success, result.error
+    assert back.selected == [False] and front.selected == []
+    assert not [c for c in model.calls if c[0] == "select"]
+
+
+@pytest.mark.asyncio
+async def test_convert_adds_each_edge_to_the_selection(sk: _Adapter) -> None:
+    model = sk.currentModel
+    model.entities = [_Entity(6), _Entity(-6)]
+    sk.currentSketchManager.on_convert = lambda: sk.sketch.add(0, (0, 0, 5, 0))
+
+    result = await sk.sketch_convert_entities(edge_points_mm=[[1, 0, -6], [2, 0, 6]])
+
+    assert result.is_success, result.error
+    assert [e.selected for e in model.entities] == [[True], [False]]
+
+
+@pytest.mark.asyncio
+async def test_convert_refuses_a_pick_that_landed_elsewhere(sk: _Adapter) -> None:
+    """On no solid body, and the view pick took a face in front of the point."""
+    model = sk.currentModel
+    model.in_view = _Entity(6)
+
+    result = await sk.sketch_convert_entities(face_point_mm=[0, 0, -6])
+
+    assert "selects no face" in (result.error or "")
+    assert not [c for c in sk.currentSketchManager.calls if c[0] == "convert"]
 
 
 @pytest.mark.asyncio

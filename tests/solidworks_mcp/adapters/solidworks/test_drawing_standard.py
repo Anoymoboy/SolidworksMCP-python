@@ -748,12 +748,12 @@ class TestHelpers:
         doc = SimpleNamespace(GetPathName=lambda: path, GetTitle=lambda: "a.SLDPRT")
         adapter.swApp.open_docs[path] = doc
         assert adapter._use_open_document(path)
-        assert adapter.currentModel is doc and adapter.swApp.activated == ["a.SLDPRT"]
+        assert adapter.currentModel is doc and adapter.swApp.activated == [path]
 
         untitled = SimpleNamespace(GetPathName=lambda: path, GetTitle=lambda: "")
         adapter.swApp.open_docs[path] = untitled
         assert adapter._use_open_document(path)
-        assert adapter.swApp.activated == ["a.SLDPRT"]
+        assert adapter.swApp.activated == [path, path]
 
     def test_view_outline(self) -> None:
         adapter = _Harness()

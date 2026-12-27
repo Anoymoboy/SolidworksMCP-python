@@ -235,6 +235,220 @@ def test_create_sketch_reports_plane_selection_failure() -> None:
     assert "Failed to select plane" in (result.error or "")
 
 
+class _PlaneDoc:
+    """A document that finds features by name and records what was selected."""
+
+    def __init__(self, **kinds: str) -> None:
+        self.selected: list[str] = []
+        self.by_id: list[tuple] = []
+        self.features = {
+            name.replace("_", " "): self._feature(name.replace("_", " "), kind)
+            for name, kind in kinds.items()
+        }
+        self.Extension = SimpleNamespace(SelectByID2=self._select_by_id)
+        self.SketchManager = SimpleNamespace(
+            InsertSketch=lambda *_a: SimpleNamespace(Name="Sketch1"),
+            AddToDB=False,
+        )
+        self.FirstFeature = next(iter(self.features.values()), None)
+
+    def _feature(self, name: str, kind: str) -> SimpleNamespace:
+        return SimpleNamespace(
+            Name=name,
+            GetTypeName2=lambda: kind,
+            Select2=lambda _append, _mark: self.selected.append(name) or True,
+        )
+
+    def _select_by_id(self, *args) -> bool:
+        self.by_id.append(args)
+        return False
+
+    def FeatureByName(self, name: str) -> object:  # noqa: N802
+        return self.features.get(name)
+
+
+@pytest.mark.parametrize(
+    ("given", "plane"),
+    [
+        ("Front", "Front Plane"),
+        ("front", "Front Plane"),
+        ("XY", "Front Plane"),
+        ("front plane", "Front Plane"),
+        ("Top", "Top Plane"),
+        ("XZ", "Top Plane"),
+        ("Right", "Right Plane"),
+        ("yz", "Right Plane"),
+        ("Plane1", "Plane1"),
+    ],
+)
+def test_create_sketch_opens_on_the_plane_that_was_named(given, plane) -> None:
+    adapter = _FakeSketchAdapter()
+    adapter.currentModel = _PlaneDoc(
+        Front_Plane="RefPlane",
+        Top_Plane="RefPlane",
+        Right_Plane="RefPlane",
+        Plane1="RefPlane",
+    )
+
+    result = sketch._create_sketch_impl(adapter, given)
+
+    assert result.is_success, result.error
+    assert adapter.currentModel.selected == [plane]
+
+
+def test_create_sketch_finds_a_translated_plane() -> None:
+    adapter = _FakeSketchAdapter()
+    adapter.currentModel = _PlaneDoc(Alzado="RefPlane", Planta="RefPlane")
+
+    result = sketch._create_sketch_impl(adapter, "XY")
+
+    assert result.is_success, result.error
+    assert adapter.currentModel.selected == ["Alzado"]
+
+
+@pytest.mark.parametrize("given", ["Plane7", "Boss"])
+def test_create_sketch_never_uses_another_plane(monkeypatch, given) -> None:
+    """An unknown name, or a feature that is no plane, is an error with a list."""
+    monkeypatch.setattr(
+        sketch, "_feature_names_of", lambda _a, _kinds: ["Front Plane", "Top Plane"]
+    )
+    adapter = _FakeSketchAdapter()
+    adapter.currentModel = _PlaneDoc(
+        Front_Plane="RefPlane", Top_Plane="RefPlane", Boss="Boss"
+    )
+
+    result = sketch._create_sketch_impl(adapter, given)
+
+    assert result.error == (
+        f"Failed to select plane: {given}. Planes in this document: "
+        "Front Plane, Top Plane"
+    )
+    assert adapter.currentModel.selected == []
+    assert [args[0] for args in adapter.currentModel.by_id] == [given]
+    assert adapter.currentModel.by_id[0][7] is not None  # a null callout, not None
+
+
+class _Side:
+    """A sketch segment with its end points in metres."""
+
+    keeps_construction = True
+
+    def __init__(self, *ends: float) -> None:
+        self.ends = ends
+        self._construction = False
+
+    @property
+    def ConstructionGeometry(self) -> bool:  # noqa: N802
+        return self._construction
+
+    @ConstructionGeometry.setter
+    def ConstructionGeometry(self, value: bool) -> None:  # noqa: N802
+        self._construction = value and self.keeps_construction
+
+
+def _drawing_adapter() -> _FakeSketchAdapter:
+    """An open sketch whose rectangle comes back in no particular order."""
+    adapter = _FakeSketchAdapter()
+    adapter.segments = []
+
+    def _made(*sides: _Side) -> object:
+        adapter.segments = list(sides)
+        return sides if len(sides) > 1 else sides[0]
+
+    adapter.currentSketchManager = SimpleNamespace(
+        CreateLine=lambda *_a: _made(_Side(0, 0, 0.01, 0)),
+        CreateCircleByRadius=lambda *_a: _made(_Side()),
+        CreateCornerRectangle=lambda *_a: _made(
+            _Side(0.04, 0.02, 0, 0.02),
+            _Side(0, 0.02, 0, 0),
+            _Side(0, 0, 0.04, 0),
+            _Side(0.04, 0, 0.04, 0.02),
+        ),
+    )
+    adapter._sketch_geometry = SimpleNamespace(
+        read_segment_endpoints=lambda s: ((*s.ends[:2], 0.0), (*s.ends[2:], 0.0))
+    )
+    return adapter
+
+
+_DRAWN = {
+    "line": (sketch._add_line_impl, (0, 0, 10, 0), 1),
+    "circle": (sketch._add_circle_impl, (0, 0, 5), 1),
+    "rectangle": (sketch._add_rectangle_impl, (0, 0, 40, 20), 4),
+}
+
+
+@pytest.mark.parametrize("kind", _DRAWN)
+@pytest.mark.parametrize("construction", [True, False])
+def test_construction_reaches_every_segment(kind, construction) -> None:
+    draw, numbers, count = _DRAWN[kind]
+    adapter = _drawing_adapter()
+
+    result = draw(adapter, *numbers, construction)
+
+    assert result.is_success, result.error
+    assert [s.ConstructionGeometry for s in adapter.segments] == [construction] * count
+
+
+@pytest.mark.parametrize("kind", _DRAWN)
+def test_construction_that_does_not_take_is_an_error(monkeypatch, kind) -> None:
+    monkeypatch.setattr(_Side, "keeps_construction", False)
+    draw, numbers, _count = _DRAWN[kind]
+
+    result = draw(_drawing_adapter(), *numbers, True)
+
+    assert f"The {kind} was drawn, but SolidWorks did not make it" in result.error
+
+
+def test_each_rectangle_side_is_an_entity_of_its_own() -> None:
+    adapter = _drawing_adapter()
+
+    result = sketch._add_rectangle_impl(adapter, 0, 0, 40, 20)
+
+    top, left, bottom, right = adapter.segments
+    sides = result.metadata["sides"]
+    assert sides == {
+        side: f"{result.data}_{side}" for side in ("bottom", "right", "top", "left")
+    }
+    assert [adapter._sketch_entities[i] for i in sides.values()] == [
+        bottom,
+        right,
+        top,
+        left,
+    ]
+    assert adapter._sketch_entity_centers[sides["right"]] == (40.0, 10.0)
+
+
+def test_a_rectangle_side_can_be_dimensioned() -> None:
+    adapter = _drawing_adapter()
+    side = sketch._add_rectangle_impl(adapter, 0, 0, 40, 20).metadata["sides"]["bottom"]
+    dim = SimpleNamespace(SetSystemValue3=lambda *_a: 0, SystemValue=0.05)
+    picked: list[object] = []
+    adapter._select_sketch_entity = lambda entity, append: picked.append(entity) or True
+    adapter._single_line_dimension_placement = lambda _entity: (0.01, 0.02, 0.0, 1)
+    adapter.currentModel = SimpleNamespace(
+        ClearSelection2=lambda *_a: True,
+        Extension=SimpleNamespace(
+            AddDimension=lambda *_a: SimpleNamespace(GetDimension2=lambda _i: dim)
+        ),
+    )
+
+    result = sketch._add_sketch_dimension_impl(adapter, side, None, "linear", 50.0)
+
+    assert result.is_success, result.error
+    assert picked == [adapter.segments[2]]
+
+
+def test_a_rectangle_whose_lines_cannot_be_read_has_no_sides() -> None:
+    adapter = _drawing_adapter()
+    adapter._sketch_geometry.read_segment_endpoints = lambda _s: None
+
+    result = sketch._add_rectangle_impl(adapter, 0, 0, 40, 20)
+
+    assert result.is_success, result.error
+    assert result.metadata["sides"] == {}
+
+
 def test_basic_entity_functions_require_active_sketch() -> None:
     adapter = _FakeSketchAdapter()
     assert (
@@ -825,6 +1039,58 @@ def test_add_sketch_dimension_linear_success_and_fallback_value_setters() -> Non
     assert result.status == AdapterResultStatus.SUCCESS
     assert result.data.startswith("Dimension_")
     assert dim_obj.SystemValue == 0.025
+
+
+@pytest.mark.parametrize(
+    ("dim_type", "value", "status", "reads", "fragments"),
+    [
+        ("linear", 25.0, 1, 0.04, ["reads 40 mm", "The geometry was not resized"]),
+        ("linear", 25.0, 3, 0.04, ["driven", "reads 40 mm"]),
+        ("linear", 25.0, 0, 0.04, ["did not take the value 25 mm", "reads 40 mm"]),
+        ("angular", 30.0, 0, math.radians(45), ["value 30 degrees", "45 degrees"]),
+        ("linear", 25.0, 1, None, ["the dimension is in the sketch. Undo it"]),
+    ],
+)
+def test_a_dimension_that_keeps_another_value_is_an_error(
+    dim_type, value, status, reads, fragments
+) -> None:
+    """A refused value used to be reported as a dimension of that value."""
+    adapter = _FakeSketchAdapter()
+    dim = SimpleNamespace(SystemValue=reads)
+    value_si = math.radians(value) if dim_type == "angular" else value / 1000.0
+
+    with pytest.raises(Exception, match="was not resized") as raised:
+        sketch._check_dimension_value(adapter, dim, status, value_si, dim_type)
+
+    for fragment in fragments:
+        assert fragment in str(raised.value)
+
+
+@pytest.mark.parametrize(
+    ("status", "reads"), [(0, 0.025), (0, None), (True, 0.025), (None, 0.025)]
+)
+def test_a_dimension_that_took_its_value_passes(status, reads) -> None:
+    dim = SimpleNamespace(SystemValue=reads)
+    sketch._check_dimension_value(_FakeSketchAdapter(), dim, status, 0.025, "linear")
+
+
+def test_add_sketch_dimension_reports_a_refused_value() -> None:
+    adapter = _FakeSketchAdapter()
+    dim = SimpleNamespace(SetSystemValue3=lambda *_a: 1, SystemValue=0.04)
+    adapter.currentSketchManager = object()
+    adapter._sketch_entities["Line_1"] = SimpleNamespace(Select2=lambda *_a: True)
+    adapter._single_line_dimension_placement = lambda _entity: (0.01, 0.02, 0.0, 1)
+    adapter.currentModel = SimpleNamespace(
+        ClearSelection2=lambda *_a: True,
+        Extension=SimpleNamespace(
+            AddDimension=lambda *_a: SimpleNamespace(GetDimension2=lambda _i: dim)
+        ),
+    )
+
+    result = sketch._add_sketch_dimension_impl(adapter, "Line_1", None, "linear", 25.0)
+
+    assert result.status == AdapterResultStatus.ERROR
+    assert "was not resized" in result.error
 
 
 def test_add_sketch_dimension_radial_diameter_and_selection_errors() -> None:
@@ -2119,11 +2385,12 @@ class TestPyWin32AdapterBranches:
             call.args
             for call in extension.SelectByID2.call_args_list
             if len(call.args) >= 9
-            and call.args[0] == "Top Plane"
+            and call.args[0] == "Front Plane"
             and call.args[1] == "PLANE"
         ]
         assert plane_select_calls, "Expected plane selection call for sketch creation"
-        assert any(call_args[7] in ("", None, 0) for call_args in plane_select_calls)
+        # A Python None in the callout slot is a type mismatch to SolidWorks.
+        assert all(call_args[7] is not None for call_args in plane_select_calls)
         assert feature_manager.FeatureExtrusion3.called
         assert feature_manager.FeatureExtruThin2.called
         assert feature_manager.FeatureRevolve2.called
@@ -2292,16 +2559,10 @@ class TestPyWin32AdapterBranches:
         mass_result = await adapter.get_mass_properties()
         assert mass_result.is_success
         assert mass_result.data is not None
-        assert mass_result.data.moments_of_inertia == {
-            "Ixx": 0.0,
-            "Iyy": 0.0,
-            "Izz": 0.0,
-            "Ixy": 0.0,
-            "Ixz": 0.0,
-            "Iyz": 0.0,
-        }
+        # Values SolidWorks did not give are left out, not reported as zero.
+        assert mass_result.data.moments_of_inertia == {}
 
-        # IMassProperty path with short MOI tuple should zero-fill inertia values.
+        # IMassProperty path with a short MOI tuple and no array to fall back on.
         adapter.currentModel = SimpleNamespace(
             ForceRebuild3=Mock(return_value=True),
             Extension=SimpleNamespace(
@@ -2319,14 +2580,7 @@ class TestPyWin32AdapterBranches:
         short_moi = await adapter.get_mass_properties()
         assert short_moi.is_success
         assert short_moi.data is not None
-        assert short_moi.data.moments_of_inertia == {
-            "Ixx": 0.0,
-            "Iyy": 0.0,
-            "Izz": 0.0,
-            "Ixy": 0.0,
-            "Ixz": 0.0,
-            "Iyz": 0.0,
-        }
+        assert short_moi.data.moments_of_inertia == {}
 
         adapter.currentModel = SimpleNamespace(
             ForceRebuild3=Mock(return_value=True),

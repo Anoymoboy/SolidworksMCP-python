@@ -9,6 +9,13 @@ from typing import Any, cast
 
 from .. import sw_type_info as _sw_type_info
 from ..base import AdapterResult, AdapterResultStatus
+from .configurations import set_status_message
+from .features import (
+    _feature_names_of,
+    _flag_feature_members,
+    _null_callout,
+    _read_member,
+)
 from .surfacing import spline_points as spline_points_m
 
 # swConstraintType_e values per the official SolidWorks API enum docs
@@ -33,6 +40,29 @@ RELATION_NAME_MAP: dict[str, int] = {
 # Relations that take a third entity (the centerline of symmetry for now).
 # All other relations reject a non-null ``entity3``.
 _THREE_ENTITY_RELATIONS: frozenset[str] = frozenset({"symmetric"})
+
+#: The three planes every new document starts with, as (names SolidWorks may
+#: show in the tree, short names a caller may give): Front is the XY plane,
+#: Top is XZ and Right is YZ.
+_STANDARD_PLANES: tuple[tuple[tuple[str, ...], tuple[str, ...]], ...] = (
+    (("Front Plane", "Alzado", "前视基准面", "前視基準面"), ("Front", "XY")),
+    (("Top Plane", "Planta", "上视基准面", "上視基準面"), ("Top", "XZ")),
+    (("Right Plane", "Vista lateral", "右视基准面", "右視基準面"), ("Right", "YZ")),
+)
+
+
+def plane_candidates(plane: str) -> list[str]:
+    """The tree names to try for a requested sketch plane, in order.
+
+    A name of a standard plane (any capitalisation) gives that plane's own
+    names only; any other name gives just itself. Another plane is never a
+    candidate: a sketch on the wrong plane is worse than an error.
+    """
+    given = plane.strip()
+    for tree_names, short_names in _STANDARD_PLANES:
+        if given.casefold() in {n.casefold() for n in (*tree_names, *short_names)}:
+            return list(dict.fromkeys((*tree_names, given)))
+    return [given]
 
 
 class SolidWorksSketchMixin:
@@ -105,19 +135,23 @@ class SolidWorksSketchMixin:
         return _create_sketch_impl(self, plane)
 
     async def add_line(
-        self, x1: float, y1: float, x2: float, y2: float
+        self, x1: float, y1: float, x2: float, y2: float, construction: bool = False
     ) -> AdapterResult[str]:
-        return _add_line_impl(self, x1, y1, x2, y2)
+        return _add_line_impl(self, x1, y1, x2, y2, construction)
 
     async def add_circle(
-        self, center_x: float, center_y: float, radius: float
+        self,
+        center_x: float,
+        center_y: float,
+        radius: float,
+        construction: bool = False,
     ) -> AdapterResult[str]:
-        return _add_circle_impl(self, center_x, center_y, radius)
+        return _add_circle_impl(self, center_x, center_y, radius, construction)
 
     async def add_rectangle(
-        self, x1: float, y1: float, x2: float, y2: float
+        self, x1: float, y1: float, x2: float, y2: float, construction: bool = False
     ) -> AdapterResult[str]:
-        return _add_rectangle_impl(self, x1, y1, x2, y2)
+        return _add_rectangle_impl(self, x1, y1, x2, y2, construction)
 
     async def add_arc(
         self,
@@ -243,15 +277,27 @@ class SolidWorksSketchMixin:
         return _check_sketch_fully_defined_impl(self, sketch_name)
 
 
+def _is_plane_feature(adapter: Any, feature: Any) -> bool:
+    """Whether a feature found by name is a plane; True when its type is unreadable.
+
+    ``FeatureByName`` finds any feature, so a boss called "Front" would
+    otherwise be selected as the sketch plane.
+    """
+    _flag_feature_members(feature, "GetTypeName2")
+    kind = adapter._attempt(lambda: _read_member(feature, "GetTypeName2"), default=None)
+    return not isinstance(kind, str) or kind == "RefPlane"
+
+
 def _create_sketch_impl(adapter: Any, plane: str) -> AdapterResult[str]:
     """Open a new sketch on a named reference plane.
 
-    The function resolves English short-hand names (``"Top"``, ``"Front"``,
-    ``"Right"``, ``"XY"``, ``"XZ"``, ``"YZ"``) to their full SolidWorks plane
-    names and also tries Spanish locale aliases (``"Planta"``, ``"Alzado"``,
-    ``"Vista lateral"``).  If named lookup fails, ``Extension.SelectByID2``
-    with entity type ``"PLANE"`` is attempted with three different callout
-    variants.
+    The function resolves the short names of the standard planes (``"Front"``
+    or ``"XY"``, ``"Top"`` or ``"XZ"``, ``"Right"`` or ``"YZ"``, in any
+    capitalisation) to the names SolidWorks shows, including the Spanish and
+    Chinese ones; any other name is looked up as given.  If the lookup by
+    name fails, ``Extension.SelectByID2`` with entity type ``"PLANE"`` is
+    tried for the same names.  A name that matches no plane is an error; the
+    sketch is never opened on another plane.
 
     When the sketch is successfully opened, ``adapter.currentSketchManager``,
     ``adapter.currentSketch``, ``adapter._sketch_count``, and
@@ -263,9 +309,9 @@ def _create_sketch_impl(adapter: Any, plane: str) -> AdapterResult[str]:
         adapter: A fully connected ``PyWin32Adapter`` with a non-``None``
             ``currentModel``.
         plane: Reference-plane identifier.  Accepts short English names
-            (``"Top"``, ``"Front"``, ``"Right"``, ``"XY"``, ``"XZ"``,
-            ``"YZ"``) or the exact SolidWorks plane name as it appears in
-            the FeatureManager tree.
+            (``"Front"``/``"XY"``, ``"Top"``/``"XZ"``, ``"Right"``/``"YZ"``)
+            or the exact SolidWorks plane name as it appears in the
+            FeatureManager tree.
 
     Returns:
         AdapterResult[str]: On success, ``data`` is the sketch name string
@@ -288,8 +334,8 @@ def _create_sketch_impl(adapter: Any, plane: str) -> AdapterResult[str]:
     def _sketch_operation() -> str:
         """Inner COM closure that selects the plane and opens the sketch.
 
-        Iterates through all locale aliases and ``SelectByID2`` fallbacks.
-        Updates adapter sketch state on success.
+        Tries the requested plane's own names only. Updates adapter sketch
+        state on success.
 
         Returns:
             str: The resolved SolidWorks sketch name.
@@ -297,48 +343,11 @@ def _create_sketch_impl(adapter: Any, plane: str) -> AdapterResult[str]:
         Raises:
             Exception: If no plane candidate could be selected.
         """
-        plane_name_map = {
-            "Top": "Top Plane",
-            "Front": "Front Plane",
-            "Right": "Right Plane",
-            "XY": "Top Plane",
-            "XZ": "Front Plane",
-            "YZ": "Right Plane",
-        }
-
-        semantic_plane_aliases = {
-            "Top": ["Top Plane", "Planta", "上视基准面", "上視基準面"],
-            "Front": ["Front Plane", "Alzado", "前视基准面", "前視基準面"],
-            "Right": ["Right Plane", "Vista lateral", "右视基准面", "右視基準面"],
-            "XY": ["Top Plane", "Planta", "上视基准面"],
-            "XZ": ["Front Plane", "Alzado", "前视基准面"],
-            "YZ": ["Right Plane", "Vista lateral", "右视基准面"],
-        }
-
-        actual_plane = plane_name_map.get(plane, plane)
         selected = False
         selection_error = None
+        candidates = plane_candidates(plane)
 
-        plane_candidates = [
-            *semantic_plane_aliases.get(plane, []),
-            actual_plane,
-            plane,
-            "Top Plane",
-            "Front Plane",
-            "Right Plane",
-            "Planta",
-            "Alzado",
-            "Vista lateral",
-            "上视基准面",
-            "前视基准面",
-            "右视基准面",
-            "上視基準面",
-            "前視基準面",
-            "右視基準面",
-        ]
-        for candidate in plane_candidates:
-            if not candidate:
-                continue
+        for candidate in candidates:
             plane_feature, selection_error_candidate = adapter._attempt_with_error(
                 lambda c=candidate: adapter.currentModel.FeatureByName(c)
             )
@@ -347,6 +356,7 @@ def _create_sketch_impl(adapter: Any, plane: str) -> AdapterResult[str]:
                 continue
             selected = bool(
                 plane_feature
+                and _is_plane_feature(adapter, plane_feature)
                 and adapter._attempt(
                     lambda pf=plane_feature: pf.Select2(False, 0), default=False
                 )
@@ -355,31 +365,23 @@ def _create_sketch_impl(adapter: Any, plane: str) -> AdapterResult[str]:
                 break
 
         if not selected:
-            # SW 2022: callout must be None (empty string causes type mismatch)
-            selected, selection_error_candidate = adapter._attempt_with_error(
-                lambda: adapter.currentModel.Extension.SelectByID2(
-                    actual_plane,
-                    "PLANE",
-                    0,
-                    0,
-                    0,
-                    False,
-                    0,
-                    None,
-                    0,
+            for candidate in candidates:
+                selected, selection_error_candidate = adapter._attempt_with_error(
+                    lambda c=candidate: adapter.currentModel.Extension.SelectByID2(
+                        c, "PLANE", 0, 0, 0, False, 0, _null_callout(), 0
+                    )
                 )
-            )
-            if selection_error_candidate:
-                selection_error = selection_error_candidate
-            elif selected:
-                pass
+                if selection_error_candidate:
+                    selection_error = selection_error_candidate
+                elif selected:
+                    break
 
         if not selected:
-            if selection_error:
-                raise Exception(
-                    f"Failed to select plane: {actual_plane} ({selection_error})"
-                )
-            raise Exception(f"Failed to select plane: {actual_plane}")
+            tried = f" (tried {', '.join(candidates)})" if len(candidates) > 1 else ""
+            detail = f": {selection_error}" if selection_error else ""
+            planes = _feature_names_of(adapter, ("RefPlane",))
+            listed = f". Planes in this document: {', '.join(planes)}" if planes else ""
+            raise Exception(f"Failed to select plane: {plane}{tried}{detail}{listed}")
 
         adapter.currentSketchManager = adapter.currentModel.SketchManager
         adapter._attempt(
@@ -434,8 +436,33 @@ def _create_sketch_impl(adapter: Any, plane: str) -> AdapterResult[str]:
     )
 
 
+def _mark_construction(what: str, segments: Any) -> None:
+    """Turn new sketch segments into construction geometry and read it back.
+
+    Args:
+        what: What was drawn, for the error (``"line"``).
+        segments: Every segment that makes it up.
+
+    Raises:
+        Exception: When SolidWorks keeps a segment as profile geometry.
+    """
+    for segment in segments:
+        segment.ConstructionGeometry = True
+        if not segment.ConstructionGeometry:
+            raise Exception(
+                f"The {what} was drawn, but SolidWorks did not make it "
+                "construction geometry, so it would count as part of the "
+                "profile; undo it before going on"
+            )
+
+
 def _add_line_impl(
-    adapter: Any, x1: float, y1: float, x2: float, y2: float
+    adapter: Any,
+    x1: float,
+    y1: float,
+    x2: float,
+    y2: float,
+    construction: bool = False,
 ) -> AdapterResult[str]:
     """Add a straight line segment to the active sketch.
 
@@ -450,6 +477,7 @@ def _add_line_impl(
         y1: Start Y coordinate in **millimetres**.
         x2: End X coordinate in **millimetres**.
         y2: End Y coordinate in **millimetres**.
+        construction: Make it construction geometry, left out of the profile.
 
     Returns:
         AdapterResult[str]: On success, ``data`` is the registered entity ID
@@ -481,6 +509,8 @@ def _add_line_impl(
         )
         if not line:
             raise Exception("Failed to create line")
+        if construction:
+            _mark_construction("line", [line])
         entity_id: str = adapter._register_sketch_entity("Line", line)
         # The midpoint, in mm: where a dimension to this line is placed.
         adapter._sketch_entity_centers[entity_id] = ((x1 + x2) / 2.0, (y1 + y2) / 2.0)
@@ -492,7 +522,11 @@ def _add_line_impl(
 
 
 def _add_circle_impl(
-    adapter: Any, center_x: float, center_y: float, radius: float
+    adapter: Any,
+    center_x: float,
+    center_y: float,
+    radius: float,
+    construction: bool = False,
 ) -> AdapterResult[str]:
     """Add a circle to the active sketch defined by centre and radius.
 
@@ -503,6 +537,7 @@ def _add_circle_impl(
         center_x: Circle centre X coordinate in **millimetres**.
         center_y: Circle centre Y coordinate in **millimetres**.
         radius: Circle radius in **millimetres**.
+        construction: Make it construction geometry, left out of the profile.
 
     Returns:
         AdapterResult[str]: On success, ``data`` is the registered entity ID
@@ -534,6 +569,8 @@ def _add_circle_impl(
         )
         if not circle:
             raise Exception("Failed to create circle")
+        if construction:
+            _mark_construction("circle", [circle])
         entity_id: str = adapter._register_sketch_entity("Circle", circle)
         # The centre, in mm: where a dimension to this circle is placed.
         adapter._sketch_entity_centers[entity_id] = (center_x, center_y)
@@ -545,13 +582,70 @@ def _add_circle_impl(
     )
 
 
+def _register_rectangle_sides(
+    adapter: Any, entity_id: str, lines: Any, corners: tuple[float, float, float, float]
+) -> dict[str, str]:
+    """Register each side of a new rectangle as an entity of its own.
+
+    A dimension or relation takes one line, not the group of four, so each
+    side gets an ID: ``<rectangle>_bottom``, ``_right``, ``_top`` and
+    ``_left`` in sketch axes. The API does not promise an order for the four
+    lines, so each is matched by where its midpoint lies.
+
+    Args:
+        adapter: A ``PyWin32Adapter`` with an open sketch.
+        entity_id: The rectangle's own ID.
+        lines: What ``CreateCornerRectangle`` returned.
+        corners: ``(x1, y1, x2, y2)`` in millimetres.
+
+    Returns:
+        dict[str, str]: Side name -> entity ID; empty when the lines cannot
+        be read.
+    """
+    x1, y1, x2, y2 = corners
+    mid_x, mid_y = (x1 + x2) / 2.0, (y1 + y2) / 2.0
+    midpoints = {
+        "bottom": (mid_x, min(y1, y2)),
+        "right": (max(x1, x2), mid_y),
+        "top": (mid_x, max(y1, y2)),
+        "left": (min(x1, x2), mid_y),
+    }
+    found: dict[str, Any] = {}
+    for line in lines if isinstance(lines, (list, tuple)) else ():
+        ends = adapter._attempt(
+            lambda ln=line: adapter._sketch_geometry.read_segment_endpoints(ln),
+            default=None,
+        )
+        if ends is None:
+            continue
+        (ax, ay, _), (bx, by, _) = ends
+        middle = ((ax + bx) * 500.0, (ay + by) * 500.0)
+        for side, expected in midpoints.items():
+            if side not in found and math.dist(middle, expected) <= 1e-3:
+                found[side] = line
+                break
+    sides: dict[str, str] = {}
+    for side in midpoints:
+        if side in found:
+            sides[side] = f"{entity_id}_{side}"
+            adapter._sketch_entities[sides[side]] = found[side]
+            adapter._sketch_entity_centers[sides[side]] = midpoints[side]
+    return sides
+
+
 def _add_rectangle_impl(
-    adapter: Any, x1: float, y1: float, x2: float, y2: float
+    adapter: Any,
+    x1: float,
+    y1: float,
+    x2: float,
+    y2: float,
+    construction: bool = False,
 ) -> AdapterResult[str]:
     """Add a corner-defined rectangle to the active sketch.
 
     Calls ``SketchManager.CreateCornerRectangle`` which returns an array of
-    four line entities.  The array is registered as a single composite entity.
+    four line entities.  The array is registered as a single composite entity,
+    and each line as one side of it (see :func:`_register_rectangle_sides`).
 
     Args:
         adapter: A ``PyWin32Adapter`` with an open sketch.
@@ -559,10 +653,13 @@ def _add_rectangle_impl(
         y1: First corner Y coordinate in **millimetres**.
         x2: Opposite corner X coordinate in **millimetres**.
         y2: Opposite corner Y coordinate in **millimetres**.
+        construction: Make all four sides construction geometry.
 
     Returns:
         AdapterResult[str]: On success, ``data`` is the composite entity ID
-        (e.g. ``"Rectangle_3"``).  On failure, ``status`` is ``ERROR``.
+        (e.g. ``"Rectangle_3"``) and ``metadata["sides"]`` maps ``bottom``,
+        ``right``, ``top`` and ``left`` to the ID of that line.  On failure,
+        ``status`` is ``ERROR``.
 
     Raises:
         Exception: Propagated through ``_handle_com_operation`` when
@@ -575,6 +672,8 @@ def _add_rectangle_impl(
     """
     if not adapter.currentSketchManager:
         return AdapterResult(status=AdapterResultStatus.ERROR, error="No active sketch")
+
+    sides: dict[str, str] = {}
 
     def _rectangle_operation() -> str:
         """Inner COM closure that calls CreateCornerRectangle and registers the entity.
@@ -590,6 +689,8 @@ def _add_rectangle_impl(
         )
         if not lines:
             raise Exception("Failed to create rectangle")
+        if construction:
+            _mark_construction("rectangle", lines)
         entity_id = cast(str, adapter._register_sketch_entity("Rectangle", lines))
         # Like polygons, rectangles register as a SAFEARRAY tuple of segment
         # handles — no single dispatch ``GetCenterPoint`` to recover the
@@ -599,12 +700,18 @@ def _add_rectangle_impl(
             (x1 + x2) / 2.0,
             (y1 + y2) / 2.0,
         )
+        sides.update(
+            _register_rectangle_sides(adapter, entity_id, lines, (x1, y1, x2, y2))
+        )
         return entity_id
 
-    return cast(
+    result = cast(
         AdapterResult[str],
         adapter._handle_com_operation("add_rectangle", _rectangle_operation),
     )
+    if result.is_success:
+        result.metadata = {**(result.metadata or {}), "sides": sides}
+    return result
 
 
 def _add_arc_impl(
@@ -1502,26 +1609,63 @@ def _add_sketch_dimension_impl(
             or adapter._attempt(lambda: display_dim.GetDimension(), default=None)
             or display_dim
         )
-        if (
-            adapter._attempt(
-                lambda: dim_obj.SetSystemValue3(value_si, 1, None), default=None
+        status = adapter._attempt(
+            lambda: dim_obj.SetSystemValue3(value_si, 1, None), default=None
+        )
+        if status is None:
+            status = adapter._attempt(
+                lambda: dim_obj.SetSystemValue2(value_si, 1), default=None
             )
-            is None
-        ):
-            if (
-                adapter._attempt(
-                    lambda: dim_obj.SetSystemValue2(value_si, 1), default=None
-                )
-                is None
-            ):
-                if hasattr(dim_obj, "SystemValue"):
-                    dim_obj.SystemValue = value_si
+            if status is None and hasattr(dim_obj, "SystemValue"):
+                dim_obj.SystemValue = value_si
+        _check_dimension_value(adapter, dim_obj, status, value_si, dim_type)
 
         return adapter._register_sketch_entity("Dimension", display_dim)  # type: ignore[no-any-return]
 
     return cast(
         AdapterResult[str],
         adapter._handle_com_operation("add_sketch_dimension", _dimension_operation),
+    )
+
+
+def _check_dimension_value(
+    adapter: Any, dim_obj: Any, status: Any, value_si: float, dim_type: str
+) -> None:
+    """Raise unless a new dimension took the value it was given.
+
+    Args:
+        adapter: A ``PyWin32Adapter``.
+        dim_obj: The ``IDimension`` just set.
+        status: What the set call returned: a ``swSetValueReturnStatus_e``,
+            where any number but 0 is a refusal.
+        value_si: The requested value in metres or radians.
+        dim_type: ``"angular"`` or a length type, for the units in the error.
+
+    Raises:
+        Exception: When SolidWorks refused the value or kept another one.
+    """
+    read = adapter._attempt(lambda: dim_obj.SystemValue, default=None)
+    actual = (
+        float(read)
+        if isinstance(read, (int, float)) and not isinstance(read, bool)
+        else None
+    )
+    refused = isinstance(status, int) and not isinstance(status, bool) and status != 0
+    if not refused and (actual is None or abs(actual - value_si) <= 1e-7):
+        return
+    if dim_type == "angular":
+        scale, unit = 180.0 / math.pi, "degrees"
+    else:
+        scale, unit = 1000.0, "mm"
+    problem = (
+        set_status_message(status, "the new dimension")
+        if refused
+        else f"The new dimension did not take the value {value_si * scale:g} {unit}."
+    )
+    stays = "" if actual is None else f" and reads {actual * scale:g} {unit}"
+    raise Exception(
+        f"{problem} The geometry was not resized; the dimension is in the "
+        f"sketch{stays}. Undo it, or remove what already fixes that size."
     )
 
 

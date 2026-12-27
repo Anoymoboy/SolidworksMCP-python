@@ -51,6 +51,7 @@ ADAPTER_FREE_TOOLS = {
     "generate_vba_assembly_insert",
     "generate_vba_batch_export",
     "generate_vba_drawing_views",
+    "generate_vba_extrusion",
     "generate_vba_code",  # emits a labelled skeleton and says so
     # These refuse honestly instead of inventing a result.
     "check_drawing_standards",

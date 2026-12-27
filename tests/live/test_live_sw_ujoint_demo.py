@@ -12,7 +12,10 @@ failed, and the agent recovered from those. The last frame is the finished
 assembly in an isometric view.
 
 The session's three failures are replayed too: they are part of how it got
-there. The demo is the evidence for the agent skill (#175): see
+there. One call differs from the transcript: the 85th asked for a sketch on
+``Plane1``, which the agent had renamed, and the server of that day opened it
+on the Top Plane without saying so. ``create_sketch`` now refuses that, so the
+file names the Top Plane. The demo is the evidence for the agent skill (#175): see
 ``docs/agents/agent-skill.md`` for the with/without comparison.
 
 Record it with::

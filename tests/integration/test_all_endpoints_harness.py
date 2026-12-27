@@ -17,7 +17,6 @@ import pytest_asyncio
 from solidworks_mcp.config import (
     AdapterType,
     DeploymentMode,
-    SecurityLevel,
     SolidWorksMCPConfig,
 )
 from solidworks_mcp.server import SolidWorksMCPServer
@@ -65,7 +64,6 @@ async def mock_server() -> AsyncGenerator[SolidWorksMCPServer]:
     config = SolidWorksMCPConfig(
         adapter_type=AdapterType.MOCK,
         deployment_mode=DeploymentMode.LOCAL,
-        security_level=SecurityLevel.MINIMAL,
         testing=True,
     )
     server = SolidWorksMCPServer(config)
@@ -79,7 +77,6 @@ async def real_server() -> AsyncGenerator[SolidWorksMCPServer]:
     config = SolidWorksMCPConfig(
         adapter_type=AdapterType.PYWIN32,
         deployment_mode=DeploymentMode.LOCAL,
-        security_level=SecurityLevel.MINIMAL,
     )
     server = SolidWorksMCPServer(config)
     await server.setup()
@@ -719,7 +716,7 @@ class TestLevelCRealCOM:
 
         save_as = await _find_tool(real_server, "save_as")
         assert save_as, "save_as not registered"
-        result = await save_as({"file_path": str(part_path)})
+        result = await save_as({"file_path": str(part_path), "overwrite": True})
         assert result["status"] == "success", f"save_as failed: {result}"
         assert part_path.exists(), f"Part file not created: {part_path}"
 
@@ -736,7 +733,7 @@ class TestLevelCRealCOM:
         assert result["status"] == "success"
 
         save_as = await _find_tool(real_server, "save_as")
-        result = await save_as({"file_path": str(part_path)})
+        result = await save_as({"file_path": str(part_path), "overwrite": True})
         assert result["status"] == "success"
         assert part_path.exists()
 
@@ -818,7 +815,7 @@ class TestLevelCRealCOM:
         assert result["status"] == "success"
 
         save_as = await _find_tool(real_server, "save_as")
-        result = await save_as({"file_path": str(asm_path)})
+        result = await save_as({"file_path": str(asm_path), "overwrite": True})
         assert result["status"] == "success"
         assert asm_path.exists()
 

@@ -4,7 +4,13 @@ import time
 from collections import defaultdict
 from typing import Any
 
+from fastmcp.server.dependencies import get_access_token
+from fastmcp.server.middleware import CallNext, Middleware, MiddlewareContext
+from fastmcp.tools.tool import ToolResult
+
 from ..config import SolidWorksMCPConfig
+from ..tools.error_classifier import ErrorClassifier
+from ..tools.tool_boundary import error_payload
 
 
 class RateLimiter:
@@ -55,12 +61,52 @@ class RateLimiter:
         return False
 
 
-# Global rate limiter instance
-_rate_limiter: RateLimiter | None = None
+class RateLimitMiddleware(Middleware):
+    """Refuse tool calls beyond the limit, counted per API key.
+
+    The client is the one the transport authenticated, never a name taken
+    from the call's arguments, which the caller could change at will.
+    """
+
+    def __init__(self, limiter: RateLimiter) -> None:
+        """Keep the limiter.
+
+        Args:
+            limiter (RateLimiter): Counts the calls.
+        """
+        self._limiter = limiter
+
+    async def on_call_tool(
+        self,
+        context: MiddlewareContext[Any],
+        call_next: CallNext[Any, ToolResult],
+    ) -> ToolResult:
+        """Run the tool, or answer with the uniform error payload.
+
+        Args:
+            context: The call.
+            call_next: The rest of the chain.
+
+        Returns:
+            ToolResult: The tool's result, or a ``rate_limited`` error.
+        """
+        token = get_access_token()
+        if self._limiter.is_allowed(token.client_id if token else "anonymous"):
+            return await call_next(context)
+        message = (
+            f"Rate limit reached: more than {self._limiter.max_requests} tool "
+            "calls in a minute. The tool did not run."
+        )
+        return ToolResult(
+            structured_content=error_payload(
+                message, ErrorClassifier().classify(message), 0.0
+            ),
+            is_error=True,
+        )
 
 
 def setup_rate_limiting(mcp: Any, config: SolidWorksMCPConfig) -> None:
-    """Initialize in-memory rate limiting.
+    """Limit the tool calls each HTTP client makes per minute.
 
     Args:
         mcp (Any): The mcp value.
@@ -69,22 +115,5 @@ def setup_rate_limiting(mcp: Any, config: SolidWorksMCPConfig) -> None:
     Returns:
         None: None.
     """
-    global _rate_limiter
-    _rate_limiter = RateLimiter(
-        max_requests=config.rate_limit_per_minute,
-        time_window=60,  # 1 minute
-    )
-
-
-def check_rate_limit(client_id: str) -> bool:
-    """Check if client is within rate limits.
-
-    Args:
-        client_id (str): The client id value.
-
-    Returns:
-        bool: True if check rate limit, otherwise False.
-    """
-    if _rate_limiter is None:
-        return True
-    return _rate_limiter.is_allowed(client_id)
+    limiter = RateLimiter(max_requests=config.rate_limit_per_minute, time_window=60)
+    mcp.add_middleware(RateLimitMiddleware(limiter))

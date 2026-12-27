@@ -357,9 +357,8 @@ def _build_agent_model(model_name: str, local_endpoint: str | None = None) -> An
         )
         provider = OpenAIProvider(
             base_url=resolved_endpoint,
-            api_key=os.getenv("LOCAL_OPENAI_API_KEY")
-            or os.getenv("OPENAI_API_KEY")
-            or "local",
+            # Never OPENAI_API_KEY: this endpoint is not OpenAI.
+            api_key=os.getenv("LOCAL_OPENAI_API_KEY") or "local",
         )
         return OpenAIChatModel(model_name.split(":", 1)[1], provider=provider)
 
@@ -446,11 +445,13 @@ async def _run_structured_agent(
     )
     enriched_user_prompt = f"## PLANNING REQUEST\n{user_prompt}\n\n{mcp_tool_catalog}"
 
-    mcp_server_url = os.getenv("SOLIDWORKS_MCP_URL", "http://127.0.0.1:8000/")
+    mcp_server_url = os.getenv("SOLIDWORKS_MCP_URL", "http://127.0.0.1:8000/mcp")
     mcp_agent_tools = os.getenv("SOLIDWORKS_MCP_AGENT_TOOLS", "auto").lower()
     toolsets: list[Any] = []
     if mcp_agent_tools != "off" and MCPServerStreamableHTTP is not None:
         mcp_kwargs: dict[str, Any] = {"tool_prefix": "sw"}
+        if mcp_api_key := os.getenv("SOLIDWORKS_MCP_API_KEY"):
+            mcp_kwargs["headers"] = {"Authorization": f"Bearer {mcp_api_key}"}
         try:
             params = _inspect.signature(MCPServerStreamableHTTP).parameters
             if "include_instructions" in params:

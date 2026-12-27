@@ -10,6 +10,8 @@ active configuration.
 
 from __future__ import annotations
 
+import math
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -68,6 +70,9 @@ class _Dim:
     def __init__(self, doc: _Doc) -> None:
         self.doc = doc
 
+    def GetType(self) -> Any:  # noqa: N802
+        return self.doc.kind
+
     @property
     def SystemValue(self) -> float:  # noqa: N802
         if self.doc.unreadable:
@@ -95,6 +100,7 @@ class _Doc:
         self.active = "Default"
         self.calls: list[Any] = []
         self.set_status = 0
+        self.kind: Any = 0  # swDimensionParamType_e: 1 an angle, 2 a count
         self.unreadable = False
         self.stuck: set[str] = set()  # configurations a value never reaches
         self.refuse_add = False
@@ -380,6 +386,7 @@ async def test_set_in_one_configuration(part: _Mixin) -> None:
     assert result.data == {
         "name": DEPTH,
         "value": 20.0,
+        "units": "mm",
         "scope": "named",
         "old_value": 10.0,
         "values": {"Long": 20.0},
@@ -457,3 +464,68 @@ async def test_configurations_need_a_part(
     assert "requires an active part document" in (dims.error or "")
     assert "requires an active part or assembly document" in (drawing.error or "")
     assert none.error == "No active model"
+
+
+def _equation(text: str) -> SimpleNamespace:
+    """An ``IEquationMgr`` holding one equation."""
+    return SimpleNamespace(
+        GetCount=lambda: 1,
+        Equation=lambda i: text,
+        Value=lambda i: 10.0,
+        GlobalVariable=lambda i: False,
+    )
+
+
+@pytest.mark.asyncio
+async def test_an_angle_is_degrees_in_every_configuration(part: _Mixin) -> None:
+    """``SystemValue`` is in radians for an angle: 360 is not 6283 mm."""
+    doc = part.currentModel
+    doc.kind = 1
+    doc.values["Default"][DEPTH] = 2 * math.pi
+    await part.add_configuration("Half")
+
+    read = await part.get_dimension_in_configuration(DEPTH, "Default")
+    done = await part.set_dimension_in_configurations(DEPTH, 180.0, ["Half"])
+
+    assert (read.data["value"], read.data["units"]) == (360.0, "deg")
+    assert done.data["units"] == "deg" and done.data["old_value"] == 360.0
+    assert done.data["values"] == {"Half": 180.0}
+    assert doc.values["Half"][DEPTH] == pytest.approx(math.pi)
+    assert doc.values["Default"][DEPTH] == pytest.approx(2 * math.pi)
+
+
+@pytest.mark.asyncio
+async def test_a_count_is_a_whole_number(part: _Mixin) -> None:
+    doc = part.currentModel
+    doc.kind = 2
+    doc.values["Default"][DEPTH] = 4.0
+
+    half = await part.set_dimension_in_configurations(DEPTH, 2.5)
+    six = await part.set_dimension_in_configurations(DEPTH, 6)
+
+    assert "is a count: give a whole number, not 2.5" in (half.error or "")
+    assert six.data["units"] == "count" and six.data["old_value"] == 4.0
+    assert doc.values["Default"][DEPTH] == 6.0
+
+
+def test_a_type_solidworks_does_not_give_is_a_length(part: _Mixin) -> None:
+    for kind in (None, -1, "?"):
+        part.currentModel.kind = kind
+        assert cf.dimension_units(part, _Dim(part.currentModel)) == ("mm", 1000.0)
+
+
+@pytest.mark.asyncio
+async def test_a_refusal_names_the_equation(part: _Mixin) -> None:
+    """The caller learns which equation to edit, refused or put back."""
+    doc = part.currentModel
+    text = f'"{DEPTH}" = "Width" / 2'
+    doc.GetEquationMgr = lambda: _equation(text)
+
+    doc.stuck.add("Default")
+    kept = await part.set_dimension_in_configurations(DEPTH, 12.0)
+    doc.set_status = 3
+    refused = await part.set_dimension_in_configurations(DEPTH, 12.0)
+
+    for result in (kept, refused):
+        assert f"equation 0 drives it: {text}" in (result.error or "")
+        assert "edit_equation" in (result.error or "")

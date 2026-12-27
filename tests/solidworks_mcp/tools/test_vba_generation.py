@@ -1,9 +1,14 @@
 """Tests for SolidWorks VBA generation tools."""
 
+import re
+from collections.abc import Mapping
+from typing import Any
 from unittest.mock import AsyncMock, Mock
 
 import pytest
+from fastmcp import FastMCP
 
+from solidworks_mcp.tools.automation import register_automation_tools
 from solidworks_mcp.tools.vba_generation import (
     VBAAssemblyInput,
     VBABatchInput,
@@ -738,3 +743,589 @@ async def test_vba_generation_unsupported_branches(mcp_server, mock_config):
         input_data={"operation": "nope"}
     )
     assert bad_macro["status"] == "error"
+
+
+# The macro text itself. SolidWorks' VBA compiler can't run here, so these
+# checks cover the rules a generated macro broke before: they don't replace
+# compiling one.
+
+#: Every macro shape: a name, the tool, and the input that makes it.
+MACROS: dict[str, tuple[str, dict[str, Any]]] = {
+    "extrusion": ("generate_vba_extrusion", {"depth": 10}),
+    "extrusion thin": (
+        "generate_vba_extrusion",
+        {
+            "depth": 10,
+            "sketch_name": "Sketch1",
+            "both_directions": True,
+            "draft_angle": 3,
+            "thin_feature": True,
+            "cap_ends": True,
+        },
+    ),
+    "revolve": ("generate_vba_revolve", {}),
+    "revolve about an axis": (
+        "generate_vba_revolve",
+        {
+            "sketch_name": "Sketch1",
+            "axis_reference": "Axis1",
+            "both_directions": True,
+            "thin_feature": True,
+        },
+    ),
+    "insert": ("generate_vba_assembly_insert", {"component_path": "C:\\p.sldprt"}),
+    "insert into a file": (
+        "generate_vba_assembly_insert",
+        {"component_path": "C:\\s.sldasm", "assembly_file": "C:\\a.sldasm"},
+    ),
+    "views": (
+        "generate_vba_drawing_views",
+        {"model_path": "C:\\p.sldprt", "drawing_file": "C:\\d.slddrw"},
+    ),
+    "batch": (
+        "generate_vba_batch_export",
+        {
+            "source_folder": "C:\\in",
+            "target_folder": "C:\\out",
+            "exclude_list": ["a.sldprt", "b.sldprt"],
+        },
+    ),
+    "shell": ("generate_vba_part_modeling", {"operation": "shell"}),
+    "fillet": ("generate_vba_part_modeling", {"operation": "fillet"}),
+    "mate": ("generate_vba_assembly_mates", {"mate_type": "angle", "angle": 30}),
+    "dimensions": ("generate_vba_drawing_dimensions", {}),
+    "properties": ("generate_vba_file_operations", {}),
+    "pack and go": ("generate_vba_file_operations", {"operation": "pack_and_go"}),
+    "start recording": ("generate_vba_macro_recorder", {}),
+    "stop recording": (
+        "generate_vba_macro_recorder",
+        {"operation": "stop_recording"},
+    ),
+    "template": (
+        "generate_vba_macro_recorder",
+        {"operation": "create_template", "macro_name": "3 holes!"},
+    ),
+    "skeleton": (
+        "generate_vba_code",
+        {
+            "operation_description": "3-hole plate, 10mm",
+            "parameters": {"depth": 25, "material": "Steel"},
+        },
+    ),
+    "skeleton without a handler": (
+        "generate_vba_code",
+        {"operation_description": "plate", "include_error_handling": False},
+    ),
+}
+
+#: How many arguments each API method takes, from sldworks.tlb of SolidWorks 2025.
+ARGUMENT_COUNTS = {
+    "FeatureExtrusion3": 23,
+    "FeatureExtrusionThin2": 30,
+    "FeatureRevolve2": 20,
+    "FeatureFillet3": 9,
+    "AddMate5": 15,
+    "AddComponent5": 8,
+    "CreateDrawViewFromModelView3": 5,
+    "SelectByID2": 9,
+    "OpenDoc6": 6,
+    "SaveAs3": 3,
+    "AddDimension2": 3,
+    "Add3": 4,
+    "SetSaveToName": 2,
+}
+
+
+async def _generators() -> dict[str, Any]:
+    """Every tool that writes a macro, with no adapter override."""
+    mcp = FastMCP("vba")
+    await register_vba_generation_tools(mcp, object(), {})
+    await register_automation_tools(mcp, object(), {})
+    return {
+        t.name: t.fn
+        for t in await mcp.list_tools()
+        if t.name.startswith("generate_vba_")
+    }
+
+
+async def _generate(tool: str, arguments: Mapping[str, Any]) -> dict[str, Any]:
+    """Call one generator the way a client does."""
+    return await (await _generators())[tool](input_data=dict(arguments))
+
+
+async def _macro(tool: str, arguments: Mapping[str, Any]) -> str:
+    """The text of the macro ``tool`` writes."""
+    result = await _generate(tool, arguments)
+    assert result["status"] == "success", result
+    code = result["vba_code"]
+    return code["code"] if isinstance(code, dict) else code
+
+
+def _statements(code: str) -> list[str]:
+    """The macro's statements: strings emptied, comments gone, continuations joined."""
+    lines = [re.sub(r'"(?:[^"]|"")*"', '""', line) for line in code.splitlines()]
+    lines = [line.partition("'")[0].rstrip() for line in lines]
+    return [
+        line.strip()
+        for line in re.sub(r" _\n\s*", " ", "\n".join(lines)).splitlines()
+        if line.strip()
+    ]
+
+
+def _arguments(statement: str, method: str) -> list[str]:
+    """The arguments of ``method(...)`` in one statement."""
+    depth, found = 1, [""]
+    for char in statement.partition(f".{method}(")[2]:
+        depth += (char == "(") - (char == ")")
+        if depth == 0:
+            return [text.strip() for text in found]
+        if char == "," and depth == 1:
+            found.append("")
+        else:
+            found[-1] += char
+    raise AssertionError(f"{method}: no closing parenthesis in {statement}")
+
+
+def _problems(code: str) -> list[str]:
+    """What the VBA compiler would refuse in ``code``, as far as text shows it."""
+    problems = []
+    for line in code.splitlines():
+        bare = re.sub(r'"(?:[^"]|"")*"', "", line)
+        if re.search(r"\s_\s*'", bare) or re.search(r"\s_\s+$", bare):
+            problems.append(f"text after a line continuation: {line}")
+        if '"' in bare.partition("'")[0]:
+            problems.append(f"open string: {line}")
+        if len(line) > 1023:
+            problems.append(f"line of {len(line)} characters")
+    if re.search(r"(?: _\n[^\n]*){25}", code):
+        problems.append("more than 24 line continuations in a statement")
+
+    statements = _statements(code)
+    types = {
+        name: kind
+        for text in statements
+        for name, kind in re.findall(
+            r"(?:Dim|ByVal) (\w+)(?:\(\d+\))? As ([\w.]+)", text
+        )
+    }
+    types |= {
+        name: kind
+        for text in statements
+        for name, kind in re.findall(r"Function (\w+)\(.*\) As (\w+)", text)
+    }
+    for text in statements:
+        if text.count("(") != text.count(")"):
+            problems.append(f"parentheses: {text}")
+        assigned = re.match(r"(?:If .* Then )?(Set )?(\w+)(?:\(\d+\))? = ", text)
+        if assigned:
+            is_set, name = assigned.groups()
+            if name not in types:
+                problems.append(f"not declared: {name}")
+            elif ("." in types[name] or types[name] == "Object") != bool(is_set):
+                problems.append(f"Set: {text}")
+        for method, count in ARGUMENT_COUNTS.items():
+            if f".{method}(" in text and len(_arguments(text, method)) != count:
+                problems.append(f"{method} takes {count} arguments: {text}")
+    for opening, closing in (
+        (r"If .* Then$", "End If"),
+        (r"For ", "Next"),
+        (r"(?:Private )?Sub ", "End Sub"),
+        (r"(?:Private )?Function ", "End Function"),
+    ):
+        opened = sum(bool(re.match(opening, text)) for text in statements)
+        closed = sum(text.startswith(closing) for text in statements)
+        if opened != closed:
+            problems.append(f"{opened} of '{opening}', {closed} of '{closing}'")
+    return problems
+
+
+def test_the_macro_check_finds_what_it_looks_for() -> None:
+    old = """Sub Make()
+Dim swModel As SldWorks.ModelDoc2
+Dim myFeature As Object
+myFeature = swModel.FeatureManager.FeatureExtrusion3( _
+    True, _  ' Single direction
+    False)
+If myFeature Is Nothing Then
+MsgBox "3" pipe"
+End Sub"""
+
+    found = "\n".join(_problems(old))
+
+    for expected in (
+        "text after a line continuation",
+        "Set: myFeature",
+        "FeatureExtrusion3 takes 23 arguments",
+        "open string",
+        "'End If'",
+    ):
+        assert expected in found
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("shape", MACROS)
+async def test_every_macro_is_well_formed(shape: str) -> None:
+    assert _problems(await _macro(*MACROS[shape])) == []
+
+
+@pytest.mark.asyncio
+async def test_no_generator_is_left_out_of_the_macro_checks() -> None:
+    assert {tool for tool, _ in MACROS.values()} == set(await _generators())
+
+
+#: Every text field a macro repeats, with the rest of the input it needs.
+TEXT_FIELDS: list[tuple[str, str, dict[str, Any]]] = [
+    ("generate_vba_extrusion", "sketch_name", {"depth": 10}),
+    ("generate_vba_revolve", "sketch_name", {}),
+    ("generate_vba_revolve", "axis_reference", {}),
+    ("generate_vba_assembly_insert", "component_path", {}),
+    ("generate_vba_assembly_insert", "component_file", {}),
+    ("generate_vba_assembly_insert", "assembly_file", {"component_path": "p.sldprt"}),
+    ("generate_vba_drawing_views", "model_path", {}),
+    ("generate_vba_drawing_views", "drawing_file", {"model_path": "p.sldprt"}),
+    ("generate_vba_batch_export", "source_folder", {"target_folder": "out"}),
+    ("generate_vba_batch_export", "source_directory", {"target_folder": "out"}),
+    ("generate_vba_batch_export", "target_folder", {"source_folder": "in"}),
+    (
+        "generate_vba_batch_export",
+        "file_pattern",
+        {"source_folder": "in", "target_folder": "out"},
+    ),
+    (
+        "generate_vba_batch_export",
+        "exclude_list",
+        {"source_folder": "in", "target_folder": "out"},
+    ),
+    ("generate_vba_assembly_mates", "component1", {}),
+    ("generate_vba_assembly_mates", "component2", {}),
+    ("generate_vba_file_operations", "property_name", {}),
+    ("generate_vba_file_operations", "property_value", {}),
+    ("generate_vba_file_operations", "target_folder", {"operation": "pack_and_go"}),
+    ("generate_vba_code", "operation_description", {}),
+    ("generate_vba_code", "target_document", {}),
+    ("generate_vba_code", "parameters", {}),
+]
+
+
+def _as_field(field: str, text: str) -> Any:
+    """``text`` in the shape ``field`` takes."""
+    if field == "exclude_list":
+        return [text]
+    return {text: text} if field == "parameters" else text
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("tool", "field", "rest"), TEXT_FIELDS)
+async def test_a_quote_in_the_input_stays_text(
+    tool: str, field: str, rest: dict[str, Any]
+) -> None:
+    text = '3/4" pipe " & Kill("x") & "'
+
+    code = await _macro(tool, {**rest, field: _as_field(field, text)})
+
+    assert _problems(code) == []
+    assert '"3/4"" pipe "" & Kill(""x"") & """' in code
+    assert "Kill(" not in "\n".join(_statements(code))
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("tool", "field", "rest"), TEXT_FIELDS)
+async def test_a_line_break_in_the_input_is_refused(
+    tool: str, field: str, rest: dict[str, Any]
+) -> None:
+    for line_break in ("\n", "\r", "\u2028"):
+        text = f'a{line_break}Kill "x"'
+        result = await _generate(tool, {**rest, field: _as_field(field, text)})
+
+        assert result["status"] == "error"
+        assert result["error_type"] == "invalid_input"
+        assert "line break" in result["message"]
+
+
+@pytest.mark.asyncio
+async def test_text_too_long_for_one_line_is_refused() -> None:
+    longest = "a" * 898
+    code = await _macro("generate_vba_revolve", {"axis_reference": longest})
+    both = await _macro(
+        "generate_vba_file_operations",
+        {"property_name": longest, "property_value": longest},
+    )
+    refused = await _generate("generate_vba_revolve", {"axis_reference": longest + "a"})
+
+    assert _problems(code) == _problems(both) == []
+    assert refused["error_type"] == "invalid_input"
+    assert "too long" in refused["message"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("name", "expected"),
+    [
+        ("3 holes!", "Sub Macro_3_holes_Template()"),
+        ('x()\nKill "y"', "Sub x_Kill_y_Template()"),
+        ("Plate", "Sub PlateTemplate()"),
+        ("板", "Sub Template()"),
+    ],
+)
+async def test_a_template_name_becomes_a_valid_sub_name(
+    name: str, expected: str
+) -> None:
+    code = await _macro(
+        "generate_vba_macro_recorder",
+        {"operation": "create_template", "macro_name": name},
+    )
+
+    assert code.splitlines()[0] == expected
+
+
+def _call(code: str, method: str) -> list[str]:
+    """The arguments the macro passes to ``method``."""
+    (statement,) = [text for text in _statements(code) if f".{method}(" in text]
+    return _arguments(statement, method)
+
+
+@pytest.mark.asyncio
+async def test_extrusion_options_reach_the_call() -> None:
+    plain = _call(
+        await _macro(
+            "generate_vba_extrusion",
+            {"depth": 25, "direction": "reverse", "end_condition": "ThroughAll"},
+        ),
+        "FeatureExtrusion3",
+    )
+    # Sd, Flip, Dir, T1, T2, D1, D2, Dchk1, Dchk2
+    assert plain[:9] == [
+        "True", "False", "True", "1", "0", "0.025", "0.0", "False", "False",
+    ]  # fmt: skip
+
+    draft = _call(
+        await _macro(
+            "generate_vba_extrusion",
+            {
+                "depth": 10,
+                "both_directions": True,
+                "depth2": 5,
+                "draft_angle": 180,
+                "draft_outward": False,
+                "feature_scope": "Selected bodies",
+            },
+        ),
+        "FeatureExtrusion3",
+    )
+    assert draft[0] == "False"
+    assert draft[5:9] == ["0.01", "0.005", "True", "True"]
+    assert draft[9:11] == ["True", "True"]  # inward
+    assert draft[11:13] == ["3.141592653589793"] * 2
+    assert draft[18] == "True"  # UseFeatScope
+
+    thin = _call(
+        await _macro(
+            "generate_vba_extrusion",
+            {
+                "depth": 10,
+                "thin_feature": True,
+                "thin_thickness1": 2,
+                "thin_thickness2": 3,
+                "thin_type": "TwoDirection",
+                "cap_ends": True,
+                "cap_thickness": 4,
+            },
+        ),
+        "FeatureExtrusionThin2",
+    )
+    # Thk1, Thk2, EndThk, RevThinDir, CapEnds
+    assert thin[18:23] == ["0.002", "0.003", "0.004", "3", "1"]
+
+
+@pytest.mark.asyncio
+async def test_the_named_sketch_and_axis_are_selected() -> None:
+    code = await _macro(
+        "generate_vba_revolve", {"sketch_name": "Sketch7", "axis_reference": "Axis2"}
+    )
+
+    assert 'SelectByID2("Sketch7", "SKETCH", 0, 0, 0, False, 0, Nothing, 0)' in code
+    assert 'SelectByID2("Axis2", "AXIS", 0, 0, 0, True, 16, Nothing, 0)' in code
+    # Nothing is selected without a name: the macro uses the current selection.
+    assert "SelectByID2" not in await _macro("generate_vba_revolve", {})
+
+
+@pytest.mark.asyncio
+async def test_revolve_angles_reach_the_call() -> None:
+    both = _call(
+        await _macro(
+            "generate_vba_revolve",
+            {"angle": 180, "both_directions": True, "angle2": 90},
+        ),
+        "FeatureRevolve2",
+    )
+    assert both[0] == "False"
+    assert both[8:10] == ["3.141592653589793", "1.5707963267948966"]
+
+
+@pytest.mark.asyncio
+async def test_insert_loads_the_component_first() -> None:
+    code = await _macro(
+        "generate_vba_assembly_insert",
+        {"component_file": "C:\\sub.SLDASM", "insertion_point": [10, -20, 5]},
+    )
+
+    assert code.index("OpenDoc6") < code.index("AddComponent5")
+    assert 'OpenDoc6("C:\\sub.SLDASM", 2,' in code
+    assert _call(code, "AddComponent5")[-3:] == ["0.01", "-0.02", "0.005"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("scale", "expected"),
+    [
+        ({"view_scale": "1:2"}, ("1.0", "2.0")),
+        ({"scale": 0.5}, ("0.5", "1.0")),
+        ({"view_scale": "3", "scale": 0.5}, ("3.0", "1.0")),
+    ],
+)
+async def test_the_view_scale_is_used(
+    scale: dict[str, Any], expected: tuple[str, str]
+) -> None:
+    code = await _macro(
+        "generate_vba_drawing_views", {"model_path": "p.sldprt", **scale}
+    )
+
+    assert f"viewScale(0) = {expected[0]}\nviewScale(1) = {expected[1]}" in code
+    # SolidWorks ignores ScaleRatio while the view follows the sheet's scale.
+    assert (
+        code.count("swView.UseSheetScale = False\nswView.ScaleRatio = viewScale") == 3
+    )
+
+
+@pytest.mark.asyncio
+async def test_batch_export_options_reach_the_macro() -> None:
+    folders = {"source_folder": "C:\\in", "target_folder": "C:\\out"}
+    code = await _macro(
+        "generate_vba_batch_export",
+        {**folders, "export_format": "IGES", "exclude_list": ["Old.sldprt"]},
+    )
+    flat = await _macro("generate_vba_batch_export", {**folders, "recursive": False})
+
+    assert '& ".igs")' in code
+    assert 'If LCase(fileName) = LCase("Old.sldprt") Then IsWanted = False' in code
+    assert "    ExportFolder subFolder" in code
+    assert "    ExportFolder subFolder" not in flat
+    # An existing file is never replaced, and the counts come from the files made.
+    assert "fso.FileExists(exportPath) Then\n    skippedCount" in code
+    assert "If saveError = 0 And fso.FileExists(exportPath) Then" in code
+
+
+@pytest.mark.asyncio
+async def test_the_mate_keeps_the_selection_it_needs() -> None:
+    code = await _macro(
+        "generate_vba_assembly_mates", {"mate_type": "distance", "distance": 12}
+    )
+    call = _call(code, "AddMate5")
+
+    assert call[0] == "5"
+    assert call[3:6] == ["0.012"] * 3
+    assert "ClearSelection2" not in code[: code.index("AddMate5")]
+    assert "mateError <> 1" in code
+
+
+@pytest.mark.asyncio
+async def test_shell_and_fillet_report_only_a_feature_that_was_made() -> None:
+    for operation in ("shell", "fillet"):
+        code = await _macro("generate_vba_part_modeling", {"operation": operation})
+        assert "GetFeatureCount(True) > featuresBefore" in code
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("tool", "arguments", "named"),
+    [
+        ("extrusion", {"depth": 1, "end_condition": "UpToVertex"}, "end_condition"),
+        (
+            "extrusion",
+            {"depth": 1, "end_condition_reference": "F"},
+            "end_condition_ref",
+        ),
+        ("extrusion", {"depth": 1, "offset_parameters": {"d": 1}}, "offset_parameters"),
+        ("extrusion", {"depth": 1, "start_condition": "Offset"}, "start_condition"),
+        ("extrusion", {"depth": 1, "assembly_feature_scope": "All"}, "assembly_feat"),
+        (
+            "extrusion",
+            {"depth": 1, "custom_properties": {"a": "b"}},
+            "`set_custom_property`",
+        ),
+        ("extrusion", {"depth": 1, "advanced_options": {"a": 1}}, "advanced_options"),
+        ("extrusion", {"depth": 1, "direction": "sideways"}, "direction"),
+        (
+            "extrusion",
+            {"depth": 1, "end_condition": "MidPlane", "both_directions": True},
+            "MidPlane already goes both ways",
+        ),
+        ("extrusion", {"depth": float("inf")}, "not a finite number"),
+        ("assembly_insert", {}, "component_path"),
+        (
+            "assembly_insert",
+            {"component_path": "p", "rotation": [0, 0, 90]},
+            "`insert_component`",
+        ),
+        (
+            "assembly_insert",
+            {"component_path": "p", "insertion_point": [1]},
+            "[x, y, z]",
+        ),
+        (
+            "assembly_insert",
+            {"component_path": "p", "operation_type": "delete"},
+            "insert",
+        ),
+        ("drawing_views", {}, "model_path"),
+        (
+            "drawing_views",
+            {"model_path": "p", "sheet_format": "A3"},
+            "`update_sheet_format`",
+        ),
+        (
+            "drawing_views",
+            {"model_path": "p", "advanced_options": {"a": 1}},
+            "`create_drawing_view`",
+        ),
+        ("drawing_views", {"model_path": "p", "view_layout": "iso"}, "view_layout"),
+        (
+            "drawing_views",
+            {"model_path": "p", "view_scale": "0:1"},
+            "greater than zero",
+        ),
+        ("batch_export", {"target_folder": "out"}, "source_folder"),
+        ("batch_export", {"source_folder": "in"}, "target_folder"),
+        (
+            "batch_export",
+            {"source_folder": "in", "source_directory": "x", "target_folder": "out"},
+            "names another one",
+        ),
+        (
+            "batch_export",
+            {"source_folder": "in", "target_folder": "out", "export_format": "docx"},
+            "export_format",
+        ),
+        ("assembly_mates", {"mate_type": "gear"}, "mate_type"),
+        ("assembly_mates", {"mate_type": "parallel", "distance": 5}, "distance"),
+        ("part_modeling", {"thickness": "2 mm"}, "not a number"),
+        ("drawing_dimensions", {"dimension_type": "ordinate"}, "dimension_type"),
+        ("drawing_dimensions", {"precision": 9}, "0 to 8"),
+        ("drawing_dimensions", {"precision": 1.5}, "0 to 8"),
+    ],
+)
+async def test_what_a_macro_cannot_do_is_refused(
+    tool: str, arguments: dict[str, Any], named: str
+) -> None:
+    result = await _generate(f"generate_vba_{tool}", arguments)
+
+    assert result["status"] == "error"
+    assert result["error_type"] == "invalid_input"
+    assert named in result["message"]
+
+
+@pytest.mark.asyncio
+async def test_a_generated_macro_says_it_was_not_compiled_yet() -> None:
+    result = await _generate("generate_vba_extrusion", {"depth": 10})
+
+    assert "not yet been compiled" in result["warning"]

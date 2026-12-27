@@ -4,7 +4,7 @@ Create and edit 2-D technical drawings: add sheets and projected/section/detail/
 
 > **Prerequisite:** An active SolidWorks Drawing (.slddrw) document.
 
-**Total tools in this category: 38**
+**Total tools in this category: 43**
 
 ---
 
@@ -22,7 +22,7 @@ Place one named view of a part or assembly on the active drawing sheet.
 | `view_type` | `str` | ✅ | `` | Type of view (orthographic, isometric, section, detail) |
 | `position_x` | `float` | — | `100.0` | X position in drawing (mm) |
 | `position_y` | `float` | — | `200.0` | Y position in drawing (mm) |
-| `scale` | `float` | — | `1.0` | View scale factor |
+| `scale` | `float` | — | the sheet's | View scale factor |
 | `orientation` | `str` | — | — | View orientation (front, top, right, isometric, ...); left out, `view_type` is used when it names one (e.g. `isometric`), else front |
 
 **Sample call:**
@@ -76,6 +76,82 @@ the view shows it. Works on Hole Wizard and plain cut holes.
 
 ---
 
+### `add_gtol`
+
+Add a GD&T feature control frame to the active drawing, e.g. position Ø0.2 (M) to A|B|C.
+
+Attach it to a drawing dimension (`dimension_view` + `dimension_name`; the frame sits under the dimension's text, the usual place for a hole's position tolerance), or place it at `x_mm`/`y_mm` with an optional leader to the edge at `attach_x_mm`/`attach_y_mm`. Add the datums it refers to with `add_datum_tag`.
+
+**Prerequisite:** Active drawing
+
+**Parameters:**
+
+| Parameter | Type | Required | Default | Description |
+|-----------|------|----------|---------|-------------|
+| `characteristic` | `str` | ✅ |  | Geometric characteristic (`position`, `flatness`, `perpendicularity`, `parallelism`, `profile_surface`, `concentricity`) |
+| `tolerance` | `float` | ✅ |  | Tolerance value, e.g. 0.2 |
+| `diameter_zone` | `bool` | — | `False` | Cylindrical zone: Ø before the tolerance |
+| `material_condition` | `str` | — | `none` | Material condition modifier (`none`, `mmc`, `lmc`) |
+| `datums` | `list[str]` | — | — | Datum letters, primary first |
+| `x_mm` | `float` | — | `0.0` | Frame X on the sheet (mm); not used when on a dimension |
+| `y_mm` | `float` | — | `0.0` | Frame Y on the sheet (mm); not used when on a dimension |
+| `attach_x_mm` | `float?` | — | `None` | X of a point on the edge the leader points to |
+| `attach_y_mm` | `float?` | — | `None` | Y of a point on the edge the leader points to |
+| `dimension_view` | `str?` | — | `None` | View holding the dimension to attach to |
+| `dimension_name` | `str?` | — | `None` | Model dimension to attach to, e.g. 'D3@Sketch1' (see list_model_dimensions); the frame sits under its text |
+
+**Sample call:**
+
+```json
+{
+  "characteristic": "position",
+  "tolerance": 0.2,
+  "diameter_zone": true,
+  "material_condition": "mmc",
+  "datums": [
+    "A",
+    "B",
+    "C"
+  ],
+  "dimension_view": "Drawing View1",
+  "dimension_name": "D1@Sketch2"
+}
+```
+
+---
+
+### `add_datum_tag`
+
+Add a datum feature symbol (A, B, C, ...) on an edge of the active drawing.
+
+Use it to mark the datums a feature control frame from `add_gtol` refers to.
+
+**Prerequisite:** Active drawing with an edge at the attach point
+
+**Parameters:**
+
+| Parameter | Type | Required | Default | Description |
+|-----------|------|----------|---------|-------------|
+| `label` | `str` | ✅ |  | Datum letter, e.g. 'A' |
+| `attach_x_mm` | `float` | ✅ |  | X of a point on the edge it marks (mm) |
+| `attach_y_mm` | `float` | ✅ |  | Y of a point on the edge it marks (mm) |
+| `x_mm` | `float` | ✅ |  | Tag X on the sheet (mm) |
+| `y_mm` | `float` | ✅ |  | Tag Y on the sheet (mm) |
+
+**Sample call:**
+
+```json
+{
+  "label": "A",
+  "attach_x_mm": 120.0,
+  "attach_y_mm": 80.0,
+  "x_mm": 135.0,
+  "y_mm": 65.0
+}
+```
+
+---
+
 ### `add_note`
 
 Place a text note on the active drawing sheet at a position in millimetres.
@@ -89,8 +165,7 @@ Place a text note on the active drawing sheet at a position in millimetres.
 | `text` | `str` | ✅ | `` | Note text content |
 | `position_x` | `float` | ✅ | `` | X position for note |
 | `position_y` | `float` | ✅ | `` | Y position for note |
-| `font_size` | `float` | — | `12.0` | Font size in points |
-| `leader_attachment` | `str?` | — | `None` | Entity to attach leader line to |
+| `font_size` | `float` | — | the document's | Font size in points |
 
 **Sample call:**
 
@@ -544,7 +619,6 @@ Add an annotation (a note, balloon or surface-finish symbol) to the active drawi
 | `position_y` | `float?` | — | `None` | Y position for annotation |
 | `position` | `List[float]?` | — | `None` | Annotation position |
 | `font_size` | `float` | — | `12.0` | Font size in points |
-| `leader_attachment` | `str?` | — | `None` | Entity to attach leader line to |
 | `drawn_by` | `str` | — | `` | Drawn by field |
 | `checked_by` | `str` | — | `` | Checked by field |
 | `approved_by` | `str` | — | `` | Approved by field |

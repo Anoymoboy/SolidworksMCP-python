@@ -9,7 +9,6 @@ from solidworks_mcp.adapters.mock_adapter import MockSolidWorksAdapter
 from solidworks_mcp.config import (
     AdapterType,
     DeploymentMode,
-    SecurityLevel,
     SolidWorksMCPConfig,
 )
 from solidworks_mcp.tools.automation import (
@@ -267,7 +266,6 @@ def _make_config():
 
     return SolidWorksMCPConfig(
         deployment_mode=DeploymentMode.LOCAL,
-        security_level=SecurityLevel.MINIMAL,
         adapter_type=AdapterType.MOCK,
         mock_solidworks=True,
     )
@@ -303,3 +301,28 @@ class TestAutomationExceptionPaths:
             BatchProcessInput(source_directory="/tmp", operation_type="rebuild")
         )
         assert result["status"] == "error"
+
+
+@pytest.mark.asyncio
+async def test_the_vba_skeleton_has_a_valid_name_and_promises_nothing(
+    mcp_server, mock_config
+) -> None:
+    await register_automation_tools(mcp_server, object(), mock_config)
+    (tool,) = [
+        t.fn for t in await mcp_server.list_tools() if t.name == "generate_vba_code"
+    ]
+
+    result = await tool(
+        input_data={
+            "operation_description": "3-hole plate, 10mm",
+            "parameters": {"depth": 25},
+        }
+    )
+    code = result["vba_code"]["code"]
+
+    assert "Sub Macro_3_hole_plate_10mm()" in code
+    assert '\' "depth" =\n\'     "25"' in code
+    # The skeleton does nothing, so it must not report success, and an error
+    # must end it rather than resume after the failing line.
+    assert "completed successfully" not in code
+    assert "Resume Next" not in code

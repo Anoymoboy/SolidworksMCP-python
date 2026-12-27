@@ -88,10 +88,14 @@ async def _ok(call: Any, args: dict[str, Any] | None = None, label: str = "") ->
 
 
 @pytest.mark.asyncio
-async def test_axial_bar_force_pressure_and_errors(scratch):
+async def test_axial_bar_force_pressure_and_errors(scratch, tmp_path):
     adapter = scratch.adapter
     tools = await _tools(adapter)
     fixed_end, free_end = await _bar(adapter, tools)
+    # Two studies of an unsaved part can stop SOLIDWORKS (COM pitfall #111).
+    path = str(tmp_path / "axial_bar.sldprt")
+    scratch.written_files.append(path)
+    assert (await adapter.save_file(path)).is_success
 
     await _ok(tools["create_study"], {"name": "Axial"})
     material = await _ok(

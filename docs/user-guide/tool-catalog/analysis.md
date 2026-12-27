@@ -111,7 +111,7 @@ Find where the components of the active assembly overlap (Tools > Interference D
 | `assembly_path` | `str?` | — | `None` | Assembly path alias |
 | `check_all_components` | `bool` | — | `False` | Check all components alias |
 | `include_hidden` | `bool` | — | `False` | Include hidden components |
-| `components` | `List[str]` | ✅ | `` | List of component names to check for interference |
+| `components` | `List[str]` | — | — | List of component names to check for interference |
 | `tolerance` | `float` | — | `0.001` | Interference detection tolerance in mm |
 | `min_volume_mm3` | `float` | — | `0` | Leave out smaller overlaps; they are counted in `below_min_volume` |
 

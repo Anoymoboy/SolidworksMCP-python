@@ -254,14 +254,14 @@ def model_entities(adapter: Any) -> list[tuple[str, Any, Any]]:
 
 
 def _results_or_error(sess: Any, target: Any) -> Any:
-    """The study's results, refusing a modal study or one without results."""
-    from .simulation_modes import MODAL_TYPES, study_kind
+    """The study's results, refusing any but a static study with results."""
+    from .simulation_modes import study_kind
 
     kind = study_kind(sess, target)
-    if kind in MODAL_TYPES:
+    if kind != "static":
         raise ValueError(
             f"Study {target.Name!r} is a {kind} study; probe_study_results reads "
-            "a static study's displacement and stress."
+            "a static study's displacement and stress. Use get_study_results."
         )
     results = sess._try(lambda: target.Results)
     if results is None:
@@ -314,7 +314,9 @@ def probe_points(
 
     Raises:
         LookupError: For a point off the model or an unknown component.
-        ValueError: For a modal study, or items that do not fit the document.
+        RuntimeError: When SOLIDWORKS gives no value at all for a point.
+        ValueError: For a study that is not static, or items that do not fit
+            the document.
     """
     from .simulation_assembly import check_items_for_document, is_assembly
 
@@ -375,16 +377,16 @@ def probe_points(
     for _item, key, _found in picked:
         if key not in values:
             values[key] = _results_for(sess, results, handles[key])
-    return [
-        probe_entry(
-            item,
-            node,
-            at,
-            distance,
-            {key: values[label][key].get(node) for key in values[label]},
-        )
-        for item, label, (node, at, distance) in picked
-    ]
+    entries = []
+    for item, label, (node, at, distance) in picked:
+        read = {key: values[label][key].get(node) for key in values[label]}
+        if all(value is None for value in read.values()):
+            raise RuntimeError(
+                f"SOLIDWORKS gave no displacement or stress at point {item!r} "
+                f"(node {node}); run the study again with run_study."
+            )
+        entries.append(probe_entry(item, node, at, distance, read))
+    return entries
 
 
 def read_component_stress(

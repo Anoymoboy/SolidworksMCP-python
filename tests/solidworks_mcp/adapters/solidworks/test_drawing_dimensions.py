@@ -8,6 +8,7 @@ adds baseline dimensions; ``AddHoleCallout2`` reads ``<MOD-DIAM>`` and " THRU".
 
 from __future__ import annotations
 
+import math
 from typing import Any
 
 import pytest
@@ -136,12 +137,22 @@ HOLE = _Circle()
 
 
 class _Dim:
-    def __init__(self, value: float, name: str) -> None:
+    """``Value`` in document units (``unit_mm`` each), ``SystemValue`` in m or rad."""
+
+    def __init__(self, value: float, name: str, angle: bool = False) -> None:
         self.Value = value
+        self.unit_mm = 1.0
+        self.angle = angle
         self.FullName = name
         self.DrivenState = 1
         self.codes = [0, 0]
         self.status = 0
+
+    @property
+    def SystemValue(self) -> float:  # noqa: N802
+        if self.angle:
+            return math.radians(self.Value)
+        return self.Value * self.unit_mm / 1000.0
 
     def GetArcEndCondition(self, index: int) -> int:  # noqa: N802
         return self.codes[index - 1]
@@ -157,7 +168,7 @@ class _Display:
         self, kind: int, value: float, name: str, prefix: str = "", suffix: str = ""
     ) -> None:
         self.Type2 = kind
-        self._dim = _Dim(value, name)
+        self._dim = _Dim(value, name, kind == 3)
         self._text = {1: prefix, 2: suffix}
 
     def GetDimension2(self, index: int) -> Any:  # noqa: N802
@@ -416,6 +427,27 @@ async def test_analyze_dimensions(drawing: _DimMixin) -> None:
     assert result.data["count"] == 1
     assert result.data["per_view"] == {"Drawing View1": 1, "Drawing View2": 0}
     assert result.data["dimensions"][0]["text"] == "⌀10"
+
+
+@pytest.mark.asyncio
+async def test_an_inch_drawing_still_reports_mm_and_degrees(
+    drawing: _DimMixin,
+) -> None:
+    width = _Display(2, 60 / 25.4, "RD1@Drawing View1@D.Drawing")
+    width._dim.unit_mm = 25.4
+    angle = _Display(3, 30.0, "RD2@Drawing View1@D.Drawing")
+    drawing.currentModel.dims["Drawing View1"] = [width, angle]
+
+    result = await drawing.analyze_drawing_dimensions()
+
+    read = [(d["value"], d["units"], d["text"]) for d in result.data["dimensions"]]
+    assert read == [(60.0, "mm", "2.3622"), (30.0, "deg", "30")]
+
+
+def test_a_dimension_without_a_value_reads_none(drawing: _DimMixin) -> None:
+    raw = dd.read_dimension(drawing, object())
+
+    assert (raw["value"], raw["shown"]) == (None, None)
 
 
 @pytest.mark.asyncio

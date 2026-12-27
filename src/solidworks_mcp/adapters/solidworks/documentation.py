@@ -11,6 +11,7 @@ via ``pythoncom.LoadTypeLib``), not from memory. Live behaviour is covered by
 
 from __future__ import annotations
 
+import ntpath
 import os
 from typing import TYPE_CHECKING, Any, cast
 
@@ -19,6 +20,7 @@ from defusedxml import DefusedXmlException
 
 from ..base import AdapterResult, AdapterResultStatus
 from . import dimension_layout as _layout
+from .configurations import DIMENSION_TYPES, dimension_units
 from .features import _null_callout, _parse_edge_spec, _select_edge_by_coord
 from .io import (
     _as_com,
@@ -28,6 +30,7 @@ from .io import (
     _sw_type_info,
     _view_names,
 )
+from .session_tools import clear_model_selection
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -380,6 +383,12 @@ def _read_material(part: Any, configuration: str | None) -> tuple[str, str]:
     return name, library or (stored if isinstance(stored, str) else "")
 
 
+def _library_stem(library: str) -> str:
+    """A material library's bare name: no folder, no ``.sldmat``, case ignored."""
+    name = ntpath.basename(library.strip()).casefold()
+    return name.removesuffix(".sldmat")
+
+
 def feature_names(features: list[str] | None) -> set[str]:
     """Case-insensitive owner names for a model dimension import."""
     if features is None:
@@ -511,6 +520,8 @@ class SolidWorksDocumentationMixin:
         currentModel: Any
         swApp: Any
 
+        def is_connected(self) -> bool: ...
+
         def _handle_com_operation(
             self, operation_name: str, operation: Callable[..., Any], *args: Any
         ) -> AdapterResult[Any]: ...
@@ -572,8 +583,9 @@ class SolidWorksDocumentationMixin:
 
         Returns:
             AdapterResult[list[dict[str, Any]]]: ``full_name``, ``feature``,
-            ``value`` (document units), ``system_value`` (metres / radians)
-            and ``read_only`` per dimension.
+            ``value`` (document units), ``system_value`` (metres / radians),
+            ``type`` (``length``, ``angle`` or ``count``) and ``read_only`` per
+            dimension.
         """
         guard = self._require_doc_type({1, 2}, "list_model_dimensions")
         if guard is not None:
@@ -625,6 +637,9 @@ class SolidWorksDocumentationMixin:
                                     "system_value": self._attempt(
                                         lambda d=dim: d.SystemValue, default=None
                                     ),
+                                    "type": DIMENSION_TYPES[
+                                        dimension_units(self, dim)[0]
+                                    ],
                                     "read_only": bool(
                                         self._attempt(
                                             lambda d=dim: d.ReadOnly, default=False
@@ -810,6 +825,9 @@ class SolidWorksDocumentationMixin:
 
         def _set() -> dict[str, Any]:
             part = _sw_type_info.flagged(self.currentModel, "IPartDoc")
+            # With a body still selected (get_body_mass_properties leaves one),
+            # SolidWorks ignores the first assignment (pitfall #142).
+            self._attempt(lambda: clear_model_selection(self.currentModel))
             # It can raise "The server threw an exception" and still apply
             # (pitfall #105): the read-back below decides.
             self._attempt(
@@ -819,7 +837,7 @@ class SolidWorksDocumentationMixin:
                 default=None,
             )
             self._attempt(lambda: self.currentModel.EditRebuild3(), default=None)
-            applied, _library = _read_material(part, configuration)
+            applied, stored = _read_material(part, configuration)
             if applied.lower() != material_name.lower():
                 # SolidWorks ignores a name its library does not hold.
                 raise LookupError(
@@ -827,9 +845,17 @@ class SolidWorksDocumentationMixin:
                     f"part still reports {applied or 'no material'}. Use "
                     "list_available_materials for the exact name and library."
                 )
+            if stored and _library_stem(stored) != _library_stem(library):
+                # SolidWorks ignored it: the name was already there, from
+                # another library.
+                raise LookupError(
+                    f"Material {material_name!r} not found in {library!r}; the "
+                    f"part has the one from {stored!r}. Use "
+                    "list_available_materials for the exact name and library."
+                )
             return {
                 "material": applied,
-                "database": library,
+                "database": stored or library,
                 "configuration": configuration,
             }
 
@@ -861,6 +887,7 @@ class SolidWorksDocumentationMixin:
         def _remove() -> dict[str, Any]:
             part = _sw_type_info.flagged(self.currentModel, "IPartDoc")
             had, _library = _read_material(part, configuration)
+            self._attempt(lambda: clear_model_selection(self.currentModel))
             self._attempt(
                 lambda: part.SetMaterialPropertyName2(configuration or "", "", ""),
                 default=None,
@@ -902,11 +929,11 @@ class SolidWorksDocumentationMixin:
             read and the ``total`` before filtering, so an empty search can be
             told apart from an unexpected library location.
         """
-        app = getattr(self, "swApp", None)
-        if app is None:
+        if not self.is_connected():
             return AdapterResult(
                 status=AdapterResultStatus.ERROR, error="Not connected to SolidWorks"
             )
+        app = self.swApp
         needle = (search or "").strip().lower()
         searched: dict[str, Any] = {}
 

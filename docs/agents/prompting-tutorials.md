@@ -21,7 +21,7 @@ Every part creation follows the same six-step pipeline regardless of shape compl
 
 ### 2. Use the correct plane names
 
-SolidWorks default planes are exactly: `"Front"`, `"Top"`, `"Right"`. Any variation (`"XY"`, `"front"`) will fail.
+The default planes are `"Front"` (XY), `"Top"` (XZ) and `"Right"` (YZ), in any capitalisation; `"XY"` or `"Front Plane"` works too. For another plane give its exact name in the feature tree (`"Plane1"`). A name that matches no plane is an error that lists the part's planes; the sketch is never opened on a different one.
 
 ![Reference planes coordinate diagram](../assets/images/sketch-plane-coords.svg)
 
@@ -240,12 +240,12 @@ Name "Mounting Plate".
   {"tool": "add_circle",     "args": {"center_x": -32.0, "center_y":  22.0, "radius": 3.0}},
   {"tool": "add_circle",     "args": {"center_x":  32.0, "center_y":  22.0, "radius": 3.0}},
   {"tool": "exit_sketch",    "args": {}},
-  {"tool": "create_extrusion","args": {"sketch_name": "Sketch2", "depth": 15.0, "direction": "cut"}}
+  {"tool": "create_cut_extrude","args": {"sketch_name": "Sketch2", "depth": 15.0}}
 ]
 ```
 
-!!! note "Counterbore not yet supported directly"
-    `create_extrusion` with `direction=cut` creates a blind cut. For a true counterbore hole (two-step), run two separate cut extrusions or use `generate_vba_part_modeling`.
+!!! note "This cuts the through bores only"
+    `create_cut_extrude` removes material; `create_extrusion` only adds it. For the counterbores, repeat the last four steps with Ø10 circles and a depth of 5, or drill both steps at once with `add_hole` and `hole_type="counterbore"`.
 
 ---
 
@@ -303,7 +303,7 @@ Name "Bolt Circle Disc".
   {"tool": "add_circle",     "args": {"center_x": 0.0, "center_y": 30.0, "radius": 4.0}},
   {"tool": "sketch_circular_pattern","args": {"entity": "Arc1", "count": 6, "angle": 60.0, "center_x": 0.0, "center_y": 0.0}},
   {"tool": "exit_sketch",    "args": {}},
-  {"tool": "create_extrusion","args": {"sketch_name": "Sketch2", "depth": 10.0, "direction": "cut"}}
+  {"tool": "create_cut_extrude","args": {"sketch_name": "Sketch2", "depth": 10.0}}
 ]
 ```
 

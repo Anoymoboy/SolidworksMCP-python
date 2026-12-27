@@ -11,8 +11,18 @@ from typing import Any, cast
 
 from .. import sw_type_info as _sw_type_info
 from ..base import AdapterResult, AdapterResultStatus, MassProperties, SolidWorksModel
+from .com_utils import flag, open_name
+from .component_mass import pick, within
+from .configurations import (
+    check_value,
+    dimension_units,
+    not_set_message,
+    read_value,
+    same_value,
+)
 from .dialog_watch import solidworks_dialogs
 from .face_selection import mate_entity_label
+from .output_files import checked_extension, replacing, save_error, stamp
 from .session_tools import clear_model_selection, process_memory
 
 try:
@@ -84,6 +94,44 @@ def view_orientation(data: dict[str, Any]) -> str:
 
 #: Points to millimetres. Note schemas express text height in points.
 _POINTS_TO_MM = 25.4 / 72.0
+# How far a text height may read back from the points asked for.
+_POINTS_TOLERANCE = 0.25
+
+
+def _text_format(adapter: Any, annotation: Any) -> Any:
+    """An annotation's ``ITextFormat``, or ``None``."""
+    raw = adapter._attempt(
+        lambda: _sw_type_info.flagged(annotation, "IAnnotation").GetTextFormat(0),
+        default=None,
+    )
+    return None if raw is None else _as_com(adapter, raw, "ITextFormat")
+
+
+def _text_points(adapter: Any, annotation: Any) -> float | None:
+    """An annotation's text height in points, or ``None`` when it can't be read."""
+    height = adapter._attempt(
+        lambda: float(_text_format(adapter, annotation).CharHeight), default=None
+    )
+    return None if height is None else round(height * 1000.0 / _POINTS_TO_MM, 2)
+
+
+def _set_text_points(adapter: Any, annotation: Any, points: float) -> None:
+    """Give an annotation its own text height; the caller reads it back.
+
+    ``IAnnotation.SetTextFormat`` takes a whole ``ITextFormat``, not a height,
+    so the current one is changed and handed back.
+    """
+    text_format = _text_format(adapter, annotation)
+    if text_format is None:
+        return
+    adapter._attempt(
+        lambda: setattr(text_format, "CharHeight", points * _POINTS_TO_MM / 1000.0)
+    )
+    adapter._attempt(
+        lambda: _sw_type_info.flagged(annotation, "IAnnotation").SetTextFormat(
+            0, False, text_format
+        )
+    )
 
 
 def _close_other_document_at(adapter: Any, path: str) -> None:
@@ -92,6 +140,9 @@ def _close_other_document_at(adapter: Any, path: str) -> None:
     SaveAs3 cannot write over a file another open document holds. That
     document is found by its full path (``GetOpenDocumentByName``), never by
     file name alone: an unsaved document can carry the same title.
+
+    Raises:
+        Exception: That document has unsaved changes, which closing would lose.
     """
     app = adapter.swApp
     if not app:
@@ -106,9 +157,54 @@ def _close_other_document_at(adapter: Any, path: str) -> None:
         os.path.abspath(str(other_path))
     ) != os.path.normcase(path):
         return
-    title = adapter._attempt(lambda: adapter._get_attr_or_call(other, "GetTitle"))
-    if title:
-        adapter._attempt(lambda: app.CloseDoc(str(title)))
+    if adapter._attempt(lambda: adapter._get_attr_or_call(other, "GetSaveFlag")):
+        raise Exception(
+            f"Failed to save as: {path} is open in SolidWorks with unsaved changes. "
+            "Save or close that document first (activate_document, then save_file "
+            "or close_model)."
+        )
+    adapter._attempt(lambda: app.CloseDoc(str(other_path)))
+
+
+def _save_in_place(adapter: Any, model: Any) -> None:
+    """Save ``model`` to its own file, and prove that it was saved.
+
+    SolidWorks' own answer counts first: ``Save3`` true with no error bits.
+    Late binding has given odd values for a good save, so without that answer
+    a document with nothing left to save (``GetSaveFlag`` false) or a file
+    whose size or time changed is proof too. That the file exists is not: it
+    did before the save.
+
+    Raises:
+        Exception: The document was never saved, or was not saved now.
+    """
+    from .com_utils import flag
+
+    flag(adapter, model, "GetPathName", "Save3", "GetSaveFlag")
+    path = adapter._attempt(lambda: adapter._get_attr_or_call(model, "GetPathName"))
+    if path == "":
+        raise Exception(
+            "Failed to save file: this document has never been saved, so it has no "
+            "file yet. Give it one first (save_part, save_assembly or save_as with "
+            "file_path)."
+        )
+    before = stamp(path)
+    errors = _byref_int()
+    saved = adapter._attempt(lambda: model.Save3(1, errors, _byref_int()))
+    if saved is None:
+        adapter._attempt(lambda: adapter._get_attr_or_call(model, "Save"))
+    after = stamp(path)
+    if path and after is None:
+        raise Exception(f"File not written after save: {path}")
+    code = getattr(errors, "value", None) or 0
+    unsaved = adapter._attempt(lambda: adapter._get_attr_or_call(model, "GetSaveFlag"))
+    clean = unsaved is not None and not unsaved
+    if (saved and not code) or clean or after != before:
+        return
+    raise Exception(
+        f"Failed to save file: SolidWorks did not write {path or 'the document'} "
+        f"(Save3 {save_error(code or saved)}); its changes are still unsaved."
+    )
 
 
 def _payload(data: Any) -> dict[str, Any]:
@@ -281,13 +377,10 @@ def _insert_one(
     )
     if not opened:
         raise Exception(f"Could not load '{path}' - OpenDoc6 returned nothing.")
-    title = adapter._attempt(
-        lambda: _sw_type_info.flagged(adapter.currentModel, "IModelDoc2").GetTitle(),
-        default=None,
-    )
-    if title:
+    name = open_name(adapter, adapter.currentModel)
+    if name:
         adapter._attempt(
-            lambda: app.ActivateDoc3(title, False, 0, _byref_int()),
+            lambda: app.ActivateDoc3(name, False, 0, _byref_int()),
             default=None,
         )
 
@@ -754,19 +847,24 @@ def _overlap_box(adapter: Any, interference: Any) -> dict[str, Any]:
     }
 
 
-def _component_pairs(adapter: Any, assembly: Any) -> list[tuple[str, Any]]:
-    """Return an assembly's top-level components as ``(name, dispatch)``.
+def _component_pairs(
+    adapter: Any, assembly: Any, top_level: bool = True
+) -> list[tuple[str, Any]]:
+    """Return an assembly's components as ``(name, dispatch)``.
 
     Args:
         adapter: A connected ``PyWin32Adapter``.
         assembly: The assembly document, flagged for ``IAssemblyDoc``.
+        top_level: Leave out the components inside sub-assemblies.
 
     Returns:
         list[tuple[str, Any]]: Component name and its ``IComponent2``
         dispatch. A component whose dispatch cannot be wrapped is reported
         as ``("<unnamed>", None)`` so callers still see the correct count.
     """
-    components = adapter._attempt(lambda: assembly.GetComponents(True), default=None)
+    components = adapter._attempt(
+        lambda: assembly.GetComponents(top_level), default=None
+    )
     if not isinstance(components, (list, tuple)):
         return []
 
@@ -797,6 +895,35 @@ def _component_names(adapter: Any, assembly: Any) -> list[str]:
         list[str]: Component names, empty when the assembly holds none.
     """
     return [name for name, _ in _component_pairs(adapter, assembly)]
+
+
+def _components_asked_for(adapter: Any, assembly: Any, wanted: list[str]) -> list[str]:
+    """``wanted`` as the assembly names them, at any level (case ignored).
+
+    Raises:
+        LookupError: Naming the unknown ones and the top-level components.
+    """
+    top = _component_names(adapter, assembly)
+    names = top + [n for n, _ in _component_pairs(adapter, assembly, top_level=False)]
+    folded = {name.casefold() for name in names}
+    pick(top, [w for w in wanted if w.casefold() not in folded])
+    return pick(names, wanted)
+
+
+def _incomplete_interferences(
+    count: int, details: list[dict[str, Any]], named: bool
+) -> str | None:
+    """Why the details cannot be filtered without hiding a clash, or ``None``."""
+    unnamed = sum(
+        not item["components"] or "<unnamed>" in item["components"] for item in details
+    )
+    if len(details) >= count and not (named and unnamed):
+        return None
+    return (
+        f"SOLIDWORKS found {count} interference(s) but described only "
+        f"{len(details) - (unnamed if named else 0)} of them, so they cannot be "
+        "filtered. Check again without components and min_volume_mm3."
+    )
 
 
 def _as_com(adapter: Any, obj: Any, interface: str) -> Any:
@@ -1116,6 +1243,55 @@ def _session_documents(app: Any) -> list[Any]:
     ]
 
 
+def _open_document_names(adapter: Any) -> set[str] | None:
+    """Paths and titles of the open documents in lower case; None if unreadable."""
+    docs = adapter._attempt(lambda: _session_documents(adapter.swApp), default=None)
+    if docs is None:
+        return None
+    names = {
+        adapter._attempt(lambda d=doc, m=member: adapter._get_attr_or_call(d, m))
+        for doc in docs
+        for member in ("GetPathName", "GetTitle")
+    }
+    return {str(name).lower() for name in names if name}
+
+
+def _close_save_body_leftovers(
+    adapter: Any, part: Any, target: str, before: set[str] | None
+) -> None:
+    """Close what ``CreateSaveBodyFeature`` left open and go back to ``part``.
+
+    It opens the part it wrote and, whatever assembly name it is given, a new
+    assembly that becomes the active document (COM pitfall #145). Only those
+    two are closed, and only when ``before`` shows they were not open already.
+
+    Args:
+        adapter: A connected adapter.
+        part: The part the body was saved from.
+        target: Full path of the file that was written.
+        before: ``_open_document_names`` from before the call.
+    """
+    app = adapter.swApp
+    stay = open_name(adapter, part)
+    if not before or not stay or stay.lower() not in before:
+        return
+    docs = adapter._attempt(lambda: _session_documents(app), default=None) or []
+    assemblies, written = [], []
+    for doc in docs:
+        name = open_name(adapter, doc)
+        if not name or name.lower() in before:
+            continue
+        if os.path.normcase(name) == os.path.normcase(target):
+            written.append(name)
+        elif not adapter._get_attr_or_call(doc, "GetPathName") and (
+            adapter._get_attr_or_call(doc, "GetType") == 2
+        ):
+            assemblies.append(name)
+    for name in (*assemblies, *written):
+        adapter._attempt(lambda n=name: app.CloseDoc(n))
+    adapter._attempt(lambda: app.ActivateDoc3(stay, False, 0, _byref_int()))
+
+
 def _describe_open_document(
     adapter: Any,
     doc: Any,
@@ -1145,11 +1321,13 @@ def _describe_open_document(
     type_name = _DOC_TYPE_NAMES.get(
         int(type_raw) if isinstance(type_raw, (int, float)) else -1, "Unknown"
     )
-    is_active = False
-    if title and active_title:
-        is_active = str(title) == str(active_title)
-    elif path and active_path:
+    if path and active_path:
         is_active = str(path).lower() == str(active_path).lower()
+    elif (path and active_path == "") or (active_path and path == ""):
+        # One is saved and the other never was, whatever their titles say.
+        is_active = False
+    else:
+        is_active = bool(title) and str(title) == str(active_title)
     return {
         "title": str(title) if title else None,
         "path": str(path) if path else "",
@@ -1324,6 +1502,52 @@ def _bodies_volume_mm3(adapter: Any, bodies: list[Any] | None) -> float | None:
     return round(total * 1e9, 4)
 
 
+def _mass_property(adapter: Any, model: Any) -> Any:
+    """A fresh ``IMassProperty`` for ``model``, or ``None``.
+
+    Under late binding an unflagged ``CreateMassProperty`` answers "Member not
+    found" (COM pitfall #99), and so would ``GetMomentOfInertia``.
+
+    ``Mass`` is read here first, on purpose: when ``Volume`` is the first value
+    read, SOLIDWORKS works the mass and inertia out with a density of 1
+    (measured on 2025 SP5: 0.00002 kg for a 0.156 kg block; COM pitfall #141).
+    """
+    extension = adapter._attempt(lambda: model.Extension, default=None)
+    flag(adapter, extension, "CreateMassProperty")
+    mass_props = adapter._attempt(lambda: extension.CreateMassProperty(), default=None)
+    if mass_props:
+        flag(adapter, mass_props, "GetMomentOfInertia")
+        adapter._attempt(lambda: mass_props.Mass, default=None)
+    return mass_props
+
+
+def _mass_array(adapter: Any, model: Any) -> list[float] | None:
+    """``GetMassProperties``: a tuple attribute or, on some versions, a call.
+
+    ``[CX, CY, CZ, volume, area, mass, MomXX, MomYY, MomZZ, MomXY, MomZX,
+    MomYZ]`` in SI units, or ``None``.
+    """
+    raw = adapter._attempt(lambda: model.GetMassProperties, default=None)
+    if callable(raw):
+        raw = adapter._attempt(raw, default=None)
+    return list(raw) if isinstance(raw, (list, tuple)) else None
+
+
+def _inertia(tensor: Any, array: list[float] | None) -> dict[str, float]:
+    """The moments of inertia in kg·m², or ``{}`` when neither source has them.
+
+    Args:
+        tensor: ``GetMomentOfInertia``: ``[Lxx, Lxy, Lxz, Lyx, ..., Lzz]``.
+        array: The ``_mass_array`` values.
+    """
+    names = ("Ixx", "Iyy", "Izz", "Ixy", "Ixz", "Iyz")
+    if isinstance(tensor, (list, tuple)) and len(tensor) >= 9:
+        return dict(zip(names, (tensor[i] for i in (0, 4, 8, 1, 2, 5)), strict=True))
+    if array is not None and len(array) >= 12:
+        return dict(zip(names, array[6:12], strict=True))
+    return {}
+
+
 def _model_volume_mm3(adapter: Any, model: Any) -> float | None:
     """Read the model's volume without forcing a rebuild.
 
@@ -1334,9 +1558,7 @@ def _model_volume_mm3(adapter: Any, model: Any) -> float | None:
     Returns:
         float | None: Volume in mm³, or ``None`` when it cannot be read.
     """
-    mass_props = adapter._attempt(
-        lambda: model.Extension.CreateMassProperty(), default=None
-    )
+    mass_props = _mass_property(adapter, model)
     if mass_props is None:
         return None
     volume = adapter._attempt(lambda: mass_props.Volume, default=None)
@@ -1570,7 +1792,9 @@ class SolidWorksIOMixin:
         """
         adapter = self._adapter(self)
         active_model = (
-            getattr(adapter.swApp, "ActiveDoc", None) if adapter.swApp else None
+            getattr(adapter.swApp, "ActiveDoc", None)
+            if adapter.is_connected()
+            else None
         )
         if active_model is not None:
             doc_type = adapter._get_attr_or_call(active_model, "GetType")
@@ -1640,10 +1864,11 @@ class SolidWorksIOMixin:
             # make it the active document - SolidWorks keeps the previously
             # focused window active. Without this, get_model_info and every
             # later tool call (exports especially) target the wrong document
-            # (issue #91). ActivateDoc3 takes the titlebar name, not the path.
-            if title:
+            # (issue #91).
+            name = open_name(adapter, model)
+            if name:
                 activated = adapter._attempt(
-                    lambda: app.ActivateDoc3(title, False, 0, _byref_int())
+                    lambda: app.ActivateDoc3(name, False, 0, _byref_int())
                 )
                 if activated is not None:
                     adapter._attempt(
@@ -1682,7 +1907,8 @@ class SolidWorksIOMixin:
         """Close the current SolidWorks model and optionally save first.
 
         Args:
-            save: When ``True``, calls ``Save`` before closing.
+            save: When ``True``, save first; a document that could not be
+                saved is left open.
 
         Returns:
             AdapterResult[None]: Result of the close operation.
@@ -1712,9 +1938,8 @@ class SolidWorksIOMixin:
             Read them through ``_get_attr_or_call`` which works either way.
             """
             if save:
-                adapter._get_attr_or_call(model, "Save")
-            title = adapter._get_attr_or_call(model, "GetTitle")
-            app.CloseDoc(title)
+                _save_in_place(adapter, model)
+            app.CloseDoc(open_name(adapter, model))
             adapter.currentModel = None
 
         return cast(
@@ -1973,13 +2198,14 @@ class SolidWorksIOMixin:
         )
 
     async def get_dimension(self, name: str) -> AdapterResult[float]:
-        """Read a named model dimension in millimetres.
+        """Read a named model dimension: mm, degrees for an angle, or a count.
 
         Args:
             name: Fully-qualified dimension name.
 
         Returns:
-            AdapterResult[float]: Dimension value in millimetres.
+            AdapterResult[float]: The value; ``metadata["units"]`` is its unit
+            (``mm``, ``deg`` or ``count``).
         """
         adapter = self._adapter(self)
         if not adapter.currentModel:
@@ -1987,12 +2213,14 @@ class SolidWorksIOMixin:
                 status=AdapterResultStatus.ERROR, error="No active model"
             )
 
+        units: dict[str, str] = {}
+
         def _get() -> float:
             """Get the dimension value."""
             dimension = adapter.currentModel.Parameter(name)
             if not dimension:
                 raise Exception(f"Dimension '{name}' not found")
-            # SystemValue is reliable on SW 2025 (in meters, convert to mm)
+            # SystemValue is reliable on SW 2025 (metres, or radians for an angle)
             value = adapter._attempt(lambda: dimension.SystemValue, default=None)
             if value is None:
                 # Fall back to GetValue3 for older SW versions
@@ -2001,22 +2229,27 @@ class SolidWorksIOMixin:
                 )
             if value is None:
                 raise Exception(f"Failed to read dimension '{name}'")
-            return float(value) * 1000
+            units["units"], factor = dimension_units(adapter, dimension)
+            return round(float(value) * factor, 9)
 
-        return cast(
-            AdapterResult[float],
-            adapter._handle_com_operation("get_dimension", _get),
-        )
+        result = adapter._handle_com_operation("get_dimension", _get)
+        if result.is_success:
+            result.metadata = {**(result.metadata or {}), **units}
+        return cast(AdapterResult[float], result)
 
-    async def set_dimension(self, name: str, value: float) -> AdapterResult[None]:
-        """Set a named model dimension in millimetres and rebuild.
+    async def set_dimension(
+        self, name: str, value: float
+    ) -> AdapterResult[dict[str, Any]]:
+        """Set a named model dimension, rebuild and read it back.
 
         Args:
             name: Fully-qualified dimension name.
-            value: New value in millimetres.
+            value: New value: mm for a length, degrees for an angle, a whole
+                number for a count.
 
         Returns:
-            AdapterResult[None]: Result of the set operation.
+            AdapterResult[dict[str, Any]]: ``old_value``, ``new_value`` (read
+            back) and ``units``. A value that did not take is an error.
         """
         adapter = self._adapter(self)
         if not adapter.currentModel:
@@ -2024,18 +2257,20 @@ class SolidWorksIOMixin:
                 status=AdapterResultStatus.ERROR, error="No active model"
             )
 
-        def _set() -> None:
+        def _set() -> dict[str, Any]:
             """Set the dimension value."""
             dimension = adapter.currentModel.Parameter(name)
             if not dimension:
                 raise Exception(f"Dimension '{name}' not found")
+            unit, factor = dimension_units(adapter, dimension)
+            check_value(name, value, unit)
+            old = adapter._attempt(lambda: dimension.SystemValue, default=None)
 
             # SetValue3 has gen_py parameter mapping issues on SW 2025.
-            # SystemValue (in meters) is reliable.
-            value_m = value / 1000.0
-            adapter._attempt(
-                lambda: setattr(dimension, "SystemValue", value_m),
-                default=None,
+            # SystemValue (metres, or radians for an angle) is reliable. A
+            # refused value may raise or be ignored: the read-back decides.
+            _, refusal = adapter._attempt_with_error(
+                lambda: setattr(dimension, "SystemValue", value / factor)
             )
 
             # Rebuild: try EditRebuild3 first, fall back to ForceRebuild3
@@ -2049,8 +2284,20 @@ class SolidWorksIOMixin:
             if rebuilt is None:
                 raise Exception("Failed to set dimension")
 
+            new = read_value(adapter, name)
+            if not same_value(new, value):
+                shown = "nothing" if new is None else f"{new} {unit}"
+                if refusal is not None:
+                    shown += f", SOLIDWORKS answering {refusal}"
+                raise RuntimeError(not_set_message(adapter, name, value, unit, shown))
+            return {
+                "old_value": None if old is None else round(float(old) * factor, 9),
+                "new_value": new,
+                "units": unit,
+            }
+
         return cast(
-            AdapterResult[None],
+            AdapterResult[dict[str, Any]],
             adapter._handle_com_operation("set_dimension", _set),
         )
 
@@ -2135,15 +2382,7 @@ class SolidWorksIOMixin:
                     # closed the document and deleted the file before calling
                     # SaveAs3 on the now-closed doc. That wrote an empty part and
                     # lost the geometry.
-                    save_result = adapter._attempt(
-                        lambda: adapter.currentModel.Save3(1, None, None)
-                    )
-                    if save_result is None:
-                        save_fn = getattr(adapter.currentModel, "Save", None)
-                        if callable(save_fn):
-                            save_fn()
-                    if not os.path.exists(resolved_path):
-                        raise Exception(f"File not written after save: {resolved_path}")
+                    _save_in_place(adapter, adapter.currentModel)
                     return
 
                 # A *different* document may be holding the target path open.
@@ -2155,38 +2394,43 @@ class SolidWorksIOMixin:
 
                 # Deliberately no os.remove here: SaveAs3 overwrites, and
                 # deleting first meant a failed save destroyed the old file too.
+                before = stamp(resolved_path)
                 save_as3_result = adapter.currentModel.SaveAs3(resolved_path, 0, 0)
-                if not self._is_success(save_as3_result):
+                reported = self._is_success(save_as3_result)
+                if not reported:
                     save_as = getattr(adapter.currentModel, "SaveAs", None)
                     if callable(save_as):
-                        fallback_result = save_as(resolved_path)
-                        if not self._is_success(fallback_result):
-                            raise Exception(f"Failed to save as: {resolved_path}")
-                    else:
-                        raise Exception(f"Failed to save as: {resolved_path}")
+                        reported = self._is_success(save_as(resolved_path))
 
-                if not os.path.exists(resolved_path):
+                # Two proofs beside SolidWorks' answer: the file changed, and
+                # the document now lives there. An old file at the target is
+                # neither.
+                after = stamp(resolved_path)
+                now_at = adapter._attempt(
+                    lambda: adapter._get_attr_or_call(
+                        adapter.currentModel, "GetPathName"
+                    ),
+                    default="",
+                )
+                moved = bool(now_at) and os.path.normcase(
+                    os.path.abspath(str(now_at))
+                ) == os.path.normcase(resolved_path)
+                written = after is not None and after != before
+                if not reported and not (written and moved):
+                    raise Exception(
+                        f"Failed to save as: {resolved_path} "
+                        f"(SaveAs3 {save_error(save_as3_result)})"
+                    )
+                if after is None:
                     raise Exception(f"File not written after save: {resolved_path}")
+                if not written and not moved:
+                    raise Exception(
+                        f"Failed to save as: {resolved_path} still holds the earlier "
+                        "file, although SolidWorks reported a save."
+                    )
                 return
 
-            save_result = adapter._attempt(
-                lambda: adapter.currentModel.Save3(1, None, None)
-            )
-            if save_result is None:
-                save_fn = getattr(adapter.currentModel, "Save", None)
-                if callable(save_fn):
-                    save_result = save_fn()
-                else:
-                    raise Exception("Failed to save file")
-
-            if self._is_success(save_result):
-                return
-
-            path_attr = getattr(adapter.currentModel, "GetPathName", "")
-            model_path = path_attr() if callable(path_attr) else path_attr
-            if model_path and os.path.exists(model_path):
-                return
-            raise Exception("Failed to save file")
+            _save_in_place(adapter, adapter.currentModel)
 
         return cast(
             AdapterResult[None],
@@ -2536,8 +2780,7 @@ class SolidWorksIOMixin:
             # as an error, not as "no documents open".
             docs = _coerce_dispatch_sequence(app.GetDocuments())
             needle = target.lower()
-            match: Any = None
-            match_title: str | None = None
+            matches: list[tuple[Any, str | None, str | None]] = []
             open_titles: list[str] = []
             for doc in docs:
                 title = adapter._attempt(
@@ -2557,10 +2800,25 @@ class SolidWorksIOMixin:
                 }
                 candidates.discard("")
                 if needle in candidates:
-                    match = doc
-                    match_title = str(title) if title else None
-                    break
+                    matches.append(
+                        (
+                            doc,
+                            str(title) if title else None,
+                            str(path) if path else None,
+                        )
+                    )
 
+            if len(matches) > 1:
+                raise Exception(
+                    f"{target!r} matches {len(matches)} open documents; give the "
+                    "file name or the full path: "
+                    + ", ".join(
+                        path or f"{title} (never saved)" for _, title, path in matches
+                    )
+                )
+            match, match_title, match_path = (
+                matches[0] if matches else (None, None, None)
+            )
             if match is None:
                 raise Exception(
                     f"No open document matches {target!r}. Open: "
@@ -2577,7 +2835,9 @@ class SolidWorksIOMixin:
                 )
 
             activated = adapter._attempt(
-                lambda: app.ActivateDoc3(match_title, False, 0, _byref_int()),
+                lambda: app.ActivateDoc3(
+                    match_path or match_title, False, 0, _byref_int()
+                ),
                 default=None,
             )
             model = activated or adapter._attempt(
@@ -2599,22 +2859,16 @@ class SolidWorksIOMixin:
             active_after = adapter._attempt(
                 lambda: getattr(app, "ActiveDoc", None), default=None
             )
-            now_title = (
-                adapter._attempt(
-                    lambda: adapter._get_attr_or_call(active_after, "GetTitle"),
-                    default=None,
-                )
-                if active_after is not None
-                else None
-            )
-            if now_title is None:
+            now = open_name(adapter, active_after) if active_after is not None else None
+            if now is None:
                 verified: bool | None = None
             else:
-                verified = str(now_title) == str(match_title)
+                wanted = match_path or match_title
+                verified = now.casefold() == str(wanted).casefold()
                 if not verified:
                     raise Exception(
-                        f"Requested {match_title!r} but ActiveDoc is "
-                        f"{now_title!r} after ActivateDoc3; activation did not take."
+                        f"Requested {wanted!r} but ActiveDoc is "
+                        f"{now!r} after ActivateDoc3; activation did not take."
                     )
             return {"activated": str(match_title), "verified": verified}
 
@@ -2682,11 +2936,19 @@ class SolidWorksIOMixin:
                 lambda: adapter.currentModel.ForceRebuild3(False), default=None
             )
 
-            # Primary: Extension.CreateMassProperty() object API (most detailed)
-            mass_props = adapter._attempt(
-                lambda: adapter.currentModel.Extension.CreateMassProperty(),
-                default=None,
-            )
+            # The array first: it was right in every live reading, with a
+            # material, without one and with the mass overridden. The object
+            # was not (COM pitfall #141).
+            raw = _mass_array(adapter, adapter.currentModel)
+            if raw is not None and len(raw) >= 12 and raw[3]:
+                return MassProperties(
+                    volume=raw[3] * 1e9,
+                    surface_area=raw[4] * 1e6,
+                    mass=raw[5],
+                    center_of_mass=[value * 1000.0 for value in raw[:3]],
+                    moments_of_inertia=_inertia(None, raw),
+                )
+            mass_props = _mass_property(adapter, adapter.currentModel)
 
             if not mass_props or not mass_props.Volume:
                 _require_solid_body(adapter)
@@ -2703,19 +2965,11 @@ class SolidWorksIOMixin:
                 moi = adapter._attempt(
                     lambda: mass_props.GetMomentOfInertia(0), default=None
                 )
-                if not isinstance(moi, (list, tuple)) or len(moi) < 9:
-                    moi = [0.0] * 9
+                inertia = _inertia(moi, None) or _inertia(
+                    None, _mass_array(adapter, adapter.currentModel)
+                )
             else:
-                # Fallback: GetMassProperties as attribute (tuple) or callable (SW 2022)
-                gmp = getattr(adapter.currentModel, "GetMassProperties", None)
-                if callable(gmp):
-                    raw = adapter._attempt(gmp, default=None)
-                elif isinstance(gmp, (list, tuple)):
-                    raw = gmp
-                else:
-                    raw = None
-
-                if not isinstance(raw, (list, tuple)) or len(raw) < 6:
+                if raw is None or len(raw) < 6:
                     raise Exception("Failed to get mass properties")
 
                 center_of_mass = [
@@ -2726,29 +2980,14 @@ class SolidWorksIOMixin:
                 volume = raw[3] * 1e9
                 surface_area = raw[4] * 1e6
                 mass = raw[5]
-
-                moi = [0.0] * 9
-                if len(raw) >= 12:
-                    moi[0] = raw[6]
-                    moi[4] = raw[7]
-                    moi[8] = raw[8]
-                    moi[1] = raw[9]
-                    moi[5] = raw[10]
-                    moi[2] = raw[11]
+                inertia = _inertia(None, raw)
 
             return MassProperties(
                 volume=volume,
                 surface_area=surface_area,
                 mass=mass,
                 center_of_mass=center_of_mass,
-                moments_of_inertia={
-                    "Ixx": moi[0],
-                    "Iyy": moi[4],
-                    "Izz": moi[8],
-                    "Ixy": moi[1],
-                    "Ixz": moi[2],
-                    "Iyz": moi[5],
-                },
+                moments_of_inertia=inertia,
             )
 
         return cast(
@@ -3478,11 +3717,17 @@ class SolidWorksIOMixin:
         Args:
             payload: Tool payload. Reads ``model_path``/``model_file``,
                 ``orientation``/``view_type``, ``position_x``/``position_y``
-                (or a two-element ``position``), and ``scale``.
+                (or a two-element ``position``), and ``scale``: a ratio
+                (``"1:2"``) or a number (0.5) for the view's own scale, the
+                sheet's when it is left out or ``"sheet"``.
 
         Returns:
-            AdapterResult[dict[str, Any]]: The new view's name and position.
+            AdapterResult[dict[str, Any]]: The new view's name, position and
+            the scale read back from it. ERROR when the scale did not take;
+            the view is then on the sheet and the message says so.
         """
+        from . import drawing_layout as _layout
+
         adapter = self._adapter(self)
         guard = self._require_drawing()
         if guard is not None:
@@ -3523,13 +3768,11 @@ class SolidWorksIOMixin:
                 ),
             )
 
+        scale = _first(data, "scale")
         try:
-            scale = float(_first(data, "scale", default=0.0) or 0.0)
-        except (TypeError, ValueError):
-            # The DrawingCreationInput schema types scale as a string ratio
-            # ("1:1"), which is not a view scale factor. Ignore it rather than
-            # failing the whole call over a display preference.
-            scale = 0.0
+            ratio = None if scale is None else _layout.scale_request(scale)
+        except ValueError as exc:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=str(exc))
 
         def _add() -> dict[str, Any]:
             drawing = _sw_type_info.flagged(adapter.currentModel, "IDrawingDoc")
@@ -3553,19 +3796,14 @@ class SolidWorksIOMixin:
 
             # Opening the model made it active; the drawing has to be active
             # again before a view can be added to it.
-            drawing_title = adapter._attempt(
-                lambda: _sw_type_info.flagged(
-                    adapter.currentModel, "IModelDoc2"
-                ).GetTitle(),
-                default=None,
-            )
-            if drawing_title:
+            drawing_name = open_name(adapter, adapter.currentModel)
+            if drawing_name:
                 adapter._attempt(
-                    lambda: app.ActivateDoc3(drawing_title, False, 0, _byref_int()),
+                    lambda: app.ActivateDoc3(drawing_name, False, 0, _byref_int()),
                     default=None,
                 )
 
-            view = adapter._attempt(
+            adapter._attempt(
                 lambda: drawing.CreateDrawViewFromModelView3(
                     path, view_name, x / 1000.0, y / 1000.0, 0.0
                 ),
@@ -3583,25 +3821,29 @@ class SolidWorksIOMixin:
             added = [n for n in after if n not in before]
             new_view = added[-1] if added else after[-1]
 
-            scale_applied = False
-            if scale and view is not None:
-                wrapped = _as_com(adapter, view, "IView")
-                if wrapped is not None:
-                    scale_applied = (
-                        adapter._attempt(
-                            lambda: setattr(wrapped, "ScaleRatio", [scale, 1.0]),
-                            default=None,
-                        )
-                        is not None
-                    )
+            if scale is None:
+                placed = (
+                    adapter._attempt(lambda: _layout.view_scale(adapter, new_view))
+                    or {}
+                )
+            else:
+                try:
+                    placed = _layout.scale_view(adapter, new_view, ratio)
+                except (LookupError, RuntimeError) as exc:
+                    raise RuntimeError(
+                        f"{exc} The view is on the sheet: give {new_view!r} its "
+                        "scale with set_view_scale instead of placing it again."
+                    ) from exc
 
             return {
                 "name": new_view,
                 "model_path": path,
                 "orientation": view_name,
                 "position": {"x": x, "y": y},
-                "scale": scale or None,
-                "scale_applied": scale_applied if scale else None,
+                "scale": placed.get("scale_decimal"),
+                "scale_ratio": placed.get("scale"),
+                "uses_sheet_scale": placed.get("uses_sheet_scale"),
+                "scale_applied": None if scale is None else True,
                 "views_before": len(before),
                 "views_after": len(after),
             }
@@ -3739,10 +3981,13 @@ class SolidWorksIOMixin:
         Args:
             payload: Tool payload. Reads ``text``, ``position_x``/``position_y``
                 (or a two-element ``position``) in millimetres, and
-                ``font_size`` in **points**, matching the tool schema.
+                ``font_size`` in **points**, matching the tool schema. Without
+                a size the note keeps the document's own.
 
         Returns:
-            AdapterResult[dict[str, Any]]: The note text and where it landed.
+            AdapterResult[dict[str, Any]]: The note text, where it landed and
+            ``font_size_points`` as read back. ERROR when the size did not
+            take; the note is then on the sheet and the message says so.
 
         Example::
 
@@ -3773,7 +4018,6 @@ class SolidWorksIOMixin:
 
         # The schema expresses font size in points, not millimetres.
         font_points = float(_first(data, "font_size", default=0.0) or 0.0)
-        font_mm = font_points * _POINTS_TO_MM
 
         def _add_note() -> dict[str, Any]:
             model = adapter.currentModel
@@ -3800,20 +4044,26 @@ class SolidWorksIOMixin:
                     )
                 )
 
-            if font_mm:
-                adapter._attempt(
-                    lambda: _sw_type_info.flagged(note, "INote").SetTextFormat(
-                        0, False, font_mm / 1000.0
-                    ),
-                    default=None,
-                )
+            if font_points:
+                _set_text_points(adapter, annotation, font_points)
+            shown_points = _text_points(adapter, annotation)
 
             adapter._attempt(lambda: model.EditRebuild3(), default=None)
+            if font_points and (
+                shown_points is None
+                or abs(shown_points - font_points) > _POINTS_TOLERANCE
+            ):
+                raise RuntimeError(
+                    "The note was added but its font size reads "
+                    f"{'nothing' if shown_points is None else f'{shown_points:g} pt'}"
+                    f", not {font_points:g} pt. It is on the sheet: remove it with "
+                    "delete_drawing_annotation before adding it again."
+                )
             return {
                 "text": text,
                 "position": {"x": x, "y": y},
                 "positioned": positioned,
-                "font_size_points": font_points or None,
+                "font_size_points": shown_points,
             }
 
         return cast(
@@ -4002,16 +4252,18 @@ class SolidWorksIOMixin:
         Bodies feature is added and the standalone part is written to
         ``file_path``. ``CreateSaveBodyFeature`` returns the feature (or
         ``None``) but no write status, so success is confirmed by the file
-        existing afterwards.
+        existing afterwards. The part stays the active document.
 
         Args:
             body_name: Name of a solid body in the active part.
             file_path: Absolute path for the new ``.sldprt``; its parent
-                directory must already exist.
+                directory must already exist. An earlier part there is
+                replaced, and kept when nothing is written.
 
         Returns:
             AdapterResult[dict[str, Any]]: The body, the written path, the new
-            feature's name, and every solid-body name found. ``ERROR`` when
+            feature's name, every solid-body name found, and
+            ``replaced_existing`` when a file was replaced. ``ERROR`` when
             the active document is not a part, the body is absent, the parent
             directory is missing, or no file was written.
         """
@@ -4044,7 +4296,17 @@ class SolidWorksIOMixin:
             )
 
         def _save_body() -> dict[str, Any]:
+            checked_extension(target, (".sldprt",))
             model = adapter.currentModel
+            own = adapter._attempt(
+                lambda: adapter._get_attr_or_call(model, "GetPathName")
+            )
+            if own and os.path.normcase(os.path.abspath(str(own))) == os.path.normcase(
+                target
+            ):
+                raise ValueError(
+                    f"file_path must differ from the active part's own file, {target}."
+                )
             part = _sw_type_info.flagged(model, "IPartDoc")
             raw_bodies = adapter._attempt(
                 lambda: part.GetBodies2(_SW_SOLID_BODY, False), default=None
@@ -4079,27 +4341,27 @@ class SolidWorksIOMixin:
             if manager is None:
                 raise Exception("Part has no FeatureManager")
             manager = _sw_type_info.flagged(manager, "IFeatureManager")
+            open_before = _open_document_names(adapter)
 
-            if os.path.exists(target):
-                os.remove(target)
-
-            feature = adapter._attempt(
-                lambda: manager.CreateSaveBodyFeature(
-                    _variant_array(pythoncom.VT_DISPATCH, [match]),
-                    _variant_array(pythoncom.VT_BSTR, [target]),
-                    "",
-                    False,
-                    True,
-                ),
-                default=None,
-            )
-            adapter._attempt(lambda: model.EditRebuild3(), default=None)
-
-            if not os.path.exists(target):
-                raise Exception(
-                    f"CreateSaveBodyFeature did not write a file to {target}; "
-                    "the Save Bodies feature was rejected."
+            with replacing(target) as replaced:
+                feature = adapter._attempt(
+                    lambda: manager.CreateSaveBodyFeature(
+                        _variant_array(pythoncom.VT_DISPATCH, [match]),
+                        _variant_array(pythoncom.VT_BSTR, [target]),
+                        "",
+                        False,
+                        True,
+                    ),
+                    default=None,
                 )
+                adapter._attempt(lambda: model.EditRebuild3(), default=None)
+                _close_save_body_leftovers(adapter, model, target, open_before)
+
+                if not os.path.exists(target):
+                    raise Exception(
+                        f"CreateSaveBodyFeature did not write a file to {target}; "
+                        "the Save Bodies feature was rejected."
+                    )
 
             feat_name = (
                 adapter._attempt(
@@ -4114,6 +4376,7 @@ class SolidWorksIOMixin:
                 "file_path": target,
                 "feature": str(feat_name) if feat_name else None,
                 "solid_bodies": names,
+                **({"replaced_existing": True} if replaced else {}),
             }
 
         return cast(
@@ -4185,12 +4448,14 @@ class SolidWorksIOMixin:
         coincident = bool(options.get("coincident", False))
         include_multibody = bool(options.get("include_multibody", True))
         ignore_hidden = bool(options.get("ignore_hidden", False))
-        wanted = options.get("components") or []
-        wanted_names = {str(name) for name in wanted} if wanted else set()
+        wanted = [str(name).strip() for name in options.get("components") or []]
         min_volume = float(options.get("min_volume_mm3") or 0.0)
 
         def _check() -> dict[str, Any]:
             assembly = _sw_type_info.flagged(adapter.currentModel, "IAssemblyDoc")
+            wanted_names = (
+                _components_asked_for(adapter, assembly, wanted) if wanted else []
+            )
             manager = adapter._attempt(
                 lambda: assembly.InterferenceDetectionManager, default=None
             )
@@ -4231,17 +4496,22 @@ class SolidWorksIOMixin:
                 # when the read above fails.
                 adapter._attempt(lambda: manager.Done(), default=None)
 
+            filtered = bool(wanted_names) or min_volume > 0
+            if filtered:
+                problem = _incomplete_interferences(count, details, bool(wanted_names))
+                if problem:
+                    raise RuntimeError(problem)
             if wanted_names:
+                # A clash in a sub-assembly names the part inside it.
                 details = [
                     item
                     for item in details
-                    if wanted_names & set(item.get("components", []))
+                    if any(within(n, wanted_names) for n in item["components"])
                 ]
-            filtered = bool(wanted_names) or min_volume > 0
             below = [
                 item
                 for item in details
-                if min_volume > 0 and (item["volume_mm3"] or 0.0) < min_volume
+                if item["volume_mm3"] is not None and item["volume_mm3"] < min_volume
             ]
             details = [item for item in details if item not in below]
 
