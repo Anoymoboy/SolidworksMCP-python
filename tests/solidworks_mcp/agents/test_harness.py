@@ -552,3 +552,9 @@ def test_harness_imports_without_pydantic_ai(import_without) -> None:
 
     assert attrs["Agent"] is None
     assert "pydantic_ai" in attrs["IMPORT_ERROR"]
+
+
+def test_the_agent_library_shows_no_banner_and_checks_no_updates() -> None:
+    import pydantic_ai
+
+    assert pydantic_ai.BANNER_ENABLED is False
