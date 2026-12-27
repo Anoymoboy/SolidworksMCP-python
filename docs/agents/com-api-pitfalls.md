@@ -3554,7 +3554,7 @@ column's rules as the DWG NO. and TITLE are fitted to their boxes.
 ## 138. `RunAnalysis` can stop on a "sharing violation" box, then crash
 
 Seen now and then on SOLIDWORKS 2025 SP5 (four times in about the first
-hundred solves, four more on 2026-12-26): `RunAnalysis` opens a modal "A sharing violation occurred while accessing an unnamed
+hundred solves, six more on 2026-12-26): `RunAnalysis` opens a modal "A sharing violation occurred while accessing an unnamed
 file" box (see also #111). When the box is closed SOLIDWORKS ends with a
 heap corruption (0xc0000374 in ntdll). It happened on a first solve and on
 a sixth, with the part saved and unsaved, and twice in three runs while a
