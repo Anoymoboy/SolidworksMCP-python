@@ -41,7 +41,7 @@ When your script calls `await adapter.create_sketch("Front")`, the adapter tells
 - You have cloned the repo and run the install:
 
 ```powershell
-git clone https://github.com/andrewbartels1/SolidworksMCP-python.git
+git clone https://github.com/Anoymoboy/SolidworksMCP-python.git
 cd SolidworksMCP-python
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install --upgrade pip setuptools wheel

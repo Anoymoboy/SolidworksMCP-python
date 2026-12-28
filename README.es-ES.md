@@ -18,7 +18,7 @@ Servidor MCP de Python para la automatización de SolidWorks con 151 herramienta
 
 ## Descripción General
 
-> **¿Lo has probado?** Cuéntanos qué funcionó y qué no en un [issue de comentarios](https://github.com/andrewbartels1/SolidworksMCP-python/issues/new?template=feedback.yml). Los informes de instalaciones reales deciden qué se corrige primero.
+> **¿Lo has probado?** Cuéntanos qué funcionó y qué no en un [issue de comentarios](https://github.com/Anoymoboy/SolidworksMCP-python/issues/new?template=feedback.yml). Los informes de instalaciones reales deciden qué se corrige primero.
 
 Este proyecto se centra en la automatización práctica de SolidWorks con un ciclo amigable para la IA:
 
@@ -149,7 +149,6 @@ Consulta [Troubleshooting](docs/getting-started/installation.md#troubleshooting)
 
 ## Documentación
 
-- Sitio principal de documentación: <https://andrewbartels1.github.io/SolidworksMCP-python/>
 - Inicio/visión general: [docs/index.md](docs/index.md)
 
 Secciones clave de la documentación:
@@ -170,6 +169,10 @@ Enlaces directos:
 - [Arquitectura](docs/user-guide/architecture.md)
 - [Agentes y pruebas de prompts](docs/agents/agents-and-testing.md)
 - [PydanticAI y esquemas](docs/agents/pydantic-ai-and-schemas.md)
+
+## Contacto
+
+[anoymoboy.dev@gmail.com](mailto:anoymoboy.dev@gmail.com)
 
 ## Licencia
 
