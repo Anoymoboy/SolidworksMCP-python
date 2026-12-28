@@ -425,6 +425,10 @@ Issues and pull requests are welcome. For a development install:
 
 `dev-test-full` adds the live tests against real SolidWorks. Contributor notes, the test layout and the COM rules are in [CLAUDE.md](CLAUDE.md).
 
+## Contact
+
+Found a bug or want a feature? [Open an issue](https://github.com/Anoymoboy/SolidworksMCP-python/issues/new/choose), so others can find the answer too. For anything else, email [anoymoboy.dev@gmail.com](mailto:anoymoboy.dev@gmail.com).
+
 ## Credits
 
 This project builds on [andrewbartels1/SolidworksMCP-python](https://github.com/andrewbartels1/SolidworksMCP-python) by Andrew Bartels and its contributors, and extends it with the simulation, flow, motion, sheet metal, weldments, surfacing, drawing-detail and analysis tools, and the live tests behind them.

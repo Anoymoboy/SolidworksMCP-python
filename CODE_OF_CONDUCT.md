@@ -59,9 +59,8 @@ representative at an online or offline event.
 ## Enforcement
 
 Instances of abusive, harassing, or otherwise unacceptable behavior may be
-reported to the community leaders responsible for enforcement at
-the maintainer, [andrewbartels1](https://github.com/andrewbartels1), through
-the contact details on their GitHub profile.
+reported to the maintainer, [Anoymoboy](https://github.com/Anoymoboy), at
+[anoymoboy.dev@gmail.com](mailto:anoymoboy.dev@gmail.com).
 All complaints will be reviewed and investigated promptly and fairly.
 
 All community leaders are obligated to respect the privacy and security of the

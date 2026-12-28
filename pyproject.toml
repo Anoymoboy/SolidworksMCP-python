@@ -14,7 +14,7 @@ authors = [
     { name = "Andrew Bartels" },
 ]
 maintainers = [
-    { name = "Andrew Bartels" },
+    { name = "Anoymoboy", email = "anoymoboy.dev@gmail.com" },
 ]
 keywords = ["solidworks", "mcp", "model-context-protocol", "mcp-server", "cad", "cad-automation", "solidworks-api", "pywin32", "claude", "ai-agents"]
 classifiers = [
