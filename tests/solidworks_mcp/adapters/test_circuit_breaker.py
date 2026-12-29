@@ -1193,3 +1193,33 @@ async def test_circuit_breaker_add_parabola(cb_with_mock):
     points = (1, 2, 3, 4, 5, 6, 7, 8)
     assert await cb.add_parabola(*points) == expected
     inner.add_parabola.assert_awaited_once_with(*points)
+
+
+@pytest.mark.asyncio
+async def test_a_document_conflict_neither_trips_nor_closes_the_breaker() -> None:
+    """Refusing the wrong document is the caller's news, not a SolidWorks fault."""
+    cb = CircuitBreakerAdapter(
+        adapter=_DummyAdapter({}), failure_threshold=2, half_open_max_calls=1
+    )
+
+    async def refused():
+        return AdapterResult(
+            status=AdapterResultStatus.ERROR,
+            error="Error in save_file: Document conflict: ...",
+            metadata={"document_conflict": {}},
+        )
+
+    async def failed():
+        return AdapterResult(status=AdapterResultStatus.ERROR, error="bad")
+
+    await cb._execute_with_circuit_breaker("save_file", failed)
+    for _ in range(5):
+        await cb._execute_with_circuit_breaker("save_file", refused)
+    bucket = cb._get_bucket("save_file")
+    assert (bucket.state, bucket.failure_count) == (CircuitState.CLOSED, 1)
+
+    bucket.state = CircuitState.HALF_OPEN
+    for _ in range(3):  # the one trial call is given back each time
+        result = await cb._execute_with_circuit_breaker("save_file", refused)
+        assert "Document conflict" in (result.error or "")
+    assert (bucket.state, bucket.half_open_calls) == (CircuitState.HALF_OPEN, 0)

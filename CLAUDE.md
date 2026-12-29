@@ -277,6 +277,14 @@ updated 2026-04-24.
 - **Fix:** check the model, then avoid the option that raises the dialog.
   Set the timeout to 0 to leave dialogs for a person to answer.
 
+### 16. `Document conflict: this session works on ...`
+
+- **Cause:** another document was activated, opened or closed in the
+  SolidWorks window, so the session's document is not the active one. Tools
+  refuse before doing anything (COM pitfall #146).
+- **Fix:** `activate_document` with the document you mean (`open_model` if it
+  was closed), then repeat the call. `list_open_documents` shows what is open.
+
 > **Full COM pitfall catalogue for LLM agents:** `docs/agents/com-api-pitfalls.md`
 
 ### Decision order when starting a debug session

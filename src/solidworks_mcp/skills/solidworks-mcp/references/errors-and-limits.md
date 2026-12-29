@@ -8,6 +8,7 @@ and a `hint`; some carry `data` with details. Act on `error_type`:
 | `error_type` | What to do |
 | --- | --- |
 | `no_active_document` | Open or create one (`open_model`, `create_part`), or `activate_document`. |
+| `document_conflict` | Someone switched, opened or closed a document in the SolidWorks window. Nothing was done. Ask the user which document they mean if it isn't clear, call `activate_document` with it (`open_model` if it was closed), then repeat the call. |
 | `no_active_sketch` | `create_sketch` first. |
 | `wrong_document_type` | The active document is the wrong kind (a drawing tool on a part); switch with `activate_document`. |
 | `not_found` | A name or path is wrong. List what exists (`list_features`, `list_components`, `list_drawing_views`, `list_open_documents`) and retry with the exact name. |

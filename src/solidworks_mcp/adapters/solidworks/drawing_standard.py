@@ -44,6 +44,7 @@ from typing import TYPE_CHECKING, Any, cast
 
 from ..base import AdapterResult, AdapterResultStatus
 from . import dimension_layout as _layout
+from .document_identity import track_document
 from .features import _null_callout
 from .io import _as_com, _resolve_drawing_view, _sw_type_info, _view_names
 
@@ -1234,7 +1235,7 @@ class SolidWorksDrawingStandardMixin:
             return False
         # By path: a title is ambiguous when a part and an assembly share a name.
         self._attempt(lambda: app.ActivateDoc3(open_path, False, 0, 0), default=None)
-        self.currentModel = doc
+        track_document(self, doc)
         return True
 
     def _view_outline(self, view: Any) -> Box | None:

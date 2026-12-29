@@ -21,6 +21,12 @@ from .configurations import (
     same_value,
 )
 from .dialog_watch import solidworks_dialogs
+from .document_identity import (
+    CONFLICT,
+    adopt_open_sketch,
+    document_conflict,
+    track_document,
+)
 from .face_selection import mate_entity_label
 from .output_files import checked_extension, replacing, save_error, stamp
 from .session_tools import clear_model_selection, process_memory
@@ -1773,13 +1779,14 @@ class SolidWorksIOMixin:
         return "Untitled"
 
     def _sync_current_model_from_active(self) -> Any:
-        """Point ``adapter.currentModel`` at ``ISldWorks::ActiveDoc``.
+        """Take ``ISldWorks::ActiveDoc`` when the session has no document yet.
 
         The adapter only tracks ``currentModel`` for documents opened or
-        activated *through* a tool this session. When the user opens or
-        switches documents in the SolidWorks UI, ``currentModel`` goes stale
-        (or stays ``None``), so any tool that reads it first must resync -
-        exactly what ``get_model_info`` already does after issue #91.
+        activated *through* a tool this session. A document opened in the
+        SolidWorks UI leaves it ``None``, and a tool that reads it first would
+        find no model (issue #91). A document already tracked is kept: after a
+        switch in the UI the operation is refused instead, so that a tool never
+        changes which document the next save writes (``document_identity``).
 
         ``ActiveDoc`` is a fresh, unflagged dispatch; it is flagged for its
         document type here so downstream zero-arg accessors (``GetTitle`` and
@@ -1787,10 +1794,11 @@ class SolidWorksIOMixin:
         raise when called (COM pitfall #5).
 
         Returns:
-            Any: The active document dispatch, or ``None`` when nothing is
-            open.
+            Any: The tracked document, or ``None`` when nothing is open.
         """
         adapter = self._adapter(self)
+        if adapter.currentModel is not None:
+            return adapter.currentModel
         active_model = (
             getattr(adapter.swApp, "ActiveDoc", None)
             if adapter.is_connected()
@@ -1805,7 +1813,7 @@ class SolidWorksIOMixin:
                 ),
                 default=0,
             )
-            adapter.currentModel = active_model
+            track_document(adapter, active_model)
         return adapter.currentModel
 
     async def open_model(self, file_path: str) -> AdapterResult[SolidWorksModel]:
@@ -1857,7 +1865,7 @@ class SolidWorksIOMixin:
                 lambda: _sw_type_info.flag_doc(model, int(doc_type)), default=0
             )
 
-            adapter.currentModel = model
+            track_document(adapter, model)
             title = self._read_model_title(model)
 
             # OpenDoc6 with swOpenDocOptions_Silent opens the file but does not
@@ -1875,7 +1883,8 @@ class SolidWorksIOMixin:
                         lambda: _sw_type_info.flag_doc(activated, int(doc_type)),
                         default=0,
                     )
-                    adapter.currentModel = activated
+                    track_document(adapter, activated)
+                    adopt_open_sketch(adapter)
             active_config = adapter._attempt(lambda: model.GetActiveConfiguration())
             config = (
                 adapter._attempt(lambda: active_config.GetName(), default="Default")
@@ -1940,7 +1949,7 @@ class SolidWorksIOMixin:
             if save:
                 _save_in_place(adapter, model)
             app.CloseDoc(open_name(adapter, model))
-            adapter.currentModel = None
+            track_document(adapter, None)
 
         return cast(
             AdapterResult[None],
@@ -2021,7 +2030,7 @@ class SolidWorksIOMixin:
                 raise Exception("Failed to create new part")
 
             adapter._attempt(lambda: _sw_type_info.flag_doc(model, 1), default=0)
-            adapter.currentModel = model
+            track_document(adapter, model)
             self._set_title(model, name)
             title = self._read_model_title(model)
             properties: dict[str, Any] = {"created": datetime.now().isoformat()}
@@ -2098,7 +2107,7 @@ class SolidWorksIOMixin:
                 raise Exception("Failed to create new assembly")
 
             adapter._attempt(lambda: _sw_type_info.flag_doc(model, 2), default=0)
-            adapter.currentModel = model
+            track_document(adapter, model)
             self._set_title(model, name)
             title = self._read_model_title(model)
             return SolidWorksModel(
@@ -2181,7 +2190,7 @@ class SolidWorksIOMixin:
                 )
 
             adapter._attempt(lambda: _sw_type_info.flag_doc(model, 3), default=0)
-            adapter.currentModel = model
+            track_document(adapter, model)
             title = self._read_model_title(model)
             return SolidWorksModel(
                 path="",
@@ -2318,7 +2327,7 @@ class SolidWorksIOMixin:
             the token is not recognised.
         """
         adapter = self._adapter(self)
-        # Resync from ActiveDoc in case the user switched documents in the UI.
+        # The user may have opened the document in the UI.
         self._sync_current_model_from_active()
         if not adapter.currentModel:
             return AdapterResult(
@@ -2503,12 +2512,15 @@ class SolidWorksIOMixin:
     async def get_model_info(self) -> AdapterResult[dict[str, Any]]:
         """Collect summary metadata about the active model.
 
+        Describes ``ActiveDoc``, also when the session works on another
+        document; ``document_conflict`` then names both and says how to go on.
+        Reading never changes which document the session works on.
+
         Returns:
             AdapterResult[dict[str, Any]]: Model information payload.
         """
         adapter = self._adapter(self)
-        # Resync from ActiveDoc: the user may have opened or switched
-        # documents in the SolidWorks UI since the last tool call (issue #91).
+        # The user may have opened the document in the SolidWorks UI (#91).
         self._sync_current_model_from_active()
         if not adapter.currentModel:
             return AdapterResult(
@@ -2517,13 +2529,23 @@ class SolidWorksIOMixin:
 
         def _get_info() -> dict[str, Any]:
             """Get model information."""
+            conflict = document_conflict(adapter)
+            active = adapter._attempt(lambda: adapter.swApp.ActiveDoc)
+            if conflict is not None and active is None:
+                raise conflict
+            model = active if active is not None else adapter.currentModel
+            adapter._attempt(
+                lambda: _sw_type_info.flag_doc(
+                    model, int(adapter._get_attr_or_call(model, "GetType"))
+                )
+            )
+            if conflict is None:
+                adapter.currentModel = model  # the same document, a fresh handle
             # With late-bound SolidWorks COM, GetActiveConfiguration is
             # exposed as an object-valued property even though the API names
             # it like a method. Calling that COM object raises "member not
             # found", so read it directly.
-            active_config = getattr(
-                adapter.currentModel, "GetActiveConfiguration", None
-            )
+            active_config = getattr(model, "GetActiveConfiguration", None)
             # 'Name' on Configuration is a property, not a method.
             config_name = (
                 getattr(active_config, "Name", "Default")
@@ -2532,27 +2554,25 @@ class SolidWorksIOMixin:
             )
             # Try GetSaveFlag (method) first, fallback to property
             is_dirty_raw = adapter._attempt(
-                lambda: adapter._get_attr_or_call(adapter.currentModel, "GetSaveFlag"),
+                lambda: adapter._get_attr_or_call(model, "GetSaveFlag"),
                 default=None,
             )
             is_dirty = bool(is_dirty_raw) if is_dirty_raw is not None else None
             feature_count = adapter._attempt(
-                lambda: int(
-                    adapter.currentModel.FeatureManager.GetFeatureCount(True) or 0
-                ),
+                lambda: int(model.FeatureManager.GetFeatureCount(True) or 0),
                 default=0,
             )
             # IModelDocExtension.NeedsRebuild2 (a property; IModelDoc2 has no
             # GetRebuildStatus): swModelRebuildStatus_e 0 = fully rebuilt,
             # 1 = a feature needs a rebuild, 2 = a frozen feature does.
             rebuild_status = adapter._attempt(
-                lambda: int(adapter.currentModel.Extension.NeedsRebuild2),
+                lambda: int(model.Extension.NeedsRebuild2),
                 default=None,
             )
             return {
-                "title": adapter._get_attr_or_call(adapter.currentModel, "GetTitle"),
-                "path": adapter._get_attr_or_call(adapter.currentModel, "GetPathName"),
-                "type": adapter._get_document_type(),
+                "title": adapter._get_attr_or_call(model, "GetTitle"),
+                "path": adapter._get_attr_or_call(model, "GetPathName"),
+                "type": adapter._get_document_type(model),
                 "configuration": config_name,
                 "is_dirty": is_dirty,
                 "feature_count": feature_count,
@@ -2560,6 +2580,7 @@ class SolidWorksIOMixin:
                 "needs_rebuild": (
                     None if rebuild_status is None else rebuild_status != 0
                 ),
+                **({CONFLICT: conflict.details} if conflict is not None else {}),
             }
 
         return cast(
@@ -2854,7 +2875,6 @@ class SolidWorksIOMixin:
                     ),
                     default=0,
                 )
-                adapter.currentModel = model
 
             active_after = adapter._attempt(
                 lambda: getattr(app, "ActiveDoc", None), default=None
@@ -2870,6 +2890,10 @@ class SolidWorksIOMixin:
                         f"Requested {wanted!r} but ActiveDoc is "
                         f"{now!r} after ActivateDoc3; activation did not take."
                     )
+            # Only now: a failed activation must not change the target.
+            if model is not None:
+                track_document(adapter, model)
+                adopt_open_sketch(adapter)
             return {"activated": str(match_title), "verified": verified}
 
         return cast(

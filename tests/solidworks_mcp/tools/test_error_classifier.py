@@ -442,3 +442,15 @@ def test_a_dimension_that_reads_back_differently_points_to_the_equations(
 
     assert found.error_type == OPERATION_FAILED
     assert "list_equations" in found.hint
+
+
+def test_a_document_conflict_points_to_activate_document(
+    classifier: ErrorClassifier,
+) -> None:
+    """It mentions "no active document" too, which is another category."""
+    found = classifier.classify(
+        "Failed to save file: Error in save_file: Document conflict: this session "
+        'works on "C:\\a.SLDPRT", but SolidWorks has no active document.'
+    )
+    assert found.error_type == "document_conflict"
+    assert "activate_document" in found.hint

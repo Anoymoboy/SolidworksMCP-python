@@ -113,6 +113,13 @@ from .solidworks.app_preferences import AppPreferencesMixin
 from .solidworks.com_utils import open_name
 from .solidworks.dialog_watch import DialogWatch, note_closed_dialog
 from .solidworks.dialog_watch import timeout_seconds as dialog_timeout_seconds
+from .solidworks.document_identity import (
+    CONFLICT,
+    INDEPENDENT_OPERATIONS,
+    DocumentConflictError,
+    refuse_conflict,
+    remember_name,
+)
 from .solidworks.features import _null_callout, _select_feature_by_name
 from .solidworks.io import _byref_int
 from .solidworks.output_files import (
@@ -2133,6 +2140,10 @@ class PyWin32Adapter(
         # offset for polygon seeds.
         self._sketch_entity_centers: dict[str, tuple[float, float]] = {}
         self._sketch_entity_counter = 0
+        # Depth of nested _handle_com_operation calls, and the tracked
+        # document's last known name (see solidworks/document_identity.py).
+        self._operation_depth = 0
+        self._tracked_name: Any = None
         self._com_initialized = False
         # Thread that initialised the COM apartment (see _handle_com_operation).
         self._com_thread_id: int | None = None
@@ -2339,6 +2350,11 @@ class PyWin32Adapter(
         Wraps COM operations with comprehensive error handling, performance metrics, and
         standardized result formatting. All SolidWorks COM calls should use this.
 
+        An operation that works on the session's document is refused, before it
+        starts, while another document is active in SolidWorks (see
+        ``solidworks/document_identity.py``). Operations called from inside one
+        are not checked again: some activate a second document for a while.
+
         Args:
             operation_name (str): The operation name value.
             operation_func (Callable[[], T]): The operation func value.
@@ -2382,8 +2398,13 @@ class PyWin32Adapter(
             )
         start_time = time.time()
         watch = self._dialog_watch()
+        outermost = self._operation_depth == 0
+        tracked = self.currentModel
+        self._operation_depth += 1
 
         try:
+            if outermost and operation_name not in INDEPENDENT_OPERATIONS:
+                refuse_conflict(self)
             result = self._call_watched(
                 watch, operation_func, *operation_args, **operation_kwargs
             )
@@ -2397,6 +2418,23 @@ class PyWin32Adapter(
                 data=result,
                 execution_time=execution_time,
                 metadata={"dialogs": note} if note else None,
+            )
+        except DocumentConflictError as e:
+            execution_time = time.time() - start_time
+            error = f"Error in {operation_name}: {e}"
+            if self._solidworks_gone():
+                # Not a conflict: there is no SolidWorks to have one with.
+                return AdapterResult(
+                    status=AdapterResultStatus.ERROR,
+                    error=f"{error} {self._recover_from_disconnect()}",
+                    execution_time=execution_time,
+                )
+            logger.warning("Operation {} refused: {}", operation_name, e)
+            return AdapterResult(
+                status=AdapterResultStatus.ERROR,
+                error=error,
+                execution_time=execution_time,
+                metadata={CONFLICT: e.details},
             )
         except pywintypes.com_error as e:
             execution_time = time.time() - start_time
@@ -2439,6 +2477,11 @@ class PyWin32Adapter(
                 execution_time=execution_time,
             )
         finally:
+            self._operation_depth -= 1
+            if outermost and (
+                self.currentModel is not tracked or operation_name == "save_file"
+            ):
+                remember_name(self)
             # After the timing above, so execution_time stays the call itself.
             _settle_after(operation_name)
 
@@ -3167,16 +3210,20 @@ class PyWin32Adapter(
             result.metadata = {**(result.metadata or {}), "replaced_existing": True}
         return result
 
-    def _get_document_type(self) -> str:
+    def _get_document_type(self, document: Any = None) -> str:
         """Helper method to get document type.
+
+        Args:
+            document: The document to read; the tracked one by default.
 
         Returns:
             str: The resulting text value.
         """
-        if not self.currentModel:
+        document = document or self.currentModel
+        if not document:
             return "Unknown"
 
-        doc_type = self._get_attr_or_call(self.currentModel, "GetType")
+        doc_type = self._get_attr_or_call(document, "GetType")
         type_map = {1: "Part", 2: "Assembly", 3: "Drawing"}
         return type_map.get(doc_type, "Unknown")
 

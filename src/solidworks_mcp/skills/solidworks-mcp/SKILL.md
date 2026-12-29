@@ -19,9 +19,9 @@ checking the result, and what doesn't work yet.
 - Save `get_solidworks_options` before `set_solidworks_options`; `set_addin`
   takes a CLSID from `list_addins`. Never unload an add-in in use.
 
-- Call `get_model_info` first. It says which document is active (it follows
-  a switch the user made in the SolidWorks window). `list_open_documents`
-  lists every open document; `activate_document` switches.
+- Call `get_model_info` first: it says which document is active. After a switch
+  in the SolidWorks window tools refuse (`document_conflict`) until
+  `activate_document` picks one. `list_open_documents` lists them all.
 - Call tools one at a time and wait for each result. The server pauses
   after every SolidWorks call on purpose: driving SolidWorks back-to-back
   crashes it.

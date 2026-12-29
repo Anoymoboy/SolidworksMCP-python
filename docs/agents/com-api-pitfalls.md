@@ -3671,3 +3671,33 @@ part document" (SOLIDWORKS 2025 SP5).
 Read the open documents before the call. Afterwards close the assembly and the
 written part, if they were not open before, and activate the part again. The
 saved body has a new name from then on, that of the feature ("Save Bodies1").
+
+## 146. The remembered document and `ActiveDoc` can be two documents
+
+`currentModel` is the document the session opened, created or activated. A
+person can switch, open or close documents in the window at any time and no call
+reports it. Some calls work on the document object they are given (`Save3`,
+`CloseDoc`) and others on whatever is active (`SaveAs3` exports, pictures,
+`ActiveDoc`). One session then saved one part and exported another, with success
+both times.
+
+`_handle_com_operation` now compares the two before every operation and refuses
+with `document_conflict` before anything is done (`document_identity.py`). Only
+the operations in `INDEPENDENT_OPERATIONS` are not checked: those that choose
+the document themselves or need none. Leave a new tool out of that list unless
+it is one of those. In code that changes the document:
+
+- set it with `track_document(adapter, doc)`, not `currentModel = doc`: the
+  open sketch and its entity ids belong to one document and must go with it;
+- leave `currentModel` active when done. `CloseDoc` activates whatever was open
+  before, not the document you mean: `import_dxf` closed an empty part and the
+  import stayed remembered while another part was active;
+- work on another file for a moment between `remember_session` and
+  `restore_session`.
+
+Measured on SOLIDWORKS 2025 SP5: two dispatches are the same document when
+their `_oleobj_` compare equal; this held for `ActiveDoc`,
+`GetOpenDocumentByName` and the handle `NewDocument` gave. After a document is
+closed every member of its handle fails with RPC_E_DISCONNECTED
+(-2147417848), also when the same file is opened again. That error alone does
+not mean SolidWorks is gone.

@@ -63,6 +63,7 @@ says what kind of failure it was; `hint` is the next step to take:
 | `invalid_input` | The arguments failed validation; nothing was sent to SolidWorks |
 | `not_supported` | The active adapter cannot do this (e.g. the mock adapter, or a missing capability) |
 | `no_active_document` | The tool needs an open document and there is none |
+| `document_conflict` | Another document was activated, opened or closed in the SolidWorks window. The tool did nothing; `message` names both documents. Call `activate_document` with the one you mean, then repeat the call |
 | `no_active_sketch` | The tool needs an open sketch and there is none |
 | `wrong_document_type` | The active document is the wrong kind (e.g. a part where a drawing is needed) |
 | `not_found` | A named feature, document, view, file, face or edge does not exist |

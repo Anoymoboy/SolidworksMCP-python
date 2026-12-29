@@ -1593,6 +1593,63 @@ class TestFileManagementTools:
         assert mock_adapter.save_file.await_count == 0
 
     @pytest.mark.asyncio
+    @pytest.mark.parametrize("described", [True, False])
+    async def test_save_assembly_with_references_refuses_a_document_conflict(
+        self, mcp_server, mock_adapter, mock_config, tmp_path, described
+    ):
+        """Nothing is copied while another document is active in SolidWorks."""
+        from solidworks_mcp.adapters.base import AdapterResult, AdapterResultStatus
+
+        await register_file_management_tools(mcp_server, mock_adapter, mock_config)
+        tools = {tool.name: tool.fn for tool in await mcp_server.list_tools()}
+        source = tmp_path / "box.sldasm"
+        source.write_text("asm", encoding="utf-8")
+        mock_adapter.currentModel = Mock()
+        mock_adapter.currentModel.GetPathName = Mock(return_value=str(source))
+        message = "Document conflict: another document is active."
+        conflict = {"document_conflict": {"message": message}}
+        mock_adapter.get_model_info = AsyncMock(
+            return_value=AdapterResult(
+                status=AdapterResultStatus.SUCCESS,
+                data={"title": "other.SLDPRT", **conflict},
+            )
+            if described
+            else AdapterResult(
+                status=AdapterResultStatus.ERROR, error=message, metadata=conflict
+            )
+        )
+        target = tmp_path / "copy.sldasm"
+
+        result = await tools["save_assembly"](
+            input_data={"file_path": str(target), "include_references": True}
+        )
+
+        assert result["status"] == "error"
+        assert result["error_type"] == "document_conflict"
+        assert not target.exists()
+
+    @pytest.mark.asyncio
+    async def test_get_file_properties_passes_a_document_conflict_on(
+        self, mcp_server, mock_adapter, mock_config
+    ):
+        """The properties are of the active document, not the session's."""
+        from solidworks_mcp.adapters.base import AdapterResult, AdapterResultStatus
+
+        await register_file_management_tools(mcp_server, mock_adapter, mock_config)
+        tools = {tool.name: tool.fn for tool in await mcp_server.list_tools()}
+        conflict = {"tracked": "a", "active": "b", "message": "Document conflict: x"}
+        mock_adapter.get_model_info = AsyncMock(
+            return_value=AdapterResult(
+                status=AdapterResultStatus.SUCCESS,
+                data={"title": "b", "path": "", "document_conflict": conflict},
+            )
+        )
+
+        result = await tools["get_file_properties"]()
+
+        assert result["properties"]["document_conflict"] == conflict
+
+    @pytest.mark.asyncio
     async def test_save_assembly_with_references_requires_active_model(
         self, mcp_server, mock_adapter, mock_config, tmp_path
     ):

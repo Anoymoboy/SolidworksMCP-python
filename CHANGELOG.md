@@ -123,6 +123,17 @@ fixes that touch SolidWorks were tried in SolidWorks 2025 SP5.
   scripts closed every open document without saving, also your own. The tests
   now close only what they opened; the scripts leave unsaved work open.
 
+- Tools no longer mix two documents after a switch in the SolidWorks window. A
+  save could go to one part and the export after it to another. When the
+  document the session works on is not the active one, a tool now does nothing
+  and returns the new error type `document_conflict`, which names both;
+  `activate_document` picks one. `get_model_info` describes the active document
+  and reports the conflict, but no longer switches the session to it. An open
+  sketch and its entity ids no longer carry over to another document.
+
+- `import_dxf` leaves the imported part active. When it replaced an empty part
+  while another document was open, that other document became active.
+
 - A part and an assembly with the same name are told apart. With file
   extensions hidden SolidWorks titles both alike, so `activate_document`,
   `close_model`, `open_model`, `export_image` and the sub-assembly mate tools

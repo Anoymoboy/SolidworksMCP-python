@@ -26,6 +26,7 @@ from .base import (
     SolidWorksModel,
     SweepParameters,
 )
+from .solidworks.document_identity import is_conflict
 
 T = TypeVar("T")
 
@@ -285,7 +286,12 @@ class CircuitBreakerAdapter(SolidWorksAdapter):
         try:
             result = await operation()
             latency_ms = (time.time() - t0) * 1000.0
-            if result.is_success or not error_results_are_failures:
+            if is_conflict(result):
+                # Refused before SolidWorks did anything: says nothing about its
+                # health, and must not block the call after activate_document.
+                if bucket.state == CircuitState.HALF_OPEN:
+                    bucket.half_open_calls -= 1
+            elif result.is_success or not error_results_are_failures:
                 self._record_success(bucket)
             else:
                 self._record_failure(bucket)

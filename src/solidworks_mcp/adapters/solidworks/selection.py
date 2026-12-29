@@ -46,24 +46,35 @@ class SolidWorksSelectionMixin:
             self, operation: Callable[[], Any], *, default: Any = None
         ) -> Any: ...
 
-    async def list_features(
-        self, include_suppressed: bool = False, max_assembly_depth: int = 2
-    ) -> AdapterResult[list[dict[str, Any]]]:
+    def _refresh_from_active(self) -> None:
+        """Read through ``ActiveDoc``: a fresh handle to the same document.
+
+        Called when the session has no document yet, or from inside an
+        operation, where another active document has been refused already.
+        """
         sw_app = getattr(self, "swApp", None)
         active_model = getattr(sw_app, "ActiveDoc", None) if sw_app else None
         if active_model is not None:
             self.currentModel = active_model
+
+    async def list_features(
+        self, include_suppressed: bool = False, max_assembly_depth: int = 2
+    ) -> AdapterResult[list[dict[str, Any]]]:
+        if self.currentModel is None:
+            self._refresh_from_active()
         if not self.currentModel:
             return AdapterResult(
                 status=AdapterResultStatus.ERROR,
                 error="No active model",
             )
-        return self._handle_com_operation(
-            "list_features",
-            self._feature_selector.list_features,
-            include_suppressed,
-            max_assembly_depth,
-        )
+
+        def _list() -> Any:
+            self._refresh_from_active()
+            return self._feature_selector.list_features(
+                include_suppressed, max_assembly_depth
+            )
+
+        return self._handle_com_operation("list_features", _list)
 
     @staticmethod
     def _normalize_feature_name(raw_name: str | None) -> str:
@@ -289,10 +300,10 @@ class SolidWorksSelectionMixin:
         instead of guessing from a screenshot (see com-api-pitfalls.md #21 for
         why a screenshot alone is not reliable proof of document/view state).
 
-        Refreshes ``currentModel`` from ``swApp.ActiveDoc`` first, the same
-        way ``list_features`` does, since the user's selection lives on
-        whatever document is actually active in the UI right now -- which
-        may not be the document this adapter last created or touched.
+        Takes ``swApp.ActiveDoc`` when the session has no document yet, the
+        same way ``list_features`` does. When another document is active than
+        the one this session works on, the call is refused and names both
+        (``document_identity``): the selection lives on the active one.
 
         Returns:
             AdapterResult[list[dict[str, Any]]]: One entry per selected
@@ -308,16 +319,15 @@ class SolidWorksSelectionMixin:
             omitted rather than failing the whole call -- a partial
             description is more useful than none.
         """
-        sw_app = getattr(self, "swApp", None)
-        active_model = getattr(sw_app, "ActiveDoc", None) if sw_app else None
-        if active_model is not None:
-            self.currentModel = active_model
+        if self.currentModel is None:
+            self._refresh_from_active()
         if not self.currentModel:
             return AdapterResult(
                 status=AdapterResultStatus.ERROR, error="No active model"
             )
 
         def _describe() -> list[dict[str, Any]]:
+            self._refresh_from_active()
             model = self.currentModel
             sel_mgr = model.SelectionManager
             self._attempt(

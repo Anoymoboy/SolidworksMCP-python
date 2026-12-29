@@ -6,6 +6,7 @@ from typing import Any
 from ..base import AdapterResult, AdapterResultStatus
 from .addin_registry import AddinRegistry
 from .com_utils import flag
+from .document_identity import refuse_conflict
 
 # SolidWorks.Interop.swconst.dll (2025). IDs are scoped to each enum.
 OPTIONS = {
@@ -152,9 +153,12 @@ class AppPreferencesMixin:
     async def set_solidworks_options(
         self, options: dict[str, Any]
     ) -> AdapterResult[dict[str, Any]]:
-        return self._application_call(
-            "set_solidworks_options", lambda app: _change(app, options)
-        )
+        def change(app: Any) -> dict[str, Any]:
+            if DOCUMENT_OPTIONS & options.keys():
+                refuse_conflict(self)
+            return _change(app, options)
+
+        return self._application_call("set_solidworks_options", change)
 
     async def list_addins(self) -> AdapterResult[dict[str, Any]]:
         def collect(app: Any) -> dict[str, Any]:

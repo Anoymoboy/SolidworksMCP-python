@@ -25,6 +25,7 @@ from __future__ import annotations
 import math
 from typing import Any
 
+from .document_identity import track_document
 from .simulation_assembly import (
     DEFAULT_LIBRARY,
     check_items_for_document,
@@ -2015,7 +2016,7 @@ class SolidWorksSimulationMixin:
                 )
             attempt(lambda: flag_doc(copy, _PART), 0)
             flag(self, copy, "GetMassProperties", "SetMaterialPropertyName2")
-            self.currentModel = copy
+            track_document(self, copy)
             if material:
                 copy.SetMaterialPropertyName2("", library, material)
             volume_after = _volume_mm3(attempt(lambda: copy.GetMassProperties()))

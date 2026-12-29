@@ -9,6 +9,7 @@ from typing import Any
 from ..cache.response_cache import ResponseCache
 from .base import AdapterResult, AdapterResultStatus
 from .complexity_analyzer import ComplexityAnalyzer
+from .solidworks.document_identity import is_conflict
 
 OperationCallable = Callable[..., Awaitable[AdapterResult[Any]]]
 
@@ -124,7 +125,12 @@ class IntelligentRouter:
             self._cache_result(operation, payload, com_result, cache_ttl_seconds)
             return com_result, RouteResult(route="com", used_cache=False)
 
-        if not decision.prefer_vba and vba_operation is not None:
+        # A macro would run on the active document, the one just refused.
+        if (
+            not decision.prefer_vba
+            and vba_operation is not None
+            and not is_conflict(com_result)
+        ):
             fallback_result = await self._safe_call(
                 vba_operation,
                 call_args,

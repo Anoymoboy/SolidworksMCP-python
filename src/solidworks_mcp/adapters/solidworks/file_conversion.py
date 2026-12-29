@@ -16,6 +16,7 @@ import os
 from typing import Any
 
 from ..base import AdapterResult, AdapterResultStatus
+from .document_identity import remember_session, restore_session
 from .output_files import checked_extension
 
 #: format -> (export_file format, extensions; the first is the default).
@@ -248,11 +249,20 @@ class SolidWorksFileConversionMixin:
     async def _convert(
         self, request: dict[str, Any], selected_only: bool
     ) -> dict[str, Any]:
-        """Run one checked conversion.
+        """Run one checked conversion, then go back to the session's own document.
 
         Raises:
             RuntimeError: An open, export or close that failed.
         """
+        session = remember_session(self)
+        try:
+            return await self._convert_file(request, selected_only)
+        finally:
+            restore_session(self, session)
+
+    async def _convert_file(
+        self, request: dict[str, Any], selected_only: bool
+    ) -> dict[str, Any]:
         listed = await self.list_open_documents()
         if not listed.is_success:
             raise RuntimeError(listed.error or "Could not list the open documents.")

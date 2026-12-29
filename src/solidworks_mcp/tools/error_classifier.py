@@ -63,6 +63,15 @@ class ErrorRule:
 
 DEFAULT_RULES: tuple[ErrorRule, ...] = (
     ErrorRule(
+        error_type="document_conflict",
+        hint=(
+            "Another document was activated, opened or closed in SolidWorks. "
+            "Call activate_document with the document you mean, then repeat the "
+            "call. list_open_documents shows what is open."
+        ),
+        patterns=(r"document conflict:",),
+    ),
+    ErrorRule(
         error_type="rate_limited",
         hint=(
             "Wait a minute, then repeat the call. "

@@ -23,6 +23,7 @@ from __future__ import annotations
 import os
 from typing import Any
 
+from .document_identity import document_conflict, track_document
 from .output_files import replacing
 
 #: The files read.
@@ -211,7 +212,9 @@ class SolidWorksDxfImportMixin:
                     "SOLIDWORKS did not take the import settings (part sketch, "
                     f"{request['unit']})."
                 )
-            empty = empty_new_part(self, self.currentModel)
+            # Never close a part while another document is active.
+            mine = None if document_conflict(self) else self.currentModel
+            empty = empty_new_part(self, mine)
             template = self._resolve_template_path([8, 0, 1, 2, 3], ".prtdot")
             if template:
                 self._attempt(lambda: setattr(data, "DocumentTemplate", template))
@@ -229,7 +232,7 @@ class SolidWorksDxfImportMixin:
             if self._attempt(lambda: int(doc.GetType())) != 1:
                 raise RuntimeError("SOLIDWORKS did not import the file into a part.")
             self._attempt(lambda: _sw_type_info.flag_doc(doc, 1), default=0)
-            self.currentModel = doc
+            track_document(self, doc)
             sketches = sketch_names(self, doc)
             if not sketches:
                 raise RuntimeError(
@@ -241,6 +244,13 @@ class SolidWorksDxfImportMixin:
                 flag(self, doc, "SetTitle2")
                 self._attempt(lambda: app.CloseDoc(empty))
                 self._attempt(lambda: doc.SetTitle2(empty))
+                # Closing activates whatever was open before, not the import.
+                # It was never saved, so its title is its only name.
+                self._attempt(
+                    lambda: app.ActivateDoc3(
+                        str(doc.GetTitle()), False, 0, _byref_int()
+                    )
+                )
             return {
                 "replaced_part": empty,
                 "title": self._attempt(lambda: str(doc.GetTitle())),
