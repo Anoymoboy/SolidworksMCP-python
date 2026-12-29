@@ -6,7 +6,7 @@ from typing import Any
 from ..base import AdapterResult, AdapterResultStatus
 from .addin_registry import AddinRegistry
 from .com_utils import flag
-from .document_identity import refuse_conflict
+from .document_identity import active_document
 
 # SolidWorks.Interop.swconst.dll (2025). IDs are scoped to each enum.
 OPTIONS = {
@@ -26,8 +26,7 @@ OPTIONS = {
 DOCUMENT_OPTIONS = {"shaded_deviation"}
 
 
-def _document(app: Any, key: str) -> Any:
-    doc = app.ActiveDoc
+def _document(doc: Any, key: str) -> Any:
     if doc is None:
         raise ValueError(
             f"{key} is a document setting: open the part or assembly first"
@@ -35,12 +34,12 @@ def _document(app: Any, key: str) -> Any:
     return doc.Extension
 
 
-def _read(app: Any, key: str, quiet: bool = False) -> Any:
+def _read(app: Any, key: str, doc: Any, quiet: bool = False) -> Any:
     kind, index = OPTIONS[key]
     if key in DOCUMENT_OPTIONS:
-        if quiet and app.ActiveDoc is None:
+        if quiet and doc is None:
             return None
-        value = _document(app, key).GetUserPreferenceDouble(index, 0)
+        value = _document(doc, key).GetUserPreferenceDouble(index, 0)
     else:
         value = getattr(app, "GetUserPreference" + kind)(index)
     if value is None:
@@ -50,19 +49,19 @@ def _read(app: Any, key: str, quiet: bool = False) -> Any:
     return value
 
 
-def _change(app: Any, options: dict[str, Any]) -> dict[str, Any]:
+def _change(app: Any, options: dict[str, Any], doc: Any) -> dict[str, Any]:
     before, after = {}, {}
     for key, value in options.items():
         try:
-            before[key] = _read(app, key)
+            before[key] = _read(app, key, doc)
             kind, index = OPTIONS[key]
             raw = value == "high" if key == "transparency_quality" else value
             accepted = (
-                _document(app, key).SetUserPreferenceDouble(index, 0, raw)
+                _document(doc, key).SetUserPreferenceDouble(index, 0, raw)
                 if key in DOCUMENT_OPTIONS
                 else getattr(app, "SetUserPreference" + kind)(index, raw)
             )
-            actual = after[key] = _read(app, key)
+            actual = after[key] = _read(app, key, doc)
             # SOLIDWORKS snaps image quality to its slider's steps (asked
             # 0.00028125 m, it kept 0.000284): within 2 % is taken.
             matches = (
@@ -145,18 +144,18 @@ class AppPreferencesMixin:
         return AddinRegistry(year, app.GetExecutablePath())
 
     async def get_solidworks_options(self) -> AdapterResult[dict[str, Any]]:
-        return self._application_call(
-            "get_solidworks_options",
-            lambda app: {"options": {key: _read(app, key, True) for key in OPTIONS}},
-        )
+        def read(app: Any) -> dict[str, Any]:
+            doc = app.ActiveDoc
+            return {"options": {key: _read(app, key, doc, True) for key in OPTIONS}}
+
+        return self._application_call("get_solidworks_options", read)
 
     async def set_solidworks_options(
         self, options: dict[str, Any]
     ) -> AdapterResult[dict[str, Any]]:
         def change(app: Any) -> dict[str, Any]:
-            if DOCUMENT_OPTIONS & options.keys():
-                refuse_conflict(self)
-            return _change(app, options)
+            doc = active_document(self) if DOCUMENT_OPTIONS & options.keys() else None
+            return _change(app, options, doc)
 
         return self._application_call("set_solidworks_options", change)
 

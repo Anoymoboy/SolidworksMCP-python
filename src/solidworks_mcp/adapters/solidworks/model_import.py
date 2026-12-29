@@ -15,7 +15,7 @@ import os
 from typing import Any
 
 from .com_utils import open_name
-from .document_identity import track_document
+from .document_identity import active_document, track_document
 from .import_diagnostics import compare, diagnostics, keep_indices
 from .output_files import replacing
 from .stl_mesh import read_stl
@@ -269,7 +269,7 @@ class SolidWorksModelImportMixin:
             from .io import _byref_int, _sw_type_info
 
             app = self.swApp
-            original = app.ActiveDoc
+            original = active_document(self)
             reference = expected
             if reference is None:
                 if original is None:

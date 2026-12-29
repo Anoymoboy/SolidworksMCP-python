@@ -117,6 +117,7 @@ from .solidworks.document_identity import (
     CONFLICT,
     INDEPENDENT_OPERATIONS,
     DocumentConflictError,
+    active_document,
     refuse_conflict,
     remember_name,
 )
@@ -1132,9 +1133,7 @@ class _DocumentRoutingService:
     """Resolve document identity and select the export-target document.
 
     Provides two helpers that isolate the policy for identifying which COM
-    document object to use during export operations.  The service prefers the
-    SolidWorks ``ActiveDoc`` when it matches the adapter\'s current model, and
-    falls back gracefully when path or title data is unavailable.
+    document object to use during export operations.
 
     Attributes:
         _adapter: Back-reference to the owning ``PyWin32Adapter`` instance.
@@ -1187,43 +1186,18 @@ class _DocumentRoutingService:
         return normalized_path, title_value or None
 
     def resolve_export_target_doc(self) -> Any:
-        """Resolve the safest document to use for export operations.
+        """The active document, checked to be the session's (``active_document``).
 
-        Policy (in order):
-
-        1. If ``adapter.currentModel`` is ``None``, use ``swApp.ActiveDoc``.
-        2. If ``swApp.ActiveDoc`` is ``None``, use ``adapter.currentModel``.
-        3. If both have path strings and the paths match, prefer
-           ``swApp.ActiveDoc`` (it may have a more up-to-date state).
-        4. If both have title strings that match, prefer ``swApp.ActiveDoc``.
-        5. Otherwise fall back to ``adapter.currentModel``.
+        ``ActiveDoc`` is more reliably typed than the handle ``OpenDoc6`` gave.
 
         Returns:
             Any: The SolidWorks ``IModelDoc2`` COM object to use for export,
             or ``None`` when neither ``swApp`` nor ``currentModel`` is set.
+
+        Raises:
+            DocumentConflictError: Another document is active.
         """
-        active_doc = (
-            getattr(self._adapter.swApp, "ActiveDoc", None)
-            if self._adapter.swApp
-            else None
-        )
-        if self._adapter.currentModel is None:
-            return active_doc
-        if active_doc is None:
-            return self._adapter.currentModel
-
-        current_path, current_title = self.document_identity(self._adapter.currentModel)
-        active_path, active_title = self.document_identity(active_doc)
-
-        if current_path and active_path:
-            return (
-                active_doc
-                if current_path == active_path
-                else self._adapter.currentModel
-            )
-        if current_title and active_title and current_title == active_title:
-            return active_doc
-        return self._adapter.currentModel
+        return active_document(self._adapter)
 
 
 #: Members the ``list_features`` tree walk actually reads on each feature
@@ -2810,12 +2784,7 @@ class PyWin32Adapter(
         return self._document_routing.document_identity(document)
 
     def _resolve_export_target_doc(self) -> Any:
-        """Choose the document that export operations should target.
-
-        Prefer the adapter's tracked model. Use ``ActiveDoc`` only when it is the same
-        document, which preserves the typed COM surface without exporting a different
-        SolidWorks window that happens to be active.
-        """
+        """The document an export writes: the active one, refused if not the session's."""
         return self._document_routing.resolve_export_target_doc()
 
     async def export_image(self, payload: dict) -> AdapterResult[dict]:
@@ -2894,6 +2863,8 @@ class PyWin32Adapter(
                         target_name, False, 0, _byref_int()
                     )
                 )
+            # The picture is of the window in front, not of target_doc.
+            active_document(self)
 
             # Ensure SolidWorks window is focused so the viewport is rendered.
             # Required for both view changes and bitmap capture.
@@ -2912,6 +2883,8 @@ class PyWin32Adapter(
             # An earlier file is moved aside, so SolidWorks never shows the
             # "already exists — replace?" confirmation dialog, and put back
             # when no picture is written.
+            seen = "No picture was kept; the view may have changed"
+            active_document(self, seen)
             with replacing(resolved) as replaced:
                 # SaveBMP at the requested size; SaveAs3 (window size) otherwise.
                 saved = self._save_screenshot_sized(target_doc, resolved, width, height)
@@ -2923,6 +2896,12 @@ class PyWin32Adapter(
                     raise RuntimeError(
                         f"All screenshot methods produced no output for {resolved}"
                     )
+                try:
+                    active_document(self, seen)
+                except DocumentConflictError:
+                    # It may show the other document; an earlier file comes back.
+                    _os.remove(resolved)
+                    raise
 
             # Report the size actually written, not the one asked for: the
             # SaveAs3 fallback ignores width/height.
@@ -3106,14 +3085,9 @@ class PyWin32Adapter(
                 raise Exception(f"Unsupported export format: {format_type}")
 
             resolved_path = checked_export_path(file_path, format_lower)
+            # Everything below works on this one dispatch.
+            target_doc = self._resolve_export_target_doc()
             os.makedirs(os.path.dirname(resolved_path), exist_ok=True)
-
-            # Prefer swApp.ActiveDoc — more reliably typed than the late-bound
-            # IDispatch reference stored in self.currentModel after OpenDoc6.
-            # Use getattr so tests can pass a SimpleNamespace without ActiveDoc.
-            target_doc = (
-                getattr(self.swApp, "ActiveDoc", None) if self.swApp else None
-            ) or self.currentModel
 
             if format_lower in MODEL_FORMATS:
                 if self._get_attr_or_call(target_doc, "GetType") == 3:

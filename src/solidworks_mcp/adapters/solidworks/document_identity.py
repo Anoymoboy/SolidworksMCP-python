@@ -146,8 +146,55 @@ def same_document(adapter: Any, one: Any, other: Any) -> bool | None:
     return False if a.path or b.path else a.title == b.title
 
 
-def document_conflict(adapter: Any) -> DocumentConflictError | None:
+#: What ``read_active`` gives when SolidWorks cannot be asked.
+UNREADABLE = object()
+
+
+def read_active(adapter: Any) -> Any:
+    """``ActiveDoc`` now: a document, ``None`` or ``UNREADABLE``."""
+    try:
+        return adapter.swApp.ActiveDoc if adapter.swApp else None
+    except Exception:  # noqa: BLE001 - a dead or busy SolidWorks
+        return UNREADABLE
+
+
+def active_document(adapter: Any, done: str = "Nothing was changed") -> Any:
+    """``ActiveDoc``, read once and checked: the dispatch an operation may use.
+
+    The check before an operation is no promise for its later reads: somebody
+    can switch in between, and an export then wrote the other document. So
+    code that needs ``ActiveDoc`` itself takes it from here, and works on
+    that one dispatch.
+
+    Args:
+        adapter: The adapter.
+        done: What a refusal says about the work so far.
+
+    Returns:
+        Any: The active document, which is the session's when it has one. The
+        session's own, when a plain test double gives no evidence.
+
+    Raises:
+        DocumentConflictError: Another document is active.
+    """
+    active = read_active(adapter)
+    conflict = document_conflict(adapter, active, done)
+    if conflict is not None:
+        raise conflict
+    if active is None or active is UNREADABLE:
+        return getattr(adapter, "currentModel", None)
+    return active
+
+
+_NOW = object()
+
+
+def document_conflict(
+    adapter: Any, active: Any = _NOW, done: str = "Nothing was changed"
+) -> DocumentConflictError | None:
     """The conflict between ``currentModel`` and ``ActiveDoc``, or ``None``.
+
+    ``active`` is what ``read_active`` gave; it is read here when left out.
 
     There is none while the session has no document of its own. A plain test
     double that has no ``ActiveDoc``, or no names to compare, gives no
@@ -158,11 +205,11 @@ def document_conflict(adapter: Any) -> DocumentConflictError | None:
     if tracked is None or app is None:
         return None
     com = _is_com(app)
-    unreadable = False
-    try:
-        active = app.ActiveDoc
-    except Exception:  # noqa: BLE001 - a dead or busy SolidWorks
-        active, unreadable = None, True
+    if active is _NOW:
+        active = read_active(adapter)
+    unreadable = active is UNREADABLE
+    if unreadable:
+        active = None
     if active is None and not com:
         return None
     same = None if active is None else same_document(adapter, tracked, active)
@@ -210,7 +257,7 @@ def document_conflict(adapter: Any) -> DocumentConflictError | None:
             else "Open or activate a document (open_model, activate_document) first"
         )
     return DocumentConflictError(
-        f"Document conflict: {state}. Nothing was changed. {advice}.",
+        f"Document conflict: {state}. {done}. {advice}.",
         mine.key,
         theirs.key,
     )

@@ -6,6 +6,9 @@ from types import SimpleNamespace
 
 from solidworks_mcp.adapters.base import AdapterResult, AdapterResultStatus
 from solidworks_mcp.adapters.solidworks import io as _io_module
+from solidworks_mcp.adapters.solidworks.document_identity import (
+    DocumentConflictError,
+)
 from solidworks_mcp.adapters.solidworks.io import (
     SolidWorksIOMixin,
 )
@@ -3090,14 +3093,13 @@ class TestPyWin32AdapterBranches:
         assert list_result.error == "No active model"
 
     @pytest.mark.asyncio
-    async def test_get_model_info_syncs_currentmodel_from_active_doc(
+    async def test_get_model_info_reports_another_active_doc_and_keeps_currentmodel(
         self, monkeypatch
     ) -> None:
-        """get_model_info should resync currentModel to swApp.ActiveDoc.
+        """It describes ActiveDoc and names the conflict, but never retargets.
 
-        Regression coverage for the live-readback fix: a stale currentModel
-        pointer (e.g. from a prior document) must not shadow whatever
-        document is actually active in SolidWorks right now.
+        The document the session works on must not shadow the active one in the
+        reply, and reading must not change which one the next save writes.
         """
         adapter = self._build_adapter(monkeypatch)
 
@@ -3111,10 +3113,11 @@ class TestPyWin32AdapterBranches:
             FeatureManager=SimpleNamespace(GetFeatureCount=Mock(return_value=3)),
         )
         adapter.swApp = SimpleNamespace(ActiveDoc=active_doc)
-        # A stale reference from a previously-open document.
-        adapter.currentModel = SimpleNamespace(
-            GetTitle=Mock(return_value="Stale.sldprt")
+        tracked = SimpleNamespace(
+            GetTitle=Mock(return_value="Tracked.sldprt"),
+            GetPathName=Mock(return_value="C:/parts/Tracked.sldprt"),
         )
+        adapter.currentModel = tracked
 
         result = await adapter.get_model_info()
 
@@ -3123,7 +3126,10 @@ class TestPyWin32AdapterBranches:
         assert result.data["path"] == "C:/parts/LiveActive.sldprt"
         assert result.data["rebuild_status"] == 0
         assert result.data["needs_rebuild"] is False
-        assert adapter.currentModel is active_doc
+        conflict = result.data["document_conflict"]
+        assert conflict["tracked"] == "C:/parts/Tracked.sldprt"
+        assert conflict["active"] == "C:/parts/LiveActive.sldprt"
+        assert adapter.currentModel is tracked
 
     @pytest.mark.asyncio
     async def test_connect_and_document_creation_not_connected_paths(
@@ -3382,6 +3388,7 @@ class TestPyWin32AdapterBranches:
             ("C:/a.sldprt", "A", "C:/a.sldprt", "B", True),
             (None, "A", None, "A", True),
             ("C:/a.sldprt", "A", "C:/b.sldprt", "A", False),
+            (None, "A", "C:/a.sldprt", "A", False),
         ],
     )
     def test_document_routing_identity_and_resolution_variants(
@@ -3393,7 +3400,7 @@ class TestPyWin32AdapterBranches:
         active_title,
         expect_active,
     ) -> None:
-        """Document routing should pick active or current model based on identity/path/title policy."""
+        """The active document when it is the session's; anything else is refused."""
         adapter = self._build_adapter(monkeypatch)
 
         def _doc(path, title):
@@ -3407,8 +3414,11 @@ class TestPyWin32AdapterBranches:
         adapter.currentModel = current_doc
         adapter.swApp = SimpleNamespace(ActiveDoc=active_doc)
 
-        resolved = adapter._resolve_export_target_doc()
-        assert (resolved is active_doc) is expect_active
+        if expect_active:
+            assert adapter._resolve_export_target_doc() is active_doc
+        else:
+            with pytest.raises(DocumentConflictError):
+                adapter._resolve_export_target_doc()
 
         path_value, title_value = adapter._document_identity(current_doc)
         if current_path:

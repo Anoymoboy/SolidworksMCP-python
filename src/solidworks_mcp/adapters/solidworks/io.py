@@ -23,8 +23,10 @@ from .configurations import (
 from .dialog_watch import solidworks_dialogs
 from .document_identity import (
     CONFLICT,
+    UNREADABLE,
     adopt_open_sketch,
     document_conflict,
+    read_active,
     track_document,
 )
 from .face_selection import mate_entity_label
@@ -2529,8 +2531,10 @@ class SolidWorksIOMixin:
 
         def _get_info() -> dict[str, Any]:
             """Get model information."""
-            conflict = document_conflict(adapter)
-            active = adapter._attempt(lambda: adapter.swApp.ActiveDoc)
+            active = read_active(adapter)
+            conflict = document_conflict(adapter, active)
+            if active is UNREADABLE:
+                active = None
             if conflict is not None and active is None:
                 raise conflict
             model = active if active is not None else adapter.currentModel
@@ -2597,9 +2601,12 @@ class SolidWorksIOMixin:
             )
 
         def clear() -> dict[str, Any]:
-            model = _sw_type_info.flagged(adapter.swApp.ActiveDoc, "IModelDoc2")
-            if model is None:
+            active = read_active(adapter)
+            if conflict := document_conflict(adapter, active):
+                raise conflict
+            if active is None or active is UNREADABLE:
                 raise RuntimeError("No active document")
+            model = _sw_type_info.flagged(active, "IModelDoc2")
             clear_model_selection(model)
             return {"selection_count": 0}
 

@@ -3687,6 +3687,11 @@ the operations in `INDEPENDENT_OPERATIONS` are not checked: those that choose
 the document themselves or need none. Leave a new tool out of that list unless
 it is one of those. In code that changes the document:
 
+- where the code itself needs `ActiveDoc`, take it once from
+  `active_document(adapter)` and work on that dispatch. The check before the
+  operation is no promise for a second read: somebody can switch in between.
+  A picture is of the window in front, so `export_image` checks again just
+  before and after it, and keeps the earlier file when that fails;
 - set it with `track_document(adapter, doc)`, not `currentModel = doc`: the
   open sketch and its entity ids belong to one document and must go with it;
 - leave `currentModel` active when done. `CloseDoc` activates whatever was open

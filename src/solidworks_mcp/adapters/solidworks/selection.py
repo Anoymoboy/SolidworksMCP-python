@@ -10,6 +10,7 @@ if TYPE_CHECKING:
 from .. import sw_type_info as _sw_type_info
 from ..base import AdapterResult, AdapterResultStatus
 from .com_utils import run_clean, selection_count
+from .document_identity import active_document
 from .face_selection import (
     DEFAULT_FACE_LIMIT,
     FaceEdgeSelector,
@@ -50,12 +51,13 @@ class SolidWorksSelectionMixin:
         """Read through ``ActiveDoc``: a fresh handle to the same document.
 
         Called when the session has no document yet, or from inside an
-        operation, where another active document has been refused already.
+        operation.
+
+        Raises:
+            DocumentConflictError: Another document is active.
         """
-        sw_app = getattr(self, "swApp", None)
-        active_model = getattr(sw_app, "ActiveDoc", None) if sw_app else None
-        if active_model is not None:
-            self.currentModel = active_model
+        if getattr(self, "swApp", None):
+            self.currentModel = active_document(self)
 
     async def list_features(
         self, include_suppressed: bool = False, max_assembly_depth: int = 2

@@ -10,6 +10,7 @@ from typing import Any, cast
 from .. import sw_type_info as _sw_type_info
 from ..base import AdapterResult, AdapterResultStatus
 from .configurations import set_status_message
+from .document_identity import active_document
 from .features import (
     _feature_names_of,
     _flag_feature_members,
@@ -416,7 +417,7 @@ def _create_sketch_impl(adapter: Any, plane: str) -> AdapterResult[str]:
             adapter.currentSketch = (
                 adapter._attempt(lambda: adapter.currentSketchManager.ActiveSketch)
                 or adapter._attempt(lambda: adapter.currentModel.GetActiveSketch2())
-                or adapter._attempt(lambda: adapter.swApp.ActiveDoc.GetActiveSketch2())
+                or adapter._attempt(lambda: active_document(adapter).GetActiveSketch2())
             )
 
         adapter._sketch_count += 1

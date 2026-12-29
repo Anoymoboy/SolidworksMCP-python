@@ -29,6 +29,7 @@ class _Document:
         self.closed = False
         self.saves = 0
         self.saved_as: list[str] = []
+        self.changes: list[Any] = []
         self.sketch: Any = None
         self.sketch_manager = SimpleNamespace(AddToDB=False)
 
@@ -69,12 +70,20 @@ class _Handle:
         return 0
 
     @property
+    def Extension(self) -> Any:
+        document = self._alive()
+        return SimpleNamespace(
+            SetUserPreferenceDouble=lambda *args: document.changes.append(args),
+            GetUserPreferenceDouble=lambda *_args: 0.001,
+        )
+
+    @property
     def SelectionManager(self) -> Any:
         self._alive()
         return SimpleNamespace(GetSelectedObjectCount2=lambda _mark: 0)
 
     def ClearSelection2(self, _all: bool) -> None:
-        self._alive()
+        self._alive().changes.append("selection cleared")
 
     @property
     def SketchManager(self) -> Any:
@@ -92,12 +101,20 @@ class _App:
         self.active: _Document | None = documents[-1] if documents else None
         self.refuse_activation = False
         self.unreadable = False
+        # Somebody activates this document after so many more reads of ActiveDoc.
+        self.switch: tuple[int, _Document] | None = None
         self.calls: list[tuple[str, str]] = []
 
     @property
     def ActiveDoc(self) -> _Handle | None:
         if self.unreadable:
             raise AttributeError("<unknown>.ActiveDoc")
+        if self.switch is not None:
+            reads, other = self.switch
+            if reads == 0:
+                self.active, self.switch = other, None
+            else:
+                self.switch = (reads - 1, other)
         return self.active.handle() if self.active else None
 
     def RevisionNumber(self) -> str:
@@ -250,6 +267,116 @@ async def test_exports_are_refused_before_they_touch_a_file(session, tmp_path) -
     _refused(await session.adapter.export_image({"file_path": str(picture)}), A, B)
     assert not picture.parent.exists()
     assert session.app.calls == []  # it used to activate A's window by itself
+
+
+@pytest.fixture(params=["another name", "same title", "never saved"])
+def race(request, session) -> Any:
+    """Somebody activates another document right after the first check passed."""
+    other = {
+        "another name": session.b,
+        "same title": _Document(r"C:\elsewhere\a.SLDPRT"),
+        "never saved": _Document(title="a.SLDPRT"),
+    }[request.param]
+    session.other = other
+    session.app.switch = (1, other)
+    return session
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("format_type", ["step", "stl", "pdf"])
+async def test_an_export_checks_the_document_it_writes(
+    race, tmp_path, format_type
+) -> None:
+    """It read ActiveDoc a second time, and wrote whatever that gave."""
+    old = tmp_path / f"part.{format_type}"
+    old.write_bytes(b"earlier")
+    _refused(await race.adapter.export_file(str(old), format_type), A)
+    assert old.read_bytes() == b"earlier"
+    assert race.a.saved_as == race.other.saved_as == []
+    assert race.a.changes == race.other.changes == []
+
+
+@pytest.fixture
+def camera(session, monkeypatch) -> list[str]:
+    """Pictures the active window, whichever document is asked for."""
+    done: list[str] = []
+
+    def save(_doc: Any, path: str, _width: int, _height: int) -> bool:
+        done.append(session.app.active.path)
+        with open(path, "wb") as out:
+            out.write(b"picture")
+        return True
+
+    monkeypatch.setattr(session.adapter, "_save_screenshot_sized", save)
+    monkeypatch.setattr(session.adapter, "_zoom_to_fit", lambda _d: done.append("zoom"))
+    return done
+
+
+@pytest.mark.asyncio
+async def test_a_picture_checks_the_document_it_shows(camera, race, tmp_path) -> None:
+    old = tmp_path / "part.png"
+    old.write_bytes(b"earlier")
+    _refused(await race.adapter.export_image({"file_path": str(old)}), A)
+    assert old.read_bytes() == b"earlier"
+    assert camera == [] and race.app.calls == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("reads", [2, 3])
+async def test_a_switch_while_picturing_keeps_the_earlier_file(
+    camera, session, tmp_path, reads
+) -> None:
+    """The bitmap is of the window in front, so that is checked around it."""
+    session.app.switch = (reads, session.b)
+    old = tmp_path / "part.png"
+    old.write_bytes(b"earlier")
+    _refused(await session.adapter.export_image({"file_path": str(old)}), A, B)
+    assert old.read_bytes() == b"earlier"
+    assert list(tmp_path.iterdir()) == [old]
+
+
+@pytest.mark.asyncio
+async def test_a_picture_of_the_right_document_is_written(
+    camera, session, tmp_path
+) -> None:
+    picture = tmp_path / "part.png"
+    assert (await session.adapter.export_image({"file_path": str(picture)})).is_success
+    assert camera == ["zoom", A]
+
+
+@pytest.mark.asyncio
+async def test_a_switch_after_the_check_changes_no_other_document(race) -> None:
+    """These too worked on a second read of ActiveDoc."""
+    adapter, app = race.adapter, race.app
+    for call in (
+        adapter.list_features,
+        adapter.get_selected_entities,
+        adapter.clear_selection,
+        lambda: adapter.validate_export("part.step"),
+    ):
+        app.user_activates(race.a)
+        app.switch = (1, race.other)
+        _refused(await call(), A)
+        assert adapter.currentModel._document is race.a
+    assert race.a.changes == race.other.changes == []
+
+
+@pytest.mark.asyncio
+async def test_a_document_setting_goes_to_the_document_checked(race) -> None:
+    result = await race.adapter.set_solidworks_options({"shaded_deviation": 0.001})
+    assert result.is_success
+    assert len(race.a.changes) == 1 and race.other.changes == []
+
+
+@pytest.mark.asyncio
+async def test_model_info_reads_the_active_document_once(race) -> None:
+    race.app.switch = (0, race.other)
+    info = await race.adapter.get_model_info()
+    assert "document_conflict" in info.data
+    race.app.user_activates(race.a)
+    race.app.switch = (1, race.other)
+    info = await race.adapter.get_model_info()
+    assert info.data["path"] == A and "document_conflict" not in info.data
 
 
 @pytest.mark.asyncio
