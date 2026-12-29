@@ -145,24 +145,90 @@ def settle_seconds() -> float:
         return _DEFAULT_SETTLE_SECONDS
 
 
+def _refused(why: str) -> RuntimeError:
+    return RuntimeError(
+        f"Restart refused: {why}, so unsaved work could be missed. Check the open "
+        "documents in the SolidWorks window, close any dialog there, then try again."
+    )
+
+
+def _read(obj: Any, member: str, kind: type, owner: str) -> Any:
+    """``obj.member``, which must be a ``kind``: "nothing" is not "no".
+
+    Raises:
+        RuntimeError: SolidWorks did not say.
+    """
+    try:
+        value = getattr(obj, member)
+        value = value() if callable(value) else value
+    except Exception as exc:
+        raise _refused(f"{member} of {owner} could not be read ({exc})") from exc
+    if not isinstance(value, kind):
+        raise _refused(f"{member} of {owner} could not be read (got {value!r})")
+    return value
+
+
+def _same(one: Any, path: str, title: str, other: Any, row: dict[str, Any]) -> bool:
+    """Whether the active document ``one`` is the listed ``other``."""
+    mine, theirs = getattr(one, "_oleobj_", one), getattr(other, "_oleobj_", other)
+    if mine is theirs or mine == theirs:
+        return True
+    if path or row["path"]:
+        return bool(path.casefold() == row["path"].casefold())
+    return bool(title == row["title"])
+
+
 def inventory(app: Any) -> dict[str, Any]:
-    """The process, its program and every open document (read on the COM thread)."""
-    from .io import _session_documents
+    """The process, its program and every open document (read on the COM thread).
+
+    A restart ends the process, so a document this misses is lost with its
+    changes. Every read must therefore answer, and the three things SolidWorks
+    says about its documents (the list, the count, the active one) must agree.
+    Parts loaded by an open assembly are in the list without a window; the
+    count may include them or not.
+
+    Raises:
+        RuntimeError: Something could not be read, or does not agree.
+    """
+    from .io import _wrapped_documents
 
     active = _sw_type_info.flagged(app.ActiveDoc, "IModelDoc2")
-    active_path = (active.GetPathName() or "") if active is not None else ""
+    active_path = active_title = ""
+    if active is not None:
+        active_path = _read(active, "GetPathName", str, "the active document")
+        active_title = _read(active, "GetTitle", str, "the active document")
+    listed = app.GetDocuments()
+    if isinstance(listed, (list, tuple)) and any(doc is None for doc in listed):
+        raise _refused("a document in SolidWorks' list could not be read")
     documents = []
-    for doc in _session_documents(app):
-        path = doc.GetPathName() or ""
+    found = False
+    for number, doc in enumerate(_wrapped_documents(listed), 1):
+        title = _read(doc, "GetTitle", str, f"open document {number}")
+        path = _read(doc, "GetPathName", str, title)
         documents.append(
             {
-                "title": doc.GetTitle(),
+                "title": title,
                 "path": path,
-                "type": _DOC_TYPES.get(doc.GetType(), "Unknown"),
-                "window": bool(doc.Visible),
-                "unsaved": bool(doc.GetSaveFlag()) or not path,
+                "type": _DOC_TYPES.get(_read(doc, "GetType", int, title), "Unknown"),
+                "window": bool(_read(doc, "Visible", int, title)),
+                "unsaved": bool(_read(doc, "GetSaveFlag", int, title)) or not path,
                 "active": bool(path) and path.lower() == active_path.lower(),
             }
+        )
+        found = found or (
+            active is not None
+            and _same(active, active_path, active_title, doc, documents[-1])
+        )
+    if active is not None and not found:
+        raise _refused(
+            f"the active document {active_path or active_title} is not among the "
+            f"{len(documents)} SolidWorks lists"
+        )
+    count = _read(app, "GetDocumentCount", int, "SolidWorks")
+    windows = sum(d["window"] for d in documents)
+    if not windows <= count <= len(documents):
+        raise _refused(
+            f"SolidWorks counts {count} open document(s) but lists {len(documents)}"
         )
     return {
         "pid": int(app.GetProcessID()),

@@ -46,8 +46,14 @@ class _FakeModel:
 class _OpenDoc:
     """Another open document: its path and title."""
 
+    Visible = True
+
     def __init__(self, path: str, title: str) -> None:
         self._path, self._title = path, title
+
+    def GetSaveFlag(self) -> bool:
+        """Nothing to save."""
+        return False
 
     def GetPathName(self) -> str:
         """Return where the document is saved."""
@@ -64,6 +70,9 @@ class _FakeApp:
     def __init__(self, *open_docs: Any) -> None:
         self.closed: list[str] = []
         self.open_docs = list(open_docs)
+        #: "open": a dialog keeps the window open; "loaded": an open assembly
+        #: keeps the closed part in memory, without a window.
+        self.stuck = ""
 
     def GetOpenDocumentByName(self, name: str) -> Any:
         """The open document at path ``name``, or None."""
@@ -73,8 +82,20 @@ class _FakeApp:
         return None
 
     def CloseDoc(self, name: str) -> None:
-        """Record the document SolidWorks was asked to close."""
+        """Record the document SolidWorks was asked to close, and close it."""
         self.closed.append(name)
+        if self.stuck == "open":
+            return
+        for doc in list(self.open_docs):
+            if name in (doc.GetPathName(), doc.GetTitle()):
+                if self.stuck == "loaded":
+                    doc.Visible = False
+                else:
+                    self.open_docs.remove(doc)
+
+    def GetDocuments(self) -> tuple[Any, ...]:
+        """Every document in memory, with a window or without."""
+        return tuple(self.open_docs)
 
 
 class _FakeAdapter:
@@ -268,7 +289,7 @@ class _Dirty(_FakeModel):
     ) -> None:
         super().__init__(path)
         self.answer, self.code, self.dirty = answer, code, dirty
-        self.writes = b""
+        self.writes: bytes | None = None
 
     def GetSaveFlag(self) -> bool:
         """Whether the document has unsaved changes."""
@@ -282,7 +303,7 @@ class _Dirty(_FakeModel):
         """Answer as told, setting the error bits like SolidWorks does."""
         self.save3_calls += 1
         errors.value = self.code
-        if self.writes:
+        if self.writes is not None:
             Path(self._path).write_bytes(self.writes)
         return self.answer
 
@@ -324,16 +345,68 @@ async def test_a_refused_save_is_an_error(
 async def test_a_good_save_with_an_odd_answer_is_not_a_failure(
     tmp_path: Path, answer: Any
 ) -> None:
-    """Nothing left to save, or a file that changed, proves the save."""
-    part = _part(tmp_path)
-    clean = _Dirty(str(part), answer, dirty=False)
-    written = _Dirty(str(part), answer)
-    written.writes = b"NEW GEOMETRY"
+    """A document with nothing left to save proves the save."""
+    clean = _Dirty(str(_part(tmp_path)), answer, dirty=False)
+    clean.writes = b"NEW GEOMETRY"
 
-    for model in (clean, written):
-        result = await _mixin_for(_FakeAdapter(model, _FakeApp())).save_file()
-        assert result.is_success, result.error
-    assert part.read_bytes() == b"NEW GEOMETRY"
+    result = await _mixin_for(_FakeAdapter(clean, _FakeApp())).save_file()
+
+    assert result.is_success, result.error
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("answer", "code", "dirty"),
+    [
+        (False, 0, True),
+        (0, 0, True),
+        (True, 1, True),
+        (False, 2, None),
+        (None, 0, True),
+    ],
+)
+async def test_a_changed_file_does_not_overrule_a_failed_save(
+    tmp_path: Path, answer: Any, code: int, dirty: Any
+) -> None:
+    """Half a file has a new time too; the document must stay open."""
+    model = _Dirty(str(_part(tmp_path)), answer, code, dirty)
+    model.writes = b"HALF"
+    app = _FakeApp(model)
+    adapter = _FakeAdapter(model, app)
+
+    result = await _mixin_for(adapter).close_model(save=True)
+
+    assert not result.is_success and "Failed to save file" in result.error
+    assert app.closed == [] and adapter.currentModel is model
+
+
+@pytest.mark.asyncio
+async def test_a_changed_file_counts_when_nothing_else_can_be_read(
+    tmp_path: Path,
+) -> None:
+    """No answer from Save3 and no save flag: the file is what there is."""
+    model = _Dirty(str(_part(tmp_path)), None, dirty=None)
+    model.writes = b"NEW GEOMETRY"
+    assert (await _mixin_for(_FakeAdapter(model, _FakeApp())).save_file()).is_success
+
+
+@pytest.mark.asyncio
+async def test_an_empty_file_is_no_save(tmp_path: Path) -> None:
+    model = _Dirty(str(_part(tmp_path)), True, dirty=False)
+    model.writes = b""
+    in_place = await _mixin_for(_FakeAdapter(model, _FakeApp())).save_file()
+
+    class _Empty(_FakeModel):
+        def SaveAs3(self, path: str, version: int, options: int) -> int:
+            """Report success (0) over an empty file."""
+            Path(path).write_bytes(b"")
+            return 0
+
+    copy = await _mixin_for(_FakeAdapter(_Empty(""), _FakeApp())).save_file(
+        str(tmp_path / "copy.sldprt")
+    )
+    assert not in_place.is_success and "is empty" in in_place.error
+    assert not copy.is_success and "is empty" in copy.error
 
 
 @pytest.mark.asyncio
@@ -458,3 +531,76 @@ async def test_close_model_saves_then_closes(tmp_path: Path) -> None:
     assert result.is_success, result.error
     assert order == ["save", "close"] and adapter.currentModel is None
     assert app.closed == [str(tmp_path / "bracket.sldprt")]
+
+
+# ---- closing is checked ------------------------------------------------------------
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("flag", [None, "unreadable", "raises", "absent"])
+async def test_save_as_keeps_a_target_whose_state_is_unknown(
+    tmp_path: Path, flag: Any
+) -> None:
+    """Unknown is not clean: closing it could lose edits."""
+    part, target = _part(tmp_path), _part(tmp_path, "b.sldprt")
+    holder: Any = _OpenDoc(str(target), "b.sldprt")
+
+    def read() -> Any:
+        if flag == "raises":
+            raise RuntimeError("busy")
+        return flag
+
+    holder.GetSaveFlag = None if flag == "absent" else read
+    model, app = _FakeModel(str(part)), _FakeApp(holder)
+
+    refused = await _mixin_for(_FakeAdapter(model, app)).save_file(str(target))
+
+    assert not refused.is_success and "could not be read" in refused.error
+    assert app.closed == [] and model.save_as3_calls == []
+    assert target.read_bytes() == b"OLD"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("save", [False, True])
+async def test_close_model_reports_a_document_still_open(
+    tmp_path: Path, save: bool
+) -> None:
+    """An add-in's "Save changes?" left it open, and close reported success."""
+    model: Any = _Dirty(str(_part(tmp_path)), True, dirty=False)
+    model.Visible = True
+    app = _FakeApp(model)
+    app.stuck = "open"
+    adapter = _FakeAdapter(model, app)
+
+    result = await _mixin_for(adapter).close_model(save=save)
+
+    assert not result.is_success and "still open" in result.error
+    assert adapter.currentModel is model
+
+    app.stuck = ""
+    assert (await _mixin_for(adapter).close_model()).is_success
+    assert adapter.currentModel is None
+
+
+@pytest.mark.asyncio
+async def test_a_part_an_open_assembly_keeps_loaded_is_closed(tmp_path: Path) -> None:
+    """Its window is gone; SolidWorks keeps the part in memory for the assembly."""
+    model: Any = _Dirty(str(_part(tmp_path)), True, dirty=False)
+    app = _FakeApp(model)
+    app.stuck = "loaded"
+    adapter = _FakeAdapter(model, app)
+
+    assert (await _mixin_for(adapter).close_model()).is_success
+    assert adapter.currentModel is None
+
+
+@pytest.mark.asyncio
+async def test_save_as_stops_when_the_target_stays_open(tmp_path: Path) -> None:
+    target = _part(tmp_path, "b.sldprt")
+    model, app = _FakeModel(""), _FakeApp(_OpenDoc(str(target), "b.sldprt"))
+    app.stuck = "open"
+
+    result = await _mixin_for(_FakeAdapter(model, app)).save_file(str(target))
+
+    assert not result.is_success and "still open" in result.error
+    assert model.save_as3_calls == [] and target.read_bytes() == b"OLD"

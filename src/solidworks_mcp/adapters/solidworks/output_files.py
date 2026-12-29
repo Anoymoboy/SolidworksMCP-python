@@ -71,21 +71,31 @@ def checked_extension(
     return path
 
 
+def _require_content(path: str) -> None:
+    if not os.path.isfile(path):
+        raise RuntimeError(f"Nothing was written to {path}.")
+    if not has_content(path):
+        raise RuntimeError(f"The file written to {path} is empty.")
+
+
 @contextmanager
 def replacing(path: str) -> Iterator[bool]:
     """Move a file at ``path`` aside while the block writes a new one there.
 
     Yields:
         bool: Whether there was a file to replace. It is deleted when the
-        block leaves a new file, and put back when the block raises.
+        block leaves a new file with something in it, and put back when the
+        block does not or raises. Where there was none, whatever is at
+        ``path`` after a failure stays: nothing proves who put it there.
 
     Raises:
         OSError: ``path`` is a folder, a read-only file, or in use.
-        RuntimeError: The block wrote nothing over an earlier file, or that
+        RuntimeError: The block wrote nothing or an empty file, or an earlier
             file could not be put back (the message says where it is).
     """
     if not os.path.exists(path):
         yield False
+        _require_content(path)
         return
     if os.path.isdir(path):
         raise IsADirectoryError(f"{path} is a folder, not a file.")
@@ -104,8 +114,7 @@ def replacing(path: str) -> Iterator[bool]:
         ) from exc
     try:
         yield True
-        if not os.path.isfile(path):
-            raise RuntimeError(f"Nothing was written to {path}.")
+        _require_content(path)
     except BaseException as exc:
         try:
             os.replace(aside, path)

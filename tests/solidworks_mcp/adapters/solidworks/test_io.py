@@ -2929,7 +2929,9 @@ class TestPyWin32AdapterBranches:
             Mock(return_value=SimpleNamespace(Merge=True, ExportBodiesAs=0)),
         )
         monkeypatch.setattr(
-            adapter, "_save_stl_with_extension", Mock(return_value=True)
+            adapter,
+            "_save_stl_with_extension",
+            Mock(side_effect=lambda *_a: bool(out_file.write_bytes(b"stl"))),
         )
         monkeypatch.setattr(adapter, "_save_stl_with_fallback", Mock())
 
@@ -2969,7 +2971,11 @@ class TestPyWin32AdapterBranches:
         monkeypatch.setattr(
             adapter, "_save_stl_with_extension", Mock(return_value=False)
         )
-        monkeypatch.setattr(adapter, "_save_stl_with_fallback", Mock(return_value=None))
+        monkeypatch.setattr(
+            adapter,
+            "_save_stl_with_fallback",
+            Mock(side_effect=lambda *_a: out_file.write_bytes(b"stl")),
+        )
 
         result = await adapter.export_file(str(out_file), "stl")
 
@@ -4130,10 +4136,10 @@ class _Namesakes:
         self.part = _Doc("bracket", "C:/parts/bracket.SLDPRT")
         self.assembly = _Doc("bracket", "C:/parts/bracket.SLDASM")
         self.ActiveDoc: Any = self.part
-        self.closed: list[str] = []
+        self.open = [self.part, self.assembly]
 
     def GetDocuments(self) -> list[Any]:  # noqa: N802
-        return [self.part, self.assembly]
+        return self.open
 
     def ActivateDoc3(self, name: str, *_args: Any) -> Any:  # noqa: N802
         """The first document with that title or path, as SolidWorks does."""
@@ -4144,7 +4150,7 @@ class _Namesakes:
         return None
 
     def CloseDoc(self, name: str) -> None:  # noqa: N802
-        self.closed.append(name)
+        self.open = [d for d in self.open if name != d.GetPathName()]
 
 
 @pytest.mark.asyncio
@@ -4162,8 +4168,9 @@ async def test_a_part_and_an_assembly_of_one_name_are_told_apart() -> None:
         assert app.ActiveDoc is app.assembly
 
     assert (await harness.close_model()).is_success
-    assert app.closed == ["C:/parts/bracket.SLDASM"]
+    assert app.open == [app.part]
 
+    app.open = [app.part, app.assembly]
     unclear = await harness.activate_document("bracket")
     assert "matches 2 open documents" in (unclear.error or "")
     assert "bracket.SLDPRT" in unclear.error and "bracket.SLDASM" in unclear.error
@@ -4965,7 +4972,12 @@ async def test_add_mate_runs_on_child_only(monkeypatch: pytest.MonkeyPatch) -> N
     child.GetTitle.return_value = "Wrist"
     child.GetPathName.return_value = "Wrist.SLDASM"
     child.Visible = True
-    child.Save3.return_value = True
+
+    def save(_options: Any, errors: Any, _warnings: Any) -> bool:
+        errors.value = 0
+        return True
+
+    child.Save3.side_effect = save
     top = MagicMock()
     top.GetType.return_value = 2
     top.GetTitle.return_value = "Arm"
@@ -5352,3 +5364,42 @@ async def test_an_overlap_of_unknown_size_is_not_called_small(monkeypatch) -> No
 
     assert result.data["interference_count"] == 1
     assert result.data["below_min_volume"] == 0
+
+
+# ---- save_body_as_part keeps the earlier part ------------------------------------
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("earlier", [None, b"old"])
+@pytest.mark.parametrize(
+    ("content", "raises"), [(b"half", True), (b"", False), (None, True)]
+)
+async def test_save_body_as_part_that_fails_keeps_the_earlier_part(
+    tmp_path, _save_body_com, content, raises, earlier
+) -> None:
+    """A COM error over half a file was reported as success."""
+    target = tmp_path / "body.sldprt"
+    if earlier:
+        target.write_bytes(earlier)
+    session = _SaveBodySession(target)
+
+    def create(*_args):
+        if content is not None:
+            target.write_bytes(content)
+            session.docs += session.opens
+        if raises:
+            raise RuntimeError("disk full")
+        return object()
+
+    session.part.FeatureManager.CreateSaveBodyFeature = create
+
+    result = await session.save(target)
+
+    assert result.is_error
+    assert ("disk full" if raises else "is empty") in (result.error or "")
+    if earlier:
+        assert target.read_bytes() == b"old"
+        assert os.listdir(tmp_path) == ["body.sldprt"]
+    # The written part is closed first, so that the earlier file can go back.
+    assert session.closed == (["Assem7", str(target)] if content is not None else [])
+    assert session.activated == ["C:\\w\\two.sldprt"]

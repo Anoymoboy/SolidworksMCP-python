@@ -80,6 +80,9 @@ class _Doc:
 
     def SaveAs(self, path: str) -> bool:  # noqa: N802
         self.saved.append(path)
+        if self.save_ok:
+            with open(path, "wb") as out:
+                out.write(b"part")
         return self.save_ok
 
 

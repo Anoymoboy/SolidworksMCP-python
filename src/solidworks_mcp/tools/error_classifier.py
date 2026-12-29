@@ -137,7 +137,7 @@ DEFAULT_RULES: tuple[ErrorRule, ...] = (
         patterns=(
             r"SolidWorks did not write .* \(Save3 ",
             r"has never been saved, so it has no file",
-            r"is open in SolidWorks with unsaved changes",
+            r"is open in SolidWorks (with unsaved changes|and whether it has)",
         ),
     ),
     ErrorRule(
@@ -2512,6 +2512,16 @@ DEFAULT_RULES: tuple[ErrorRule, ...] = (
         error_type="unsaved_documents",
         hint="Save each listed document (save_file) or close it (close_model), then restart.",
         patterns=(r"Restart refused: \d+ document\(s\) have unsaved",),
+    ),
+    ErrorRule(
+        error_type="unsaved_documents",
+        hint="Nothing was closed. Check list_unsaved_documents and the SolidWorks window, save what is open, then restart.",
+        patterns=(r"Restart refused: .* so unsaved work could be missed",),
+    ),
+    ErrorRule(
+        error_type="document_still_open",
+        hint="Nothing was lost: the document is still open. Answer the question in the SolidWorks window, then repeat the call.",
+        patterns=(r"is still open after CloseDoc",),
     ),
     ErrorRule(
         error_type="solidworks_unavailable",

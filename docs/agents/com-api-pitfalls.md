@@ -3706,3 +3706,22 @@ their `_oleobj_` compare equal; this held for `ActiveDoc`,
 closed every member of its handle fails with RPC_E_DISCONNECTED
 (-2147417848), also when the same file is opened again. That error alone does
 not mean SolidWorks is gone.
+
+## 147. `CloseDoc` can leave the document open, and says nothing
+
+`CloseDoc` returns nothing. On SOLIDWORKS 2025 SP5 the CAM add-in asked "Save
+changes to ...?" about a sample part that SolidWorks itself called unchanged.
+`CloseDoc` returned at once, the part stayed open, and `close_model` had
+reported success. Look in `GetDocuments` afterwards, by full path (title when
+never saved). A part that an open assembly uses stays in that list, but with
+`Visible` false: that is closed.
+
+The same caution applies to every answer that can cost work:
+
+- a `GetSaveFlag` that could not be read is not "nothing to save";
+- after `Save3` gave false or error bits, a changed file proves nothing: a save
+  that broke off changes the size and time too. Only a false `GetSaveFlag`
+  overrules it;
+- before `ExitApp`, `GetDocuments`, `GetDocumentCount` and `ActiveDoc` must
+  agree. The count is accepted with or without the parts an assembly loaded,
+  because which of the two it gives was not measured.

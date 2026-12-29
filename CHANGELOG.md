@@ -134,6 +134,20 @@ fixes that touch SolidWorks were tried in SolidWorks 2025 SP5.
 - `import_dxf` leaves the imported part active. When it replaced an empty part
   while another document was open, that other document became active.
 
+- Work is no longer lost to a save, close or restart that went wrong:
+
+  - `save_body_as_part` reports a SolidWorks error or an empty file and keeps
+    the earlier part. Half a file used to count as success. Every other export
+    and import that writes a file refuses an empty one too.
+  - `save_file` and `close_model` with `save` no longer take a changed file as
+    proof when SolidWorks refused the save; the document stays open.
+  - `close_model` checks that the document closed. When an add-in's question
+    keeps it open, the error type is `document_still_open`.
+  - Saving over a file that is open in SolidWorks closes that document only
+    when SolidWorks says it has no unsaved changes.
+  - `restart_solidworks` refuses when a document cannot be read, or when the
+    list, the count and the active document do not agree.
+
 - A part and an assembly with the same name are told apart. With file
   extensions hidden SolidWorks titles both alike, so `activate_document`,
   `close_model`, `open_model`, `export_image` and the sub-assembly mate tools

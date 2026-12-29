@@ -454,3 +454,28 @@ def test_a_document_conflict_points_to_activate_document(
     )
     assert found.error_type == "document_conflict"
     assert "activate_document" in found.hint
+
+
+@pytest.mark.parametrize(
+    ("message", "expected"),
+    [
+        (
+            "Failed to save as: C:\\p\\b.sldprt is open in SolidWorks and whether it "
+            "has unsaved changes could not be read.",
+            "save_failed",
+        ),
+        (
+            "Failed to close: C:\\p\\b.sldprt is still open after CloseDoc.",
+            "document_still_open",
+        ),
+        (
+            "Restart refused: SolidWorks counts 3 open document(s) but lists 2, so "
+            "unsaved work could be missed.",
+            "unsaved_documents",
+        ),
+    ],
+)
+def test_refusals_that_protect_open_work(
+    classifier: ErrorClassifier, message: str, expected: str
+) -> None:
+    assert classifier.classify(message).error_type == expected

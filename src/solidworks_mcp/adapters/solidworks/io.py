@@ -27,6 +27,7 @@ from .document_identity import (
     adopt_open_sketch,
     document_conflict,
     read_active,
+    same_document,
     track_document,
 )
 from .face_selection import mate_entity_label
@@ -150,13 +151,14 @@ def _close_other_document_at(adapter: Any, path: str) -> None:
     file name alone: an unsaved document can carry the same title.
 
     Raises:
-        Exception: That document has unsaved changes, which closing would lose.
+        Exception: That document has unsaved changes, which closing would lose,
+            SolidWorks does not say whether it has, or it did not close.
     """
     app = adapter.swApp
     if not app:
         return
     other = adapter._attempt(lambda: app.GetOpenDocumentByName(path))
-    if other is None or other is adapter.currentModel:
+    if other is None or same_document(adapter, other, adapter.currentModel):
         return
     other_path = adapter._attempt(
         lambda: adapter._get_attr_or_call(other, "GetPathName"), default=""
@@ -165,13 +167,52 @@ def _close_other_document_at(adapter: Any, path: str) -> None:
         os.path.abspath(str(other_path))
     ) != os.path.normcase(path):
         return
-    if adapter._attempt(lambda: adapter._get_attr_or_call(other, "GetSaveFlag")):
+    unsaved = _save_flag(adapter, other)
+    if unsaved is not False:
+        state = (
+            "with unsaved changes"
+            if unsaved
+            else "and whether it has unsaved changes could not be read"
+        )
         raise Exception(
-            f"Failed to save as: {path} is open in SolidWorks with unsaved changes. "
+            f"Failed to save as: {path} is open in SolidWorks {state}. "
             "Save or close that document first (activate_document, then save_file "
             "or close_model)."
         )
     adapter._attempt(lambda: app.CloseDoc(str(other_path)))
+    if _still_open(adapter, str(other_path)):
+        raise Exception(f"Failed to save as: {_STILL_OPEN.format(other_path)}")
+
+
+_STILL_OPEN = (
+    "{} is still open after CloseDoc. SolidWorks or an add-in may be asking "
+    "whether to save it: answer that in the SolidWorks window, then repeat the call."
+)
+
+
+def _still_open(adapter: Any, name: str) -> bool:
+    """Whether the document ``name`` (path, or title when never saved) has a window.
+
+    ``CloseDoc`` returns nothing, and an add-in's question can keep the
+    document open (COM pitfall #147). A part that an open assembly uses stays
+    loaded without a window, which counts as closed. So does a session whose
+    documents cannot be listed: there is no evidence against it.
+    """
+    docs = adapter._attempt(lambda: _session_documents(adapter.swApp)) or []
+    return any(
+        (open_name(adapter, doc) or "").casefold() == name.casefold()
+        and adapter._attempt(lambda d=doc: d.Visible) is not False
+        for doc in docs
+    )
+
+
+def _save_flag(adapter: Any, model: Any) -> bool | None:
+    """Whether ``model`` has unsaved changes; ``None`` when that is not known."""
+    from .com_utils import flag
+
+    flag(adapter, model, "GetSaveFlag")
+    value = adapter._attempt(lambda: adapter._get_attr_or_call(model, "GetSaveFlag"))
+    return bool(value) if isinstance(value, (bool, int)) else None
 
 
 def _save_in_place(adapter: Any, model: Any) -> None:
@@ -179,9 +220,10 @@ def _save_in_place(adapter: Any, model: Any) -> None:
 
     SolidWorks' own answer counts first: ``Save3`` true with no error bits.
     Late binding has given odd values for a good save, so without that answer
-    a document with nothing left to save (``GetSaveFlag`` false) or a file
-    whose size or time changed is proof too. That the file exists is not: it
-    did before the save.
+    a document with nothing left to save (``GetSaveFlag`` false) is proof too.
+    A file whose size or time changed is one only when SolidWorks gave neither
+    an answer nor a save flag: a save that broke off changes the file as well.
+    That the file exists is no proof: it did before the save.
 
     Raises:
         Exception: The document was never saved, or was not saved now.
@@ -204,10 +246,13 @@ def _save_in_place(adapter: Any, model: Any) -> None:
     after = stamp(path)
     if path and after is None:
         raise Exception(f"File not written after save: {path}")
+    if after is not None and not after[0]:
+        raise Exception(f"Failed to save file: {path} is empty after the save.")
     code = getattr(errors, "value", None) or 0
-    unsaved = adapter._attempt(lambda: adapter._get_attr_or_call(model, "GetSaveFlag"))
-    clean = unsaved is not None and not unsaved
-    if (saved and not code) or clean or after != before:
+    unsaved = _save_flag(adapter, model)
+    if (saved and not code) or unsaved is False:
+        return
+    if saved is None and not code and unsaved is None and after != before:
         return
     raise Exception(
         f"Failed to save file: SolidWorks did not write {path or 'the document'} "
@@ -1239,8 +1284,13 @@ def _coerce_dispatch_sequence(raw: Any) -> list[Any]:
 
 
 def _session_documents(app: Any) -> list[Any]:
+    """The open documents, wrapped (``_wrapped_documents``)."""
+    return _wrapped_documents(app.GetDocuments())
+
+
+def _wrapped_documents(listed: Any) -> list[Any]:
     """Wrap raw dispatches from GetDocuments and flag zero-argument methods."""
-    docs = _coerce_dispatch_sequence(app.GetDocuments())
+    docs = _coerce_dispatch_sequence(listed)
     raw_dispatch = getattr(_dynamic, "PyIDispatchType", ())
     return [
         _sw_type_info.flagged(
@@ -1950,7 +2000,10 @@ class SolidWorksIOMixin:
             """
             if save:
                 _save_in_place(adapter, model)
-            app.CloseDoc(open_name(adapter, model))
+            name = open_name(adapter, model)
+            app.CloseDoc(name)
+            if name and _still_open(adapter, name):
+                raise Exception(f"Failed to close: {_STILL_OPEN.format(name)}")
             track_document(adapter, None)
 
         return cast(
@@ -2434,6 +2487,10 @@ class SolidWorksIOMixin:
                     )
                 if after is None:
                     raise Exception(f"File not written after save: {resolved_path}")
+                if not after[0]:
+                    raise Exception(
+                        f"Failed to save as: {resolved_path} is empty after the save."
+                    )
                 if not written and not moved:
                     raise Exception(
                         f"Failed to save as: {resolved_path} still holds the earlier "
@@ -4375,16 +4432,27 @@ class SolidWorksIOMixin:
             open_before = _open_document_names(adapter)
 
             with replacing(target) as replaced:
-                feature = adapter._attempt(
-                    lambda: manager.CreateSaveBodyFeature(
+                try:
+                    feature = manager.CreateSaveBodyFeature(
                         _variant_array(pythoncom.VT_DISPATCH, [match]),
                         _variant_array(pythoncom.VT_BSTR, [target]),
                         "",
                         False,
                         True,
-                    ),
-                    default=None,
-                )
+                    )
+                except Exception as exc:
+                    # A file there now is not a whole part. SolidWorks lets go
+                    # of it first, or the earlier one could not go back.
+                    adapter._attempt(
+                        lambda: _close_save_body_leftovers(
+                            adapter, model, target, open_before
+                        )
+                    )
+                    left = os.path.exists(target) and not replaced
+                    raise Exception(
+                        f"CreateSaveBodyFeature failed for {target}: {exc}"
+                        + (f" An incomplete file may be at {target}." if left else "")
+                    ) from exc
                 adapter._attempt(lambda: model.EditRebuild3(), default=None)
                 _close_save_body_leftovers(adapter, model, target, open_before)
 

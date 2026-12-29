@@ -142,3 +142,25 @@ def test_a_backup_that_stays_does_not_fail_the_write(
     with of.replacing(str(file)) as replaced:
         file.write_bytes(b"new")
     assert replaced is True and file.read_bytes() == b"new"
+
+
+@pytest.mark.parametrize("earlier", [None, b"old"])
+def test_an_empty_file_is_a_failure(tmp_path: Path, earlier: bytes | None) -> None:
+    file = tmp_path / "a.pdf"
+    if earlier:
+        file.write_bytes(earlier)
+    with pytest.raises(RuntimeError, match="is empty"), of.replacing(str(file)):
+        file.write_bytes(b"")
+    # A first file is left as it is: nothing proves who made it.
+    assert file.read_bytes() == (earlier or b"")
+    assert os.listdir(tmp_path) == ["a.pdf"]
+
+
+def test_a_first_write_that_leaves_nothing_is_a_failure(tmp_path: Path) -> None:
+    file = tmp_path / "a.pdf"
+    with (
+        pytest.raises(RuntimeError, match="Nothing was written to"),
+        of.replacing(str(file)),
+    ):
+        pass
+    assert os.listdir(tmp_path) == []

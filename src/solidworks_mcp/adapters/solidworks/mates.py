@@ -433,7 +433,7 @@ def scoped_mate(
         result = action()
         if writing:
             errors = _byref_int()
-            if not active.Save3(1, errors, _byref_int()):
+            if not active.Save3(1, errors, _byref_int()) or errors.value:
                 raise RuntimeError(
                     f"Could not save {path} (Save3 error {errors.value}). The edit may be unsaved."
                 )
