@@ -469,6 +469,10 @@ def test_a_document_conflict_points_to_activate_document(
             "document_still_open",
         ),
         (
+            "Failed to close: C:\\p\\b.sldprt could not be confirmed as closed.",
+            "document_still_open",
+        ),
+        (
             "Restart refused: SolidWorks counts 3 open document(s) but lists 2, so "
             "unsaved work could be missed.",
             "unsaved_documents",

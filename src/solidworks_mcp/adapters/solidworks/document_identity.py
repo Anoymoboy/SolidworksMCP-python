@@ -103,7 +103,7 @@ class _Name:
         return "a document whose name could not be read"
 
 
-def _is_com(obj: Any) -> bool:
+def is_com(obj: Any) -> bool:
     """Whether ``obj`` is a pywin32 dispatch rather than a plain test double."""
     return "_oleobj_" in getattr(obj, "__dict__", {})
 
@@ -131,7 +131,7 @@ def same_document(adapter: Any, one: Any, other: Any) -> bool | None:
     """
     if one is other:
         return True
-    com = _is_com(one) and _is_com(other)
+    com = is_com(one) and is_com(other)
     if com and adapter._attempt(lambda: one._oleobj_ == other._oleobj_, default=False):
         return True
     a, b = _name(adapter, one), _name(adapter, other)
@@ -204,7 +204,7 @@ def document_conflict(
     tracked, app = getattr(adapter, "currentModel", None), adapter.swApp
     if tracked is None or app is None:
         return None
-    com = _is_com(app)
+    com = is_com(app)
     if active is _NOW:
         active = read_active(adapter)
     unreadable = active is UNREADABLE
@@ -319,7 +319,7 @@ def adopt_open_sketch(adapter: Any) -> None:
     Going to another document and back would otherwise lose it: the entity
     tools would find no active sketch while SolidWorks still shows it open.
     """
-    if adapter.currentSketchManager is not None or not _is_com(adapter.currentModel):
+    if adapter.currentSketchManager is not None or not is_com(adapter.currentModel):
         return
     manager = adapter._attempt(
         lambda: _sw_type_info.flagged(

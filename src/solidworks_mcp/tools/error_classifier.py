@@ -2520,8 +2520,8 @@ DEFAULT_RULES: tuple[ErrorRule, ...] = (
     ),
     ErrorRule(
         error_type="document_still_open",
-        hint="Nothing was lost: the document is still open. Answer the question in the SolidWorks window, then repeat the call.",
-        patterns=(r"is still open after CloseDoc",),
+        hint="Look in the SolidWorks window and answer any question there, then repeat the call. list_open_documents shows what is still open.",
+        patterns=(r"is still open after CloseDoc", r"could not be confirmed as closed"),
     ),
     ErrorRule(
         error_type="solidworks_unavailable",

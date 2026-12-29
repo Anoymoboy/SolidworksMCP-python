@@ -73,6 +73,8 @@ class _FakeApp:
         #: "open": a dialog keeps the window open; "loaded": an open assembly
         #: keeps the closed part in memory, without a window.
         self.stuck = ""
+        self.listable = self.lists_after_close = True
+        self.active_unreadable = False
 
     def GetOpenDocumentByName(self, name: str) -> Any:
         """The open document at path ``name``, or None."""
@@ -84,6 +86,7 @@ class _FakeApp:
     def CloseDoc(self, name: str) -> None:
         """Record the document SolidWorks was asked to close, and close it."""
         self.closed.append(name)
+        self.listable = self.lists_after_close
         if self.stuck == "open":
             return
         for doc in list(self.open_docs):
@@ -95,7 +98,17 @@ class _FakeApp:
 
     def GetDocuments(self) -> tuple[Any, ...]:
         """Every document in memory, with a window or without."""
+        if not self.listable:
+            raise RuntimeError("busy")
         return tuple(self.open_docs)
+
+    @property
+    def ActiveDoc(self) -> Any:
+        """The last document with a window, unless told otherwise."""
+        if self.active_unreadable:
+            raise RuntimeError("busy")
+        shown = [d for d in self.open_docs if getattr(d, "Visible", True)]
+        return shown[-1] if shown else None
 
 
 class _FakeAdapter:
@@ -363,6 +376,12 @@ async def test_a_good_save_with_an_odd_answer_is_not_a_failure(
         (True, 1, True),
         (False, 2, None),
         (None, 0, True),
+        # SolidWorks says it saved, and still has unsaved changes.
+        (True, 0, True),
+        # Error bits count, whatever else it says.
+        (False, 2, False),
+        (True, 1, False),
+        (None, 1, False),
     ],
 )
 async def test_a_changed_file_does_not_overrule_a_failed_save(
@@ -520,7 +539,7 @@ async def test_close_model_keeps_a_document_it_could_not_save(
 @pytest.mark.asyncio
 async def test_close_model_saves_then_closes(tmp_path: Path) -> None:
     order: list[str] = []
-    model, app = _Dirty(str(_part(tmp_path)), True), _FakeApp()
+    model, app = _Dirty(str(_part(tmp_path)), True, dirty=False), _FakeApp()
     real_save, real_close = model.Save3, app.CloseDoc
     model.Save3 = lambda *a: order.append("save") or real_save(*a)  # type: ignore[method-assign]
     app.CloseDoc = lambda name: order.append("close") or real_close(name)  # type: ignore[method-assign]
@@ -603,4 +622,106 @@ async def test_save_as_stops_when_the_target_stays_open(tmp_path: Path) -> None:
     result = await _mixin_for(_FakeAdapter(model, app)).save_file(str(target))
 
     assert not result.is_success and "still open" in result.error
+    assert model.save_as3_calls == [] and target.read_bytes() == b"OLD"
+
+
+@pytest.mark.asyncio
+async def test_a_document_still_active_is_open_when_the_list_fails(
+    tmp_path: Path,
+) -> None:
+    """GetDocuments failed after CloseDoc, and that counted as closed."""
+    model: Any = _Dirty(str(_part(tmp_path)), True, dirty=False)
+    model.Visible = True
+    app = _FakeApp(model)
+    app.stuck, app.lists_after_close = "open", False
+    adapter = _FakeAdapter(model, app)
+
+    result = await _mixin_for(adapter).close_model()
+
+    assert not result.is_success and "still open" in result.error
+    assert adapter.currentModel is model
+
+
+@pytest.mark.asyncio
+async def test_an_empty_list_does_not_overrule_the_active_document(
+    tmp_path: Path,
+) -> None:
+    model: Any = _Dirty(str(_part(tmp_path)), True, dirty=False)
+    app = _FakeApp(model)
+    app.stuck = "open"
+    app.GetDocuments = lambda: None  # type: ignore[method-assign,assignment]
+    adapter = _FakeAdapter(model, app)
+
+    assert not (await _mixin_for(adapter).close_model()).is_success
+    assert adapter.currentModel is model
+
+
+class _Gone(Exception):
+    """``pywintypes.com_error``: the HRESULT comes first."""
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("visible", "outcome"),
+    [
+        (True, "still open"),  # behind another window
+        (False, None),  # loaded for an open assembly
+        (_Gone(-2147417848, "disconnected"), None),  # what a closed one answers
+        (_Gone(-2147418111, "call rejected"), "could not be confirmed"),
+        (None, "could not be confirmed"),
+    ],
+)
+async def test_the_documents_own_handle_answers_when_nothing_else_does(
+    tmp_path: Path, visible: Any, outcome: str | None
+) -> None:
+    class _Model(_Dirty):
+        @property
+        def Visible(self) -> Any:
+            """Whether it has a window, or the error a closed document gives."""
+            if isinstance(visible, Exception):
+                raise visible
+            return visible
+
+    model = _Model(str(_part(tmp_path)), True, dirty=False)
+    app = _FakeApp(model)
+    app.stuck, app.lists_after_close, app.active_unreadable = "open", False, True
+    adapter = _FakeAdapter(model, app)
+
+    result = await _mixin_for(adapter).close_model()
+
+    if outcome is None:
+        assert result.is_success, result.error
+        assert adapter.currentModel is None
+    else:
+        assert not result.is_success and outcome in result.error
+        assert adapter.currentModel is model
+
+
+@pytest.mark.asyncio
+async def test_a_document_in_the_list_without_a_name_is_not_overlooked(
+    tmp_path: Path,
+) -> None:
+    model: Any = _Dirty(str(_part(tmp_path)), True, dirty=False)
+    nameless = _OpenDoc("", "")
+    app = _FakeApp(model, nameless)
+    app.active_unreadable = True
+    model.Visible = None
+    adapter = _FakeAdapter(model, app)
+
+    result = await _mixin_for(adapter).close_model()
+
+    assert not result.is_success and "could not be confirmed" in result.error
+
+
+@pytest.mark.asyncio
+async def test_save_as_stops_when_closing_cannot_be_confirmed(tmp_path: Path) -> None:
+    target = _part(tmp_path, "b.sldprt")
+    holder: Any = _OpenDoc(str(target), "b.sldprt")
+    holder.Visible = None
+    model, app = _FakeModel(""), _FakeApp(holder)
+    app.lists_after_close, app.active_unreadable = False, True
+
+    result = await _mixin_for(_FakeAdapter(model, app)).save_file(str(target))
+
+    assert not result.is_success and "could not be confirmed" in result.error
     assert model.save_as3_calls == [] and target.read_bytes() == b"OLD"

@@ -26,6 +26,7 @@ from .document_identity import (
     UNREADABLE,
     adopt_open_sketch,
     document_conflict,
+    is_com,
     read_active,
     same_document,
     track_document,
@@ -180,29 +181,72 @@ def _close_other_document_at(adapter: Any, path: str) -> None:
             "or close_model)."
         )
     adapter._attempt(lambda: app.CloseDoc(str(other_path)))
-    if _still_open(adapter, str(other_path)):
-        raise Exception(f"Failed to save as: {_STILL_OPEN.format(other_path)}")
+    _require_closed(adapter, other, str(other_path), "Failed to save as")
 
 
-_STILL_OPEN = (
-    "{} is still open after CloseDoc. SolidWorks or an add-in may be asking "
-    "whether to save it: answer that in the SolidWorks window, then repeat the call."
-)
+#: ``RPC_E_DISCONNECTED``: what every member of a closed document answers.
+_RPC_E_DISCONNECTED = -2147417848
 
 
-def _still_open(adapter: Any, name: str) -> bool:
-    """Whether the document ``name`` (path, or title when never saved) has a window.
+def _closed(adapter: Any, model: Any, name: str) -> bool | None:
+    """Whether ``CloseDoc`` closed ``model``; ``None`` when nothing can tell.
 
     ``CloseDoc`` returns nothing, and an add-in's question can keep the
-    document open (COM pitfall #147). A part that an open assembly uses stays
-    loaded without a window, which counts as closed. So does a session whose
-    documents cannot be listed: there is no evidence against it.
+    document open (COM pitfall #147). The active document is asked first, then
+    the list of documents, then the document's own handle, which is dead once
+    it is closed. A part that an open assembly uses stays loaded without a
+    window, which counts as closed.
     """
-    docs = adapter._attempt(lambda: _session_documents(adapter.swApp)) or []
-    return any(
-        (open_name(adapter, doc) or "").casefold() == name.casefold()
-        and adapter._attempt(lambda d=doc: d.Visible) is not False
-        for doc in docs
+    app = adapter.swApp
+
+    def is_it(doc: Any) -> bool:
+        if same_document(adapter, doc, model):
+            return True
+        return (open_name(adapter, doc) or "").casefold() == name.casefold()
+
+    def shown(doc: Any) -> bool:
+        return adapter._attempt(lambda: doc.Visible) is not False
+
+    active = read_active(adapter)
+    if active is UNREADABLE:
+        active = None
+    if active is not None and is_it(active) and shown(active):
+        return False
+    if not is_com(app) and not hasattr(app, "GetDocuments"):
+        return True  # a plain test double, with nothing to ask
+    docs = adapter._attempt(lambda: _session_documents(app))
+    if docs is not None:
+        if any(is_it(doc) and shown(doc) for doc in docs):
+            return False
+        # An empty list beside an active document, or an entry without a
+        # name, is no proof that this one is gone.
+        if (docs or active is None) and all(open_name(adapter, d) for d in docs):
+            return True
+    try:
+        visible = model.Visible
+    except Exception as exc:  # noqa: BLE001 - the error is the answer
+        return True if _RPC_E_DISCONNECTED in exc.args[:1] else None
+    return not visible if isinstance(visible, (bool, int)) else None
+
+
+def _require_closed(adapter: Any, model: Any, name: str, failed: str) -> None:
+    """Raise unless ``model`` is closed.
+
+    Raises:
+        Exception: It is still open, or that could not be found out.
+    """
+    closed = _closed(adapter, model, name)
+    if closed:
+        return
+    state = (
+        "could not be confirmed as closed"
+        if closed is None
+        else "is still open after CloseDoc"
+    )
+    raise Exception(
+        f"{failed}: {name} {state}. SolidWorks or an add-in may be asking whether "
+        "to save it: look in the SolidWorks window and answer that, then repeat "
+        "the call."
     )
 
 
@@ -218,10 +262,11 @@ def _save_flag(adapter: Any, model: Any) -> bool | None:
 def _save_in_place(adapter: Any, model: Any) -> None:
     """Save ``model`` to its own file, and prove that it was saved.
 
-    SolidWorks' own answer counts first: ``Save3`` true with no error bits.
-    Late binding has given odd values for a good save, so without that answer
-    a document with nothing left to save (``GetSaveFlag`` false) is proof too.
-    A file whose size or time changed is one only when SolidWorks gave neither
+    Error bits from ``Save3``, or changes left to save afterwards, are a failed
+    save whatever else SolidWorks says. Otherwise ``Save3`` true is a save.
+    Late binding has given odd values for a good one, so without that answer a
+    document with nothing left to save (``GetSaveFlag`` false) is proof too. A
+    file whose size or time changed is one only when SolidWorks gave neither
     an answer nor a save flag: a save that broke off changes the file as well.
     That the file exists is no proof: it did before the save.
 
@@ -250,13 +295,17 @@ def _save_in_place(adapter: Any, model: Any) -> None:
         raise Exception(f"Failed to save file: {path} is empty after the save.")
     code = getattr(errors, "value", None) or 0
     unsaved = _save_flag(adapter, model)
-    if (saved and not code) or unsaved is False:
-        return
-    if saved is None and not code and unsaved is None and after != before:
-        return
+    if not code and unsaved is not True:
+        if saved or unsaved is False or (saved is None and after != before):
+            return
     raise Exception(
         f"Failed to save file: SolidWorks did not write {path or 'the document'} "
-        f"(Save3 {save_error(code or saved)}); its changes are still unsaved."
+        f"(Save3 {save_error(code or saved)}); "
+        + (
+            "check the file before relying on it."
+            if unsaved is False
+            else "its changes are still unsaved."
+        )
     )
 
 
@@ -2002,8 +2051,8 @@ class SolidWorksIOMixin:
                 _save_in_place(adapter, model)
             name = open_name(adapter, model)
             app.CloseDoc(name)
-            if name and _still_open(adapter, name):
-                raise Exception(f"Failed to close: {_STILL_OPEN.format(name)}")
+            if name:
+                _require_closed(adapter, model, name, "Failed to close")
             track_document(adapter, None)
 
         return cast(

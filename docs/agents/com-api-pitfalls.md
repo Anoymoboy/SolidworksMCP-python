@@ -3712,16 +3712,19 @@ not mean SolidWorks is gone.
 `CloseDoc` returns nothing. On SOLIDWORKS 2025 SP5 the CAM add-in asked "Save
 changes to ...?" about a sample part that SolidWorks itself called unchanged.
 `CloseDoc` returned at once, the part stayed open, and `close_model` had
-reported success. Look in `GetDocuments` afterwards, by full path (title when
-never saved). A part that an open assembly uses stays in that list, but with
-`Visible` false: that is closed.
+reported success. Look afterwards at `ActiveDoc` and in `GetDocuments`, by full
+path (title when never saved). A part that an open assembly uses stays in that
+list, but with `Visible` false: that is closed. When the list cannot be read,
+the document's own handle answers: once closed, its members fail with
+RPC_E_DISCONNECTED. Without any answer, say so; do not report it closed.
 
 The same caution applies to every answer that can cost work:
 
 - a `GetSaveFlag` that could not be read is not "nothing to save";
-- after `Save3` gave false or error bits, a changed file proves nothing: a save
-  that broke off changes the size and time too. Only a false `GetSaveFlag`
-  overrules it;
+- after `Save3`, error bits or a `GetSaveFlag` that is still true are a failed
+  save, also with a return of true. A changed file proves nothing: a save that
+  broke off changes the size and time too. Only a return of false without error
+  bits is overruled, by a false `GetSaveFlag`;
 - before `ExitApp`, `GetDocuments`, `GetDocumentCount` and `ActiveDoc` must
   agree. The count is accepted with or without the parts an assembly loaded,
   because which of the two it gives was not measured.

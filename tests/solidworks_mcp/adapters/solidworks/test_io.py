@@ -4151,6 +4151,7 @@ class _Namesakes:
 
     def CloseDoc(self, name: str) -> None:  # noqa: N802
         self.open = [d for d in self.open if name != d.GetPathName()]
+        self.ActiveDoc = self.open[0]
 
 
 @pytest.mark.asyncio

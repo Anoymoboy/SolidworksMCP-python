@@ -140,9 +140,11 @@ fixes that touch SolidWorks were tried in SolidWorks 2025 SP5.
     the earlier part. Half a file used to count as success. Every other export
     and import that writes a file refuses an empty one too.
   - `save_file` and `close_model` with `save` no longer take a changed file as
-    proof when SolidWorks refused the save; the document stays open.
+    proof when SolidWorks gave an error or still has unsaved changes; the
+    document stays open.
   - `close_model` checks that the document closed. When an add-in's question
-    keeps it open, the error type is `document_still_open`.
+    keeps it open, or that cannot be found out, the error type is
+    `document_still_open`.
   - Saving over a file that is open in SolidWorks closes that document only
     when SolidWorks says it has no unsaved changes.
   - `restart_solidworks` refuses when a document cannot be read, or when the
