@@ -70,6 +70,8 @@ says what kind of failure it was; `hint` is the next step to take:
 | `not_found` | A named feature, document, view, file, face or edge does not exist |
 | `solidworks_unavailable` | SolidWorks was closed or crashed (RPC disconnect) |
 | `circuit_open` | Calls are paused after repeated failures; retry after the breaker timeout |
+| `results_outdated` | The model's geometry changed after the study or flow project was solved, so its results were not returned. Solve it again, then read them |
+| `not_measured` | SolidWorks did not give a count, or did not take an option of the check. Nothing is known: it is neither 0 nor clear |
 | `dialog_closed` | SolidWorks stopped on a dialog nobody answered; the server closed it (check the model, the step may be half done) |
 | `com_wrong_thread` | A SolidWorks call ran off the thread that connected (a server bug; restart the server) |
 | `com_member_not_found` | SolidWorks could not resolve an API member: usually a method the server forgot to flag (a server bug; report the tool), or a stale `gen_py` cache after a SolidWorks upgrade |

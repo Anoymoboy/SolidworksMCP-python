@@ -7,15 +7,16 @@ inspection, not for creating geometry. verify_model checks the finished model
 against expected values in one call.
 """
 
-from typing import Any, Literal
+from typing import Any, Literal, TypeGuard
 
 from fastmcp import FastMCP
 from pydantic import BaseModel, ConfigDict, Field
 
-from ..adapters.base import SolidWorksAdapter
+from ..adapters.base import AdapterResult, SolidWorksAdapter
 from .input_compat import CompatInput
 from .tool_boundary import (
     InvalidInputError,
+    ToolOperationError,
     normalize_input,
     require_capability,
     require_success,
@@ -318,11 +319,40 @@ def _relative_check(
     return _check(name, expected, actual, unit, passed, tolerance)
 
 
+def _is_count(value: Any) -> TypeGuard[int]:
+    """Whether ``value`` counts something: an int, not a bool, not negative."""
+    return type(value) is int and value >= 0
+
+
 def _exact_check(name: str, expected: int, actual: Any, unit: str) -> dict[str, Any]:
-    """Compare a count exactly; ``None`` actual is unmeasured."""
-    if not isinstance(actual, int):
+    """Compare a count exactly; anything but a count (``None``, -1) is unmeasured."""
+    if not _is_count(actual):
         return _check(name, expected, None, unit, None)
     return _check(name, expected, actual, unit, actual == expected)
+
+
+def _interference_check(expected: bool, result: AdapterResult[Any]) -> dict[str, Any]:
+    """Whether the assembly is clear, which only a valid count can say."""
+    data = (result.data if result.is_success else None) or {}
+    found, count = data.get("interference_found"), data.get("interference_count")
+    known = isinstance(found, bool) and _is_count(count) and found == (count > 0)
+    note = None
+    if not result.is_success:
+        note = result.error
+    elif not known:
+        note = (
+            "The interference check gave no valid count, so whether anything "
+            "overlaps is unknown"
+        )
+    clear = not found if known else None
+    return _check(
+        "no_interference",
+        expected,
+        clear,
+        None,
+        None if clear is None else clear == expected,
+        note=note,
+    )
 
 
 def _box_check(
@@ -593,13 +623,15 @@ async def register_analysis_tools(
         """Find where the components of the active assembly overlap (Tools > Interference Detection).
 
         Use it after inserting and mating components. A count of 0 is a real
-        measurement. To fail a build on interference, use `verify_model` with
+        measurement; a count or an option SOLIDWORKS does not confirm is an error
+        (`not_measured`). To fail a build on interference, use `verify_model` with
         `no_interference`. Needs: an open, active assembly. Read-only. Returns: `data`
         with `interference_found`, `interference_count`, `interferences` (component
         pairs, overlap volume in mm³, `box_mm` and `center_mm` of the overlap in
         assembly space, `within_one_component` for bodies of one multibody part,
         `is_fastener`), `between_components`, `within_one_component`,
-        `below_min_volume` and `scope`.
+        `below_min_volume`, `not_described` (counted, but SOLIDWORKS gave no
+        details) and `scope`.
 
         Args:
             input_data: Nothing is required. `components` limits the report to
@@ -624,10 +656,15 @@ async def register_analysis_tools(
         require_success(result, "Interference check failed")
         data = result.data or {}
         count = data.get("interference_count")
+        if count is not None and not _is_count(count):
+            raise ToolOperationError(
+                f"The adapter gave no valid interference count ({count!r}), so "
+                "whether anything overlaps is unknown."
+            )
         return {
             "status": "success",
             "message": (
-                "Interference check completed"
+                "Interference could not be determined: no count was given"
                 if count is None
                 else f"{count} interference(s): "
                 f"{data.get('between_components', 0)} between components, "
@@ -635,6 +672,11 @@ async def register_analysis_tools(
                 + (
                     f"; {data['below_min_volume']} smaller ones left out"
                     if data.get("below_min_volume")
+                    else ""
+                )
+                + (
+                    f"; {data['not_described']} not described by SOLIDWORKS"
+                    if data.get("not_described")
                     else ""
                 )
             ),
@@ -874,24 +916,11 @@ async def register_analysis_tools(
 
         if expectations.no_interference is not None:
             interference = await adapter.check_interference({})
-            found = (
-                (interference.data or {}).get("interference_found")
-                if interference.is_success
-                else None
-            )
             measured["interference"] = (
                 interference.data if interference.is_success else None
             )
-            clear = None if found is None else not found
             checks.append(
-                _check(
-                    "no_interference",
-                    expectations.no_interference,
-                    clear,
-                    None,
-                    None if clear is None else clear == expectations.no_interference,
-                    note=None if interference.is_success else interference.error,
-                )
+                _interference_check(expectations.no_interference, interference)
             )
 
         verdict = _verdict(checks)

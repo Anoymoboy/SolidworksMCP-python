@@ -444,6 +444,17 @@ def trace_times(duration: float, samples: int | None) -> list[float]:
     return [duration * (i / intervals) for i in range(intervals + 1)]
 
 
+#: Added to every motion result. Playing a study moves the components, so
+#: comparing their places, as for the other studies, would prove nothing.
+UNCHECKED = {
+    "geometry_since_solve": "unknown",
+    "freshness_note": (
+        "Whether the assembly changed since the study was calculated is not "
+        "checked: after any change call run_motion_study first"
+    ),
+}
+
+
 def point_trace(
     study: str,
     name: str,
@@ -470,6 +481,7 @@ def point_trace(
             {"time_s": t, "x_mm": x, "y_mm": y, "z_mm": z}
             for t, (x, y, z) in zip(times, positions, strict=True)
         ],
+        **UNCHECKED,
         "path_length_mm": math.fsum(math.dist(a, b) for a, b in pairwise(positions)),
         "bounding_box_mm": {
             "min": [min(axis) for axis in zip(*positions, strict=True)],
@@ -1373,6 +1385,7 @@ class SolidWorksMotionStudyMixin:
                 "study": str(target.Name),
                 "duration_s": duration,
                 "components": results,
+                **UNCHECKED,
             }
 
         return run_clean(self, "get_motion_results", _read)

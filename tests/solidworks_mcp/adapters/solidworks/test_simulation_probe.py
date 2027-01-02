@@ -321,6 +321,9 @@ class _ProbeAdapter(probe.SolidWorksSimulationProbeMixin):
     def _sim(self, operation: str, fn: Any) -> Any:
         sess = _Sess()
         sess.study = lambda name: self.target  # type: ignore[attr-defined]
+        sess.check_results = lambda study: {  # type: ignore[attr-defined]
+            "geometry_since_solve": "unknown",
+        }
         try:
             return AdapterResult(status=AdapterResultStatus.SUCCESS, data=fn(sess))
         except Exception as exc:  # noqa: BLE001 - mirror the adapter
@@ -353,6 +356,7 @@ async def test_probe_study_results_through_the_mixin(
     no_doc = await adapter.probe_study_results([[0.0, 0.0, 0.0]])
 
     assert ok.data["study"] == "S" and ok.data["points"][0]["node"] == 3
+    assert ok.data["geometry_since_solve"] == "unknown"
     assert "non-empty list" in (bad.error or "")
     assert "is not on the model" in (off.error or "")
     assert no_doc.error == "No active model"

@@ -554,3 +554,28 @@ async def test_a_material_never_costs_an_empty_study_its_settings() -> None:
     )
     assert kept.data["material"] == "AISI 1020"  # the part's is left alone too
     assert fixed.is_success and fixed.data["study_recreated"] is False
+
+
+@pytest.mark.asyncio
+async def test_results_after_a_dimension_change_are_refused() -> None:
+    adapter = await _block()
+    await adapter.create_study("S")
+    await adapter.set_study_material("AISI 1020")
+    await adapter.add_fixture(["mock:1"])
+    await adapter.add_load([[10.0, 5.0, 5.0]], "force", 1000)
+    await adapter.run_study()
+    fresh = await adapter.get_study_results()
+    listed = await adapter.list_studies()
+    await adapter.set_dimension("D1@Boss-Extrude1", 12.5)
+    stale = await adapter.get_study_results()
+    probed = await adapter.probe_study_results([[5.0, 5.0, 5.0]])
+    relisted = await adapter.list_studies()
+    await adapter.run_study()
+    again = await adapter.probe_study_results([[5.0, 5.0, 5.0]])
+
+    assert fresh.data["geometry_since_solve"] == "unchanged"
+    assert listed.data["studies"][0]["geometry_since_solve"] == "unchanged"
+    assert "Study 'S' results are out of date" in (stale.error or "")
+    assert "Study 'S' results are out of date" in (probed.error or "")
+    assert relisted.data["studies"][0]["geometry_since_solve"] == "changed"
+    assert again.data["geometry_since_solve"] == "unchanged"

@@ -230,3 +230,33 @@ async def test_lids() -> None:
     assert "face_points_mm[0]" in (bad.error or "")
     assert none.error == "No active model"
     assert assembly.error == "add_flow_lids works on a part."
+
+
+@pytest.mark.asyncio
+async def test_flow_results_after_a_dimension_change_are_refused(tmp_path) -> None:  # noqa: ANN001
+    adapter = MockSolidWorksAdapter({})
+    await adapter.connect()
+    await adapter.create_part()
+    adapter._flow_projects = {
+        "Pipe": {
+            "name": "Pipe",
+            "features": [],
+            "goals": [],
+            "solved_for": adapter._mock_geometry(),
+        }
+    }
+    fresh = await adapter.get_flow_results()
+    await adapter.set_dimension("D1@Boss-Extrude1", 12.5)
+    picture = tmp_path / "flow.png"
+    stale = [
+        await adapter.get_flow_results(),
+        await adapter.get_flow_field(),
+        await adapter.export_flow_plot(
+            "velocity", "xy", 0.0, [0, 10, 0, 10], str(picture)
+        ),
+    ]
+
+    assert fresh.data["geometry_since_solve"] == "unchanged"
+    for refused in stale:
+        assert "Flow project 'Pipe' results are out of date" in (refused.error or "")
+    assert not picture.exists()

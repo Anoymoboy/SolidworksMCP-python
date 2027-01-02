@@ -33,6 +33,15 @@ import os
 import types
 from typing import Any
 
+from .simulation_geometry import (
+    check_results,
+    current_geometry,
+    forget_solve,
+    note_since_solve,
+    rebuilt,
+    remember_solve,
+)
+
 #: The project template that ships with Flow Simulation.
 DEFAULT_TEMPLATE = "internal_water"
 TEMPLATE_DIR = r"C:\ProgramData\COSMOS Applications\Flow Simulation {year}\template"
@@ -348,6 +357,20 @@ class FlowSession:
         """The flow projects on the part."""
         return [str(n) for n in (call(self.doc(), "GetProjectNames") or ())]
 
+    def solve_key(self, project: str) -> str:
+        """What a solve of ``project`` is noted under."""
+        return f"flow|{self.part_path()}|{project}"
+
+    def check_results(self, project: Any) -> dict[str, str]:
+        """See ``simulation_geometry.check_results``."""
+        name = str(call(project, "Name"))
+        return check_results(
+            self._adapter,
+            self.solve_key(name),
+            f"Flow project {name!r}",
+            "run_flow_project",
+        )
+
     def project(self, name: str | None) -> Any:
         """The named flow project (made active), or the active one.
 
@@ -480,6 +503,19 @@ def flow_doc_problem(adapter: Any, operation: str) -> Any:
     return None
 
 
+#: Operations whose effect on a project earlier results do not include.
+SETUP_CHANGES = frozenset(
+    {
+        "add_flow_boundary",
+        "add_flow_goal",
+        "set_flow_ambient",
+        "set_flow_mesh",
+        "set_flow_heat_transfer",
+        "add_flow_heat_source",
+    }
+)
+
+
 class SolidWorksFlowSimulationMixin:
     """Internal-flow projects on the active part."""
 
@@ -488,7 +524,18 @@ class SolidWorksFlowSimulationMixin:
     def _flow(self, operation: str, fn: Any) -> Any:
         from .com_utils import run_clean
 
-        return run_clean(self, operation, lambda: fn(FlowSession(self)))
+        def _run() -> Any:
+            sess = FlowSession(self)
+            data = fn(sess)
+            if operation in SETUP_CHANGES:
+                note_since_solve(
+                    self,
+                    sess.solve_key(data["project"]),
+                    f"{operation} changed the setup after the solve",
+                )
+            return data
+
+        return run_clean(self, operation, _run)
 
     async def create_flow_project(self, name: str, template: str | None = None) -> Any:
         """See ``SolidWorksAdapter.create_flow_project``."""
@@ -511,6 +558,7 @@ class SolidWorksFlowSimulationMixin:
             made = sess.doc().CreateProjectFromTemplate(path, name)
             if made is None or name not in sess.names():
                 raise RuntimeError(f"Flow Simulation did not create project {name!r}.")
+            forget_solve(self, sess.solve_key(name))
             return {"project": name, "template": path, "projects": sess.names()}
 
         return self._flow("create_flow_project", _create)
@@ -635,6 +683,9 @@ class SolidWorksFlowSimulationMixin:
             doc = sess.doc()
             call(doc, "Save")
             doc.Rebuild(True, True, False, True, False)
+            geometry = current_geometry(self) if rebuilt(self) else None
+            key = sess.solve_key(str(call(target, "Name")))
+            note_since_solve(self, key, "A later run_flow_project did not finish")
             if not target.Solve2(True, True, True, False):
                 why = str(
                     sess._try(lambda: call(target, "GetLastRebuildError"), "") or ""
@@ -643,6 +694,7 @@ class SolidWorksFlowSimulationMixin:
                     "Flow Simulation did not solve the project"
                     + (f": {why}" if why else ".")
                 )
+            remember_solve(self, key, geometry)
             return {
                 "project": str(call(target, "Name")),
                 "conditions": conditions,
@@ -659,7 +711,9 @@ class SolidWorksFlowSimulationMixin:
 
         def _read(sess: FlowSession) -> dict[str, Any]:
             target = sess.project(project)
-            return {"project": str(call(target, "Name")), "goals": sess.goals(target)}
+            goals = sess.goals(target)
+            check = sess.check_results(target)
+            return {"project": str(call(target, "Name")), "goals": goals, **check}
 
         return self._flow("get_flow_results", _read)
 
@@ -683,7 +737,8 @@ class SolidWorksFlowSimulationMixin:
 
         def _read(sess: FlowSession) -> dict[str, Any]:
             target = sess.project(project)
+            check = sess.check_results(target)
             answer = run_child(sess.part_path(), sess.year(), request)
-            return {"project": str(call(target, "Name")), **answer}
+            return {"project": str(call(target, "Name")), **answer, **check}
 
         return self._flow("get_flow_field", _read)

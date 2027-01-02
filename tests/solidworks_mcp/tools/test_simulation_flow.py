@@ -157,7 +157,14 @@ async def test_a_project_with_no_goals_reads_none(
     await register_simulation_tools(mcp_server, mock_adapter, mock_config)
     tools: dict[str, Any] = {t.name: t.fn for t in await mcp_server.list_tools()}
     await mock_adapter.create_part()
-    mock_adapter._flow_projects = {"P": {"name": "P", "features": [], "goals": []}}
+    mock_adapter._flow_projects = {
+        "P": {
+            "name": "P",
+            "features": [],
+            "goals": [],
+            "solved_for": mock_adapter._mock_geometry(),
+        }
+    }
 
     read = await tools["get_flow_results"]({})
 

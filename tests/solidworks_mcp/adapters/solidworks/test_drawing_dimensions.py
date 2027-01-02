@@ -522,3 +522,14 @@ def test_both_arc_ends_and_refusals(drawing):
         dd.arc_settings("horizontal", ["min"])
     with pytest.raises(ValueError, match="arc_condition"):
         dd.arc_targets(["max", "center"], [False, True], ["max", "center"])
+
+
+@pytest.mark.parametrize(
+    ("kind", "units"), [(2, "mm"), (3, "deg"), (6, "mm"), (None, None), (0, None)]
+)
+def test_the_units_of_an_unread_kind_are_unknown(
+    kind: int | None, units: str | None
+) -> None:
+    """A dimension whose type could not be read may be an angle, not a length."""
+    assert dd.units_of(kind) == units
+    assert dd.describe("V", {"type": kind, "value": 30.0})["units"] == units

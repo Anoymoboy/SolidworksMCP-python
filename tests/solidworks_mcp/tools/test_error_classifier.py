@@ -483,3 +483,31 @@ def test_refusals_that_protect_open_work(
     classifier: ErrorClassifier, message: str, expected: str
 ) -> None:
     assert classifier.classify(message).error_type == expected
+
+
+@pytest.mark.parametrize("what", ["Study 'S'", "Flow project 'Pipe'"])
+def test_results_of_an_older_geometry(classifier: ErrorClassifier, what: str) -> None:
+    found = classifier.classify(
+        f"Failed to read the study results: {what} results are out of date: the "
+        "model's geometry is not the one they were solved for, so they were not "
+        "returned. Call run_study, then read them again."
+    )
+    assert found.error_type == "results_outdated"
+    assert "run_study" in found.hint and "run_flow_project" in found.hint
+
+
+@pytest.mark.parametrize(
+    "message",
+    [
+        "SOLIDWORKS gave no valid interference count (None), so whether anything "
+        "overlaps is unknown.",
+        "SOLIDWORKS did not take the interference option IgnoreHiddenBodies = False "
+        "(it reads None), so nothing was checked.",
+        "SOLIDWORKS did not give the assembly's components, so how many there are "
+        "is unknown.",
+    ],
+)
+def test_an_answer_that_was_not_measured(
+    classifier: ErrorClassifier, message: str
+) -> None:
+    assert classifier.classify(message).error_type == "not_measured"

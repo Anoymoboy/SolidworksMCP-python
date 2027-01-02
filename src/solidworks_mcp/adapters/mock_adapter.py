@@ -2621,6 +2621,7 @@ class MockSolidWorksAdapter(
         from .solidworks import component_transform as ct
         from .solidworks.motion_study import (
             GRAVITY_DIRECTIONS,
+            UNCHECKED,
             frame_times,
             point_trace,
             sample,
@@ -2690,6 +2691,7 @@ class MockSolidWorksAdapter(
                 "study": entry["name"],
                 "duration_s": entry["duration_s"],
                 "components": results,
+                **UNCHECKED,
             },
         )
 
@@ -2952,6 +2954,7 @@ class MockSolidWorksAdapter(
             {"name": g["name"], "value": canned[g["unit"]], "unit": g["unit"]}
             for g in goals
         ]
+        entry["solved_for"] = self._mock_geometry()
         return AdapterResult(
             status=AdapterResultStatus.SUCCESS,
             data={
@@ -2977,9 +2980,14 @@ class MockSolidWorksAdapter(
                 status=AdapterResultStatus.ERROR,
                 error="The flow project has no results: run it with run_flow_project.",
             )
+        check, outdated = self._mock_solve_check(
+            entry, "Flow project", "run_flow_project"
+        )
+        if outdated:
+            return outdated
         return AdapterResult(
             status=AdapterResultStatus.SUCCESS,
-            data={"project": entry["name"], "goals": entry["goals"]},
+            data={"project": entry["name"], "goals": entry["goals"], **check},
         )
 
     async def get_flow_field(
@@ -3007,6 +3015,11 @@ class MockSolidWorksAdapter(
                 status=AdapterResultStatus.ERROR,
                 error="The flow project has no results: run it with run_flow_project.",
             )
+        check, outdated = self._mock_solve_check(
+            entry, "Flow project", "run_flow_project"
+        )
+        if outdated:
+            return outdated
         canned = {"Pa": 101325.0, "m/s": 0.02, "K": 293.2, "kg/m^3": 998.2, "1/s": 0.0}
         fields = {
             name: {
@@ -3038,6 +3051,7 @@ class MockSolidWorksAdapter(
                 "result_file": "mock/1/1.fld",
                 "quantities": fields,
                 "points": points,
+                **check,
             },
         )
 
@@ -3219,6 +3233,11 @@ class MockSolidWorksAdapter(
                 status=AdapterResultStatus.ERROR,
                 error="The flow project has no results: run it with run_flow_project.",
             )
+        check, outdated = self._mock_solve_check(
+            entry, "Flow project", "run_flow_project"
+        )
+        if outdated:
+            return outdated
         values = [
             [None if i == 0 else float(i) for i in range(grid["width"])]
             for _ in range(grid["height"])
@@ -3240,6 +3259,7 @@ class MockSolidWorksAdapter(
                 "width": grid["width"],
                 "height": grid["height"],
                 "result_file": "mock/1/1.fld",
+                **check,
             },
         )
 
@@ -3498,6 +3518,27 @@ class MockSolidWorksAdapter(
             },
         )
 
+    def _mock_geometry(self) -> tuple[Any, ...]:
+        """What the mock knows of the model's shape, to compare after a solve."""
+        return (
+            dict(self._mock_active_values()),
+            tuple(self._features),
+            tuple(self._components),
+        )
+
+    def _mock_solve_check(
+        self, entry: dict[str, Any], what: str, rerun: str
+    ) -> tuple[dict[str, str], AdapterResult[dict[str, Any]] | None]:
+        """``(what to say about the results, the refusal of outdated ones)``."""
+        from .solidworks.simulation_geometry import outdated_message
+
+        if entry["solved_for"] == self._mock_geometry():
+            return {"geometry_since_solve": "unchanged"}, None
+        return {}, AdapterResult(
+            status=AdapterResultStatus.ERROR,
+            error=outdated_message(f"{what} {entry['name']!r}", rerun),
+        )
+
     async def run_study(
         self, study: str | None = None
     ) -> AdapterResult[dict[str, Any]]:
@@ -3595,6 +3636,7 @@ class MockSolidWorksAdapter(
                 entry["results"]["thermal"] = self._mock_transient(
                     entry["transient"], start[0], base
                 )
+        entry["solved_for"] = self._mock_geometry()
         if entry.get("study_type") == "fatigue":
             entry["results"]["fatigue"] = self._mock_fatigue(entry)
         return AdapterResult(
@@ -3693,11 +3735,19 @@ class MockSolidWorksAdapter(
                 status=AdapterResultStatus.ERROR,
                 error=f"Study {entry['name']!r} has no results; call run_study first.",
             )
+        check, outdated = self._mock_solve_check(entry, "Study", "run_study")
+        if outdated:
+            return outdated
         kind = entry.get("study_type", "static")
         if kind == "fatigue":
             return AdapterResult(
                 status=AdapterResultStatus.SUCCESS,
-                data={"study": entry["name"], "study_type": kind, **raw["fatigue"]},
+                data={
+                    "study": entry["name"],
+                    "study_type": kind,
+                    **raw["fatigue"],
+                    **check,
+                },
             )
         if kind == "thermal":
             return AdapterResult(
@@ -3706,6 +3756,7 @@ class MockSolidWorksAdapter(
                     "study": entry["name"],
                     "study_type": kind,
                     **raw["thermal"],
+                    **check,
                     "mesh": {
                         "node_count": entry["mesh"]["node_count"],
                         "element_count": entry["mesh"]["element_count"],
@@ -3724,6 +3775,7 @@ class MockSolidWorksAdapter(
                     "study": entry["name"],
                     "study_type": kind,
                     **modal,
+                    **check,
                     "mesh": {
                         "adaptive": "none",
                         "node_count": entry["mesh"]["node_count"],
@@ -3798,7 +3850,12 @@ class MockSolidWorksAdapter(
         add_material_factors(payload, raw["properties"])
         return AdapterResult(
             status=AdapterResultStatus.SUCCESS,
-            data={"study": entry["name"], "study_type": "static", **payload},
+            data={
+                "study": entry["name"],
+                "study_type": "static",
+                **payload,
+                **check,
+            },
         )
 
     async def probe_study_results(
@@ -3844,6 +3901,9 @@ class MockSolidWorksAdapter(
             return _error(
                 f"Study {entry['name']!r} has no results; call run_study first."
             )
+        check, outdated = self._mock_solve_check(entry, "Study", "run_study")
+        if outdated:
+            return outdated
         out = []
         for i, item in enumerate(items):
             point = item["point_mm"] if isinstance(item, dict) else item
@@ -3873,7 +3933,7 @@ class MockSolidWorksAdapter(
             )
         return AdapterResult(
             status=AdapterResultStatus.SUCCESS,
-            data={"study": entry["name"], "points": out},
+            data={"study": entry["name"], "points": out, **check},
         )
 
     #: SOLIDWORKS' defaults for a new beam, as read live on a 1.5 sch 40 pipe.
@@ -4203,6 +4263,13 @@ class MockSolidWorksAdapter(
                     len(s.get("connectors", [])) if self._mock_is_assembly() else None
                 ),
             )
+            | {
+                "geometry_since_solve": None
+                if s["results"] is None
+                else "unchanged"
+                if s["solved_for"] == self._mock_geometry()
+                else "changed"
+            }
             for i, s in enumerate(sim["studies"])
         ]
         active = sim["studies"][sim["active"]]["name"] if sim["active"] >= 0 else None
@@ -9950,7 +10017,10 @@ class MockSolidWorksAdapter(
         sheet = _ds.describe_sheet(self._mock_sheet_props, self._mock_sheet_template)
         notes = self._mock_sheet_notes()
         model_dims = (
-            [{"name": n, "value": v} for n, v in self._dimensions.items()]
+            [
+                {"name": n, "value": v, "units": "mm"}
+                for n, v in self._dimensions.items()
+            ]
             if self._drawing_views
             else []
         )

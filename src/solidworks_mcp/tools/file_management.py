@@ -762,7 +762,9 @@ async def register_file_management_tools(
             if "document_conflict" in facts:
                 raise ToolOperationError(facts["document_conflict"]["message"])
             if "document_conflict" in (info.metadata or {}):
-                raise ToolOperationError(info.error)
+                raise ToolOperationError(
+                    info.error or "Document conflict: another document is active."
+                )
 
         source_assembly_raw = _get_attr_or_call(current_model, "GetPathName")
         source_assembly = (

@@ -276,3 +276,26 @@ async def test_refusals(asm: _Mixin) -> None:
         "Could not close C:/work/arm.SLDASM to check its poses: refused"
     )
     assert asm.calls == ["save", "close"]
+
+
+def test_unread_components_are_not_matching_poses(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Nothing read before and after the reopening compared as "all match"."""
+    from types import SimpleNamespace
+
+    from solidworks_mcp.adapters.solidworks import io
+
+    monkeypatch.setattr(io._sw_type_info, "flagged", lambda obj, name: obj)
+
+    def attempt(fn: Any, default: Any = None) -> Any:
+        try:
+            return fn()
+        except Exception:  # noqa: BLE001 - mirror the adapter
+            return default
+
+    adapter = SimpleNamespace(currentModel=SimpleNamespace(), _attempt=attempt)
+    with pytest.raises(RuntimeError, match="did not give the assembly's components"):
+        ps.placements(adapter)
+    adapter.currentModel.GetComponentCount = lambda top: 0
+    assert ps.placements(adapter) == {}

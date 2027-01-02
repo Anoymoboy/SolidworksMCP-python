@@ -397,9 +397,9 @@ To answer "how far does it move / will it hold" on a part:
 4. `list_studies` to confirm material, one fixture, one load; `run_study`
    (it meshes with the defaults - high quality, default size - if you did not
    call `mesh_study`).
-5. `get_study_results`. Before reporting, compare with a hand estimate (axial:
-   F L / E A; cantilever: F L^3 / 3 E I): a wrong face gives a plausible,
-   wrong number.
+5. `get_study_results` (`results_outdated`: run the study again). Compare with
+   a hand estimate before reporting (axial: F L / E A; cantilever:
+   F L^3 / 3 E I): a wrong face gives a plausible, wrong number.
 
 ### Frames (weldments): beams and trusses
 

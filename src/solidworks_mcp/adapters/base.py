@@ -1838,7 +1838,9 @@ class SolidWorksAdapter(ABC):
             when ``reactions`` is False, which skips a read of every node that
             SolidWorks makes slow on a fine mesh) and ``mesh``
             (``adaptive``, ``node_count``, ``element_count`` of the solved,
-            final mesh). ERROR when the study has no results.
+            final mesh). Also ``geometry_since_solve``: ``unchanged``, or
+            ``unknown`` with a ``freshness_note``. ERROR when the study has no
+            results, or results of an older geometry.
         """
         return self._not_implemented("get_study_results")
 
@@ -1896,8 +1898,8 @@ class SolidWorksAdapter(ABC):
             AdapterResult[dict[str, Any]]: ``studies`` (``name``,
             ``study_type``, ``active``, ``material``, ``fixture_count``,
             ``load_count``, ``meshed``, ``node_count``, ``element_count``,
-            ``has_results``, ``adaptive``, ``body_treatment``),
-            ``active_study`` and ``simulation_loaded``.
+            ``has_results``, ``geometry_since_solve`` (None without results),
+            ``adaptive``, ``body_treatment``), ``active_study`` and ``simulation_loaded``.
         """
         return self._not_implemented("list_studies")
 

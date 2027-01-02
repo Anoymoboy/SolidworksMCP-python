@@ -72,6 +72,28 @@ DEFAULT_RULES: tuple[ErrorRule, ...] = (
         patterns=(r"document conflict:",),
     ),
     ErrorRule(
+        error_type="results_outdated",
+        hint=(
+            "Solve again (run_study, or run_flow_project for a flow project; a "
+            "fatigue study after its static study), then read the results. A "
+            "study solved by hand after the change has to be solved again too."
+        ),
+        patterns=(r"results are out of date: the model's geometry is not the one",),
+    ),
+    ErrorRule(
+        error_type="not_measured",
+        hint=(
+            "SOLIDWORKS did not answer, so nothing is known: this is neither 0 nor "
+            "clear. Rebuild (rebuild_model), check that no component is missing or "
+            "lightweight, and repeat the call."
+        ),
+        patterns=(
+            r"no valid interference count",
+            r"did not take the interference option",
+            r"did not give the assembly's components",
+        ),
+    ),
+    ErrorRule(
         error_type="rate_limited",
         hint=(
             "Wait a minute, then repeat the call. "

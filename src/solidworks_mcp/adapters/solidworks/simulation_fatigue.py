@@ -283,6 +283,7 @@ class SolidWorksSimulationFatigueMixin:
                 lambda: float(opts.FatigueStrengthReductionFactor)
             )
             reply["events"] = event_count(sess, target)
+            sess.fatigue_sources(sess._adaptive_key(target)).append(str(static.Name))
             return reply
 
         return self._sim("add_fatigue_event", _add)

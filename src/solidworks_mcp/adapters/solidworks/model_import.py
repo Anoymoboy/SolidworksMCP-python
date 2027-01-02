@@ -154,7 +154,7 @@ def read_back(adapter: Any, doc: Any, kind: int) -> dict[str, Any]:
     from .io import (
         _bodies_volume_mm3,
         _box_from_metres,
-        _component_names,
+        _component_count,
         _extreme_point_box,
         _sw_type_info,
     )
@@ -169,7 +169,7 @@ def read_back(adapter: Any, doc: Any, kind: int) -> dict[str, Any]:
         box = _box_from_metres(
             adapter._attempt(lambda: assembly.GetBox(0), default=None), "assembly_box"
         )
-        extra["component_count"] = len(_component_names(adapter, assembly))
+        extra["component_count"] = _component_count(adapter, assembly)
         solids, sheets = [], []
         for component in _objects(
             adapter, assembly.GetComponents(False), "IComponent2"

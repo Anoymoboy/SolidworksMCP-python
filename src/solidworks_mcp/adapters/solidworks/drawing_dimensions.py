@@ -209,8 +209,21 @@ def in_mm_or_degrees(kind: Any, system_value: Any) -> float | None:
     return round(system_value * 1000.0, 6)
 
 
+def units_of(kind: Any) -> str | None:
+    """The units of a ``swDimensionType_e``'s value: ``deg``, ``mm`` or None.
+
+    None for a type that could not be read or is not a known size: it may be an
+    angle, so its value is not to be compared with a length.
+    """
+    if kind not in DIMENSION_KINDS:
+        return None
+    return "deg" if DIMENSION_KINDS[kind] == "angle" else "mm"
+
+
 def describe(view: str, raw: dict[str, Any]) -> dict[str, Any]:
     """A dimension as the tools report it: ``value`` in mm or degrees.
+
+    ``units`` is None when the dimension's type is not known.
 
     ``raw["shown"]`` is the number the text shows, in document units; the value
     when it is left out.
@@ -222,7 +235,7 @@ def describe(view: str, raw: dict[str, Any]) -> dict[str, Any]:
         "name": short_name(raw.get("full_name")),
         "kind": kind,
         "value": None if value is None else round(float(value), 6),
-        "units": "deg" if kind == "angle" else "mm",
+        "units": units_of(raw.get("type")),
         "text": dimension_text(
             raw.get("prefix"), raw.get("shown", value), raw.get("suffix")
         ),

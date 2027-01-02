@@ -15,9 +15,10 @@ agent can fix, each naming the tool that fixes it:
 * ``empty_title_field``: a title block field the sheet's format shows is
   empty;
 * ``model_dimension_not_shown``: a dimension of the model whose size no
-  drawing dimension shows, by name or by value (``insert_model_dimensions``
-  falls back to auto-dimensions on SOLIDWORKS 2025, which carry their own
-  names).
+  drawing dimension shows, by name or by value in the same units
+  (``insert_model_dimensions`` falls back to auto-dimensions on SOLIDWORKS
+  2025, which carry their own names). A 30 degree angle does not show a 30 mm
+  length, and a value whose units are not known shows nothing.
 
 The rules are a pure function (``findings``) both the real adapter and the
 mock feed.
@@ -59,14 +60,21 @@ def _off_sheet(box: list[float], width: float, height: float) -> bool:
 
 def _shown(model_dim: dict[str, Any], dims: list[dict[str, Any]]) -> bool:
     name = str(model_dim["name"]).casefold()
-    value = model_dim.get("value")
+    value, units = model_dim.get("value"), model_dim.get("units")
     for dim in dims:
         if str(dim.get("name") or "").casefold() == name:
             return True
-        if value is not None and dim.get("value") is not None:
+        if value is None or dim.get("value") is None or units is None:
+            continue
+        if dim.get("units") == units:
             if abs(float(dim["value"]) - float(value)) <= VALUE_TOLERANCE:
                 return True
     return False
+
+
+def _size(dim: dict[str, Any]) -> str:
+    units = dim.get("units") or "units unknown"
+    return f"{dim.get('value')} {units}"
 
 
 def findings(
@@ -85,7 +93,8 @@ def findings(
             describes them.
         sheet: The sheet as ``update_sheet_format`` describes it.
         notes: The sheet's notes as (linked text, shown text).
-        model_dims: The model's dimensions: ``name`` and ``value``.
+        model_dims: The model's dimensions: ``name``, ``value`` and ``units``
+            (``mm``, ``deg``, or None when not known).
     """
     found: list[dict[str, Any]] = []
     if not views:
@@ -138,7 +147,7 @@ def findings(
                     "code": "model_dimension_not_shown",
                     "dimension": model_dim["name"],
                     "message": f"The model's {model_dim['name']} "
-                    f"({model_dim.get('value')}) appears in no view: dimension it "
+                    f"({_size(model_dim)}) appears in no view: dimension it "
                     "where a view shows it (add_dimension, auto_dimension_view) or "
                     "add a view that shows it (create_projected_view).",
                 }
@@ -163,7 +172,7 @@ def report(found: list[dict[str, Any]], checked: dict[str, int]) -> dict[str, An
 
 
 def model_dimensions(adapter: Any, doc: Any) -> list[dict[str, Any]]:
-    """A model's dimensions: ``name`` without the document, ``value`` in mm or degrees."""
+    """A model's dimensions: ``name`` without the document, ``value`` and its ``units``."""
     from .com_utils import flag
     from .documentation import _strip_document_suffix
     from .io import _sw_type_info
@@ -189,7 +198,13 @@ def model_dimensions(adapter: Any, doc: Any) -> list[dict[str, Any]]:
             name = _strip_document_suffix(raw["full_name"])
             if name and name not in seen:
                 seen.add(name)
-                out.append({"name": name, "value": raw["value"]})
+                out.append(
+                    {
+                        "name": name,
+                        "value": raw["value"],
+                        "units": _dd.units_of(raw["type"]),
+                    }
+                )
             display = adapter._attempt(
                 lambda f=feat, d=display: f.GetNextDisplayDimension(d), default=None
             )

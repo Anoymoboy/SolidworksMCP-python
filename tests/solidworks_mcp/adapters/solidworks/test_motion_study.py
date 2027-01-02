@@ -544,6 +544,9 @@ async def test_a_wheel_turns_and_a_block_falls(faces: dict[str, Any]) -> None:
     assert [r["time_s"] for r in wheel["frames"]] == [0.0, 0.2, 0.4, 0.6, 0.8, 1.0]
     block = read.data["components"]["block-1"]
     assert block["displacement_mm"][1] == pytest.approx(-4903.3, abs=1)  # SetTime nudge
+    # Playing the study moves the parts, so a change of them proves nothing.
+    assert read.data["geometry_since_solve"] == "unknown"
+    assert "run_motion_study" in read.data["freshness_note"]
 
 
 @pytest.mark.asyncio
@@ -963,6 +966,7 @@ async def test_trace_restores_time_even_on_error(faces: dict[str, Any]) -> None:
     assert read.is_success, read.error
     assert study.time == 0.16
     assert read.data["max_distance_mm"] == pytest.approx(10)
+    assert read.data["geometry_since_solve"] == "unknown"
     assert read.data["path"][1]["y_mm"] == pytest.approx(
         10 * math.sin(math.radians(72)), abs=0.004
     )

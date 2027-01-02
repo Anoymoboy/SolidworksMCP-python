@@ -4449,7 +4449,9 @@ class TestAssemblyAndDrawingSuccessPaths:
     async def test_list_components_returns_their_names(self, monkeypatch) -> None:
         adapter = self._document(monkeypatch, 2)
         monkeypatch.setattr(
-            _io_module, "_component_names", lambda _a, _asm: ["base-1", "pin-1"]
+            _io_module,
+            "_component_pairs",
+            lambda _a, _asm: [("base-1", None), ("pin-1", None)],
         )
 
         result = await adapter.list_components()
@@ -5365,6 +5367,112 @@ async def test_an_overlap_of_unknown_size_is_not_called_small(monkeypatch) -> No
 
     assert result.data["interference_count"] == 1
     assert result.data["below_min_volume"] == 0
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("count", [None, -1, True, 1.0, "0", ""])
+async def test_an_invalid_interference_count_is_not_a_clear_assembly(
+    monkeypatch, count
+) -> None:
+    """None read as 0 and -1 as "not above 0": both said nothing overlaps."""
+    result = await _clash_adapter(monkeypatch, count, None).check_interference({})
+
+    assert result.is_error
+    assert "gave no valid interference count" in result.error
+
+
+class _Options:
+    """A detection manager whose options may refuse or ignore a value."""
+
+    def __init__(self, name: str, how: str) -> None:
+        self.__dict__.update(name=name, how=how, asked=0)
+
+    def __setattr__(self, name: str, value: Any) -> None:
+        if name != self.name:
+            self.__dict__[name] = value
+        elif self.how == "refused":
+            raise RuntimeError("Member not found")
+        elif self.how == "ignored":
+            self.__dict__[name] = not value
+
+    def GetInterferenceCount(self) -> int:  # noqa: N802
+        self.__dict__["asked"] += 1
+        return 0
+
+    def Done(self) -> None:  # noqa: N802
+        self.__dict__["done"] = True
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("how", ["refused", "ignored", "unreadable"])
+@pytest.mark.parametrize(
+    "option",
+    [
+        "TreatCoincidenceAsInterference",
+        "IncludeMultibodyPartInterferences",
+        "IgnoreHiddenBodies",
+    ],
+)
+async def test_an_option_that_did_not_take_is_not_a_clear_assembly(
+    monkeypatch, option, how
+) -> None:
+    adapter = _clash_adapter(monkeypatch, 0, None)
+    manager = _Options(option, how)
+    adapter.currentModel.InterferenceDetectionManager = manager
+
+    result = await adapter.check_interference({})
+
+    assert result.is_error
+    assert option in result.error and "nothing was checked" in result.error
+    assert manager.asked == 0 and manager.done  # left the detection mode
+
+
+@pytest.mark.asyncio
+async def test_a_display_only_option_does_not_stop_the_check(monkeypatch) -> None:
+    adapter = _clash_adapter(monkeypatch, 0, None)
+    adapter.currentModel.InterferenceDetectionManager = _Options(
+        "MakeInterferingPartsTransparent", "refused"
+    )
+
+    result = await adapter.check_interference({})
+
+    assert result.is_success, result.error
+    assert result.data["interference_found"] is False
+    assert result.data["interference_count"] == 0
+
+
+@pytest.mark.asyncio
+async def test_clashes_without_details_are_counted_as_such(monkeypatch) -> None:
+    adapter = _clash_adapter(monkeypatch, 3, [(["Sub-1", "Bolt-1"], 1e-9)])
+
+    result = await adapter.check_interference({})
+
+    assert result.data["interference_count"] == 3
+    assert result.data["not_described"] == 2
+
+
+# ---- the components could not be read ---------------------------------------------
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("counted", "names"), [(0, []), (None, None), (-1, None), (2, None), (True, None)]
+)
+async def test_unread_components_are_not_an_empty_assembly(
+    monkeypatch, counted, names
+) -> None:
+    """GetComponents gives None for an empty assembly and when it fails."""
+    adapter = _clash_adapter(monkeypatch, 0, None)
+    adapter.currentModel.GetComponents = lambda top_only: None
+    adapter.currentModel.GetComponentCount = lambda top_only: counted
+
+    result = await adapter.list_components()
+
+    if names is None:
+        assert result.is_error
+        assert "did not give the assembly's components" in result.error
+    else:
+        assert result.data == names
 
 
 # ---- save_body_as_part keeps the earlier part ------------------------------------

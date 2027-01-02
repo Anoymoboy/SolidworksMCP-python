@@ -983,6 +983,43 @@ def _component_pairs(
     return pairs
 
 
+def is_count(value: Any) -> bool:
+    """Whether ``value`` is a number of things: an int, not a bool, not negative."""
+    return type(value) is int and value >= 0
+
+
+def _component_count(adapter: Any, assembly: Any, top_level: bool = True) -> int | None:
+    """How many components the assembly has, or ``None`` when that is unknown.
+
+    ``GetComponents`` gives ``None`` for an empty assembly and also when the
+    call fails, so an empty one counts only when ``GetComponentCount`` says 0.
+    """
+    components = adapter._attempt(
+        lambda: assembly.GetComponents(top_level), default=None
+    )
+    if isinstance(components, (list, tuple)):
+        return len(components)
+    count = adapter._attempt(
+        lambda: assembly.GetComponentCount(top_level), default=None
+    )
+    return 0 if is_count(count) and count == 0 else None
+
+
+def _known_component_pairs(adapter: Any, assembly: Any) -> list[tuple[str, Any]]:
+    """``_component_pairs``, refusing to call an unread assembly empty.
+
+    Raises:
+        RuntimeError: When SOLIDWORKS gave neither components nor a count of 0.
+    """
+    pairs = _component_pairs(adapter, assembly)
+    if not pairs and _component_count(adapter, assembly) is None:
+        raise RuntimeError(
+            "SOLIDWORKS did not give the assembly's components, so how many there "
+            "are is unknown."
+        )
+    return pairs
+
+
 def _component_names(adapter: Any, assembly: Any) -> list[str]:
     """Return the names of an assembly's top-level components.
 
@@ -1026,6 +1063,32 @@ def _incomplete_interferences(
         f"{len(details) - (unnamed if named else 0)} of them, so they cannot be "
         "filtered. Check again without components and min_volume_mm3."
     )
+
+
+def _set_interference_options(manager: Any, options: dict[str, bool]) -> None:
+    """Set the options that decide what counts as interference, and read them back.
+
+    An option SOLIDWORKS refused was skipped silently, so the check answered a
+    different question (touching faces left out, say) and could read as clear.
+
+    Raises:
+        RuntimeError: Naming the option that did not take.
+    """
+    for name, value in options.items():
+        read: Any = None
+        try:
+            setattr(manager, name, value)
+            read = getattr(manager, name)
+        except Exception as exc:
+            raise RuntimeError(
+                f"SOLIDWORKS did not take the interference option {name} = {value} "
+                f"({exc}), so nothing was checked."
+            ) from exc
+        if not isinstance(read, (bool, int)) or bool(read) != value:
+            raise RuntimeError(
+                f"SOLIDWORKS did not take the interference option {name} = {value} "
+                f"(it reads {read!r}), so nothing was checked."
+            )
 
 
 def _as_com(adapter: Any, obj: Any, interface: str) -> Any:
@@ -1674,6 +1737,23 @@ def _model_volume_mm3(adapter: Any, model: Any) -> float | None:
     return round(float(volume) * 1e9, 4)
 
 
+#: ``_attempt``'s answer to a call that failed (``None`` is an answer).
+_FAILED = object()
+
+
+def _answer(adapter: Any, call: Any) -> Any:
+    """What a tree-walk call returns.
+
+    Raises:
+        LookupError: When the call fails: the walk would stop early and its
+            count would be too low.
+    """
+    value = adapter._attempt(call, default=_FAILED)
+    if value is _FAILED:
+        raise LookupError("The feature tree could not be read to its end.")
+    return value
+
+
 def _sub_features(adapter: Any, parent: Any) -> list[Any]:
     """Return a feature's sub-features, each flagged for the tree walk.
 
@@ -1683,16 +1763,21 @@ def _sub_features(adapter: Any, parent: Any) -> list[Any]:
 
     Returns:
         list[Any]: The sub-features in tree order.
+
+    Raises:
+        LookupError: When a call fails.
     """
     children: list[Any] = []
-    child = adapter._attempt(lambda: parent.GetFirstSubFeature(), default=None)
-    while child is not None and len(children) < 10000:
+    child = _answer(adapter, lambda: parent.GetFirstSubFeature())
+    while child is not None:
+        if len(children) >= 10000:
+            raise LookupError("The feature tree does not end.")
         adapter._attempt(
             lambda c=child: _sw_type_info.flag_members(c, *_FEATURE_WALK_MEMBERS),
             default=0,
         )
         children.append(child)
-        child = adapter._attempt(lambda c=child: c.GetNextSubFeature(), default=None)
+        child = _answer(adapter, lambda c=child: c.GetNextSubFeature())
     return children
 
 
@@ -1708,19 +1793,19 @@ def _count_mates(adapter: Any, mate_group: Any) -> int:
 
     Returns:
         int: The number of unsuppressed mates.
+
+    Raises:
+        LookupError: When a call fails.
     """
     count = 0
     for child in _sub_features(adapter, mate_group):
-        kind = str(adapter._attempt(lambda c=child: c.GetTypeName2(), default="") or "")
+        kind = str(_answer(adapter, lambda c=child: c.GetTypeName2()) or "")
         members = _sub_features(adapter, child) if kind.endswith("Folder") else [child]
         for mate in members:
-            mate_kind = str(
-                adapter._attempt(lambda m=mate: m.GetTypeName2(), default="") or ""
-            )
-            suppressed = adapter._attempt(
-                lambda m=mate: m.IsSuppressed(), default=False
-            )
-            if mate_kind.startswith("Mate") and not suppressed:
+            mate_kind = str(_answer(adapter, lambda m=mate: m.GetTypeName2()) or "")
+            if mate_kind.startswith("Mate") and not _answer(
+                adapter, lambda m=mate: m.IsSuppressed()
+            ):
                 count += 1
     return count
 
@@ -1734,23 +1819,26 @@ def _assembly_mate_count(adapter: Any, model: Any) -> int | None:
 
     Returns:
         int | None: The mate count (``0`` when there is no mate group), or
-        ``None`` when the feature tree could not be read.
+        ``None`` when the feature tree could not be read to its end.
     """
     feature = adapter._attempt(lambda: model.FirstFeature(), default=None)
     if feature is None:
         return None
     guard = 0
-    while feature is not None and guard < 10000:
-        guard += 1
-        adapter._attempt(
-            lambda f=feature: _sw_type_info.flag_members(f, *_FEATURE_WALK_MEMBERS),
-            default=0,
-        )
-        if adapter._attempt(lambda f=feature: f.GetTypeName2(), default="") == (
-            "MateGroup"
-        ):
-            return _count_mates(adapter, feature)
-        feature = adapter._attempt(lambda f=feature: f.GetNextFeature(), default=None)
+    try:
+        while feature is not None:
+            guard += 1
+            if guard > 10000:
+                return None
+            adapter._attempt(
+                lambda f=feature: _sw_type_info.flag_members(f, *_FEATURE_WALK_MEMBERS),
+                default=0,
+            )
+            if _answer(adapter, lambda f=feature: f.GetTypeName2()) == "MateGroup":
+                return _count_mates(adapter, feature)
+            feature = _answer(adapter, lambda f=feature: f.GetNextFeature())
+    except LookupError:
+        return None
     return 0
 
 
@@ -3185,7 +3273,7 @@ class SolidWorksIOMixin:
                 )
                 summary["document_type"] = "assembly"
                 summary["solid_body_count"] = None
-                summary["component_count"] = len(_component_names(adapter, assembly))
+                summary["component_count"] = _component_count(adapter, assembly)
                 summary["mate_count"] = _assembly_mate_count(adapter, model)
             summary["bounding_box_method"] = box.pop("method") if box else None
             summary["bounding_box_mm"] = box
@@ -3807,7 +3895,7 @@ class SolidWorksIOMixin:
 
         def _list() -> list[str]:
             assembly = _sw_type_info.flagged(adapter.currentModel, "IAssemblyDoc")
-            return _component_names(adapter, assembly)
+            return [name for name, _ in _known_component_pairs(adapter, assembly)]
 
         return cast(
             AdapterResult[list[str]],
@@ -4551,7 +4639,9 @@ class SolidWorksIOMixin:
 
         ``GetInterferenceCount`` is an ordinary return value, so ``0`` is a
         real measurement rather than a swallowed failure, and each
-        ``IInterference`` carries the overlap ``Volume``.
+        ``IInterference`` carries the overlap ``Volume``. Anything but a whole
+        number from 0 up, and an option that does not read back as set, is an
+        error: neither says that nothing overlaps.
 
         Args:
             params (Any): Optional settings. ``coincident`` (bool, default
@@ -4614,31 +4704,41 @@ class SolidWorksIOMixin:
                 )
             manager = _sw_type_info.flagged(manager, "IInterferenceDetectionMgr")
 
-            for name, value in (
-                ("TreatCoincidenceAsInterference", coincident),
-                ("IncludeMultibodyPartInterferences", include_multibody),
-                ("IgnoreHiddenBodies", ignore_hidden),
-                ("MakeInterferingPartsTransparent", False),
-            ):
-                adapter._attempt(
-                    lambda n=name, v=value: setattr(manager, n, v), default=None
-                )
+            # Only how the clashes are drawn; it decides nothing.
+            adapter._attempt(
+                lambda: setattr(manager, "MakeInterferingPartsTransparent", False),
+                default=None,
+            )
 
             try:
+                _set_interference_options(
+                    manager,
+                    {
+                        "TreatCoincidenceAsInterference": coincident,
+                        "IncludeMultibodyPartInterferences": include_multibody,
+                        "IgnoreHiddenBodies": ignore_hidden,
+                    },
+                )
                 # A real return value: 0 means SolidWorks found nothing, and a
                 # COM failure raises instead of flattening into a false clean
                 # result. On a large assembly SOLIDWORKS has answered
                 # "Internal application error" once and then worked: retry once.
                 try:
-                    count = int(manager.GetInterferenceCount() or 0)
+                    count = manager.GetInterferenceCount()
                 except Exception:
-                    count = int(manager.GetInterferenceCount() or 0)
+                    count = manager.GetInterferenceCount()
+                if not is_count(count):
+                    raise RuntimeError(
+                        "SOLIDWORKS gave no valid interference count "
+                        f"({count!r}), so whether anything overlaps is unknown."
+                    )
                 interferences = (
                     adapter._attempt(lambda: manager.GetInterferences(), default=None)
                     if count
                     else None
                 )
                 details = _interference_details(adapter, interferences)
+                not_described = max(count - len(details), 0)
             finally:
                 # Leaves the assembly out of interference-display mode even
                 # when the read above fails.
@@ -4674,6 +4774,7 @@ class SolidWorksIOMixin:
                     item["within_one_component"] for item in details
                 ),
                 "below_min_volume": len(below),
+                "not_described": not_described,
                 "coincident_treated_as_interference": coincident,
                 "scope": sorted(wanted_names) if wanted_names else "whole assembly",
                 # Said plainly rather than silently dropped: a caller passing a

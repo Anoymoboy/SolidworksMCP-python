@@ -3728,3 +3728,37 @@ The same caution applies to every answer that can cost work:
 - before `ExitApp`, `GetDocuments`, `GetDocumentCount` and `ActiveDoc` must
   agree. The count is accepted with or without the parts an assembly loaded,
   because which of the two it gives was not measured.
+
+## 148. Simulation keeps its results when the geometry changes
+
+Measured on SOLIDWORKS 2025 SP5 with a 10 x 10 x 100 mm bar pulled by 1000 N.
+After the length was set to 150 mm, `ICWStudy::Results` still gave the 100 mm
+bar's 0.00475 mm, 33.5 % below the 0.00714 mm of the bar on the screen, and
+nothing said so. Changing a load, removing one, or making a new mesh is
+different: `Results` is then None.
+
+So a result object proves nothing about the present model. `run_study` notes
+the geometry it solved (`simulation_geometry.remember_solve`) and every reader
+calls `check_results` before it reads:
+
+- another geometry: refused, `results_outdated`;
+- the same geometry, read completely, with `NeedsRebuild2` at 0: `unchanged`;
+- anything else is `unknown`: solved by hand or in another session, a mesh this
+  session never compared, a body that could not be read, a waiting rebuild.
+
+Two comparisons that look right and are not: the mesh's note (a new mesh is not
+a new solve), and two marks whose bodies both failed to read (they are equal).
+A fatigue study is as old as the static study it reads. A motion study cannot be
+compared this way at all, because playing it moves the components.
+
+## 149. `None` from an assembly call is not zero
+
+`GetComponents` gives None for an empty assembly and also when the call fails.
+Believe 0 only when `GetComponentCount` says 0. In the feature tree a failed
+`GetNextFeature` looks like the end of the tree, so a mate count from a walk
+that broke off is too low: count nothing then.
+
+The options of `IInterferenceDetectionMgr` can fail to take. The check then
+answers another question, for example without touching faces, and "0 found" is
+wrong. Read each option back before `GetInterferenceCount`, and accept only a
+whole number from 0 up as a count. The read-back was not measured live yet.

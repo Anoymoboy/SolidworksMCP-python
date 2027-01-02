@@ -212,3 +212,50 @@ def test_unread_results() -> None:
         fat.read_fatigue_results(sess, None)
     with pytest.raises(LookupError):
         fat.read_fatigue_results(sess, com._Results())
+
+
+@pytest.mark.asyncio
+async def test_fatigue_results_are_as_old_as_their_static_study(
+    fatigue_results: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A fatigue solve reads the static results, whatever shape they are of."""
+    adapter = _Adapter()
+    shape = com._Shape(monkeypatch, adapter.currentModel)
+    await _studies(adapter)
+    assert (await adapter.set_study_material("Steel", study="Static")).is_success
+    assert (await adapter.add_fixture(["pr1:a"], study="Static")).is_success
+    assert (await adapter.add_load(["pr1:b"], "force", 9, study="Static")).is_success
+    await adapter.add_fatigue_event("Static", 50000, study="Fat")
+    await adapter.run_study("Fat")
+    unsolved = await adapter.get_study_results("Fat")
+    assert (await adapter.run_study("Static")).is_success
+    assert (await adapter.run_study("Fat")).is_success
+    fresh = await adapter.get_study_results("Fat")
+
+    shape.volume = 1500.0
+    assert (await adapter.run_study("Fat")).is_success  # on the old static results
+    stale = await adapter.get_study_results("Fat")
+    await adapter.run_study("Static")
+    await adapter.run_study("Fat")
+    again = await adapter.get_study_results("Fat")
+
+    assert unsolved.data["geometry_since_solve"] == "unknown"
+    assert fresh.data["geometry_since_solve"] == "unchanged"
+    assert stale.is_error and "results are out of date" in stale.error
+    assert "solve its static study first" in stale.error
+    assert again.data["geometry_since_solve"] == "unchanged"
+
+
+@pytest.mark.asyncio
+async def test_fatigue_events_from_elsewhere_are_not_vouched_for(
+    fatigue_results: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    adapter = _Adapter()
+    com._Shape(monkeypatch, adapter.currentModel)
+    study = await _studies(adapter)
+    study.FatigueStudyOptions.events.append(_Event())  # added by hand
+    await adapter.run_study("Fat")
+
+    read = await adapter.get_study_results("Fat")
+
+    assert read.data["geometry_since_solve"] == "unknown"

@@ -384,3 +384,79 @@ def test_byref_double_without_pywin32(monkeypatch) -> None:
     holder = _byref_double()
 
     assert holder.value == 0.0
+
+
+def _raise(*_args: object) -> None:
+    raise RuntimeError("Member not found")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("counted", "expected"),
+    [(lambda top: 0, 0), (lambda top: 2, None), (lambda top: -1, None), (_raise, None)],
+)
+@pytest.mark.parametrize("components", [lambda top: None, _raise])
+async def test_a_component_count_needs_an_answer(
+    monkeypatch, components, counted, expected
+) -> None:
+    """A failed GetComponents counted as 0 components."""
+    adapter = _build_adapter(monkeypatch)
+    model = _Model(2)
+    model.GetComponents = components
+    model.GetComponentCount = counted
+    adapter.currentModel = model
+
+    result = await adapter.get_model_geometry_summary()
+
+    assert result.is_success, result.error
+    assert result.data["component_count"] == expected
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "broken", ["next", "type", "first_sub", "next_sub", "mate_type", "suppressed"]
+)
+async def test_a_mate_count_needs_the_whole_tree(monkeypatch, broken) -> None:
+    """A tree walk that stopped early counted the mates it had not reached as 0."""
+    adapter = _build_adapter(monkeypatch)
+    model = _Model(2)
+    mates = [_Feature("MateCoincident"), _Feature("MateConcentric")]
+    group = _Feature("MateGroup", children=mates)
+    first = _Feature("CommentsFolder")
+    model.first_feature = _chain(first, group)
+    owner, member = {
+        "next": (first, "GetNextFeature"),
+        "type": (group, "GetTypeName2"),
+        "first_sub": (group, "GetFirstSubFeature"),
+        "next_sub": (mates[0], "GetNextSubFeature"),
+        "mate_type": (mates[0], "GetTypeName2"),
+        "suppressed": (mates[0], "IsSuppressed"),
+    }[broken]
+    adapter.currentModel = model
+    whole = await adapter.get_model_geometry_summary()
+    setattr(owner, member, _raise)
+
+    result = await adapter.get_model_geometry_summary()
+
+    assert whole.data["mate_count"] == 2
+    assert result.data["mate_count"] is None
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("where", ["tree", "mates"])
+async def test_a_tree_that_does_not_end_has_no_mate_count(monkeypatch, where) -> None:
+    adapter = _build_adapter(monkeypatch)
+    model = _Model(2)
+    mate = _Feature("MateCoincident")
+    group = _Feature("MateGroup", children=[mate])
+    first = _Feature("CommentsFolder")
+    model.first_feature = _chain(first, group)
+    if where == "tree":
+        first.next = first
+    else:
+        mate.next_sub = mate
+    adapter.currentModel = model
+
+    result = await adapter.get_model_geometry_summary()
+
+    assert result.data["mate_count"] is None

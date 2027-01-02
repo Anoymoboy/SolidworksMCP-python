@@ -131,6 +131,22 @@ fixes that touch SolidWorks were tried in SolidWorks 2025 SP5.
   and reports the conflict, but no longer switches the session to it. An open
   sketch and its entity ids no longer carry over to another document.
 
+- An answer SolidWorks did not give no longer counts as a good one:
+
+  - `verify_model` counted components and mates it could not read as 0; they
+    are now unmeasured, and the verdict is `inconclusive`. `list_components`
+    and `verify_configuration_poses` report an error instead of an empty list.
+  - `check_interference` took a missing or negative count for "nothing
+    overlaps", and skipped an option SolidWorks refused. Both are errors now
+    (`not_measured`), and `not_described` counts clashes without details.
+  - `validate_drawing_completeness` let a 30 degree angle stand for a missing
+    30 mm length. It compares values in the same units only.
+  - `get_study_results` and `probe_study_results` returned a study's old
+    results after the geometry changed. They are refused now with the new error
+    type `results_outdated`, also for a flow project. `geometry_since_solve`
+    says `unchanged` only when the geometry was compared; otherwise it says
+    `unknown`, and the message tells why. `list_studies` has it too.
+
 - `import_dxf` leaves the imported part active. When it replaced an empty part
   while another document was open, that other document became active.
 
