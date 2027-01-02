@@ -24,6 +24,7 @@ def test_pywin32_adapter_imports_without_pywin32(import_without) -> None:
 # ---- _SketchGeometryService edge cases --------------------------------------
 
 import platform
+from contextlib import contextmanager, nullcontext
 from types import SimpleNamespace  # noqa: E402
 from unittest.mock import AsyncMock, MagicMock, Mock, patch
 
@@ -35,7 +36,12 @@ from solidworks_mcp.adapters.solidworks.dialog_watch import (
     Dialog,
     collect_closed_dialogs,
 )
+from solidworks_mcp.adapters.solidworks.session_owner import Process, SessionBusyError
 from solidworks_mcp.exceptions import SolidWorksMCPError
+
+_SW = Process(10, 100)
+#: conftest replaces the method for every test that has no SolidWorks process.
+_REAL_SESSION_OWNER = PyWin32Adapter._session_owner
 
 
 @pytest.fixture
@@ -1342,7 +1348,7 @@ def test_every_exported_mixin_is_a_base_of_the_real_adapter() -> None:
 
 
 class TestDialogWatch:
-    """A dialog a call leaves unanswered is closed and named in the result."""
+    """What the watch did with the dialogs of a call gets into the result."""
 
     class _ComError(Exception):
         pass
@@ -1350,9 +1356,11 @@ class TestDialogWatch:
     class _Watch:
         dialog = Dialog(hwnd=2, title="SOLIDWORKS", buttons=["Yes", "No"])
 
-        def __init__(self, timeout: float) -> None:
+        def __init__(self, timeout: float, owner: Process) -> None:
+            assert owner == _SW
             self.timeout = timeout
             self.closed: list = []
+            self.left: dict = {}
             self.entered = False
 
         def __enter__(self):
@@ -1378,6 +1386,8 @@ class TestDialogWatch:
         monkeypatch.setattr(f"{module}.PYWIN32_AVAILABLE", True)
         monkeypatch.setattr(f"{module}.platform.system", lambda: "Windows")
         monkeypatch.setattr(f"{module}.DialogWatch", self._Watch)
+        monkeypatch.setattr(f"{module}.exclusive", lambda *_args: nullcontext())
+        monkeypatch.setattr(PyWin32Adapter, "_session_owner", lambda *_args: _SW)
         monkeypatch.setenv("SOLIDWORKS_MCP_DIALOG_TIMEOUT_SECONDS", "15")
         adapter = PyWin32Adapter({})
         adapter.swApp = None
@@ -1421,7 +1431,7 @@ class TestDialogWatch:
         ]
 
     def test_an_acknowledged_notice_is_no_warning(self, adapter, monkeypatch) -> None:
-        notice = Dialog(hwnd=2, title="SOLIDWORKS", buttons=["OK"], texts=[NOTICES[0]])
+        notice = Dialog(hwnd=2, title="Simulation", buttons=["OK"], texts=[NOTICES[0]])
         monkeypatch.setattr(self._Watch, "dialog", notice)
 
         with collect_closed_dialogs() as notes:
@@ -1430,9 +1440,28 @@ class TestDialogWatch:
         assert notes == []
         assert result.metadata is not None  # still in the adapter's result
 
+    def test_a_dialog_left_for_a_person_is_told(self, adapter, monkeypatch) -> None:
+        def enter(watch):
+            watch.left[2] = (self._Watch.dialog, "the server does not know it")
+            return watch
+
+        monkeypatch.setattr(self._Watch, "__enter__", enter)
+        with collect_closed_dialogs() as notes:
+            adapter._handle_com_operation("close_model", lambda: "done")
+        assert len(notes) == 1
+
+    def test_without_the_session_no_dialog_is_closed(
+        self, adapter, monkeypatch
+    ) -> None:
+        """Not connected, so there is no process whose dialogs are ours."""
+        monkeypatch.setattr(PyWin32Adapter, "_session_owner", lambda *_args: None)
+        result = adapter._handle_com_operation("add_line", lambda: 1)
+        assert result.data == 1 and result.metadata is None
+
     def test_a_nested_call_or_a_zero_timeout_does_not_watch(
         self, adapter, monkeypatch
     ) -> None:
+        adapter._held_session = _SW
         adapter._watching_dialogs = True
         assert adapter._dialog_watch() is None
         adapter._watching_dialogs = False
@@ -1440,3 +1469,192 @@ class TestDialogWatch:
         assert adapter._dialog_watch() is None
         result = adapter._handle_com_operation("add_line", lambda: 1)
         assert result.metadata is None
+
+
+class TestOneClientAtATime:
+    """Two adapters, as in two servers, on the same SolidWorks process."""
+
+    class _ComError(Exception):
+        pass
+
+    class _App:
+        """One client's own COM object for the shared SolidWorks."""
+
+        Visible = False
+
+        def __init__(self, pid: object = 10) -> None:
+            self.pid = pid
+            self.toggles: list[int] = []
+            self.asked = 0
+
+        def GetProcessID(self):
+            self.asked += 1
+            if isinstance(self.pid, Exception):
+                raise self.pid
+            return self.pid
+
+        def RevisionNumber(self):
+            return "33"
+
+        def SetUserPreferenceToggle(self, toggle, _value):
+            self.toggles.append(toggle)
+
+    @pytest.fixture
+    def clients(self, monkeypatch):
+        """Two adapters and the log of who entered, refused and left."""
+        module = "solidworks_mcp.adapters.pywin32_adapter"
+        monkeypatch.setattr(f"{module}.logger", Mock())
+        monkeypatch.setattr(
+            f"{module}.pywintypes",
+            SimpleNamespace(com_error=self._ComError),
+            raising=False,
+        )
+        monkeypatch.setattr(f"{module}.PYWIN32_AVAILABLE", True)
+        monkeypatch.setattr(f"{module}.platform.system", lambda: "Windows")
+        monkeypatch.setattr(PyWin32Adapter, "_session_owner", _REAL_SESSION_OWNER)
+        monkeypatch.setattr(f"{module}.refuse_conflict", lambda _adapter: None)
+
+        def identify(pid):
+            if not isinstance(pid, int):
+                raise SessionBusyError("it could not be told which SolidWorks this is.")
+            return Process(pid, 100)
+
+        monkeypatch.setattr(f"{module}.identify", identify)
+        holder: dict[Process, tuple[PyWin32Adapter, int]] = {}
+        running: list[PyWin32Adapter] = []
+
+        @contextmanager
+        def exclusive(owner, _wait=None):
+            me = running[-1]
+            who, depth = holder.get(owner, (me, 0))
+            if who is not me:
+                raise SessionBusyError("another client is using SolidWorks.")
+            holder[owner] = (me, depth + 1)
+            try:
+                yield
+            finally:
+                if depth:
+                    holder[owner] = (me, depth)
+                else:
+                    del holder[owner]
+
+        monkeypatch.setattr(f"{module}.exclusive", exclusive)
+
+        def client(pid=10):
+            adapter = PyWin32Adapter({})
+            adapter.swApp = self._App(pid)
+
+            def call(func, name="add_hole"):
+                running.append(adapter)
+                try:
+                    return adapter._handle_com_operation(name, func)
+                finally:
+                    running.pop()
+
+            return adapter, call
+
+        return SimpleNamespace(client=client, holder=holder, running=running)
+
+    def test_a_second_client_cannot_call_into_a_running_call(self, clients) -> None:
+        _, claude = clients.client()
+        _, codex = clients.client()
+        _, elsewhere = clients.client(pid=11)
+        seen: list = []
+
+        def work():
+            seen.append(codex(lambda: "codex was in"))
+            seen.append(elsewhere(lambda: "another SolidWorks"))
+            return "done"
+
+        assert claude(work).data == "done"
+        assert seen[0].is_error and seen[0].metadata == {"session_busy": True}
+        assert "SolidWorks session busy" in seen[0].error
+        assert seen[1].data == "another SolidWorks"
+        assert codex(lambda: "now").data == "now"
+
+    def test_the_session_is_free_again_after_any_failure(self, clients) -> None:
+        adapter, claude = clients.client()
+        _, codex = clients.client()
+
+        def fail(error):
+            raise error
+
+        for error in (ValueError("no"), self._ComError(-1, "no", None, None)):
+            assert claude(lambda error=error: fail(error)).is_error
+            assert codex(lambda: 1).data == 1
+        with pytest.raises(KeyboardInterrupt):
+            claude(lambda: fail(KeyboardInterrupt()))
+        assert codex(lambda: 1).data == 1
+        assert clients.holder == {} and adapter._held_session is None
+        assert adapter._operation_depth == 0
+
+    def test_a_nested_call_keeps_the_session(self, clients) -> None:
+        adapter, claude = clients.client()
+
+        def outer():
+            inner = adapter._handle_com_operation("inner", lambda: "in")
+            return inner.data, adapter._held_session, len(clients.holder)
+
+        assert claude(outer).data == ("in", Process(10, 100), 1)
+        assert adapter.swApp.asked == 1
+
+    def test_the_pause_after_a_call_belongs_to_it(self, clients, monkeypatch) -> None:
+        held: list[int] = []
+        monkeypatch.setattr(
+            "solidworks_mcp.adapters.pywin32_adapter._settle_after",
+            lambda _name: held.append(len(clients.holder)),
+        )
+        _, claude = clients.client()
+        claude(lambda: 1)
+        assert held == [1]
+
+    def test_without_solidworks_there_is_nothing_to_hold(self, clients) -> None:
+        adapter, claude = clients.client()
+        adapter.swApp = None
+        assert claude(lambda: len(clients.holder)).data == 0
+
+    def test_an_unknown_process_is_not_used(self, clients) -> None:
+        for pid in (None, self._ComError(-5, "busy", None, None)):
+            _, claude = clients.client(pid=pid)
+            result = claude(lambda: "ran")
+            assert result.is_error and "session busy" in result.error
+            assert result.data is None
+
+    def test_a_solidworks_that_stopped_is_still_recovered(self, clients) -> None:
+        """Nobody can hold a process that is gone; the call has to find out."""
+        gone = self._ComError(-2147023174, "RPC server unavailable", None, None)
+        adapter, claude = clients.client(pid=gone)
+        fresh = self._App(12)
+
+        def reattach():
+            adapter.swApp = fresh
+            return True
+
+        adapter._session_coordinator.reattach = reattach
+
+        def call():
+            raise gone
+
+        assert "has reconnected" in claude(call).error
+        assert claude(lambda: adapter._held_session).data == Process(12, 100)
+
+    def test_the_process_of_an_app_is_asked_once(self, clients) -> None:
+        adapter, claude = clients.client()
+        for _ in range(3):
+            claude(lambda: 1)
+        assert adapter.swApp.asked == 1
+
+    def test_connecting_does_not_disturb_the_other_client(self, clients) -> None:
+        """The other client set the same preferences when it connected."""
+        mine, _ = clients.client()
+        other, claude = clients.client()
+        app = mine.swApp
+
+        def connect():
+            clients.running.append(mine)
+            mine._session_coordinator.prepare(app, visible=True)
+            clients.running.pop()
+            return list(app.toggles), app.Visible
+
+        assert claude(connect).data == ([], False)
+        assert connect() == ([150, 149, 10, 372, 520, 642], True)

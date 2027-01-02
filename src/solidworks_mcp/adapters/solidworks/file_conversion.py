@@ -2,20 +2,26 @@
 
 Built from operations already measured live: ``open_model`` (``OpenDoc6``,
 silent, then ``ActivateDoc3``), ``export_file`` (``SaveAs3`` with the format
-taken from the file extension, ``ISTLExportData`` for STL) and
-``close_model``. A file that was already open is exported where it is and
-left open; a file the conversion opened is closed again, and the document
-that was active before is made active again. The written file is checked on
-disk: an export that leaves no file, or an empty one, is a failure.
+taken from the file extension) and ``close_model``. A file that was already
+open is exported where it is and left open; a file the conversion opened is
+closed again, and the document that was active before is made active again,
+also when the export fails or raises. It stays open when somebody changed it
+meanwhile, or when its changes or its owner are not known. What could not be
+put back is reported.
+The written file is checked on disk: an export that leaves no file, or an
+empty one, is a failure.
 """
 
 from __future__ import annotations
 
 import fnmatch
 import os
+from collections.abc import Awaitable
+from dataclasses import dataclass
 from typing import Any
 
 from ..base import AdapterResult, AdapterResultStatus
+from .document_identity import remember_session, restore_session, unsaved_problem
 from .output_files import checked_extension
 
 #: format -> (export_file format, extensions; the first is the default).
@@ -228,8 +234,32 @@ def _same(a: str | None, b: str | None) -> bool:
     )
 
 
+def _active(docs: list[dict[str, Any]]) -> dict[str, Any] | None:
+    return next((d for d in docs if d.get("is_active")), None)
+
+
 def _error(message: str) -> AdapterResult[dict[str, Any]]:
     return AdapterResult(status=AdapterResultStatus.ERROR, error=message)
+
+
+@dataclass
+class _Source:
+    """The file under conversion, and whose it is to close."""
+
+    path: str
+    was_open: bool
+    #: Only a successful open of a file that was not open yet sets these.
+    opened: bool = False
+    handle: Any = None
+
+
+async def _problem(step: Awaitable[AdapterResult[Any]]) -> str | None:
+    """Why an operation failed, whether it says so or raises; ``None`` if it did not."""
+    try:
+        result = await step
+    except Exception as exc:
+        return str(exc) or type(exc).__name__
+    return None if result.is_success else result.error or "no reason was given"
 
 
 class SolidWorksFileConversionMixin:
@@ -245,58 +275,181 @@ class SolidWorksFileConversionMixin:
         """The size of the file the export wrote, or ``None``."""
         return os.path.getsize(path) if os.path.isfile(path) else None
 
-    async def _convert(
-        self, request: dict[str, Any], selected_only: bool
-    ) -> dict[str, Any]:
-        """Run one checked conversion.
+    async def _open_documents(self) -> list[dict[str, Any]]:
+        """Every open document.
 
         Raises:
-            RuntimeError: An open, export or close that failed.
+            RuntimeError: They could not be listed.
         """
         listed = await self.list_open_documents()
         if not listed.is_success:
             raise RuntimeError(listed.error or "Could not list the open documents.")
-        docs = list(listed.data or [])
-        previous = next((d for d in docs if d.get("is_active")), None)
-        was_open = any(_same(d.get("path"), request["source"]) for d in docs)
-        if was_open:
-            switched = await self.activate_document(request["source"])
-        else:
-            switched = await self.open_model(request["source"])
-        if not switched.is_success:
-            raise RuntimeError(f"Could not open {request['source']}: {switched.error}")
-        exported = await self.export_file(
-            request["target"],
-            FORMATS[request["format"]][0],
-            **({"selected_only": True} if selected_only else {}),
-        )
-        size = self._written_size(request["target"]) if exported.is_success else None
-        closed = None
-        if not was_open:
-            closed = await self.close_model(False)
-        back_to = previous.get("path") or previous.get("title") if previous else None
-        if back_to and not _same(back_to, request["source"]):
-            await self.activate_document(back_to)
-        if not exported.is_success:
-            raise RuntimeError(
-                f"Could not export {request['source']} to {request['format']}: "
-                f"{exported.error}"
-            )
-        if not size:
-            raise RuntimeError(
-                f"SOLIDWORKS wrote nothing to {request['target']} for "
-                f"{request['source']}."
-            )
+        return list(listed.data or [])
+
+    async def _convert(
+        self,
+        request: dict[str, Any],
+        selected_only: bool,
+        docs: list[dict[str, Any]],
+        home: dict[str, Any] | None,
+    ) -> dict[str, Any]:
+        """Run one checked conversion, then go back to the session's own document.
+
+        ``docs`` are the documents open before it and ``home`` the one to leave
+        active.
+
+        Raises:
+            RuntimeError: An open or export that failed; the message goes on
+                with what could not be closed or made active again.
+        """
+        session = remember_session(self)
+        path = request["source"]
+        source = _Source(path, any(_same(d.get("path"), path) for d in docs))
+        try:
+            try:
+                done = await self._export_source(request, selected_only, source)
+            except BaseException as exc:
+                _, problems = await self._put_back(source, home)
+                if problems and isinstance(exc, Exception):
+                    raise RuntimeError(
+                        ". ".join([str(exc).rstrip("."), *problems])
+                    ) from exc
+                raise
+            closed, problems = await self._put_back(source, home)
+        finally:
+            restore_session(self, session)
         return {
-            "source_file": request["source"],
-            "target_file": request["target"],
+            **done,
+            "was_open": source.was_open,
+            "closed": closed,
+            **({"warnings": problems} if problems else {}),
+        }
+
+    async def _open_source(self, source: _Source) -> AdapterResult[Any]:
+        """Open the file and note whether that made it the conversion's to close.
+
+        Somebody else can open it after the documents were listed: then
+        ``open_model`` only finds it, and it stays open.
+        """
+        result: AdapterResult[Any] = await self.open_model(source.path)
+        if result.is_success:
+            found = getattr(result.data, "properties", None) or {}
+            already = found.get("already_open", False)
+            source.was_open = already is True
+            source.opened = already is False
+            source.handle = getattr(self, "currentModel", None)
+        return result
+
+    async def _export_source(
+        self, request: dict[str, Any], selected_only: bool, opening: _Source
+    ) -> dict[str, Any]:
+        """Bring the source up and export it.
+
+        Raises:
+            RuntimeError: Either failed, or no file was written.
+        """
+        source, target = request["source"], request["target"]
+        if opening.was_open:
+            problem = await _problem(self.activate_document(source))
+        else:
+            problem = await _problem(self._open_source(opening))
+        if problem:
+            raise RuntimeError(f"Could not open {source}: {problem}")
+        try:
+            exported = await self.export_file(
+                target,
+                FORMATS[request["format"]][0],
+                **({"selected_only": True} if selected_only else {}),
+            )
+            problem = None if exported.is_success else exported.error
+        except Exception as exc:
+            exported, problem = None, str(exc)
+        if exported is None or not exported.is_success:
+            raise RuntimeError(
+                f"Could not export {source} to {request['format']}: {problem}"
+            )
+        size = self._written_size(target)
+        if not size:
+            raise RuntimeError(f"SOLIDWORKS wrote nothing to {target} for {source}.")
+        return {
+            "source_file": source,
+            "target_file": target,
             "format": request["format"],
             "document_type": request["kind"],
             **export_selection(exported),
             "size_bytes": size,
-            "was_open": was_open,
-            "closed": None if closed is None else bool(closed.is_success),
         }
+
+    async def _put_back(
+        self, source: _Source, home: dict[str, Any] | None
+    ) -> tuple[bool | None, list[str]]:
+        """Close the source if the conversion opened it, then make ``home`` active.
+
+        Returns:
+            Whether the source was closed (``None``: it was open before), and
+            what went wrong. The second step is tried when the first fails.
+        """
+        closed, problems = None, []
+        if not source.was_open:
+            problem = await self._close_source(source)
+            closed = problem is None
+            if problem:
+                problems.append(f"{source.path} {problem}")
+        name = home.get("path") or home.get("title") if home else None
+        if name and not (_same(name, source.path) and await self._is_active(name)):
+            problem = await _problem(self.activate_document(name))
+            if problem:
+                problems.append(f"{name} could not be made active again: {problem}")
+        return closed, problems
+
+    async def _active_entry(self, path: str) -> dict[str, Any] | None:
+        """The listed document at ``path``, if it is the active one now."""
+        active = _active(await self._open_documents())
+        return active if active and _same(active.get("path"), path) else None
+
+    async def _is_active(self, path: str) -> bool:
+        """Whether the document at ``path`` is open and the active one."""
+        try:
+            return await self._active_entry(path) is not None
+        except Exception:
+            return False
+
+    async def _close_source(self, source: _Source) -> str | None:
+        """Close the document the conversion opened and no other.
+
+        An export can leave another document active, so the source is made
+        active first. ``_close_unchanged`` then checks it once more.
+
+        Returns:
+            What went wrong, if anything.
+        """
+        try:
+            docs = await self._open_documents()
+        except Exception as exc:
+            return f"{'was left' if source.opened else 'may still be'} open: {exc}"
+        mine = next((d for d in docs if _same(d.get("path"), source.path)), None)
+        if mine is None:
+            return None
+        if not source.opened:
+            return "was left open: it is not certain that this conversion opened it"
+        problem = None
+        if not mine.get("is_active"):
+            problem = await _problem(self.activate_document(source.path))
+        if not problem:
+            problem = await _problem(self._close_unchanged(source.path, source.handle))
+        return f"was left open: {problem}" if problem else None
+
+    async def _close_unchanged(self, source: str, opened: Any) -> AdapterResult[Any]:
+        """Close ``source`` only while it is active and known to have no changes.
+
+        This one goes by ``unsaved_changes`` in the list of documents. The
+        SolidWorks adapter has its own, which checks and closes in one operation.
+        """
+        mine = await self._active_entry(source)
+        if mine is None:
+            return _error("another document stayed active")
+        problem = unsaved_problem(mine.get("unsaved_changes"))
+        return _error(problem) if problem else await self.close_model(False)
 
     async def convert_file_format(
         self,
@@ -311,13 +464,15 @@ class SolidWorksFileConversionMixin:
         Returns:
             AdapterResult[dict[str, Any]]: ``source_file``, ``target_file``,
             ``format``, ``document_type``, ``size_bytes``, ``was_open`` and
-            ``closed``.
+            ``closed``; ``warnings`` when the file could not be closed or the
+            document that was active could not be made active again.
         """
         try:
             request = conversion_request(source_file, target_format, target_file)
+            docs = await self._open_documents()
             return AdapterResult(
                 status=AdapterResultStatus.SUCCESS,
-                data=await self._convert(request, selected_only),
+                data=await self._convert(request, selected_only, docs, _active(docs)),
             )
         except (ValueError, FileNotFoundError, RuntimeError, OSError) as exc:
             return _error(str(exc))
@@ -342,7 +497,8 @@ class SolidWorksFileConversionMixin:
         Returns:
             AdapterResult[dict[str, Any]]: ``exported``, ``skipped``,
             ``failed`` (each per file), ``renamed`` (source to file name,
-            for a shared name), ``format`` and ``counts``.
+            for a shared name), ``format`` and ``counts``; ``warnings`` as
+            :meth:`convert_file_format`, for every exported file.
         """
         try:
             fmt = format_name(target_format)
@@ -361,6 +517,12 @@ class SolidWorksFileConversionMixin:
                 f"{len(sources)} files match; at most {MAX_BATCH} per batch_export. "
                 "Narrow the patterns or split the folder."
             )
+        try:
+            # After a file that could not be closed, "the active document" is that
+            # file: the one to go back to is the one from before the batch.
+            home = _active(await self._open_documents())
+        except RuntimeError as exc:
+            return _error(str(exc))
         root = os.path.abspath(source_directory)
         out_root = os.path.abspath(output_directory)
         exported: list[dict[str, Any]] = []
@@ -384,7 +546,8 @@ class SolidWorksFileConversionMixin:
                 if target != request["target"]:
                     renamed[source] = os.path.basename(target)
                 request["target"] = target
-                exported.append(await self._convert(request, selected_only))
+                docs = await self._open_documents()
+                exported.append(await self._convert(request, selected_only, docs, home))
             except (ValueError, FileNotFoundError, RuntimeError, OSError) as exc:
                 failed.append({"source_file": source, "error": str(exc)})
         data = {
@@ -402,6 +565,9 @@ class SolidWorksFileConversionMixin:
                 "failed": len(failed),
             },
         }
+        warnings = [text for row in exported for text in row.get("warnings", ())]
+        if warnings:
+            data["warnings"] = warnings
         if not exported and failed:
             return AdapterResult(
                 status=AdapterResultStatus.ERROR,

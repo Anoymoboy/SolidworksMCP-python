@@ -3198,11 +3198,11 @@ SOLIDWORKS 2025, checked live with `ISldWorks.SendMsgToUser2`:
   `swMbHitNo`, 7). Window calls are not COM, so a helper thread can do this
   without breaking the one-apartment rule.
 - The adapter's `DialogWatch` (`adapters/solidworks/dialog_watch.py`) does
-  it: a dialog that appears during a call and stays
-  `SOLIDWORKS_MCP_DIALOG_TIMEOUT_SECONDS` (default 15; 0 waits forever) is
-  closed (`WM_CLOSE`, then a Cancel/No/Close/OK click) and the result names
-  it (`error_type: dialog_closed` when the call then fails). Dialogs already
-  up before the call are left alone.
+  this only for messages it knows that have just an OK button (`NOTICES`,
+  `FAILED_SOLVE`; #150). Any other dialog waits for a person, and the call and
+  the server with it. The log names it after
+  `SOLIDWORKS_MCP_DIALOG_TIMEOUT_SECONDS` (default 15; 0 turns the watch off),
+  the result afterwards (`error_type: dialog_waited` when the call fails).
 
 ## 116. Component placement: AddComponent places the box centre; Transform2 is row-vector
 
@@ -3402,7 +3402,7 @@ Not a COM API pitfall, but it kills a batch run the same way: silently, mid-loop
 then on a large part (observed ~1.5–1.7 MB `.SLDPRT`, 70+ features) the export fails —
 
 ```text
-Failed to export STL: ... STL export failed for <path> (tried Extension.SaveAs2 and SaveAs3)
+Failed to export STL: ... STL export failed for <path>: SolidWorks wrote nothing ...
 ```
 
 — and `SLDWORKS.exe` itself dies. Every call after that returns
@@ -3523,7 +3523,7 @@ flange) still needs `mesh_study`.
 
 Each rebuild of a part whose study has an older mesh opens an OK-only box
 with that text. It asks nothing, so the dialog watch acknowledges it after
-a second (`NOTICES` in `dialog_watch.py`) instead of the full timeout.
+a second (`NOTICES` in `dialog_watch.py`).
 
 ## 134. `SaveAs3` to STEP on a drawing returns True and writes nothing
 
@@ -3648,7 +3648,8 @@ was ended. `run_study` watches for this
 (`adapters/solidworks/solver_watch.py`): a solver that uses under a tenth of
 one processor, moves under 1 MB and has few page faults for
 `SOLIDWORKS_MCP_SOLVER_STALL_SECONDS` (default 60; 0 turns it off) is ended
-and the study started once more (`solver_restarted` in the reply).
+and the study started once more (`solver_restarted` in the reply). It has to be
+the solver of this very call (#150); another one is only named in the log.
 
 Once it did not go well: SOLIDWORKS crashed (access violation in
 `cosworks.dll`) at the moment two "Failed" boxes were closed, the new one and
@@ -3656,8 +3657,8 @@ one of an older solve, whose client had been killed and whose assembly had
 been closed since. On a fresh SOLIDWORKS the same test passed five
 times out of five. So do not stop the server during a solve; if that happened,
 restart SOLIDWORKS before the next study.
-`tests/live/test_live_sw_solver_watch.py` suspends a real solver to check the
-rescue.
+The rescue is tested on simulated processes only. A live test used to suspend a
+real solver; it was removed, since it could hit another client's.
 
 ## 145. `CreateSaveBodyFeature` leaves a new assembly active
 
@@ -3671,3 +3672,155 @@ part document" (SOLIDWORKS 2025 SP5).
 Read the open documents before the call. Afterwards close the assembly and the
 written part, if they were not open before, and activate the part again. The
 saved body has a new name from then on, that of the feature ("Save Bodies1").
+
+## 146. The remembered document and `ActiveDoc` can be two documents
+
+`currentModel` is the document the session opened, created or activated. A
+person can switch, open or close documents in the window at any time and no call
+reports it. Some calls work on the document object they are given (`Save3`,
+`CloseDoc`) and others on whatever is active (`SaveAs3` exports, pictures,
+`ActiveDoc`). One session then saved one part and exported another, with success
+both times.
+
+`_handle_com_operation` now compares the two before every operation and refuses
+with `document_conflict` before anything is done (`document_identity.py`). Only
+the operations in `INDEPENDENT_OPERATIONS` are not checked: those that choose
+the document themselves or need none. Leave a new tool out of that list unless
+it is one of those. In code that changes the document:
+
+- where the code itself needs `ActiveDoc`, take it once from
+  `active_document(adapter)` and work on that dispatch. The check before the
+  operation is no promise for a second read: somebody can switch in between.
+  A picture is of the window in front, so `export_image` checks again just
+  before and after it, and keeps the earlier file when that fails;
+- set it with `track_document(adapter, doc)`, not `currentModel = doc`: the
+  open sketch and its entity ids belong to one document and must go with it;
+- leave `currentModel` active when done. `CloseDoc` activates whatever was open
+  before, not the document you mean: `import_dxf` closed an empty part and the
+  import stayed remembered while another part was active;
+- work on another file for a moment between `remember_session` and
+  `restore_session`.
+
+Measured on SOLIDWORKS 2025 SP5: two dispatches are the same document when
+their `_oleobj_` compare equal; this held for `ActiveDoc`,
+`GetOpenDocumentByName` and the handle `NewDocument` gave. After a document is
+closed every member of its handle fails with RPC_E_DISCONNECTED
+(-2147417848), also when the same file is opened again. That error alone does
+not mean SolidWorks is gone.
+
+## 147. `CloseDoc` can leave the document open, and says nothing
+
+`CloseDoc` returns nothing. On SOLIDWORKS 2025 SP5 the CAM add-in asked "Save
+changes to ...?" about a sample part that SolidWorks itself called unchanged.
+`CloseDoc` returned at once, the part stayed open, and `close_model` had
+reported success. Look afterwards at `ActiveDoc` and in `GetDocuments`, by full
+path (title when never saved). A part that an open assembly uses stays in that
+list, but with `Visible` false: that is closed. When the list cannot be read,
+the document's own handle answers: once closed, its members fail with
+RPC_E_DISCONNECTED. Without any answer, say so; do not report it closed.
+
+The same caution applies to every answer that can cost work:
+
+- a `GetSaveFlag` that could not be read is not "nothing to save";
+- after `Save3`, error bits or a `GetSaveFlag` that is still true are a failed
+  save, also with a return of true. A changed file proves nothing: a save that
+  broke off changes the size and time too. Only a return of false without error
+  bits is overruled, by a false `GetSaveFlag`;
+- before `ExitApp`, `GetDocuments`, `GetDocumentCount` and `ActiveDoc` must
+  agree. The count is accepted with or without the parts an assembly loaded,
+  because which of the two it gives was not measured.
+
+## 148. Simulation keeps its results when the geometry changes
+
+Measured on SOLIDWORKS 2025 SP5 with a 10 x 10 x 100 mm bar pulled by 1000 N.
+After the length was set to 150 mm, `ICWStudy::Results` still gave the 100 mm
+bar's 0.00475 mm, 33.5 % below the 0.00714 mm of the bar on the screen, and
+nothing said so. Changing a load, removing one, or making a new mesh is
+different: `Results` is then None.
+
+So a result object proves nothing about the present model. `run_study` notes
+the geometry it solved (`simulation_geometry.remember_solve`) and every reader
+calls `check_results` before it reads:
+
+- another geometry: refused, `results_outdated`;
+- the same geometry, read completely, with `NeedsRebuild2` at 0: `unchanged`;
+- anything else is `unknown`: solved by hand or in another session, a mesh this
+  session never compared, a body that could not be read, a waiting rebuild.
+
+Two comparisons that look right and are not: the mesh's note (a new mesh is not
+a new solve), and two marks whose bodies both failed to read (they are equal).
+A fatigue study is as old as the static study it reads. A motion study cannot be
+compared this way at all, because playing it moves the components.
+
+## 149. `None` from an assembly call is not zero
+
+`GetComponents` gives None for an empty assembly and also when the call fails.
+Believe 0 only when `GetComponentCount` says 0. In the feature tree a failed
+`GetNextFeature` looks like the end of the tree, so a mate count from a walk
+that broke off is too low: count nothing then.
+
+The options of `IInterferenceDetectionMgr` can fail to take. The check then
+answers another question, for example without touching faces, and "0 found" is
+wrong. Read each option back before `GetInterferenceCount`, and accept only a
+whole number from 0 up as a count. The read-back was not measured live yet.
+
+## 150. One SOLIDWORKS can have two clients, and a person
+
+Found by review and tested on simulated processes and windows, not live.
+
+A process id says too little. Two MCP servers can be connected to one
+`SLDWORKS.exe`, a person can work in its window, and Windows gives the id of an
+ended process to the next one. Before closing or ending anything, prove whose it
+is; when that fails, leave it and say so.
+
+- **Calls:** `session_owner.exclusive` holds the mutex
+  `Global\SolidWorksMCP-<pid>-<start time>` for each operation, its settle pause
+  included. Windows frees it when the holder dies (`WAIT_ABANDONED`). Only
+  servers with this code take it: not a macro, an add-in or a person. Between two
+  calls of one client another client can still do something; the document check
+  (#146) catches a changed document.
+- **`STAR.exe`:** ended only when its parent chain leads to the SOLIDWORKS of
+  this call (each parent older than its child), it was not there at a first look
+  that worked, and it is the only new one. Its start time is read again from the
+  handle that ends it. If a release starts the solver through a program that has
+  ended by then, the chain breaks and a stuck solver is no longer ended.
+- **Dialogs:** the same process, a new window and nobody at the keyboard do not
+  prove whose a dialog is, and a list of dangerous words misses other languages
+  and text SOLIDWORKS draws itself. So only known messages are closed: readable
+  as a whole, OK as the only button, no question, one of the titles Simulation
+  uses (`SIMULATION_TITLES`), and either the whole text in `NOTICES` or one line
+  that ends like `FAILED_SOLVE` (all English). The window is read again right before the
+  message is sent. Even these are left when they were up before the call, or
+  there was keyboard or mouse input with SOLIDWORKS in front
+  (`GetLastInputInfo`) during it. Add a message to the list only when its one
+  answer changes nothing.
+
+## 151. An assembly's STL is one file only when a preference says so
+
+Measured on SOLIDWORKS 2025 with three blocks (40 x 30 x 20 mm twice and
+10 x 10 x 50 mm once, 53000 mm3, from -70, 0, 0 to 40, 130, 55).
+
+- **Symptom:** `SaveAs3("asm.stl", 0, 2)` returned without an error and wrote no
+  `asm.stl`, but `asm - P-1.STL`, `asm - P-2.STL` and `asm - Q-1.STL` beside it.
+- **Cause:** the toggle `swSTLComponentsIntoOneFile` (72) is off by default.
+  There is no export object for it: `swExportDataFileType_e` has only PDF, so
+  `GetExportFileData(2)` gives `None`.
+- **Fix:** set 72 for the save and put it back (`stl_preferences.temporary`), also
+  when the save fails. One file then held 36 triangles in three shells and
+  53000 mm3. `_save_stl` exports into a temporary folder first, so that part files
+  never land among the user's files.
+- **Coordinates move:** with `swSTLDontTranslateToPositive` (71) off, the default,
+  the mesh is shifted into positive space: X went from -70..40 to 0.7..110.7 and
+  Y and Z, already positive, stayed. Distances between the components are right.
+  The preference is left as the user has it; `min_mm` and `max_mm` in the reply show
+  where the mesh is. 3MF is not shifted.
+- **Options:** `swSaveAsOptions_Silent` is 1 and `_Copy` is 2, so 2 alone is not
+  silent. Whole-document exports pass 3.
+- **`IModelDocExtension::SaveAs2` takes eight arguments** (name, version, options,
+  export data, prefix text, prefix flag, errors, warnings). With six it fails with
+  "Type mismatch".
+
+A 3MF of the same assembly stores each part's mesh once and repeats it through
+`component` and `item` transforms, and wraps every mesh in an object of its own:
+five objects, two meshes, three instances. Adding up the meshes in the file gave 24
+triangles and a 40 x 30 x 50 mm box; placing them gave 36 and 110 x 130 x 55.

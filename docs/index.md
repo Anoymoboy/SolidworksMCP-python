@@ -49,7 +49,7 @@ The project emphasizes an inspect -> classify -> delegate loop instead of blind 
 
 - direct COM calls for straightforward operations
 - automatic VBA generation fallback for higher-complexity calls
-- circuit-breaker and connection-pool patterns for stability under repeated use
+- a circuit breaker for stability under repeated use
 
 ### 4) Agentic Layer with Real Validation
 
@@ -161,7 +161,6 @@ flowchart TB
     VBA --> SW
     
     Router --> CB["Circuit Breaker"]
-    Router --> Pool["Connection Pool"]
 ```
 
 ## Getting Started

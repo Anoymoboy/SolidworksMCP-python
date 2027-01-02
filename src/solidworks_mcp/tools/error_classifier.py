@@ -63,6 +63,46 @@ class ErrorRule:
 
 DEFAULT_RULES: tuple[ErrorRule, ...] = (
     ErrorRule(
+        error_type="document_conflict",
+        hint=(
+            "Another document was activated, opened or closed in SolidWorks. "
+            "Call activate_document with the document you mean, then repeat the "
+            "call. list_open_documents shows what is open."
+        ),
+        patterns=(r"document conflict:",),
+    ),
+    ErrorRule(
+        error_type="session_busy",
+        hint=(
+            "Another client may be working in the same SolidWorks. Nothing was "
+            "done. Wait until it has finished (a solve takes minutes), then "
+            "repeat the call; do not restart SolidWorks for this."
+        ),
+        patterns=(r"solidworks session busy:",),
+    ),
+    ErrorRule(
+        error_type="results_outdated",
+        hint=(
+            "Solve again (run_study, or run_flow_project for a flow project; a "
+            "fatigue study after its static study), then read the results. A "
+            "study solved by hand after the change has to be solved again too."
+        ),
+        patterns=(r"results are out of date: the model's geometry is not the one",),
+    ),
+    ErrorRule(
+        error_type="not_measured",
+        hint=(
+            "SOLIDWORKS did not answer, so nothing is known: this is neither 0 nor "
+            "clear. Rebuild (rebuild_model), check that no component is missing or "
+            "lightweight, and repeat the call."
+        ),
+        patterns=(
+            r"no valid interference count",
+            r"did not take the interference option",
+            r"did not give the assembly's components",
+        ),
+    ),
+    ErrorRule(
         error_type="rate_limited",
         hint=(
             "Wait a minute, then repeat the call. "
@@ -128,7 +168,7 @@ DEFAULT_RULES: tuple[ErrorRule, ...] = (
         patterns=(
             r"SolidWorks did not write .* \(Save3 ",
             r"has never been saved, so it has no file",
-            r"is open in SolidWorks with unsaved changes",
+            r"is open in SolidWorks (with unsaved changes|and whether it has)",
         ),
     ),
     ErrorRule(
@@ -159,15 +199,14 @@ DEFAULT_RULES: tuple[ErrorRule, ...] = (
         ),
     ),
     ErrorRule(
-        error_type="dialog_closed",
+        error_type="dialog_waited",
         hint=(
-            "SolidWorks stopped on a dialog that needs a person and the server "
-            "closed it. Check the model (rebuild_model, list_features) since "
-            "the step may be half done; avoid the option that brings up the "
-            "dialog or do that step in SolidWorks. "
-            "SOLIDWORKS_MCP_DIALOG_TIMEOUT_SECONDS sets the wait (0 waits)."
+            "SolidWorks showed a dialog and the step waited until a person "
+            "answered it. Check the model (rebuild_model, list_features), since "
+            "the answer may have cancelled the step; avoid the option that "
+            "brings up the dialog or do that step in SolidWorks."
         ),
-        patterns=(r"solidworks opened a dialog during",),
+        patterns=(r"waited for a person to answer a solidworks dialog",),
     ),
     ErrorRule(
         error_type=INVALID_INPUT,
@@ -1651,6 +1690,8 @@ DEFAULT_RULES: tuple[ErrorRule, ...] = (
             r"SOLIDWORKS did not write",
             r"does not read as a Parasolid text file",
             r"is not a 3MF package|holds no 3D model|3MF file holds no mesh",
+            r"[Tt]he 3MF (file|transform)|A 3MF (mesh|triangle)|3MF object|3MF model",
+            r"STL export failed for|STL preference",
             r"does not read as (ACIS text|IFC|VDA-FS)",
             r"is not an AMF file|AMF file holds no mesh",
         ),
@@ -2503,6 +2544,16 @@ DEFAULT_RULES: tuple[ErrorRule, ...] = (
         error_type="unsaved_documents",
         hint="Save each listed document (save_file) or close it (close_model), then restart.",
         patterns=(r"Restart refused: \d+ document\(s\) have unsaved",),
+    ),
+    ErrorRule(
+        error_type="unsaved_documents",
+        hint="Nothing was closed. Check list_unsaved_documents and the SolidWorks window, save what is open, then restart.",
+        patterns=(r"Restart refused: .* so unsaved work could be missed",),
+    ),
+    ErrorRule(
+        error_type="document_still_open",
+        hint="Look in the SolidWorks window and answer any question there, then repeat the call. list_open_documents shows what is still open.",
+        patterns=(r"is still open after CloseDoc", r"could not be confirmed as closed"),
     ),
     ErrorRule(
         error_type="solidworks_unavailable",

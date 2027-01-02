@@ -423,9 +423,12 @@ class SolidWorksSimulationProbeMixin:
 
         def _probe(sess: Any) -> dict[str, Any]:
             target = sess.study(study)
+            _results_or_error(sess, target)
+            check = sess.check_results(target)
             return {
                 "study": str(target.Name),
                 "points": probe_points(sess, self, target, items),
+                **check,
             }
 
         return self._sim("probe_study_results", _probe)  # type: ignore[attr-defined]

@@ -221,7 +221,9 @@ class SolidWorksMCPConfig(BaseModel):
 
     # === Performance Configuration ===
     enable_connection_pooling: bool = Field(
-        default=False, description="Enable SolidWorks connection pooling"
+        default=False,
+        description="Not available for a real SolidWorks: the server refuses to "
+        "start with it on, and the mock ignores it",
     )
 
     enable_intelligent_routing: bool = Field(
@@ -255,7 +257,7 @@ class SolidWorksMCPConfig(BaseModel):
     )
 
     connection_pool_size: int = Field(
-        default=5, description="Maximum connections in pool"
+        default=5, description="Not used: there is no connection pool"
     )
 
     enable_circuit_breaker: bool = Field(
@@ -272,12 +274,12 @@ class SolidWorksMCPConfig(BaseModel):
 
     # === Additional Test Configuration Fields ===
     max_retries: int = Field(
-        default=3, description="Retries of a failed call in the connection pool"
+        default=3, description="Not used: there is no connection pool"
     )
 
     timeout_seconds: float = Field(
         default=30.0,
-        description="Seconds to wait for a free connection in the connection pool",
+        description="Not used: there is no connection pool",
     )
 
     circuit_breaker_enabled: bool = Field(
@@ -287,11 +289,11 @@ class SolidWorksMCPConfig(BaseModel):
 
     connection_pooling: bool = Field(
         default=False,
-        description="Enable connection pooling (alias for enable_connection_pooling)",
+        description="Alias for enable_connection_pooling (not available)",
     )
 
     max_connections: int = Field(
-        default=5, description="Maximum connections (alias for connection_pool_size)"
+        default=5, description="Alias for connection_pool_size (not used)"
     )
 
     rate_limit_enabled: bool = Field(

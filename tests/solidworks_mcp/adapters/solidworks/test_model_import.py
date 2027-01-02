@@ -80,6 +80,9 @@ class _Doc:
 
     def SaveAs(self, path: str) -> bool:  # noqa: N802
         self.saved.append(path)
+        if self.save_ok:
+            with open(path, "wb") as out:
+                out.write(b"part")
         return self.save_ok
 
 
@@ -250,13 +253,13 @@ async def test_import_refusals(adapter: _Mixin, step: str, tmp_path: Any) -> Non
 def test_read_back(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(io, "_as_com", lambda adapter, obj, interface: obj)
     monkeypatch.setattr(io._sw_type_info, "flagged", lambda obj, name: obj)
-    monkeypatch.setattr(io, "_component_names", lambda adapter, asm: ["a-1", "b-1"])
 
     class _Asm:
         def GetComponents(self, top):
-            return [
-                SimpleNamespace(GetBodies2=lambda kind: [] if kind else _Doc(1).solids)
-            ]
+            one = SimpleNamespace(
+                GetBodies2=lambda kind: [] if kind else _Doc(1).solids
+            )
+            return [one, one] if top else [one]
 
         def GetBox(self, options: int) -> list[float]:  # noqa: N802
             return [0.0, 0.0, 0.0, 0.1, 0.05, 0.02]
@@ -367,3 +370,13 @@ async def test_a_failed_save_keeps_the_part_already_there(
 
     assert "did not save the import" in (failed.error or "") and kept == b"mine"
     assert saved.data["saved_as"] == str(target) and target.read_bytes() == b"import"
+
+
+def test_an_unread_component_count_is_unknown() -> None:
+    """None is also what an empty assembly answers, so the count is asked for."""
+    from solidworks_mcp.adapters.solidworks import io
+
+    asm = SimpleNamespace(GetComponents=lambda top: None)
+    assert io._component_count(_Mixin(), asm) is None
+    asm.GetComponentCount = lambda top: 0
+    assert io._component_count(_Mixin(), asm) == 0

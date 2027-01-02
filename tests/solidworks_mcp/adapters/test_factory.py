@@ -112,13 +112,45 @@ def _base_config(**overrides):
     return SimpleNamespace(**base)
 
 
-def test_the_pool_uses_the_configured_retries_and_timeout() -> None:
-    """max_retries and timeout_seconds were settings nothing read."""
-    config = _base_config(max_retries=1, timeout_seconds=7.5)
+@pytest.mark.parametrize("kind", [AdapterType.PYWIN32, AdapterType.VBA])
+def test_pooling_a_real_solidworks_is_refused(monkeypatch, kind) -> None:
+    """Every slot was the same adapter: no parallel work, one shared failure."""
+    factory = AdapterFactory()
+    made = []
+    registry = dict.fromkeys(AdapterType, made.append)
+    monkeypatch.setattr(factory, "_adapter_registry", registry)
+    monkeypatch.setattr(
+        "solidworks_mcp.adapters.factory.platform.system", lambda: "Windows"
+    )
+    config = _base_config(adapter_type=kind, enable_connection_pooling=True)
 
-    pool = AdapterFactory()._wrap_with_connection_pool(_DummyAdapter({}), config)
+    with pytest.raises(ValueError, match="enable_connection_pooling.*one SolidWorks"):
+        factory._create_adapter_impl(config)
+    assert made == []
 
-    assert (pool.pool_size, pool.max_retries, pool.timeout) == (2, 1, 7.5)
+
+@pytest.mark.parametrize("script", ["start_local_server", "start_local_server_claude"])
+def test_the_start_scripts_do_not_ask_for_a_pool(monkeypatch, script: str) -> None:
+    import importlib.util
+    import sys
+    from pathlib import Path
+
+    import solidworks_mcp
+
+    # The scripts add to sys.path and, on Windows, replace the console streams.
+    monkeypatch.setattr(sys, "path", list(sys.path))
+    monkeypatch.setattr(sys, "platform", "linux")
+    folder = Path(solidworks_mcp.__file__).parents[1] / "utils"
+    spec = importlib.util.spec_from_file_location(script, folder / f"{script}.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    if script == "start_local_server":
+        config = module.create_local_config(mock_mode=False)
+    else:
+        config = module._build_config(
+            SimpleNamespace(real=True, log_level="INFO", port=8000, year=2025)
+        )
+    assert config.enable_connection_pooling is False
 
 
 def test_create_adapter_raises_for_unregistered_adapter_type(monkeypatch) -> None:

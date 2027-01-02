@@ -422,8 +422,8 @@ async def register_drawing_analysis_tools(
         projected or section view with none; pictorial and detail views are
         left out); `view_off_sheet`; `empty_title_field` (a field the title
         block shows); `model_dimension_not_shown` (a model dimension whose
-        size no drawing dimension shows, by name or value). Fix each with the
-        tool its `message` names, then check again. Read-only. Needs: an
+        size no drawing dimension shows, by name or by value in the same
+        units). Fix each with the tool its `message` names, then check again. Read-only. Needs: an
         active drawing (or `drawing_path`, opened first). Returns: `data` with
         `complete`, `findings` (each `code`, `message`, and `view`, `field` or
         `dimension`), `by_code` and what was `checked`.

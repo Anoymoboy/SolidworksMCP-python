@@ -25,6 +25,9 @@ def test_box(tmp_path, binary, units):
     assert result["stl_volume_mm3"] == pytest.approx(24000 if binary else 48000)
     assert result["volume_error_pct"] == pytest.approx(20)
     assert "volume_error_pct" not in measure(path, units, None)
+    assert result["bounding_box_mm"] == pytest.approx([60, 40, 10])
+    assert result["min_mm"] == [0, 0, 0]
+    assert result["max_mm"] == pytest.approx([60, 40, 10])
 
 
 @pytest.mark.parametrize(

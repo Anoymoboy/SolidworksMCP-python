@@ -179,6 +179,7 @@ class SolidWorksFlowPlotMixin:
 
         def _plot(sess: Any) -> dict[str, Any]:
             target = sess.project(project)
+            check = sess.check_results(target)
             answer = run_child(sess.part_path(), sess.year(), {**request, "grid": grid})
             rows, drawn = render(answer["grid"])
             with open(grid["output_path"], "wb") as handle:
@@ -196,6 +197,7 @@ class SolidWorksFlowPlotMixin:
                 "width": grid["width"],
                 "height": grid["height"],
                 "result_file": answer.get("result_file"),
+                **check,
             }
 
         return self._flow("export_flow_plot", _plot)

@@ -19,7 +19,7 @@ class AdapterFactory:
     """Factory-pattern adapter creator with singleton and fallback strategies.
 
     Manages adapter registration and creation with configuration-based selection.
-    Automatically wraps adapters with decorators (circuit breaker, connection pool) based on
+    Automatically wraps adapters with a circuit breaker based on
     configuration. Implements singleton pattern for consistency.
 
     Attributes:
@@ -88,7 +88,7 @@ class AdapterFactory:
         """Create and configure a SolidWorks adapter instance.
 
         Determines the best adapter type based on configuration and environment. Selects
-        implementation, applies wrappers (circuit breaker, connection pool), and returns a
+        implementation, applies the circuit breaker, and returns a
         fully-initialized adapter ready for connection.
 
         The adapter is automatically downgraded to Mock on non-Windows platforms or when testing
@@ -112,8 +112,8 @@ class AdapterFactory:
     def _create_adapter_impl(self, config: SolidWorksMCPConfig) -> SolidWorksAdapter:
         """Internal implementation for adapter creation and wrapping.
 
-        Handles the core logic of creating base adapter, applying optional wrappers (circuit
-        breaker, connection pooling), and returning final adapter configured for use.
+        Handles the core logic of creating base adapter, applying the optional circuit
+        breaker, and returning final adapter configured for use.
 
         Args:
             config (SolidWorksMCPConfig): Configuration values for the operation.
@@ -122,10 +122,19 @@ class AdapterFactory:
             SolidWorksAdapter: The result produced by the operation.
 
         Raises:
-            ValueError: If the operation cannot be completed.
+            ValueError: An adapter type is not registered, or connection pooling
+                is on for a real SolidWorks.
         """
         # Determine the best adaptertype
         adapter_type = self._determine_adapter_type(config)
+
+        if adapter_type != AdapterType.MOCK and config.enable_connection_pooling:
+            raise ValueError(
+                "enable_connection_pooling (or connection_pooling) is not available: "
+                "this server drives one SolidWorks over one connection, so a pool "
+                "would run nothing in parallel. Turn the setting off "
+                "(SOLIDWORKS_MCP_ENABLE_CONNECTION_POOLING=false)."
+            )
 
         # Get adapter class
         if adapter_type not in self._adapter_registry:
@@ -157,9 +166,6 @@ class AdapterFactory:
         # Keep mock/testing adapters simple and deterministic.
         if adapter_type != AdapterType.MOCK and config.enable_circuit_breaker:
             adapter = self._wrap_with_circuit_breaker(adapter, config)
-
-        if adapter_type != AdapterType.MOCK and config.enable_connection_pooling:
-            adapter = self._wrap_with_connection_pool(adapter, config)
 
         self._apply_soc_logging(adapter, config)
 
@@ -290,37 +296,6 @@ class AdapterFactory:
             failure_threshold=config.circuit_breaker_threshold,
             recovery_timeout=config.circuit_breaker_timeout,
             half_open_max_calls=3,
-        )
-
-    def _wrap_with_connection_pool(
-        self, adapter: SolidWorksAdapter, config: SolidWorksMCPConfig
-    ) -> SolidWorksAdapter:
-        """Wrap adapter with connection pooling for performance.
-
-        Applies connection pool decorator to reuse SolidWorks COM connections, reducing
-        connection overhead for repeated operations. Pool size and timeout configured via config
-        object.
-
-        Args:
-            adapter (SolidWorksAdapter): Adapter instance used for the operation.
-            config (SolidWorksMCPConfig): Configuration values for the operation.
-
-        Returns:
-            SolidWorksAdapter: The result produced by the operation.
-
-        Example:
-                            >>> from adapters.mock_adapter import MockSolidWorksAdapter
-                            >>> base = MockSolidWorksAdapter()
-                            >>> config = SolidWorksMCPConfig()
-                            >>> pooled = factory._wrap_with_connection_pool(base, config)
-        """
-        from .connection_pool import ConnectionPoolAdapter
-
-        return ConnectionPoolAdapter(
-            adapter_factory=lambda: adapter,
-            pool_size=config.connection_pool_size,
-            max_retries=config.max_retries,
-            timeout=config.timeout_seconds,
         )
 
 

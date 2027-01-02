@@ -20,6 +20,7 @@ from typing import Any
 
 from .. import sw_type_info as _sw_type_info
 from ..base import AdapterResult, AdapterResultStatus
+from .session_owner import SessionBusyError, busy_result
 
 #: ``GetExitCodeProcess`` reports this while the process runs.
 _STILL_ACTIVE = 259
@@ -145,24 +146,90 @@ def settle_seconds() -> float:
         return _DEFAULT_SETTLE_SECONDS
 
 
+def _refused(why: str) -> RuntimeError:
+    return RuntimeError(
+        f"Restart refused: {why}, so unsaved work could be missed. Check the open "
+        "documents in the SolidWorks window, close any dialog there, then try again."
+    )
+
+
+def _read(obj: Any, member: str, kind: type, owner: str) -> Any:
+    """``obj.member``, which must be a ``kind``: "nothing" is not "no".
+
+    Raises:
+        RuntimeError: SolidWorks did not say.
+    """
+    try:
+        value = getattr(obj, member)
+        value = value() if callable(value) else value
+    except Exception as exc:
+        raise _refused(f"{member} of {owner} could not be read ({exc})") from exc
+    if not isinstance(value, kind):
+        raise _refused(f"{member} of {owner} could not be read (got {value!r})")
+    return value
+
+
+def _same(one: Any, path: str, title: str, other: Any, row: dict[str, Any]) -> bool:
+    """Whether the active document ``one`` is the listed ``other``."""
+    mine, theirs = getattr(one, "_oleobj_", one), getattr(other, "_oleobj_", other)
+    if mine is theirs or mine == theirs:
+        return True
+    if path or row["path"]:
+        return bool(path.casefold() == row["path"].casefold())
+    return bool(title == row["title"])
+
+
 def inventory(app: Any) -> dict[str, Any]:
-    """The process, its program and every open document (read on the COM thread)."""
-    from .io import _session_documents
+    """The process, its program and every open document (read on the COM thread).
+
+    A restart ends the process, so a document this misses is lost with its
+    changes. Every read must therefore answer, and the three things SolidWorks
+    says about its documents (the list, the count, the active one) must agree.
+    Parts loaded by an open assembly are in the list without a window; the
+    count may include them or not.
+
+    Raises:
+        RuntimeError: Something could not be read, or does not agree.
+    """
+    from .io import _wrapped_documents
 
     active = _sw_type_info.flagged(app.ActiveDoc, "IModelDoc2")
-    active_path = (active.GetPathName() or "") if active is not None else ""
+    active_path = active_title = ""
+    if active is not None:
+        active_path = _read(active, "GetPathName", str, "the active document")
+        active_title = _read(active, "GetTitle", str, "the active document")
+    listed = app.GetDocuments()
+    if isinstance(listed, (list, tuple)) and any(doc is None for doc in listed):
+        raise _refused("a document in SolidWorks' list could not be read")
     documents = []
-    for doc in _session_documents(app):
-        path = doc.GetPathName() or ""
+    found = False
+    for number, doc in enumerate(_wrapped_documents(listed), 1):
+        title = _read(doc, "GetTitle", str, f"open document {number}")
+        path = _read(doc, "GetPathName", str, title)
         documents.append(
             {
-                "title": doc.GetTitle(),
+                "title": title,
                 "path": path,
-                "type": _DOC_TYPES.get(doc.GetType(), "Unknown"),
-                "window": bool(doc.Visible),
-                "unsaved": bool(doc.GetSaveFlag()) or not path,
+                "type": _DOC_TYPES.get(_read(doc, "GetType", int, title), "Unknown"),
+                "window": bool(_read(doc, "Visible", int, title)),
+                "unsaved": bool(_read(doc, "GetSaveFlag", int, title)) or not path,
                 "active": bool(path) and path.lower() == active_path.lower(),
             }
+        )
+        found = found or (
+            active is not None
+            and _same(active, active_path, active_title, doc, documents[-1])
+        )
+    if active is not None and not found:
+        raise _refused(
+            f"the active document {active_path or active_title} is not among the "
+            f"{len(documents)} SolidWorks lists"
+        )
+    count = _read(app, "GetDocumentCount", int, "SolidWorks")
+    windows = sum(d["window"] for d in documents)
+    if not windows <= count <= len(documents):
+        raise _refused(
+            f"SolidWorks counts {count} open document(s) but lists {len(documents)}"
         )
     return {
         "pid": int(app.GetProcessID()),
@@ -189,7 +256,9 @@ class SolidWorksSessionRestartMixin:
     currentSketch: Any
     currentSketchManager: Any
     _attempt: Any
+    _exclusive_session: Any
     _handle_com_operation: Any
+    _known_session: Any
     _reattach_thread_id: int | None
     _reset_sketch_entity_registry: Any
     _session_coordinator: Any
@@ -207,13 +276,35 @@ class SolidWorksSessionRestartMixin:
         """See ``SolidWorksAdapter.restart_solidworks``."""
         if not self.is_connected():
             return self._restart_error("Not connected to SolidWorks")
-        before = self._handle_com_operation(
+        try:
+            # Held from the first look until the process is gone: a document
+            # another client opens in between would be lost unseen.
+            with self._exclusive_session():
+                closed = await self._close_solidworks(timeout_seconds)
+        except SessionBusyError as exc:
+            return busy_result("restart_solidworks", exc)
+        if isinstance(closed, AdapterResult):
+            return closed
+        return await self._start_solidworks(
+            *closed, reopen=reopen, timeout_seconds=timeout_seconds
+        )
+
+    async def _close_solidworks(
+        self, timeout_seconds: float
+    ) -> AdapterResult[Any] | tuple[dict[str, Any], bool, float]:
+        """Close SolidWorks when nothing can be lost.
+
+        Returns:
+            What was open, whether the process had to be ended and when closing
+            began; or the error.
+        """
+        before: AdapterResult[Any] = self._handle_com_operation(
             "restart_solidworks",
             lambda: inventory(_sw_type_info.flagged(self.swApp, "ISldWorks")),
         )
         if before.status == AdapterResultStatus.ERROR:
             return before
-        state = before.data
+        state: dict[str, Any] = before.data or {}
         unsaved = [d for d in state["documents"] if d["unsaved"]]
         if unsaved:
             names = ", ".join(d["title"] for d in unsaved)
@@ -243,7 +334,7 @@ class SolidWorksSessionRestartMixin:
         # disconnect error; the process exit below is the real check.
         app = self.swApp
         self._attempt(lambda: app.ExitApp())
-        self.swApp = None
+        self.swApp = self._known_session = None  # both keep SolidWorks running
         self.currentModel = None
         self.currentSketch = None
         self.currentSketchManager = None
@@ -268,7 +359,20 @@ class SolidWorksSessionRestartMixin:
                 self._attempt(lambda: terminate(pid))
                 forced = True
             await asyncio.sleep(1.0)
+        return state, forced, start
 
+    async def _start_solidworks(
+        self,
+        state: dict[str, Any],
+        forced: bool,
+        start: float,
+        *,
+        reopen: bool,
+        timeout_seconds: float,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Start SolidWorks again and reopen what was open."""
+        exe, pid = state["exe"], state["pid"]
+        deadline = start + timeout_seconds
         # Another automation client may start SolidWorks the moment the old
         # one ends (seen live: a hidden copy appeared within a second). Use
         # that copy instead of starting a second one nobody could reach.

@@ -1868,3 +1868,180 @@ async def test_a_changed_part_is_meshed_again_with_the_settings_it_had(
     assert again.data["mesh_settings_kept"] is True
     assert again.data["remeshed_for_new_geometry"] is False
     assert study.mesh_calls[-1][1] == 2.0
+
+
+# ---- are the results still of this model? -------------------------------------------
+
+
+class _Shape:
+    """One readable body, whose centre moves with the geometry."""
+
+    def __init__(self, monkeypatch: pytest.MonkeyPatch, model: _Model) -> None:
+        from solidworks_mcp.adapters.solidworks import part_features
+
+        self.volume = 1000.0
+        monkeypatch.setattr(
+            part_features, "snapshot", lambda adapter: {"volume_mm3": self.volume}
+        )
+        model.GetBodies2 = lambda kind, visible_only: [  # type: ignore[attr-defined]
+            SimpleNamespace(
+                GetMassProperties=lambda density: (
+                    0.05, 0.01, 0.005, self.volume * 1e-9, 6.4e-3, 1.9e-5,
+                    8e-10, 2e-8, 2e-8, 0, 0, 0,
+                )
+            )
+        ]  # fmt: skip
+        model.Extension = SimpleNamespace(NeedsRebuild2=0)  # type: ignore[attr-defined]
+
+
+@pytest.mark.asyncio
+async def test_results_of_the_old_geometry_are_not_returned(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Live: a bar made half as long again still read the short bar's stretch."""
+    from solidworks_mcp.adapters.solidworks.simulation_probe import (
+        SolidWorksSimulationProbeMixin,
+    )
+
+    class _Probing(_Adapter, SolidWorksSimulationProbeMixin):
+        pass
+
+    adapter = _Probing()
+    shape = _Shape(monkeypatch, adapter.currentModel)
+    await _ready(adapter)
+    assert (await adapter.run_study()).is_success
+    fresh = await adapter.get_study_results()
+    listed = await adapter.list_studies()
+
+    shape.volume = 1500.0
+    stale = await adapter.get_study_results()
+    probed = await adapter.probe_study_results([[1.0, 2.0, 3.0]])
+    relisted = await adapter.list_studies()
+    await adapter.mesh_study()  # a new mesh is not a new solve
+    still = await adapter.get_study_results()
+    await adapter.run_study()
+    again = await adapter.get_study_results()
+
+    assert fresh.data["geometry_since_solve"] == "unchanged"
+    assert "freshness_note" not in fresh.data
+    assert listed.data["studies"][0]["geometry_since_solve"] == "unchanged"
+    for refused in (stale, probed, still):
+        assert refused.is_error and refused.data is None
+        assert "results are out of date" in refused.error
+        assert "Call run_study" in refused.error
+    assert relisted.data["studies"][0]["has_results"] is True
+    assert relisted.data["studies"][0]["geometry_since_solve"] == "changed"
+    assert again.data["geometry_since_solve"] == "unchanged"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("kind", ["frequency", "buckling"])
+async def test_mode_results_of_the_old_geometry_are_not_returned(
+    monkeypatch: pytest.MonkeyPatch, kind: str
+) -> None:
+    adapter = _Adapter()
+    shape = _Shape(monkeypatch, adapter.currentModel)
+    adapter.currentModel.material = "Plain Carbon Steel"
+    await adapter.create_study("M", kind)
+    await adapter.add_fixture(["pr1:a"])
+    await adapter.add_load(["pr1:b"], "force", 1000)
+    ran = await adapter.run_study()
+    assert ran.is_success, ran.error
+    fresh = await adapter.get_study_results()
+
+    shape.volume = 1500.0
+    stale = await adapter.get_study_results()
+
+    assert fresh.data["geometry_since_solve"] == "unchanged"
+    assert stale.is_error and "results are out of date" in stale.error
+
+
+@pytest.mark.asyncio
+async def test_results_nothing_vouches_for_say_so(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    adapter = _Adapter()
+    _Shape(monkeypatch, adapter.currentModel)
+    study = await _ready(adapter)
+    study.Results = _Results()  # solved by hand, or in an earlier session
+    by_hand = await adapter.get_study_results()
+    study.Mesh.MeshState = 1  # a mesh that may be of an older shape
+    await adapter.run_study()
+    old_mesh = await adapter.get_study_results()
+
+    for read in (by_hand, old_mesh):
+        assert read.data["displacement_mm"]["max_resultant"]["value"] == 0.0047498
+        assert read.data["geometry_since_solve"] == "unknown"
+        assert "run_study" in read.data["freshness_note"]
+
+
+@pytest.mark.asyncio
+async def test_a_setup_change_after_the_solve(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Live: SOLIDWORKS drops the results for a load; kept ones carry a warning."""
+    adapter = _Adapter()
+    _Shape(monkeypatch, adapter.currentModel)
+    study = await _ready(adapter)
+    await adapter.run_study()
+    await adapter.add_load(["pr1:b"], "force", 2000)
+    kept = await adapter.get_study_results()
+    study.Results = None
+    dropped = await adapter.get_study_results()
+    listed = await adapter.list_studies()
+
+    assert "add_load changed the setup" in kept.data["freshness_note"]
+    assert dropped.is_error and "has no results; call run_study" in dropped.error
+    assert listed.data["studies"][0]["geometry_since_solve"] is None
+
+
+@pytest.mark.asyncio
+async def test_a_failed_solve_does_not_vouch_for_older_results(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    adapter = _Adapter()
+    _Shape(monkeypatch, adapter.currentModel)
+    study = await _ready(adapter)
+    await adapter.run_study()
+    study.run_code = 9
+    failed = await adapter.run_study()
+    read = await adapter.get_study_results()
+
+    assert failed.is_error
+    assert "run_study did not finish" in read.data["freshness_note"]
+
+
+@pytest.mark.asyncio
+async def test_a_solve_is_watched_for_its_own_solidworks(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Only solvers of the process this call holds may be ended."""
+    from solidworks_mcp.adapters.solidworks import solver_watch
+
+    asked: list[Any] = []
+    monkeypatch.setenv("SOLIDWORKS_MCP_SOLVER_STALL_SECONDS", "60")
+    monkeypatch.setattr(solver_watch, "allow_cancel", lambda _allow: None)
+    monkeypatch.setattr(
+        solver_watch, "solver_usage", lambda owner: asked.append(owner) or {}
+    )
+    adapter = _Adapter()
+    _Shape(monkeypatch, adapter.currentModel)
+    await _ready(adapter)
+    adapter._held_session = ("the", "session")
+    assert (await adapter.run_study()).is_success
+    assert asked == [("the", "session")]
+
+
+@pytest.mark.asyncio
+async def test_a_study_made_again_starts_without_a_solve(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    adapter = _Adapter()
+    _Shape(monkeypatch, adapter.currentModel)
+    study = await _ready(adapter)
+    await adapter.run_study()
+    adapter.swApp.manager.studies.clear()
+    study = await _ready(adapter)
+    study.Results = _Results()
+
+    read = await adapter.get_study_results()
+
+    assert read.data["geometry_since_solve"] == "unknown"

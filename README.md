@@ -358,7 +358,7 @@ Set these in your client's `env` block for the server. Every `SOLIDWORKS_MCP_<FI
 
 The server logs a warning for a `SOLIDWORKS_MCP_` variable it does not know. [`.env.example`](.env.example) lists the common ones.
 
-**Pacing.** `SOLIDWORKS_MCP_COM_SETTLE_SECONDS` (default 0.25) and `SOLIDWORKS_MCP_DOC_SETTLE_SECONDS` (default 1.0) set the pause after each call and after opening or closing a document. `SOLIDWORKS_MCP_DIALOG_TIMEOUT_SECONDS` (default 15) is how long a dialog SolidWorks opens during a call may wait for an answer before the server closes it; 0 waits forever. `SOLIDWORKS_MCP_SOLVER_STALL_SECONDS` (default 60) is how long a Simulation solver may do nothing before the server stops it and starts the study once more; 0 turns that off.
+**Pacing.** `SOLIDWORKS_MCP_COM_SETTLE_SECONDS` (default 0.25) and `SOLIDWORKS_MCP_DOC_SETTLE_SECONDS` (default 1.0) set the pause after each call and after opening or closing a document. When SolidWorks shows a dialog during a call, the server waits until a person answers it. `SOLIDWORKS_MCP_DIALOG_TIMEOUT_SECONDS` (default 15) is how long that may take before the server's log names the dialog. Only two Simulation messages that have just an OK button are closed automatically; 0 turns all of this off. `SOLIDWORKS_MCP_SOLVER_STALL_SECONDS` (default 60) is how long a Simulation solver may do nothing before the server stops it and starts the study once more; 0 turns that off.
 
 </details>
 
@@ -372,7 +372,7 @@ Clients that read MCP resources get it automatically from `skill://solidworks-mc
 .\.venv\Scripts\solidworks-mcp.exe skill install
 ```
 
-Add `--codex` for Codex and the ChatGPT desktop app, `--project` for the current project's `.claude/skills`, or `--dir <folder>` for another agent's skills folder. More in [Agent skill](docs/agents/agent-skill.md).
+Add `--codex` for Codex and the ChatGPT desktop app, `--project` for the current project's `.claude/skills`, or `--dir <folder>` for another agent's skills folder. Run the same command again after an upgrade: an installed copy doesn't update itself. More in [Agent skill](docs/agents/agent-skill.md).
 
 ## How it works
 
@@ -383,7 +383,7 @@ Add `--codex` for Codex and the ChatGPT desktop app, `--project` for the current
  Tools ── strict input schemas, one error boundary (error_type + hint)
         │
         ▼
- Adapter ── circuit breaker ── connection pool
+ Adapter ── circuit breaker
         │
         ├─ pywin32 adapter ── SolidWorks COM API (one STA thread, paced calls, auto-reconnect)
         └─ mock adapter    ── no SolidWorks needed (tests, CI, trying it out)

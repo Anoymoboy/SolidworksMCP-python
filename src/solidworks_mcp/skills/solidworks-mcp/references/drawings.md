@@ -62,7 +62,8 @@ its parent, clear of the views already there.
    `drawing_number`. The reply's `not_shown` lists fields this format shows
    nowhere (the standard formats show the file name as the drawing number).
 7. `validate_drawing_completeness`. Fix each finding with the tool its
-   message names and run it again until `complete` is true:
+   message names and run it again until `complete` is true (values count as
+   shown only in the same units: 30 degrees is not 30 mm):
 
 | Finding | Fix |
 | --- | --- |

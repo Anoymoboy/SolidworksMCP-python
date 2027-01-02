@@ -272,8 +272,9 @@ def classifier() -> ErrorClassifier:
         ("No view named 'Side'. Views: Front, Top", "not_found"),
         ("No sketch named 'Profile' in the part. Sketches: Sketch1", "not_found"),
         (
-            "Error in import_dxf: x SolidWorks opened a dialog during import_dxf and waited",
-            "dialog_closed",
+            "Error in import_dxf: x The call waited for a person to answer a "
+            "SolidWorks dialog ('Import' (buttons: OK, Cancel): ...).",
+            "dialog_waited",
         ),
         ("No drawing views found to dimension (pictorial ...)", "not_found"),
         (
@@ -442,3 +443,100 @@ def test_a_dimension_that_reads_back_differently_points_to_the_equations(
 
     assert found.error_type == OPERATION_FAILED
     assert "list_equations" in found.hint
+
+
+def test_a_busy_session_says_to_wait(classifier: ErrorClassifier) -> None:
+    found = classifier.classify(
+        "Failed to add hole: Error in add_hole: SolidWorks session busy: another "
+        "client is using SolidWorks (process 10) and was not done within 30 s. Wait "
+        "until it has finished, then repeat the call. Nothing was done."
+    )
+    assert found.error_type == "session_busy"
+    assert "do not restart SolidWorks" in found.hint
+
+
+def test_a_document_conflict_points_to_activate_document(
+    classifier: ErrorClassifier,
+) -> None:
+    """It mentions "no active document" too, which is another category."""
+    found = classifier.classify(
+        "Failed to save file: Error in save_file: Document conflict: this session "
+        'works on "C:\\a.SLDPRT", but SolidWorks has no active document.'
+    )
+    assert found.error_type == "document_conflict"
+    assert "activate_document" in found.hint
+
+
+@pytest.mark.parametrize(
+    ("message", "expected"),
+    [
+        (
+            "Failed to save as: C:\\p\\b.sldprt is open in SolidWorks and whether it "
+            "has unsaved changes could not be read.",
+            "save_failed",
+        ),
+        (
+            "Failed to close: C:\\p\\b.sldprt is still open after CloseDoc.",
+            "document_still_open",
+        ),
+        (
+            "Failed to close: C:\\p\\b.sldprt could not be confirmed as closed.",
+            "document_still_open",
+        ),
+        (
+            "Restart refused: SolidWorks counts 3 open document(s) but lists 2, so "
+            "unsaved work could be missed.",
+            "unsaved_documents",
+        ),
+    ],
+)
+def test_refusals_that_protect_open_work(
+    classifier: ErrorClassifier, message: str, expected: str
+) -> None:
+    assert classifier.classify(message).error_type == expected
+
+
+@pytest.mark.parametrize("what", ["Study 'S'", "Flow project 'Pipe'"])
+def test_results_of_an_older_geometry(classifier: ErrorClassifier, what: str) -> None:
+    found = classifier.classify(
+        f"Failed to read the study results: {what} results are out of date: the "
+        "model's geometry is not the one they were solved for, so they were not "
+        "returned. Call run_study, then read them again."
+    )
+    assert found.error_type == "results_outdated"
+    assert "run_study" in found.hint and "run_flow_project" in found.hint
+
+
+@pytest.mark.parametrize(
+    "message",
+    [
+        "SOLIDWORKS gave no valid interference count (None), so whether anything "
+        "overlaps is unknown.",
+        "SOLIDWORKS did not take the interference option IgnoreHiddenBodies = False "
+        "(it reads None), so nothing was checked.",
+        "SOLIDWORKS did not give the assembly's components, so how many there are "
+        "is unknown.",
+    ],
+)
+def test_an_answer_that_was_not_measured(
+    classifier: ErrorClassifier, message: str
+) -> None:
+    assert classifier.classify(message).error_type == "not_measured"
+
+
+@pytest.mark.parametrize(
+    "message",
+    [
+        "The 3MF file has the unit 'furlong'; known: millimeter.",
+        "A 3MF triangle uses the same vertex twice.",
+        "3MF object '1' refers to itself.",
+        "'a.3mf' holds 2 models and does not say which 3MF model is the one to build.",
+        "STL export failed for C:\\out\\a.stl: SolidWorks wrote a - P-1.STL instead of "
+        "one file with a mesh in it (SaveAs3 returned 0).",
+        "STL preference restore failed: ('Toggle', 72): busy",
+    ],
+)
+def test_an_export_that_is_not_usable(
+    classifier: ErrorClassifier, message: str
+) -> None:
+    assert classifier.classify(message).error_type == OPERATION_FAILED

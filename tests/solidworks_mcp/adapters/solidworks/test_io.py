@@ -6,6 +6,9 @@ from types import SimpleNamespace
 
 from solidworks_mcp.adapters.base import AdapterResult, AdapterResultStatus
 from solidworks_mcp.adapters.solidworks import io as _io_module
+from solidworks_mcp.adapters.solidworks.document_identity import (
+    DocumentConflictError,
+)
 from solidworks_mcp.adapters.solidworks.io import (
     SolidWorksIOMixin,
 )
@@ -2740,67 +2743,6 @@ class TestPyWin32AdapterBranches:
         adapter.swApp.ActivateDoc3.assert_called_once()
         assert adapter.swApp.ActivateDoc3.call_args[0][0] == "shot.SLDPRT"
 
-    def test_prepare_stl_export_data_paths(self, monkeypatch) -> None:
-        """_prepare_stl_export_data should handle missing app, missing data, and success."""
-        adapter = self._build_adapter(monkeypatch)
-
-        adapter.swApp = None
-        assert adapter._prepare_stl_export_data() is None
-
-        adapter.swApp = SimpleNamespace(GetExportFileData=Mock(return_value=None))
-        assert adapter._prepare_stl_export_data() is None
-
-        stl_data = SimpleNamespace(Merge=False, ExportBodiesAs=1)
-        adapter.swApp = SimpleNamespace(GetExportFileData=Mock(return_value=stl_data))
-        result = adapter._prepare_stl_export_data()
-        assert result is stl_data
-        assert stl_data.Merge is True
-        assert stl_data.ExportBodiesAs == 0
-
-    def test_save_stl_with_extension_fallback_to_no_export_data(
-        self, monkeypatch, tmp_path
-    ) -> None:
-        """_save_stl_with_extension should retry SaveAs2 with None export data."""
-        adapter = self._build_adapter(monkeypatch)
-        out_file = tmp_path / "out.stl"
-
-        call_counter = {"count": 0}
-
-        def _saveas2(path, *_args):
-            call_counter["count"] += 1
-            if call_counter["count"] == 1:
-                raise RuntimeError("type mismatch")
-            out_file.write_text("solid", encoding="utf-8")
-
-        extension = SimpleNamespace(SaveAs2=Mock(side_effect=_saveas2))
-        saved = adapter._save_stl_with_extension(extension, object(), str(out_file))
-
-        assert saved is True
-        assert extension.SaveAs2.call_count == 2
-
-    def test_save_stl_with_extension_returns_false_on_failure(
-        self, monkeypatch
-    ) -> None:
-        """_save_stl_with_extension should return False when SaveAs2 keeps failing."""
-        adapter = self._build_adapter(monkeypatch)
-        extension = SimpleNamespace(SaveAs2=Mock(side_effect=RuntimeError("fail")))
-
-        saved = adapter._save_stl_with_extension(
-            extension, object(), "C:/tmp/missing.stl"
-        )
-
-        assert saved is False
-
-    def test_save_stl_with_fallback_raises_when_file_not_created(
-        self, monkeypatch
-    ) -> None:
-        """_save_stl_with_fallback should raise when SaveAs3 does not create output."""
-        adapter = self._build_adapter(monkeypatch)
-        target_doc = SimpleNamespace(SaveAs3=Mock(return_value=False))
-
-        with pytest.raises(Exception, match="STL export failed"):
-            adapter._save_stl_with_fallback(target_doc, "C:/tmp/missing.stl")
-
     @pytest.mark.asyncio
     async def test_execute_macro_returns_error_without_macro_path(
         self, monkeypatch
@@ -2877,106 +2819,6 @@ class TestPyWin32AdapterBranches:
         assert ErrorClassifier().classify(result.error).error_type == "invalid_input"
 
     @pytest.mark.asyncio
-    async def test_export_file_stl_errors_when_extension_missing(
-        self, monkeypatch, tmp_path
-    ) -> None:
-        """export_file should fail STL export when target document has no Extension."""
-        adapter = self._build_adapter(monkeypatch)
-        out_file = tmp_path / "missing_ext.stl"
-
-        target_doc = SimpleNamespace(
-            ClearSelection2=Mock(),
-            SelectionManager=SimpleNamespace(
-                GetSelectedObjectCount2=Mock(return_value=0)
-            ),
-            ResolveAllLightweightComponents=Mock(),
-            Extension=None,
-        )
-        adapter.currentModel = target_doc
-        adapter.swApp = SimpleNamespace(ActiveDoc=target_doc)
-
-        result = await adapter.export_file(str(out_file), "stl")
-        assert result.is_error
-        assert "No Extension object available for STL export" in (result.error or "")
-
-    @pytest.mark.asyncio
-    async def test_export_file_stl_success_via_extension_path(
-        self, monkeypatch, tmp_path
-    ) -> None:
-        """export_file should complete STL export when SaveAs2 path succeeds."""
-        adapter = self._build_adapter(monkeypatch)
-        out_file = tmp_path / "ok_ext.stl"
-
-        extension = SimpleNamespace(SaveAs2=Mock())
-        target_doc = SimpleNamespace(
-            ClearSelection2=Mock(),
-            SelectionManager=SimpleNamespace(
-                GetSelectedObjectCount2=Mock(return_value=0)
-            ),
-            ResolveAllLightweightComponents=Mock(),
-            Extension=extension,
-            SaveAs3=Mock(),
-        )
-        adapter.currentModel = target_doc
-        adapter.swApp = SimpleNamespace(ActiveDoc=target_doc)
-
-        monkeypatch.setattr(
-            adapter,
-            "_prepare_stl_export_data",
-            Mock(return_value=SimpleNamespace(Merge=True, ExportBodiesAs=0)),
-        )
-        monkeypatch.setattr(
-            adapter, "_save_stl_with_extension", Mock(return_value=True)
-        )
-        monkeypatch.setattr(adapter, "_save_stl_with_fallback", Mock())
-
-        result = await adapter.export_file(str(out_file), "stl")
-
-        assert result.is_success
-        target_doc.ResolveAllLightweightComponents.assert_called_once_with(True)
-        adapter._save_stl_with_extension.assert_called_once()
-        adapter._save_stl_with_fallback.assert_not_called()
-
-    @pytest.mark.asyncio
-    async def test_export_file_stl_falls_back_to_saveas3(
-        self, monkeypatch, tmp_path
-    ) -> None:
-        """export_file should use _save_stl_with_fallback when SaveAs2 path fails."""
-        adapter = self._build_adapter(monkeypatch)
-        out_file = tmp_path / "fallback_ok.stl"
-
-        extension = SimpleNamespace(SaveAs2=Mock())
-        target_doc = SimpleNamespace(
-            ClearSelection2=Mock(),
-            SelectionManager=SimpleNamespace(
-                GetSelectedObjectCount2=Mock(return_value=0)
-            ),
-            ResolveAllLightweightComponents=Mock(),
-            Extension=extension,
-            SaveAs3=Mock(),
-        )
-        adapter.currentModel = target_doc
-        adapter.swApp = SimpleNamespace(ActiveDoc=target_doc)
-
-        monkeypatch.setattr(
-            adapter,
-            "_prepare_stl_export_data",
-            Mock(return_value=SimpleNamespace(Merge=True, ExportBodiesAs=0)),
-        )
-        monkeypatch.setattr(
-            adapter, "_save_stl_with_extension", Mock(return_value=False)
-        )
-        monkeypatch.setattr(adapter, "_save_stl_with_fallback", Mock(return_value=None))
-
-        result = await adapter.export_file(str(out_file), "stl")
-
-        assert result.is_success
-        adapter._save_stl_with_extension.assert_called_once()
-        adapter._save_stl_with_fallback.assert_called_once_with(
-            target_doc, str(out_file)
-        )
-
-    @pytest.mark.asyncio
     async def test_export_file_non_stl_accepts_false_when_file_written(
         self, monkeypatch, tmp_path
     ) -> None:
@@ -3002,34 +2844,6 @@ class TestPyWin32AdapterBranches:
 
         assert result.is_success
         target_doc.SaveAs3.assert_called_once()
-
-    def test_save_stl_with_fallback_succeeds_when_file_exists(
-        self, monkeypatch, tmp_path
-    ) -> None:
-        """_save_stl_with_fallback should return cleanly when output exists after SaveAs3."""
-        adapter = self._build_adapter(monkeypatch)
-        out_file = tmp_path / "fallback_success.stl"
-
-        def _saveas3(path, *_args):
-            out_file.write_text("solid", encoding="utf-8")
-            return True
-
-        target_doc = SimpleNamespace(SaveAs3=Mock(side_effect=_saveas3))
-
-        adapter._save_stl_with_fallback(target_doc, str(out_file))
-        target_doc.SaveAs3.assert_called_once_with(str(out_file), 0, 2)
-
-    def test_save_stl_with_fallback_swallows_saveas3_error_if_file_exists(
-        self, monkeypatch, tmp_path
-    ) -> None:
-        """_save_stl_with_fallback should not raise when SaveAs3 errors but file is present."""
-        adapter = self._build_adapter(monkeypatch)
-        out_file = tmp_path / "already_exists.stl"
-        out_file.write_text("solid", encoding="utf-8")
-        target_doc = SimpleNamespace(SaveAs3=Mock(side_effect=RuntimeError("COM fail")))
-
-        adapter._save_stl_with_fallback(target_doc, str(out_file))
-        target_doc.SaveAs3.assert_called_once_with(str(out_file), 0, 2)
 
     @pytest.mark.asyncio
     async def test_export_file_returns_error_without_active_model(
@@ -3090,14 +2904,13 @@ class TestPyWin32AdapterBranches:
         assert list_result.error == "No active model"
 
     @pytest.mark.asyncio
-    async def test_get_model_info_syncs_currentmodel_from_active_doc(
+    async def test_get_model_info_reports_another_active_doc_and_keeps_currentmodel(
         self, monkeypatch
     ) -> None:
-        """get_model_info should resync currentModel to swApp.ActiveDoc.
+        """It describes ActiveDoc and names the conflict, but never retargets.
 
-        Regression coverage for the live-readback fix: a stale currentModel
-        pointer (e.g. from a prior document) must not shadow whatever
-        document is actually active in SolidWorks right now.
+        The document the session works on must not shadow the active one in the
+        reply, and reading must not change which one the next save writes.
         """
         adapter = self._build_adapter(monkeypatch)
 
@@ -3111,10 +2924,11 @@ class TestPyWin32AdapterBranches:
             FeatureManager=SimpleNamespace(GetFeatureCount=Mock(return_value=3)),
         )
         adapter.swApp = SimpleNamespace(ActiveDoc=active_doc)
-        # A stale reference from a previously-open document.
-        adapter.currentModel = SimpleNamespace(
-            GetTitle=Mock(return_value="Stale.sldprt")
+        tracked = SimpleNamespace(
+            GetTitle=Mock(return_value="Tracked.sldprt"),
+            GetPathName=Mock(return_value="C:/parts/Tracked.sldprt"),
         )
+        adapter.currentModel = tracked
 
         result = await adapter.get_model_info()
 
@@ -3123,7 +2937,10 @@ class TestPyWin32AdapterBranches:
         assert result.data["path"] == "C:/parts/LiveActive.sldprt"
         assert result.data["rebuild_status"] == 0
         assert result.data["needs_rebuild"] is False
-        assert adapter.currentModel is active_doc
+        conflict = result.data["document_conflict"]
+        assert conflict["tracked"] == "C:/parts/Tracked.sldprt"
+        assert conflict["active"] == "C:/parts/LiveActive.sldprt"
+        assert adapter.currentModel is tracked
 
     @pytest.mark.asyncio
     async def test_connect_and_document_creation_not_connected_paths(
@@ -3185,11 +3002,6 @@ class TestPyWin32AdapterBranches:
         )
         assert failed.is_error
         assert "All screenshot methods produced no output" in (failed.error or "")
-
-        adapter.swApp = SimpleNamespace(
-            GetExportFileData=Mock(side_effect=RuntimeError("COM failure"))
-        )
-        assert adapter._prepare_stl_export_data() is None
 
     @pytest.mark.asyncio
     async def test_set_dimension_setvalue_failure_branch(self, monkeypatch) -> None:
@@ -3382,6 +3194,7 @@ class TestPyWin32AdapterBranches:
             ("C:/a.sldprt", "A", "C:/a.sldprt", "B", True),
             (None, "A", None, "A", True),
             ("C:/a.sldprt", "A", "C:/b.sldprt", "A", False),
+            (None, "A", "C:/a.sldprt", "A", False),
         ],
     )
     def test_document_routing_identity_and_resolution_variants(
@@ -3393,7 +3206,7 @@ class TestPyWin32AdapterBranches:
         active_title,
         expect_active,
     ) -> None:
-        """Document routing should pick active or current model based on identity/path/title policy."""
+        """The active document when it is the session's; anything else is refused."""
         adapter = self._build_adapter(monkeypatch)
 
         def _doc(path, title):
@@ -3407,8 +3220,11 @@ class TestPyWin32AdapterBranches:
         adapter.currentModel = current_doc
         adapter.swApp = SimpleNamespace(ActiveDoc=active_doc)
 
-        resolved = adapter._resolve_export_target_doc()
-        assert (resolved is active_doc) is expect_active
+        if expect_active:
+            assert adapter._resolve_export_target_doc() is active_doc
+        else:
+            with pytest.raises(DocumentConflictError):
+                adapter._resolve_export_target_doc()
 
         path_value, title_value = adapter._document_identity(current_doc)
         if current_path:
@@ -4120,10 +3936,10 @@ class _Namesakes:
         self.part = _Doc("bracket", "C:/parts/bracket.SLDPRT")
         self.assembly = _Doc("bracket", "C:/parts/bracket.SLDASM")
         self.ActiveDoc: Any = self.part
-        self.closed: list[str] = []
+        self.open = [self.part, self.assembly]
 
     def GetDocuments(self) -> list[Any]:  # noqa: N802
-        return [self.part, self.assembly]
+        return self.open
 
     def ActivateDoc3(self, name: str, *_args: Any) -> Any:  # noqa: N802
         """The first document with that title or path, as SolidWorks does."""
@@ -4134,7 +3950,8 @@ class _Namesakes:
         return None
 
     def CloseDoc(self, name: str) -> None:  # noqa: N802
-        self.closed.append(name)
+        self.open = [d for d in self.open if name != d.GetPathName()]
+        self.ActiveDoc = self.open[0]
 
 
 @pytest.mark.asyncio
@@ -4152,8 +3969,9 @@ async def test_a_part_and_an_assembly_of_one_name_are_told_apart() -> None:
         assert app.ActiveDoc is app.assembly
 
     assert (await harness.close_model()).is_success
-    assert app.closed == ["C:/parts/bracket.SLDASM"]
+    assert app.open == [app.part]
 
+    app.open = [app.part, app.assembly]
     unclear = await harness.activate_document("bracket")
     assert "matches 2 open documents" in (unclear.error or "")
     assert "bracket.SLDPRT" in unclear.error and "bracket.SLDASM" in unclear.error
@@ -4431,7 +4249,9 @@ class TestAssemblyAndDrawingSuccessPaths:
     async def test_list_components_returns_their_names(self, monkeypatch) -> None:
         adapter = self._document(monkeypatch, 2)
         monkeypatch.setattr(
-            _io_module, "_component_names", lambda _a, _asm: ["base-1", "pin-1"]
+            _io_module,
+            "_component_pairs",
+            lambda _a, _asm: [("base-1", None), ("pin-1", None)],
         )
 
         result = await adapter.list_components()
@@ -4955,7 +4775,12 @@ async def test_add_mate_runs_on_child_only(monkeypatch: pytest.MonkeyPatch) -> N
     child.GetTitle.return_value = "Wrist"
     child.GetPathName.return_value = "Wrist.SLDASM"
     child.Visible = True
-    child.Save3.return_value = True
+
+    def save(_options: Any, errors: Any, _warnings: Any) -> bool:
+        errors.value = 0
+        return True
+
+    child.Save3.side_effect = save
     top = MagicMock()
     top.GetType.return_value = 2
     top.GetTitle.return_value = "Arm"
@@ -5342,3 +5167,148 @@ async def test_an_overlap_of_unknown_size_is_not_called_small(monkeypatch) -> No
 
     assert result.data["interference_count"] == 1
     assert result.data["below_min_volume"] == 0
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("count", [None, -1, True, 1.0, "0", ""])
+async def test_an_invalid_interference_count_is_not_a_clear_assembly(
+    monkeypatch, count
+) -> None:
+    """None read as 0 and -1 as "not above 0": both said nothing overlaps."""
+    result = await _clash_adapter(monkeypatch, count, None).check_interference({})
+
+    assert result.is_error
+    assert "gave no valid interference count" in result.error
+
+
+class _Options:
+    """A detection manager whose options may refuse or ignore a value."""
+
+    def __init__(self, name: str, how: str) -> None:
+        self.__dict__.update(name=name, how=how, asked=0)
+
+    def __setattr__(self, name: str, value: Any) -> None:
+        if name != self.name:
+            self.__dict__[name] = value
+        elif self.how == "refused":
+            raise RuntimeError("Member not found")
+        elif self.how == "ignored":
+            self.__dict__[name] = not value
+
+    def GetInterferenceCount(self) -> int:  # noqa: N802
+        self.__dict__["asked"] += 1
+        return 0
+
+    def Done(self) -> None:  # noqa: N802
+        self.__dict__["done"] = True
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("how", ["refused", "ignored", "unreadable"])
+@pytest.mark.parametrize(
+    "option",
+    [
+        "TreatCoincidenceAsInterference",
+        "IncludeMultibodyPartInterferences",
+        "IgnoreHiddenBodies",
+    ],
+)
+async def test_an_option_that_did_not_take_is_not_a_clear_assembly(
+    monkeypatch, option, how
+) -> None:
+    adapter = _clash_adapter(monkeypatch, 0, None)
+    manager = _Options(option, how)
+    adapter.currentModel.InterferenceDetectionManager = manager
+
+    result = await adapter.check_interference({})
+
+    assert result.is_error
+    assert option in result.error and "nothing was checked" in result.error
+    assert manager.asked == 0 and manager.done  # left the detection mode
+
+
+@pytest.mark.asyncio
+async def test_a_display_only_option_does_not_stop_the_check(monkeypatch) -> None:
+    adapter = _clash_adapter(monkeypatch, 0, None)
+    adapter.currentModel.InterferenceDetectionManager = _Options(
+        "MakeInterferingPartsTransparent", "refused"
+    )
+
+    result = await adapter.check_interference({})
+
+    assert result.is_success, result.error
+    assert result.data["interference_found"] is False
+    assert result.data["interference_count"] == 0
+
+
+@pytest.mark.asyncio
+async def test_clashes_without_details_are_counted_as_such(monkeypatch) -> None:
+    adapter = _clash_adapter(monkeypatch, 3, [(["Sub-1", "Bolt-1"], 1e-9)])
+
+    result = await adapter.check_interference({})
+
+    assert result.data["interference_count"] == 3
+    assert result.data["not_described"] == 2
+
+
+# ---- the components could not be read ---------------------------------------------
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("counted", "names"), [(0, []), (None, None), (-1, None), (2, None), (True, None)]
+)
+async def test_unread_components_are_not_an_empty_assembly(
+    monkeypatch, counted, names
+) -> None:
+    """GetComponents gives None for an empty assembly and when it fails."""
+    adapter = _clash_adapter(monkeypatch, 0, None)
+    adapter.currentModel.GetComponents = lambda top_only: None
+    adapter.currentModel.GetComponentCount = lambda top_only: counted
+
+    result = await adapter.list_components()
+
+    if names is None:
+        assert result.is_error
+        assert "did not give the assembly's components" in result.error
+    else:
+        assert result.data == names
+
+
+# ---- save_body_as_part keeps the earlier part ------------------------------------
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("earlier", [None, b"old"])
+@pytest.mark.parametrize(
+    ("content", "raises"), [(b"half", True), (b"", False), (None, True)]
+)
+async def test_save_body_as_part_that_fails_keeps_the_earlier_part(
+    tmp_path, _save_body_com, content, raises, earlier
+) -> None:
+    """A COM error over half a file was reported as success."""
+    target = tmp_path / "body.sldprt"
+    if earlier:
+        target.write_bytes(earlier)
+    session = _SaveBodySession(target)
+
+    def create(*_args):
+        if content is not None:
+            target.write_bytes(content)
+            session.docs += session.opens
+        if raises:
+            raise RuntimeError("disk full")
+        return object()
+
+    session.part.FeatureManager.CreateSaveBodyFeature = create
+
+    result = await session.save(target)
+
+    assert result.is_error
+    assert ("disk full" if raises else "is empty") in (result.error or "")
+    if earlier:
+        assert target.read_bytes() == b"old"
+        assert os.listdir(tmp_path) == ["body.sldprt"]
+    # The written part is closed first, so that the earlier file can go back.
+    assert session.closed == (["Assem7", str(target)] if content is not None else [])
+    assert session.activated == ["C:\\w\\two.sldprt"]

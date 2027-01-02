@@ -103,7 +103,7 @@ saving. With `selected_only` they require a nonempty selection and keep it.
 | `validate_export` | Compare a temporary import or STL mesh with reference measurements | ISldWorks::LoadFile4 / CloseDoc / ActivateDoc3, IBody2::GetMassProperties |
 | `export_step` | STEP export (AP214/AP203) | IModelDoc2::SaveAs4 |
 | `export_iges` | IGES export | IModelDoc2::SaveAs4 |
-| `export_stl` | STL mesh quality, units, binary or ASCII, triangle count and volume check | ISldWorks::Get/SetUserPreferenceIntegerValue, Get/SetUserPreferenceDoubleValue, Get/SetUserPreferenceToggle, IModelDocExtension::SaveAs2, IModelDoc2::SaveAs3, IBody2::GetMassProperties, IModelDocExtension::CreateMassProperty2 |
+| `export_stl` | STL mesh quality, units, binary or ASCII, triangle count and volume check | ISldWorks::Get/SetUserPreferenceIntegerValue, Get/SetUserPreferenceDoubleValue, Get/SetUserPreferenceToggle, IModelDoc2::SaveAs3, IBody2::GetMassProperties, IModelDocExtension::CreateMassProperty2 |
 | `export_pdf` | PDF export from drawing/part | IModelDoc2::SaveAs4 |
 | `export_dwg` | DWG export from drawing | IModelDoc2::SaveAs4 |
 | `export_image` | JPG/PNG/BMP image capture | IModelDoc2::SaveBitmapWithVariable |

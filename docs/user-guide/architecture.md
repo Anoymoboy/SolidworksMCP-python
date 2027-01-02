@@ -68,7 +68,7 @@ flowchart TB
 | Response Cache | In progress | Implemented in-memory TTL cache for selected read-heavy adapter operations. |
 | VBA Adapter | In progress | Added VBA route wrapper adapter and factory registration. Current execution still delegates to backing adapter while attaching VBA metadata. |
 | HTTP access control | Implemented | Remote and hybrid mode check a bearer key, the `Host` and `Origin` headers and a rate limit. They do not start without a key. |
-| Distributed Load Balancing | Future state | Current implementation uses local queue-based pooling, not distributed scheduling. |
+| Distributed Load Balancing | Future state | One server drives one SolidWorks over one connection. |
 | Per-user permissions, OAuth2/JWT | Not implemented | Every client with a key can use every tool. |
 
 For implementation history, see the git log or open GitHub issues.
@@ -182,14 +182,11 @@ For anything finer, use the tool permissions of your MCP client.
 
 Current runtime connection handling:
 
-#### Connection Pool
+#### One Connection
 
-- **Instance Reuse**: Maintains a fixed-size pool of adapters
-- **Queue-Based Dispatch**: Uses an `asyncio.Queue` to hand out available adapters
-- **Health Monitoring**: Exposes adapter and pool health checks
-- **Failure Replacement**: Disconnects failed adapters and attempts to create replacements
-
-This is not currently an autoscaling or distributed scheduling system.
+The server has one connection to one SolidWorks, and its calls run one after
+another. There is no connection pool: the server refuses to start with
+`enable_connection_pooling` on, because every slot would be the same connection.
 
 #### Circuit Breaker Pattern
 
@@ -213,7 +210,6 @@ stateDiagram-v2
 #### Async Tool Execution
 
 - MCP tools are implemented as async handlers
-- Connection-pool operations use async acquisition and release
 - Batch-oriented tools exist for export, file management, template application, macro execution, and automation
 
 #### What Is Not Implemented Yet
@@ -233,8 +229,7 @@ Planned runtime improvements are tracked in the open GitHub issues.
 #### Runtime and Adapter Layer
 
 - **Circuit Breaker**: Repeated failures can open the circuit and short-circuit new requests
-- **Retry with Backoff**: The connection-pool wrapper retries failed pooled operations with incremental delay
-- **Adapter Health Checks**: Adapters and the pool expose health metadata
+- **Adapter Health Checks**: Adapters expose health metadata
 - **Standardized Results**: Many operations return structured success/error payloads instead of raw exceptions
 
 #### Agent/Prompt Testing Layer
@@ -256,7 +251,7 @@ Planned runtime error/observability work is tracked in the open GitHub issues.
 ### Implemented Today
 
 - Structured application logging
-- Adapter and pool health metadata
+- Adapter health metadata
 - Agent-side SQLite logging for runs, tool events, and failure history
 
 ### Planned, Not Yet Generalized

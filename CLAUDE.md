@@ -267,15 +267,32 @@ updated 2026-04-24.
 - **Fix:** restart SolidWorks (close other programs that drive it first).
   Restarting the MCP server alone does not help.
 
-### 15. A tool call hangs, then returns `dialog_closed`
+### 15. A tool call hangs, or returns `dialog_waited`
 
 - **Cause:** the call made SolidWorks open a modal dialog (import options, a
-  question, a version notice) that waits for a person. Since 2026-12-11 the
-  adapter's dialog watch closes it after
-  `SOLIDWORKS_MCP_DIALOG_TIMEOUT_SECONDS` (default 15) and names it in the
-  result; before that the whole server waited (COM pitfall #115).
-- **Fix:** check the model, then avoid the option that raises the dialog.
-  Set the timeout to 0 to leave dialogs for a person to answer.
+  question, a version notice). The whole server waits until a person answers it
+  (COM pitfall #115). The adapter's dialog watch answers no question: it closes
+  only the known OK-only messages in `dialog_watch.py` (COM pitfall #150).
+- **Check:** the server log names the dialog once it has been up for
+  `SOLIDWORKS_MCP_DIALOG_TIMEOUT_SECONDS` (default 15; 0 turns the watch off).
+- **Fix:** answer the dialog in SolidWorks, check the model, then avoid the
+  option that raises it.
+
+### 16. `Document conflict: this session works on ...`
+
+- **Cause:** another document was activated, opened or closed in the
+  SolidWorks window, so the session's document is not the active one. Tools
+  refuse before doing anything (COM pitfall #146).
+- **Fix:** `activate_document` with the document you mean (`open_model` if it
+  was closed), then repeat the call. `list_open_documents` shows what is open.
+
+### 17. `SolidWorks session busy` (`session_busy`)
+
+- **Cause:** another MCP server (Claude and Codex can share one SolidWorks) was
+  in a call on the same `SLDWORKS.exe` for more than 30 s. Nothing was done.
+- **Fix:** wait and repeat the call. Windows frees the lock when the other server
+  ends, so a crashed client does not block anyone. A server from before
+  2027-01-01 does not take the lock: update and restart every client.
 
 > **Full COM pitfall catalogue for LLM agents:** `docs/agents/com-api-pitfalls.md`
 
@@ -327,6 +344,10 @@ open/create/close (``SOLIDWORKS_MCP_COM_SETTLE_SECONDS`` /
 crashed it in its idle-time UI refresh (COM pitfall #26). Route new COM work
 through ``_handle_com_operation`` so it gets the pause; unit tests set both
 values to 0 in ``tests/conftest.py``.
+
+The session lock (``solidworks/session_owner.py``) is held for the operation
+and its pause. Direct COM calls outside ``_handle_com_operation`` are not
+protected from a second client; wrap them in ``_exclusive_session()``.
 
 ### 3. Late binding is forced, always
 

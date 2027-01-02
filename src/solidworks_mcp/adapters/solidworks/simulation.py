@@ -23,8 +23,9 @@ the adapter mixin).
 from __future__ import annotations
 
 import math
-from typing import Any
+from typing import Any, cast
 
+from .document_identity import track_document
 from .simulation_assembly import (
     DEFAULT_LIBRARY,
     check_items_for_document,
@@ -51,7 +52,18 @@ from .simulation_connectors import (
     read_connector_forces,
     with_connector_forces,
 )
-from .simulation_geometry import geometry_mark, same_geometry
+from .simulation_geometry import (
+    check_results,
+    current_geometry,
+    forget_solve,
+    geometry_mark,
+    geometry_state,
+    note_since_solve,
+    rebuilt,
+    remember_solve,
+    same_geometry,
+    solved_geometry,
+)
 from .simulation_modes import (
     ANALYSIS_TYPE_CODES,
     MODAL_TYPES,
@@ -914,15 +926,63 @@ class SimulationSession:
 
     def forget(self, study: Any) -> None:
         """Drop what was noted for an earlier study of ``study``'s name."""
-        self._mesh_memo().pop(self._adaptive_key(study), None)
+        key = self._adaptive_key(study)
+        self._mesh_memo().pop(key, None)
+        forget_solve(self._adapter, key)
+        self.fatigue_sources(key).clear()
         self.note_beams(study, False)
 
     def _adaptive_key(self, study: Any) -> str:
+        return self.key(self._try(lambda: study.Name))
+
+    def key(self, name: Any) -> str:
+        """What is noted about study ``name`` of the active document is under this."""
         model = self._adapter.currentModel
         doc = self._try(lambda: model.GetPathName()) or self._try(
             lambda: model.GetTitle()
         )
-        return f"{doc}|{self._try(lambda: study.Name)}"
+        return f"{doc}|{name}"
+
+    def fatigue_sources(self, key: str) -> list[str]:
+        """The static studies this session's events of a fatigue study cycle."""
+        memo = getattr(self._adapter, "_sim_fatigue_sources", None)
+        if memo is None:
+            memo = self._adapter._sim_fatigue_sources = {}
+        return cast("list[str]", memo.setdefault(key, []))
+
+    def geometry_to_solve(self, study: Any, mesh_compared: bool) -> Any:
+        """The geometry a solve about to start is for, or None when not known.
+
+        A mesh nobody compared with the model may be of an older shape. A
+        fatigue study reads its static study's results, so it is of the
+        geometry those were solved for.
+        """
+        adapter = self._adapter
+        if study_kind(self, study) != "fatigue":
+            sure = mesh_compared and rebuilt(adapter)
+            return current_geometry(adapter) if sure else None
+        from .simulation_fatigue import event_count
+
+        names = self.fatigue_sources(self._adaptive_key(study))
+        if not names or len(names) != event_count(self, study):
+            return None  # an event made elsewhere: its study is not known
+        marks = [solved_geometry(adapter, self.key(name)) for name in names]
+        first = marks[0]
+        if first is None or not all(
+            mark is not None and same_geometry(first, mark) for mark in marks
+        ):
+            return None
+        return first
+
+    def check_results(self, study: Any) -> dict[str, str]:
+        """See ``simulation_geometry.check_results``."""
+        fatigue = study_kind(self, study) == "fatigue"
+        return check_results(
+            self._adapter,
+            self._adaptive_key(study),
+            f"Study {self._try(lambda: study.Name)!r}",
+            "run_study (solve its static study first)" if fatigue else "run_study",
+        )
 
     def _remember(self, study: Any, kind: str | None) -> None:
         memo = getattr(self._adapter, "_sim_adaptive", None)
@@ -1163,6 +1223,29 @@ def reference_plane(sess: SimulationSession, model: Any, name: str) -> Any:
     return plane
 
 
+#: Operations whose effect on a study earlier results do not include.
+#: SOLIDWORKS drops the results itself for a load or a new mesh (measured live);
+#: for the others that is not known, so results it kept carry a note.
+SETUP_CHANGES = frozenset(
+    {
+        "set_study_material",
+        "add_fixture",
+        "add_remote_load",
+        "add_load",
+        "mesh_study",
+        "add_contact_set",
+        "set_study_beams",
+        "add_gravity",
+        "add_bolt_connector",
+        "add_pin_connector",
+        "add_fatigue_event",
+        "remove_study_item",
+        "add_mesh_control",
+        "add_thermal_load",
+        "set_thermal_transient",
+    }
+)
+
 #: What ``run_study`` meshes with when nothing else is known.
 _DEFAULT_MESH: dict[str, Any] = {"quality": "high", "size": None, "mesher": None}
 
@@ -1221,11 +1304,23 @@ class SolidWorksSimulationMixin:
 
     currentModel: Any
     swApp: Any
+    _held_session: Any = None  # the SolidWorks process of the running call
 
     def _sim(self, operation: str, fn: Any) -> Any:
         from .com_utils import run_clean
 
-        return run_clean(self, operation, lambda: fn(SimulationSession(self)))
+        def _run() -> Any:
+            sess = SimulationSession(self)
+            data = fn(sess)
+            if operation in SETUP_CHANGES:
+                note_since_solve(
+                    self,
+                    sess.key(data["study"]),
+                    f"{operation} changed the setup after the solve",
+                )
+            return data
+
+        return run_clean(self, operation, _run)
 
     async def create_study(
         self,
@@ -1685,7 +1780,7 @@ class SolidWorksSimulationMixin:
         def _run(sess: SimulationSession) -> dict[str, Any]:
             from .simulation_thermal import missing_for_thermal, thermal_kinds
             from .simulation_transient import transient_times
-            from .solver_watch import run_watched
+            from .solver_watch import SolverWatch, run_watched
 
             target = sess.study(study)
             fixtures, loads = sess.counts(target)
@@ -1731,8 +1826,15 @@ class SolidWorksSimulationMixin:
             adaptive = (
                 None if fatigue else sess.adaptive(target)
             )  # unreadable after a run
+            compared = meshed or (stale is not None and own is not None)
+            geometry = sess.geometry_to_solve(target, compared)
+            key = sess._adaptive_key(target)
+            note_since_solve(self, key, "A later run_study did not finish")
             started = time.perf_counter()
-            code, restarted = run_watched(lambda: target.RunAnalysis())
+            code, restarted = run_watched(
+                lambda: target.RunAnalysis(),
+                lambda seconds: SolverWatch(seconds, owner=self._held_session),
+            )
             elapsed = time.perf_counter() - started
             if code in UNAVAILABLE_RUN_ERRORS:
                 raise SimulationUnavailableError(
@@ -1760,14 +1862,13 @@ class SolidWorksSimulationMixin:
                 )
             if not fatigue:
                 sess.remember_mesh(target)
+            remember_solve(self, key, geometry)
             return {
                 "study": target.Name,
                 "solve_seconds": round(elapsed, 2),
                 "meshed_with_defaults": defaulted,
                 "remeshed_for_new_geometry": bool(stale),
-                "mesh_compared": None
-                if fatigue
-                else meshed or (stale is not None and own is not None),
+                "mesh_compared": None if fatigue else compared,
                 "mesh_settings_kept": meshed and not defaulted,
                 "solver_restarted": restarted,
                 "adaptive": adaptive,
@@ -1789,6 +1890,17 @@ class SolidWorksSimulationMixin:
         def _read(sess: SimulationSession) -> dict[str, Any]:
             target = sess.study(study)
             results = sess._try(lambda: target.Results)
+            if results is None:
+                raise LookupError(
+                    f"Study {target.Name!r} has no results; call run_study first."
+                )
+            # Before the reads: they are slow, and not wanted when outdated.
+            check = sess.check_results(target)
+            return {**_values(sess, target, results), **check}
+
+        def _values(
+            sess: SimulationSession, target: Any, results: Any
+        ) -> dict[str, Any]:
             kind = study_kind(sess, target)
             if kind == "thermal":
                 from .simulation_thermal import read_thermal_results
@@ -1840,24 +1952,23 @@ class SolidWorksSimulationMixin:
                         "element_count": sess._try(lambda: int(mesh.ElementCount)),
                     },
                 }
-            if results is not None:
-                sess.flag(
-                    results,
-                    "GetMinMaxDisplacement",
-                    "GetMinMaxStress",
-                    "GetMinMaxFactorOfSafety",
-                    "GetReactionForcesAndMoments",
-                )
-                null = _variant("dispatch", None)
-                displacement = {
-                    key: sess._try(
-                        lambda c=component: results.GetMinMaxDisplacement(
-                            c, 1, null, _MESH_MM, _out_int()
-                        )
+            sess.flag(
+                results,
+                "GetMinMaxDisplacement",
+                "GetMinMaxStress",
+                "GetMinMaxFactorOfSafety",
+                "GetReactionForcesAndMoments",
+            )
+            null = _variant("dispatch", None)
+            displacement = {
+                key: sess._try(
+                    lambda c=component: results.GetMinMaxDisplacement(
+                        c, 1, null, _MESH_MM, _out_int()
                     )
-                    for key, component in _DISPLACEMENTS
-                }
-            if results is None or all(v is None for v in displacement.values()):
+                )
+                for key, component in _DISPLACEMENTS
+            }
+            if all(v is None for v in displacement.values()):
                 raise LookupError(
                     f"Study {target.Name!r} has no results; call run_study first."
                 )
@@ -1941,6 +2052,8 @@ class SolidWorksSimulationMixin:
                 beam_treatment, beams = study_beam_treatment(sess, study)
                 analysis_type = sess._try(lambda s=study: s.AnalysisType, 0)
                 kind = study_type_name(analysis_type)
+                has_results = sess._try(lambda s=study: s.Results) is not None
+                state = geometry_state(self, sess.key(name))[0] if has_results else None
                 entries.append(
                     study_summary(
                         name,
@@ -1952,7 +2065,7 @@ class SolidWorksSimulationMixin:
                         mesh_state=sess._try(lambda m=mesh: m.MeshState),
                         node_count=sess._try(lambda m=mesh: m.NodeCount),
                         element_count=sess._try(lambda m=mesh: m.ElementCount),
-                        has_results=sess._try(lambda s=study: s.Results) is not None,
+                        has_results=has_results,
                         adaptive=(sess.adaptive(study) if kind == "static" else "none"),
                         treatment=beam_treatment or sess.treatment(study)[0],
                         beam_count=beams,
@@ -1964,6 +2077,7 @@ class SolidWorksSimulationMixin:
                             connector_count(sess, study) if assembly else None
                         ),
                     )
+                    | {"geometry_since_solve": state}
                 )
             return {
                 "studies": entries,
@@ -2015,7 +2129,7 @@ class SolidWorksSimulationMixin:
                 )
             attempt(lambda: flag_doc(copy, _PART), 0)
             flag(self, copy, "GetMassProperties", "SetMaterialPropertyName2")
-            self.currentModel = copy
+            track_document(self, copy)
             if material:
                 copy.SetMaterialPropertyName2("", library, material)
             volume_after = _volume_mm3(attempt(lambda: copy.GetMassProperties()))

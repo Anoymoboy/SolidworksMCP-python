@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Any
 
 from .com_utils import flag, run_clean
+from .document_identity import active_document
 from .features import _null_callout
 
 UNSAVED = "To create a route, save the assembly first."
@@ -73,7 +74,7 @@ def _manager(adapter, assembly):
 
 
 def _assembly(adapter):
-    doc = adapter.swApp.ActiveDoc
+    doc = active_document(adapter)
     flag(adapter, doc, "GetType", "GetPathName")
     if doc is None or doc.GetType() != 2:
         raise ValueError("Cable routing requires an active assembly.")

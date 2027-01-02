@@ -21,6 +21,18 @@ from .configurations import (
     same_value,
 )
 from .dialog_watch import solidworks_dialogs
+from .document_identity import (
+    CONFLICT,
+    UNREADABLE,
+    adopt_open_sketch,
+    document_conflict,
+    is_com,
+    read_active,
+    same_document,
+    same_path,
+    track_document,
+    unsaved_problem,
+)
 from .face_selection import mate_entity_label
 from .output_files import checked_extension, replacing, save_error, stamp
 from .session_tools import clear_model_selection, process_memory
@@ -142,13 +154,14 @@ def _close_other_document_at(adapter: Any, path: str) -> None:
     file name alone: an unsaved document can carry the same title.
 
     Raises:
-        Exception: That document has unsaved changes, which closing would lose.
+        Exception: That document has unsaved changes, which closing would lose,
+            SolidWorks does not say whether it has, or it did not close.
     """
     app = adapter.swApp
     if not app:
         return
     other = adapter._attempt(lambda: app.GetOpenDocumentByName(path))
-    if other is None or other is adapter.currentModel:
+    if other is None or same_document(adapter, other, adapter.currentModel):
         return
     other_path = adapter._attempt(
         lambda: adapter._get_attr_or_call(other, "GetPathName"), default=""
@@ -157,23 +170,120 @@ def _close_other_document_at(adapter: Any, path: str) -> None:
         os.path.abspath(str(other_path))
     ) != os.path.normcase(path):
         return
-    if adapter._attempt(lambda: adapter._get_attr_or_call(other, "GetSaveFlag")):
+    unsaved = _save_flag(adapter, other)
+    if unsaved is not False:
+        state = (
+            "with unsaved changes"
+            if unsaved
+            else "and whether it has unsaved changes could not be read"
+        )
         raise Exception(
-            f"Failed to save as: {path} is open in SolidWorks with unsaved changes. "
+            f"Failed to save as: {path} is open in SolidWorks {state}. "
             "Save or close that document first (activate_document, then save_file "
             "or close_model)."
         )
     adapter._attempt(lambda: app.CloseDoc(str(other_path)))
+    _require_closed(adapter, other, str(other_path), "Failed to save as")
+
+
+#: ``RPC_E_DISCONNECTED``: what every member of a closed document answers.
+_RPC_E_DISCONNECTED = -2147417848
+
+
+def _closed(adapter: Any, model: Any, name: str) -> bool | None:
+    """Whether ``CloseDoc`` closed ``model``; ``None`` when nothing can tell.
+
+    ``CloseDoc`` returns nothing, and an add-in's question can keep the
+    document open (COM pitfall #147). The active document is asked first, then
+    the list of documents, then the document's own handle, which is dead once
+    it is closed. A part that an open assembly uses stays loaded without a
+    window, which counts as closed.
+    """
+    app = adapter.swApp
+
+    def is_it(doc: Any) -> bool:
+        if same_document(adapter, doc, model):
+            return True
+        return (open_name(adapter, doc) or "").casefold() == name.casefold()
+
+    def shown(doc: Any) -> bool:
+        return adapter._attempt(lambda: doc.Visible) is not False
+
+    active = read_active(adapter)
+    if active is UNREADABLE:
+        active = None
+    if active is not None and is_it(active) and shown(active):
+        return False
+    if not is_com(app) and not hasattr(app, "GetDocuments"):
+        return True  # a plain test double, with nothing to ask
+    docs = adapter._attempt(lambda: _session_documents(app))
+    if docs is not None:
+        if any(is_it(doc) and shown(doc) for doc in docs):
+            return False
+        # An empty list beside an active document, or an entry without a
+        # name, is no proof that this one is gone.
+        if (docs or active is None) and all(open_name(adapter, d) for d in docs):
+            return True
+    try:
+        visible = model.Visible
+    except Exception as exc:  # noqa: BLE001 - the error is the answer
+        return True if _RPC_E_DISCONNECTED in exc.args[:1] else None
+    return not visible if isinstance(visible, (bool, int)) else None
+
+
+def _require_closed(adapter: Any, model: Any, name: str, failed: str) -> None:
+    """Raise unless ``model`` is closed.
+
+    Raises:
+        Exception: It is still open, or that could not be found out.
+    """
+    closed = _closed(adapter, model, name)
+    if closed:
+        return
+    state = (
+        "could not be confirmed as closed"
+        if closed is None
+        else "is still open after CloseDoc"
+    )
+    raise Exception(
+        f"{failed}: {name} {state}. SolidWorks or an add-in may be asking whether "
+        "to save it: look in the SolidWorks window and answer that, then repeat "
+        "the call."
+    )
+
+
+def _close_document(adapter: Any, model: Any) -> None:
+    """Close ``model``, unsaved changes and all, and prove that it is closed.
+
+    Raises:
+        Exception: It is still open, or that could not be found out.
+    """
+    name = open_name(adapter, model)
+    adapter.swApp.CloseDoc(name)
+    if name:
+        _require_closed(adapter, model, name, "Failed to close")
+    track_document(adapter, None)
+
+
+def _save_flag(adapter: Any, model: Any) -> bool | None:
+    """Whether ``model`` has unsaved changes; ``None`` when that is not known."""
+    from .com_utils import flag
+
+    flag(adapter, model, "GetSaveFlag")
+    value = adapter._attempt(lambda: adapter._get_attr_or_call(model, "GetSaveFlag"))
+    return bool(value) if isinstance(value, (bool, int)) else None
 
 
 def _save_in_place(adapter: Any, model: Any) -> None:
     """Save ``model`` to its own file, and prove that it was saved.
 
-    SolidWorks' own answer counts first: ``Save3`` true with no error bits.
-    Late binding has given odd values for a good save, so without that answer
-    a document with nothing left to save (``GetSaveFlag`` false) or a file
-    whose size or time changed is proof too. That the file exists is not: it
-    did before the save.
+    Error bits from ``Save3``, or changes left to save afterwards, are a failed
+    save whatever else SolidWorks says. Otherwise ``Save3`` true is a save.
+    Late binding has given odd values for a good one, so without that answer a
+    document with nothing left to save (``GetSaveFlag`` false) is proof too. A
+    file whose size or time changed is one only when SolidWorks gave neither
+    an answer nor a save flag: a save that broke off changes the file as well.
+    That the file exists is no proof: it did before the save.
 
     Raises:
         Exception: The document was never saved, or was not saved now.
@@ -196,14 +306,21 @@ def _save_in_place(adapter: Any, model: Any) -> None:
     after = stamp(path)
     if path and after is None:
         raise Exception(f"File not written after save: {path}")
+    if after is not None and not after[0]:
+        raise Exception(f"Failed to save file: {path} is empty after the save.")
     code = getattr(errors, "value", None) or 0
-    unsaved = adapter._attempt(lambda: adapter._get_attr_or_call(model, "GetSaveFlag"))
-    clean = unsaved is not None and not unsaved
-    if (saved and not code) or clean or after != before:
-        return
+    unsaved = _save_flag(adapter, model)
+    if not code and unsaved is not True:
+        if saved or unsaved is False or (saved is None and after != before):
+            return
     raise Exception(
         f"Failed to save file: SolidWorks did not write {path or 'the document'} "
-        f"(Save3 {save_error(code or saved)}); its changes are still unsaved."
+        f"(Save3 {save_error(code or saved)}); "
+        + (
+            "check the file before relying on it."
+            if unsaved is False
+            else "its changes are still unsaved."
+        )
     )
 
 
@@ -881,6 +998,43 @@ def _component_pairs(
     return pairs
 
 
+def is_count(value: Any) -> bool:
+    """Whether ``value`` is a number of things: an int, not a bool, not negative."""
+    return type(value) is int and value >= 0
+
+
+def _component_count(adapter: Any, assembly: Any, top_level: bool = True) -> int | None:
+    """How many components the assembly has, or ``None`` when that is unknown.
+
+    ``GetComponents`` gives ``None`` for an empty assembly and also when the
+    call fails, so an empty one counts only when ``GetComponentCount`` says 0.
+    """
+    components = adapter._attempt(
+        lambda: assembly.GetComponents(top_level), default=None
+    )
+    if isinstance(components, (list, tuple)):
+        return len(components)
+    count = adapter._attempt(
+        lambda: assembly.GetComponentCount(top_level), default=None
+    )
+    return 0 if is_count(count) and count == 0 else None
+
+
+def _known_component_pairs(adapter: Any, assembly: Any) -> list[tuple[str, Any]]:
+    """``_component_pairs``, refusing to call an unread assembly empty.
+
+    Raises:
+        RuntimeError: When SOLIDWORKS gave neither components nor a count of 0.
+    """
+    pairs = _component_pairs(adapter, assembly)
+    if not pairs and _component_count(adapter, assembly) is None:
+        raise RuntimeError(
+            "SOLIDWORKS did not give the assembly's components, so how many there "
+            "are is unknown."
+        )
+    return pairs
+
+
 def _component_names(adapter: Any, assembly: Any) -> list[str]:
     """Return the names of an assembly's top-level components.
 
@@ -924,6 +1078,32 @@ def _incomplete_interferences(
         f"{len(details) - (unnamed if named else 0)} of them, so they cannot be "
         "filtered. Check again without components and min_volume_mm3."
     )
+
+
+def _set_interference_options(manager: Any, options: dict[str, bool]) -> None:
+    """Set the options that decide what counts as interference, and read them back.
+
+    An option SOLIDWORKS refused was skipped silently, so the check answered a
+    different question (touching faces left out, say) and could read as clear.
+
+    Raises:
+        RuntimeError: Naming the option that did not take.
+    """
+    for name, value in options.items():
+        read: Any = None
+        try:
+            setattr(manager, name, value)
+            read = getattr(manager, name)
+        except Exception as exc:
+            raise RuntimeError(
+                f"SOLIDWORKS did not take the interference option {name} = {value} "
+                f"({exc}), so nothing was checked."
+            ) from exc
+        if not isinstance(read, (bool, int)) or bool(read) != value:
+            raise RuntimeError(
+                f"SOLIDWORKS did not take the interference option {name} = {value} "
+                f"(it reads {read!r}), so nothing was checked."
+            )
 
 
 def _as_com(adapter: Any, obj: Any, interface: str) -> Any:
@@ -1231,8 +1411,13 @@ def _coerce_dispatch_sequence(raw: Any) -> list[Any]:
 
 
 def _session_documents(app: Any) -> list[Any]:
+    """The open documents, wrapped (``_wrapped_documents``)."""
+    return _wrapped_documents(app.GetDocuments())
+
+
+def _wrapped_documents(listed: Any) -> list[Any]:
     """Wrap raw dispatches from GetDocuments and flag zero-argument methods."""
-    docs = _coerce_dispatch_sequence(app.GetDocuments())
+    docs = _coerce_dispatch_sequence(listed)
     raw_dispatch = getattr(_dynamic, "PyIDispatchType", ())
     return [
         _sw_type_info.flagged(
@@ -1567,6 +1752,23 @@ def _model_volume_mm3(adapter: Any, model: Any) -> float | None:
     return round(float(volume) * 1e9, 4)
 
 
+#: ``_attempt``'s answer to a call that failed (``None`` is an answer).
+_FAILED = object()
+
+
+def _answer(adapter: Any, call: Any) -> Any:
+    """What a tree-walk call returns.
+
+    Raises:
+        LookupError: When the call fails: the walk would stop early and its
+            count would be too low.
+    """
+    value = adapter._attempt(call, default=_FAILED)
+    if value is _FAILED:
+        raise LookupError("The feature tree could not be read to its end.")
+    return value
+
+
 def _sub_features(adapter: Any, parent: Any) -> list[Any]:
     """Return a feature's sub-features, each flagged for the tree walk.
 
@@ -1576,16 +1778,21 @@ def _sub_features(adapter: Any, parent: Any) -> list[Any]:
 
     Returns:
         list[Any]: The sub-features in tree order.
+
+    Raises:
+        LookupError: When a call fails.
     """
     children: list[Any] = []
-    child = adapter._attempt(lambda: parent.GetFirstSubFeature(), default=None)
-    while child is not None and len(children) < 10000:
+    child = _answer(adapter, lambda: parent.GetFirstSubFeature())
+    while child is not None:
+        if len(children) >= 10000:
+            raise LookupError("The feature tree does not end.")
         adapter._attempt(
             lambda c=child: _sw_type_info.flag_members(c, *_FEATURE_WALK_MEMBERS),
             default=0,
         )
         children.append(child)
-        child = adapter._attempt(lambda c=child: c.GetNextSubFeature(), default=None)
+        child = _answer(adapter, lambda c=child: c.GetNextSubFeature())
     return children
 
 
@@ -1601,19 +1808,19 @@ def _count_mates(adapter: Any, mate_group: Any) -> int:
 
     Returns:
         int: The number of unsuppressed mates.
+
+    Raises:
+        LookupError: When a call fails.
     """
     count = 0
     for child in _sub_features(adapter, mate_group):
-        kind = str(adapter._attempt(lambda c=child: c.GetTypeName2(), default="") or "")
+        kind = str(_answer(adapter, lambda c=child: c.GetTypeName2()) or "")
         members = _sub_features(adapter, child) if kind.endswith("Folder") else [child]
         for mate in members:
-            mate_kind = str(
-                adapter._attempt(lambda m=mate: m.GetTypeName2(), default="") or ""
-            )
-            suppressed = adapter._attempt(
-                lambda m=mate: m.IsSuppressed(), default=False
-            )
-            if mate_kind.startswith("Mate") and not suppressed:
+            mate_kind = str(_answer(adapter, lambda m=mate: m.GetTypeName2()) or "")
+            if mate_kind.startswith("Mate") and not _answer(
+                adapter, lambda m=mate: m.IsSuppressed()
+            ):
                 count += 1
     return count
 
@@ -1627,23 +1834,26 @@ def _assembly_mate_count(adapter: Any, model: Any) -> int | None:
 
     Returns:
         int | None: The mate count (``0`` when there is no mate group), or
-        ``None`` when the feature tree could not be read.
+        ``None`` when the feature tree could not be read to its end.
     """
     feature = adapter._attempt(lambda: model.FirstFeature(), default=None)
     if feature is None:
         return None
     guard = 0
-    while feature is not None and guard < 10000:
-        guard += 1
-        adapter._attempt(
-            lambda f=feature: _sw_type_info.flag_members(f, *_FEATURE_WALK_MEMBERS),
-            default=0,
-        )
-        if adapter._attempt(lambda f=feature: f.GetTypeName2(), default="") == (
-            "MateGroup"
-        ):
-            return _count_mates(adapter, feature)
-        feature = adapter._attempt(lambda f=feature: f.GetNextFeature(), default=None)
+    try:
+        while feature is not None:
+            guard += 1
+            if guard > 10000:
+                return None
+            adapter._attempt(
+                lambda f=feature: _sw_type_info.flag_members(f, *_FEATURE_WALK_MEMBERS),
+                default=0,
+            )
+            if _answer(adapter, lambda f=feature: f.GetTypeName2()) == "MateGroup":
+                return _count_mates(adapter, feature)
+            feature = _answer(adapter, lambda f=feature: f.GetNextFeature())
+    except LookupError:
+        return None
     return 0
 
 
@@ -1773,13 +1983,14 @@ class SolidWorksIOMixin:
         return "Untitled"
 
     def _sync_current_model_from_active(self) -> Any:
-        """Point ``adapter.currentModel`` at ``ISldWorks::ActiveDoc``.
+        """Take ``ISldWorks::ActiveDoc`` when the session has no document yet.
 
         The adapter only tracks ``currentModel`` for documents opened or
-        activated *through* a tool this session. When the user opens or
-        switches documents in the SolidWorks UI, ``currentModel`` goes stale
-        (or stays ``None``), so any tool that reads it first must resync -
-        exactly what ``get_model_info`` already does after issue #91.
+        activated *through* a tool this session. A document opened in the
+        SolidWorks UI leaves it ``None``, and a tool that reads it first would
+        find no model (issue #91). A document already tracked is kept: after a
+        switch in the UI the operation is refused instead, so that a tool never
+        changes which document the next save writes (``document_identity``).
 
         ``ActiveDoc`` is a fresh, unflagged dispatch; it is flagged for its
         document type here so downstream zero-arg accessors (``GetTitle`` and
@@ -1787,10 +1998,11 @@ class SolidWorksIOMixin:
         raise when called (COM pitfall #5).
 
         Returns:
-            Any: The active document dispatch, or ``None`` when nothing is
-            open.
+            Any: The tracked document, or ``None`` when nothing is open.
         """
         adapter = self._adapter(self)
+        if adapter.currentModel is not None:
+            return adapter.currentModel
         active_model = (
             getattr(adapter.swApp, "ActiveDoc", None)
             if adapter.is_connected()
@@ -1805,7 +2017,7 @@ class SolidWorksIOMixin:
                 ),
                 default=0,
             )
-            adapter.currentModel = active_model
+            track_document(adapter, active_model)
         return adapter.currentModel
 
     async def open_model(self, file_path: str) -> AdapterResult[SolidWorksModel]:
@@ -1849,6 +2061,10 @@ class SolidWorksIOMixin:
             else:
                 errors = 0
                 warnings = 0
+            try:
+                already_open = app.GetOpenDocumentByName(resolved_path) is not None
+            except Exception:  # noqa: BLE001 - unknown is an answer too
+                already_open = None
             model = app.OpenDoc6(resolved_path, doc_type, 1, "", errors, warnings)
             if not model:
                 raise Exception(f"Failed to open model: {resolved_path}")
@@ -1857,7 +2073,7 @@ class SolidWorksIOMixin:
                 lambda: _sw_type_info.flag_doc(model, int(doc_type)), default=0
             )
 
-            adapter.currentModel = model
+            track_document(adapter, model)
             title = self._read_model_title(model)
 
             # OpenDoc6 with swOpenDocOptions_Silent opens the file but does not
@@ -1875,7 +2091,8 @@ class SolidWorksIOMixin:
                         lambda: _sw_type_info.flag_doc(activated, int(doc_type)),
                         default=0,
                     )
-                    adapter.currentModel = activated
+                    track_document(adapter, activated)
+                    adopt_open_sketch(adapter)
             active_config = adapter._attempt(lambda: model.GetActiveConfiguration())
             config = (
                 adapter._attempt(lambda: active_config.GetName(), default="Default")
@@ -1895,6 +2112,7 @@ class SolidWorksIOMixin:
                         if callable(getattr(model, "GetSaveTime", None))
                         else None
                     ),
+                    "already_open": already_open,
                 },
             )
 
@@ -1939,12 +2157,48 @@ class SolidWorksIOMixin:
             """
             if save:
                 _save_in_place(adapter, model)
-            app.CloseDoc(open_name(adapter, model))
-            adapter.currentModel = None
+            _close_document(adapter, model)
 
         return cast(
             AdapterResult[None],
             adapter._handle_com_operation("close_model", _close),
+        )
+
+    async def _close_unchanged(self, source: str, opened: Any) -> AdapterResult[None]:
+        """Close the file a conversion opened, if nobody changed it since.
+
+        Which document it is and whether it has unsaved changes are read in the
+        operation that closes it: between two operations another client can
+        switch documents, edit this one, or close it and open it again.
+
+        Args:
+            source: The file's full path.
+            opened: The session's handle from when it was opened.
+        """
+        adapter = self._adapter(self)
+
+        def is_source(doc: Any) -> bool:
+            path = adapter._attempt(
+                lambda: adapter._get_attr_or_call(doc, "GetPathName")
+            )
+            return isinstance(path, str) and bool(path) and same_path(path, source)
+
+        def _close() -> None:
+            model = read_active(adapter)
+            if model is None or model is UNREADABLE or not is_source(model):
+                raise Exception("another document is active")
+            if not is_source(opened):
+                raise Exception(
+                    "the one this conversion opened was closed or saved under "
+                    "another name, so this one is somebody else's"
+                )
+            if problem := unsaved_problem(_save_flag(adapter, model)):
+                raise Exception(problem)
+            _close_document(adapter, model)
+
+        return cast(
+            AdapterResult[None],
+            adapter._handle_com_operation("close_converted_source", _close),
         )
 
     async def create_part(
@@ -2021,7 +2275,7 @@ class SolidWorksIOMixin:
                 raise Exception("Failed to create new part")
 
             adapter._attempt(lambda: _sw_type_info.flag_doc(model, 1), default=0)
-            adapter.currentModel = model
+            track_document(adapter, model)
             self._set_title(model, name)
             title = self._read_model_title(model)
             properties: dict[str, Any] = {"created": datetime.now().isoformat()}
@@ -2098,7 +2352,7 @@ class SolidWorksIOMixin:
                 raise Exception("Failed to create new assembly")
 
             adapter._attempt(lambda: _sw_type_info.flag_doc(model, 2), default=0)
-            adapter.currentModel = model
+            track_document(adapter, model)
             self._set_title(model, name)
             title = self._read_model_title(model)
             return SolidWorksModel(
@@ -2181,7 +2435,7 @@ class SolidWorksIOMixin:
                 )
 
             adapter._attempt(lambda: _sw_type_info.flag_doc(model, 3), default=0)
-            adapter.currentModel = model
+            track_document(adapter, model)
             title = self._read_model_title(model)
             return SolidWorksModel(
                 path="",
@@ -2318,7 +2572,7 @@ class SolidWorksIOMixin:
             the token is not recognised.
         """
         adapter = self._adapter(self)
-        # Resync from ActiveDoc in case the user switched documents in the UI.
+        # The user may have opened the document in the UI.
         self._sync_current_model_from_active()
         if not adapter.currentModel:
             return AdapterResult(
@@ -2423,6 +2677,10 @@ class SolidWorksIOMixin:
                     )
                 if after is None:
                     raise Exception(f"File not written after save: {resolved_path}")
+                if not after[0]:
+                    raise Exception(
+                        f"Failed to save as: {resolved_path} is empty after the save."
+                    )
                 if not written and not moved:
                     raise Exception(
                         f"Failed to save as: {resolved_path} still holds the earlier "
@@ -2503,12 +2761,15 @@ class SolidWorksIOMixin:
     async def get_model_info(self) -> AdapterResult[dict[str, Any]]:
         """Collect summary metadata about the active model.
 
+        Describes ``ActiveDoc``, also when the session works on another
+        document; ``document_conflict`` then names both and says how to go on.
+        Reading never changes which document the session works on.
+
         Returns:
             AdapterResult[dict[str, Any]]: Model information payload.
         """
         adapter = self._adapter(self)
-        # Resync from ActiveDoc: the user may have opened or switched
-        # documents in the SolidWorks UI since the last tool call (issue #91).
+        # The user may have opened the document in the SolidWorks UI (#91).
         self._sync_current_model_from_active()
         if not adapter.currentModel:
             return AdapterResult(
@@ -2517,13 +2778,25 @@ class SolidWorksIOMixin:
 
         def _get_info() -> dict[str, Any]:
             """Get model information."""
+            active = read_active(adapter)
+            conflict = document_conflict(adapter, active)
+            if active is UNREADABLE:
+                active = None
+            if conflict is not None and active is None:
+                raise conflict
+            model = active if active is not None else adapter.currentModel
+            adapter._attempt(
+                lambda: _sw_type_info.flag_doc(
+                    model, int(adapter._get_attr_or_call(model, "GetType"))
+                )
+            )
+            if conflict is None:
+                adapter.currentModel = model  # the same document, a fresh handle
             # With late-bound SolidWorks COM, GetActiveConfiguration is
             # exposed as an object-valued property even though the API names
             # it like a method. Calling that COM object raises "member not
             # found", so read it directly.
-            active_config = getattr(
-                adapter.currentModel, "GetActiveConfiguration", None
-            )
+            active_config = getattr(model, "GetActiveConfiguration", None)
             # 'Name' on Configuration is a property, not a method.
             config_name = (
                 getattr(active_config, "Name", "Default")
@@ -2532,27 +2805,25 @@ class SolidWorksIOMixin:
             )
             # Try GetSaveFlag (method) first, fallback to property
             is_dirty_raw = adapter._attempt(
-                lambda: adapter._get_attr_or_call(adapter.currentModel, "GetSaveFlag"),
+                lambda: adapter._get_attr_or_call(model, "GetSaveFlag"),
                 default=None,
             )
             is_dirty = bool(is_dirty_raw) if is_dirty_raw is not None else None
             feature_count = adapter._attempt(
-                lambda: int(
-                    adapter.currentModel.FeatureManager.GetFeatureCount(True) or 0
-                ),
+                lambda: int(model.FeatureManager.GetFeatureCount(True) or 0),
                 default=0,
             )
             # IModelDocExtension.NeedsRebuild2 (a property; IModelDoc2 has no
             # GetRebuildStatus): swModelRebuildStatus_e 0 = fully rebuilt,
             # 1 = a feature needs a rebuild, 2 = a frozen feature does.
             rebuild_status = adapter._attempt(
-                lambda: int(adapter.currentModel.Extension.NeedsRebuild2),
+                lambda: int(model.Extension.NeedsRebuild2),
                 default=None,
             )
             return {
-                "title": adapter._get_attr_or_call(adapter.currentModel, "GetTitle"),
-                "path": adapter._get_attr_or_call(adapter.currentModel, "GetPathName"),
-                "type": adapter._get_document_type(),
+                "title": adapter._get_attr_or_call(model, "GetTitle"),
+                "path": adapter._get_attr_or_call(model, "GetPathName"),
+                "type": adapter._get_document_type(model),
                 "configuration": config_name,
                 "is_dirty": is_dirty,
                 "feature_count": feature_count,
@@ -2560,6 +2831,7 @@ class SolidWorksIOMixin:
                 "needs_rebuild": (
                     None if rebuild_status is None else rebuild_status != 0
                 ),
+                **({CONFLICT: conflict.details} if conflict is not None else {}),
             }
 
         return cast(
@@ -2576,9 +2848,12 @@ class SolidWorksIOMixin:
             )
 
         def clear() -> dict[str, Any]:
-            model = _sw_type_info.flagged(adapter.swApp.ActiveDoc, "IModelDoc2")
-            if model is None:
+            active = read_active(adapter)
+            if conflict := document_conflict(adapter, active):
+                raise conflict
+            if active is None or active is UNREADABLE:
                 raise RuntimeError("No active document")
+            model = _sw_type_info.flagged(active, "IModelDoc2")
             clear_model_selection(model)
             return {"selection_count": 0}
 
@@ -2854,7 +3129,6 @@ class SolidWorksIOMixin:
                     ),
                     default=0,
                 )
-                adapter.currentModel = model
 
             active_after = adapter._attempt(
                 lambda: getattr(app, "ActiveDoc", None), default=None
@@ -2870,6 +3144,10 @@ class SolidWorksIOMixin:
                         f"Requested {wanted!r} but ActiveDoc is "
                         f"{now!r} after ActivateDoc3; activation did not take."
                     )
+            # Only now: a failed activation must not change the target.
+            if model is not None:
+                track_document(adapter, model)
+                adopt_open_sketch(adapter)
             return {"activated": str(match_title), "verified": verified}
 
         return cast(
@@ -3048,7 +3326,7 @@ class SolidWorksIOMixin:
                 )
                 summary["document_type"] = "assembly"
                 summary["solid_body_count"] = None
-                summary["component_count"] = len(_component_names(adapter, assembly))
+                summary["component_count"] = _component_count(adapter, assembly)
                 summary["mate_count"] = _assembly_mate_count(adapter, model)
             summary["bounding_box_method"] = box.pop("method") if box else None
             summary["bounding_box_mm"] = box
@@ -3670,7 +3948,7 @@ class SolidWorksIOMixin:
 
         def _list() -> list[str]:
             assembly = _sw_type_info.flagged(adapter.currentModel, "IAssemblyDoc")
-            return _component_names(adapter, assembly)
+            return [name for name, _ in _known_component_pairs(adapter, assembly)]
 
         return cast(
             AdapterResult[list[str]],
@@ -4344,16 +4622,27 @@ class SolidWorksIOMixin:
             open_before = _open_document_names(adapter)
 
             with replacing(target) as replaced:
-                feature = adapter._attempt(
-                    lambda: manager.CreateSaveBodyFeature(
+                try:
+                    feature = manager.CreateSaveBodyFeature(
                         _variant_array(pythoncom.VT_DISPATCH, [match]),
                         _variant_array(pythoncom.VT_BSTR, [target]),
                         "",
                         False,
                         True,
-                    ),
-                    default=None,
-                )
+                    )
+                except Exception as exc:
+                    # A file there now is not a whole part. SolidWorks lets go
+                    # of it first, or the earlier one could not go back.
+                    adapter._attempt(
+                        lambda: _close_save_body_leftovers(
+                            adapter, model, target, open_before
+                        )
+                    )
+                    left = os.path.exists(target) and not replaced
+                    raise Exception(
+                        f"CreateSaveBodyFeature failed for {target}: {exc}"
+                        + (f" An incomplete file may be at {target}." if left else "")
+                    ) from exc
                 adapter._attempt(lambda: model.EditRebuild3(), default=None)
                 _close_save_body_leftovers(adapter, model, target, open_before)
 
@@ -4403,7 +4692,9 @@ class SolidWorksIOMixin:
 
         ``GetInterferenceCount`` is an ordinary return value, so ``0`` is a
         real measurement rather than a swallowed failure, and each
-        ``IInterference`` carries the overlap ``Volume``.
+        ``IInterference`` carries the overlap ``Volume``. Anything but a whole
+        number from 0 up, and an option that does not read back as set, is an
+        error: neither says that nothing overlaps.
 
         Args:
             params (Any): Optional settings. ``coincident`` (bool, default
@@ -4466,31 +4757,41 @@ class SolidWorksIOMixin:
                 )
             manager = _sw_type_info.flagged(manager, "IInterferenceDetectionMgr")
 
-            for name, value in (
-                ("TreatCoincidenceAsInterference", coincident),
-                ("IncludeMultibodyPartInterferences", include_multibody),
-                ("IgnoreHiddenBodies", ignore_hidden),
-                ("MakeInterferingPartsTransparent", False),
-            ):
-                adapter._attempt(
-                    lambda n=name, v=value: setattr(manager, n, v), default=None
-                )
+            # Only how the clashes are drawn; it decides nothing.
+            adapter._attempt(
+                lambda: setattr(manager, "MakeInterferingPartsTransparent", False),
+                default=None,
+            )
 
             try:
+                _set_interference_options(
+                    manager,
+                    {
+                        "TreatCoincidenceAsInterference": coincident,
+                        "IncludeMultibodyPartInterferences": include_multibody,
+                        "IgnoreHiddenBodies": ignore_hidden,
+                    },
+                )
                 # A real return value: 0 means SolidWorks found nothing, and a
                 # COM failure raises instead of flattening into a false clean
                 # result. On a large assembly SOLIDWORKS has answered
                 # "Internal application error" once and then worked: retry once.
                 try:
-                    count = int(manager.GetInterferenceCount() or 0)
+                    count = manager.GetInterferenceCount()
                 except Exception:
-                    count = int(manager.GetInterferenceCount() or 0)
+                    count = manager.GetInterferenceCount()
+                if not is_count(count):
+                    raise RuntimeError(
+                        "SOLIDWORKS gave no valid interference count "
+                        f"({count!r}), so whether anything overlaps is unknown."
+                    )
                 interferences = (
                     adapter._attempt(lambda: manager.GetInterferences(), default=None)
                     if count
                     else None
                 )
                 details = _interference_details(adapter, interferences)
+                not_described = max(count - len(details), 0)
             finally:
                 # Leaves the assembly out of interference-display mode even
                 # when the read above fails.
@@ -4526,6 +4827,7 @@ class SolidWorksIOMixin:
                     item["within_one_component"] for item in details
                 ),
                 "below_min_volume": len(below),
+                "not_described": not_described,
                 "coincident_treated_as_interference": coincident,
                 "scope": sorted(wanted_names) if wanted_names else "whole assembly",
                 # Said plainly rather than silently dropped: a caller passing a

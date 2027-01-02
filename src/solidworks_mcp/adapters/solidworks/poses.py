@@ -113,11 +113,11 @@ def summary(data: dict[str, Any]) -> str:
 def placements(adapter: Any) -> dict[str, dict[str, Any]]:
     """Every component's placement in the active configuration."""
     from .component_transform import describe, read_placement
-    from .io import _component_pairs, _sw_type_info
+    from .io import _known_component_pairs, _sw_type_info
 
     asm = _sw_type_info.flagged(adapter.currentModel, "IAssemblyDoc")
     found: dict[str, dict[str, Any]] = {}
-    for name, component in _component_pairs(adapter, asm):
+    for name, component in _known_component_pairs(adapter, asm):
         if component is None:
             continue
         try:

@@ -1333,10 +1333,11 @@ def _goals_text(goals: list[dict[str, Any]]) -> str:
 
 
 def _success(result: AdapterResult[Any], message: str) -> dict[str, Any]:
-    note = result.data.get("note") if isinstance(result.data, dict) else None
+    data = result.data if isinstance(result.data, dict) else {}
+    notes = [note for note in (data.get("note"), data.get("freshness_note")) if note]
     return {
         "status": "success",
-        "message": f"{message}. {note}" if note else message,
+        "message": ". ".join([message, *notes]),
         "data": result.data,
         "execution_time": result.execution_time,
     }
@@ -2100,7 +2101,8 @@ async def register_simulation_tools(
         (`time_s`, `origin_mm` in assembly mm, `rotation_deg`). Frames come
         25 per second. Check them by hand: a free fall drops g t^2 / 2; a
         motor turns 6 x rpm degrees per second. Needs: `run_motion_study`
-        done. Read-only. It moves the study's timeline.
+        done, and done again after any change: that is not checked. Read-only.
+        It moves the study's timeline.
 
         Args:
             input_data: `components` is required; `study` and `max_samples`
@@ -2129,7 +2131,8 @@ async def register_simulation_tools(
 
         After run_motion_study, use point_mm for the local tip or omit it
         for the origin. By default read every output frame. Between frames
-        SOLIDWORKS shows the preceding frame. Read-only. Restores the study time.
+        SOLIDWORKS shows the preceding frame. Run the study again after any
+        change: that is not checked. Read-only. Restores the study time.
 
         Args:
             input_data: Component, optional point, study, sample count and
@@ -2198,8 +2201,9 @@ async def register_simulation_tools(
         values are read at its nearest mesh node: the reply gives that `node`, its
         position and `distance_mm`, so a finer mesh (`add_mesh_control`) brings
         the node closer. Probe away from fixtures and sharp re-entrant corners,
-        where stress depends on the mesh. Needs: a solved static study. Read-only.
-        Returns: `data` with `points`, each with `point`, `node`, `node_mm`,
+        where stress depends on the mesh. Needs: a solved static study (results of an
+        older geometry are refused). Read-only.
+        Returns: `data` with `geometry_since_solve`, `points`, each with `point`, `node`, `node_mm`,
         `distance_mm`, `displacement_mm` (`ux`, `uy`, `uz`, `resultant`) and
         `von_mises_mpa`.
 
@@ -2359,8 +2363,8 @@ async def register_simulation_tools(
     ) -> dict[str, Any]:
         """Read a solved simulation study's key results: displacement and stress, frequencies, buckling factors, temperatures or fatigue life.
 
-        Check them against a hand estimate. Needs: a solved study. Read-only. Returns: `data` with
-        `study_type`, `mesh` and, for a static study, `displacement_mm`
+        Needs: a solved study; results of an older geometry are refused. Read-only. Returns: `data` with
+        `geometry_since_solve` ('unchanged' or 'unknown'), `study_type`, `mesh` and, for a static study, `displacement_mm`
         (`max_resultant`, min/max of `ux`, `uy`, `uz`), `von_mises_mpa`,
         `factor_of_safety` (`min`) and `reaction_force_n` (summed `{x, y, z}`;
         null with `reactions: false`, much quicker on a fine mesh); on an
@@ -2371,8 +2375,8 @@ async def register_simulation_tools(
         (`frequency_hz`, `angular_rad_s`, `period_s`, `mass_participation`) and
         `cumulative_mass_participation`. A buckling study gives `modes`
         (`load_factor`) and `critical_load_factor`, the lowest positive: the
-        buckling load is the loads times it; a negative factor means
-        buckling only under the reversed loads. Thermal: `temperature_c`,
+        buckling load is the loads times it; negative: only under the reversed
+        loads. Thermal: `temperature_c`,
         `heat_flux_w_m2` (transient: `history`).
 
         Args:
@@ -2554,7 +2558,8 @@ async def register_simulation_tools(
         list is empty and `simulation_loaded` is false). Needs: an open part.
         Read-only. Returns: `data` with `studies` (`name`, `study_type`, `active`,
         `material`, `fixture_count`, `load_count`, `meshed`, `node_count`,
-        `element_count`, `has_results`, `adaptive`, `body_treatment` - 'shell' for
+        `element_count`, `has_results`, `geometry_since_solve` ('changed': the
+        results are of an older geometry), `adaptive`, `body_treatment` - 'shell' for
         sheet metal, 'beam' or 'mixed' for frames, with `beam_count`),
         `active_study` and `simulation_loaded`.
         """
@@ -2792,8 +2797,10 @@ async def register_simulation_tools(
 
         Use it to read results again without solving (run_flow_project already
         returns them). Values are SI: Pa, m/s, m^3/s, kg/s, K; a flow leaving
-        the part is negative. Needs: a solved flow project. Changes: nothing.
-        Returns: `data` with `project` and `goals` (`name`, `value`, `unit`).
+        the part is negative. Needs: a solved flow project; results of an older
+        geometry are refused (`results_outdated`). Changes: nothing. Returns:
+        `data` with `project`, `goals` (`name`, `value`, `unit`) and
+        `geometry_since_solve` ('unchanged', or 'unknown' when not compared).
 
         Args:
             input_data: Optional `project`.
@@ -2819,7 +2826,7 @@ async def register_simulation_tools(
         velocity along a pipe's axis or the pressure at two stations. A point
         in a wall or outside the part comes back `in_fluid` false with no
         values. Values are SI (Pa absolute, m/s, K). Needs: a project solved
-        with run_flow_project. Changes: nothing. Returns: `data` with
+        with run_flow_project for the present geometry. Changes: nothing. Returns: `data` with
         `quantities` (`unit`, `min`, `max`, `min_at_mm`, `max_at_mm`) and
         `points` (`point_mm`, `in_fluid` and a value per quantity).
 
@@ -2983,7 +2990,8 @@ async def register_simulation_tools(
         the xy plane at z = 0 through a pipe's axis) and draws it blue (low)
         to red (high), grey outside the fluid, with a colour bar on the right
         (top = max). Use it to see where flow speeds up, separates or heats.
-        Needs: a project solved with run_flow_project. Changes: writes the
+        Needs: a project solved with run_flow_project for the present
+        geometry. Changes: writes the
         PNG. Returns: `data` with `path`, `quantity`, `unit`, `min` and `max`
         drawn, `in_fluid_fraction`, the plane and the image size.
 

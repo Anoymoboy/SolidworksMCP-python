@@ -65,3 +65,21 @@ def test_tracebacks_do_not_print_variable_values(
     for name, output in outputs.items():
         assert "RuntimeError" in output, name
         assert "FAKE-KEY-PROBE" not in output, name
+
+
+def test_braces_in_the_log_path_are_literal(tmp_path: Path, monkeypatch) -> None:
+    """Loguru formats a path: ``{id}`` stopped the server at start-up."""
+    from functools import partial
+
+    from solidworks_mcp.utils import logging as logging_mod
+
+    logger = logging_mod.logger
+    monkeypatch.setattr(logger, "add", partial(type(logger).add, logger))
+    log_file = tmp_path / "{id}" / "{time} }a{.log"
+    try:
+        setup_logging(SimpleNamespace(log_level="INFO", log_file=log_file))
+    finally:
+        logger.remove()
+
+    assert "Logging configured" in log_file.read_text(encoding="utf-8")
+    assert [f.name for f in tmp_path.rglob("*")] == ["{id}", "{time} }a{.log"]

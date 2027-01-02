@@ -134,7 +134,23 @@ class TestAnalysisTools:
             is_success=True, data={"interference_count": None}, execution_time=0.1
         )
         result = await tool_func(input_data=input_data)
-        assert result["message"] == "Interference check completed"
+        assert "could not be determined" in result["message"]
+        for invalid in (-1, True, "0", 0.0):
+            mock_adapter.check_interference.return_value = Mock(
+                is_success=True,
+                data={"interference_count": invalid},
+                execution_time=0.1,
+            )
+            result = await tool_func(input_data=input_data)
+            assert result["status"] == "error"
+            assert "no valid interference count" in result["message"]
+        mock_adapter.check_interference.return_value = Mock(
+            is_success=True,
+            data={"interference_count": 3, "not_described": 2},
+            execution_time=0.1,
+        )
+        result = await tool_func(input_data=input_data)
+        assert result["message"].endswith("; 2 not described by SOLIDWORKS")
 
     @pytest.mark.asyncio
     async def test_mass_properties_adapter_error(

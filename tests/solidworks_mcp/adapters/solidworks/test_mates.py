@@ -598,6 +598,8 @@ async def test_hidden_child_then_visible_child(wrist: Any) -> None:
         ("wrong", "Could not activate"),
         ("config", "Activate configuration"),
         ("save", "Could not save"),
+        ("save bits", "Could not save .*error 1"),
+        ("still dirty", "Could not save"),
         ("read", "identify the new mate"),
         ("restore", "restore Arm"),
         ("rebuild", "rebuild Arm"),
@@ -615,6 +617,15 @@ def test_scoped_edit_errors(wrist: Any, failure: str, reason: str) -> None:
         comp.ReferencedConfiguration = "B"
     if failure == "save":
         child.Save3.return_value = False
+    if failure == "still dirty":
+        child.GetSaveFlag = lambda: True
+    if failure == "save bits":
+
+        def save(_options: Any, errors: Any, _warnings: Any) -> bool:
+            errors.value = 1
+            return True
+
+        child.Save3.side_effect = save
     if failure == "restore":
         asm.swApp.ActivateDoc3.side_effect = [child, None]
     if failure == "rebuild":

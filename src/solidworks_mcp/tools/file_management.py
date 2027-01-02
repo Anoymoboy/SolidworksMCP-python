@@ -747,13 +747,24 @@ async def register_file_management_tools(
                 return candidate
             index += 1
 
-    def _copy_active_assembly_with_references(
+    async def _copy_active_assembly_with_references(
         target_assembly_path: str,
     ) -> dict[str, Any]:
         """Copy active assembly and resolved dependencies into target folder."""
         current_model = getattr(adapter, "currentModel", None)
         if current_model is None:
             raise ToolOperationError("No active model available to copy references.")
+        if hasattr(adapter, "get_model_info"):
+            # This copies without an adapter operation, so nothing else checks
+            # that the assembly is still the active document.
+            info = await adapter.get_model_info()
+            facts = info.data if isinstance(info.data, dict) else {}
+            if "document_conflict" in facts:
+                raise ToolOperationError(facts["document_conflict"]["message"])
+            if "document_conflict" in (info.metadata or {}):
+                raise ToolOperationError(
+                    info.error or "Document conflict: another document is active."
+                )
 
         source_assembly_raw = _get_attr_or_call(current_model, "GetPathName")
         source_assembly = (
@@ -958,6 +969,8 @@ async def register_file_management_tools(
             "is_dirty": model_info.get("is_dirty"),
             "feature_count": model_info.get("feature_count"),
         }
+        if "document_conflict" in model_info:
+            properties["document_conflict"] = model_info["document_conflict"]
 
         if file_path is not None and file_path.is_file():
             stat = file_path.stat()
@@ -979,13 +992,15 @@ async def register_file_management_tools(
     async def get_model_info() -> dict[str, Any]:
         """Report the active document's title, path, type, active configuration, unsaved changes, feature count and rebuild status.
 
-        Use it first in a session, to see which document is active (it follows a switch
-        made in the SolidWorks window). For file size and dates, use
+        Use it first in a session, to see which document is active. For file size and dates, use
         `get_file_properties`; for every open document, use `list_open_documents`.
         Needs: an open document. Read-only. Returns: `model_info` with `title`, `path`,
         `type`, `configuration`, `is_dirty`, `feature_count`, `rebuild_status` (0
         rebuilt, 1 a feature needs a rebuild, 2 a frozen feature does) and
         `needs_rebuild` (true when `rebuild_status` is not 0; `rebuild_model` clears it).
+        `document_conflict` is added when another document was activated in the
+        SolidWorks window: the reply describes that one, the tools refuse to work, and
+        `activate_document` settles which of the two is meant.
         """
         require_capability(
             adapter, "get_model_info", "Active adapter does not support get_model_info"
@@ -1192,7 +1207,9 @@ async def register_file_management_tools(
         the source with the format's extension unless `target_file` names it
         (an existing file is replaced). The written file is checked on disk.
         Changes: writes the converted file. Returns: `data` with `source_file`,
-        `target_file`, `format`, `document_type`, `size_bytes` and `was_open`.
+        `target_file`, `format`, `document_type`, `size_bytes`, `was_open` and
+        `closed`; `warnings` when the source could not be closed or the earlier
+        document could not be made active again.
 
         Args:
             input_data: The conversion. `source_file` and `target_format` are
@@ -1223,6 +1240,7 @@ async def register_file_management_tools(
                 f"Converted {os.path.basename(str(data.get('source_file')))} to "
                 f"{data.get('format')}: {data.get('target_file')} "
                 f"({data.get('size_bytes')} bytes)"
+                + "".join(f". Note: {text}" for text in data.get("warnings", ()))
             ),
             "data": result.data,
             "execution_time": result.execution_time,
@@ -1663,7 +1681,7 @@ async def register_file_management_tools(
             )
 
             if input_data.include_references:
-                return _copy_active_assembly_with_references(file_path)
+                return await _copy_active_assembly_with_references(file_path)
 
             result = await adapter.save_file(file_path)
             require_success(result, context="Failed to save assembly")

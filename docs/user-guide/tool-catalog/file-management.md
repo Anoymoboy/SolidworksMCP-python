@@ -181,6 +181,12 @@ iges, stl, parasolid, sat, 3mf, amf, ifc, vda, glb or jpg; drawings to pdf,
 dwg or jpg. The output goes beside the source with the format's extension
 unless `target_file` names it. The written file is checked on disk.
 
+Only the file the tool opened is closed, also when the export fails. It stays
+open when it has unsaved changes by then (another client or a person edited it),
+when that cannot be read, or when somebody else may have opened it. When it
+could not be closed, or the earlier document could not be made active again, the
+reply says so under `warnings` (`closed` is then `false`), or in the error.
+
 Live: a closed 40 x 30 x 20 mm block went to an ISO-10303-21 STEP file and
 was closed again while an unsaved part stayed active; an already open plate
 stayed open after its STEP export.

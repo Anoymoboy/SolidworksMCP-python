@@ -193,6 +193,8 @@ async def test_the_tools(mcp_server, mock_adapter, mock_config) -> None:  # noqa
     assert ran["message"] == "Calculated Spin: 1.0 s in 25 frames"
     assert read["message"] == (
         f"{wheel} moved [0.0, 0.0, 0.0] mm, turned 360.0 deg; "
-        f"{block} moved [0.0, -4903.325, 0.0] mm, turned 0.0 deg"
+        f"{block} moved [0.0, -4903.325, 0.0] mm, turned 0.0 deg. Whether the "
+        "assembly changed since the study was calculated is not checked: after "
+        "any change call run_motion_study first"
     )
     assert blank["status"] == "success"

@@ -445,3 +445,49 @@ def test_verdict_order() -> None:
     assert _verdict([{"passed": True}, {"passed": None}]) == "inconclusive"
     assert _verdict([{"passed": None}, {"passed": False}]) == "fail"
     assert _verdict([{"passed": True}]) == "pass"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("name", ["component_count", "mate_count"])
+@pytest.mark.parametrize("actual", [None, -1, False, "0", 0.0])
+async def test_a_missing_or_invalid_count_does_not_pass_as_zero(
+    mcp_server, mock_adapter, name, actual
+):
+    mock_adapter.get_model_geometry_summary = AsyncMock(
+        return_value=_ok(_assembly_summary(**{name: actual}))
+    )
+
+    result = await _verify(mcp_server, mock_adapter, **{name: 0})
+
+    assert result["verdict"] == "inconclusive"
+    assert result["checks"][0]["passed"] is None
+    assert result["checks"][0]["actual"] is None
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("wanted", [True, False])
+@pytest.mark.parametrize(
+    "data",
+    [
+        None,
+        {"interference_found": False},
+        {"interference_found": False, "interference_count": None},
+        {"interference_found": False, "interference_count": -1},
+        {"interference_found": False, "interference_count": False},
+        {"interference_found": False, "interference_count": 2},
+        {"interference_found": 0, "interference_count": 0},
+        {"interference_found": True, "interference_count": 0},
+    ],
+)
+async def test_an_interference_answer_without_a_valid_count_is_inconclusive(
+    mcp_server, mock_adapter, data, wanted
+):
+    mock_adapter.get_model_geometry_summary = AsyncMock(
+        return_value=_ok(_assembly_summary())
+    )
+    mock_adapter.check_interference = AsyncMock(return_value=_ok(data))
+
+    result = await _verify(mcp_server, mock_adapter, no_interference=wanted)
+
+    assert result["verdict"] == "inconclusive"
+    assert "valid count" in result["checks"][0]["note"]

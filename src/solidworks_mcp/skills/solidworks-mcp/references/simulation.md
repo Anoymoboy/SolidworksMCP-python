@@ -91,6 +91,10 @@ Simulation under Tools > Add-ins.
    counts, after any adaptive loops). The reactions are the slow part:
    SOLIDWORKS works them out at every node, about 20 s per 130 000 nodes. On a
    fine mesh, once the balance is checked, re-read with `reactions: false`.
+   Results of an older geometry are refused (`results_outdated`): `run_study`,
+   then read again. With `geometry_since_solve: "unknown"` (solved by hand or
+   in another session) nobody checked: `run_study` first if the model may have
+   changed, and don't report them as the present design's.
 
 For static solids, pass a positive `strength_mpa` to `get_study_results`.
 Use `strength_basis` to label it yield, ultimate or custom (default).

@@ -63,12 +63,17 @@ says what kind of failure it was; `hint` is the next step to take:
 | `invalid_input` | The arguments failed validation; nothing was sent to SolidWorks |
 | `not_supported` | The active adapter cannot do this (e.g. the mock adapter, or a missing capability) |
 | `no_active_document` | The tool needs an open document and there is none |
+| `document_conflict` | Another document was activated, opened or closed in the SolidWorks window. The tool did nothing; `message` names both documents. Call `activate_document` with the one you mean, then repeat the call |
+| `session_busy` | Another client (a second AI assistant, say) is using the same SolidWorks and was not done within 30 s. The tool did nothing. Wait, then repeat the call |
+| `document_still_open` | SolidWorks did not close the document, often because an add-in asks whether to save it. Answer that in the SolidWorks window, then repeat the call |
 | `no_active_sketch` | The tool needs an open sketch and there is none |
 | `wrong_document_type` | The active document is the wrong kind (e.g. a part where a drawing is needed) |
 | `not_found` | A named feature, document, view, file, face or edge does not exist |
 | `solidworks_unavailable` | SolidWorks was closed or crashed (RPC disconnect) |
 | `circuit_open` | Calls are paused after repeated failures; retry after the breaker timeout |
-| `dialog_closed` | SolidWorks stopped on a dialog nobody answered; the server closed it (check the model, the step may be half done) |
+| `results_outdated` | The model's geometry changed after the study or flow project was solved, so its results were not returned. Solve it again, then read them |
+| `not_measured` | SolidWorks did not give a count, or did not take an option of the check. Nothing is known: it is neither 0 nor clear |
+| `dialog_waited` | SolidWorks showed a dialog and the step waited until a person answered it; the server does not answer questions. Check the model, since the answer may have cancelled the step |
 | `com_wrong_thread` | A SolidWorks call ran off the thread that connected (a server bug; restart the server) |
 | `com_member_not_found` | SolidWorks could not resolve an API member: usually a method the server forgot to flag (a server bug; report the tool), or a stale `gen_py` cache after a SolidWorks upgrade |
 | `com_type_mismatch` | SolidWorks rejected an argument's COM type (a server bug; report it) |

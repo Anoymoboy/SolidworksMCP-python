@@ -163,6 +163,21 @@ def _no_running_solidworks(
 
 
 @pytest.fixture(autouse=True)
+def _no_solidworks_process(
+    request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A fake SolidWorks has no process, so there is none to hold for a call.
+
+    Tests of the session lock put the real method back.
+    """
+    if _REAL_INTEGRATION or request.node.get_closest_marker("solidworks_only"):
+        return
+    from solidworks_mcp.adapters.pywin32_adapter import PyWin32Adapter
+
+    monkeypatch.setattr(PyWin32Adapter, "_session_owner", lambda _self, _app=None: None)
+
+
+@pytest.fixture(autouse=True)
 def _no_real_type_library(
     request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -218,7 +233,6 @@ def mock_config() -> SolidWorksMCPConfig:
         max_retries=3,
         timeout_seconds=30.0,
         circuit_breaker_enabled=True,
-        connection_pooling=True,
         max_connections=5,
         enable_cors=False,
         rate_limit_enabled=False,
@@ -241,7 +255,6 @@ def strict_config() -> SolidWorksMCPConfig:
         max_retries=5,
         timeout_seconds=60.0,
         circuit_breaker_enabled=True,
-        connection_pooling=True,
         max_connections=10,
         enable_cors=True,
         rate_limit_enabled=True,

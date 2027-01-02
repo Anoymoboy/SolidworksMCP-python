@@ -30,8 +30,10 @@ def _view(
     }
 
 
-def _dim(view: str, value: float, name: str = "RD1@V") -> dict[str, Any]:
-    return {"view": view, "name": name, "value": value}
+def _dim(
+    view: str, value: float, name: str = "RD1@V", units: str | None = "mm"
+) -> dict[str, Any]:
+    return {"view": view, "name": name, "value": value, "units": units}
 
 
 # ---- the rules ---------------------------------------------------------------------
@@ -101,10 +103,10 @@ def test_empty_title_fields() -> None:
 
 def test_model_dimensions_shown_by_name_or_value() -> None:
     model = [
-        {"name": "D1@Boss-Extrude1", "value": 10.0},
-        {"name": "D1@Sketch1", "value": 60.0},
-        {"name": "D2@Sketch1", "value": 40.0},
-        {"name": "D3@Sketch1", "value": None},
+        {"name": "D1@Boss-Extrude1", "value": 10.0, "units": "mm"},
+        {"name": "D1@Sketch1", "value": 60.0, "units": "mm"},
+        {"name": "D2@Sketch1", "value": 40.0, "units": "mm"},
+        {"name": "D3@Sketch1", "value": None, "units": "mm"},
     ]
     dims = [_dim("Front", 60.004), _dim("Front", 7.0, name="d2@sketch1")]
 
@@ -112,8 +114,36 @@ def test_model_dimensions_shown_by_name_or_value() -> None:
 
     assert [f["dimension"] for f in found] == ["D1@Boss-Extrude1", "D3@Sketch1"]
     assert (
-        "The model's D1@Boss-Extrude1 (10.0) appears in no view" in found[0]["message"]
+        "The model's D1@Boss-Extrude1 (10.0 mm) appears in no view"
+        in found[0]["message"]
     )
+
+
+@pytest.mark.parametrize(
+    ("model_units", "drawn_units", "shown"),
+    [
+        ("mm", "mm", True),
+        ("deg", "deg", True),
+        ("mm", "deg", False),  # a 30 degree angle does not show a 30 mm length
+        ("deg", "mm", False),
+        (None, "mm", False),  # nobody knows whether it is a length
+        ("mm", None, False),
+        (None, None, False),
+    ],
+)
+def test_a_value_shows_only_a_dimension_in_the_same_units(
+    model_units: str | None, drawn_units: str | None, shown: bool
+) -> None:
+    model = [{"name": "D1@Sketch1", "value": 30.0, "units": model_units}]
+    drawn = [_dim("Front", 30.0, units=drawn_units)]
+
+    found = di.findings([_view("Front")], drawn, A3, [], model)
+
+    assert bool(found) is not shown
+    assert di.report(found, {})["complete"] is shown
+    # The same dimension, by name, needs no value.
+    named = [_dim("Front", 30.0, name="D1@Sketch1", units=drawn_units)]
+    assert di.findings([_view("Front")], named, A3, [], model) == []
 
 
 def test_report() -> None:
@@ -181,7 +211,7 @@ def plain(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(
         dd,
         "read_dimension",
-        lambda adapter, d: {"full_name": d.name or None, "value": d.value},
+        lambda adapter, d: {"full_name": d.name or None, "value": d.value, "type": 2},
     )
 
 
@@ -189,8 +219,8 @@ def test_model_dimensions_walk_every_feature_once(plain: None) -> None:
     dims = di.model_dimensions(_Attempting(), _Doc())
 
     assert dims == [
-        {"name": "D1@Boss-Extrude1", "value": 10.0},
-        {"name": "D1@Sketch1", "value": 60.0},
+        {"name": "D1@Boss-Extrude1", "value": 10.0, "units": "mm"},
+        {"name": "D1@Sketch1", "value": 60.0, "units": "mm"},
     ]
 
 

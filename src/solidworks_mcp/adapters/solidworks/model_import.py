@@ -15,6 +15,7 @@ import os
 from typing import Any
 
 from .com_utils import open_name
+from .document_identity import active_document, track_document
 from .import_diagnostics import compare, diagnostics, keep_indices
 from .output_files import replacing
 from .stl_mesh import read_stl
@@ -153,7 +154,7 @@ def read_back(adapter: Any, doc: Any, kind: int) -> dict[str, Any]:
     from .io import (
         _bodies_volume_mm3,
         _box_from_metres,
-        _component_names,
+        _component_count,
         _extreme_point_box,
         _sw_type_info,
     )
@@ -168,7 +169,7 @@ def read_back(adapter: Any, doc: Any, kind: int) -> dict[str, Any]:
         box = _box_from_metres(
             adapter._attempt(lambda: assembly.GetBox(0), default=None), "assembly_box"
         )
-        extra["component_count"] = len(_component_names(adapter, assembly))
+        extra["component_count"] = _component_count(adapter, assembly)
         solids, sheets = [], []
         for component in _objects(
             adapter, assembly.GetComponents(False), "IComponent2"
@@ -268,7 +269,7 @@ class SolidWorksModelImportMixin:
             from .io import _byref_int, _sw_type_info
 
             app = self.swApp
-            original = app.ActiveDoc
+            original = active_document(self)
             reference = expected
             if reference is None:
                 if original is None:
@@ -348,7 +349,7 @@ class SolidWorksModelImportMixin:
             doc, code = self._load_neutral(request["path"])
             kind = doc.GetType()
             self._attempt(lambda: _sw_type_info.flag_doc(doc, kind), default=0)
-            self.currentModel = doc
+            track_document(self, doc)
             if bodies is not None:
                 if (
                     kind != 1

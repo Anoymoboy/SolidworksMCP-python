@@ -2,6 +2,7 @@
 
 import sys
 import threading
+from contextlib import contextmanager, nullcontext
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
 
@@ -9,6 +10,7 @@ import pytest
 
 from solidworks_mcp.adapters.base import AdapterResult, AdapterResultStatus
 from solidworks_mcp.adapters.solidworks import session_restart as sr
+from solidworks_mcp.adapters.solidworks.session_owner import SessionBusyError
 
 
 def test_process_alive(monkeypatch):
@@ -104,8 +106,6 @@ def _doc(title, path, kind=1, visible=True, dirty=False):
 
 
 def test_inventory_and_reopen_order(monkeypatch):
-    from solidworks_mcp.adapters.solidworks import io
-
     monkeypatch.setattr(sr._sw_type_info, "flagged", lambda obj, _name: obj)
     docs = [
         _doc("arm.SLDASM", "C:\\w\\arm.SLDASM", 2),
@@ -114,9 +114,10 @@ def test_inventory_and_reopen_order(monkeypatch):
         _doc("arm.SLDDRW", "C:\\w\\arm.SLDDRW", 3),
         _doc("odd", "C:\\w\\odd.x", 9),
     ]
-    monkeypatch.setattr(io, "_session_documents", lambda _app: docs)
     app = SimpleNamespace(
         ActiveDoc=docs[0],
+        GetDocuments=lambda: docs,
+        GetDocumentCount=lambda: 5,
         GetProcessID=lambda: 42,
         GetExecutablePath=lambda: "C:\\SW",
     )
@@ -141,6 +142,102 @@ def test_inventory_and_reopen_order(monkeypatch):
     assert not any(r["active"] for r in sr.inventory(app)["documents"])
 
 
+@pytest.mark.parametrize("count", [1, 2])
+def test_inventory_counts_loaded_components_either_way(monkeypatch, count):
+    """A part an assembly loaded has no window; the count may leave it out."""
+    app = _app(
+        monkeypatch,
+        [
+            _doc("arm", "C:\\w\\arm.SLDASM", 2),
+            _doc("link", "C:\\w\\link.SLDPRT", visible=False),
+        ],
+        GetDocumentCount=count,
+    )
+    assert len(sr.inventory(app)["documents"]) == 2
+
+
+def test_inventory_of_an_empty_session(monkeypatch):
+    app = _app(monkeypatch, [], ActiveDoc=None, GetDocuments=lambda: None)
+    assert sr.inventory(app)["documents"] == []
+
+
+def _app(monkeypatch, docs, **changes):
+    monkeypatch.setattr(sr._sw_type_info, "flagged", lambda obj, _name: obj)
+    members = {
+        "ActiveDoc": docs[0] if docs else None,
+        "GetDocuments": lambda: tuple(docs),
+        "GetDocumentCount": lambda: len(docs),
+        "GetProcessID": lambda: 7,
+        "GetExecutablePath": lambda: "C:\\SW",
+        **changes,
+    }
+    return SimpleNamespace(**members)
+
+
+def _raises():
+    raise RuntimeError("busy")
+
+
+_ARM = "C:\\w\\arm.SLDPRT"
+
+
+@pytest.mark.parametrize(
+    ("changes", "reason"),
+    [
+        ({"ActiveDoc": _doc("edited", "C:\\w\\edited.SLDPRT", dirty=True)}, "edited"),
+        ({"ActiveDoc": _doc("Part9", "", dirty=True)}, "Part9"),
+        ({"ActiveDoc": _doc(None, None)}, "active document"),
+        ({"GetDocuments": lambda: None}, "active document"),
+        ({"GetDocuments": lambda: None, "ActiveDoc": None}, "lists 0"),
+        ({"GetDocumentCount": lambda: 2}, "counts 2"),
+        ({"GetDocumentCount": lambda: 0}, "counts 0"),
+        ({"GetDocumentCount": lambda: None}, "GetDocumentCount"),
+        ({"GetDocumentCount": _raises}, "GetDocumentCount"),
+        ({"GetDocuments": lambda: (_doc("arm", _ARM), None)}, "could not be read"),
+    ],
+)
+@pytest.mark.asyncio
+async def test_a_contradictory_inventory_stops_the_restart(
+    monkeypatch, clock, changes, reason
+):
+    adapter = Harness([])
+    adapter.swApp = app = _app(
+        monkeypatch, [_doc("arm", _ARM)], ExitApp=Mock(), **changes
+    )
+    result = await adapter.restart_solidworks()
+    assert result.is_error and "Restart refused: " in result.error
+    assert reason in result.error
+    app.ExitApp.assert_not_called()
+    sr.terminate.assert_not_called()
+    assert adapter.swApp is app and adapter.currentModel == "x"
+
+
+@pytest.mark.parametrize(
+    ("member", "value"),
+    [
+        ("GetSaveFlag", lambda: None),
+        ("GetSaveFlag", _raises),
+        ("GetPathName", lambda: None),
+        ("GetTitle", _raises),
+        ("GetType", lambda: None),
+        ("Visible", None),
+    ],
+)
+@pytest.mark.asyncio
+async def test_an_unreadable_document_stops_the_restart(
+    monkeypatch, clock, member, value
+):
+    """A save flag that could not be read used to count as saved."""
+    broken = _doc("link", "C:\\w\\link.SLDPRT")
+    setattr(broken, member, value)
+    adapter = Harness([])
+    adapter.swApp = app = _app(monkeypatch, [_doc("arm", _ARM), broken], ExitApp=Mock())
+    result = await adapter.restart_solidworks()
+    assert result.is_error and "Restart refused: " in result.error
+    assert member in result.error
+    app.ExitApp.assert_not_called()
+
+
 class Harness(sr.SolidWorksSessionRestartMixin):
     def __init__(self, documents, reattach=(True,)):
         self.swApp = SimpleNamespace(
@@ -150,6 +247,7 @@ class Harness(sr.SolidWorksSessionRestartMixin):
         )
         self.currentModel = self.currentSketch = self.currentSketchManager = "x"
         self._reattach_thread_id = None
+        self._exclusive_session = nullcontext
         self._reset_sketch_entity_registry = Mock()
         self.is_connected = Mock(return_value=True)
         self.documents = documents
@@ -256,6 +354,46 @@ async def test_refusals(monkeypatch, clock):
     )
     assert crowded.data == {"other_instances": [8, 12]}
     adapter.swApp.ExitApp.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_the_session_is_held_until_solidworks_is_gone(monkeypatch, clock):
+    """Another client cannot open a document that the restart never saw."""
+    _inventory(monkeypatch, [])
+    adapter = Harness([])
+    held = []
+
+    @contextmanager
+    def session():
+        held.append("held")
+        try:
+            yield
+        finally:
+            held.append("free")
+
+    adapter._exclusive_session = session
+    alive = iter([True, False])
+    monkeypatch.setattr(
+        sr, "process_alive", lambda _pid: held.append("alive?") or next(alive)
+    )
+    monkeypatch.setattr(sr, "launch", lambda _exe: held.append("started"))
+    assert (await adapter.restart_solidworks()).is_success
+    assert held == ["held", "alive?", "alive?", "free", "started"]
+
+
+@pytest.mark.asyncio
+async def test_a_restart_waits_for_the_other_client(clock):
+    adapter = Harness([])
+    app = adapter.swApp
+
+    def busy():
+        raise SessionBusyError("another client is using SolidWorks.")
+
+    adapter._exclusive_session = busy
+    result = await adapter.restart_solidworks()
+    assert "SolidWorks session busy" in result.error
+    assert result.metadata == {"session_busy": True}
+    app.ExitApp.assert_not_called()
 
 
 @pytest.mark.asyncio

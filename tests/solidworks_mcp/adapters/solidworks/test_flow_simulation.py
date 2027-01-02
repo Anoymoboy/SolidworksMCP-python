@@ -655,7 +655,12 @@ async def test_run_and_read(doc: _Doc) -> None:
         ],
     }
     assert doc.calls[-2:] == ["save", ("rebuild", (True, True, False, True, False))]
-    assert read.data == {"project": "Pipe", "goals": ran.data["goals"]}
+    assert read.data == {
+        "project": "Pipe",
+        "goals": ran.data["goals"],
+        "geometry_since_solve": "unknown",  # this fake part cannot be measured
+        "freshness_note": read.data["freshness_note"],
+    }
     assert project.Name == "Pipe"
 
 
@@ -717,7 +722,10 @@ async def test_get_flow_field(doc: _Doc, monkeypatch: pytest.MonkeyPatch) -> Non
         "result_file": "1.fld",
         "quantities": {},
         "points": [],
+        "geometry_since_solve": "unknown",
+        "freshness_note": read.data["freshness_note"],
     }
+    assert "not solved in this session" in read.data["freshness_note"]
     assert sent == [
         (PATH, "2025", {"quantities": ["velocity"], "points_mm": [[0.0, 150.0, 0.0]]})
     ]
@@ -752,3 +760,58 @@ async def test_an_inlet_temperature_is_set_and_read_back(doc: _Doc) -> None:
     assert refused.error == "Flow Simulation refused 300.0 K."
     assert "not outlets" in outlet.error
     assert "temperature_k" not in plain.data
+
+
+# ---- are the results still of this model? ---------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_flow_results_of_the_old_geometry_are_not_returned(
+    doc: _Doc, monkeypatch: pytest.MonkeyPatch, tmp_path: Any
+) -> None:
+    from solidworks_mcp.adapters.solidworks import flow_field, flow_plot
+    from solidworks_mcp.adapters.solidworks import simulation_geometry as geo
+
+    class _Plotting(_Adapter, flow_plot.SolidWorksFlowPlotMixin):
+        pass
+
+    asked: list[Any] = []
+    monkeypatch.setattr(flow_field, "run_child", lambda *a: asked.append(a) or {})
+    size = [1e-6]
+    monkeypatch.setattr(
+        geo,
+        "geometry_mark",
+        lambda adapter: {
+            "part": {"volume_mm3": size[0]},
+            "items": {
+                "": {"place": [], "bodies": [[0.1, 0, 0, size[0], 1, 1, *[1] * 6]]}
+            },
+        },
+    )
+    adapter = _Plotting()
+    adapter.currentModel.Extension = SimpleNamespace(NeedsRebuild2=0)
+    await _pipe(adapter, doc)
+    await adapter.run_flow_project("Pipe")
+    fresh = await adapter.get_flow_results("Pipe")
+    await adapter.add_flow_goal([[2, 0, 1]], "static_pressure")
+    edited = await adapter.get_flow_results("Pipe")
+
+    size[0] = 2e-6
+    picture = tmp_path / "flow.png"
+    stale = [
+        await adapter.get_flow_results("Pipe"),
+        await adapter.get_flow_field(["Velocity"], None, "Pipe"),
+        await adapter.export_flow_plot(
+            "velocity", "xy", 0.0, [0, 10, 0, 10], str(picture), project="Pipe"
+        ),
+    ]
+    await adapter.run_flow_project("Pipe")
+    again = await adapter.get_flow_results("Pipe")
+
+    assert fresh.data["geometry_since_solve"] == "unchanged"
+    assert "add_flow_goal changed the setup" in edited.data["freshness_note"]
+    for refused in stale:
+        assert "Flow project 'Pipe' results are out of date" in refused.error
+        assert "Call run_flow_project" in refused.error
+    assert asked == [] and not picture.exists()
+    assert again.data["geometry_since_solve"] == "unchanged"

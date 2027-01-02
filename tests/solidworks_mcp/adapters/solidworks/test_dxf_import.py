@@ -115,6 +115,9 @@ class _Doc:
 
     def SaveAs(self, path: str) -> bool:  # noqa: N802
         self.saved.append(path)
+        if self.saves:
+            with open(path, "wb") as out:
+                out.write(b"part")
         return self.saves
 
 
@@ -305,6 +308,21 @@ async def test_an_empty_new_part_is_replaced_and_keeps_its_name(
     assert made.data["title"] == "Bracket"
     assert adapter.swApp.closed == ["Bracket"]
     assert adapter.currentModel is adapter.swApp.doc
+
+
+@pytest.mark.asyncio
+async def test_the_import_is_active_after_the_empty_part_is_closed(
+    dxf: dict[str, Any],
+) -> None:
+    """Closing the empty part activates whatever was open before it (live)."""
+    adapter = _Adapter()
+    adapter.currentModel = _NewPart()
+    app, activated = adapter.swApp, []
+    app.CloseDoc = lambda title: activated.append("the part open before")  # type: ignore[method-assign]
+    app.ActivateDoc3 = lambda title, *rest: activated.append(title)  # type: ignore[attr-defined]
+
+    assert (await adapter.import_dxf(dxf["path"])).is_success
+    assert activated == ["the part open before", "Bracket"]
 
 
 def test_only_an_empty_unsaved_part_counts() -> None:

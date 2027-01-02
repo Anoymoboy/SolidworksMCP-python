@@ -2805,8 +2805,7 @@ def _rename_feature_impl(
     Raises:
         Exception: Propagated through ``_handle_com_operation``.
     """
-    # Resync from ActiveDoc: the user may have switched documents in the
-    # SolidWorks UI since the last tool call (issue #91).
+    # The user may have opened the document in the SolidWorks UI (issue #91).
     sync = getattr(adapter, "_sync_current_model_from_active", None)
     if callable(sync):
         adapter._attempt(sync, default=None)

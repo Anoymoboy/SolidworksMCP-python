@@ -785,9 +785,11 @@ async def register_export_tools(
         """Export the active document to STL, like File > Save As with the STL type.
 
         Needs: an active part or assembly. Changes: writes or replaces one .stl
-        file and restores the export settings. Defaults to fine binary output in mm.
+        file, also for an assembly, and restores the export settings. Defaults to
+        fine binary output in mm.
         Custom quality requires both tolerances. Smaller values refine curved faces.
-        Returns triangle count and enclosed volume under export. When mass properties
+        Returns triangle count, enclosed volume, size and `min_mm`/`max_mm` under
+        export; SolidWorks may shift a mesh into positive space. When mass properties
         are available, compares the mesh with the model. A failed volume check
         leaves the file in place.
 
@@ -1035,7 +1037,8 @@ async def register_export_tools(
         and the rest go on. At most 100 files per call. Changes: writes one file
         per exported source, replacing one from an earlier export. Returns: `data`
         with `exported` (each file's `target_file` and `size_bytes`), `skipped`,
-        `failed`, `renamed` and `counts`.
+        `failed`, `renamed` and `counts`; `warnings` for a file that could not
+        be closed again.
 
         Args:
             input_data: The batch. `source_directory`, `output_directory` and
@@ -1071,6 +1074,10 @@ async def register_export_tools(
                 f"Exported {counts.get('exported', 0)} of {counts.get('matched', 0)} "
                 f"file(s) to {(result.data or {}).get('format')}; "
                 f"{counts.get('skipped', 0)} skipped, {counts.get('failed', 0)} failed"
+                + "".join(
+                    f". Note: {text}"
+                    for text in (result.data or {}).get("warnings", ())
+                )
             ),
             "data": result.data,
             "execution_time": result.execution_time,
@@ -1128,8 +1135,9 @@ async def register_export_tools(
         where STL has neither. The reply reads the package back so you can
         check the size before printing. Needs: an open, active part or
         assembly. Changes: writes the file. Returns: `data` with `file_path`,
-        `file_size_bytes`, `unit`, `objects`, `vertices`, `triangles` and
-        `bounding_box_mm`.
+        `file_size_bytes`, `unit`, `objects` (definitions), `instances` (meshes
+        placed, repeats included) and, for the whole build, `vertices`,
+        `triangles`, `bounding_box_mm`, `min_mm` and `max_mm`.
 
         Args:
             input_data: `file_path` ending in .3mf is required.

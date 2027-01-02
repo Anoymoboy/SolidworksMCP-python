@@ -8,9 +8,12 @@ import asyncio
 import os
 import platform
 import re
+import shutil
+import tempfile
 import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from datetime import datetime
 from types import SimpleNamespace
 from typing import Any, TypeVar
@@ -113,13 +116,29 @@ from .solidworks.app_preferences import AppPreferencesMixin
 from .solidworks.com_utils import open_name
 from .solidworks.dialog_watch import DialogWatch, note_closed_dialog
 from .solidworks.dialog_watch import timeout_seconds as dialog_timeout_seconds
+from .solidworks.document_identity import (
+    CONFLICT,
+    INDEPENDENT_OPERATIONS,
+    DocumentConflictError,
+    active_document,
+    refuse_conflict,
+    remember_name,
+)
 from .solidworks.features import _null_callout, _select_feature_by_name
 from .solidworks.io import _byref_int
 from .solidworks.output_files import (
     checked_extension,
     has_content,
+    refuse_save_error,
     replacing,
     save_error,
+)
+from .solidworks.session_owner import (
+    Process,
+    SessionBusyError,
+    busy_result,
+    exclusive,
+    identify,
 )
 from .solidworks.session_restart import solidworks_running as _solidworks_running
 
@@ -241,6 +260,7 @@ _DOCUMENT_OPERATIONS = frozenset(
     {
         "activate_document",
         "close_model",
+        "close_converted_source",
         "create_assembly",
         "create_drawing",
         "create_part",
@@ -518,9 +538,7 @@ class _ComSessionCoordinator:
         )
         if revision is None:
             return False
-        adapter._attempt(
-            lambda: self.set_automation_preferences(app, interactive=False)
-        )
+        adapter._attempt(lambda: self.prepare(app))
         adapter.swApp = app
         return True
 
@@ -595,6 +613,20 @@ class _ComSessionCoordinator:
             app.SetUserPreferenceToggle(520, False)
             app.SetUserPreferenceToggle(642, False)
 
+    def prepare(self, app: Any, visible: bool | None = None) -> None:
+        """Set the automation preferences, unless another client is at work.
+
+        These are COM calls too. A client that has the session set the same
+        preferences when it connected, so there is nothing to wait for.
+        """
+        try:
+            with self._adapter._exclusive_session(wait=0, app=app):
+                if visible is not None:
+                    app.Visible = visible
+                self.set_automation_preferences(app, interactive=False)
+        except SessionBusyError as exc:
+            logger.info("Connected without setting the preferences: {}", exc)
+
     async def connect(self) -> None:
         """Orchestrate the full SolidWorks connection sequence.
 
@@ -621,11 +653,10 @@ class _ComSessionCoordinator:
                 lambda: sw_type_info.flag_methods(app, "ISldWorks"), default=0
             )
             await self.wait_for_server_ready(app)
-            app.Visible = not _headless_requested()
-            self.set_automation_preferences(app, interactive=False)
+            self.prepare(app, visible=not _headless_requested())
             self._adapter._reattach_thread_id = None
         except Exception as exc:
-            self._adapter.swApp = None
+            self._adapter.swApp = self._adapter._known_session = None
             self._adapter._reattach_thread_id = threading.get_ident()
             self.uninitialize_com_apartment()
             raise SolidWorksMCPError(f"Failed to connect to SolidWorks: {exc}") from exc
@@ -653,7 +684,7 @@ class _ComSessionCoordinator:
             self._adapter.currentSketch = None
             self._adapter.currentSketchManager = None
             self._adapter._reset_sketch_entity_registry()
-            self._adapter.swApp = None
+            self._adapter.swApp = self._adapter._known_session = None
             self._adapter._reattach_thread_id = None
         finally:
             self.uninitialize_com_apartment()
@@ -1125,9 +1156,7 @@ class _DocumentRoutingService:
     """Resolve document identity and select the export-target document.
 
     Provides two helpers that isolate the policy for identifying which COM
-    document object to use during export operations.  The service prefers the
-    SolidWorks ``ActiveDoc`` when it matches the adapter\'s current model, and
-    falls back gracefully when path or title data is unavailable.
+    document object to use during export operations.
 
     Attributes:
         _adapter: Back-reference to the owning ``PyWin32Adapter`` instance.
@@ -1180,43 +1209,18 @@ class _DocumentRoutingService:
         return normalized_path, title_value or None
 
     def resolve_export_target_doc(self) -> Any:
-        """Resolve the safest document to use for export operations.
+        """The active document, checked to be the session's (``active_document``).
 
-        Policy (in order):
-
-        1. If ``adapter.currentModel`` is ``None``, use ``swApp.ActiveDoc``.
-        2. If ``swApp.ActiveDoc`` is ``None``, use ``adapter.currentModel``.
-        3. If both have path strings and the paths match, prefer
-           ``swApp.ActiveDoc`` (it may have a more up-to-date state).
-        4. If both have title strings that match, prefer ``swApp.ActiveDoc``.
-        5. Otherwise fall back to ``adapter.currentModel``.
+        ``ActiveDoc`` is more reliably typed than the handle ``OpenDoc6`` gave.
 
         Returns:
             Any: The SolidWorks ``IModelDoc2`` COM object to use for export,
             or ``None`` when neither ``swApp`` nor ``currentModel`` is set.
+
+        Raises:
+            DocumentConflictError: Another document is active.
         """
-        active_doc = (
-            getattr(self._adapter.swApp, "ActiveDoc", None)
-            if self._adapter.swApp
-            else None
-        )
-        if self._adapter.currentModel is None:
-            return active_doc
-        if active_doc is None:
-            return self._adapter.currentModel
-
-        current_path, current_title = self.document_identity(self._adapter.currentModel)
-        active_path, active_title = self.document_identity(active_doc)
-
-        if current_path and active_path:
-            return (
-                active_doc
-                if current_path == active_path
-                else self._adapter.currentModel
-            )
-        if current_title and active_title and current_title == active_title:
-            return active_doc
-        return self._adapter.currentModel
+        return active_document(self._adapter)
 
 
 #: Members the ``list_features`` tree walk actually reads on each feature
@@ -2133,6 +2137,14 @@ class PyWin32Adapter(
         # offset for polygon seeds.
         self._sketch_entity_centers: dict[str, tuple[float, float]] = {}
         self._sketch_entity_counter = 0
+        # Depth of nested _handle_com_operation calls, and the tracked
+        # document's last known name (see solidworks/document_identity.py).
+        self._operation_depth = 0
+        # The process of an app object (it cannot change), and the one this
+        # client has to itself now (see solidworks/session_owner.py).
+        self._known_session: tuple[Any, Process] | None = None
+        self._held_session: Process | None = None
+        self._tracked_name: Any = None
         self._com_initialized = False
         # Thread that initialised the COM apartment (see _handle_com_operation).
         self._com_thread_id: int | None = None
@@ -2339,6 +2351,15 @@ class PyWin32Adapter(
         Wraps COM operations with comprehensive error handling, performance metrics, and
         standardized result formatting. All SolidWorks COM calls should use this.
 
+        An operation that works on the session's document is refused, before it
+        starts, while another document is active in SolidWorks (see
+        ``solidworks/document_identity.py``). Operations called from inside one
+        are not checked again: some activate a second document for a while.
+
+        The whole operation, with the pause after it, has the SolidWorks process
+        to itself: another client's call waits, or is refused without having
+        done anything (see ``solidworks/session_owner.py``).
+
         Args:
             operation_name (str): The operation name value.
             operation_func (Callable[[], T]): The operation func value.
@@ -2380,10 +2401,82 @@ class PyWin32Adapter(
                 error="Not connected to SolidWorks",
                 execution_time=0.0,
             )
+        if self._operation_depth:
+            return self._run_com_operation(
+                operation_name, operation_func, *operation_args, **operation_kwargs
+            )
+        try:
+            with self._exclusive_session():
+                return self._run_com_operation(
+                    operation_name, operation_func, *operation_args, **operation_kwargs
+                )
+        except SessionBusyError as e:
+            logger.warning("Operation {} refused: {}", operation_name, e)
+            return busy_result(operation_name, e)
+
+    def _session_owner(self, app: Any = None) -> Process | None:
+        """The process of ``app`` (default ``swApp``); None when not connected.
+
+        Raises:
+            SessionBusyError: SolidWorks did not say, or it cannot be read.
+        """
+        app = self.swApp if app is None else app
+        if app is None:
+            return None
+        if self._known_session is None or self._known_session[0] is not app:
+            owner = identify(self._get_attr_or_call(app, "GetProcessID"))
+            self._known_session = (app, owner)
+        return self._known_session[1]
+
+    @contextmanager
+    def _exclusive_session(
+        self, wait: float | None = None, app: Any = None
+    ) -> Iterator[None]:
+        """Have the SolidWorks process to this client alone for a while.
+
+        ``_held_session`` names it meanwhile; what ends solvers and closes
+        dialogs acts on that process only. A SolidWorks that stopped has no
+        session to hold: the call goes on, finds that out and recovers.
+
+        Raises:
+            SessionBusyError: Another client has it, or it is unknown which
+                process it is.
+        """
+        try:
+            owner = self._session_owner(app)
+        except pywintypes.com_error as exc:
+            if _com_hresult(exc) not in _DISCONNECT_HRESULTS:
+                raise SessionBusyError(
+                    f"SolidWorks did not say which process it is ({exc})."
+                ) from exc
+            owner = None
+        if owner is None:
+            yield
+            return
+        with exclusive(owner, wait):
+            before, self._held_session = self._held_session, owner
+            try:
+                yield
+            finally:
+                self._held_session = before
+
+    def _run_com_operation(
+        self,
+        operation_name: str,
+        operation_func: Callable[..., T],
+        *operation_args: Any,
+        **operation_kwargs: Any,
+    ) -> AdapterResult[T]:
+        """Run an operation; the session is held (see ``_handle_com_operation``)."""
         start_time = time.time()
         watch = self._dialog_watch()
+        outermost = self._operation_depth == 0
+        tracked = self.currentModel
+        self._operation_depth += 1
 
         try:
+            if outermost and operation_name not in INDEPENDENT_OPERATIONS:
+                refuse_conflict(self)
             result = self._call_watched(
                 watch, operation_func, *operation_args, **operation_kwargs
             )
@@ -2397,6 +2490,23 @@ class PyWin32Adapter(
                 data=result,
                 execution_time=execution_time,
                 metadata={"dialogs": note} if note else None,
+            )
+        except DocumentConflictError as e:
+            execution_time = time.time() - start_time
+            error = f"Error in {operation_name}: {e}"
+            if self._solidworks_gone():
+                # Not a conflict: there is no SolidWorks to have one with.
+                return AdapterResult(
+                    status=AdapterResultStatus.ERROR,
+                    error=f"{error} {self._recover_from_disconnect()}",
+                    execution_time=execution_time,
+                )
+            logger.warning("Operation {} refused: {}", operation_name, e)
+            return AdapterResult(
+                status=AdapterResultStatus.ERROR,
+                error=error,
+                execution_time=execution_time,
+                metadata={CONFLICT: e.details},
             )
         except pywintypes.com_error as e:
             execution_time = time.time() - start_time
@@ -2439,27 +2549,37 @@ class PyWin32Adapter(
                 execution_time=execution_time,
             )
         finally:
+            self._operation_depth -= 1
+            if outermost and (
+                self.currentModel is not tracked or operation_name == "save_file"
+            ):
+                remember_name(self)
             # After the timing above, so execution_time stays the call itself.
             _settle_after(operation_name)
 
     def _dialog_watch(self) -> DialogWatch | None:
-        """A watch for dialogs this call opens, or None (turned off, or nested)."""
-        if getattr(self, "_watching_dialogs", False):
+        """A watch for dialogs this call opens, or None.
+
+        None when it is turned off, when a watch runs already, and when this
+        client does not hold the session: a dialog could then be anyone's.
+        """
+        owner = self._held_session
+        if owner is None or getattr(self, "_watching_dialogs", False):
             return None
         timeout = dialog_timeout_seconds()
-        return DialogWatch(timeout) if timeout > 0 else None
+        return DialogWatch(timeout, owner) if timeout > 0 else None
 
     @staticmethod
     def _dialog_report(watch: DialogWatch | None, operation_name: str) -> str:
-        """The sentence on dialogs closed during the call ('' if none).
+        """What the watch says about the call's dialogs ('' if nothing).
 
-        A closed question is also kept for the tool's reply: a tool that makes
+        A question, closed or left, is also kept for the tool's reply: a tool that makes
         several calls, or that passes on only ``data``, would drop it.
         """
         if watch is None:
             return ""
         note = watch.report(operation_name)
-        if any(not dialog.is_notice for dialog, _ in watch.closed):
+        if watch.left or any(not dialog.is_notice for dialog, _ in watch.closed):
             note_closed_dialog(note)
         return note
 
@@ -2767,12 +2887,7 @@ class PyWin32Adapter(
         return self._document_routing.document_identity(document)
 
     def _resolve_export_target_doc(self) -> Any:
-        """Choose the document that export operations should target.
-
-        Prefer the adapter's tracked model. Use ``ActiveDoc`` only when it is the same
-        document, which preserves the typed COM surface without exporting a different
-        SolidWorks window that happens to be active.
-        """
+        """The document an export writes: the active one, refused if not the session's."""
         return self._document_routing.resolve_export_target_doc()
 
     async def export_image(self, payload: dict) -> AdapterResult[dict]:
@@ -2851,6 +2966,8 @@ class PyWin32Adapter(
                         target_name, False, 0, _byref_int()
                     )
                 )
+            # The picture is of the window in front, not of target_doc.
+            active_document(self)
 
             # Ensure SolidWorks window is focused so the viewport is rendered.
             # Required for both view changes and bitmap capture.
@@ -2869,6 +2986,8 @@ class PyWin32Adapter(
             # An earlier file is moved aside, so SolidWorks never shows the
             # "already exists — replace?" confirmation dialog, and put back
             # when no picture is written.
+            seen = "No picture was kept; the view may have changed"
+            active_document(self, seen)
             with replacing(resolved) as replaced:
                 # SaveBMP at the requested size; SaveAs3 (window size) otherwise.
                 saved = self._save_screenshot_sized(target_doc, resolved, width, height)
@@ -2880,6 +2999,12 @@ class PyWin32Adapter(
                     raise RuntimeError(
                         f"All screenshot methods produced no output for {resolved}"
                     )
+                try:
+                    active_document(self, seen)
+                except DocumentConflictError:
+                    # It may show the other document; an earlier file comes back.
+                    _os.remove(resolved)
+                    raise
 
             # Report the size actually written, not the one asked for: the
             # SaveAs3 fallback ignores width/height.
@@ -2895,99 +3020,54 @@ class PyWin32Adapter(
 
         return self._handle_com_operation("export_image", _screenshot_operation)
 
-    def _prepare_stl_export_data(self) -> Any | None:
-        """Prepare ISTLExportData for STL export with merged bodies option.
+    def _save_export(self, doc: Any, path: str, *, selected_only: bool) -> Any:
+        """``SaveAs3`` in the format of ``path``'s extension; its error bits.
 
-        Attempts to get and configure STL export settings from swApp.
-        Returns None if swApp is unavailable or if COM operation fails.
-
-        Returns:
-            ISTLExportData object or None if unavailable/failed.
+        Options: 1 is silent, 2 a copy (``swSaveAsOptions_e``). A selection is
+        exported with 2 alone, the option that route was measured with.
         """
-        if self.swApp is None:
-            return None
+        return doc.SaveAs3(path, 0, 2 if selected_only else 3)
 
-        try:
-            # swExportDataFileType_e.swExportSTL = 2
-            stl_data = self.swApp.GetExportFileData(2)
-            if stl_data is None:
-                return None
+    def _save_stl(
+        self,
+        doc: Any,
+        resolved_path: str,
+        stl_options: dict[str, Any] | None,
+        *,
+        selected_only: bool,
+    ) -> None:
+        """Write one STL file, in a folder of its own first.
 
-            # Configure for merged single-file export (best for assemblies)
-            self._attempt(lambda: setattr(stl_data, "Merge", True))
-            # swExportBodiesAs = 0 → swExportAsOneFile
-            self._attempt(lambda: setattr(stl_data, "ExportBodiesAs", 0))
-
-            return stl_data
-        except Exception:
-            return None
-
-    def _save_stl_with_extension(
-        self, ext: Any, stl_data: Any | None, resolved_path: str
-    ) -> bool:
-        """Attempt STL export using Extension.SaveAs2 with optional ISTLExportData.
-
-        Tries SaveAs2 with stl_data first (enables body merging); falls back to
-        SaveAs2(None) if type mismatch occurs (late-bound IDispatch can't marshal
-        ISTLExportData* through IDispatch::Invoke).
-
-        Args:
-            ext: Extension object from target document
-            stl_data: Optional ISTLExportData configuration
-            resolved_path: Full path where to save STL file
-
-        Returns:
-            True if file was created, False otherwise.
-        """
-        try:
-            # Try with stl_data first
-            try:
-                # swSaveAsVersion_e.swSaveAsCurrentVersion = 0
-                # swSaveAsOptions_e.swSaveAsOptions_Silent = 2
-                ext.SaveAs2(resolved_path, 0, 2, stl_data, None, "")
-            except Exception:
-                # Fallback: try without stl_data (type mismatch on IDispatch)
-                ext.SaveAs2(resolved_path, 0, 2, None, None, "")
-
-            return has_content(resolved_path)
-        except Exception as exc:
-            logger.warning(
-                "[pywin32.export_file] Extension.SaveAs2 failed: {}",
-                str(exc),
-            )
-            return False
-
-    def _save_stl_with_fallback(self, target_doc: Any, resolved_path: str) -> None:
-        """Fallback STL export using SaveAs3 if SaveAs2 didn't create file.
-
-        Args:
-            target_doc: SolidWorks model document
-            resolved_path: Full path to save file to
+        SolidWorks splits an assembly into ``<name> - <component>.STL`` files
+        unless a preference says otherwise (COM pitfall #151). Should it split
+        one all the same, the parts go with the folder and never land among the
+        user's files.
 
         Raises:
-            Exception: If both SaveAs2 and SaveAs3 fail to produce file.
+            RuntimeError: Anything but the one file was written, or an STL
+                preference could not be set or put back.
         """
-        logger.warning(
-            "[pywin32.export_file] SaveAs2 did not produce {}, falling back to SaveAs3",
-            resolved_path,
-        )
-        try:
-            target_doc.SaveAs3(
-                resolved_path,
-                0,  # swSaveAsCurrentVersion
-                2,  # swSaveAsOptions_Silent
-            )
-        except Exception as exc:
-            logger.warning(
-                "[pywin32.export_file] SaveAs3 also failed: {}",
-                str(exc),
-            )
+        from .solidworks import stl_preferences
 
-        if not has_content(resolved_path):
-            raise Exception(
-                f"STL export failed for {resolved_path} "
-                "(tried Extension.SaveAs2 and SaveAs3)"
-            )
+        name = os.path.basename(resolved_path)
+        with tempfile.TemporaryDirectory(
+            prefix="solidworks_mcp_stl_", ignore_cleanup_errors=True
+        ) as folder:
+            with stl_preferences.temporary(self.swApp, stl_options):
+                answer = self._save_export(
+                    doc, os.path.join(folder, name), selected_only=selected_only
+                )
+            found = sorted(os.listdir(folder))
+            if [n.casefold() for n in found] != [name.casefold()] or not has_content(
+                os.path.join(folder, found[0])
+            ):
+                raise RuntimeError(
+                    f"STL export failed for {resolved_path}: SolidWorks wrote "
+                    f"{', '.join(found) or 'nothing'} instead of one file with a "
+                    f"mesh in it (SaveAs3 {save_error(answer)})."
+                )
+            refuse_save_error(answer, resolved_path)
+            shutil.move(os.path.join(folder, found[0]), resolved_path)
 
     async def export_file(
         self,
@@ -3063,14 +3143,9 @@ class PyWin32Adapter(
                 raise Exception(f"Unsupported export format: {format_type}")
 
             resolved_path = checked_export_path(file_path, format_lower)
+            # Everything below works on this one dispatch.
+            target_doc = self._resolve_export_target_doc()
             os.makedirs(os.path.dirname(resolved_path), exist_ok=True)
-
-            # Prefer swApp.ActiveDoc — more reliably typed than the late-bound
-            # IDispatch reference stored in self.currentModel after OpenDoc6.
-            # Use getattr so tests can pass a SimpleNamespace without ActiveDoc.
-            target_doc = (
-                getattr(self.swApp, "ActiveDoc", None) if self.swApp else None
-            ) or self.currentModel
 
             if format_lower in MODEL_FORMATS:
                 if self._get_attr_or_call(target_doc, "GetType") == 3:
@@ -3098,36 +3173,19 @@ class PyWin32Adapter(
             target_doc: Any, format_lower: str, resolved_path: str
         ) -> dict[str, float] | None:
             """Write the file; nothing is at ``resolved_path`` when this starts."""
-            # ----------------------------------------------------------------
-            # STL export: use Extension.SaveAs2 + ISTLExportData
-            # for both parts AND assemblies.  SaveAs3 with format=2 works for
-            # parts but is unreliable for assemblies (only exports first body).
-            # ----------------------------------------------------------------
             if format_lower == "stl":
                 # For assemblies, resolve lightweight components first so all
                 # geometry is available for the mesh export.
                 self._attempt(lambda: target_doc.ResolveAllLightweightComponents(True))  # type: ignore[union-attr]
 
-                ext = getattr(target_doc, "Extension", None)
-                if ext is None:
-                    raise RuntimeError("No Extension object available for STL export")
-
-                from contextlib import nullcontext
                 from pathlib import Path
 
                 from .solidworks import stl_mesh, stl_preferences
 
                 path = Path(resolved_path)
-                preferences = (
-                    stl_preferences.temporary(self.swApp, stl_options)
-                    if stl_options is not None
-                    else nullcontext()
+                self._save_stl(
+                    target_doc, resolved_path, stl_options, selected_only=selected_only
                 )
-                with preferences:
-                    stl_data = self._prepare_stl_export_data()
-                    if not self._save_stl_with_extension(ext, stl_data, resolved_path):
-                        self._save_stl_with_fallback(target_doc, resolved_path)
-
                 if stl_options is not None:
                     volume = stl_preferences.model_volume(self, target_doc)
                     return stl_mesh.measure(path, stl_options["units"], volume)
@@ -3140,23 +3198,19 @@ class PyWin32Adapter(
             # SolidWorks infers the export format from the file extension, so
             # we must NOT pass the format-enum value as the Version argument.
             # ----------------------------------------------------------------
-            logger.debug(
-                "[pywin32.export_file] SaveAs3 {} (version=0, options=Silent)",
-                resolved_path,
-            )
-            success = target_doc.SaveAs3(  # type: ignore[union-attr]
-                resolved_path,
-                0,  # swSaveAsCurrentVersion — format inferred from file extension
-                2,  # swSaveAsOptions_Silent
+            logger.debug("[pywin32.export_file] SaveAs3 {} (version=0)", resolved_path)
+            success = self._save_export(
+                target_doc, resolved_path, selected_only=selected_only
             )
 
-            # The return value proves nothing either way (0 with a file and
-            # True without one have both been seen); the file does.
+            # 0 and a bool prove nothing either way (0 with a file and True
+            # without one have both been seen); the file does. Error bits do.
             if not has_content(resolved_path):
                 raise Exception(
                     f"SolidWorks wrote no file to {resolved_path} "
                     f"(SaveAs3 {save_error(success)})"
                 )
+            refuse_save_error(success, resolved_path)
 
             return None
 
@@ -3167,16 +3221,20 @@ class PyWin32Adapter(
             result.metadata = {**(result.metadata or {}), "replaced_existing": True}
         return result
 
-    def _get_document_type(self) -> str:
+    def _get_document_type(self, document: Any = None) -> str:
         """Helper method to get document type.
+
+        Args:
+            document: The document to read; the tracked one by default.
 
         Returns:
             str: The resulting text value.
         """
-        if not self.currentModel:
+        document = document or self.currentModel
+        if not document:
             return "Unknown"
 
-        doc_type = self._get_attr_or_call(self.currentModel, "GetType")
+        doc_type = self._get_attr_or_call(document, "GetType")
         type_map = {1: "Part", 2: "Assembly", 3: "Drawing"}
         return type_map.get(doc_type, "Unknown")
 

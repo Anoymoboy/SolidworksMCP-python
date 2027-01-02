@@ -123,6 +123,85 @@ fixes that touch SolidWorks were tried in SolidWorks 2025 SP5.
   scripts closed every open document without saving, also your own. The tests
   now close only what they opened; the scripts leave unsaved work open.
 
+- Exports and conversions:
+
+  - `export_stl` failed for an assembly and left one STL per component beside
+    the target. It now writes one file with all components, and so do
+    `convert_file_format` and `batch_export`. The STL preferences are put back, also
+    after a failed save. The reply has the mesh's `bounding_box_mm`, `min_mm` and
+    `max_mm`: SolidWorks may move a mesh into positive space.
+  - `export_3mf` read each mesh in the file once, at the origin. It now applies the
+    file's transforms and counts repeated parts, so the numbers are those of the
+    whole assembly; `instances`, `min_mm` and `max_mm` are new. A file with an unknown
+    unit, bad coordinates or triangles, or geometry it cannot read is an error.
+  - `convert_file_format` and `batch_export` closed whatever document was active
+    after the export, which could be your own. They now close only the file they
+    opened, and go back to your document also when the export fails. What could
+    not be closed or made active again is reported (`warnings`). A file that
+    somebody changed meanwhile stays open.
+  - An export that SolidWorks reports an error for no longer replaces the
+    earlier file, even if something was written.
+  - Whole-document exports now ask SolidWorks to save silently.
+
+- Two clients on one SolidWorks no longer get in each other's way:
+
+  - One call at a time runs in a SolidWorks process. A call of a second client
+    waits up to 30 s, then does nothing and returns the new error type
+    `session_busy`. `restart_solidworks` also waits for the other client.
+  - The stuck-solver watch ended any `STAR.exe` that started during a solve, and
+    every running one when its first look failed. It now ends only a solver
+    started by the SolidWorks that runs the study.
+  - The dialog watch closed every new dialog in any SolidWorks after 15 s, also
+    "Overwrite existing file?". The server now answers no question. It closes two
+    messages that have only an OK button: Simulation's "Mesh information is not
+    current" and its notice of a failed solve. At any other dialog the call, and
+    the server with it, waits until a person answers. The log names the dialog
+    after `SOLIDWORKS_MCP_DIALOG_TIMEOUT_SECONDS` and the result names it
+    afterwards.
+
+- Tools no longer mix two documents after a switch in the SolidWorks window. A
+  save could go to one part and the export after it to another. When the
+  document the session works on is not the active one, a tool now does nothing
+  and returns the new error type `document_conflict`, which names both;
+  `activate_document` picks one. `get_model_info` describes the active document
+  and reports the conflict, but no longer switches the session to it. An open
+  sketch and its entity ids no longer carry over to another document.
+
+- An answer SolidWorks did not give no longer counts as a good one:
+
+  - `verify_model` counted components and mates it could not read as 0; they
+    are now unmeasured, and the verdict is `inconclusive`. `list_components`
+    and `verify_configuration_poses` report an error instead of an empty list.
+  - `check_interference` took a missing or negative count for "nothing
+    overlaps", and skipped an option SolidWorks refused. Both are errors now
+    (`not_measured`), and `not_described` counts clashes without details.
+  - `validate_drawing_completeness` let a 30 degree angle stand for a missing
+    30 mm length. It compares values in the same units only.
+  - `get_study_results` and `probe_study_results` returned a study's old
+    results after the geometry changed. They are refused now with the new error
+    type `results_outdated`, also for a flow project. `geometry_since_solve`
+    says `unchanged` only when the geometry was compared; otherwise it says
+    `unknown`, and the message tells why. `list_studies` has it too.
+
+- `import_dxf` leaves the imported part active. When it replaced an empty part
+  while another document was open, that other document became active.
+
+- Work is no longer lost to a save, close or restart that went wrong:
+
+  - `save_body_as_part` reports a SolidWorks error or an empty file and keeps
+    the earlier part. Half a file used to count as success. Every other export
+    and import that writes a file refuses an empty one too.
+  - `save_file` and `close_model` with `save` no longer take a changed file as
+    proof when SolidWorks gave an error or still has unsaved changes; the
+    document stays open.
+  - `close_model` checks that the document closed. When an add-in's question
+    keeps it open, or that cannot be found out, the error type is
+    `document_still_open`.
+  - Saving over a file that is open in SolidWorks closes that document only
+    when SolidWorks says it has no unsaved changes.
+  - `restart_solidworks` refuses when a document cannot be read, or when the
+    list, the count and the active document do not agree.
+
 - A part and an assembly with the same name are told apart. With file
   extensions hidden SolidWorks titles both alike, so `activate_document`,
   `close_model`, `open_model`, `export_image` and the sub-assembly mate tools
@@ -338,10 +417,19 @@ fixes that touch SolidWorks were tried in SolidWorks 2025 SP5.
   with "Already running asyncio in this thread". The address is
   `http://<host>:<port>/mcp`.
 
+- The server no longer starts with `enable_connection_pooling` (or
+  `connection_pooling`) on for a real SolidWorks, and says why. Every slot of the
+  pool was the same connection, so nothing ran in parallel and one failed call
+  disconnected them all. It was off by default. The two `start_local_server`
+  scripts no longer turn it on.
+
+- The server starts when the path of its log file has braces in it. They are
+  always literal now: `{time}` in `log_file` is no longer filled in.
+
 - `create_cut_extrude` accepts `reverse`, like `create_extrusion`; it was
   ignored.
 
-- When the server closes a SolidWorks dialog during a call, the tool's reply
+- When a call waited at a SolidWorks dialog, the tool's reply
   says so in `warning`. Before, the tool reported plain success.
 
 - If SolidWorks was still loading when the server started, or
@@ -367,6 +455,13 @@ fixes that touch SolidWorks were tried in SolidWorks 2025 SP5.
   result, as documented.
 
 **Setup, VBA and docs**
+
+- `setup` takes a SolidWorks year for installed only when that release's type
+  library is there. It went by registry keys that can stay behind, and could
+  write `--year 2026` on a PC with only 2025. Run `setup` again to correct an entry.
+
+- The skill's page says how to refresh an installed copy and which folder
+  Codex reads.
 
 - The `generate_vba_*` tools now write valid VBA: no comments after a line
   continuation, objects assigned with `Set`, and complete argument lists. They
@@ -638,12 +733,11 @@ fixes that touch SolidWorks were tried in SolidWorks 2025 SP5.
   component (the fixed one too) and says when mates hold it;
   `get_component_transform` reads origin, centre, rotation and axes.
 
-- **Dialogs no longer freeze the server.** A SolidWorks dialog that a call
-  opens and nobody answers (an import option box, a question) is closed
-  after `SOLIDWORKS_MCP_DIALOG_TIMEOUT_SECONDS` (default 15; 0 waits), and
-  the result names it, its buttons and the step it interrupted
-  (`error_type: dialog_closed` when the step then fails). Before, every
-  later tool call waited behind it.
+- **Dialogs are named.** When a call waits at a SolidWorks dialog (an import
+  option box, a question), the server's log names it after
+  `SOLIDWORKS_MCP_DIALOG_TIMEOUT_SECONDS` (default 15) and the result names it
+  and its buttons (`error_type: dialog_waited` when the step then fails). The
+  server waits for a person; it closes only two known OK-only messages.
 - **Codex and the ChatGPT desktop app** as setup clients (`--client codex`):
   setup writes a `[mcp_servers.solidworks]` table into
   `~/.codex/config.toml` (or `$CODEX_HOME`), which both read, with a 60 s

@@ -724,3 +724,51 @@ async def test_run_study_says_how_it_meshed(
     run = await tools["run_study"]({"study": "S"})
 
     assert run["message"].endswith(ending)
+
+
+@pytest.mark.asyncio
+async def test_the_message_carries_what_is_not_known_about_the_results(
+    mcp_server, mock_adapter, mock_config, monkeypatch
+) -> None:  # noqa: ANN001
+    from solidworks_mcp.adapters.base import AdapterResult, AdapterResultStatus
+
+    note = "Whether the model changed since is unknown: call run_study"
+
+    async def read(points, study=None):  # noqa: ANN001, ANN202
+        return AdapterResult(
+            status=AdapterResultStatus.SUCCESS,
+            data={
+                "points": [],
+                "geometry_since_solve": "unknown",
+                "freshness_note": note,
+            },
+        )
+
+    monkeypatch.setattr(mock_adapter, "probe_study_results", read)
+    await register_simulation_tools(mcp_server, mock_adapter, mock_config)
+    tools = await _tools(mcp_server)
+
+    result = await tools["probe_study_results"]({"points": [[0, 0, 0]]})
+
+    assert result["message"] == f"Read 0 point(s). {note}"
+
+
+@pytest.mark.asyncio
+async def test_outdated_results_are_an_error_that_says_what_to_do(
+    mcp_server, mock_adapter, mock_config
+) -> None:  # noqa: ANN001
+    await register_simulation_tools(mcp_server, mock_adapter, mock_config)
+    tools = await _tools(mcp_server)
+    await _block(mock_adapter)
+    await tools["create_study"]({"name": "S"})
+    await tools["set_study_material"]({"material_name": "AISI 1020"})
+    await tools["add_fixture"]({"faces": ["mock:1"]})
+    await tools["add_load"]({"faces": ["mock:0"], "load_type": "force", "value": 10})
+    await tools["run_study"]()
+    await mock_adapter.set_dimension("D1@Boss-Extrude1", 12.5)
+
+    result = await tools["get_study_results"]()
+
+    assert result["status"] == "error"
+    assert result["error_type"] == "results_outdated"
+    assert "displacement" not in str(result.get("data"))

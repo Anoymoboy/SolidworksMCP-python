@@ -73,8 +73,6 @@ def create_local_config(
         timeout_seconds=30.0,
         solidworks_year=solidworks_year,
         circuit_breaker_enabled=True,
-        connection_pooling=True,
-        max_connections=5,
         enable_cors=True,
         rate_limit_enabled=False,
         allowed_origins=["http://localhost:3000", "http://localhost:8080"],

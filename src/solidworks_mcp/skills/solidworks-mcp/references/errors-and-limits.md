@@ -8,6 +8,9 @@ and a `hint`; some carry `data` with details. Act on `error_type`:
 | `error_type` | What to do |
 | --- | --- |
 | `no_active_document` | Open or create one (`open_model`, `create_part`), or `activate_document`. |
+| `document_conflict` | Someone switched, opened or closed a document in the SolidWorks window. Nothing was done. Ask the user which document they mean if it isn't clear, call `activate_document` with it (`open_model` if it was closed), then repeat the call. |
+| `session_busy` | Another client is using the same SolidWorks. Nothing was done. Wait (a solve takes minutes), then repeat the call. Don't restart SolidWorks for it. |
+| `document_still_open` | `close_model` or a save over an open file did not close it: SolidWorks or an add-in asks something. Ask the user to answer it in the SolidWorks window, then repeat the call. |
 | `no_active_sketch` | `create_sketch` first. |
 | `wrong_document_type` | The active document is the wrong kind (a drawing tool on a part); switch with `activate_document`. |
 | `not_found` | A name or path is wrong. List what exists (`list_features`, `list_components`, `list_drawing_views`, `list_open_documents`) and retry with the exact name. |
@@ -16,7 +19,9 @@ and a `hint`; some carry `data` with details. Act on `error_type`:
 | `not_supported` | The tool can't run yet. Use the one its description names. |
 | `circuit_open` | Calls are paused after repeated failures. Fix the cause (for example, close and draw the sketch again), then call `reset_circuit_breaker` with the operation, or wait out the timeout, and retry. |
 | `solidworks_unavailable` | SolidWorks closed or crashed. Tell the user; they restart it. |
-| `dialog_closed` | SolidWorks asked a question only a person can answer and the server closed the dialog. Check the model (`rebuild_model`, `list_features`), then avoid the option that brings up the dialog or ask the user to do that step. |
+| `results_outdated` | The geometry changed after the solve, so the old results were not returned. `run_study` (or `run_flow_project`), then read them. A fatigue study: its static study first. |
+| `not_measured` | SolidWorks gave no count or did not take an option of the check. Don't report 0 or clear: `rebuild_model`, look for missing or lightweight components, and check again. |
+| `dialog_waited` | SolidWorks asked a question and the call waited until a person answered it. The server never answers one. If a call hangs, ask the user to look for a dialog in SolidWorks. Afterwards check the model (`rebuild_model`, `list_features`), then avoid the option that brings up the dialog or ask the user to do that step. |
 | `rate_limited` | Too many calls in a minute over HTTP. The tool did not run; wait a minute, then repeat the call. |
 | `com_member_not_found`, `com_type_mismatch`, `com_wrong_thread` | A server problem, not a modelling one. Stop and tell the user the tool, the arguments and the message. |
 
@@ -25,8 +30,8 @@ it will again.
 
 Read `warning` on a success too. It names input fields the tool does not
 have (also listed in `ignored_fields`), so the default was used instead, and
-SolidWorks dialogs the server closed during the call, so the step may be
-undone or half done.
+SolidWorks dialogs that came up during the call, whose answer may have undone
+the step.
 
 ## Recovering
 

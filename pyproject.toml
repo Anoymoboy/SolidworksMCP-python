@@ -317,6 +317,7 @@ module = [
     "pywintypes",
     "win32api",
     "win32con",
+    "win32event",
 ]
 ignore_missing_imports = true
 

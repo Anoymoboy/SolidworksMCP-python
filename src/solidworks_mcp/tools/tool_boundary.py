@@ -16,7 +16,7 @@ tool can forget it. It also adds each tool's support level (from
 ``warning`` to its successful results.
 
 The boundary also names what a tool cannot see itself: input fields its model
-does not declare (``ignored_fields``) and SolidWorks dialogs the server closed
+does not declare (``ignored_fields``) and SolidWorks dialogs that came up
 during the call. Both go into ``warning``.
 """
 
