@@ -1348,7 +1348,7 @@ def test_every_exported_mixin_is_a_base_of_the_real_adapter() -> None:
 
 
 class TestDialogWatch:
-    """A dialog a call leaves unanswered is closed and named in the result."""
+    """What the watch did with the dialogs of a call gets into the result."""
 
     class _ComError(Exception):
         pass
@@ -1442,7 +1442,7 @@ class TestDialogWatch:
 
     def test_a_dialog_left_for_a_person_is_told(self, adapter, monkeypatch) -> None:
         def enter(watch):
-            watch.left[2] = (self._Watch.dialog, "it may ask about saving")
+            watch.left[2] = (self._Watch.dialog, "the server does not know it")
             return watch
 
         monkeypatch.setattr(self._Watch, "__enter__", enter)

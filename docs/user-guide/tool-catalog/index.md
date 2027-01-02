@@ -73,7 +73,7 @@ says what kind of failure it was; `hint` is the next step to take:
 | `circuit_open` | Calls are paused after repeated failures; retry after the breaker timeout |
 | `results_outdated` | The model's geometry changed after the study or flow project was solved, so its results were not returned. Solve it again, then read them |
 | `not_measured` | SolidWorks did not give a count, or did not take an option of the check. Nothing is known: it is neither 0 nor clear |
-| `dialog_closed` | SolidWorks stopped on a dialog nobody answered; the server closed it (check the model, the step may be half done) |
+| `dialog_waited` | SolidWorks showed a dialog and the step waited until a person answered it; the server does not answer questions. Check the model, since the answer may have cancelled the step |
 | `com_wrong_thread` | A SolidWorks call ran off the thread that connected (a server bug; restart the server) |
 | `com_member_not_found` | SolidWorks could not resolve an API member: usually a method the server forgot to flag (a server bug; report the tool), or a stale `gen_py` cache after a SolidWorks upgrade |
 | `com_type_mismatch` | SolidWorks rejected an argument's COM type (a server bug; report it) |

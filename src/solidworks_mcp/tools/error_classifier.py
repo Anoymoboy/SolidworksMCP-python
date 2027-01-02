@@ -199,15 +199,14 @@ DEFAULT_RULES: tuple[ErrorRule, ...] = (
         ),
     ),
     ErrorRule(
-        error_type="dialog_closed",
+        error_type="dialog_waited",
         hint=(
-            "SolidWorks stopped on a dialog that needs a person and the server "
-            "closed it. Check the model (rebuild_model, list_features) since "
-            "the step may be half done; avoid the option that brings up the "
-            "dialog or do that step in SolidWorks. "
-            "SOLIDWORKS_MCP_DIALOG_TIMEOUT_SECONDS sets the wait (0 waits)."
+            "SolidWorks showed a dialog and the step waited until a person "
+            "answered it. Check the model (rebuild_model, list_features), since "
+            "the answer may have cancelled the step; avoid the option that "
+            "brings up the dialog or do that step in SolidWorks."
         ),
-        patterns=(r"solidworks opened a dialog during",),
+        patterns=(r"waited for a person to answer a solidworks dialog",),
     ),
     ErrorRule(
         error_type=INVALID_INPUT,

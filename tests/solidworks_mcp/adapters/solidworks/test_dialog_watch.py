@@ -24,6 +24,18 @@ from solidworks_mcp.adapters.solidworks.session_owner import Process
 _SW = Process(10, 100)
 
 
+def _notice(**changes) -> Dialog:
+    """Simulation's mesh notice, which the watch knows."""
+    values = {
+        "hwnd": 2,
+        "title": "Simulation",
+        "buttons": ["OK"],
+        "texts": ["Mesh information is not current."],
+        "pid": 10,
+    }
+    return Dialog(**{**values, **changes})
+
+
 def _watch(finder, closer, clock, **kwargs) -> DialogWatch:
     """A watch entered with no dialog up, checked by hand; nobody is at work."""
     options = {"person": lambda: (77, 0.0), "alive": lambda _p: True, **kwargs}
@@ -196,18 +208,53 @@ def test_the_finder_imports_pywin32_and_is_empty_without_it(monkeypatch) -> None
     assert solidworks_dialogs() == []
 
 
-def test_closing_tries_wm_close_then_a_cancel_button(monkeypatch) -> None:
+def _notice_window() -> _Gui:
+    """Window 2 is Simulation's mesh notice: a text and an OK button."""
     gui = _Gui()
-    dialog = Dialog(hwnd=2, title="SOLIDWORKS")
-    close_dialog(dialog, 0, gui)
-    close_dialog(dialog, 1, gui)
-    gui.windows[22] = ("Button", "&Apply", True, 0, True, 10, [])
-    close_dialog(dialog, 1, gui)
-    assert gui.posted == [(2, 0x0010), (22, 0x00F5), (2, 0x0010)]
+    gui.windows[2] = ("#32770", "Simulation", True, 1, True, 10, [22, 23])
+    gui.windows[22] = ("Button", "&OK", True, 0, True, 10, [])
+    gui.windows[23] = ("Static", "Mesh information is not current.", True, 0, 1, 10, [])
+    return gui
+
+
+def test_closing_tries_wm_close_then_the_ok_button(monkeypatch) -> None:
+    gui = _notice_window()
+    win32 = _win32(gui)
+    (dialog,) = solidworks_dialogs(win32, pid=10)
+    assert dialog.is_notice
+    close_dialog(dialog, 0, win32[:2])
+    close_dialog(dialog, 1, win32[:2])
+    assert gui.posted == [(2, 0x0010), (22, 0x00F5)]
 
     monkeypatch.setitem(sys.modules, "win32gui", gui)
+    monkeypatch.setitem(sys.modules, "win32process", win32[1])
     close_dialog(dialog, 0)
     assert gui.posted[-1] == (2, 0x0010)
+
+
+@pytest.mark.parametrize(
+    ("hwnd", "now"),
+    [
+        (23, ("Static", "Overwrite existing file?", True, 0, True, 10, [])),
+        (22, ("Button", "&Yes", True, 0, True, 10, [])),
+        (23, ("DirectUIHWND", "", True, 0, True, 10, [])),
+        (2, ("#32770", "Simulation", True, 1, True, 11, [22, 23])),
+        (2, ("#32770", "SOLIDWORKS", True, 1, True, 10, [22, 23])),
+        (2, ("#32770", "Simulation", False, 1, True, 10, [22, 23])),
+        (2, ("Notepad", "Simulation", True, 1, True, 10, [22, 23])),
+    ],
+    ids=["text", "button", "drawn", "process", "title", "hidden", "class"],
+)
+@pytest.mark.parametrize("attempt", [0, 1])
+def test_a_window_that_changed_since_the_scan_gets_nothing(attempt, hwnd, now) -> None:
+    gui = _notice_window()
+    win32 = _win32(gui)
+    (dialog,) = solidworks_dialogs(win32, pid=10)
+    gui.windows[hwnd] = now
+
+    with pytest.raises(OSError, match="not that dialog any more"):
+        close_dialog(dialog, attempt, win32[:2])
+    assert gui.posted == []
 
 
 def test_the_timeout_comes_from_the_environment(monkeypatch) -> None:
@@ -219,15 +266,15 @@ def test_the_timeout_comes_from_the_environment(monkeypatch) -> None:
     assert timeout_seconds() == dialog_watch.DEFAULT_TIMEOUT_SECONDS
 
 
-def test_a_new_dialog_is_closed_after_the_timeout_and_retried() -> None:
+def test_closing_a_notice_is_retried() -> None:
     now = [0.0]
     up = [Dialog(hwnd=1, title="old", pid=10)]
     tries: list[tuple[int, int]] = []
 
     def closer(dialog, attempt):
         tries.append((dialog.hwnd, attempt))
-        if attempt == 2:
-            raise OSError("gone")
+        if len(tries) in (1, 4):
+            raise OSError("not now")
 
     def finder():
         if now[0] == 99:
@@ -235,20 +282,16 @@ def test_a_new_dialog_is_closed_after_the_timeout_and_retried() -> None:
         return list(up)
 
     watch = _watch(finder, closer, lambda: now[0], retry=2)
-    watch.timeout = 10
     watch._before = {1}
-    up.append(Dialog(hwnd=2, title="Import", buttons=["OK", "Cancel"], pid=10))
-    for t in (0, 5, 10, 11, 12, 15, 99):
+    up.append(_notice())
+    for t in (0, 1, 2, 3, 4, 5, 7, 99):
         now[0] = t
         watch.check()
+        if t == 1:
+            assert watch.closed == [], "nothing was sent, so nothing is reported"
 
-    assert tries == [(2, 0), (2, 1), (2, 2)]
-    assert [(d.hwnd, s) for d, s in watch.closed] == [(2, 10)]
-    assert watch.report("import_dxf") == (
-        "SolidWorks opened a dialog during import_dxf and waited for an answer: "
-        "'Import' (buttons: OK, Cancel). The server closed it after 10 s "
-        "(as Cancel/No), so the step may be undone or half done."
-    )
+    assert tries == [(2, 0), (2, 0), (2, 1), (2, 2)]
+    assert [(d.hwnd, s) for d, s in watch.closed] == [(2, 3)]
     assert DialogWatch(1, _SW).report("x") == ""
 
 
@@ -269,7 +312,7 @@ def test_the_watch_thread_closes_a_dialog_during_the_call() -> None:
         person=lambda: (77, 0.0),
         alive=lambda _process: True,
     ) as watch:
-        up.append(Dialog(hwnd=5, title="Question", pid=10))
+        up.append(_notice(hwnd=5))
         deadline = time.monotonic() + 5
         while not closed and time.monotonic() < deadline:
             time.sleep(0.01)
@@ -419,9 +462,9 @@ def _question(**changes) -> Dialog:
     return Dialog(hwnd=2, **values)
 
 
-def test_the_calls_own_dialog_is_still_closed() -> None:
+def test_a_known_message_is_still_acknowledged() -> None:
     """With nobody at SolidWorks; typing in another program does not matter."""
-    desk = _Desk(_question())
+    desk = _Desk(_notice())
     desk.use(77)
     assert desk.run()[0] == 2
     assert desk.watch.left == {}
@@ -429,37 +472,61 @@ def test_the_calls_own_dialog_is_still_closed() -> None:
 
 @pytest.mark.parametrize("pid", [11, None])
 def test_a_dialog_of_another_solidworks_is_not_ours(pid) -> None:
-    desk = _Desk(_question(pid=pid))
-    assert desk.run() == [] and desk.watch.report("add_hole") == ""
+    for dialog in (_question(pid=pid), _notice(pid=pid)):
+        desk = _Desk(dialog)
+        assert desk.run() == [] and desk.watch.report("add_hole") == ""
 
 
 @pytest.mark.parametrize(
     "dialog",
     [
         _question(texts=["Save changes to bracket.SLDPRT?"]),
-        _question(buttons=["Save All", "Don't Save", "Cancel"]),
-        _question(title="Save As", buttons=["Save", "Cancel"]),
-        _question(buttons=["Yes", "No", "Cancel"]),
+        _question(texts=["Overwrite existing file?"]),
+        _question(texts=["Replace changes?"], buttons=["OK", "Cancel"]),
+        _question(texts=["Änderungen speichern?"], buttons=["Yes", "No", "Cancel"]),
+        _question(texts=["Datei ersetzen?"], buttons=["Ja", "Nein"]),
+        _question(),
+        _question(custom_drawn=True),
+        _question(buttons=["OK"]),
+        _question(buttons=["OK"], texts=["The file was written."]),
+        _question(buttons=[]),
+        _notice(buttons=["OK", "Cancel"]),
+        _notice(buttons=["OK", "Do not show again"]),
+        _notice(buttons=["Cancel"]),
+        _notice(custom_drawn=True),
+        _notice(texts=["Mesh information is not current.", "Delete the results?"]),
+        _notice(texts=["Delete bar-Static 1 : Failed", "Continue?"]),
     ],
-    ids=["text", "buttons", "title", "three answers and no text"],
+    ids=lambda dialog: dialog.describe(),
 )
-def test_a_question_about_saving_is_left_for_a_person(dialog) -> None:
+def test_a_dialog_the_server_does_not_know_is_left_alone(dialog) -> None:
+    """Same process, new during the call, nobody at work: still not enough."""
     desk = _Desk(dialog)
     assert desk.run() == []
+    desk.wait(600)
+    assert desk.closed == []
     assert desk.watch.report("close_model") == (
         "The call waited for a person to answer a SolidWorks dialog "
-        f"({dialog.describe()}: it may ask about saving). The server did not touch "
-        "it. Check the model, since the answer decides what was done."
+        f"({dialog.describe()}: the server does not know it, so a person has to "
+        "decide). The server did not touch it. Check the model, since the answer "
+        "decides what was done."
     )
 
 
-def test_a_message_that_mentions_saving_asks_nothing() -> None:
-    assert _Desk(_question(buttons=["OK"], texts=["Save failed."])).run()[0] == 2
+def test_a_notice_that_turns_into_a_question_is_left_alone() -> None:
+    """The same window, with other contents at the next scan."""
+    desk = _Desk(_notice())
+    with desk.watch:
+        desk.up.append(desk.dialog)
+        desk.wait(1)
+        desk.up[:] = [_notice(texts=["Overwrite existing file?"])]
+        desk.wait(30)
+    assert desk.closed == [] and len(desk.watch.left) == 1
 
 
 def test_nothing_is_closed_after_someone_used_solidworks() -> None:
     """The person's dialog and the call's are the same process to Windows."""
-    desk = _Desk(_question())
+    desk = _Desk(_notice())
     with desk.watch:
         desk.wait(1)
         desk.use(10)
@@ -472,19 +539,19 @@ def test_nothing_is_closed_after_someone_used_solidworks() -> None:
 
 
 def test_a_click_just_before_the_call_counts_too() -> None:
-    desk = _Desk(_question())
+    desk = _Desk(_notice())
     desk.use(10)
     desk.now += 1
     assert desk.run() == []
 
-    desk = _Desk(_question())
+    desk = _Desk(_notice())
     desk.use(10)
     desk.now += 60
     assert desk.run()[0] == 2
 
 
 def test_a_click_is_not_missed_while_windows_changes_the_front_window() -> None:
-    desk = _Desk(_question())
+    desk = _Desk(_notice())
     with desk.watch:
         desk.wait(1)
         desk.use(0)  # no window is in front for a moment
@@ -496,7 +563,7 @@ def test_a_click_is_not_missed_while_windows_changes_the_front_window() -> None:
 
 
 def test_an_unknown_person_is_a_person() -> None:
-    desk = _Desk(_question())
+    desk = _Desk(_notice())
     desk.front = -1
     assert desk.run() == []
     assert "unknown whether someone" in desk.watch.report("add_hole")
@@ -504,12 +571,12 @@ def test_an_unknown_person_is_a_person() -> None:
 
 def test_nothing_is_closed_when_the_first_scan_failed() -> None:
     """Every dialog looked new then, also one a person had open."""
-    desk = _Desk(_question())
+    desk = _Desk(_notice())
     desk.scans_fail = 2
     assert desk.run() == []
     assert "could not be listed" in desk.watch.report("add_hole")
 
-    desk = _Desk(_question())
+    desk = _Desk(_notice())
     desk.scans_fail = 1  # the call has not begun, so it can look again
     assert desk.run()[0] == 2
 
@@ -517,10 +584,9 @@ def test_nothing_is_closed_when_the_first_scan_failed() -> None:
 @pytest.mark.parametrize("state", ["SolidWorks is gone", "the call returned"])
 def test_nothing_is_closed_after_the_call(state) -> None:
     gone = state == "SolidWorks is gone"
-    desk = _Desk(_question(), alive=lambda process: process == _SW and not gone)
+    desk = _Desk(_notice(), alive=lambda process: process == _SW and not gone)
     with desk.watch:
         desk.up.append(desk.dialog)
-        desk.wait(5)
         if not gone:
             desk.watch.__exit__()
         desk.wait(20)
@@ -536,9 +602,9 @@ def test_a_reused_window_handle_starts_anew() -> None:
         desk.wait(1)
         desk.up.append(_question(title="Another"))
         desk.wait(10)
-        assert desk.closed == []
+        assert desk.watch.left == {}
         desk.wait(6)
-    assert desk.closed == [2]
+    assert [d.title for d, _ in desk.watch.left.values()] == ["Another"]
 
 
 def test_the_watch_scans_its_own_solidworks(monkeypatch) -> None:

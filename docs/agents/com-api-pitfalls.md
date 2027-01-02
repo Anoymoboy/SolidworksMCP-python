@@ -3198,11 +3198,11 @@ SOLIDWORKS 2025, checked live with `ISldWorks.SendMsgToUser2`:
   `swMbHitNo`, 7). Window calls are not COM, so a helper thread can do this
   without breaking the one-apartment rule.
 - The adapter's `DialogWatch` (`adapters/solidworks/dialog_watch.py`) does
-  it: a dialog that appears during a call and stays
-  `SOLIDWORKS_MCP_DIALOG_TIMEOUT_SECONDS` (default 15; 0 waits forever) is
-  closed (`WM_CLOSE`, then a Cancel/No/Close/OK click) and the result names
-  it (`error_type: dialog_closed` when the call then fails). Dialogs that may
-  not be the call's are left alone (#150).
+  this only for messages it knows that have just an OK button (`NOTICES`,
+  `FAILED_SOLVE`; #150). Any other dialog waits for a person, and the call and
+  the server with it. The log names it after
+  `SOLIDWORKS_MCP_DIALOG_TIMEOUT_SECONDS` (default 15; 0 turns the watch off),
+  the result afterwards (`error_type: dialog_waited` when the call fails).
 
 ## 116. Component placement: AddComponent places the box centre; Transform2 is row-vector
 
@@ -3523,7 +3523,7 @@ flange) still needs `mesh_study`.
 
 Each rebuild of a part whose study has an older mesh opens an OK-only box
 with that text. It asks nothing, so the dialog watch acknowledges it after
-a second (`NOTICES` in `dialog_watch.py`) instead of the full timeout.
+a second (`NOTICES` in `dialog_watch.py`).
 
 ## 134. `SaveAs3` to STEP on a drawing returns True and writes nothing
 
@@ -3784,8 +3784,12 @@ is; when that fails, leave it and say so.
   that worked, and it is the only new one. Its start time is read again from the
   handle that ends it. If a release starts the solver through a program that has
   ended by then, the chain breaks and a stuck solver is no longer ended.
-- **Dialogs:** never closed are those of another process, those from before the
-  call, anything with "save" in its words, and three buttons without readable
-  text (the shape of "Save changes?"). Once there was keyboard or mouse input
-  with SOLIDWORKS in front (`GetLastInputInfo`), none is closed during that call.
-  The words are English; in another language only the three-button rule holds.
+- **Dialogs:** the same process, a new window and nobody at the keyboard do not
+  prove whose a dialog is, and a list of dangerous words misses other languages
+  and text SOLIDWORKS draws itself. So only known messages are closed: readable
+  as a whole, OK as the only button, no question, and a text in `NOTICES` or
+  `FAILED_SOLVE` (both English). The window is read again right before the
+  message is sent. Even these are left when they were up before the call, or
+  there was keyboard or mouse input with SOLIDWORKS in front
+  (`GetLastInputInfo`) during it. Add a message to the list only when its one
+  answer changes nothing.

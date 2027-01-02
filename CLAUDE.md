@@ -267,18 +267,16 @@ updated 2026-04-24.
 - **Fix:** restart SolidWorks (close other programs that drive it first).
   Restarting the MCP server alone does not help.
 
-### 15. A tool call hangs, then returns `dialog_closed`
+### 15. A tool call hangs, or returns `dialog_waited`
 
 - **Cause:** the call made SolidWorks open a modal dialog (import options, a
-  question, a version notice) that waits for a person. Since 2026-12-11 the
-  adapter's dialog watch closes it after
-  `SOLIDWORKS_MCP_DIALOG_TIMEOUT_SECONDS` (default 15) and names it in the
-  result; before that the whole server waited (COM pitfall #115).
-- **Left open on purpose:** a dialog that may ask about saving, one that was up
-  before the call, and any dialog once someone used the keyboard or mouse in
-  SolidWorks during the call (COM pitfall #150). The call then waits for a person.
-- **Fix:** check the model, then avoid the option that raises the dialog.
-  Set the timeout to 0 to leave dialogs for a person to answer.
+  question, a version notice). The whole server waits until a person answers it
+  (COM pitfall #115). The adapter's dialog watch answers no question: it closes
+  only the known OK-only messages in `dialog_watch.py` (COM pitfall #150).
+- **Check:** the server log names the dialog once it has been up for
+  `SOLIDWORKS_MCP_DIALOG_TIMEOUT_SECONDS` (default 15; 0 turns the watch off).
+- **Fix:** answer the dialog in SolidWorks, check the model, then avoid the
+  option that raises it.
 
 ### 16. `Document conflict: this session works on ...`
 
@@ -288,7 +286,7 @@ updated 2026-04-24.
 - **Fix:** `activate_document` with the document you mean (`open_model` if it
   was closed), then repeat the call. `list_open_documents` shows what is open.
 
-### 16. `SolidWorks session busy` (`session_busy`)
+### 17. `SolidWorks session busy` (`session_busy`)
 
 - **Cause:** another MCP server (Claude and Codex can share one SolidWorks) was
   in a call on the same `SLDWORKS.exe` for more than 30 s. Nothing was done.

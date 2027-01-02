@@ -131,10 +131,13 @@ fixes that touch SolidWorks were tried in SolidWorks 2025 SP5.
   - The stuck-solver watch ended any `STAR.exe` that started during a solve, and
     every running one when its first look failed. It now ends only a solver
     started by the SolidWorks that runs the study.
-  - The dialog watch closed new dialogs in any SolidWorks. It now leaves those of
-    another process, anything that may ask about saving, and every dialog once
-    someone used the keyboard or mouse in SolidWorks during the call. Such a call
-    waits for a person, and its result says so.
+  - The dialog watch closed every new dialog in any SolidWorks after 15 s, also
+    "Overwrite existing file?". The server now answers no question. It closes two
+    messages that have only an OK button: Simulation's "Mesh information is not
+    current" and its notice of a failed solve. At any other dialog the call, and
+    the server with it, waits until a person answers. The log names the dialog
+    after `SOLIDWORKS_MCP_DIALOG_TIMEOUT_SECONDS` and the result names it
+    afterwards.
 
 - Tools no longer mix two documents after a switch in the SolidWorks window. A
   save could go to one part and the export after it to another. When the
@@ -397,7 +400,7 @@ fixes that touch SolidWorks were tried in SolidWorks 2025 SP5.
 - `create_cut_extrude` accepts `reverse`, like `create_extrusion`; it was
   ignored.
 
-- When the server closes a SolidWorks dialog during a call, the tool's reply
+- When a call waited at a SolidWorks dialog, the tool's reply
   says so in `warning`. Before, the tool reported plain success.
 
 - If SolidWorks was still loading when the server started, or
@@ -694,12 +697,11 @@ fixes that touch SolidWorks were tried in SolidWorks 2025 SP5.
   component (the fixed one too) and says when mates hold it;
   `get_component_transform` reads origin, centre, rotation and axes.
 
-- **Dialogs no longer freeze the server.** A SolidWorks dialog that a call
-  opens and nobody answers (an import option box, a question) is closed
-  after `SOLIDWORKS_MCP_DIALOG_TIMEOUT_SECONDS` (default 15; 0 waits), and
-  the result names it, its buttons and the step it interrupted
-  (`error_type: dialog_closed` when the step then fails). Before, every
-  later tool call waited behind it.
+- **Dialogs are named.** When a call waits at a SolidWorks dialog (an import
+  option box, a question), the server's log names it after
+  `SOLIDWORKS_MCP_DIALOG_TIMEOUT_SECONDS` (default 15) and the result names it
+  and its buttons (`error_type: dialog_waited` when the step then fails). The
+  server waits for a person; it closes only two known OK-only messages.
 - **Codex and the ChatGPT desktop app** as setup clients (`--client codex`):
   setup writes a `[mcp_servers.solidworks]` table into
   `~/.codex/config.toml` (or `$CODEX_HOME`), which both read, with a 60 s

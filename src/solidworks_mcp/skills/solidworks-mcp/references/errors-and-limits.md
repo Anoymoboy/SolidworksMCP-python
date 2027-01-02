@@ -21,7 +21,7 @@ and a `hint`; some carry `data` with details. Act on `error_type`:
 | `solidworks_unavailable` | SolidWorks closed or crashed. Tell the user; they restart it. |
 | `results_outdated` | The geometry changed after the solve, so the old results were not returned. `run_study` (or `run_flow_project`), then read them. A fatigue study: its static study first. |
 | `not_measured` | SolidWorks gave no count or did not take an option of the check. Don't report 0 or clear: `rebuild_model`, look for missing or lightweight components, and check again. |
-| `dialog_closed` | SolidWorks asked a question only a person can answer and the server closed the dialog. Check the model (`rebuild_model`, `list_features`), then avoid the option that brings up the dialog or ask the user to do that step. |
+| `dialog_waited` | SolidWorks asked a question and the call waited until a person answered it. The server never answers one. If a call hangs, ask the user to look for a dialog in SolidWorks. Afterwards check the model (`rebuild_model`, `list_features`), then avoid the option that brings up the dialog or ask the user to do that step. |
 | `rate_limited` | Too many calls in a minute over HTTP. The tool did not run; wait a minute, then repeat the call. |
 | `com_member_not_found`, `com_type_mismatch`, `com_wrong_thread` | A server problem, not a modelling one. Stop and tell the user the tool, the arguments and the message. |
 
@@ -30,8 +30,8 @@ it will again.
 
 Read `warning` on a success too. It names input fields the tool does not
 have (also listed in `ignored_fields`), so the default was used instead, and
-SolidWorks dialogs the server closed during the call, so the step may be
-undone or half done.
+SolidWorks dialogs that came up during the call, whose answer may have undone
+the step.
 
 ## Recovering
 
