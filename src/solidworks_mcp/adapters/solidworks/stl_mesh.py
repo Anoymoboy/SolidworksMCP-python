@@ -50,9 +50,14 @@ def _facets(stream: BinaryIO, size: int) -> Iterator[tuple[float, ...]]:
     yield from _ascii(stream)
 
 
-def measure(path: Path, units: str, model_volume: float | None) -> dict[str, float]:
-    """Sum signed tetrahedra relative to a nearby origin to reduce cancellation."""
+def measure(path: Path, units: str, model_volume: float | None) -> dict[str, Any]:
+    """Sum signed tetrahedra relative to a nearby origin to reduce cancellation.
+
+    ``min_mm`` and ``max_mm`` are the coordinates in the file: SolidWorks moves
+    a mesh into positive space unless its own STL option says not to.
+    """
     count = 0
+    low, high = [math.inf] * 3, [-math.inf] * 3
 
     def terms(stream: BinaryIO) -> Iterator[float]:
         nonlocal count
@@ -62,6 +67,9 @@ def measure(path: Path, units: str, model_volume: float | None) -> dict[str, flo
             if not count:
                 x, y, z = facet[3:6]
             count += 1
+            for i in range(3):
+                low[i] = min(low[i], *facet[3 + i :: 3])
+                high[i] = max(high[i], *facet[3 + i :: 3])
             ax, ay, az, bx, by, bz, cx, cy, cz = (
                 v - origin for v, origin in zip(facet[3:], (x, y, z) * 3, strict=True)
             )
@@ -78,7 +86,16 @@ def measure(path: Path, units: str, model_volume: float | None) -> dict[str, flo
             raise ValueError("empty mesh or invalid volume")
     except (OSError, ValueError, OverflowError, struct.error) as exc:
         raise ValueError(f"STL readback failed for {path}: {exc}") from exc
-    result = {"triangles": count, "stl_volume_mm3": volume}
+    scale = MM_PER_UNIT[units]
+    result: dict[str, Any] = {
+        "triangles": count,
+        "stl_volume_mm3": volume,
+        "bounding_box_mm": [
+            round((b - a) * scale, 4) for a, b in zip(low, high, strict=True)
+        ],
+        "min_mm": [round(v * scale, 4) + 0.0 for v in low],
+        "max_mm": [round(v * scale, 4) + 0.0 for v in high],
+    }
     if model_volume and model_volume > 0 and math.isfinite(model_volume):
         result.update(
             model_volume_mm3=model_volume,

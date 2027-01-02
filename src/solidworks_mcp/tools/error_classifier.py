@@ -1690,6 +1690,8 @@ DEFAULT_RULES: tuple[ErrorRule, ...] = (
             r"SOLIDWORKS did not write",
             r"does not read as a Parasolid text file",
             r"is not a 3MF package|holds no 3D model|3MF file holds no mesh",
+            r"[Tt]he 3MF (file|transform)|A 3MF (mesh|triangle)|3MF object|3MF model",
+            r"STL export failed for|STL preference",
             r"does not read as (ACIS text|IFC|VDA-FS)",
             r"is not an AMF file|AMF file holds no mesh",
         ),

@@ -8,6 +8,8 @@ import asyncio
 import os
 import platform
 import re
+import shutil
+import tempfile
 import threading
 import time
 from collections.abc import Callable, Iterator
@@ -3016,99 +3018,53 @@ class PyWin32Adapter(
 
         return self._handle_com_operation("export_image", _screenshot_operation)
 
-    def _prepare_stl_export_data(self) -> Any | None:
-        """Prepare ISTLExportData for STL export with merged bodies option.
+    def _save_export(self, doc: Any, path: str, *, selected_only: bool) -> Any:
+        """``SaveAs3`` in the format of ``path``'s extension; its error bits.
 
-        Attempts to get and configure STL export settings from swApp.
-        Returns None if swApp is unavailable or if COM operation fails.
-
-        Returns:
-            ISTLExportData object or None if unavailable/failed.
+        Options: 1 is silent, 2 a copy (``swSaveAsOptions_e``). A selection is
+        exported with 2 alone, the option that route was measured with.
         """
-        if self.swApp is None:
-            return None
+        return doc.SaveAs3(path, 0, 2 if selected_only else 3)
 
-        try:
-            # swExportDataFileType_e.swExportSTL = 2
-            stl_data = self.swApp.GetExportFileData(2)
-            if stl_data is None:
-                return None
+    def _save_stl(
+        self,
+        doc: Any,
+        resolved_path: str,
+        stl_options: dict[str, Any] | None,
+        *,
+        selected_only: bool,
+    ) -> None:
+        """Write one STL file, in a folder of its own first.
 
-            # Configure for merged single-file export (best for assemblies)
-            self._attempt(lambda: setattr(stl_data, "Merge", True))
-            # swExportBodiesAs = 0 → swExportAsOneFile
-            self._attempt(lambda: setattr(stl_data, "ExportBodiesAs", 0))
-
-            return stl_data
-        except Exception:
-            return None
-
-    def _save_stl_with_extension(
-        self, ext: Any, stl_data: Any | None, resolved_path: str
-    ) -> bool:
-        """Attempt STL export using Extension.SaveAs2 with optional ISTLExportData.
-
-        Tries SaveAs2 with stl_data first (enables body merging); falls back to
-        SaveAs2(None) if type mismatch occurs (late-bound IDispatch can't marshal
-        ISTLExportData* through IDispatch::Invoke).
-
-        Args:
-            ext: Extension object from target document
-            stl_data: Optional ISTLExportData configuration
-            resolved_path: Full path where to save STL file
-
-        Returns:
-            True if file was created, False otherwise.
-        """
-        try:
-            # Try with stl_data first
-            try:
-                # swSaveAsVersion_e.swSaveAsCurrentVersion = 0
-                # swSaveAsOptions_e.swSaveAsOptions_Silent = 2
-                ext.SaveAs2(resolved_path, 0, 2, stl_data, None, "")
-            except Exception:
-                # Fallback: try without stl_data (type mismatch on IDispatch)
-                ext.SaveAs2(resolved_path, 0, 2, None, None, "")
-
-            return has_content(resolved_path)
-        except Exception as exc:
-            logger.warning(
-                "[pywin32.export_file] Extension.SaveAs2 failed: {}",
-                str(exc),
-            )
-            return False
-
-    def _save_stl_with_fallback(self, target_doc: Any, resolved_path: str) -> None:
-        """Fallback STL export using SaveAs3 if SaveAs2 didn't create file.
-
-        Args:
-            target_doc: SolidWorks model document
-            resolved_path: Full path to save file to
+        SolidWorks splits an assembly into ``<name> - <component>.STL`` files
+        unless a preference says otherwise (COM pitfall #151). Should it split
+        one all the same, the parts go with the folder and never land among the
+        user's files.
 
         Raises:
-            Exception: If both SaveAs2 and SaveAs3 fail to produce file.
+            RuntimeError: Anything but the one file was written, or an STL
+                preference could not be set or put back.
         """
-        logger.warning(
-            "[pywin32.export_file] SaveAs2 did not produce {}, falling back to SaveAs3",
-            resolved_path,
-        )
-        try:
-            target_doc.SaveAs3(
-                resolved_path,
-                0,  # swSaveAsCurrentVersion
-                2,  # swSaveAsOptions_Silent
-            )
-        except Exception as exc:
-            logger.warning(
-                "[pywin32.export_file] SaveAs3 also failed: {}",
-                str(exc),
-            )
+        from .solidworks import stl_preferences
 
-        if not has_content(resolved_path):
-            raise Exception(
-                f"STL export failed for {resolved_path} "
-                "(tried Extension.SaveAs2 and SaveAs3)"
-            )
+        name = os.path.basename(resolved_path)
+        with tempfile.TemporaryDirectory(
+            prefix="solidworks_mcp_stl_", ignore_cleanup_errors=True
+        ) as folder:
+            with stl_preferences.temporary(self.swApp, stl_options):
+                answer = self._save_export(
+                    doc, os.path.join(folder, name), selected_only=selected_only
+                )
+            found = sorted(os.listdir(folder))
+            if [n.casefold() for n in found] != [name.casefold()] or not has_content(
+                os.path.join(folder, found[0])
+            ):
+                raise RuntimeError(
+                    f"STL export failed for {resolved_path}: SolidWorks wrote "
+                    f"{', '.join(found) or 'nothing'} instead of one file with a "
+                    f"mesh in it (SaveAs3 {save_error(answer)})."
+                )
+            shutil.move(os.path.join(folder, found[0]), resolved_path)
 
     async def export_file(
         self,
@@ -3214,36 +3170,19 @@ class PyWin32Adapter(
             target_doc: Any, format_lower: str, resolved_path: str
         ) -> dict[str, float] | None:
             """Write the file; nothing is at ``resolved_path`` when this starts."""
-            # ----------------------------------------------------------------
-            # STL export: use Extension.SaveAs2 + ISTLExportData
-            # for both parts AND assemblies.  SaveAs3 with format=2 works for
-            # parts but is unreliable for assemblies (only exports first body).
-            # ----------------------------------------------------------------
             if format_lower == "stl":
                 # For assemblies, resolve lightweight components first so all
                 # geometry is available for the mesh export.
                 self._attempt(lambda: target_doc.ResolveAllLightweightComponents(True))  # type: ignore[union-attr]
 
-                ext = getattr(target_doc, "Extension", None)
-                if ext is None:
-                    raise RuntimeError("No Extension object available for STL export")
-
-                from contextlib import nullcontext
                 from pathlib import Path
 
                 from .solidworks import stl_mesh, stl_preferences
 
                 path = Path(resolved_path)
-                preferences = (
-                    stl_preferences.temporary(self.swApp, stl_options)
-                    if stl_options is not None
-                    else nullcontext()
+                self._save_stl(
+                    target_doc, resolved_path, stl_options, selected_only=selected_only
                 )
-                with preferences:
-                    stl_data = self._prepare_stl_export_data()
-                    if not self._save_stl_with_extension(ext, stl_data, resolved_path):
-                        self._save_stl_with_fallback(target_doc, resolved_path)
-
                 if stl_options is not None:
                     volume = stl_preferences.model_volume(self, target_doc)
                     return stl_mesh.measure(path, stl_options["units"], volume)
@@ -3256,14 +3195,9 @@ class PyWin32Adapter(
             # SolidWorks infers the export format from the file extension, so
             # we must NOT pass the format-enum value as the Version argument.
             # ----------------------------------------------------------------
-            logger.debug(
-                "[pywin32.export_file] SaveAs3 {} (version=0, options=Silent)",
-                resolved_path,
-            )
-            success = target_doc.SaveAs3(  # type: ignore[union-attr]
-                resolved_path,
-                0,  # swSaveAsCurrentVersion — format inferred from file extension
-                2,  # swSaveAsOptions_Silent
+            logger.debug("[pywin32.export_file] SaveAs3 {} (version=0)", resolved_path)
+            success = self._save_export(
+                target_doc, resolved_path, selected_only=selected_only
             )
 
             # The return value proves nothing either way (0 with a file and

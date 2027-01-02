@@ -3402,7 +3402,7 @@ Not a COM API pitfall, but it kills a batch run the same way: silently, mid-loop
 then on a large part (observed ~1.5–1.7 MB `.SLDPRT`, 70+ features) the export fails —
 
 ```text
-Failed to export STL: ... STL export failed for <path> (tried Extension.SaveAs2 and SaveAs3)
+Failed to export STL: ... STL export failed for <path>: SolidWorks wrote nothing ...
 ```
 
 — and `SLDWORKS.exe` itself dies. Every call after that returns
@@ -3794,3 +3794,33 @@ is; when that fails, leave it and say so.
   there was keyboard or mouse input with SOLIDWORKS in front
   (`GetLastInputInfo`) during it. Add a message to the list only when its one
   answer changes nothing.
+
+## 151. An assembly's STL is one file only when a preference says so
+
+Measured on SOLIDWORKS 2025 with three blocks (40 x 30 x 20 mm twice and
+10 x 10 x 50 mm once, 53000 mm3, from -70, 0, 0 to 40, 130, 55).
+
+- **Symptom:** `SaveAs3("asm.stl", 0, 2)` returned without an error and wrote no
+  `asm.stl`, but `asm - P-1.STL`, `asm - P-2.STL` and `asm - Q-1.STL` beside it.
+- **Cause:** the toggle `swSTLComponentsIntoOneFile` (72) is off by default.
+  There is no export object for it: `swExportDataFileType_e` has only PDF, so
+  `GetExportFileData(2)` gives `None`.
+- **Fix:** set 72 for the save and put it back (`stl_preferences.temporary`), also
+  when the save fails. One file then held 36 triangles in three shells and
+  53000 mm3. `_save_stl` exports into a temporary folder first, so that part files
+  never land among the user's files.
+- **Coordinates move:** with `swSTLDontTranslateToPositive` (71) off, the default,
+  the mesh is shifted into positive space: X went from -70..40 to 0.7..110.7 and
+  Y and Z, already positive, stayed. Distances between the components are right.
+  The preference is left as the user has it; `min_mm` and `max_mm` in the reply show
+  where the mesh is. 3MF is not shifted.
+- **Options:** `swSaveAsOptions_Silent` is 1 and `_Copy` is 2, so 2 alone is not
+  silent. Whole-document exports pass 3.
+- **`IModelDocExtension::SaveAs2` takes eight arguments** (name, version, options,
+  export data, prefix text, prefix flag, errors, warnings). With six it fails with
+  "Type mismatch".
+
+A 3MF of the same assembly stores each part's mesh once and repeats it through
+`component` and `item` transforms, and wraps every mesh in an object of its own:
+five objects, two meshes, three instances. Adding up the meshes in the file gave 24
+triangles and a 40 x 30 x 50 mm box; placing them gave 36 and 110 x 130 x 55.

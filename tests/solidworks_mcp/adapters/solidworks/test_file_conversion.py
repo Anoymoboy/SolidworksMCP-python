@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import os
 from pathlib import Path
 from typing import Any
@@ -359,3 +360,238 @@ def test_export_reply_fields() -> None:
         "selection_count": 1,
         "replaced_existing": True,
     }
+
+
+# ---- what a conversion may close, and what it puts back ----------------------------
+
+USER = "C:/work/user.sldasm"
+
+
+class _Stubborn(_Fake):
+    """Breaks a step: ``switch`` brings a user's document up, others fail or raise."""
+
+    def __init__(self, **broken: Any) -> None:
+        super().__init__(open_docs=[USER], active=USER)
+        self.broken = broken
+
+    def _step(self, name: str) -> AdapterResult[Any] | None:
+        how = self.broken.get(name)
+        if isinstance(how, BaseException):
+            raise how
+        return _bad(how) if how else None
+
+    async def export_file(self, path: str, fmt: str) -> AdapterResult[Any]:
+        result = await super().export_file(path, fmt)
+        self.active = self.broken.get("switch", self.active)
+        return self._step("export") or result
+
+    async def activate_document(self, which: str) -> AdapterResult[Any]:
+        name = os.path.basename(which).replace(".", "_")
+        if self.broken.get(f"activate_{name}"):
+            self.calls.append(("activate", which))
+        return self._step(f"activate_{name}") or await super().activate_document(which)
+
+    async def close_model(self, save: bool = False) -> AdapterResult[Any]:
+        return self._step("close") or await super().close_model(save)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "export", [None, "boom", RuntimeError("boom"), AttributeError("boom")]
+)
+async def test_closes_its_own_file_when_the_export_switched_documents(
+    tmp_path: Path, export: Any
+) -> None:
+    """It closed whatever was active: here the user's assembly, unsaved work and all."""
+    part = _file(tmp_path, "a.sldprt")
+    fake = _Stubborn(switch=USER, export=export)
+
+    result = await fake.convert_file_format(part, "step")
+
+    assert fake.docs == [USER] and fake.active == USER
+    assert ("close", USER) not in fake.calls
+    if export is None:
+        assert result.data["closed"] is True and "warnings" not in result.data
+    else:
+        assert result.error == f"Could not export {part} to step: boom"
+
+
+@pytest.mark.asyncio
+async def test_a_cancelled_export_is_cleaned_up_too(tmp_path: Path) -> None:
+    part = _file(tmp_path, "a.sldprt")
+    fake = _Stubborn(export=asyncio.CancelledError())
+
+    with pytest.raises(asyncio.CancelledError):
+        await fake.convert_file_format(part, "step")
+
+    assert fake.docs == [USER] and fake.active == USER
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("how", ["still open", RuntimeError("still open")])
+async def test_a_failed_close_is_reported_and_the_user_document_comes_back(
+    tmp_path: Path, how: Any
+) -> None:
+    part = _file(tmp_path, "a.sldprt")
+    fake = _Stubborn(close=how)
+
+    result = await fake.convert_file_format(part, "step")
+
+    assert result.is_success and result.data["closed"] is False
+    assert result.data["warnings"] == [f"{part} was left open: still open"]
+    assert fake.active == USER and part in fake.docs
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("how", ["busy", RuntimeError("busy")])
+async def test_a_failed_return_is_reported(tmp_path: Path, how: Any) -> None:
+    part = _file(tmp_path, "a.sldprt")
+    fake = _Stubborn(activate_user_sldasm=how)
+    both = _Stubborn(activate_user_sldasm=how, close="still open", export="boom")
+
+    done = await fake.convert_file_format(part, "step")
+    failed = await both.convert_file_format(part, "step")
+
+    back = f"{USER} could not be made active again: busy"
+    assert done.data["closed"] is True and done.data["warnings"] == [back]
+    assert failed.error == (
+        f"Could not export {part} to step: boom. {part} was left open: still open. "
+        f"{back}"
+    )
+
+
+@pytest.mark.asyncio
+async def test_a_file_it_cannot_make_active_is_left_open(tmp_path: Path) -> None:
+    """Neither a refused switch nor one that did nothing lets it close."""
+    part = _file(tmp_path, "a.sldprt")
+    refused = _Stubborn(switch=USER, activate_a_sldprt="busy")
+    unmoved = _Stubborn(switch=USER)
+
+    async def nothing(which: str) -> AdapterResult[Any]:
+        return _ok()
+
+    unmoved.activate_document = nothing  # type: ignore[method-assign]
+
+    one = await refused.convert_file_format(part, "step")
+    two = await unmoved.convert_file_format(part, "step")
+
+    for fake in (refused, unmoved):
+        assert fake.docs == [USER, part]
+        assert not [c for c in fake.calls if c[0] == "close"]
+    assert one.data["warnings"] == [f"{part} was left open: busy"]
+    assert two.data["warnings"] == [
+        f"{part} was left open: another document stayed active"
+    ]
+
+
+@pytest.mark.asyncio
+async def test_nothing_is_closed_when_the_documents_cannot_be_listed(
+    tmp_path: Path,
+) -> None:
+    part = _file(tmp_path, "a.sldprt")
+    fake = _Fake(open_docs=[USER], active=USER)
+    real = fake.export_file
+
+    async def export(path: str, fmt: str) -> AdapterResult[Any]:
+        fake.list_result = _bad("busy")
+        return await real(path, fmt)
+
+    fake.export_file = export  # type: ignore[method-assign]
+
+    result = await fake.convert_file_format(part, "step")
+
+    assert result.data["closed"] is False and fake.docs == [USER, part]
+    assert result.data["warnings"] == [f"{part} was left open: busy"]
+    assert fake.active == USER
+
+
+@pytest.mark.asyncio
+async def test_a_half_opened_file_is_closed(tmp_path: Path) -> None:
+    """``open_model`` can fail after the document opened (it could not be shown)."""
+    part = _file(tmp_path, "a.sldprt")
+    fake = _Fake(open_docs=[USER], active=USER)
+
+    async def half(path: str) -> AdapterResult[Any]:
+        fake.docs.append(path)
+        return _bad("not shown")
+
+    fake.open_model = half  # type: ignore[method-assign]
+
+    result = await fake.convert_file_format(part, "step")
+
+    assert result.error == f"Could not open {part}: not shown"
+    assert fake.docs == [USER] and fake.active == USER
+
+
+@pytest.mark.asyncio
+async def test_a_file_already_open_is_never_closed(tmp_path: Path) -> None:
+    """The user had it active; the export switched away, so it is brought back."""
+    part = _file(tmp_path, "a.sldprt")
+    fake = _Stubborn(switch=USER, export=RuntimeError("boom"))
+    fake.docs.append(part)
+    fake.active = part
+
+    result = await fake.convert_file_format(part, "step")
+
+    assert result.is_error and fake.docs == [USER, part]
+    assert fake.active == part
+    assert not [c for c in fake.calls if c[0] == "close"]
+
+
+@pytest.mark.asyncio
+async def test_a_batch_goes_back_to_where_it_started(tmp_path: Path) -> None:
+    """After a failed close the next file took the stuck one for the user's."""
+    src = tmp_path / "src"
+    parts = [_file(src, "a.sldprt"), _file(src, "b.sldprt")]
+    fake = _Stubborn(close="still open", activate_user_sldasm="busy")
+
+    stuck = await fake.batch_export(str(src), str(tmp_path / "o"), "step")
+
+    assert [c[1] for c in fake.calls if c[0] == "activate"] == [USER, USER]
+    assert stuck.data["counts"]["exported"] == 2
+    assert stuck.data["warnings"] == [
+        text
+        for part in parts
+        for text in (
+            f"{part} was left open: still open",
+            f"{USER} could not be made active again: busy",
+        )
+    ]
+
+    fake.broken = {}
+    clean = await fake.batch_export(str(src), str(tmp_path / "o"), "step")
+    assert "warnings" not in clean.data
+
+
+@pytest.mark.asyncio
+async def test_a_batch_needs_the_list_of_open_documents(tmp_path: Path) -> None:
+    src = tmp_path / "src"
+    _file(src, "a.sldprt")
+    fake = _Fake()
+    fake.list_result = _bad("busy")
+
+    result = await fake.batch_export(str(src), str(tmp_path / "o"), "step")
+
+    assert result.error == "busy" and fake.calls == []
+
+
+@pytest.mark.asyncio
+async def test_an_unknown_active_document_is_switched_back_anyway(
+    tmp_path: Path,
+) -> None:
+    """The file was open and active; whether it still is cannot be read."""
+    part = _file(tmp_path, "a.sldprt")
+    fake = _Fake(open_docs=[part, USER], active=part)
+    real = fake.export_file
+
+    async def export(path: str, fmt: str) -> AdapterResult[Any]:
+        fake.list_result = _bad("busy")
+        fake.active = USER
+        return await real(path, fmt)
+
+    fake.export_file = export  # type: ignore[method-assign]
+
+    result = await fake.convert_file_format(part, "step")
+
+    assert result.is_success and "warnings" not in result.data
+    assert fake.active == part and fake.docs == [part, USER]

@@ -123,6 +123,23 @@ fixes that touch SolidWorks were tried in SolidWorks 2025 SP5.
   scripts closed every open document without saving, also your own. The tests
   now close only what they opened; the scripts leave unsaved work open.
 
+- Exports and conversions:
+
+  - `export_stl` failed for an assembly and left one STL per component beside
+    the target. It now writes one file with all components, and so do
+    `convert_file_format` and `batch_export`. The STL preferences are put back, also
+    after a failed save. The reply has the mesh's `bounding_box_mm`, `min_mm` and
+    `max_mm`: SolidWorks may move a mesh into positive space.
+  - `export_3mf` read each mesh in the file once, at the origin. It now applies the
+    file's transforms and counts repeated parts, so the numbers are those of the
+    whole assembly; `instances`, `min_mm` and `max_mm` are new. A file with an unknown
+    unit, bad coordinates or triangles, or geometry it cannot read is an error.
+  - `convert_file_format` and `batch_export` closed whatever document was active
+    after the export, which could be your own. They now close only the file they
+    opened, and go back to your document also when the export fails. What could
+    not be closed or made active again is reported (`warnings`).
+  - Whole-document exports now ask SolidWorks to save silently.
+
 - Two clients on one SolidWorks no longer get in each other's way:
 
   - One call at a time runs in a SolidWorks process. A call of a second client

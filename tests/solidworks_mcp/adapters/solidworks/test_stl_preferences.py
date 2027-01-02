@@ -2,12 +2,16 @@
 
 import asyncio
 import math
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
 from solidworks_mcp.adapters.solidworks import stl_mesh
 from solidworks_mcp.adapters.solidworks import stl_preferences as prefs
+
+#: One file for an assembly, and no message after the save.
+ONE_FILE = {72: True, 70: False}
 
 CUSTOM = {
     "quality": "custom",
@@ -21,6 +25,7 @@ CUSTOM = {
 class App:
     def __init__(self):
         self.values = {211: 0, 69: False, 78: 1, 2: 0.001, 3: 0.3}
+        self.values |= {70: True, 72: False}
         self.before = self.values.copy()
 
     def get(self, key):
@@ -44,7 +49,7 @@ def test_preset_restores_custom_values(preset, code):
     app.values[78] = 3
     saved = app.values.copy()
     with prefs.temporary(app, {"quality": preset, "binary": True, "units": "cm"}):
-        assert app.values == {**saved, 211: 1, 69: True, 78: code}
+        assert app.values == {**saved, **ONE_FILE, 211: 1, 69: True, 78: code}
         app.values[2] = 0.05
     assert app.values == saved
 
@@ -52,7 +57,13 @@ def test_preset_restores_custom_values(preset, code):
 def test_save_failure():
     app = App()
     with pytest.raises(OSError), prefs.temporary(app, CUSTOM):
-        assert app.values == {211: 3, 69: True, 78: 3, 2: 0.00002, 3: math.radians(5)}
+        assert app.values == ONE_FILE | {
+            211: 3,
+            69: True,
+            78: 3,
+            2: 0.00002,
+            3: math.radians(5),
+        }
         raise OSError
     assert app.values == app.before
 
@@ -73,13 +84,13 @@ def test_partial_set():
 
 def test_restore_continues_after_failure():
     app = App()
-    app.SetUserPreferenceToggle = lambda k, v: app.set(k, v) if v else False
+    app.SetUserPreferenceToggle = lambda k, v: app.set(k, v) if v or k == 70 else False
     with (
         pytest.raises(RuntimeError, match="restore failed"),
         prefs.temporary(app, CUSTOM),
     ):
         pass
-    assert app.values == {**app.before, 69: True}
+    assert app.values == {**app.before, 69: True, 72: True}
 
 
 def test_export(monkeypatch, tmp_path):
@@ -89,15 +100,15 @@ def test_export(monkeypatch, tmp_path):
     app = adapter.swApp = App()
     path = tmp_path / "a.stl"
 
-    def save(*_):
-        assert app.values[78] == 3
-        stl_mesh.write_box(path, "in", True)
+    def save(target, version, options):
+        assert app.values[78] == 3 and app.values[72] is True
+        stl_mesh.write_box(Path(target), "in", True)
+        return 0
 
-    ext = SimpleNamespace(
-        SaveAs2=save, CreateMassProperty2=lambda: SimpleNamespace(Volume=0.000024)
-    )
+    ext = SimpleNamespace(CreateMassProperty2=lambda: SimpleNamespace(Volume=0.000024))
     doc = adapter.currentModel = SimpleNamespace(
         Extension=ext,
+        SaveAs3=save,
         ClearSelection2=lambda all_marks: None,
         SelectionManager=SimpleNamespace(GetSelectedObjectCount2=lambda mark: 0),
     )
@@ -109,3 +120,23 @@ def test_export(monkeypatch, tmp_path):
         SimpleNamespace(GetMassProperties=lambda density: [0, 0, 0, 1e-6])
     ]
     assert prefs.model_volume(adapter, doc) == 1000
+
+
+def test_one_file_without_options():
+    """A conversion passes no mesh settings: an assembly is still one file."""
+    app = App()
+    with prefs.temporary(app, None):
+        assert app.values == {**app.before, **ONE_FILE}
+    assert app.values == app.before
+
+
+def test_a_failed_restore_keeps_the_first_error():
+    app = App()
+    app.SetUserPreferenceToggle = lambda k, v: app.set(k, v) if v or k == 70 else False
+    with (
+        pytest.raises(RuntimeError, match=r"disk full.*restore failed: .*72") as caught,
+        prefs.temporary(app, None),
+    ):
+        raise OSError("disk full")
+    assert isinstance(caught.value.__cause__, OSError)
+    assert app.values[70] is True

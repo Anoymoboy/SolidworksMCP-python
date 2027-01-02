@@ -55,3 +55,38 @@ async def test_the_tools(mcp_server, mock_adapter, mock_config, tmp_path: Path) 
     assert no_format["error_type"] == "invalid_input"
     assert wrong["error_type"] == "invalid_input"
     assert missing["error_type"] == "not_found"
+
+
+@pytest.mark.asyncio
+async def test_what_was_not_put_back_is_in_the_message(
+    mcp_server,  # noqa: ANN001
+    mock_adapter,  # noqa: ANN001
+    mock_config,  # noqa: ANN001
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    await register_file_management_tools(mcp_server, mock_adapter, mock_config)
+    await register_export_tools(mcp_server, mock_adapter, mock_config)
+    tools: dict[str, Any] = {t.name: t.fn for t in await mcp_server.list_tools()}
+    part = tmp_path / "a.sldprt"
+    part.write_bytes(b"sw")
+
+    async def stuck(_source: str) -> str:
+        return "still open"
+
+    monkeypatch.setattr(mock_adapter, "_close_source", stuck)
+    batch = await tools["batch_export"](
+        {
+            "source_directory": str(tmp_path),
+            "output_directory": str(tmp_path / "out"),
+            "export_format": "stl",
+        }
+    )
+    await mock_adapter.close_model()
+    converted = await tools["convert_file_format"](
+        {"source_file": str(part), "target_format": "step"}
+    )
+
+    note = f". Note: {part} was left open: still open"
+    assert converted["message"].endswith(note) and batch["message"].endswith(note)
+    assert converted["data"]["closed"] is False

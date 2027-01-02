@@ -141,15 +141,24 @@ with the installed ones.
 ### `export_3mf`
 
 Export the active part or assembly to 3MF for 3D printing. Unlike STL, 3MF
-carries its unit; the reply reads the package back: `unit`, `objects`,
-`vertices`, `triangles` and the mesh's `bounding_box_mm`.
+carries its unit; the reply reads the package back and places every part where
+the file places it, repeats included:
+
+- `unit`, and `objects`, the definitions in the file
+- `instances`, the meshes placed in the build
+- `vertices`, `triangles`, `bounding_box_mm`, `min_mm` and `max_mm` of the whole build
+
+A file that cannot be measured with certainty is an error and stays on disk: an
+unknown unit, a coordinate that is missing or not finite, a triangle that names
+no vertex, objects kept in another part of the package, or several models.
 
 ```json
 {"file_path": "C:/out/bracket.3mf"}
 ```
 
 The block read back as 12 triangles and a 60 x 40 x 10 mm box in
-millimetres (measured live).
+millimetres; an assembly of three blocks as 3 instances, 36 triangles and its
+110 x 130 x 55 mm box at the model's own coordinates (measured live).
 
 ---
 
@@ -174,9 +183,9 @@ and VRML and eDrawings open dialogs that stall it.
 
 ### `export_stl`
 
-Write the active part or assembly to one STL file. The folder is created
-if needed. An existing file is replaced. SolidWorks export preferences
-are read back before saving and restored after the save attempt.
+Write the active part or assembly to one STL file, all components together.
+The folder is created if needed. An existing file is replaced. SolidWorks export
+preferences are read back before saving and restored after the save attempt.
 
 | Parameter | Type | Default | Description |
 |-----------|------|---------|-------------|
@@ -203,8 +212,10 @@ The tolerances always use millimetres and degrees, even for inch output.
 }
 ```
 
-The `export` result includes `triangles` and `stl_volume_mm3` read from the
-file. Volume assumes a closed mesh with consistent face orientation. When
+The `export` result includes `triangles`, `stl_volume_mm3`, `bounding_box_mm`,
+`min_mm` and `max_mm` read from the file. SolidWorks moves a mesh with negative
+coordinates into positive space unless its own STL option "Do not translate STL
+output data to positive space" is on, so `min_mm` can differ from the model. Volume assumes a closed mesh with consistent face orientation. When
 mass properties give a positive volume, `model_volume_mm3` and
 `volume_error_pct` are included. The percentage is 100 times the absolute
 volume difference divided by model volume. If a requested limit is exceeded
@@ -357,7 +368,7 @@ silently, exported and closed again (as `convert_file_format`). Drawings are
 skipped for model formats and parts and assemblies for pdf and dwg. Files go to
 `output_directory` under the same sub-folders; one failing file is reported
 and the rest go on. At most 100 files per call. Returns `exported`, `skipped`,
-`failed` and `counts`.
+`failed` and `counts`, and `warnings` when a file could not be closed again.
 
 Live: a folder holding a 40 x 30 x 20 mm block and a 30 x 30 x 10 mm plate
 gave two STL files whose bounding boxes measured exactly those sizes.

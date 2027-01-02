@@ -2680,11 +2680,11 @@
  "com": {
   "type_library": "83A33D31-27C5-11CE-BFD4-00400513BB57x0x34x0",
   "core": {
-   "covered": 428,
+   "covered": 426,
    "total": 2838
   },
   "api": {
-   "covered": 566,
+   "covered": 564,
    "total": 5985
   },
   "interfaces": [
@@ -2698,10 +2698,10 @@
      "GetAddInObject",
      "GetConfigurationNames",
      "GetCurrentLanguage",
+     "GetDocumentCount",
      "GetDocumentDependencies2",
      "GetDocuments",
      "GetExecutablePath",
-     "GetExportFileData",
      "GetImportFileData",
      "GetMassProperties",
      "GetMathUtility",
@@ -2844,7 +2844,6 @@
      "Save",
      "Save3",
      "SaveAs",
-     "SaveAs2",
      "SaveAs3",
      "SaveAs4",
      "SaveBMP",
@@ -2907,7 +2906,6 @@
      "RemoveMaterialProperty",
      "RunCommand",
      "SaveAs",
-     "SaveAs2",
      "SaveAs3",
      "SelectByID2",
      "SetUserPreferenceDouble",

@@ -1207,7 +1207,9 @@ async def register_file_management_tools(
         the source with the format's extension unless `target_file` names it
         (an existing file is replaced). The written file is checked on disk.
         Changes: writes the converted file. Returns: `data` with `source_file`,
-        `target_file`, `format`, `document_type`, `size_bytes` and `was_open`.
+        `target_file`, `format`, `document_type`, `size_bytes`, `was_open` and
+        `closed`; `warnings` when the source could not be closed or the earlier
+        document could not be made active again.
 
         Args:
             input_data: The conversion. `source_file` and `target_format` are
@@ -1238,6 +1240,7 @@ async def register_file_management_tools(
                 f"Converted {os.path.basename(str(data.get('source_file')))} to "
                 f"{data.get('format')}: {data.get('target_file')} "
                 f"({data.get('size_bytes')} bytes)"
+                + "".join(f". Note: {text}" for text in data.get("warnings", ()))
             ),
             "data": result.data,
             "execution_time": result.execution_time,

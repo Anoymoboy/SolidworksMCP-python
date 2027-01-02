@@ -2743,67 +2743,6 @@ class TestPyWin32AdapterBranches:
         adapter.swApp.ActivateDoc3.assert_called_once()
         assert adapter.swApp.ActivateDoc3.call_args[0][0] == "shot.SLDPRT"
 
-    def test_prepare_stl_export_data_paths(self, monkeypatch) -> None:
-        """_prepare_stl_export_data should handle missing app, missing data, and success."""
-        adapter = self._build_adapter(monkeypatch)
-
-        adapter.swApp = None
-        assert adapter._prepare_stl_export_data() is None
-
-        adapter.swApp = SimpleNamespace(GetExportFileData=Mock(return_value=None))
-        assert adapter._prepare_stl_export_data() is None
-
-        stl_data = SimpleNamespace(Merge=False, ExportBodiesAs=1)
-        adapter.swApp = SimpleNamespace(GetExportFileData=Mock(return_value=stl_data))
-        result = adapter._prepare_stl_export_data()
-        assert result is stl_data
-        assert stl_data.Merge is True
-        assert stl_data.ExportBodiesAs == 0
-
-    def test_save_stl_with_extension_fallback_to_no_export_data(
-        self, monkeypatch, tmp_path
-    ) -> None:
-        """_save_stl_with_extension should retry SaveAs2 with None export data."""
-        adapter = self._build_adapter(monkeypatch)
-        out_file = tmp_path / "out.stl"
-
-        call_counter = {"count": 0}
-
-        def _saveas2(path, *_args):
-            call_counter["count"] += 1
-            if call_counter["count"] == 1:
-                raise RuntimeError("type mismatch")
-            out_file.write_text("solid", encoding="utf-8")
-
-        extension = SimpleNamespace(SaveAs2=Mock(side_effect=_saveas2))
-        saved = adapter._save_stl_with_extension(extension, object(), str(out_file))
-
-        assert saved is True
-        assert extension.SaveAs2.call_count == 2
-
-    def test_save_stl_with_extension_returns_false_on_failure(
-        self, monkeypatch
-    ) -> None:
-        """_save_stl_with_extension should return False when SaveAs2 keeps failing."""
-        adapter = self._build_adapter(monkeypatch)
-        extension = SimpleNamespace(SaveAs2=Mock(side_effect=RuntimeError("fail")))
-
-        saved = adapter._save_stl_with_extension(
-            extension, object(), "C:/tmp/missing.stl"
-        )
-
-        assert saved is False
-
-    def test_save_stl_with_fallback_raises_when_file_not_created(
-        self, monkeypatch
-    ) -> None:
-        """_save_stl_with_fallback should raise when SaveAs3 does not create output."""
-        adapter = self._build_adapter(monkeypatch)
-        target_doc = SimpleNamespace(SaveAs3=Mock(return_value=False))
-
-        with pytest.raises(Exception, match="STL export failed"):
-            adapter._save_stl_with_fallback(target_doc, "C:/tmp/missing.stl")
-
     @pytest.mark.asyncio
     async def test_execute_macro_returns_error_without_macro_path(
         self, monkeypatch
@@ -2880,112 +2819,6 @@ class TestPyWin32AdapterBranches:
         assert ErrorClassifier().classify(result.error).error_type == "invalid_input"
 
     @pytest.mark.asyncio
-    async def test_export_file_stl_errors_when_extension_missing(
-        self, monkeypatch, tmp_path
-    ) -> None:
-        """export_file should fail STL export when target document has no Extension."""
-        adapter = self._build_adapter(monkeypatch)
-        out_file = tmp_path / "missing_ext.stl"
-
-        target_doc = SimpleNamespace(
-            ClearSelection2=Mock(),
-            SelectionManager=SimpleNamespace(
-                GetSelectedObjectCount2=Mock(return_value=0)
-            ),
-            ResolveAllLightweightComponents=Mock(),
-            Extension=None,
-        )
-        adapter.currentModel = target_doc
-        adapter.swApp = SimpleNamespace(ActiveDoc=target_doc)
-
-        result = await adapter.export_file(str(out_file), "stl")
-        assert result.is_error
-        assert "No Extension object available for STL export" in (result.error or "")
-
-    @pytest.mark.asyncio
-    async def test_export_file_stl_success_via_extension_path(
-        self, monkeypatch, tmp_path
-    ) -> None:
-        """export_file should complete STL export when SaveAs2 path succeeds."""
-        adapter = self._build_adapter(monkeypatch)
-        out_file = tmp_path / "ok_ext.stl"
-
-        extension = SimpleNamespace(SaveAs2=Mock())
-        target_doc = SimpleNamespace(
-            ClearSelection2=Mock(),
-            SelectionManager=SimpleNamespace(
-                GetSelectedObjectCount2=Mock(return_value=0)
-            ),
-            ResolveAllLightweightComponents=Mock(),
-            Extension=extension,
-            SaveAs3=Mock(),
-        )
-        adapter.currentModel = target_doc
-        adapter.swApp = SimpleNamespace(ActiveDoc=target_doc)
-
-        monkeypatch.setattr(
-            adapter,
-            "_prepare_stl_export_data",
-            Mock(return_value=SimpleNamespace(Merge=True, ExportBodiesAs=0)),
-        )
-        monkeypatch.setattr(
-            adapter,
-            "_save_stl_with_extension",
-            Mock(side_effect=lambda *_a: bool(out_file.write_bytes(b"stl"))),
-        )
-        monkeypatch.setattr(adapter, "_save_stl_with_fallback", Mock())
-
-        result = await adapter.export_file(str(out_file), "stl")
-
-        assert result.is_success
-        target_doc.ResolveAllLightweightComponents.assert_called_once_with(True)
-        adapter._save_stl_with_extension.assert_called_once()
-        adapter._save_stl_with_fallback.assert_not_called()
-
-    @pytest.mark.asyncio
-    async def test_export_file_stl_falls_back_to_saveas3(
-        self, monkeypatch, tmp_path
-    ) -> None:
-        """export_file should use _save_stl_with_fallback when SaveAs2 path fails."""
-        adapter = self._build_adapter(monkeypatch)
-        out_file = tmp_path / "fallback_ok.stl"
-
-        extension = SimpleNamespace(SaveAs2=Mock())
-        target_doc = SimpleNamespace(
-            ClearSelection2=Mock(),
-            SelectionManager=SimpleNamespace(
-                GetSelectedObjectCount2=Mock(return_value=0)
-            ),
-            ResolveAllLightweightComponents=Mock(),
-            Extension=extension,
-            SaveAs3=Mock(),
-        )
-        adapter.currentModel = target_doc
-        adapter.swApp = SimpleNamespace(ActiveDoc=target_doc)
-
-        monkeypatch.setattr(
-            adapter,
-            "_prepare_stl_export_data",
-            Mock(return_value=SimpleNamespace(Merge=True, ExportBodiesAs=0)),
-        )
-        monkeypatch.setattr(
-            adapter, "_save_stl_with_extension", Mock(return_value=False)
-        )
-        monkeypatch.setattr(
-            adapter,
-            "_save_stl_with_fallback",
-            Mock(side_effect=lambda *_a: out_file.write_bytes(b"stl")),
-        )
-
-        result = await adapter.export_file(str(out_file), "stl")
-
-        assert result.is_success
-        adapter._save_stl_with_extension.assert_called_once()
-        adapter._save_stl_with_fallback.assert_called_once_with(
-            target_doc, str(out_file)
-        )
-
-    @pytest.mark.asyncio
     async def test_export_file_non_stl_accepts_false_when_file_written(
         self, monkeypatch, tmp_path
     ) -> None:
@@ -3011,34 +2844,6 @@ class TestPyWin32AdapterBranches:
 
         assert result.is_success
         target_doc.SaveAs3.assert_called_once()
-
-    def test_save_stl_with_fallback_succeeds_when_file_exists(
-        self, monkeypatch, tmp_path
-    ) -> None:
-        """_save_stl_with_fallback should return cleanly when output exists after SaveAs3."""
-        adapter = self._build_adapter(monkeypatch)
-        out_file = tmp_path / "fallback_success.stl"
-
-        def _saveas3(path, *_args):
-            out_file.write_text("solid", encoding="utf-8")
-            return True
-
-        target_doc = SimpleNamespace(SaveAs3=Mock(side_effect=_saveas3))
-
-        adapter._save_stl_with_fallback(target_doc, str(out_file))
-        target_doc.SaveAs3.assert_called_once_with(str(out_file), 0, 2)
-
-    def test_save_stl_with_fallback_swallows_saveas3_error_if_file_exists(
-        self, monkeypatch, tmp_path
-    ) -> None:
-        """_save_stl_with_fallback should not raise when SaveAs3 errors but file is present."""
-        adapter = self._build_adapter(monkeypatch)
-        out_file = tmp_path / "already_exists.stl"
-        out_file.write_text("solid", encoding="utf-8")
-        target_doc = SimpleNamespace(SaveAs3=Mock(side_effect=RuntimeError("COM fail")))
-
-        adapter._save_stl_with_fallback(target_doc, str(out_file))
-        target_doc.SaveAs3.assert_called_once_with(str(out_file), 0, 2)
 
     @pytest.mark.asyncio
     async def test_export_file_returns_error_without_active_model(
@@ -3197,11 +3002,6 @@ class TestPyWin32AdapterBranches:
         )
         assert failed.is_error
         assert "All screenshot methods produced no output" in (failed.error or "")
-
-        adapter.swApp = SimpleNamespace(
-            GetExportFileData=Mock(side_effect=RuntimeError("COM failure"))
-        )
-        assert adapter._prepare_stl_export_data() is None
 
     @pytest.mark.asyncio
     async def test_set_dimension_setvalue_failure_branch(self, monkeypatch) -> None:

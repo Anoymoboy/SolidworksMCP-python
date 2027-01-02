@@ -522,3 +522,21 @@ def test_an_answer_that_was_not_measured(
     classifier: ErrorClassifier, message: str
 ) -> None:
     assert classifier.classify(message).error_type == "not_measured"
+
+
+@pytest.mark.parametrize(
+    "message",
+    [
+        "The 3MF file has the unit 'furlong'; known: millimeter.",
+        "A 3MF triangle uses the same vertex twice.",
+        "3MF object '1' refers to itself.",
+        "'a.3mf' holds 2 models and does not say which 3MF model is the one to build.",
+        "STL export failed for C:\\out\\a.stl: SolidWorks wrote a - P-1.STL instead of "
+        "one file with a mesh in it (SaveAs3 returned 0).",
+        "STL preference restore failed: ('Toggle', 72): busy",
+    ],
+)
+def test_an_export_that_is_not_usable(
+    classifier: ErrorClassifier, message: str
+) -> None:
+    assert classifier.classify(message).error_type == OPERATION_FAILED

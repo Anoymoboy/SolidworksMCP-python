@@ -13,6 +13,8 @@ from .com_utils import flag
 _UNITS = ("IntegerValue", 211)  # swExportStlUnits
 _QUALITY = ("IntegerValue", 78)  # swSTLQuality
 _BINARY = ("Toggle", 69)  # swSTLBinaryFormat
+_SHOW_INFO = ("Toggle", 70)  # swSTLShowInfoOnSave: a message to answer
+_ONE_FILE = ("Toggle", 72)  # swSTLComponentsIntoOneFile
 _DEVIATION = ("DoubleValue", 2)  # swSTLDeviation
 _ANGLE = ("DoubleValue", 3)  # swSTLAngleTolerance
 _LENGTH = {"mm": 0, "cm": 1, "m": 2, "in": 3}  # swLengthUnit_e
@@ -31,17 +33,30 @@ def model_volume(adapter: Any, doc: Any) -> float | None:
 
 
 @contextmanager
-def temporary(app: Any, options: dict[str, Any]) -> Iterator[None]:
-    """Snapshot before any mutation. Restore every preference even after a failed set."""
-    preset = options["quality"]
-    wanted = {
-        _UNITS: _LENGTH[options["units"]],
-        _BINARY: options["binary"],
-        _QUALITY: _PRESET[preset],
-    }
-    if preset == "custom":
-        wanted[_DEVIATION] = options["deviation_mm"] / 1000
-        wanted[_ANGLE] = math.radians(options["angle_deg"])
+def temporary(app: Any, options: dict[str, Any] | None) -> Iterator[None]:
+    """Snapshot before any mutation. Restore every preference even after a failed set.
+
+    An assembly is always written to one file, without a message afterwards.
+    Without ``options`` the units and the mesh stay as the user has them.
+
+    Raises:
+        RuntimeError: A preference was not read, set or put back. An error from
+            the block comes first in the message and is its cause.
+    """
+    wanted: dict[tuple[str, int], Any] = {_ONE_FILE: True, _SHOW_INFO: False}
+    touched = [*wanted]
+    if options is not None:
+        preset = options["quality"]
+        wanted |= {
+            _UNITS: _LENGTH[options["units"]],
+            _BINARY: options["binary"],
+            _QUALITY: _PRESET[preset],
+        }
+        if preset == "custom":
+            wanted[_DEVIATION] = options["deviation_mm"] / 1000
+            wanted[_ANGLE] = math.radians(options["angle_deg"])
+        # A preset change can also affect the two custom tolerances.
+        touched += [_UNITS, _BINARY, _DEVIATION, _ANGLE, _QUALITY]
 
     accessors = {
         "IntegerValue": (
@@ -70,13 +85,9 @@ def temporary(app: Any, options: dict[str, Any]) -> Iterator[None]:
         if ok is False or not math.isclose(actual, value, rel_tol=1e-8):
             raise RuntimeError(f"STL preference {key} rejected {value} (read {actual})")
 
-    # A preset change can also affect the two custom tolerances.
-    saved = {key: read(key) for key in (_UNITS, _BINARY, _DEVIATION, _ANGLE, _QUALITY)}
-    try:
-        for key, value in wanted.items():
-            apply(key, value)
-        yield
-    finally:
+    saved = {key: read(key) for key in touched}
+
+    def restore() -> str:
         failures = []
         for key, value in saved.items():
             try:
@@ -84,5 +95,17 @@ def temporary(app: Any, options: dict[str, Any]) -> Iterator[None]:
                     apply(key, value)
             except Exception as exc:
                 failures.append(f"{key}: {exc}")
-        if failures:
-            raise RuntimeError("STL preference restore failed: " + ", ".join(failures))
+        if not failures:
+            return ""
+        return "STL preference restore failed: " + ", ".join(failures)
+
+    try:
+        for key, value in wanted.items():
+            apply(key, value)
+        yield
+    except BaseException as exc:
+        if failed := restore():
+            raise RuntimeError(f"{exc} {failed}") from exc
+        raise
+    if failed := restore():
+        raise RuntimeError(failed)
