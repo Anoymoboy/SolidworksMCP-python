@@ -129,6 +129,7 @@ from .solidworks.io import _byref_int
 from .solidworks.output_files import (
     checked_extension,
     has_content,
+    refuse_save_error,
     replacing,
     save_error,
 )
@@ -259,6 +260,7 @@ _DOCUMENT_OPERATIONS = frozenset(
     {
         "activate_document",
         "close_model",
+        "close_converted_source",
         "create_assembly",
         "create_drawing",
         "create_part",
@@ -3064,6 +3066,7 @@ class PyWin32Adapter(
                     f"{', '.join(found) or 'nothing'} instead of one file with a "
                     f"mesh in it (SaveAs3 {save_error(answer)})."
                 )
+            refuse_save_error(answer, resolved_path)
             shutil.move(os.path.join(folder, found[0]), resolved_path)
 
     async def export_file(
@@ -3200,13 +3203,14 @@ class PyWin32Adapter(
                 target_doc, resolved_path, selected_only=selected_only
             )
 
-            # The return value proves nothing either way (0 with a file and
-            # True without one have both been seen); the file does.
+            # 0 and a bool prove nothing either way (0 with a file and True
+            # without one have both been seen); the file does. Error bits do.
             if not has_content(resolved_path):
                 raise Exception(
                     f"SolidWorks wrote no file to {resolved_path} "
                     f"(SaveAs3 {save_error(success)})"
                 )
+            refuse_save_error(success, resolved_path)
 
             return None
 

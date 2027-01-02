@@ -28,6 +28,7 @@ class _Document:
         self.pointer = object()
         self.closed = False
         self.saves = 0
+        self.changed: Any = None  # the save flag; None: until it is saved
         self.saved_as: list[str] = []
         self.changes: list[Any] = []
         self.sketch: Any = None
@@ -57,7 +58,8 @@ class _Handle:
         return self._alive().kind
 
     def GetSaveFlag(self) -> bool:
-        return self._alive().saves == 0
+        document = self._alive()
+        return document.saves == 0 if document.changed is None else document.changed
 
     def Save3(self, *_args: Any) -> bool:
         self._alive().saves += 1
@@ -154,6 +156,7 @@ class _App:
         found = self._find(path)
         if found is None:
             found = _Document(path, kind=kind)
+            found.changed = False
             self.documents.append(found)
         return found.handle()
 
@@ -620,6 +623,97 @@ async def test_a_conversion_leaves_the_session_as_it_was(session, tmp_path) -> N
     assert adapter.currentModel._document is session.a
     assert "Line_1" in adapter._sketch_entities
     _refused(await adapter.save_file(), A, B)
+    assert session.app.documents == [session.b, session.a]
+
+
+def _on_export(session: Any, monkeypatch: pytest.MonkeyPatch, happens: Any) -> None:
+    """Somebody else does ``happens(source document)`` right after the export."""
+    real = session.adapter.export_file
+
+    async def export(*args: Any, **kwargs: Any) -> Any:
+        result = await real(*args, **kwargs)
+        happens(
+            next(d for d in session.app.documents if d.path.endswith("other.SLDPRT"))
+        )
+        return result
+
+    monkeypatch.setattr(session.adapter, "export_file", export)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("flag", "why"),
+    [
+        (True, "it has unsaved changes"),
+        ("no answer", "whether it has unsaved changes could not be read"),
+    ],
+)
+async def test_a_conversion_never_discards_somebody_elses_edit(
+    session, tmp_path, monkeypatch, flag, why
+) -> None:
+    source = tmp_path / "other.SLDPRT"
+    source.write_bytes(b"part")
+    _on_export(session, monkeypatch, lambda doc: setattr(doc, "changed", flag))
+
+    result = await session.adapter.convert_file_format(str(source), "iges")
+
+    assert result.data["closed"] is False
+    assert len(result.data["warnings"]) == 1 and why in result.data["warnings"][0]
+    assert [d.path for d in session.app.documents] == [B, A, str(source)]
+    assert session.app.active is session.a
+    assert not [c for c in session.app.calls if c[0] == "close"]
+
+
+@pytest.mark.asyncio
+async def test_a_source_opened_again_by_somebody_is_theirs(
+    session, tmp_path, monkeypatch
+) -> None:
+    source = tmp_path / "other.SLDPRT"
+    source.write_bytes(b"part")
+
+    def reopened(doc: _Document) -> None:
+        session.app.user_closes(doc)
+        session.app.OpenDoc6(doc.path, 1)
+
+    _on_export(session, monkeypatch, reopened)
+
+    result = await session.adapter.convert_file_format(str(source), "iges")
+
+    assert "closed or saved under another name" in result.data["warnings"][0]
+    assert str(source) in [d.path for d in session.app.documents]
+
+
+@pytest.mark.asyncio
+async def test_the_source_is_checked_again_in_the_close_itself(
+    session, tmp_path
+) -> None:
+    """Manual ``close_model`` still discards; the conversion's own close does not."""
+    adapter, app = session.adapter, session.app
+    other = await adapter._close_unchanged(B, adapter.currentModel)
+    app.switch = (1, session.b)  # after the check before the operation
+    switched = await adapter._close_unchanged(A, adapter.currentModel)
+    app.user_activates(session.a)
+    app.switch = None
+
+    assert "another document is active" in other.error
+    assert "another document is active" in switched.error
+    assert not app.calls
+    session.a.changed = True
+    assert (await adapter.close_model(False)).is_success
+    assert app.documents == [session.b]
+
+
+@pytest.mark.asyncio
+async def test_open_model_says_whether_the_file_was_open(session, tmp_path) -> None:
+    adapter, app = session.adapter, session.app
+    new = await adapter.open_model(str(tmp_path / "new.SLDPRT"))
+    again = await adapter.open_model(str(tmp_path / "new.SLDPRT"))
+    app.GetOpenDocumentByName = None  # not callable: no answer
+    unknown = await adapter.open_model(str(tmp_path / "new.SLDPRT"))
+
+    assert [r.data.properties["already_open"] for r in (new, again, unknown)] == [
+        False, True, None
+    ]  # fmt: skip
 
 
 # ---- application settings -----------------------------------------------------------

@@ -41,6 +41,22 @@ def save_error(code: Any) -> str:
     return f"error {code}" + (f": {', '.join(names)}" if names else "")
 
 
+def refuse_save_error(code: Any, path: str) -> None:
+    """Raise when a save reported error bits, whatever it wrote.
+
+    0, a bool and ``None`` say nothing either way (COM pitfall #70): for those
+    the file decides.
+
+    Raises:
+        RuntimeError: ``code`` is an integer other than 0.
+    """
+    if isinstance(code, int) and not isinstance(code, bool) and code:
+        raise RuntimeError(
+            f"SolidWorks reported an error for {path} (SaveAs3 {save_error(code)}). "
+            "What it wrote may be incomplete; an earlier file there was kept."
+        )
+
+
 def stamp(path: str | None) -> tuple[int, int] | None:
     """A file's size and modified time (ns), or ``None`` when there is no file."""
     if not path or not os.path.isfile(path):

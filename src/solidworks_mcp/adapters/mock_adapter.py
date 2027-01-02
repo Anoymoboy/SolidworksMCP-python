@@ -31,6 +31,7 @@ from .base import (
 )
 from .mock_surfacing import MockSurfacingMixin
 from .mock_weldments import MockWeldmentsMixin
+from .solidworks.document_identity import unsaved_problem
 from .solidworks.drawing_standard import gtol_problem
 from .solidworks.features import _AXIS_PLANE_PAIRS
 from .solidworks.file_conversion import SolidWorksFileConversionMixin
@@ -529,6 +530,13 @@ class MockSolidWorksAdapter(
             data=model,
             execution_time=self._delays["model_operation"],
         )
+
+    async def _close_unchanged(self, source: str, opened: Any) -> AdapterResult[None]:
+        """Close a converted file unless the mock has changed it."""
+        problem = unsaved_problem(source in self._modified_paths)
+        if problem:
+            return AdapterResult(status=AdapterResultStatus.ERROR, error=problem)
+        return await self.close_model(False)
 
     async def close_model(self, save: bool = False) -> AdapterResult[None]:
         """Mock closing the current model.

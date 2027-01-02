@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import os
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -27,6 +28,7 @@ class _Fake(fc.SolidWorksFileConversionMixin):
     def __init__(self, open_docs: list[str] | None = None, active: str | None = None):
         self.docs = list(open_docs or [])
         self.active = active
+        self.changed: Any = False  # unsaved changes in what it opened
         self.calls: list[tuple[str, Any]] = []
         self.payload = b"data"
         self.list_result: AdapterResult[Any] | None = None
@@ -42,6 +44,7 @@ class _Fake(fc.SolidWorksFileConversionMixin):
                     "title": os.path.basename(p) or "Part1",
                     "path": p,
                     "is_active": p == self.active,
+                    "unsaved_changes": self.changed,
                 }
                 for p in self.docs
             ]
@@ -506,8 +509,8 @@ async def test_nothing_is_closed_when_the_documents_cannot_be_listed(
 
 
 @pytest.mark.asyncio
-async def test_a_half_opened_file_is_closed(tmp_path: Path) -> None:
-    """``open_model`` can fail after the document opened (it could not be shown)."""
+async def test_a_file_that_came_up_in_a_failed_open_is_left(tmp_path: Path) -> None:
+    """The open may have brought it up, or somebody else did: nothing tells."""
     part = _file(tmp_path, "a.sldprt")
     fake = _Fake(open_docs=[USER], active=USER)
 
@@ -519,8 +522,92 @@ async def test_a_half_opened_file_is_closed(tmp_path: Path) -> None:
 
     result = await fake.convert_file_format(part, "step")
 
-    assert result.error == f"Could not open {part}: not shown"
-    assert fake.docs == [USER] and fake.active == USER
+    assert result.error == (
+        f"Could not open {part}: not shown. {part} was left open: it is not certain "
+        "that this conversion opened it"
+    )
+    assert fake.docs == [USER, part] and fake.active == USER
+
+
+@pytest.mark.asyncio
+async def test_a_failed_open_without_a_list_says_so(tmp_path: Path) -> None:
+    part = _file(tmp_path, "a.sldprt")
+    fake = _Fake()
+
+    async def broken(path: str) -> AdapterResult[Any]:
+        fake.list_result = _bad("busy")
+        return _bad("no answer")
+
+    fake.open_model = broken  # type: ignore[method-assign]
+
+    result = await fake.convert_file_format(part, "step")
+
+    assert result.error == (
+        f"Could not open {part}: no answer. {part} may still be open: busy"
+    )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("export", [None, "boom"])
+@pytest.mark.parametrize(
+    ("changed", "why"),
+    [
+        (True, "it has unsaved changes"),
+        (None, "whether it has unsaved changes could not be read"),
+    ],
+)
+async def test_a_source_that_was_changed_meanwhile_is_left_open(
+    tmp_path: Path, changed: Any, why: str, export: Any
+) -> None:
+    """Another client can edit the file between the export and the close."""
+    part = _file(tmp_path, "src/a.sldprt")
+    fake, batch = _Stubborn(export=export), _Stubborn(export=export)
+    fake.changed = batch.changed = changed
+    left = f"{part} was left open: {why}"
+
+    one = await fake.convert_file_format(part, "step")
+    many = await batch.batch_export(str(tmp_path / "src"), str(tmp_path / "o"), "step")
+
+    for each in (fake, batch):
+        assert each.docs == [USER, part] and each.active == USER
+        assert not [c for c in each.calls if c[0] == "close"]
+    if export:
+        assert one.error == f"Could not export {part} to step: boom. {left}"
+        assert many.data["failed"][0]["error"] == one.error
+    else:
+        assert one.data["closed"] is False and one.data["warnings"] == [left]
+        assert many.data["warnings"] == [left]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("already", "was_open", "warnings"),
+    [
+        (True, True, []),
+        (None, False, ["it is not certain that this conversion opened it"]),
+    ],
+)
+async def test_a_file_somebody_opened_first_is_left(
+    tmp_path: Path, already: Any, was_open: bool, warnings: list[str]
+) -> None:
+    """It came up between the list and the open, so it is not the conversion's."""
+    part = _file(tmp_path, "a.sldprt")
+    fake = _Fake(open_docs=[USER], active=USER)
+    real = fake.open_model
+
+    async def opened(path: str) -> AdapterResult[Any]:
+        await real(path)
+        return _ok(SimpleNamespace(properties={"already_open": already}))
+
+    fake.open_model = opened  # type: ignore[method-assign]
+
+    result = await fake.convert_file_format(part, "step")
+
+    assert result.is_success and result.data["was_open"] is was_open
+    assert fake.docs == [USER, part] and fake.active == USER
+    assert result.data.get("warnings", []) == [
+        f"{part} was left open: {text}" for text in warnings
+    ]
 
 
 @pytest.mark.asyncio

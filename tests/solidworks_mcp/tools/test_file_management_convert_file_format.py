@@ -71,8 +71,8 @@ async def test_what_was_not_put_back_is_in_the_message(
     part = tmp_path / "a.sldprt"
     part.write_bytes(b"sw")
 
-    async def stuck(_source: str) -> str:
-        return "still open"
+    async def stuck(*_args: Any) -> str:
+        return "was left open: still open"
 
     monkeypatch.setattr(mock_adapter, "_close_source", stuck)
     batch = await tools["batch_export"](
@@ -90,3 +90,23 @@ async def test_what_was_not_put_back_is_in_the_message(
     note = f". Note: {part} was left open: still open"
     assert converted["message"].endswith(note) and batch["message"].endswith(note)
     assert converted["data"]["closed"] is False
+
+
+@pytest.mark.asyncio
+async def test_the_mock_leaves_a_changed_source_open(
+    mock_adapter,  # noqa: ANN001
+    tmp_path: Path,
+) -> None:
+    part = tmp_path / "a.sldprt"
+    part.write_bytes(b"sw")
+    real = mock_adapter.export_file
+
+    async def edited(*args: Any, **kwargs: Any) -> Any:
+        mock_adapter._modified_paths.add(str(part))
+        return await real(*args, **kwargs)
+
+    mock_adapter.export_file = edited
+    result = await mock_adapter.convert_file_format(str(part), "step")
+
+    assert result.data["closed"] is False and str(part) in mock_adapter._models
+    assert result.data["warnings"] == [f"{part} was left open: it has unsaved changes"]

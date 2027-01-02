@@ -351,3 +351,40 @@ async def test_a_selection_export_keeps_the_option_it_was_measured_with(
     await adapter.export_file(str(tmp_path / "a.step"), "step")
 
     assert [c.args[1:] for c in doc.SaveAs3.call_args_list] == [(0, 2), (0, 3)]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("options", [None, {"quality": "fine", "units": "mm"}])
+@pytest.mark.parametrize(
+    "name", ["a.stl", "a.3mf", "a.step", "a.pdf", "a.x_t", "a.jpg", "a.glb"]
+)
+async def test_a_reported_save_error_keeps_the_last_good_file(
+    assembly: PyWin32Adapter, tmp_path: Path, name: str, options: Any
+) -> None:
+    """Error bits beside a file with something in it: it may be half a file."""
+    out = tmp_path / name
+    out.write_bytes(b"previous good")
+    _writes(assembly, b"partial", 256)
+    fmt = {"x_t": "parasolid"}.get(name[2:], name[2:])
+    if fmt == "stl" and options:
+        options = {**options, "binary": True}
+        assembly.swApp.values |= {211: 0, 69: True, 2: 0.1, 3: 0.1, 78: 2}
+
+    result = await assembly.export_file(str(out), fmt, stl_options=options)
+
+    assert result.is_error and "error 256: this document cannot" in result.error
+    assert out.read_bytes() == b"previous good" and os.listdir(tmp_path) == [name]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("answer", [0, True, False, None])
+@pytest.mark.parametrize("name", ["a.stl", "a.step"])
+async def test_an_answer_without_error_bits_does_not_undo_a_written_file(
+    assembly: PyWin32Adapter, tmp_path: Path, name: str, answer: Any
+) -> None:
+    _writes(assembly, b"new", answer)
+
+    result = await assembly.export_file(str(tmp_path / name), name[2:])
+
+    assert result.is_success, result.error
+    assert (tmp_path / name).read_bytes() == b"new"

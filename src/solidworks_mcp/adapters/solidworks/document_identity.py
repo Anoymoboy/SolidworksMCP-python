@@ -343,6 +343,18 @@ def adopt_open_sketch(adapter: Any) -> None:
     adapter._attempt(lambda: setattr(manager, "AddToDB", True))
 
 
+def unsaved_problem(changed: Any) -> str | None:
+    """Why a document may not be closed without asking; ``None`` when it may.
+
+    Only a save flag that was read as ``False`` allows it.
+    """
+    if changed is False:
+        return None
+    if changed is True:
+        return "it has unsaved changes"
+    return "whether it has unsaved changes could not be read"
+
+
 @dataclass
 class _Session:
     """What ``restore_session`` puts back."""

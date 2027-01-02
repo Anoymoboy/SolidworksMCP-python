@@ -29,7 +29,9 @@ from .document_identity import (
     is_com,
     read_active,
     same_document,
+    same_path,
     track_document,
+    unsaved_problem,
 )
 from .face_selection import mate_entity_label
 from .output_files import checked_extension, replacing, save_error, stamp
@@ -248,6 +250,19 @@ def _require_closed(adapter: Any, model: Any, name: str, failed: str) -> None:
         "to save it: look in the SolidWorks window and answer that, then repeat "
         "the call."
     )
+
+
+def _close_document(adapter: Any, model: Any) -> None:
+    """Close ``model``, unsaved changes and all, and prove that it is closed.
+
+    Raises:
+        Exception: It is still open, or that could not be found out.
+    """
+    name = open_name(adapter, model)
+    adapter.swApp.CloseDoc(name)
+    if name:
+        _require_closed(adapter, model, name, "Failed to close")
+    track_document(adapter, None)
 
 
 def _save_flag(adapter: Any, model: Any) -> bool | None:
@@ -2046,6 +2061,10 @@ class SolidWorksIOMixin:
             else:
                 errors = 0
                 warnings = 0
+            try:
+                already_open = app.GetOpenDocumentByName(resolved_path) is not None
+            except Exception:  # noqa: BLE001 - unknown is an answer too
+                already_open = None
             model = app.OpenDoc6(resolved_path, doc_type, 1, "", errors, warnings)
             if not model:
                 raise Exception(f"Failed to open model: {resolved_path}")
@@ -2093,6 +2112,7 @@ class SolidWorksIOMixin:
                         if callable(getattr(model, "GetSaveTime", None))
                         else None
                     ),
+                    "already_open": already_open,
                 },
             )
 
@@ -2137,15 +2157,48 @@ class SolidWorksIOMixin:
             """
             if save:
                 _save_in_place(adapter, model)
-            name = open_name(adapter, model)
-            app.CloseDoc(name)
-            if name:
-                _require_closed(adapter, model, name, "Failed to close")
-            track_document(adapter, None)
+            _close_document(adapter, model)
 
         return cast(
             AdapterResult[None],
             adapter._handle_com_operation("close_model", _close),
+        )
+
+    async def _close_unchanged(self, source: str, opened: Any) -> AdapterResult[None]:
+        """Close the file a conversion opened, if nobody changed it since.
+
+        Which document it is and whether it has unsaved changes are read in the
+        operation that closes it: between two operations another client can
+        switch documents, edit this one, or close it and open it again.
+
+        Args:
+            source: The file's full path.
+            opened: The session's handle from when it was opened.
+        """
+        adapter = self._adapter(self)
+
+        def is_source(doc: Any) -> bool:
+            path = adapter._attempt(
+                lambda: adapter._get_attr_or_call(doc, "GetPathName")
+            )
+            return isinstance(path, str) and bool(path) and same_path(path, source)
+
+        def _close() -> None:
+            model = read_active(adapter)
+            if model is None or model is UNREADABLE or not is_source(model):
+                raise Exception("another document is active")
+            if not is_source(opened):
+                raise Exception(
+                    "the one this conversion opened was closed or saved under "
+                    "another name, so this one is somebody else's"
+                )
+            if problem := unsaved_problem(_save_flag(adapter, model)):
+                raise Exception(problem)
+            _close_document(adapter, model)
+
+        return cast(
+            AdapterResult[None],
+            adapter._handle_com_operation("close_converted_source", _close),
         )
 
     async def create_part(

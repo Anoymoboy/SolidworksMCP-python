@@ -368,7 +368,8 @@ silently, exported and closed again (as `convert_file_format`). Drawings are
 skipped for model formats and parts and assemblies for pdf and dwg. Files go to
 `output_directory` under the same sub-folders; one failing file is reported
 and the rest go on. At most 100 files per call. Returns `exported`, `skipped`,
-`failed` and `counts`, and `warnings` when a file could not be closed again.
+`failed` and `counts`, and `warnings` when a file was not closed again (it could
+not be, or somebody changed it meanwhile).
 
 Live: a folder holding a 40 x 30 x 20 mm block and a 30 x 30 x 10 mm plate
 gave two STL files whose bounding boxes measured exactly those sizes.

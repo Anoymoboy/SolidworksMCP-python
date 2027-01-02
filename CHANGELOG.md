@@ -137,7 +137,10 @@ fixes that touch SolidWorks were tried in SolidWorks 2025 SP5.
   - `convert_file_format` and `batch_export` closed whatever document was active
     after the export, which could be your own. They now close only the file they
     opened, and go back to your document also when the export fails. What could
-    not be closed or made active again is reported (`warnings`).
+    not be closed or made active again is reported (`warnings`). A file that
+    somebody changed meanwhile stays open.
+  - An export that SolidWorks reports an error for no longer replaces the
+    earlier file, even if something was written.
   - Whole-document exports now ask SolidWorks to save silently.
 
 - Two clients on one SolidWorks no longer get in each other's way:
