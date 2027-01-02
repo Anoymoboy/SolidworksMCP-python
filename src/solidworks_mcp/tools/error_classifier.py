@@ -72,6 +72,15 @@ DEFAULT_RULES: tuple[ErrorRule, ...] = (
         patterns=(r"document conflict:",),
     ),
     ErrorRule(
+        error_type="session_busy",
+        hint=(
+            "Another client may be working in the same SolidWorks. Nothing was "
+            "done. Wait until it has finished (a solve takes minutes), then "
+            "repeat the call; do not restart SolidWorks for this."
+        ),
+        patterns=(r"solidworks session busy:",),
+    ),
+    ErrorRule(
         error_type="results_outdated",
         hint=(
             "Solve again (run_study, or run_flow_project for a flow project; a "

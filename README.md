@@ -358,7 +358,7 @@ Set these in your client's `env` block for the server. Every `SOLIDWORKS_MCP_<FI
 
 The server logs a warning for a `SOLIDWORKS_MCP_` variable it does not know. [`.env.example`](.env.example) lists the common ones.
 
-**Pacing.** `SOLIDWORKS_MCP_COM_SETTLE_SECONDS` (default 0.25) and `SOLIDWORKS_MCP_DOC_SETTLE_SECONDS` (default 1.0) set the pause after each call and after opening or closing a document. `SOLIDWORKS_MCP_DIALOG_TIMEOUT_SECONDS` (default 15) is how long a dialog SolidWorks opens during a call may wait for an answer before the server closes it; 0 waits forever. `SOLIDWORKS_MCP_SOLVER_STALL_SECONDS` (default 60) is how long a Simulation solver may do nothing before the server stops it and starts the study once more; 0 turns that off.
+**Pacing.** `SOLIDWORKS_MCP_COM_SETTLE_SECONDS` (default 0.25) and `SOLIDWORKS_MCP_DOC_SETTLE_SECONDS` (default 1.0) set the pause after each call and after opening or closing a document. `SOLIDWORKS_MCP_DIALOG_TIMEOUT_SECONDS` (default 15) is how long a dialog SolidWorks opens during a call may wait for an answer before the server closes it; 0 waits forever. It leaves a dialog open when it may ask about saving or when someone was using SolidWorks during the call. `SOLIDWORKS_MCP_SOLVER_STALL_SECONDS` (default 60) is how long a Simulation solver may do nothing before the server stops it and starts the study once more; 0 turns that off.
 
 </details>
 

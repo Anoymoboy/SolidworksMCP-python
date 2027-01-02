@@ -29,6 +29,7 @@ from solidworks_mcp.adapters.solidworks.dialog_watch import (
     close_dialog,
     solidworks_dialogs,
 )
+from solidworks_mcp.adapters.solidworks.session_owner import Process
 from solidworks_mcp.adapters.solidworks.solver_watch import solver_usage
 from tests.live.evidence import evidence
 from tests.live.test_live_sw_static_simulation import _AXIAL_MM, _bar, _ok, _tools
@@ -36,13 +37,17 @@ from tests.live.test_live_sw_static_simulation import _AXIAL_MM, _bar, _ok, _too
 _PROCESS_SUSPEND_RESUME = 0x0800
 
 
-def _suspend_the_first_solver(before: set[int], suspended: list[int]) -> None:
-    """Suspend the first ``STAR.exe`` that appears (gives up after a minute)."""
+def _suspend_the_first_solver(
+    owner: Process, before: set[int], suspended: list[int]
+) -> None:
+    """Suspend the first ``STAR.exe`` ``owner`` starts (gives up after a minute)."""
     import win32api
 
     give_up = time.monotonic() + 60
     while time.monotonic() < give_up:
-        for pid in set(solver_usage()) - before:
+        for pid, usage in solver_usage(owner).items():
+            if pid in before or not usage.owned:
+                continue
             handle = win32api.OpenProcess(_PROCESS_SUSPEND_RESUME, False, pid)
             ctypes.windll.ntdll.NtSuspendProcess(int(handle))
             suspended.append(pid)
@@ -63,7 +68,7 @@ async def test_a_call_that_does_not_come_back_is_cancelled(scratch, monkeypatch)
     text = "Cancel test: this closes by itself."
     errors: list[int] = []
     # A pretend stuck solver in the first round, none in the second.
-    solvers = [{1: solver_watch.Usage(0.0, 0, 0)}, {}]
+    solvers = [{1: solver_watch.Usage(0.0, 0, 0, created=1, owned=True)}, {}]
 
     def call() -> str:
         if errors:
@@ -78,7 +83,9 @@ async def test_a_call_that_does_not_come_back_is_cancelled(scratch, monkeypatch)
         # The first look, before the call, finds no solver.
         looks, seen = iter([{}]), solvers.pop(0)
         return solver_watch.SolverWatch(
-            seconds, reader=lambda: next(looks, seen), ender=lambda _pid: None
+            seconds,
+            reader=lambda: next(looks, seen),
+            ender=lambda _pid, _created: None,
         )
 
     before = {box.hwnd for box in solidworks_dialogs()}
@@ -126,7 +133,7 @@ async def test_a_stuck_solver_is_ended_and_the_study_solved(
     suspended: list[int] = []
     helper = threading.Thread(
         target=_suspend_the_first_solver,
-        args=(set(solver_usage()), suspended),
+        args=(adapter._session_owner(), set(solver_usage()), suspended),
         daemon=True,
     )
     helper.start()

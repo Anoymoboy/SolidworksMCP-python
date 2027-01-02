@@ -64,6 +64,7 @@ says what kind of failure it was; `hint` is the next step to take:
 | `not_supported` | The active adapter cannot do this (e.g. the mock adapter, or a missing capability) |
 | `no_active_document` | The tool needs an open document and there is none |
 | `document_conflict` | Another document was activated, opened or closed in the SolidWorks window. The tool did nothing; `message` names both documents. Call `activate_document` with the one you mean, then repeat the call |
+| `session_busy` | Another client (a second AI assistant, say) is using the same SolidWorks and was not done within 30 s. The tool did nothing. Wait, then repeat the call |
 | `document_still_open` | SolidWorks did not close the document, often because an add-in asks whether to save it. Answer that in the SolidWorks window, then repeat the call |
 | `no_active_sketch` | The tool needs an open sketch and there is none |
 | `wrong_document_type` | The active document is the wrong kind (e.g. a part where a drawing is needed) |

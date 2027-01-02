@@ -20,6 +20,7 @@ from typing import Any
 
 from .. import sw_type_info as _sw_type_info
 from ..base import AdapterResult, AdapterResultStatus
+from .session_owner import SessionBusyError, busy_result
 
 #: ``GetExitCodeProcess`` reports this while the process runs.
 _STILL_ACTIVE = 259
@@ -255,7 +256,9 @@ class SolidWorksSessionRestartMixin:
     currentSketch: Any
     currentSketchManager: Any
     _attempt: Any
+    _exclusive_session: Any
     _handle_com_operation: Any
+    _known_session: Any
     _reattach_thread_id: int | None
     _reset_sketch_entity_registry: Any
     _session_coordinator: Any
@@ -273,13 +276,35 @@ class SolidWorksSessionRestartMixin:
         """See ``SolidWorksAdapter.restart_solidworks``."""
         if not self.is_connected():
             return self._restart_error("Not connected to SolidWorks")
-        before = self._handle_com_operation(
+        try:
+            # Held from the first look until the process is gone: a document
+            # another client opens in between would be lost unseen.
+            with self._exclusive_session():
+                closed = await self._close_solidworks(timeout_seconds)
+        except SessionBusyError as exc:
+            return busy_result("restart_solidworks", exc)
+        if isinstance(closed, AdapterResult):
+            return closed
+        return await self._start_solidworks(
+            *closed, reopen=reopen, timeout_seconds=timeout_seconds
+        )
+
+    async def _close_solidworks(
+        self, timeout_seconds: float
+    ) -> AdapterResult[Any] | tuple[dict[str, Any], bool, float]:
+        """Close SolidWorks when nothing can be lost.
+
+        Returns:
+            What was open, whether the process had to be ended and when closing
+            began; or the error.
+        """
+        before: AdapterResult[Any] = self._handle_com_operation(
             "restart_solidworks",
             lambda: inventory(_sw_type_info.flagged(self.swApp, "ISldWorks")),
         )
         if before.status == AdapterResultStatus.ERROR:
             return before
-        state = before.data
+        state: dict[str, Any] = before.data or {}
         unsaved = [d for d in state["documents"] if d["unsaved"]]
         if unsaved:
             names = ", ".join(d["title"] for d in unsaved)
@@ -309,7 +334,7 @@ class SolidWorksSessionRestartMixin:
         # disconnect error; the process exit below is the real check.
         app = self.swApp
         self._attempt(lambda: app.ExitApp())
-        self.swApp = None
+        self.swApp = self._known_session = None  # both keep SolidWorks running
         self.currentModel = None
         self.currentSketch = None
         self.currentSketchManager = None
@@ -334,7 +359,20 @@ class SolidWorksSessionRestartMixin:
                 self._attempt(lambda: terminate(pid))
                 forced = True
             await asyncio.sleep(1.0)
+        return state, forced, start
 
+    async def _start_solidworks(
+        self,
+        state: dict[str, Any],
+        forced: bool,
+        start: float,
+        *,
+        reopen: bool,
+        timeout_seconds: float,
+    ) -> AdapterResult[dict[str, Any]]:
+        """Start SolidWorks again and reopen what was open."""
+        exe, pid = state["exe"], state["pid"]
+        deadline = start + timeout_seconds
         # Another automation client may start SolidWorks the moment the old
         # one ends (seen live: a hidden copy appeared within a second). Use
         # that copy instead of starting a second one nobody could reach.

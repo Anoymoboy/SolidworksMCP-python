@@ -15,6 +15,11 @@ page faults) and ends one that did next to nothing for ``timeout`` seconds. A
 long solve keeps at least one of the three busy, so it is left alone. The
 thread touches only process handles and that cancel request, never a SOLIDWORKS
 object (the threading rule of CLAUDE.md).
+
+Another SOLIDWORKS can be solving too. Only a solver that is surely this call's
+is ended: the SOLIDWORKS of the call started it, it is not one of those that ran
+before, and it is the only new one. Any other is left to run, stuck or not (COM
+pitfall #150).
 """
 
 from __future__ import annotations
@@ -27,6 +32,8 @@ from collections.abc import Callable
 from typing import Any, NamedTuple
 
 from loguru import logger
+
+from .session_owner import Process, process_times, process_tree, started_by
 
 #: Seconds without progress before the solver is ended.
 DEFAULT_STALL_SECONDS = 60.0
@@ -44,11 +51,15 @@ _PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
 
 
 class Usage(NamedTuple):
-    """What a process has used since it started."""
+    """What a solver has used since it started, and whose it is."""
 
     cpu_seconds: float
     io_bytes: int
     page_faults: int
+    #: When it started; 0 when its process could not be read.
+    created: int = 0
+    #: Whether the SOLIDWORKS of this call started it.
+    owned: bool = False
 
 
 def stall_seconds() -> float:
@@ -59,32 +70,26 @@ def stall_seconds() -> float:
         return DEFAULT_STALL_SECONDS
 
 
-def _cpu_seconds(handle: Any) -> float:
-    """Processor time a process has used.
-
-    Asked of Windows itself: ``win32process.GetProcessTimes`` also builds the
-    start and end dates, which nothing here needs.
-    """
-    created, ended, kernel, user = (ctypes.c_uint64() for _ in range(4))
-    if not ctypes.windll.kernel32.GetProcessTimes(
-        ctypes.c_void_p(int(handle)),
-        ctypes.byref(created),
-        ctypes.byref(ended),
-        ctypes.byref(kernel),
-        ctypes.byref(user),
-    ):
-        raise OSError("GetProcessTimes failed")
-    return (kernel.value + user.value) / 1e7
-
-
 def solver_usage(
-    win32: Any = None, cpu_seconds: Callable[[Any], float] = _cpu_seconds
+    owner: Process | None = None,
+    win32: Any = None,
+    times: Callable[[Any], tuple[int, float]] = process_times,
+    tree: Callable[[], dict[int, tuple[int, str]]] = process_tree,
+    started: Callable[[int, Process, Any], bool] = started_by,
 ) -> dict[int, Usage]:
     """What each running ``STAR.exe`` has used, by process id (empty off Windows).
 
+    One whose process cannot be read is listed too, without a start time.
+
     Args:
+        owner: The SOLIDWORKS whose solvers are ``owned``; None for nobody's.
         win32: ``(win32process, win32api)``; imported when None.
-        cpu_seconds: Reads the processor time from a process handle.
+        times: Reads the start and the processor time from a process handle.
+        tree: Lists every process with its parent and program name.
+        started: Tells whether ``owner`` started a process.
+
+    Raises:
+        OSError: The processes could not be listed.
     """
     if win32 is None:
         try:
@@ -95,28 +100,48 @@ def solver_usage(
         win32 = (win32process, win32api)
     process, api = win32
     found: dict[int, Usage] = {}
-    for pid in process.EnumProcesses():
+    processes = tree()
+    for pid, (_parent, name) in processes.items():
+        if name.lower() != "star.exe":
+            continue
         try:
             handle = api.OpenProcess(_PROCESS_QUERY_LIMITED_INFORMATION, False, pid)
-            path = process.GetModuleFileNameEx(handle, 0)
+            created, cpu_seconds = times(handle)
+            io = process.GetProcessIoCounters(handle)
+            found[pid] = Usage(
+                cpu_seconds,
+                io["ReadTransferCount"] + io["WriteTransferCount"],
+                process.GetProcessMemoryInfo(handle)["PageFaultCount"],
+                created,
+                owner is not None and started(pid, owner, processes),
+            )
         except Exception:  # another user's process, or one that just ended
-            continue
-        if os.path.basename(path.replace("\\", "/")).lower() != "star.exe":
-            continue
-        io = process.GetProcessIoCounters(handle)
-        found[pid] = Usage(
-            cpu_seconds(handle),
-            io["ReadTransferCount"] + io["WriteTransferCount"],
-            process.GetProcessMemoryInfo(handle)["PageFaultCount"],
-        )
+            found[pid] = Usage(0.0, 0, 0)
     return found
 
 
-def end_process(pid: int, win32api: Any = None) -> None:
-    """End one process by id."""
+def end_process(
+    pid: int,
+    created: int,
+    win32api: Any = None,
+    times: Callable[[Any], tuple[int, float]] = process_times,
+) -> None:
+    """End the process ``pid`` that started at ``created``, and no other.
+
+    The start time is read from the very handle that ends it, so the process
+    cannot change in between.
+
+    Raises:
+        OSError: That process is gone and another one has its id.
+    """
     if win32api is None:
         import win32api
-    win32api.TerminateProcess(win32api.OpenProcess(_PROCESS_TERMINATE, False, pid), 1)
+    handle = win32api.OpenProcess(
+        _PROCESS_TERMINATE | _PROCESS_QUERY_LIMITED_INFORMATION, False, pid
+    )
+    if times(handle)[0] != created:
+        raise OSError(f"process {pid} is another one now")
+    win32api.TerminateProcess(handle, 1)
 
 
 def allow_cancel(allow: bool) -> None:
@@ -139,7 +164,7 @@ def cancel_call(thread_id: int) -> None:
 
 
 class SolverWatch:
-    """End a solver that appears during a call and then stops making progress.
+    """End the solver a call started once it stops making progress.
 
     Use it as a context manager around ``RunAnalysis``; ``stopped`` then lists
     the process ids it ended, and ``cancelled`` says whether the call had to be
@@ -150,23 +175,32 @@ class SolverWatch:
         self,
         timeout: float,
         *,
+        owner: Process | None = None,
         poll: float = 2.0,
-        reader: Callable[[], dict[int, Usage]] = solver_usage,
-        ender: Callable[[int], None] = end_process,
+        reader: Callable[[], dict[int, Usage]] | None = None,
+        ender: Callable[[int, int], None] = end_process,
         canceller: Callable[[int], None] = cancel_call,
         clock: Callable[[], float] = time.monotonic,
     ) -> None:
-        """Set the stall time and the (replaceable) process and COM helpers."""
+        """Set the stall time and the (replaceable) process and COM helpers.
+
+        ``owner`` is the SOLIDWORKS the call runs in. Without it no solver can
+        be told to be the call's, so none is ended.
+        """
         self.timeout = timeout
         self.poll = min(poll, timeout / 4)
-        self._reader = reader
+        self._reader = reader or (lambda: solver_usage(owner))
         self._ender = ender
         self._canceller = canceller
         self._clock = clock
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
-        self._before: set[int] = set()
-        self._marks: dict[int, tuple[float, Usage]] = {}
+        #: Solvers from before the call (id: start time); None when unknown.
+        self._before: dict[int, int] | None = None
+        self._marks: dict[tuple[int, int], tuple[float, Usage]] = {}
+        #: More than one solver appeared, so which one is the call's is unknown.
+        self._ambiguous = False
+        self._left: set[int] = set()
         self._caller = threading.get_native_id()
         self._ended_at = 0.0
         self.stopped: list[int] = []
@@ -174,7 +208,9 @@ class SolverWatch:
 
     def __enter__(self) -> SolverWatch:
         """Note the solvers already running (not this call's) and start watching."""
-        self._before = set(self._safe_read())
+        running = self._safe_read()
+        if running is not None:
+            self._before = {pid: usage.created for pid, usage in running.items()}
         self._caller = threading.get_native_id()
         allow_cancel(True)
         self._thread = threading.Thread(
@@ -190,42 +226,76 @@ class SolverWatch:
             self._thread.join(timeout=2.0)
         allow_cancel(False)
 
-    def _safe_read(self) -> dict[int, Usage]:
+    def _safe_read(self) -> dict[int, Usage] | None:
         try:
             return self._reader()
         except Exception as exc:
             logger.warning("Reading the solver's use failed: {}", exc)
-            return {}
+            return None
+
+    def _is_old(self, pid: int, usage: Usage) -> bool:
+        """Whether this solver ran before the call.
+
+        A known id is a new solver only with another start time.
+        """
+        born = (self._before or {}).get(pid)
+        return born is not None and (not born or usage.created in (0, born))
+
+    def _may_end(self, pid: int, usage: Usage) -> bool:
+        """Whether a stuck solver is surely the one this call started."""
+        if (
+            self._before is not None
+            and not self._ambiguous
+            and usage.owned
+            and usage.created
+        ):
+            return True
+        if pid not in self._left:
+            self._left.add(pid)
+            logger.warning(
+                "A Simulation solver (process {}) makes no progress, but it may not "
+                "be the one this study started, so it was left alone",
+                pid,
+            )
+        return False
 
     def _run(self) -> None:
         while not self._stop.wait(self.poll):
             self.check()
 
     def check(self) -> None:
-        """One look: end each solver without progress for ``timeout`` seconds."""
+        """One look: end the call's solver after ``timeout`` s without progress."""
         now = self._clock()
         if self.stopped and not self.cancelled:
             self._cancel_if_lost(now)
-        for pid, usage in self._safe_read().items():
-            if pid in self._before or pid in self.stopped:
-                continue
-            since, mark = self._marks.setdefault(pid, (now, usage))
+        solvers = {
+            pid: usage
+            for pid, usage in (self._safe_read() or {}).items()
+            if pid not in self.stopped and not self._is_old(pid, usage)
+        }
+        if sum(usage.owned for usage in solvers.values()) > 1:
+            self._ambiguous = True
+        for pid, usage in solvers.items():
+            key = (pid, usage.created)
+            since, mark = self._marks.setdefault(key, (now, usage))
             if (
                 usage.cpu_seconds - mark.cpu_seconds >= _CPU_SHARE * self.timeout
                 or usage.io_bytes - mark.io_bytes >= _BYTES
                 or usage.page_faults - mark.page_faults >= _PAGE_FAULTS
             ):
-                self._marks[pid] = (now, usage)
+                self._marks[key] = (now, usage)
                 continue
-            if now - since < self.timeout:
+            if now - since < self.timeout or not self._may_end(pid, usage):
                 continue
+            if self._stop.is_set():
+                return  # the call has returned
             logger.warning(
                 "Ending the Simulation solver (process {}): no progress for {:.0f} s",
                 pid,
                 now - since,
             )
             try:
-                self._ender(pid)
+                self._ender(pid, usage.created)
             except Exception as exc:
                 logger.warning("Ending the solver failed: {}", exc)
             else:
@@ -234,7 +304,7 @@ class SolverWatch:
 
     def _cancel_if_lost(self, now: float) -> None:
         """Cancel the call when it did not return after its solver was ended."""
-        if now - self._ended_at < RETURN_SECONDS:
+        if now - self._ended_at < RETURN_SECONDS or self._stop.is_set():
             return
         logger.warning("SOLIDWORKS did not return from the solve; cancelling the call")
         try:

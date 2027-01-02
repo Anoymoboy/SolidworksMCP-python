@@ -1304,6 +1304,7 @@ class SolidWorksSimulationMixin:
 
     currentModel: Any
     swApp: Any
+    _held_session: Any = None  # the SolidWorks process of the running call
 
     def _sim(self, operation: str, fn: Any) -> Any:
         from .com_utils import run_clean
@@ -1779,7 +1780,7 @@ class SolidWorksSimulationMixin:
         def _run(sess: SimulationSession) -> dict[str, Any]:
             from .simulation_thermal import missing_for_thermal, thermal_kinds
             from .simulation_transient import transient_times
-            from .solver_watch import run_watched
+            from .solver_watch import SolverWatch, run_watched
 
             target = sess.study(study)
             fixtures, loads = sess.counts(target)
@@ -1830,7 +1831,10 @@ class SolidWorksSimulationMixin:
             key = sess._adaptive_key(target)
             note_since_solve(self, key, "A later run_study did not finish")
             started = time.perf_counter()
-            code, restarted = run_watched(lambda: target.RunAnalysis())
+            code, restarted = run_watched(
+                lambda: target.RunAnalysis(),
+                lambda seconds: SolverWatch(seconds, owner=self._held_session),
+            )
             elapsed = time.perf_counter() - started
             if code in UNAVAILABLE_RUN_ERRORS:
                 raise SimulationUnavailableError(

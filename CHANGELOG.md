@@ -123,6 +123,19 @@ fixes that touch SolidWorks were tried in SolidWorks 2025 SP5.
   scripts closed every open document without saving, also your own. The tests
   now close only what they opened; the scripts leave unsaved work open.
 
+- Two clients on one SolidWorks no longer get in each other's way:
+
+  - One call at a time runs in a SolidWorks process. A call of a second client
+    waits up to 30 s, then does nothing and returns the new error type
+    `session_busy`. `restart_solidworks` also waits for the other client.
+  - The stuck-solver watch ended any `STAR.exe` that started during a solve, and
+    every running one when its first look failed. It now ends only a solver
+    started by the SolidWorks that runs the study.
+  - The dialog watch closed new dialogs in any SolidWorks. It now leaves those of
+    another process, anything that may ask about saving, and every dialog once
+    someone used the keyboard or mouse in SolidWorks during the call. Such a call
+    waits for a person, and its result says so.
+
 - Tools no longer mix two documents after a switch in the SolidWorks window. A
   save could go to one part and the export after it to another. When the
   document the session works on is not the active one, a tool now does nothing

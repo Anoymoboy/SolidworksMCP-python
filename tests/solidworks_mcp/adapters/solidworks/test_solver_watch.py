@@ -10,6 +10,7 @@ from typing import Any
 import pytest
 
 from solidworks_mcp.adapters.solidworks import solver_watch
+from solidworks_mcp.adapters.solidworks.session_owner import Process
 from solidworks_mcp.adapters.solidworks.solver_watch import (
     SolverWatch,
     Usage,
@@ -21,6 +22,13 @@ from solidworks_mcp.adapters.solidworks.solver_watch import (
     stall_seconds,
 )
 
+_SW = Process(1, 50)
+
+
+def _idle(created: int = 100, owned: bool = True) -> Usage:
+    """A solver that has done nothing yet, by default this call's."""
+    return Usage(0.0, 0, 0, created, owned)
+
 
 class _Clock:
     def __init__(self) -> None:
@@ -31,22 +39,37 @@ class _Clock:
 
 
 def _watch(
-    solvers: dict[int, Usage], ended: list[int], clock: _Clock, before: Any = ()
+    solvers: dict[int, Usage], ended: list[int], clock: _Clock, before: Any = None
 ) -> SolverWatch:
-    """A watch over ``solvers``, checked by hand instead of from its thread."""
-    watch = SolverWatch(60.0, reader=lambda: solvers, ender=ended.append, clock=clock)
-    watch._before = set(before)
+    """A watch over ``solvers``, checked by hand instead of from its thread.
+
+    ``before`` holds the solvers (id: start time) from before the call.
+    """
+    watch = SolverWatch(
+        60.0,
+        reader=lambda: solvers,
+        ender=lambda pid, _created: ended.append(pid),
+        clock=clock,
+    )
+    watch._before = before or {}
     return watch
+
+
+def _stall(watch: SolverWatch, clock: _Clock) -> None:
+    """Two looks with more than the stall time between them."""
+    watch.check()
+    clock.now += 61
+    watch.check()
 
 
 def test_a_solver_that_does_nothing_is_ended_once() -> None:
     clock, ended = _Clock(), []
-    solvers = {7: Usage(19.0, 40_000_000, 90_000)}
+    solvers = {7: Usage(19.0, 40_000_000, 90_000, 100, True)}
     watch = _watch(solvers, ended, clock)
 
     watch.check()
     clock.now += 59
-    solvers[7] = Usage(20.8, 40_000_500, 90_100)  # 3 % of a processor
+    solvers[7] = Usage(20.8, 40_000_500, 90_100, 100, True)  # 3 % of a processor
     watch.check()
     assert ended == []
 
@@ -65,38 +88,126 @@ def test_a_solver_that_does_nothing_is_ended_once() -> None:
 )
 def test_a_solver_that_makes_progress_is_left_alone(step: Usage) -> None:
     clock, ended = _Clock(), []
-    solvers = {7: Usage(0.0, 0, 0)}
+    solvers = {7: _idle()}
     watch = _watch(solvers, ended, clock)
 
     for _ in range(20):
         watch.check()
         clock.now += 30
-        solvers[7] = Usage(*(a + b for a, b in zip(solvers[7], step, strict=True)))
+        used = (a + b for a, b in zip(solvers[7][:3], step[:3], strict=True))
+        solvers[7] = Usage(*used, 100, True)
 
     assert ended == [] and watch.stopped == []
 
 
-def test_a_solver_from_before_the_call_is_not_touched() -> None:
+@pytest.mark.parametrize(
+    ("before", "now"),
+    [(100, 100), (0, 100), (100, 0)],
+    ids=["same", "unreadable then", "unreadable now"],
+)
+def test_a_solver_from_before_the_call_is_not_touched(before: int, now: int) -> None:
     clock, ended = _Clock(), []
-    watch = _watch({7: Usage(0.0, 0, 0)}, ended, clock, before=[7])
+    watch = _watch({7: _idle(now)}, ended, clock, before={7: before})
 
-    watch.check()
-    clock.now += 500
-    watch.check()
+    _stall(watch, clock)
 
     assert ended == []
+
+
+def test_an_old_id_with_a_new_start_time_is_a_new_solver() -> None:
+    clock, ended = _Clock(), []
+    watch = _watch({7: _idle(200)}, ended, clock, before={7: 100})
+
+    _stall(watch, clock)
+
+    assert ended == [7]
+
+
+@pytest.mark.parametrize(
+    "solvers",
+    [
+        {7: _idle(owned=False)},
+        {7: _idle(created=0)},
+        {7: _idle(), 8: _idle()},
+    ],
+    ids=["another SOLIDWORKS started it", "unreadable", "two at once"],
+)
+def test_a_solver_that_may_not_be_ours_is_left_to_run(
+    solvers: dict[int, Usage],
+) -> None:
+    clock, ended = _Clock(), []
+    watch = _watch(solvers, ended, clock)
+
+    _stall(watch, clock)
+    solvers.pop(8, None)  # of two, nothing tells later which one is left
+    _stall(watch, clock)
+
+    assert ended == [] and watch.stopped == []
+    assert 7 in watch._left
+
+
+def test_the_solver_of_another_client_does_not_shield_ours() -> None:
+    """Claude and Codex each solve in a SOLIDWORKS of their own; ours is stuck."""
+    clock, ended = _Clock(), []
+    watch = _watch({7: _idle(owned=False), 8: _idle()}, ended, clock)
+
+    _stall(watch, clock)
+
+    assert ended == [8]
+
+
+def test_nothing_is_ended_when_the_first_look_failed() -> None:
+    """Every running solver looked new then, also another client's."""
+    clock, ended, looks = _Clock(), [], iter([None])
+
+    def reader() -> dict[int, Usage]:
+        if next(looks, 1) is None:
+            raise OSError("no process list")
+        return {7: _idle()}
+
+    watch = SolverWatch(
+        60.0, reader=reader, ender=lambda *who: ended.append(who), clock=clock
+    )
+    watch._run = lambda: None  # type: ignore[method-assign]
+    with watch:
+        _stall(watch, clock)
+
+    assert ended == []
+
+
+def test_nothing_is_ended_once_the_call_returned() -> None:
+    clock, ended, cancelled = _Clock(), [], []
+    watch = _watch({7: _idle()}, ended, clock)
+    watch._canceller = cancelled.append
+    watch.check()
+    watch.__exit__()
+    clock.now += 61
+    watch.check()
+    watch.stopped = [7]
+    watch.check()
+
+    assert ended == [] and cancelled == []
+
+
+def test_the_watch_reads_the_solvers_of_its_owner(monkeypatch) -> None:
+    asked: list[Process | None] = []
+    monkeypatch.setattr(
+        solver_watch, "solver_usage", lambda owner: asked.append(owner) or {}
+    )
+    SolverWatch(60.0, owner=_SW).check()
+    SolverWatch(60.0).check()
+    assert asked == [_SW, None]
 
 
 def test_a_solver_that_cannot_be_ended_is_tried_again() -> None:
     clock, tries = _Clock(), []
 
-    def refuse(pid: int) -> None:
+    def refuse(pid: int, _created: int) -> None:
         tries.append(pid)
         raise OSError("access denied")
 
-    watch = SolverWatch(
-        60.0, reader=lambda: {7: Usage(0.0, 0, 0)}, ender=refuse, clock=clock
-    )
+    watch = SolverWatch(60.0, reader=lambda: {7: _idle()}, ender=refuse, clock=clock)
+    watch._before = {}
     watch.check()
     for _ in range(2):
         clock.now += 60
@@ -118,11 +229,12 @@ def test_a_call_that_does_not_return_after_that_is_cancelled(refusals: int) -> N
 
     watch = SolverWatch(
         60.0,
-        reader=lambda: {7: Usage(0.0, 0, 0)},
-        ender=lambda _pid: None,
+        reader=lambda: {7: _idle()},
+        ender=lambda _pid, _created: None,
         canceller=cancel,
         clock=clock,
     )
+    watch._before = {}
     watch.check()
     clock.now += 60
     watch.check()
@@ -152,11 +264,15 @@ def test_a_call_is_only_cancelled_after_its_solver_was_ended() -> None:
 
 def test_the_helper_thread_watches_during_the_call() -> None:
     """Entered with one solver running; the call's own appears afterwards."""
-    solvers = {1: Usage(0.0, 0, 0)}
+    solvers = {1: _idle()}
     ended: list[int] = []
 
-    with SolverWatch(0.04, reader=lambda: dict(solvers), ender=ended.append) as watch:
-        solvers[2] = Usage(0.0, 0, 0)
+    with SolverWatch(
+        0.04,
+        reader=lambda: dict(solvers),
+        ender=lambda pid, _created: ended.append(pid),
+    ) as watch:
+        solvers[2] = _idle()
         for _ in range(200):
             if ended:
                 break
@@ -318,18 +434,14 @@ def test_off_windows_there_is_nothing_to_enable(
 # --- reading and ending processes -------------------------------------------
 
 
+_TREE = {1: (0, "SLDWORKS.exe"), 2: (1, "STAR.exe"), 3: (4, "star.exe")}
+
+
+def _times(_handle: Any) -> tuple[int, float]:
+    return 100, 2.5
+
+
 class _Process:
-    paths = {
-        1: "C:\\Program Files\\SOLIDWORKS\\SLDWORKS.exe",
-        2: "C:\\Program Files\\SOLIDWORKS\\Simulation\\STAR.exe",
-    }
-
-    def EnumProcesses(self) -> list[int]:
-        return [1, 2, 3]
-
-    def GetModuleFileNameEx(self, handle: int, _module: int) -> str:
-        return self.paths[handle]
-
     def GetProcessIoCounters(self, _handle: int) -> dict[str, int]:
         return {"ReadTransferCount": 30, "WriteTransferCount": 12}
 
@@ -340,8 +452,10 @@ class _Process:
 class _Api:
     def __init__(self) -> None:
         self.ended: list[tuple[int, int]] = []
+        self.access: list[int] = []
 
-    def OpenProcess(self, _access: int, _inherit: bool, pid: int) -> int:
+    def OpenProcess(self, access: int, _inherit: bool, pid: int) -> int:
+        self.access.append(access)
         if pid == 3:
             raise OSError("access denied")
         return pid
@@ -351,34 +465,43 @@ class _Api:
 
 
 def test_only_the_solver_program_is_read() -> None:
-    found = solver_usage((_Process(), _Api()), cpu_seconds=lambda _handle: 2.5)
+    """One that may not be opened is listed, so that it never looks new."""
+    found = solver_usage(
+        _SW,
+        (_Process(), _Api()),
+        _times,
+        lambda: _TREE,
+        lambda pid, owner, tree: (pid, owner, tree) == (2, _SW, _TREE),
+    )
 
-    assert found == {2: Usage(2.5, 42, 9)}
-
-
-class _Kernel32:
-    """``GetProcessTimes`` for a process with 0.5 s kernel and 2 s user time."""
-
-    def __init__(self, works: bool) -> None:
-        self.works = works
-
-    def GetProcessTimes(self, _handle: Any, *times: Any) -> bool:
-        for slot, value in zip(times, (1, 0, 5_000_000, 20_000_000), strict=True):
-            slot._obj.value = value
-        return self.works
+    assert found == {2: Usage(2.5, 42, 9, 100, True), 3: Usage(0.0, 0, 0)}
 
 
-def test_the_processor_time_comes_from_windows(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """Not from pywin32, whose version fails without ``win32timezone``."""
-    windll = SimpleNamespace(kernel32=_Kernel32(works=True))
-    monkeypatch.setattr(solver_watch.ctypes, "windll", windll, raising=False)
-    assert solver_usage((_Process(), _Api())) == {2: Usage(2.5, 42, 9)}
+def test_without_an_owner_no_solver_is_ours() -> None:
+    found = solver_usage(None, (_Process(), _Api()), _times, lambda: _TREE)
 
-    windll.kernel32.works = False
-    with pytest.raises(OSError, match="GetProcessTimes"):
-        solver_usage((_Process(), _Api()))
+    assert found[2] == Usage(2.5, 42, 9, 100, False)
+
+
+def test_a_process_list_that_fails_is_not_an_empty_one() -> None:
+    def broken() -> dict[int, tuple[int, str]]:
+        raise OSError("no process list")
+
+    with pytest.raises(OSError, match="no process list"):
+        solver_usage(_SW, (_Process(), _Api()), tree=broken)
+
+
+def test_only_the_very_process_is_ended() -> None:
+    """The id can belong to another program by then."""
+    api = _Api()
+
+    with pytest.raises(OSError, match="another one now"):
+        end_process(2, 99, api, _times)
+    assert api.ended == []
+
+    end_process(2, 100, api, _times)
+    assert api.ended == [(2, 1)]
+    assert api.access[-1] == 0x1001  # the same handle reads the time and ends it
 
 
 def test_pywin32_is_imported_when_needed_and_may_be_missing(
@@ -387,8 +510,8 @@ def test_pywin32_is_imported_when_needed_and_may_be_missing(
     api = _Api()
     monkeypatch.setitem(sys.modules, "win32process", _Process())
     monkeypatch.setitem(sys.modules, "win32api", api)
-    assert list(solver_usage(cpu_seconds=lambda _handle: 0.0)) == [2]
-    end_process(2)
+    assert list(solver_usage(times=_times, tree=lambda: _TREE)) == [2, 3]
+    end_process(2, 100, times=_times)
     assert api.ended == [(2, 1)]
 
     monkeypatch.setitem(sys.modules, "win32process", None)

@@ -457,6 +457,8 @@ async def test_an_exited_solidworks_is_not_called_a_conflict(
     result = await session.adapter.save_file()
     assert result.is_error and result.error.endswith("Reconnected.")
     assert not identity.is_conflict(result)
+    result.metadata = {"session_busy": True}
+    assert identity.is_conflict(result)
 
 
 @pytest.mark.asyncio

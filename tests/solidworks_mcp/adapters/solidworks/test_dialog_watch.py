@@ -17,7 +17,19 @@ from solidworks_mcp.adapters.solidworks.dialog_watch import (
     note_closed_dialog,
     solidworks_dialogs,
     timeout_seconds,
+    user_input,
 )
+from solidworks_mcp.adapters.solidworks.session_owner import Process
+
+_SW = Process(10, 100)
+
+
+def _watch(finder, closer, clock, **kwargs) -> DialogWatch:
+    """A watch entered with no dialog up, checked by hand; nobody is at work."""
+    options = {"person": lambda: (77, 0.0), "alive": lambda _p: True, **kwargs}
+    watch = DialogWatch(15, _SW, finder=finder, closer=closer, clock=clock, **options)
+    watch._before = set()
+    return watch
 
 
 class _Gui:
@@ -138,6 +150,39 @@ def test_a_task_dialog_that_asks_is_found_with_its_owner_enabled(
     )
 
 
+def test_the_scan_can_be_kept_to_one_process() -> None:
+    """Two SolidWorks run; the other one's dialogs are not even listed."""
+    gui = _Gui()
+    gui.windows[3] = ("#32770", "SOLIDWORKS", True, 4, True, 20, [])
+
+    def forbidden(*_args):
+        raise AssertionError("the process is known; its name is not read")
+
+    win32 = (gui, _win32(gui)[1], SimpleNamespace(OpenProcess=forbidden))
+    assert [d.hwnd for d in solidworks_dialogs(win32, pid=10)] == [2]
+    assert [d.hwnd for d in solidworks_dialogs(win32, pid=20)] == [3]
+
+
+@pytest.mark.parametrize(
+    ("front", "last", "expected"),
+    [(1, 9_000, (10, 1.0)), (0, 9_000, (0, 1.0)), (1, 2**32 - 5_000, (10, 15.0))],
+    ids=["in SolidWorks", "no window in front", "the tick count wrapped"],
+)
+def test_who_used_the_computer_last(monkeypatch, front, last, expected) -> None:
+    gui, process, _ = _win32(_Gui())
+    gui.GetForegroundWindow = lambda: front
+    api = SimpleNamespace(GetLastInputInfo=lambda: last, GetTickCount=lambda: 10_000)
+    assert user_input((gui, process, api)) == expected
+
+    for name, module in (
+        ("win32gui", gui),
+        ("win32process", process),
+        ("win32api", api),
+    ):
+        monkeypatch.setitem(sys.modules, name, module)
+    assert user_input() == expected
+
+
 def test_the_finder_imports_pywin32_and_is_empty_without_it(monkeypatch) -> None:
     gui, process, api = _win32(_Gui())
     for name, module in (
@@ -176,7 +221,7 @@ def test_the_timeout_comes_from_the_environment(monkeypatch) -> None:
 
 def test_a_new_dialog_is_closed_after_the_timeout_and_retried() -> None:
     now = [0.0]
-    up = [Dialog(hwnd=1, title="old")]
+    up = [Dialog(hwnd=1, title="old", pid=10)]
     tries: list[tuple[int, int]] = []
 
     def closer(dialog, attempt):
@@ -189,9 +234,10 @@ def test_a_new_dialog_is_closed_after_the_timeout_and_retried() -> None:
             raise OSError("scan failed")
         return list(up)
 
-    watch = DialogWatch(10, retry=2, finder=finder, closer=closer, clock=lambda: now[0])
+    watch = _watch(finder, closer, lambda: now[0], retry=2)
+    watch.timeout = 10
     watch._before = {1}
-    up.append(Dialog(hwnd=2, title="Import", buttons=["OK", "Cancel"]))
+    up.append(Dialog(hwnd=2, title="Import", buttons=["OK", "Cancel"], pid=10))
     for t in (0, 5, 10, 11, 12, 15, 99):
         now[0] = t
         watch.check()
@@ -203,7 +249,7 @@ def test_a_new_dialog_is_closed_after_the_timeout_and_retried() -> None:
         "'Import' (buttons: OK, Cancel). The server closed it after 10 s "
         "(as Cancel/No), so the step may be undone or half done."
     )
-    assert DialogWatch(1).report("x") == ""
+    assert DialogWatch(1, _SW).report("x") == ""
 
 
 def test_the_watch_thread_closes_a_dialog_during_the_call() -> None:
@@ -214,8 +260,16 @@ def test_the_watch_thread_closes_a_dialog_during_the_call() -> None:
         closed.append(dialog.hwnd)
         up.clear()
 
-    with DialogWatch(0, poll=0.01, finder=lambda: list(up), closer=closer) as watch:
-        up.append(Dialog(hwnd=5, title="Question"))
+    with DialogWatch(
+        0,
+        _SW,
+        poll=0.01,
+        finder=lambda: list(up),
+        closer=closer,
+        person=lambda: (77, 0.0),
+        alive=lambda _process: True,
+    ) as watch:
+        up.append(Dialog(hwnd=5, title="Question", pid=10))
         deadline = time.monotonic() + 5
         while not closed and time.monotonic() < deadline:
             time.sleep(0.01)
@@ -227,7 +281,9 @@ def test_the_watch_thread_closes_a_dialog_during_the_call() -> None:
 
 @pytest.mark.parametrize("hwnds", [[], [3]])
 def test_exit_without_a_thread_is_harmless(hwnds) -> None:
-    watch = DialogWatch(1, finder=lambda: [Dialog(hwnd=h, title="") for h in hwnds])
+    watch = DialogWatch(
+        1, _SW, finder=lambda: [Dialog(hwnd=h, title="") for h in hwnds]
+    )
     watch.__exit__(None, None, None)
     assert watch.closed == []
 
@@ -242,18 +298,22 @@ def test_a_known_notice_is_acknowledged_at_once() -> None:
         texts=[
             "Mesh information is not current.\nMesh element size might have changed."
         ],
+        pid=10,
     )
     question = Dialog(
-        hwnd=8, title="Simulation", buttons=["OK", "Cancel"], texts=notice.texts
+        hwnd=8,
+        title="Simulation",
+        buttons=["OK", "Cancel"],
+        texts=notice.texts,
+        pid=10,
     )
     assert notice.is_notice and not question.is_notice
     assert not Dialog(hwnd=9, title="x", buttons=["OK"], texts=["Saved."]).is_notice
     closed: list[int] = []
-    watch = DialogWatch(
-        15,
-        finder=lambda: [notice, question],
-        closer=lambda dialog, attempt: closed.append(dialog.hwnd),
-        clock=lambda: now[0],
+    watch = _watch(
+        lambda: [notice, question],
+        lambda dialog, attempt: closed.append(dialog.hwnd),
+        lambda: now[0],
     )
     watch.check()
     now[0] = dialog_watch.NOTICE_SECONDS
@@ -272,19 +332,22 @@ def test_a_failed_solve_is_acknowledged_at_once_and_always_reported() -> None:
     """The box Simulation shows when a solve ended without results."""
     now = [0.0]
     box = Dialog(
-        hwnd=7, title="Simulation", buttons=["OK"], texts=["bar-Static 1 : Failed"]
+        hwnd=7,
+        title="Simulation",
+        buttons=["OK"],
+        texts=["bar-Static 1 : Failed"],
+        pid=10,
     )
     question = Dialog(
-        hwnd=8, title="Simulation", buttons=["Yes", "No"], texts=box.texts
+        hwnd=8, title="Simulation", buttons=["Yes", "No"], texts=box.texts, pid=10
     )
     assert box.is_failed_solve and not box.is_notice
     assert not question.is_failed_solve
     closed: list[int] = []
-    watch = DialogWatch(
-        15,
-        finder=lambda: [box, question],
-        closer=lambda dialog, attempt: closed.append(dialog.hwnd),
-        clock=lambda: now[0],
+    watch = _watch(
+        lambda: [box, question],
+        lambda dialog, attempt: closed.append(dialog.hwnd),
+        lambda: now[0],
     )
     watch.check()
     now[0] = dialog_watch.NOTICE_SECONDS
@@ -296,3 +359,192 @@ def test_a_failed_solve_is_acknowledged_at_once_and_always_reported() -> None:
         "'Simulation' (bar-Static 1 : Failed) (buttons: OK). The server "
         "acknowledged it."
     )
+
+
+# --- whose dialog is it -----------------------------------------------------
+
+
+class _Desk:
+    """One dialog that comes up during a call, with a person at the computer."""
+
+    def __init__(self, dialog: Dialog, **kwargs) -> None:
+        self.now = 100.0
+        self.up: list[Dialog] = []
+        self.dialog = dialog
+        self.scans_fail = 0
+        self.front, self.last_input = 77, 0.0
+        self.closed: list[int] = []
+        self.watch = DialogWatch(
+            15,
+            _SW,
+            finder=self._find,
+            closer=lambda d, _attempt: self.closed.append(d.hwnd),
+            person=self._person,
+            clock=lambda: self.now,
+            **{"alive": lambda _process: True, **kwargs},
+        )
+        self.watch._run = lambda: None  # the checks are made by hand
+
+    def _find(self) -> list[Dialog]:
+        if self.scans_fail:
+            self.scans_fail -= 1
+            raise OSError("scan failed")
+        return list(self.up)
+
+    def _person(self) -> tuple[int, float]:
+        if self.front < 0:
+            raise OSError("no desktop")
+        return self.front, self.now - self.last_input
+
+    def use(self, pid: int) -> None:
+        """A key press in the program ``pid``."""
+        self.front, self.last_input = pid, self.now
+
+    def wait(self, seconds: float) -> None:
+        for _ in range(round(seconds)):
+            self.now += 1
+            self.watch.check()
+
+    def run(self) -> list[int]:
+        """The call: the dialog comes up after 2 s and stays."""
+        with self.watch:
+            self.wait(2)
+            self.up.append(self.dialog)
+            self.wait(20)
+        return self.closed
+
+
+def _question(**changes) -> Dialog:
+    values = {"title": "SOLIDWORKS", "buttons": ["Yes", "No"], "pid": 10, **changes}
+    return Dialog(hwnd=2, **values)
+
+
+def test_the_calls_own_dialog_is_still_closed() -> None:
+    """With nobody at SolidWorks; typing in another program does not matter."""
+    desk = _Desk(_question())
+    desk.use(77)
+    assert desk.run()[0] == 2
+    assert desk.watch.left == {}
+
+
+@pytest.mark.parametrize("pid", [11, None])
+def test_a_dialog_of_another_solidworks_is_not_ours(pid) -> None:
+    desk = _Desk(_question(pid=pid))
+    assert desk.run() == [] and desk.watch.report("add_hole") == ""
+
+
+@pytest.mark.parametrize(
+    "dialog",
+    [
+        _question(texts=["Save changes to bracket.SLDPRT?"]),
+        _question(buttons=["Save All", "Don't Save", "Cancel"]),
+        _question(title="Save As", buttons=["Save", "Cancel"]),
+        _question(buttons=["Yes", "No", "Cancel"]),
+    ],
+    ids=["text", "buttons", "title", "three answers and no text"],
+)
+def test_a_question_about_saving_is_left_for_a_person(dialog) -> None:
+    desk = _Desk(dialog)
+    assert desk.run() == []
+    assert desk.watch.report("close_model") == (
+        "The call waited for a person to answer a SolidWorks dialog "
+        f"({dialog.describe()}: it may ask about saving). The server did not touch "
+        "it. Check the model, since the answer decides what was done."
+    )
+
+
+def test_a_message_that_mentions_saving_asks_nothing() -> None:
+    assert _Desk(_question(buttons=["OK"], texts=["Save failed."])).run()[0] == 2
+
+
+def test_nothing_is_closed_after_someone_used_solidworks() -> None:
+    """The person's dialog and the call's are the same process to Windows."""
+    desk = _Desk(_question())
+    with desk.watch:
+        desk.wait(1)
+        desk.use(10)
+        desk.up.append(desk.dialog)
+        desk.wait(1)
+        desk.use(77)  # back to the chat; the dialog may still be theirs
+        desk.wait(30)
+    assert desk.closed == []
+    assert "someone was using SolidWorks" in desk.watch.report("add_hole")
+
+
+def test_a_click_just_before_the_call_counts_too() -> None:
+    desk = _Desk(_question())
+    desk.use(10)
+    desk.now += 1
+    assert desk.run() == []
+
+    desk = _Desk(_question())
+    desk.use(10)
+    desk.now += 60
+    assert desk.run()[0] == 2
+
+
+def test_a_click_is_not_missed_while_windows_changes_the_front_window() -> None:
+    desk = _Desk(_question())
+    with desk.watch:
+        desk.wait(1)
+        desk.use(0)  # no window is in front for a moment
+        desk.wait(1)
+        desk.front = 10
+        desk.up.append(desk.dialog)
+        desk.wait(20)
+    assert desk.closed == []
+
+
+def test_an_unknown_person_is_a_person() -> None:
+    desk = _Desk(_question())
+    desk.front = -1
+    assert desk.run() == []
+    assert "unknown whether someone" in desk.watch.report("add_hole")
+
+
+def test_nothing_is_closed_when_the_first_scan_failed() -> None:
+    """Every dialog looked new then, also one a person had open."""
+    desk = _Desk(_question())
+    desk.scans_fail = 2
+    assert desk.run() == []
+    assert "could not be listed" in desk.watch.report("add_hole")
+
+    desk = _Desk(_question())
+    desk.scans_fail = 1  # the call has not begun, so it can look again
+    assert desk.run()[0] == 2
+
+
+@pytest.mark.parametrize("state", ["SolidWorks is gone", "the call returned"])
+def test_nothing_is_closed_after_the_call(state) -> None:
+    gone = state == "SolidWorks is gone"
+    desk = _Desk(_question(), alive=lambda process: process == _SW and not gone)
+    with desk.watch:
+        desk.up.append(desk.dialog)
+        desk.wait(5)
+        if not gone:
+            desk.watch.__exit__()
+        desk.wait(20)
+    assert desk.closed == [] and desk.watch.closed == []
+
+
+def test_a_reused_window_handle_starts_anew() -> None:
+    desk = _Desk(_question())
+    with desk.watch:
+        desk.up.append(desk.dialog)
+        desk.wait(10)
+        desk.up.clear()
+        desk.wait(1)
+        desk.up.append(_question(title="Another"))
+        desk.wait(10)
+        assert desk.closed == []
+        desk.wait(6)
+    assert desk.closed == [2]
+
+
+def test_the_watch_scans_its_own_solidworks(monkeypatch) -> None:
+    asked: list[int] = []
+    monkeypatch.setattr(
+        dialog_watch, "solidworks_dialogs", lambda pid: asked.append(pid) or []
+    )
+    DialogWatch(15, _SW, person=lambda: (77, 0.0)).check()
+    assert asked == [10]

@@ -444,6 +444,16 @@ def test_a_dimension_that_reads_back_differently_points_to_the_equations(
     assert "list_equations" in found.hint
 
 
+def test_a_busy_session_says_to_wait(classifier: ErrorClassifier) -> None:
+    found = classifier.classify(
+        "Failed to add hole: Error in add_hole: SolidWorks session busy: another "
+        "client is using SolidWorks (process 10) and was not done within 30 s. Wait "
+        "until it has finished, then repeat the call. Nothing was done."
+    )
+    assert found.error_type == "session_busy"
+    assert "do not restart SolidWorks" in found.hint
+
+
 def test_a_document_conflict_points_to_activate_document(
     classifier: ErrorClassifier,
 ) -> None:

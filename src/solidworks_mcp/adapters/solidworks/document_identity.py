@@ -26,6 +26,7 @@ from typing import Any
 
 from ...exceptions import SolidWorksOperationError
 from .. import sw_type_info as _sw_type_info
+from .session_owner import SESSION_BUSY
 
 #: The ``AdapterResult.metadata`` key of a refusal, and its ``error_type``.
 CONFLICT = "document_conflict"
@@ -275,8 +276,13 @@ def refuse_conflict(adapter: Any) -> None:
 
 
 def is_conflict(result: Any) -> bool:
-    """Whether an ``AdapterResult`` is such a refusal."""
-    return CONFLICT in (getattr(result, "metadata", None) or {})
+    """Whether an ``AdapterResult`` is such a refusal, or another client's turn.
+
+    Neither says anything about SolidWorks' health, and a second way to do the
+    same thing must not go round them.
+    """
+    metadata = getattr(result, "metadata", None) or {}
+    return CONFLICT in metadata or SESSION_BUSY in metadata
 
 
 def remember_name(adapter: Any) -> None:

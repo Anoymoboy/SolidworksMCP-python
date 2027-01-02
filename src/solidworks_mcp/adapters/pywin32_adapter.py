@@ -10,7 +10,8 @@ import platform
 import re
 import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from datetime import datetime
 from types import SimpleNamespace
 from typing import Any, TypeVar
@@ -128,6 +129,13 @@ from .solidworks.output_files import (
     has_content,
     replacing,
     save_error,
+)
+from .solidworks.session_owner import (
+    Process,
+    SessionBusyError,
+    busy_result,
+    exclusive,
+    identify,
 )
 from .solidworks.session_restart import solidworks_running as _solidworks_running
 
@@ -526,9 +534,7 @@ class _ComSessionCoordinator:
         )
         if revision is None:
             return False
-        adapter._attempt(
-            lambda: self.set_automation_preferences(app, interactive=False)
-        )
+        adapter._attempt(lambda: self.prepare(app))
         adapter.swApp = app
         return True
 
@@ -603,6 +609,20 @@ class _ComSessionCoordinator:
             app.SetUserPreferenceToggle(520, False)
             app.SetUserPreferenceToggle(642, False)
 
+    def prepare(self, app: Any, visible: bool | None = None) -> None:
+        """Set the automation preferences, unless another client is at work.
+
+        These are COM calls too. A client that has the session set the same
+        preferences when it connected, so there is nothing to wait for.
+        """
+        try:
+            with self._adapter._exclusive_session(wait=0, app=app):
+                if visible is not None:
+                    app.Visible = visible
+                self.set_automation_preferences(app, interactive=False)
+        except SessionBusyError as exc:
+            logger.info("Connected without setting the preferences: {}", exc)
+
     async def connect(self) -> None:
         """Orchestrate the full SolidWorks connection sequence.
 
@@ -629,11 +649,10 @@ class _ComSessionCoordinator:
                 lambda: sw_type_info.flag_methods(app, "ISldWorks"), default=0
             )
             await self.wait_for_server_ready(app)
-            app.Visible = not _headless_requested()
-            self.set_automation_preferences(app, interactive=False)
+            self.prepare(app, visible=not _headless_requested())
             self._adapter._reattach_thread_id = None
         except Exception as exc:
-            self._adapter.swApp = None
+            self._adapter.swApp = self._adapter._known_session = None
             self._adapter._reattach_thread_id = threading.get_ident()
             self.uninitialize_com_apartment()
             raise SolidWorksMCPError(f"Failed to connect to SolidWorks: {exc}") from exc
@@ -661,7 +680,7 @@ class _ComSessionCoordinator:
             self._adapter.currentSketch = None
             self._adapter.currentSketchManager = None
             self._adapter._reset_sketch_entity_registry()
-            self._adapter.swApp = None
+            self._adapter.swApp = self._adapter._known_session = None
             self._adapter._reattach_thread_id = None
         finally:
             self.uninitialize_com_apartment()
@@ -2117,6 +2136,10 @@ class PyWin32Adapter(
         # Depth of nested _handle_com_operation calls, and the tracked
         # document's last known name (see solidworks/document_identity.py).
         self._operation_depth = 0
+        # The process of an app object (it cannot change), and the one this
+        # client has to itself now (see solidworks/session_owner.py).
+        self._known_session: tuple[Any, Process] | None = None
+        self._held_session: Process | None = None
         self._tracked_name: Any = None
         self._com_initialized = False
         # Thread that initialised the COM apartment (see _handle_com_operation).
@@ -2329,6 +2352,10 @@ class PyWin32Adapter(
         ``solidworks/document_identity.py``). Operations called from inside one
         are not checked again: some activate a second document for a while.
 
+        The whole operation, with the pause after it, has the SolidWorks process
+        to itself: another client's call waits, or is refused without having
+        done anything (see ``solidworks/session_owner.py``).
+
         Args:
             operation_name (str): The operation name value.
             operation_func (Callable[[], T]): The operation func value.
@@ -2370,6 +2397,73 @@ class PyWin32Adapter(
                 error="Not connected to SolidWorks",
                 execution_time=0.0,
             )
+        if self._operation_depth:
+            return self._run_com_operation(
+                operation_name, operation_func, *operation_args, **operation_kwargs
+            )
+        try:
+            with self._exclusive_session():
+                return self._run_com_operation(
+                    operation_name, operation_func, *operation_args, **operation_kwargs
+                )
+        except SessionBusyError as e:
+            logger.warning("Operation {} refused: {}", operation_name, e)
+            return busy_result(operation_name, e)
+
+    def _session_owner(self, app: Any = None) -> Process | None:
+        """The process of ``app`` (default ``swApp``); None when not connected.
+
+        Raises:
+            SessionBusyError: SolidWorks did not say, or it cannot be read.
+        """
+        app = self.swApp if app is None else app
+        if app is None:
+            return None
+        if self._known_session is None or self._known_session[0] is not app:
+            owner = identify(self._get_attr_or_call(app, "GetProcessID"))
+            self._known_session = (app, owner)
+        return self._known_session[1]
+
+    @contextmanager
+    def _exclusive_session(
+        self, wait: float | None = None, app: Any = None
+    ) -> Iterator[None]:
+        """Have the SolidWorks process to this client alone for a while.
+
+        ``_held_session`` names it meanwhile; what ends solvers and closes
+        dialogs acts on that process only. A SolidWorks that stopped has no
+        session to hold: the call goes on, finds that out and recovers.
+
+        Raises:
+            SessionBusyError: Another client has it, or it is unknown which
+                process it is.
+        """
+        try:
+            owner = self._session_owner(app)
+        except pywintypes.com_error as exc:
+            if _com_hresult(exc) not in _DISCONNECT_HRESULTS:
+                raise SessionBusyError(
+                    f"SolidWorks did not say which process it is ({exc})."
+                ) from exc
+            owner = None
+        if owner is None:
+            yield
+            return
+        with exclusive(owner, wait):
+            before, self._held_session = self._held_session, owner
+            try:
+                yield
+            finally:
+                self._held_session = before
+
+    def _run_com_operation(
+        self,
+        operation_name: str,
+        operation_func: Callable[..., T],
+        *operation_args: Any,
+        **operation_kwargs: Any,
+    ) -> AdapterResult[T]:
+        """Run an operation; the session is held (see ``_handle_com_operation``)."""
         start_time = time.time()
         watch = self._dialog_watch()
         outermost = self._operation_depth == 0
@@ -2460,23 +2554,28 @@ class PyWin32Adapter(
             _settle_after(operation_name)
 
     def _dialog_watch(self) -> DialogWatch | None:
-        """A watch for dialogs this call opens, or None (turned off, or nested)."""
-        if getattr(self, "_watching_dialogs", False):
+        """A watch for dialogs this call opens, or None.
+
+        None when it is turned off, when a watch runs already, and when this
+        client does not hold the session: a dialog could then be anyone's.
+        """
+        owner = self._held_session
+        if owner is None or getattr(self, "_watching_dialogs", False):
             return None
         timeout = dialog_timeout_seconds()
-        return DialogWatch(timeout) if timeout > 0 else None
+        return DialogWatch(timeout, owner) if timeout > 0 else None
 
     @staticmethod
     def _dialog_report(watch: DialogWatch | None, operation_name: str) -> str:
-        """The sentence on dialogs closed during the call ('' if none).
+        """What the watch says about the call's dialogs ('' if nothing).
 
-        A closed question is also kept for the tool's reply: a tool that makes
+        A question, closed or left, is also kept for the tool's reply: a tool that makes
         several calls, or that passes on only ``data``, would drop it.
         """
         if watch is None:
             return ""
         note = watch.report(operation_name)
-        if any(not dialog.is_notice for dialog, _ in watch.closed):
+        if watch.left or any(not dialog.is_notice for dialog, _ in watch.closed):
             note_closed_dialog(note)
         return note
 

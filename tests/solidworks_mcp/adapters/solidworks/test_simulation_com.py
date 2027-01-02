@@ -2010,6 +2010,27 @@ async def test_a_failed_solve_does_not_vouch_for_older_results(
 
 
 @pytest.mark.asyncio
+async def test_a_solve_is_watched_for_its_own_solidworks(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Only solvers of the process this call holds may be ended."""
+    from solidworks_mcp.adapters.solidworks import solver_watch
+
+    asked: list[Any] = []
+    monkeypatch.setenv("SOLIDWORKS_MCP_SOLVER_STALL_SECONDS", "60")
+    monkeypatch.setattr(solver_watch, "allow_cancel", lambda _allow: None)
+    monkeypatch.setattr(
+        solver_watch, "solver_usage", lambda owner: asked.append(owner) or {}
+    )
+    adapter = _Adapter()
+    _Shape(monkeypatch, adapter.currentModel)
+    await _ready(adapter)
+    adapter._held_session = ("the", "session")
+    assert (await adapter.run_study()).is_success
+    assert asked == [("the", "session")]
+
+
+@pytest.mark.asyncio
 async def test_a_study_made_again_starts_without_a_solve(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

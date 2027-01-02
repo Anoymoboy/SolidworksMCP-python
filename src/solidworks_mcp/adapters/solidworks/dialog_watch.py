@@ -15,7 +15,13 @@ click), which lets the call return. The thread touches only window handles,
 never COM, so it keeps the threading rule of CLAUDE.md.
 
 Other COM clients are still served while a dialog is up, so only the call that
-raised the dialog is affected; dialogs open before the call are left alone.
+raised the dialog is affected.
+
+Only a dialog that is surely the call's is closed. Left for a person are those
+of another SolidWorks, those from before the call (all of them when that list
+could not be read), anything that may ask about saving, and every dialog once
+someone used the keyboard or mouse in SolidWorks during the call (COM pitfall
+#150). The call then waits, and its result says so.
 """
 
 from __future__ import annotations
@@ -31,6 +37,8 @@ from typing import Any
 
 from loguru import logger
 
+from .session_owner import Process, still_runs
+
 #: Seconds a dialog may stay up before the watch closes it.
 DEFAULT_TIMEOUT_SECONDS = 15.0
 _TIMEOUT_VARIABLE = "SOLIDWORKS_MCP_DIALOG_TIMEOUT_SECONDS"
@@ -45,6 +53,8 @@ NOTICE_SECONDS = 1.0
 FAILED_SOLVE = " : failed"
 #: Button captions tried, in order, when ``WM_CLOSE`` did not close a dialog.
 _ANSWERS = ("cancel", "no", "close", "ok")
+#: A key or click this long before the call may open a dialog within it.
+_JUST_BEFORE_SECONDS = 2.0
 _WM_CLOSE = 0x0010
 _BM_CLICK = 0x00F5
 _PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
@@ -97,6 +107,18 @@ class Dialog:
             text.lower().endswith(FAILED_SOLVE) for text in self.texts
         )
 
+    @property
+    def may_ask_to_save(self) -> bool:
+        """Whether an answer here could throw work away.
+
+        SolidWorks draws the text of some boxes itself, so it cannot be read.
+        Three answers and no text is what "Save changes?" looks like then.
+        """
+        if [b.lower() for b in self.buttons] == ["ok"]:
+            return False  # says something, asks nothing
+        words = " ".join([self.title, *self.texts, *self.buttons]).lower()
+        return "save" in words or (not self.texts and len(self.buttons) >= 3)
+
     def describe(self) -> str:
         """``'Title' ("text") (buttons: Yes, No)`` for an error message."""
         parts = [repr(self.title or "untitled")]
@@ -120,11 +142,32 @@ def _caption(text: str) -> str:
     return text.replace("&", "")
 
 
-def solidworks_dialogs(win32: Any = None) -> list[Dialog]:
+def user_input(win32: Any = None) -> tuple[int, float]:
+    """The process in front (0 if none), and the seconds since any key or mouse use.
+
+    Args:
+        win32: ``(win32gui, win32process, win32api)``; imported when None.
+    """
+    if win32 is None:
+        import win32api
+        import win32gui
+        import win32process
+
+        win32 = (win32gui, win32process, win32api)
+    gui, process, api = win32
+    last = api.GetLastInputInfo()
+    idle = ((api.GetTickCount() - last) % 2**32) / 1000
+    front = gui.GetForegroundWindow()
+    return (process.GetWindowThreadProcessId(front)[1] if front else 0), idle
+
+
+def solidworks_dialogs(win32: Any = None, pid: int | None = None) -> list[Dialog]:
     """The modal dialogs SolidWorks shows now (empty off Windows).
 
     Args:
         win32: ``(win32gui, win32process, win32api)``; imported when None.
+        pid: Look at this process only, which is known to be SolidWorks.
+            Without it, at every ``SLDWORKS.exe`` that can be read.
 
     Returns:
         list[Dialog]: Visible ``#32770`` windows of ``SLDWORKS.exe`` whose
@@ -143,15 +186,19 @@ def solidworks_dialogs(win32: Any = None) -> list[Dialog]:
     gui, process, api = win32
     names: dict[int, bool] = {}
 
-    def is_solidworks(pid: int) -> bool:
-        if pid not in names:
+    def is_solidworks(other: int) -> bool:
+        if pid is not None:
+            return other == pid
+        if other not in names:
             try:
-                handle = api.OpenProcess(_PROCESS_QUERY_LIMITED_INFORMATION, False, pid)
+                handle = api.OpenProcess(
+                    _PROCESS_QUERY_LIMITED_INFORMATION, False, other
+                )
                 path = process.GetModuleFileNameEx(handle, 0)
             except Exception:
                 path = ""
-            names[pid] = path.lower().endswith("sldworks.exe")
-        return names[pid]
+            names[other] = path.lower().endswith("sldworks.exe")
+        return names[other]
 
     found: list[Dialog] = []
 
@@ -161,10 +208,10 @@ def solidworks_dialogs(win32: Any = None) -> list[Dialog]:
         owner = gui.GetWindow(hwnd, 4)  # GW_OWNER
         if not owner:
             return True
-        pid = process.GetWindowThreadProcessId(hwnd)[1]
-        if not is_solidworks(pid):
+        window_pid = process.GetWindowThreadProcessId(hwnd)[1]
+        if not is_solidworks(window_pid):
             return True
-        dialog = Dialog(hwnd=hwnd, title=gui.GetWindowText(hwnd), pid=pid)
+        dialog = Dialog(hwnd=hwnd, title=gui.GetWindowText(hwnd), pid=window_pid)
         kinds: set[str] = set()
 
         def child(sub: int, _: Any) -> bool:
@@ -219,37 +266,56 @@ def close_dialog(dialog: Dialog, attempt: int, win32gui: Any = None) -> None:
 class DialogWatch:
     """Watch for, and close, dialogs that appear while a COM call runs.
 
-    Use it as a context manager around the call; ``closed`` then lists the
-    dialogs it closed, with ``seconds`` they were up.
+    Use it as a context manager around the call, while this client has the
+    SolidWorks process to itself (``session_owner.exclusive``). ``closed`` then
+    lists the dialogs it closed, with ``seconds`` they were up, and ``left`` the
+    ones a person had to answer, with the reason.
     """
 
     def __init__(
         self,
         timeout: float,
+        owner: Process,
         *,
         poll: float = 0.25,
         retry: float = 2.0,
-        finder: Callable[[], list[Dialog]] = solidworks_dialogs,
+        finder: Callable[[], list[Dialog]] | None = None,
         closer: Callable[[Dialog, int], None] = close_dialog,
+        person: Callable[[], tuple[int, float]] = user_input,
+        alive: Callable[[Process], bool] = still_runs,
         clock: Callable[[], float] = time.monotonic,
     ) -> None:
-        """Set the timeout and the (replaceable) window helpers."""
+        """Set the timeout, the SolidWorks watched and the window helpers."""
         self.timeout = timeout
+        self.owner = owner
         self.poll = poll
         self.retry = retry
-        self._finder = finder
+        self._finder = finder or (lambda: solidworks_dialogs(pid=owner.pid))
         self._closer = closer
+        self._person = person
+        self._alive = alive
         self._clock = clock
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
-        self._before: set[int] = set()
+        #: Dialogs from before the call; None when they could not be listed.
+        self._before: set[int] | None = None
+        #: Why nothing may be closed during this call ('' when something may).
+        self._hands_off = ""
+        self._looked = clock() - _JUST_BEFORE_SECONDS
         self._seen: dict[int, float] = {}
         self._tries: dict[int, tuple[int, float]] = {}
         self.closed: list[tuple[Dialog, float]] = []
+        self.left: dict[int, tuple[Dialog, str]] = {}
 
     def __enter__(self) -> DialogWatch:
         """Note the dialogs already up and start watching."""
-        self._before = {d.hwnd for d in self._safe_find()}
+        self._looked = self._clock() - _JUST_BEFORE_SECONDS
+        up = self._safe_find()
+        if up is None:  # a window that closed during the scan; the call waits
+            up = self._safe_find()
+        if up is not None:
+            self._before = {d.hwnd for d in up}
+        self._look_for_a_person(self._clock())
         self._thread = threading.Thread(
             target=self._run, name="solidworks-dialog-watch", daemon=True
         )
@@ -262,31 +328,76 @@ class DialogWatch:
         if self._thread is not None:
             self._thread.join(timeout=2.0)
 
-    def _safe_find(self) -> list[Dialog]:
+    def _safe_find(self) -> list[Dialog] | None:
         try:
             return self._finder()
         except Exception as exc:
             logger.debug("Dialog scan failed: {}", exc)
-            return []
+            return None
+
+    def _look_for_a_person(self, now: float) -> None:
+        """Keep hands off for good once someone works in SolidWorks itself.
+
+        A dialog can then be theirs, and nothing tells it from the call's.
+        """
+        if self._hands_off:
+            return
+        try:
+            front, idle = self._person()
+        except Exception as exc:
+            logger.debug("Reading the last key or mouse use failed: {}", exc)
+            self._hands_off = "it is unknown whether someone is using SolidWorks"
+            return
+        if front == self.owner.pid and now - idle >= self._looked:
+            self._hands_off = "someone was using SolidWorks, so it may be theirs"
+        elif front:  # with no window in front, the next look covers this time too
+            self._looked = now
+
+    def _why_leave(self, dialog: Dialog) -> str:
+        """Why ``dialog`` is a person's to answer ('' when the watch may close it)."""
+        if self._before is None:
+            return "the dialogs from before the call could not be listed"
+        if dialog.may_ask_to_save:
+            return "it may ask about saving"
+        return self._hands_off
 
     def _run(self) -> None:
         while not self._stop.wait(self.poll):
             self.check()
 
     def check(self) -> None:
-        """One scan: close each new dialog that has been up ``timeout`` seconds."""
+        """One scan: close the call's dialogs that were up ``timeout`` seconds."""
         now = self._clock()
-        for dialog in self._safe_find():
-            if dialog.hwnd in self._before:
+        self._look_for_a_person(now)
+        up = self._safe_find()
+        if up is None:
+            return
+        # Windows reuses window handles: one that went and came back starts anew.
+        for hwnd in self._seen.keys() - {d.hwnd for d in up}:
+            del self._seen[hwnd]
+            self._tries.pop(hwnd, None)
+        for dialog in up:
+            if dialog.pid != self.owner.pid or dialog.hwnd in (self._before or ()):
                 continue
             first = self._seen.setdefault(dialog.hwnd, now)
             quick = dialog.is_notice or dialog.is_failed_solve
             wait = min(self.timeout, NOTICE_SECONDS) if quick else self.timeout
             if now - first < wait:
                 continue
+            if reason := self._why_leave(dialog):
+                if now - first >= self.timeout and dialog.hwnd not in self.left:
+                    self.left[dialog.hwnd] = (dialog, reason)
+                    logger.warning(
+                        "SolidWorks waits for a person to answer {}: {}",
+                        dialog.describe(),
+                        reason,
+                    )
+                continue
             attempt, last = self._tries.get(dialog.hwnd, (0, 0.0))
             if attempt and now - last < self.retry:
                 continue
+            if self._stop.is_set() or not self._alive(self.owner):
+                return  # the call has returned, or its SolidWorks is gone
             if attempt == 0:
                 self.closed.append((dialog, now - first))
                 logger.warning(
@@ -301,7 +412,23 @@ class DialogWatch:
             self._tries[dialog.hwnd] = (attempt + 1, now)
 
     def report(self, operation_name: str) -> str:
-        """A sentence naming the dialogs closed during ``operation_name`` ('' if none)."""
+        """What happened to dialogs during ``operation_name`` ('' if nothing)."""
+        parts = (self._closed_report(operation_name), self._left_report())
+        return " ".join(part for part in parts if part)
+
+    def _left_report(self) -> str:
+        """The dialogs a person had to answer ('' if none)."""
+        if not self.left:
+            return ""
+        shown = "; ".join(f"{d.describe()}: {why}" for d, why in self.left.values())
+        return (
+            f"The call waited for a person to answer a SolidWorks dialog ({shown}). "
+            "The server did not touch it. Check the model, since the answer decides "
+            "what was done."
+        )
+
+    def _closed_report(self, operation_name: str) -> str:
+        """The dialogs closed during ``operation_name`` ('' if none)."""
         if not self.closed:
             return ""
         shown = "; ".join(d.describe() for d, _ in self.closed)
