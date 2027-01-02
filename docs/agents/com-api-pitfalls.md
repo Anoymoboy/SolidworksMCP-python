@@ -3657,8 +3657,8 @@ one of an older solve, whose client had been killed and whose assembly had
 been closed since. On a fresh SOLIDWORKS the same test passed five
 times out of five. So do not stop the server during a solve; if that happened,
 restart SOLIDWORKS before the next study.
-`tests/live/test_live_sw_solver_watch.py` suspends a real solver to check the
-rescue.
+The rescue is tested on simulated processes only. A live test used to suspend a
+real solver; it was removed, since it could hit another client's.
 
 ## 145. `CreateSaveBodyFeature` leaves a new assembly active
 
@@ -3787,8 +3787,9 @@ is; when that fails, leave it and say so.
 - **Dialogs:** the same process, a new window and nobody at the keyboard do not
   prove whose a dialog is, and a list of dangerous words misses other languages
   and text SOLIDWORKS draws itself. So only known messages are closed: readable
-  as a whole, OK as the only button, no question, and a text in `NOTICES` or
-  `FAILED_SOLVE` (both English). The window is read again right before the
+  as a whole, OK as the only button, no question, one of the titles Simulation
+  uses (`SIMULATION_TITLES`), and either the whole text in `NOTICES` or one line
+  that ends like `FAILED_SOLVE` (all English). The window is read again right before the
   message is sent. Even these are left when they were up before the call, or
   there was keyboard or mouse input with SOLIDWORKS in front
   (`GetLastInputInfo`) during it. Add a message to the list only when its one

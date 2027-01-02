@@ -1431,7 +1431,7 @@ class TestDialogWatch:
         ]
 
     def test_an_acknowledged_notice_is_no_warning(self, adapter, monkeypatch) -> None:
-        notice = Dialog(hwnd=2, title="SOLIDWORKS", buttons=["OK"], texts=[NOTICES[0]])
+        notice = Dialog(hwnd=2, title="Simulation", buttons=["OK"], texts=[NOTICES[0]])
         monkeypatch.setattr(self._Watch, "dialog", notice)
 
         with collect_closed_dialogs() as notes:

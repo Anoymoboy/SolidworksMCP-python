@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import sys
 import time
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -22,6 +23,12 @@ from solidworks_mcp.adapters.solidworks.dialog_watch import (
 from solidworks_mcp.adapters.solidworks.session_owner import Process
 
 _SW = Process(10, 100)
+#: As SolidWorks 2025 showed it.
+_MESH_NOTICE = (
+    "Mesh information is not current.\n"
+    "Mesh element size / tolerance, model, or geometry IDs might have changed "
+    "since the last mesh definition."
+)
 
 
 def _notice(**changes) -> Dialog:
@@ -30,7 +37,7 @@ def _notice(**changes) -> Dialog:
         "hwnd": 2,
         "title": "Simulation",
         "buttons": ["OK"],
-        "texts": ["Mesh information is not current."],
+        "texts": [_MESH_NOTICE],
         "pid": 10,
     }
     return Dialog(**{**values, **changes})
@@ -213,7 +220,7 @@ def _notice_window() -> _Gui:
     gui = _Gui()
     gui.windows[2] = ("#32770", "Simulation", True, 1, True, 10, [22, 23])
     gui.windows[22] = ("Button", "&OK", True, 0, True, 10, [])
-    gui.windows[23] = ("Static", "Mesh information is not current.", True, 0, 1, 10, [])
+    gui.windows[23] = ("Static", _MESH_NOTICE, True, 0, True, 10, [])
     return gui
 
 
@@ -338,9 +345,7 @@ def test_a_known_notice_is_acknowledged_at_once() -> None:
         hwnd=7,
         title="Simulation",
         buttons=["OK"],
-        texts=[
-            "Mesh information is not current.\nMesh element size might have changed."
-        ],
+        texts=[_MESH_NOTICE],
         pid=10,
     )
     question = Dialog(
@@ -494,8 +499,19 @@ def test_a_dialog_of_another_solidworks_is_not_ours(pid) -> None:
         _notice(buttons=["OK", "Do not show again"]),
         _notice(buttons=["Cancel"]),
         _notice(custom_drawn=True),
-        _notice(texts=["Mesh information is not current.", "Delete the results?"]),
+        _notice(texts=[_MESH_NOTICE, "Delete the results?"]),
         _notice(texts=["Delete bar-Static 1 : Failed", "Continue?"]),
+        _notice(title="Backup"),
+        _notice(title="SOLIDWORKS"),
+        _notice(title="Simulation Backup"),
+        _notice(texts=["Mesh information is not current. It will be deleted."]),
+        _notice(texts=[_MESH_NOTICE, "The results will be deleted."]),
+        _notice(texts=["Mesh information is not available"]),
+        _notice(title="Backup", texts=["Backup : Failed"]),
+        _notice(title="SOLIDWORKS", texts=["bar-Static 1 : Failed"]),
+        _notice(title="", texts=["bar-Static 1 : Failed"]),
+        _notice(texts=["Old results are deleted.", "bar-Static 1 : Failed"]),
+        _notice(texts=["Old results are deleted.\nbar-Static 1 : Failed"]),
     ],
     ids=lambda dialog: dialog.describe(),
 )
@@ -511,6 +527,24 @@ def test_a_dialog_the_server_does_not_know_is_left_alone(dialog) -> None:
         "decide). The server did not touch it. Check the model, since the answer "
         "decides what was done."
     )
+
+
+@pytest.mark.parametrize("title", ["Simulation", "Simulation Student Edition"])
+@pytest.mark.parametrize("text", [_MESH_NOTICE, "bar-Static 1 : Failed"])
+def test_simulations_own_messages_are_known(title, text) -> None:
+    """The titles and texts recorded from SolidWorks."""
+    assert _Desk(_notice(title=title, texts=[text])).run()[0] == 2
+
+
+def test_live_tests_never_answer_a_dialog_or_suspend_a_program() -> None:
+    """They cannot tell their own message box or solver from someone else's."""
+    live = Path(__file__).parents[3] / "live"
+    files = sorted(live.glob("test_*.py"))
+    assert files
+    for file in files:
+        text = file.read_text(encoding="utf-8")
+        for name in ("close_dialog", "NtSuspendProcess", "SuspendThread"):
+            assert name not in text, f"{file.name} uses {name}"
 
 
 def test_a_notice_that_turns_into_a_question_is_left_alone() -> None:

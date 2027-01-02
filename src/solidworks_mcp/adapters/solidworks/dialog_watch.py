@@ -43,14 +43,21 @@ from .session_owner import Process, still_runs
 #: Seconds a dialog may stay up before the watch says that it waits for a person.
 DEFAULT_TIMEOUT_SECONDS = 15.0
 _TIMEOUT_VARIABLE = "SOLIDWORKS_MCP_DIALOG_TIMEOUT_SECONDS"
-#: Notices: OK-only messages that report something and ask nothing. They are
-#: acknowledged after ``NOTICE_SECONDS``. Simulation
-#: shows the first on every rebuild of a part whose study has an older mesh.
-NOTICES = ("mesh information is not current",)
+#: The titles Simulation's message boxes were seen with. Another program's box in
+#: the same process, an add-in's "Backup : Failed", has another title.
+SIMULATION_TITLES = ("simulation", "simulation student edition")
+#: Notices: whole texts of OK-only Simulation messages that report something and
+#: ask nothing (lower case, single spaces). They are acknowledged after
+#: ``NOTICE_SECONDS``. Simulation shows the first on every rebuild of a part whose
+#: study has an older mesh.
+NOTICES = (
+    "mesh information is not current. mesh element size / tolerance, model, or "
+    "geometry ids might have changed since the last mesh definition.",
+)
 NOTICE_SECONDS = 1.0
-#: How Simulation's box about a solve without results ends ("bar-Static 1 :
-#: Failed"). It has only an OK button too, so it is acknowledged as fast, but it
-#: is always reported.
+#: How the one line of Simulation's box about a solve without results ends
+#: ("bar-Static 1 : Failed"). It has only an OK button too, so it is acknowledged
+#: as fast, but it is always reported.
 FAILED_SOLVE = " : failed"
 #: A key or click this long before the call may open a dialog within it.
 _JUST_BEFORE_SECONDS = 2.0
@@ -96,9 +103,10 @@ class Dialog:
 
     @property
     def _says_only(self) -> bool:
-        """Whether all of it can be read, OK is its only answer and it asks nothing."""
+        """Whether Simulation says something here, all of it readable, and asks nothing."""
         return (
             not self.custom_drawn
+            and self.title.strip().lower() in SIMULATION_TITLES
             and [b.lower() for b in self.buttons] == ["ok"]
             and not any("?" in text for text in self.texts)
         )
@@ -106,15 +114,16 @@ class Dialog:
     @property
     def is_notice(self) -> bool:
         """Whether this is a known OK-only notice (see ``NOTICES``)."""
-        text = " ".join(self.texts).lower()
-        return self._says_only and any(phrase in text for phrase in NOTICES)
+        text = " ".join(" ".join(self.texts).split()).lower()
+        return self._says_only and text in NOTICES
 
     @property
     def is_failed_solve(self) -> bool:
         """Whether Simulation says here that a solve failed (OK is the only answer)."""
-        return self._says_only and any(
-            text.lower().endswith(FAILED_SOLVE) for text in self.texts
-        )
+        if not self._says_only or len(self.texts) != 1:
+            return False
+        line = self.texts[0].strip().lower()
+        return "\n" not in line and line.endswith(FAILED_SOLVE)
 
     def describe(self) -> str:
         """``'Title' ("text") (buttons: Yes, No)`` for an error message."""
