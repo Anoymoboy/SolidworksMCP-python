@@ -213,6 +213,31 @@ def test_paths_are_compared_normalised(session) -> None:
     assert identity.same_document(session.adapter, session.a.handle(), other.handle())
 
 
+SHARED = r"\\server\share\models\a.SLDPRT"
+
+
+@pytest.mark.parametrize(
+    ("one", "other", "same"),
+    [
+        (A, "c:/MODELS/A.sldprt", True),
+        (A, r"C:\models\.\x\..\a.SLDPRT", True),
+        (SHARED, "//SERVER/Share/models/x/../A.sldprt", True),
+        (A, r"D:\models\a.SLDPRT", False),
+        (A, r"C:\models\old\a.SLDPRT", False),
+        (A, r"C:\models\..\a.SLDPRT", False),
+        (A, B, False),
+        (A, SHARED, False),
+        (SHARED, r"\\other\share\models\a.SLDPRT", False),
+        (SHARED, r"\\server\other\models\a.SLDPRT", False),
+        # ".." does not climb out of a share.
+        (SHARED, r"\\server\other\..\share\models\a.SLDPRT", False),
+    ],
+)
+def test_paths_follow_windows_rules_on_every_host(one, other, same) -> None:
+    assert identity.same_path(one, other) is same
+    assert identity.same_path(other, one) is same
+
+
 def test_unsaved_documents_are_told_apart(session) -> None:
     one, two = _Document(title="Part1"), _Document(title="Part1")
     adapter = session.adapter

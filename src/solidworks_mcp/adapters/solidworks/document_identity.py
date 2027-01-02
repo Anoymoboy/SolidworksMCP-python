@@ -20,7 +20,7 @@ after the file is opened again.
 
 from __future__ import annotations
 
-import os
+import ntpath
 from dataclasses import dataclass
 from typing import Any
 
@@ -118,9 +118,12 @@ def _name(adapter: Any, doc: Any) -> _Name:
 
 
 def same_path(one: str, other: str) -> bool:
-    """Whether two paths name one file (case, separators and ``..`` aside)."""
-    return os.path.normcase(os.path.abspath(one)) == os.path.normcase(
-        os.path.abspath(other)
+    """Whether two paths name one file (case, separators and ``..`` aside).
+
+    SolidWorks gives Windows paths, so Windows rules apply on every host.
+    """
+    return ntpath.normcase(ntpath.abspath(one)) == ntpath.normcase(
+        ntpath.abspath(other)
     )
 
 
