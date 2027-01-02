@@ -2,7 +2,8 @@
 
 It writes only ``<skills folder>/solidworks-mcp/``, overwriting the files the
 package ships and leaving any other file there alone. It reads nothing but the
-packaged skill (no client config, no other skill) and needs no network.
+packaged skill (no client config, no other skill) and needs no network. An
+installed copy stays as it is until this runs again.
 """
 
 from __future__ import annotations

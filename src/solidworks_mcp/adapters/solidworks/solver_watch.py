@@ -135,7 +135,9 @@ def end_process(
         OSError: That process is gone and another one has its id.
     """
     if win32api is None:
-        import win32api
+        import win32api as installed
+
+        win32api = installed
     handle = win32api.OpenProcess(
         _PROCESS_TERMINATE | _PROCESS_QUERY_LIMITED_INFORMATION, False, pid
     )

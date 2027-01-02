@@ -51,8 +51,6 @@ def _build_config(args: argparse.Namespace) -> SolidWorksMCPConfig:
         timeout_seconds=30.0,
         solidworks_year=args.year,
         circuit_breaker_enabled=True,
-        connection_pooling=True,
-        max_connections=5,
         enable_cors=True,
         rate_limit_enabled=False,
         allowed_origins=["http://localhost:3000", "http://localhost:8080"],

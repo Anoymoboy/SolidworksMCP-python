@@ -1,49 +1,44 @@
-"""Which SolidWorks versions are installed, read from the Windows registry.
+"""Which SolidWorks versions are installed, read from their type libraries.
 
-Each install leaves a key ``HKLM\\SOFTWARE\\SolidWorks\\SOLIDWORKS <year>``.
-Setup only reports the years; the server finds the running SolidWorks itself.
+The keys ``HKLM\\SOFTWARE\\SolidWorks\\SOLIDWORKS <year>`` are no proof: one PC
+had them for every year from 2008 to 2026 with only 2025 installed. Each release
+registers its type library, and the server reads that one for ``--year``, so a
+year counts when its library is there and is that year's.
 """
 
 from __future__ import annotations
 
-import re
-from types import ModuleType
 from typing import Any
 
-_VERSION_KEY = re.compile(r"^SOLIDWORKS (\d{4})$", re.IGNORECASE)
 
-
-def installed_versions(registry: ModuleType | None = None) -> list[int]:
+def installed_versions(registry: Any = None, com: Any = None) -> list[int]:
     """List the installed SolidWorks years.
 
     Args:
         registry: A ``winreg``-like module; defaults to ``winreg`` (tests
             pass a fake).
+        com: A ``pythoncom``-like module; defaults to ``pythoncom``.
 
     Returns:
         The years, newest first; empty off Windows or with no install.
     """
-    if registry is None:
-        try:
-            import winreg
-        except ImportError:  # not Windows
-            return []
-        registry = winreg
-    reg: Any = registry  # winreg and the test fakes share this shape
-    try:
-        root = reg.OpenKey(reg.HKEY_LOCAL_MACHINE, r"SOFTWARE\SolidWorks")
-    except OSError:  # no SolidWorks key at all
+    from ..tools import type_library
+
+    registry = registry if registry is not None else type_library.winreg
+    com = com if com is not None else type_library.pythoncom
+    if registry is None or com is None:  # not Windows
         return []
     years: set[int] = set()
-    with root:
-        index = 0
-        while True:
-            # EnumKey raises OSError past the last subkey; that ends the walk.
-            try:
-                name = reg.EnumKey(root, index)
-            except OSError:
-                break
-            if match := _VERSION_KEY.match(name):
-                years.add(int(match.group(1)))
-            index += 1
+    for major, minor in type_library.registered_versions(registry):
+        # An uninstall can leave the key behind, and a later release can take
+        # the folder over: the file itself says which version it is.
+        try:
+            path = com.QueryPathOfRegTypeLib(
+                type_library.SOLIDWORKS_TYPELIB_GUID, major, minor
+            )
+            found = com.LoadTypeLib(str(path).rstrip("\0")).GetLibAttr()[3]
+        except com.com_error:
+            continue
+        if found == major:
+            years.add(type_library.year_of(major))
     return sorted(years, reverse=True)

@@ -331,7 +331,7 @@ class SolidWorksFileConversionMixin:
         Somebody else can open it after the documents were listed: then
         ``open_model`` only finds it, and it stays open.
         """
-        result = await self.open_model(source.path)
+        result: AdapterResult[Any] = await self.open_model(source.path)
         if result.is_success:
             found = getattr(result.data, "properties", None) or {}
             already = found.get("already_open", False)

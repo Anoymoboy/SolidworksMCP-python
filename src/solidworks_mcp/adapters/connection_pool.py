@@ -1,7 +1,8 @@
-"""Connection pool adapter for managing multiple SolidWorks connections.
+"""Connection pool adapter over several adapters of the same kind.
 
-Provides connection pooling capabilities to allow parallel SolidWorks operations when
-multiple instances are available.
+The server does not use it: it has one connection to one SolidWorks, and
+``AdapterFactory`` refuses ``enable_connection_pooling`` for it. A pool only
+helps when ``adapter_factory`` makes independent adapters.
 """
 
 import asyncio

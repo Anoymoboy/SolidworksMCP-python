@@ -417,6 +417,15 @@ fixes that touch SolidWorks were tried in SolidWorks 2025 SP5.
   with "Already running asyncio in this thread". The address is
   `http://<host>:<port>/mcp`.
 
+- The server no longer starts with `enable_connection_pooling` (or
+  `connection_pooling`) on for a real SolidWorks, and says why. Every slot of the
+  pool was the same connection, so nothing ran in parallel and one failed call
+  disconnected them all. It was off by default. The two `start_local_server`
+  scripts no longer turn it on.
+
+- The server starts when the path of its log file has braces in it. They are
+  always literal now: `{time}` in `log_file` is no longer filled in.
+
 - `create_cut_extrude` accepts `reverse`, like `create_extrusion`; it was
   ignored.
 
@@ -446,6 +455,13 @@ fixes that touch SolidWorks were tried in SolidWorks 2025 SP5.
   result, as documented.
 
 **Setup, VBA and docs**
+
+- `setup` takes a SolidWorks year for installed only when that release's type
+  library is there. It went by registry keys that can stay behind, and could
+  write `--year 2026` on a PC with only 2025. Run `setup` again to correct an entry.
+
+- The skill's page says how to refresh an installed copy and which folder
+  Codex reads.
 
 - The `generate_vba_*` tools now write valid VBA: no comments after a line
   continuation, objects assigned with `Set`, and complete argument lists. They

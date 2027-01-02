@@ -32,6 +32,7 @@ From your clone of this repository:
 ```powershell
 .\.venv\Scripts\solidworks-mcp.exe skill install            # ~/.claude/skills/solidworks-mcp
 .\.venv\Scripts\solidworks-mcp.exe skill install --project  # .claude/skills in this folder
+.\.venv\Scripts\solidworks-mcp.exe skill install --codex    # Codex and ChatGPT desktop
 .\.venv\Scripts\solidworks-mcp.exe skill install --dir C:\path\to\skills  # another agent
 .\.venv\Scripts\solidworks-mcp.exe skill install --dry-run  # show, write nothing
 ```
@@ -39,7 +40,24 @@ From your clone of this repository:
 The command copies the packaged files into `<folder>/solidworks-mcp/`,
 replacing older copies of them and leaving any other file there alone. It
 reads nothing but the packaged skill (no client config, no other skill) and
-needs no network or login. Re-run it after upgrading the server.
+needs no network or login.
+
+**Refresh it after every upgrade.** An installed copy does not follow the
+server: it keeps its old tool counts and limits until you run the same command
+again. To see if a Codex copy is outdated, compare it with the packaged file (no
+output means they are the same):
+
+```powershell
+$codex = if ($env:CODEX_HOME) { $env:CODEX_HOME } else { "$HOME\.codex" }
+Compare-Object (Get-Content src\solidworks_mcp\skills\solidworks-mcp\SKILL.md) (Get-Content "$codex\skills\solidworks-mcp\SKILL.md")
+```
+
+**Codex folder.** `--codex` writes to `$CODEX_HOME/skills`, by default
+`~/.codex/skills`, where Codex's own skill installer puts skills too. Codex's
+documentation names `~/.agents/skills` as the user folder. Keep the skill in one of
+them only: Codex lists two skills with the same name twice. For the other folder
+use `--dir "$HOME\.agents\skills"` and delete the copy in `.codex`. Restart Codex if
+it still shows the old text.
 
 ## Does it help? Measured on the U-joint
 

@@ -156,3 +156,20 @@ def test_codex_installs_into_codex_home(
 
     assert result.exit_code == 0, result.output
     assert _same_as_packaged(tmp_path / "elsewhere" / "skills" / SKILL_NAME)
+
+
+def test_installing_again_refreshes_an_older_copy(
+    places: dict[str, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """An installed copy does not follow the server; only a new install does."""
+    monkeypatch.delenv("CODEX_HOME", raising=False)
+    skill = places["home"] / ".codex" / "skills" / SKILL_NAME
+    runner.invoke(app, ["install", "--codex"])
+    (skill / "SKILL.md").write_text("- 29 tools are planned", encoding="utf-8")
+    (skill / "mine.md").write_text("kept", encoding="utf-8")
+
+    result = runner.invoke(app, ["install", "--codex"])
+
+    assert result.exit_code == 0
+    assert (skill / "SKILL.md").read_bytes() == (SKILL_DIR / "SKILL.md").read_bytes()
+    assert (skill / "mine.md").read_text(encoding="utf-8") == "kept"

@@ -372,7 +372,7 @@ Clients that read MCP resources get it automatically from `skill://solidworks-mc
 .\.venv\Scripts\solidworks-mcp.exe skill install
 ```
 
-Add `--codex` for Codex and the ChatGPT desktop app, `--project` for the current project's `.claude/skills`, or `--dir <folder>` for another agent's skills folder. More in [Agent skill](docs/agents/agent-skill.md).
+Add `--codex` for Codex and the ChatGPT desktop app, `--project` for the current project's `.claude/skills`, or `--dir <folder>` for another agent's skills folder. Run the same command again after an upgrade: an installed copy doesn't update itself. More in [Agent skill](docs/agents/agent-skill.md).
 
 ## How it works
 
@@ -383,7 +383,7 @@ Add `--codex` for Codex and the ChatGPT desktop app, `--project` for the current
  Tools ── strict input schemas, one error boundary (error_type + hint)
         │
         ▼
- Adapter ── circuit breaker ── connection pool
+ Adapter ── circuit breaker
         │
         ├─ pywin32 adapter ── SolidWorks COM API (one STA thread, paced calls, auto-reconnect)
         └─ mock adapter    ── no SolidWorks needed (tests, CI, trying it out)

@@ -38,7 +38,7 @@ The install is editable: code changes in the folder take effect the next time a 
 
 Setup walks through:
 
-1. **SolidWorks.** It reads the installed versions from the registry and starts the server with the newest one (`--year 2026`); `--year` picks another. With none found, it offers mock mode.
+1. **SolidWorks.** It looks for the type library of each release, which the server reads too, and starts the server with the newest one installed (for example `--year 2025`); `--year` picks another. Registry keys left by an old install don't count. If an earlier setup chose a year you don't have, run setup again. With none found, it offers mock mode.
 2. **Clients.** It lists Claude Desktop, Claude Code, Codex (which the ChatGPT desktop app shares), VS Code, Cursor and LM Studio, with what it found for each, and you pick by number.
 3. **A start-up check.** It starts the server once in mock mode and confirms that it lists its tools. SolidWorks isn't touched, and nothing is written if this fails.
 4. **The entry.** It adds a `solidworks` entry that runs this `.venv`'s `solidworks-mcp.exe --year <year>`, by its full path, so it works whatever PATH the client starts it with. Claude Code is configured with `claude mcp add --scope user`. Codex gets a `[mcp_servers.solidworks]` table in `~/.codex/config.toml` (or `$CODEX_HOME`), with a 60 s start-up and a 30-minute tool timeout instead of Codex's 10 s and 60 s, so a long study can finish; the rest of that file, comments and line endings included, is left as it was.

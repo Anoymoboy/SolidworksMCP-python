@@ -39,8 +39,11 @@ def setup_logging(config: SolidWorksMCPConfig) -> None:
         # Ensure log directory exists
         config.log_file.parent.mkdir(parents=True, exist_ok=True)
 
+        # Loguru formats the path ({time}): a brace in a folder's name is
+        # only a brace.
+        path = str(config.log_file).replace("{", "{{").replace("}", "}}")
         logger.add(
-            config.log_file,
+            path,
             level=config.log_level,
             format="{time:YYYY-MM-DD HH:mm:ss} | {level: <8} | {name}:{function}:{line} | {message}",
             rotation="10 MB",
